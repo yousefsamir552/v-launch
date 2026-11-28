@@ -41,6 +41,7 @@ const ACTION_TYPE_STYLES: Record<string, string> = {
   login: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   logout: 'bg-slate-100 text-slate-700 border-slate-200',
   upload: 'bg-cyan-50 text-cyan-700 border-cyan-200',
+  model_stage_rollback: 'bg-rose-50 text-rose-800 border-rose-300',
   custom: 'bg-slate-100 text-slate-700 border-slate-200',
 };
 

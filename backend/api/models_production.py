@@ -505,6 +505,43 @@ class AuditLog(models.Model):
         return f"[{self.action}] {self.user_name}: {self.details[:40]}"
 
 
+class ModelStageRollbackLog(models.Model):
+    """سجل دائم وموثّق لعمليات التراجع عن مراحل الموديلات (History / Undo — لا يُحذف أبداً)."""
+    client_id = models.CharField(max_length=100, blank=True, null=True, db_index=True, verbose_name="المعرف")
+    model_item = models.ForeignKey(
+        ModelItem,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='stage_rollback_logs',
+        verbose_name="الموديل",
+    )
+    model_code = models.CharField(max_length=100, db_index=True, verbose_name="كود الموديل")
+    from_stage = models.CharField(max_length=50, verbose_name="المرحلة السابقة")
+    to_stage = models.CharField(max_length=50, verbose_name="المرحلة المستهدفة")
+    reason = models.TextField(verbose_name="سبب التراجع")
+    performed_by = models.CharField(max_length=200, default='', verbose_name="تم التنفيذ بواسطة")
+    deleted_records_snapshot = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name="نسخة السجلات والأعداد المتراجع عنها",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True, verbose_name="توقيت التراجع")
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        verbose_name = "سجل تراجع مرحلة موديل"
+        verbose_name_plural = "سجلات تراجع مراحل الموديلات"
+
+    def save(self, *args, **kwargs):
+        if not self.client_id:
+            self.client_id = generate_client_id('rblk')
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"تراجع {self.model_code}: {self.from_stage} -> {self.to_stage}"
+
+
 # ---------------------------------------------------------------------------
 # Assembly & Packaging (الأسمبلي والأمبالاج)
 # ---------------------------------------------------------------------------

@@ -37,7 +37,8 @@ import {
   ClipboardCheck,
   LayoutGrid,
   PanelLeftClose,
-  PanelLeftOpen
+  PanelLeftOpen,
+  RotateCcw
 } from 'lucide-react';
 import { InternalMessagingModal } from './InternalMessagingModal';
 import { MyProfileModal } from './MyProfileModal';
@@ -57,6 +58,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
     hasPermission,
     hasAssemblyPackagingAccess,
     canAccessSettings,
+    canRollbackModelStage,
     canManageHR,
     canAccessHRSection,
     canAccessReadinessStage,
@@ -599,23 +601,40 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
       });
     }
 
-    if (canAccessSettings()) {
+    if (canAccessSettings() || canRollbackModelStage()) {
+      const adminItems: Array<{
+        id: string;
+        label: string;
+        icon: any;
+        color: string;
+        accent?: 'blue' | 'purple' | 'slate';
+      }> = [];
+      if (canRollbackModelStage()) {
+        adminItems.push({
+          id: 'model_history_undo',
+          label: 'سجل المراحل والتراجع',
+          icon: RotateCcw,
+          color: 'text-rose-600',
+          accent: 'slate'
+        });
+      }
+      if (canAccessSettings()) {
+        adminItems.push({
+          id: 'settings',
+          label: 'الإعدادات',
+          icon: Settings,
+          color: 'text-slate-600',
+          accent: 'slate'
+        });
+      }
       groups.push({
         id: 'settings',
-        items: [
-          {
-            id: 'settings',
-            label: 'الإعدادات',
-            icon: Settings,
-            color: 'text-slate-600',
-            accent: 'slate'
-          }
-        ]
+        items: adminItems
       });
     }
 
     return groups;
-  }, [productionNavEntries, hrSubItems, canManageHR, canAccessSettings]);
+  }, [productionNavEntries, hrSubItems, canManageHR, canAccessSettings, canRollbackModelStage]);
 
   const userInitial = (currentUser?.real_name || currentUser?.username || 'U')
     .trim()
@@ -1451,21 +1470,41 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
           )}
         </div>
 
-        {/* 5. Bottom Section: Settings Button */}
-        {canAccessSettings() && (
-          <div className="p-3 border-t border-slate-200/80 bg-slate-50/50">
-            <button
-              type="button"
-              onClick={() => handleNavClick('settings')}
-              className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-black transition cursor-pointer ${
-                isTabActive('settings')
-                  ? 'bg-slate-900 text-white shadow-xs'
-                  : 'text-slate-700 hover:bg-slate-200/70'
-              }`}
-            >
-              <Settings className={`w-4 h-4 ${isTabActive('settings') ? 'text-white' : 'text-slate-600'}`} />
-              <span>الإعدادات</span>
-            </button>
+        {/* 5. Bottom Section: Model History/Undo + Settings Buttons */}
+        {(canRollbackModelStage() || canAccessSettings()) && (
+          <div className="p-3 border-t border-slate-200/80 bg-slate-50/50 space-y-1.5">
+            {canRollbackModelStage() && (
+              <button
+                type="button"
+                onClick={() => handleNavClick('model_history_undo')}
+                className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-black transition cursor-pointer ${
+                  isTabActive('model_history_undo')
+                    ? 'bg-rose-600 text-white shadow-xs'
+                    : 'text-rose-700 hover:bg-rose-50'
+                }`}
+              >
+                <RotateCcw
+                  className={`w-4 h-4 ${
+                    isTabActive('model_history_undo') ? 'text-white' : 'text-rose-600'
+                  }`}
+                />
+                <span>سجل المراحل والتراجع</span>
+              </button>
+            )}
+            {canAccessSettings() && (
+              <button
+                type="button"
+                onClick={() => handleNavClick('settings')}
+                className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-black transition cursor-pointer ${
+                  isTabActive('settings')
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'text-slate-700 hover:bg-slate-200/70'
+                }`}
+              >
+                <Settings className={`w-4 h-4 ${isTabActive('settings') ? 'text-white' : 'text-slate-600'}`} />
+                <span>الإعدادات</span>
+              </button>
+            )}
           </div>
         )}
         </aside>

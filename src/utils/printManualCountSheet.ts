@@ -1,4 +1,5 @@
 import { GarmentPart, ImageCropRegion, getPartLabel } from '../types';
+import { toLatinDigits } from './latinDigits';
 import {
   escapeHtml,
   logClientPrintAction,
@@ -16,7 +17,7 @@ export interface ManualCountSheetOptions {
   siteName?: string;
   /** شعار المصنع من الإعدادات (رابط / Base64 / رمز) — يُعرض في رأس الورقة. */
   logo?: string;
-  /** صورة الموديل — تُعرض بوضوح في بطاقة بيانات الموديل. */
+  /** صورة الموديل — تُعرض كبيرة جداً في النصف العلوي من ورقة A4. */
   imageUrl?: string;
   /** منطقة قص مؤقتة للصورة (لا تُحفظ، للطباعة فقط). */
   imageCrop?: ImageCropRegion | null;
@@ -63,7 +64,7 @@ export const normalizeQcBannerStageLabel = (rawLabel: string): string => {
 };
 
 /**
- * شريط عنوان المرحلة الكبير والواضح جداً بأعلى كل ورقة فرز (22px Bold عالية التباين)
+ * شريط عنوان المرحلة الكبير والواضح جداً بأعلى كل ورقة فرز (عالي التباين بالأسود الصريح)
  * بحيث يميّز عامل الفرز نوع الورقة بنظرة واحدة دون أي لبس.
  */
 export const renderQcStageBannerHtml = (stageLabel: string): string => {
@@ -82,12 +83,12 @@ export const QC_STAGE_BANNER_CSS = `
     align-items: center;
     justify-content: center;
     gap: 12px;
-    background: #0f172a;
+    background: #000000;
     color: #ffffff;
-    border: 2.5px solid #0f172a;
-    border-radius: 10px;
-    padding: 8px 16px;
-    margin: 0 0 8px 0;
+    border: 2px solid #000000;
+    border-radius: 8px;
+    padding: 6px 14px;
+    margin: 0 0 6px 0;
     text-align: center;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
@@ -96,14 +97,14 @@ export const QC_STAGE_BANNER_CSS = `
     font-size: 11px;
     font-weight: 800;
     background: #ffffff;
-    color: #0f172a;
-    padding: 3px 10px;
+    color: #000000;
+    padding: 2px 10px;
     border-radius: 999px;
     letter-spacing: 0.2px;
     white-space: nowrap;
   }
   .qc-stage-banner-title {
-    font-size: 22px;
+    font-size: 20px;
     font-weight: 900;
     line-height: 1.15;
     letter-spacing: 0.3px;
@@ -111,17 +112,17 @@ export const QC_STAGE_BANNER_CSS = `
 `;
 
 /**
- * رسم صورة الموديل داخل بطاقة بيانات الورقة مع دعم كامل لمنطقة القص المؤقتة (ImageCropRegion).
+ * رسم صورة الموديل بحجم كبير يملأ النصف العلوي من صفحة A4 (بنفس أسلوب ورقة المكن)
+ * مع دعم كامل لمنطقة القص المؤقتة (ImageCropRegion).
  */
-export const renderQcModelImageHtml = (
+export const renderQcHeroImageHtml = (
   imageUrl: string | undefined,
   imageCrop: ImageCropRegion | null | undefined,
-  modelCode: string,
-  boxSizePx: number
+  modelCode: string
 ): string => {
   const imageSrc = safeImageSrc(imageUrl);
   if (!imageSrc) {
-    return '<div class="thumb"><span class="muted">لا توجد صورة</span></div>';
+    return '<div class="qc-hero-box"><span class="qc-noimg">لا توجد صورة للموديل</span></div>';
   }
 
   if (
@@ -131,19 +132,21 @@ export const renderQcModelImageHtml = (
     imageCrop.w <= 0 ||
     imageCrop.h <= 0
   ) {
-    return `<div class="thumb">
-      <img src="${escapeHtml(imageSrc)}" alt="${escapeHtml(modelCode)}" onerror="this.style.display='none'" />
+    return `<div class="qc-hero-box">
+      <img src="${escapeHtml(imageSrc)}" alt="${escapeHtml(toLatinDigits(modelCode))}" onerror="this.style.display='none'" />
     </div>`;
   }
 
-  const innerMax = Math.max(40, boxSizePx - 4);
-  const scale = Math.min(innerMax / imageCrop.w, innerMax / imageCrop.h);
+  // أبعاد حاوية الصورة الكبيرة داخل عرض A4 (196mm ≈ 740px) وارتفاع 114mm (≈ 430px)
+  const MAX_W = 690;
+  const MAX_H = 408;
+  const scale = Math.min(MAX_W / imageCrop.w, MAX_H / imageCrop.h);
   const boxW = Math.max(1, Math.round(imageCrop.w * scale));
   const boxH = Math.max(1, Math.round(imageCrop.h * scale));
 
-  return `<div class="thumb">
+  return `<div class="qc-hero-box">
     <div class="qc-cropbox" style="width:${boxW}px;height:${boxH}px;">
-      <img src="${escapeHtml(imageSrc)}" alt="${escapeHtml(modelCode)}"
+      <img src="${escapeHtml(imageSrc)}" alt="${escapeHtml(toLatinDigits(modelCode))}"
         style="position:absolute;width:${Math.round(imageCrop.natW * scale)}px;height:${Math.round(
     imageCrop.natH * scale
   )}px;left:${Math.round(-imageCrop.x * scale)}px;top:${Math.round(
@@ -154,39 +157,266 @@ export const renderQcModelImageHtml = (
 };
 
 /**
- * يحسب ارتفاع خانة الكتابة بالقلم ديناميكياً وفق إجمالي عدد الألوان والقطع واتجاه الصفحة
- * بحيث تظل الخانات مريحة للكتابة اليدوية وتتسع الورقة بالكامل (مع شريط المرحلة البارز والتوقيعات)
- * على صفحة A4 واحدة فقط.
+ * للتوافق الخلفي مع أي استدعاء قديم.
  */
-const computeCellHeightPx = (
-  totalRows: number,
-  partsCount: number,
-  landscape: boolean
-): number => {
-  const safeRows = Math.max(1, totalRows);
-  const availablePx = landscape ? 380 : 625;
-  const overheadPerPart = 54;
-  const usable = Math.max(160, availablePx - partsCount * overheadPerPart);
+export const renderQcModelImageHtml = (
+  imageUrl: string | undefined,
+  imageCrop: ImageCropRegion | null | undefined,
+  modelCode: string,
+  _boxSizePx?: number
+): string => renderQcHeroImageHtml(imageUrl, imageCrop, modelCode);
+
+const QC_SHARED_PRINT_CSS = `
+  body, .sheet, .print-root {
+    color: #000000 !important;
+  }
+  .print-header.is-compact {
+    border-bottom: 2px solid #000000 !important;
+    padding-bottom: 4px;
+    margin-bottom: 5px;
+  }
+  .print-header .ph-factory-name,
+  .print-header .ph-title,
+  .print-header .ph-subtitle,
+  .print-header .ph-factory-tag,
+  .print-header .ph-meta,
+  .print-header .ph-k {
+    color: #000000 !important;
+  }
+  ${QC_STAGE_BANNER_CSS}
+  .qc-hero-box {
+    width: 100%;
+    height: 114mm;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1.8px solid #000000;
+    border-radius: 6px;
+    background: #ffffff;
+    padding: 2.5mm;
+    margin-bottom: 6px;
+    overflow: hidden;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .qc-hero-box > img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #ffffff;
+    display: block;
+  }
+  .qc-cropbox {
+    position: relative;
+    overflow: hidden;
+    background: #ffffff;
+  }
+  .qc-noimg {
+    font-size: 13px;
+    font-weight: 800;
+    color: #000000;
+  }
+  .qc-meta-card {
+    border: 1.6px solid #000000;
+    border-radius: 6px;
+    padding: 5px 10px;
+    margin-bottom: 6px;
+    background: #ffffff;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .qc-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px 10px;
+    font-size: 11px;
+    color: #000000;
+  }
+  .qc-meta-item {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .qc-meta-k {
+    font-weight: 900;
+    color: #000000;
+  }
+  .qc-meta-v {
+    font-weight: 700;
+    color: #000000;
+  }
+  .num, .mono {
+    font-variant-numeric: tabular-nums;
+    direction: ltr;
+    unicode-bidi: isolate;
+    color: #000000 !important;
+  }
+  .part-sec {
+    margin-bottom: 7px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .part-sec-title {
+    background: #e5e7eb;
+    border: 1.6px solid #000000;
+    border-bottom: none;
+    padding: 4px 8px;
+    font-size: 12px;
+    font-weight: 900;
+    color: #000000;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  table.qc-grid {
+    width: 100%;
+    border-collapse: collapse !important;
+    table-layout: fixed;
+    font-size: 11.5px;
+    margin-bottom: 0;
+    color: #000000 !important;
+  }
+  table.qc-grid th,
+  table.qc-grid td {
+    border: 1.5px solid #000000 !important;
+    padding: 4px 4px;
+    text-align: center;
+    color: #000000 !important;
+    vertical-align: middle;
+  }
+  table.qc-grid th {
+    background: #e5e7eb !important;
+    font-size: 11.5px;
+    font-weight: 900 !important;
+    color: #000000 !important;
+  }
+  table.qc-grid td.c-size,
+  table.qc-grid th.c-size {
+    text-align: center;
+    font-weight: 900;
+    font-size: 12px;
+    background: #f3f4f6 !important;
+  }
+  table.qc-grid td.cell {
+    height: var(--cell-h, 28px);
+    background: #ffffff !important;
+    font-weight: 800;
+  }
+  table.qc-grid td.c-size-total {
+    background: #f3f4f6 !important;
+    font-weight: 900;
+  }
+  table.qc-grid tr.row-color-total td {
+    background: #e5e7eb !important;
+    font-weight: 900 !important;
+    font-size: 12px;
+    height: 30px;
+    border-top: 2px solid #000000 !important;
+  }
+  table.qc-grid tr.row-grand-total td {
+    background: #d1d5db !important;
+    font-weight: 900 !important;
+    font-size: 13.5px;
+    height: 34px;
+    border-top: 2.2px solid #000000 !important;
+    color: #000000 !important;
+  }
+  .qc-grand-total-box {
+    border: 2px solid #000000;
+    background: #e5e7eb;
+    border-radius: 6px;
+    padding: 6px 12px;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 14px;
+    font-weight: 900;
+    color: #000000;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .qc-grand-total-field {
+    min-width: 140px;
+    min-height: 26px;
+    border: 1.8px solid #000000;
+    background: #ffffff;
+    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2px 12px;
+    font-size: 15px;
+    font-weight: 900;
+    color: #000000;
+  }
+  .p-note-box {
+    border: 1.5px solid #000000 !important;
+    color: #000000 !important;
+    margin-bottom: 5px;
+  }
+  .p-note-title, .p-note-body {
+    color: #000000 !important;
+  }
+  .print-signatures.is-compact {
+    margin-top: 6px;
+    gap: 8px;
+  }
+  .print-signatures.is-compact .print-sig-box {
+    border: 1.5px solid #000000 !important;
+    min-height: 62px;
+    padding: 5px 8px 6px;
+  }
+  .print-signatures.is-compact .print-sig-label {
+    color: #000000 !important;
+    font-size: 10.5px;
+    font-weight: 900;
+  }
+  .print-signatures.is-compact .print-sig-space {
+    min-height: 30px;
+  }
+  .print-signatures.is-compact .print-sig-line {
+    border-top: 1.2px dashed #000000 !important;
+  }
+  .th-sub {
+    font-size: 9px;
+    font-weight: 700;
+    color: #000000;
+    margin-top: 1px;
+  }
+`;
+
+const computeSizeRowHeightPx = (sizesCount: number, partsCount: number): number => {
+  const safeRows = Math.max(1, sizesCount * Math.max(1, partsCount));
+  const availablePx = 310; // النصف السفلي لصفحة A4 بالطول بعد الصورة الكبيرة (114mm) والبيانات
+  const overheadPerPart = 92;
+  const usable = Math.max(120, availablePx - partsCount * overheadPerPart);
   const ideal = Math.floor(usable / safeRows);
-  const minH = landscape ? 24 : 30;
-  const maxH = landscape ? 56 : 78;
-  return Math.max(minH, Math.min(maxH, ideal));
+  return Math.max(22, Math.min(38, ideal));
 };
 
 /**
- * Opens a print-ready single-page A4 manual counting sheet (one blank color × size table per
- * garment part) with bold stage header and optional cropped photo so floor workers can count with a pen.
+ * Opens a print-ready single-page A4 manual counting sheet (portrait, hero model photo in top half,
+ * sizes × colors table in bottom half with «إجمالي المقاس» column, «إجمالي اللون» row,
+ * and prominent «الإجمالي الكلي للموديل» row/box) in pure solid black (#000) with Latin digits.
  */
 export const printManualCountSheet = (options: ManualCountSheetOptions): void => {
   const bannerLabel = normalizeQcBannerStageLabel(options.stageLabel);
+  const modelCodeText = toLatinDigits(options.modelCode);
   logClientPrintAction(
     'العد والجودة',
-    `طباعة ورقة جرد يدوي (${bannerLabel}) للموديل ${options.modelCode}${
+    `طباعة ورقة جرد يدوي (${bannerLabel}) للموديل ${modelCodeText}${
       options.imageCrop ? ' (مع قص الصورة)' : ''
     }`,
-    options.modelCode
+    modelCodeText
   );
-  const sizes = options.sizes.length > 0 ? options.sizes : ['S', 'M', 'L', 'XL'];
+
+  const sizes = (options.sizes.length > 0 ? options.sizes : ['S', 'M', 'L', 'XL']).map((s) =>
+    toLatinDigits(s)
+  );
   const parts: ManualCountSheetPart[] =
     options.parts.length > 0
       ? options.parts
@@ -194,90 +424,109 @@ export const printManualCountSheet = (options: ManualCountSheetOptions): void =>
 
   const normalizedParts = parts.map((p) => ({
     key: p.key,
-    colors: p.colors.length > 0 ? p.colors : ['', '', '']
+    colors: p.colors.length > 0 ? p.colors : ['لون 1', 'لون 2', 'لون 3']
   }));
 
-  const totalColorRows = normalizedParts.reduce((sum, p) => sum + p.colors.length, 0);
-  const useLandscape =
-    sizes.length > 6 || (normalizedParts.length >= 2 && sizes.length > 5);
-  const cellHeightPx = computeCellHeightPx(
-    totalColorRows,
-    normalizedParts.length,
-    useLandscape
-  );
-  const thumbPx = useLandscape ? 92 : 114;
-  const today = new Date().toLocaleDateString('ar-EG-u-nu-latn');
+  const cellHeightPx = computeSizeRowHeightPx(sizes.length, normalizedParts.length);
+  const today = toLatinDigits(new Date().toLocaleDateString('ar-EG-u-nu-latn'));
 
   const partSections = normalizedParts
     .map((part) => {
-      const bodyRows = part.colors
-        .map((color) => {
-          const cells = sizes.map(() => '<td class="cell"></td>').join('');
+      const colorCols = part.colors;
+      const headColorCells = colorCols
+        .map((color) => `<th>${escapeHtml(toLatinDigits(color))}</th>`)
+        .join('');
+
+      const bodyRows = sizes
+        .map((sz) => {
+          const colorCells = colorCols.map(() => '<td class="cell"></td>').join('');
           return `<tr>
-            <td class="c-color">${escapeHtml(color)}</td>
-            ${cells}
-            <td class="cell c-total"></td>
-            <td class="cell c-total"></td>
+            <td class="c-size num">${escapeHtml(sz)}</td>
+            ${colorCells}
+            <td class="cell c-size-total"></td>
+            <td class="cell c-size-total"></td>
           </tr>`;
         })
         .join('');
-      const headCells = sizes.map((s) => `<th>${escapeHtml(s)}</th>`).join('');
-      const cols = [
-        '<col class="col-color" />',
-        ...sizes.map(() => '<col />'),
-        '<col class="col-total" />',
-        '<col class="col-total" />'
-      ].join('');
+
+      const colorTotalCells = colorCols.map(() => '<td class="num"></td>').join('');
+      const totalColsCount = colorCols.length + 3;
+
       return `
         <section class="part-sec">
-          <div class="p-sec">القطعة: ${escapeHtml(getPartLabel(part.key))} (${part.colors.length} لون)</div>
+          <div class="part-sec-title">
+            <span>القطعة: ${escapeHtml(getPartLabel(part.key))}</span>
+            <span class="num">${colorCols.length} لون × ${sizes.length} مقاس</span>
+          </div>
           <table class="qc-grid" style="--cell-h: ${cellHeightPx}px">
-            <colgroup>${cols}</colgroup>
             <thead>
               <tr>
-                <th class="c-color">اللون / المقاس</th>
-                ${headCells}
-                <th>إجمالي السليم</th>
-                <th>الهالك</th>
+                <th class="c-size" style="width:13%">المقاس / اللون</th>
+                ${headColorCells}
+                <th style="width:14%">إجمالي المقاس</th>
+                <th style="width:11%">الهالك</th>
               </tr>
             </thead>
             <tbody>${bodyRows}</tbody>
+            <tfoot>
+              <tr class="row-color-total">
+                <td>إجمالي اللون</td>
+                ${colorTotalCells}
+                <td></td>
+                <td></td>
+              </tr>
+              ${
+                normalizedParts.length === 1
+                  ? `<tr class="row-grand-total">
+                      <td colspan="${Math.max(1, totalColsCount - 2)}" style="text-align:right;padding-right:10px;">
+                        الإجمالي الكلي للموديل (مجموع الألوان / المقاسات)
+                      </td>
+                      <td colspan="2"></td>
+                    </tr>`
+                  : `<tr class="row-grand-total">
+                      <td colspan="${Math.max(1, totalColsCount - 2)}" style="text-align:right;padding-right:10px;">
+                        الإجمالي الكلي لقطعة ${escapeHtml(getPartLabel(part.key))}
+                      </td>
+                      <td colspan="2"></td>
+                    </tr>`
+              }
+            </tfoot>
           </table>
         </section>`;
     })
     .join('');
 
-  const imageBlock = renderQcModelImageHtml(
-    options.imageUrl,
-    options.imageCrop,
-    options.modelCode,
-    thumbPx
-  );
+  const multiPartGrandTotalBox =
+    normalizedParts.length > 1
+      ? `<div class="qc-grand-total-box">
+          <span>الإجمالي الكلي للموديل (${escapeHtml(modelCodeText)}) — المجموع النهائي</span>
+          <span class="qc-grand-total-field"></span>
+        </div>`
+      : '';
 
   const notesBlock =
     options.notes && String(options.notes).trim()
       ? `<div class="p-note-box">
            <div class="p-note-title">ملاحظات الفرز</div>
-           <div class="p-note-body">${escapeHtml(options.notes)}</div>
+           <div class="p-note-body">${escapeHtml(toLatinDigits(options.notes))}</div>
          </div>`
       : '';
 
   const bodyHtml = `
     ${renderQcStageBannerHtml(options.stageLabel)}
+    ${renderQcHeroImageHtml(options.imageUrl, options.imageCrop, options.modelCode)}
 
-    <div class="p-info-card">
-      ${imageBlock}
-      <div class="p-fields">
-        <div class="p-field"><span class="p-k">كود الموديل</span><span class="p-v">${escapeHtml(options.modelCode)}</span></div>
-        <div class="p-field"><span class="p-k">نوع الموديل</span><span class="p-v">${escapeHtml(options.modelType || '—')}</span></div>
-        <div class="p-field"><span class="p-k">مرحلة العد</span><span class="p-v"><strong>${escapeHtml(bannerLabel)}</strong></span></div>
-        <div class="p-field"><span class="p-k">التاريخ</span><span class="p-v num">${escapeHtml(today)}</span></div>
-        <div class="p-field full"><span class="p-k">القطع</span><span class="p-v">${escapeHtml(normalizedParts.map((p) => getPartLabel(p.key)).join(' + '))}</span></div>
-        <div class="p-field full"><span class="p-k">المقاسات</span><span class="p-v chips">${sizes.map((s) => `<span class="chip">${escapeHtml(s)}</span>`).join('')}</span></div>
+    <div class="qc-meta-card">
+      <div class="qc-meta-grid">
+        <div class="qc-meta-item"><span class="qc-meta-k">كود الموديل:</span><span class="qc-meta-v num">${escapeHtml(modelCodeText)}</span></div>
+        <div class="qc-meta-item"><span class="qc-meta-k">النوع:</span><span class="qc-meta-v">${escapeHtml(options.modelType || '—')}</span></div>
+        <div class="qc-meta-item"><span class="qc-meta-k">المرحلة:</span><span class="qc-meta-v">${escapeHtml(bannerLabel)}</span></div>
+        <div class="qc-meta-item"><span class="qc-meta-k">التاريخ:</span><span class="qc-meta-v num">${escapeHtml(today)}</span></div>
       </div>
     </div>
 
     ${partSections}
+    ${multiPartGrandTotalBox}
     ${notesBlock}
 
     ${renderSignatureBar(
@@ -291,204 +540,216 @@ export const printManualCountSheet = (options: ManualCountSheetOptions): void =>
   `;
 
   openUnifiedPrintWindow({
-    documentTitle: `ورقة جرد يدوي (${bannerLabel}) - ${options.modelCode}`,
+    documentTitle: `ورقة عد يدوي (${bannerLabel}) - ${modelCodeText}`,
     mode: 'fit-single-page',
-    orientation: useLandscape ? 'landscape' : 'portrait',
+    orientation: 'portrait',
     header: {
       siteName: options.siteName,
       logo: options.logo,
-      title: 'ورقة جرد وعد يدوي (فارغة)',
+      title: 'ورقة العد والفرز اليدوي',
       subtitle: `قسم الفرز والجودة — ${bannerLabel}`,
-      metaItems: [`الموديل: ${options.modelCode}`],
+      metaItems: [`الموديل: ${modelCodeText}`],
       compact: true
     },
     bodyHtml,
-    extraCss: `
-      ${QC_STAGE_BANNER_CSS}
-      .thumb {
-        width: ${thumbPx}px;
-        height: ${thumbPx}px;
-        flex: 0 0 auto;
-        border: 1px solid #cbd5e1;
-        border-radius: 6px;
-        overflow: hidden;
-        background: #f8fafc;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-      .thumb img { width: 100%; height: 100%; object-fit: contain; }
-      .qc-cropbox { position: relative; overflow: hidden; border-radius: 4px; background: #ffffff; }
-      .part-sec { margin-bottom: 5px; break-inside: avoid; page-break-inside: avoid; }
-      table.qc-grid { table-layout: fixed; font-size: 10.5px; margin-bottom: 4px; }
-      table.qc-grid th, table.qc-grid td { border: 1.2px solid #334155; padding: 3px 4px; }
-      table.qc-grid th { background: #f1f5f9; font-size: 10px; }
-      table.qc-grid td.c-color, table.qc-grid th.c-color { text-align: right; font-weight: 800; padding-right: 7px; font-size: 11px; }
-      table.qc-grid td.cell { height: var(--cell-h, 42px); background: #ffffff !important; }
-      table.qc-grid td.c-total { background: #f8fafc !important; }
-      table.qc-grid col.col-color { width: ${useLandscape ? '15%' : '18%'}; }
-      table.qc-grid col.col-total { width: ${useLandscape ? '10%' : '12%'}; }
-    `,
+    extraCss: QC_SHARED_PRINT_CSS,
     popupBlockedMessage: 'يرجى السماح بالنوافذ المنبثقة (Pop-ups) لطباعة ورقة الجرد اليدوي.'
   });
 };
 
 /**
- * طباعة ورقة مصفوفة الفرز للعامل (بالأرقام المسجلة أو الخانات الفارغة) في صفحة A4 واحدة صارمة،
- * مع شريط عنوان مرحلة كبير وبارز ودعم قص صورة الموديل قبل الطباعة.
+ * طباعة ورقة مصفوفة الفرز للعامل (بالأرقام المسجلة أو الخانات الفارغة) في صفحة A4 بالطول:
+ * - صورة الموديل كبيرة جداً في النصف العلوي (114mm).
+ * - جدول مقاسات × ألوان مع عمود «إجمالي المقاس» وصف «إجمالي اللون» وصف «الإجمالي الكلي للموديل».
+ * - خطوط وحدود سوداء صريحة (#000) وأرقام إنجليزية (0123456789).
  */
 export const printQCWorkerMatrixSheet = (options: QCWorkerMatrixSheetOptions): void => {
   const bannerLabel = normalizeQcBannerStageLabel(options.stageLabel);
+  const modelCodeText = toLatinDigits(options.modelCode);
   logClientPrintAction(
     'العد والجودة',
-    `طباعة ورقة جرد الفرز (${bannerLabel}) للموديل ${options.modelCode}${
+    `طباعة ورقة جرد الفرز (${bannerLabel}) للموديل ${modelCodeText}${
       options.imageCrop ? ' (مع قص الصورة)' : ''
     }`,
-    options.modelCode
+    modelCodeText
   );
 
-  const sizes = options.sizes.length > 0 ? options.sizes : ['S', 'M', 'L', 'XL'];
+  const sizes = (options.sizes.length > 0 ? options.sizes : ['S', 'M', 'L', 'XL']).map((s) =>
+    toLatinDigits(s)
+  );
   const parts = options.parts.length > 0 ? options.parts : [];
-  const totalColorsCount = parts.reduce((sum, p) => sum + (p.colors?.length || 0), 0);
-  const useLandscape = sizes.length > 5 || (parts.length > 1 && totalColorsCount > 6);
-  const thumbPx = useLandscape ? 88 : 110;
-  const today = new Date().toLocaleDateString('ar-EG-u-nu-latn');
+  const cellHeightPx = computeSizeRowHeightPx(sizes.length, Math.max(1, parts.length));
+  const today = toLatinDigits(new Date().toLocaleDateString('ar-EG-u-nu-latn'));
+
+  let grandModelGood = 0;
+  let grandModelDef = 0;
 
   const partTablesHtml = parts
     .map((part) => {
+      const colorCols = part.colors.length > 0 ? part.colors : ['—'];
       let partGoodTotal = 0;
       let partDefTotal = 0;
 
-      const rowsHtml = part.colors.length
-        ? part.colors
-            .map((col) => {
-              let rGood = 0;
-              let rDef = 0;
-              const sizeCells = sizes
-                .map((sz) => {
-                  const c = part.matrix[`${col}___${sz}`];
-                  const g = Number(c?.good) || 0;
-                  const d = Number(c?.defect) || 0;
-                  rGood += g;
-                  rDef += d;
-                  if (g > 0 || d > 0) {
-                    return `<td class="num"><span class="ok">${g}</span> / <span class="${
-                      d > 0 ? 'bad' : 'muted'
-                    }">${d}</span></td>`;
-                  }
-                  return '<td class="cell-blank"></td>';
-                })
-                .join('');
-              partGoodTotal += rGood;
-              partDefTotal += rDef;
-              return `<tr>
-                <td class="text-right"><strong>${escapeHtml(col)}</strong></td>
-                ${sizeCells}
-                <td class="num ok">${rGood > 0 ? rGood.toLocaleString('en-US') : '—'}</td>
-                <td class="num ${rDef > 0 ? 'bad' : 'muted'}">${
-                  rDef > 0 ? rDef.toLocaleString('en-US') : '—'
-                }</td>
-              </tr>`;
-            })
-            .join('')
-        : `<tr><td colspan="${sizes.length + 3}" class="muted">لا توجد ألوان مسجلة لهذه القطعة</td></tr>`;
+      const colorTotals = colorCols.map(() => ({ good: 0, defect: 0 }));
 
-      return `<div class="part-wrap">
-        <div class="p-sec">القطعة: ${escapeHtml(getPartLabel(part.key))} — الإجمالي (سليم: ${partGoodTotal.toLocaleString('en-US')} | هالك: ${partDefTotal.toLocaleString('en-US')})</div>
-        <table class="qc-sheet-table">
+      const bodyRows = sizes
+        .map((sz) => {
+          let sizeGood = 0;
+          let sizeDef = 0;
+          const colorCells = colorCols
+            .map((col, cIdx) => {
+              const c = part.matrix[`${col}___${sz}`];
+              const g = Number(c?.good) || 0;
+              const d = Number(c?.defect) || 0;
+              sizeGood += g;
+              sizeDef += d;
+              colorTotals[cIdx].good += g;
+              colorTotals[cIdx].defect += d;
+              if (g > 0 || d > 0) {
+                return `<td class="cell num">${g.toLocaleString('en-US')}${
+                  d > 0 ? ` / ${d.toLocaleString('en-US')}` : ''
+                }</td>`;
+              }
+              return '<td class="cell"></td>';
+            })
+            .join('');
+          partGoodTotal += sizeGood;
+          partDefTotal += sizeDef;
+          return `<tr>
+            <td class="c-size num">${escapeHtml(sz)}</td>
+            ${colorCells}
+            <td class="cell c-size-total num">${sizeGood > 0 ? sizeGood.toLocaleString('en-US') : ''}</td>
+            <td class="cell c-size-total num">${sizeDef > 0 ? sizeDef.toLocaleString('en-US') : ''}</td>
+          </tr>`;
+        })
+        .join('');
+
+      grandModelGood += partGoodTotal;
+      grandModelDef += partDefTotal;
+
+      const colorTotalCells = colorTotals
+        .map(
+          (ct) =>
+            `<td class="num">${
+              ct.good > 0 || ct.defect > 0
+                ? `${ct.good.toLocaleString('en-US')}${ct.defect > 0 ? ` / ${ct.defect.toLocaleString('en-US')}` : ''}`
+                : ''
+            }</td>`
+        )
+        .join('');
+      const totalColsCount = colorCols.length + 3;
+
+      return `<section class="part-sec">
+        <div class="part-sec-title">
+          <span>القطعة: ${escapeHtml(getPartLabel(part.key))}</span>
+          <span class="num">سليم: ${partGoodTotal.toLocaleString('en-US')} | هالك: ${partDefTotal.toLocaleString('en-US')}</span>
+        </div>
+        <table class="qc-grid" style="--cell-h: ${cellHeightPx}px">
           <thead>
             <tr>
-              <th class="text-right" style="width:${useLandscape ? '15%' : '18%'}">اللون / المقاس</th>
-              ${sizes
-                .map((sz) => `<th>${escapeHtml(sz)}<div class="th-sub">سليم / تالف</div></th>`)
+              <th class="c-size" style="width:13%">المقاس / اللون</th>
+              ${colorCols
+                .map(
+                  (col) =>
+                    `<th>${escapeHtml(toLatinDigits(col))}<div class="th-sub">سليم / هالك</div></th>`
+                )
                 .join('')}
-              <th style="width:10%">المجموع السليم</th>
-              <th style="width:9%">الهالك</th>
+              <th style="width:14%">إجمالي المقاس</th>
+              <th style="width:11%">الهالك</th>
             </tr>
           </thead>
-          <tbody>${rowsHtml}</tbody>
+          <tbody>${bodyRows}</tbody>
           <tfoot>
-            <tr class="total">
-              <td class="text-right" colspan="${sizes.length + 1}">إجمالي ${escapeHtml(getPartLabel(part.key))}</td>
-              <td class="num ok">${partGoodTotal.toLocaleString('en-US')}</td>
-              <td class="num ${partDefTotal > 0 ? 'bad' : ''}">${partDefTotal.toLocaleString('en-US')}</td>
+            <tr class="row-color-total">
+              <td>إجمالي اللون</td>
+              ${colorTotalCells}
+              <td class="num">${partGoodTotal > 0 ? partGoodTotal.toLocaleString('en-US') : ''}</td>
+              <td class="num">${partDefTotal > 0 ? partDefTotal.toLocaleString('en-US') : ''}</td>
             </tr>
+            ${
+              parts.length === 1
+                ? `<tr class="row-grand-total">
+                    <td colspan="${Math.max(1, totalColsCount - 2)}" style="text-align:right;padding-right:10px;">
+                      الإجمالي الكلي للموديل
+                    </td>
+                    <td colspan="2" class="num">${
+                      partGoodTotal > 0 || partDefTotal > 0
+                        ? `سليم: ${partGoodTotal.toLocaleString('en-US')}${
+                            partDefTotal > 0 ? ` | هالك: ${partDefTotal.toLocaleString('en-US')}` : ''
+                          }`
+                        : ''
+                    }</td>
+                  </tr>`
+                : `<tr class="row-grand-total">
+                    <td colspan="${Math.max(1, totalColsCount - 2)}" style="text-align:right;padding-right:10px;">
+                      الإجمالي الكلي لقطعة ${escapeHtml(getPartLabel(part.key))}
+                    </td>
+                    <td colspan="2" class="num">${
+                      partGoodTotal > 0 ? partGoodTotal.toLocaleString('en-US') : ''
+                    }</td>
+                  </tr>`
+            }
           </tfoot>
         </table>
-      </div>`;
+      </section>`;
     })
     .join('');
 
-  const imageBlock = renderQcModelImageHtml(
-    options.imageUrl,
-    options.imageCrop,
-    options.modelCode,
-    thumbPx
-  );
+  const multiPartGrandTotalBox =
+    parts.length > 1
+      ? `<div class="qc-grand-total-box">
+          <span>الإجمالي الكلي للموديل (${escapeHtml(modelCodeText)})</span>
+          <span class="qc-grand-total-field num">${
+            grandModelGood > 0 || grandModelDef > 0
+              ? `سليم: ${grandModelGood.toLocaleString('en-US')}${
+                  grandModelDef > 0 ? ` | هالك: ${grandModelDef.toLocaleString('en-US')}` : ''
+                }`
+              : ''
+          }</span>
+        </div>`
+      : '';
 
   const notesBlock =
     options.notes && String(options.notes).trim()
       ? `<div class="p-note-box">
            <div class="p-note-title">ملاحظات الموديل</div>
-           <div class="p-note-body">${escapeHtml(options.notes)}</div>
+           <div class="p-note-body">${escapeHtml(toLatinDigits(options.notes))}</div>
          </div>`
       : '';
 
   const bodyHtml = `
     ${renderQcStageBannerHtml(options.stageLabel)}
+    ${renderQcHeroImageHtml(options.imageUrl, options.imageCrop, options.modelCode)}
 
-    <div class="p-info-card">
-      ${imageBlock}
-      <div class="p-fields">
-        <div class="p-field"><span class="p-k">كود الموديل</span><span class="p-v">${escapeHtml(options.modelCode)}</span></div>
-        <div class="p-field"><span class="p-k">نوع الموديل</span><span class="p-v">${escapeHtml(options.modelType || '—')}</span></div>
-        <div class="p-field"><span class="p-k">مرحلة العد</span><span class="p-v"><strong>${escapeHtml(bannerLabel)}</strong></span></div>
-        <div class="p-field"><span class="p-k">التاريخ</span><span class="p-v num">${escapeHtml(today)}</span></div>
-        <div class="p-field full"><span class="p-k">القطع</span><span class="p-v">${escapeHtml(parts.map((p) => getPartLabel(p.key)).join(' + '))}</span></div>
-        <div class="p-field full"><span class="p-k">المقاسات</span><span class="p-v chips">${sizes.map((s) => `<span class="chip">${escapeHtml(s)}</span>`).join('')}</span></div>
+    <div class="qc-meta-card">
+      <div class="qc-meta-grid">
+        <div class="qc-meta-item"><span class="qc-meta-k">كود الموديل:</span><span class="qc-meta-v num">${escapeHtml(modelCodeText)}</span></div>
+        <div class="qc-meta-item"><span class="qc-meta-k">النوع:</span><span class="qc-meta-v">${escapeHtml(options.modelType || '—')}</span></div>
+        <div class="qc-meta-item"><span class="qc-meta-k">المرحلة:</span><span class="qc-meta-v">${escapeHtml(bannerLabel)}</span></div>
+        <div class="qc-meta-item"><span class="qc-meta-k">التاريخ:</span><span class="qc-meta-v num">${escapeHtml(today)}</span></div>
       </div>
     </div>
 
     ${partTablesHtml}
+    ${multiPartGrandTotalBox}
     ${notesBlock}
 
     ${renderSignatureBar(['توقيع مستلم الفرز', 'اعتماد مشرف الجودة', 'توقيع الكنترول'], true)}
   `;
 
   openUnifiedPrintWindow({
-    documentTitle: `ورقة جرد الفرز (${bannerLabel}) - ${options.modelCode}`,
+    documentTitle: `ورقة عد وفرز (${bannerLabel}) - ${modelCodeText}`,
     mode: 'fit-single-page',
-    orientation: useLandscape ? 'landscape' : 'portrait',
+    orientation: 'portrait',
     header: {
       siteName: options.siteName,
       logo: options.logo,
       title: `مصفوفة الفرز والعد — ${bannerLabel}`,
-      subtitle: `قسم الفرز والكنترول والجودة — موديل ${options.modelCode}`,
+      subtitle: `قسم الفرز والكنترول والجودة — موديل ${modelCodeText}`,
       compact: true
     },
     bodyHtml,
-    extraCss: `
-      ${QC_STAGE_BANNER_CSS}
-      .thumb {
-        width: ${thumbPx}px;
-        height: ${thumbPx}px;
-        flex: 0 0 auto;
-        border: 1px solid #cbd5e1;
-        border-radius: 6px;
-        overflow: hidden;
-        background: #f8fafc;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-      .thumb img { width: 100%; height: 100%; object-fit: contain; }
-      .qc-cropbox { position: relative; overflow: hidden; border-radius: 4px; background: #ffffff; }
-      .part-wrap { margin-bottom: 5px; break-inside: avoid; page-break-inside: avoid; }
-      table.qc-sheet-table { table-layout: fixed; font-size: 10px; margin-bottom: 4px; }
-      table.qc-sheet-table th, table.qc-sheet-table td { border: 1.2px solid #334155; padding: 3.5px 4px; }
-      table.qc-sheet-table td.cell-blank { height: 22px; background: #ffffff !important; }
-      .th-sub { font-size: 8px; font-weight: 600; color: #475569; margin-top: 1px; }
-    `,
+    extraCss: QC_SHARED_PRINT_CSS,
     popupBlockedMessage: 'يرجى السماح بالنوافذ المنبثقة (Pop-ups) لطباعة ورقة الفرز.'
   });
 };

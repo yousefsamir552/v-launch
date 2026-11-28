@@ -1,5 +1,35 @@
 from rest_framework import permissions
-from .models import UserProfile, HR_PERM_KEYS, READINESS_PERM_KEYS, PREVIOUS_MODELS_PERM_KEY
+from .models import (
+    UserProfile,
+    HR_PERM_KEYS,
+    READINESS_PERM_KEYS,
+    PREVIOUS_MODELS_PERM_KEY,
+    MODEL_STAGE_ROLLBACK_PERM_KEY,
+)
+
+
+def can_rollback_model_stage(profile) -> bool:
+    """
+    صلاحية مستقلة لصفحة سجل المراحل والتراجع (History / Undo):
+    تُفعّل افتراضياً للإدارة العليا (sudo) فقط أو لمن مُنح صلاحية model_stage_rollback صراحةً.
+    """
+    if profile is None:
+        return False
+    if profile.is_sudo or (profile.username or '').lower() == 'sudo':
+        return True
+    return bool(profile.has_perm(MODEL_STAGE_ROLLBACK_PERM_KEY))
+
+
+class CanRollbackModelStage(permissions.BasePermission):
+    """يتحقق من صلاحية سجل المراحل والتراجع (model_stage_rollback)."""
+    message = 'ليس لديك صلاحية التراجع عن مراحل الموديلات (History / Undo).'
+
+    def has_permission(self, request, view):
+        profile = resolve_profile_from_request(request)
+        if profile is None:
+            return False
+        request.user_profile = profile
+        return can_rollback_model_stage(profile)
 
 
 def can_view_previous_models(profile) -> bool:

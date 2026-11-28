@@ -397,6 +397,12 @@ export const ADMIN_AND_SETTINGS_PERMISSIONS_LIST: {
     label: 'تخصيص شكل التنقل والواجهة',
     description: 'التبديل بين القائمة الجانبية ووضع كروت التنقل، التحكم بوضع المجموعة الواحدة (Accordion)، وترتيب وتخصيص صفحة الكروت',
     badge: 'واجهة وتنقل'
+  },
+  {
+    key: 'model_stage_rollback',
+    label: 'سجل المراحل والتراجع (History / Undo)',
+    description: 'إرجاع أي موديل خطوة أو أكثر للخلف بأمان مع توثيق السبب وحفظ نسخة دائمة من البيانات المتراجع عنها (مفعّلة افتراضياً لـ sudo فقط)',
+    badge: 'إدارة عليا'
   }
 ];
 
@@ -575,7 +581,8 @@ export const DEFAULT_PERMISSIONS: RolePermissions = {
   readiness_packaging: false,
   readiness_dest: false,
   previous_models_view: false,
-  customize_navigation: false
+  customize_navigation: false,
+  model_stage_rollback: false
 };
 
 export const RoleManagementSection: React.FC = () => {
@@ -808,6 +815,7 @@ export const RoleManagementSection: React.FC = () => {
         next.readiness_dest = true;
         next.previous_models_view = true;
         next.customize_navigation = true;
+        next.model_stage_rollback = false;
       } else if (preset === 'all_view') {
         SYSTEM_SECTIONS.forEach((s) => {
           (next as any)[`${s.key}_view`] = true;
@@ -850,6 +858,7 @@ export const RoleManagementSection: React.FC = () => {
         next.readiness_packaging = true;
         next.readiness_dest = true;
         next.customize_navigation = false;
+        next.model_stage_rollback = false;
       } else if (preset === 'warehouse_only') {
         SYSTEM_SECTIONS.forEach((s) => {
           const isWh = s.key.includes('warehouse') || s.key === 'purchase_requests';

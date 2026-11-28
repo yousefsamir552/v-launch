@@ -8,6 +8,7 @@ from .views import (
     AccessoryTypeViewSet, AccessoryViewSet, AccessoryTransactionViewSet,
     PurchaseRequestViewSet,
     ModelItemViewSet, ModelRequirementViewSet, ModelAccessoryViewSet,
+    ModelStageRollbackLogViewSet,
     CuttingRecordViewSet, QCRecordViewSet, PrintDispatchViewSet,
     SewingDispatchViewSet, NotificationViewSet, InternalMessageViewSet,
     AuditLogViewSet, ReportsViewSet,
@@ -40,6 +41,7 @@ router.register(r'accessories', AccessoryViewSet)
 router.register(r'accessory-transactions', AccessoryTransactionViewSet)
 router.register(r'purchase-requests', PurchaseRequestViewSet)
 router.register(r'models', ModelItemViewSet)
+router.register(r'model-stage-rollbacks', ModelStageRollbackLogViewSet, basename='model-stage-rollbacks')
 router.register(r'model-requirements', ModelRequirementViewSet)
 router.register(r'model-accessories', ModelAccessoryViewSet)
 router.register(r'cutting-records', CuttingRecordViewSet)

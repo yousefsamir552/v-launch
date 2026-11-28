@@ -466,6 +466,83 @@ export const matchLateRule = (
   return null;
 };
 
+export const earlyMinutesFor = (
+  checkOut?: string | null,
+  officialStart?: string | null,
+  officialEnd?: string | null,
+  checkIn?: string | null
+): number => {
+  let outMinutes = timeToMinutes(checkOut);
+  const startMinutes = timeToMinutes(officialStart);
+  const endMinutes = timeToMinutes(officialEnd);
+  if (outMinutes == null || startMinutes == null || endMinutes == null) return 0;
+  const isOvernight = endMinutes <= startMinutes;
+  const effEnd = isOvernight ? endMinutes + 1440 : endMinutes;
+  if (isOvernight && outMinutes <= startMinutes) {
+    outMinutes += 1440;
+  } else if (!isOvernight) {
+    const inMinutes = timeToMinutes(checkIn);
+    if (inMinutes != null && outMinutes < inMinutes) {
+      outMinutes += 1440;
+    }
+  }
+  const diff = effEnd - outMinutes;
+  return diff > 0 ? Math.round(diff) : 0;
+};
+
+export const matchEarlyDepartureRule = (
+  rules: HRAttendanceRule[] | undefined,
+  earlyMinutes: number
+): HRAttendanceRule | null => {
+  if (!rules || earlyMinutes <= 0) return null;
+  const candidates = rules.filter((rule) => rule.violation_type === 'early_departure');
+  if (candidates.length === 0) return null;
+  const fromValue = (rule: HRAttendanceRule) => Number(rule.from_minutes) || 0;
+  const toValue = (rule: HRAttendanceRule): number | null => {
+    const raw = rule.to_minutes;
+    if (raw === undefined || raw === null || (raw as unknown) === '') return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+  let best: HRAttendanceRule | null = null;
+  let bestFrom = -Infinity;
+  candidates.forEach((rule) => {
+    const from = fromValue(rule);
+    const to = toValue(rule);
+    if (earlyMinutes < from) return;
+    if (to != null && earlyMinutes > to) return;
+    if (from > bestFrom) {
+      best = rule;
+      bestFrom = from;
+    }
+  });
+  if (best) return best;
+  const minFrom = candidates.reduce<number>(
+    (min, rule) => Math.min(min, fromValue(rule)),
+    Infinity
+  );
+  if (Number.isFinite(minFrom) && earlyMinutes >= minFrom) {
+    const lowerTiers = candidates.filter((rule) => {
+      const to = toValue(rule);
+      return to != null && to < earlyMinutes;
+    });
+    const higherTiers = candidates.filter((rule) => fromValue(rule) > earlyMinutes);
+    if (lowerTiers.length > 0 && higherTiers.length > 0) {
+      return lowerTiers.reduce((acc, rule) => {
+        const accTo = toValue(acc) ?? -Infinity;
+        const ruleTo = toValue(rule) ?? -Infinity;
+        return ruleTo > accTo || (ruleTo === accTo && fromValue(rule) > fromValue(acc)) ? rule : acc;
+      });
+    }
+    return candidates.reduce((acc, rule) => {
+      const accTo = toValue(acc) ?? Infinity;
+      const ruleTo = toValue(rule) ?? Infinity;
+      return ruleTo > accTo || (ruleTo === accTo && fromValue(rule) > fromValue(acc)) ? rule : acc;
+    });
+  }
+  return null;
+};
+
 /** قرار الغياب الفعلي للسجل مع التوافق الكامل مع السجلات القديمة. */
 export const effectiveAbsenceDecision = (
   record?: HRAttendanceRecord | null

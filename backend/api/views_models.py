@@ -1,6 +1,8 @@
 from .views_common import *
 from .views_common import _truthy_permission_keys, _accessory_price_snapshot
 from .services_pipeline import refund_model_consumed_inventory
+from .permissions import CanRollbackModelStage, can_rollback_model_stage
+from .services_rollback import build_rollback_preview, execute_model_stage_rollback
 
 DESIGN_STAGES = ('مرحلة التصميم', 'تصميم')
 
@@ -199,12 +201,21 @@ class ModelItemViewSet(BasePermViewSet):
         if profile is None:
             raise PermissionDenied('مطلوب تسجيل الدخول')
 
-        if request.method in permissions.SAFE_METHODS:
-            if not any(self._section_allowed(profile, s) for s in self.MODEL_READ_SECTIONS):
-                raise PermissionDenied('ليس لديك صلاحية عرض الموديلات')
+        action_name = getattr(self, 'action', None)
+        # صلاحية مستقلة لصفحة سجل المراحل والتراجع (History / Undo):
+        # محصورة بصلاحية model_stage_rollback (أو sudo) فقط.
+        if action_name in ('rollback_preview', 'rollback_stage'):
+            if not can_rollback_model_stage(profile):
+                raise PermissionDenied('ليس لديك صلاحية التراجع عن مراحل الموديلات (History / Undo)')
             return
 
-        action_name = getattr(self, 'action', None)
+        if request.method in permissions.SAFE_METHODS:
+            if not (
+                can_rollback_model_stage(profile)
+                or any(self._section_allowed(profile, s) for s in self.MODEL_READ_SECTIONS)
+            ):
+                raise PermissionDenied('ليس لديك صلاحية عرض الموديلات')
+            return
         # إرجاع فائض القماش للمخزن متاح لقسم القص أو لمخزن القماش (تعديل).
         if action_name == 'return_fabric_to_warehouse' and profile.has_perm('fabric_warehouse_edit'):
             return
@@ -2353,6 +2364,34 @@ class ModelItemViewSet(BasePermViewSet):
             'packagingReadiness': packaging_readiness(model),
         })
 
+    @action(detail=True, methods=['get'], url_path='rollback-preview')
+    def rollback_preview(self, request, pk=None):
+        """معاينة المرحلة الحالية والمراحل السابقة المتاحة للتراجع قبل التنفيذ."""
+        model = self.get_object()
+        return Response(build_rollback_preview(model))
+
+    @action(detail=True, methods=['post'], url_path='rollback-stage')
+    def rollback_stage(self, request, pk=None):
+        """تنفيذ التراجع الذري الآمن للموديل إلى مرحلة سابقة مع حفظ Snapshot دائم."""
+        model = self.get_object()
+        profile = getattr(request, 'user_profile', None)
+        target_stage = request.data.get('target_stage') or request.data.get('targetStage') or ''
+        reason = request.data.get('reason') or ''
+        try:
+            rollback_log, updated_model = execute_model_stage_rollback(
+                model, target_stage, reason, request, profile
+            )
+        except ValueError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        sync_reserved_quantities()
+        return Response({
+            'status': 'rolled_back',
+            'rollback_log': ModelStageRollbackLogSerializer(rollback_log).data,
+            'model': ModelItemSerializer(updated_model, context={'request': request}).data,
+            'preview': build_rollback_preview(updated_model),
+        })
+
 
 class ModelRequirementViewSet(BasePermViewSet):
     permission_classes = [HasDynamicSectionPermission]
@@ -2666,5 +2705,27 @@ class ModelAccessoryViewSet(BasePermViewSet):
         m_acc.delete()
         sync_reserved_quantities()
         return Response({'status': 'deleted'})
+
+
+class ModelStageRollbackLogViewSet(viewsets.ReadOnlyModelViewSet):
+    """قراءة سجل عمليات التراجع عن مراحل الموديلات (دائم — قراءة فقط)."""
+    queryset = ModelStageRollbackLog.objects.select_related('model_item').all()
+    serializer_class = ModelStageRollbackLogSerializer
+    permission_classes = [CanRollbackModelStage]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        q = (self.request.query_params.get('q') or '').strip()
+        if q:
+            qs = qs.filter(
+                Q(model_code__icontains=q)
+                | Q(reason__icontains=q)
+                | Q(performed_by__icontains=q)
+            )
+        model_code = (self.request.query_params.get('model_code') or '').strip()
+        if model_code:
+            qs = qs.filter(model_code__iexact=model_code)
+        return qs
+
 
 

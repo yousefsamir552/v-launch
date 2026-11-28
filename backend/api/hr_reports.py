@@ -279,6 +279,7 @@ def _compute_month_accrual(records_by_date, month_key, up_to_iso,
     unexcused_absence_days = Decimal('0')
     excused_unpaid_absence_days = Decimal('0')
     sunday_deduction_days = Decimal('0')
+    weekly_off_extra_penalty_days = Decimal('0')
 
     mult_dec = max(Decimal('0'), _D(weekly_off_work_multiplier, '1'))
     partial_mult_default = max(Decimal('0'), _D(weekly_off_partial_hour_multiplier, '1'))
@@ -294,25 +295,41 @@ def _compute_month_accrual(records_by_date, month_key, up_to_iso,
         rec_in = getattr(record, 'check_in', None) if record else None
         rec_out = getattr(record, 'check_out', None) if record else None
         explicit_off_hours = getattr(record, 'weekly_off_worked_hours', None) if record else None
+        has_weekly_off_override = bool(
+            record and str(getattr(record, 'weekly_off_override', '') or 'default').strip() in ('deduct_1', 'deduct_2')
+        )
         has_check_in = bool(rec_in) or bool(explicit_off_hours and float(explicit_off_hours) > 0)
-        has_any_punch = bool(rec_in or rec_out or (explicit_off_hours and float(explicit_off_hours) > 0))
+        has_any_punch = bool(rec_in or rec_out or (explicit_off_hours and float(explicit_off_hours) > 0) or has_weekly_off_override)
         if up_to_iso and cursor > up_to_iso and not has_any_punch:
             continue
 
         if cursor.weekday() == weekly_off_index:
-            raw_week_dates = [cursor - timedelta(days=offset) for offset in range(6, 0, -1)]
-            scoped_week = eligible_week_dates(
-                raw_week_dates, hire_date=hire_date, termination_date=termination_date
+            override_val = (
+                str(getattr(record, 'weekly_off_override', '') or 'default').strip()
+                if record
+                else 'default'
             )
-            if scoped_week and any(day_key in records_by_date for day_key in scoped_week):
-                ded_dec = _weekly_off_deduction_for_date_dec(
-                    records_by_date, cursor, hire_date=hire_date, termination_date=termination_date
-                )
-                sunday_deduction_days += ded_dec
-                paid_weekly_off_days += max(Decimal('0'), Decimal('1') - ded_dec)
-            elif month_complete and not is_partial_month:
-                # أسبوع كامل بلا أي حضور لموظف منتظم في شهر مكتمل => خصم يوم الإجازة كاملاً.
+            if override_val == 'deduct_1':
+                # قرار المشرف بإلغاء إجازة الأسبوع (خصم يوم واحد — يُعامل كيوم غير مدفوع)
                 sunday_deduction_days += Decimal('1')
+            elif override_val == 'deduct_2':
+                # قرار المشرف بإلغاء إجازة الأسبوع (خصم يومين — عدم دفع الإجازة + خصم يوم جزاء إضافي)
+                sunday_deduction_days += Decimal('2')
+                weekly_off_extra_penalty_days += Decimal('1')
+            else:
+                raw_week_dates = [cursor - timedelta(days=offset) for offset in range(6, 0, -1)]
+                scoped_week = eligible_week_dates(
+                    raw_week_dates, hire_date=hire_date, termination_date=termination_date
+                )
+                if scoped_week and any(day_key in records_by_date for day_key in scoped_week):
+                    ded_dec = _weekly_off_deduction_for_date_dec(
+                        records_by_date, cursor, hire_date=hire_date, termination_date=termination_date
+                    )
+                    sunday_deduction_days += ded_dec
+                    paid_weekly_off_days += max(Decimal('0'), Decimal('1') - ded_dec)
+                elif month_complete and not is_partial_month:
+                    # أسبوع كامل بلا أي حضور لموظف منتظم في شهر مكتمل => خصم يوم الإجازة كاملاً.
+                    sunday_deduction_days += Decimal('1')
 
             if has_check_in:
                 worked_weekly_off_days += Decimal('1')
@@ -359,8 +376,12 @@ def _compute_month_accrual(records_by_date, month_key, up_to_iso,
         base_earned_days = max(Decimal('0'), Decimal('30') - total_unpaid_absence_days - sunday_deduction_days)
         earned_days_raw_dec = base_earned_days + weekly_off_extra_days_dec
     else:
-        # المعيَّن أو التارك في منتصف الشهر (أو الشهر المفتوح قبل نهايته): نحاسب بالأيام الفعلية.
-        base_earned_days = min(Decimal('30'), attended_regular_days + paid_weekly_off_days)
+        # المعيَّن أو التارك في منتصف الشهر (أو الشهر المفتوح قبل نهايته): نحاسب بالأيام الفعلية
+        # مع خصم أي جزاء إضافي لإلغاء إجازة الأحد (خصم يومين => يوم غير مدفوع + يوم جزاء).
+        base_earned_days = max(
+            Decimal('0'),
+            min(Decimal('30'), attended_regular_days + paid_weekly_off_days) - weekly_off_extra_penalty_days,
+        )
         earned_days_raw_dec = base_earned_days + weekly_off_extra_days_dec
 
     return {

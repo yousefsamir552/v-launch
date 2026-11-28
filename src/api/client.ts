@@ -630,6 +630,22 @@ export const api = {
       body: JSON.stringify(data)
     }),
 
+  // سجل المراحل والتراجع للموديلات (History / Undo)
+  getModelRollbackPreview: (modelId: string) =>
+    request<any>(`/models/${encodeURIComponent(modelId)}/rollback-preview/`),
+  rollbackModelStage: (modelId: string, data: { target_stage: string; reason: string }) =>
+    request<any>(`/models/${encodeURIComponent(modelId)}/rollback-stage/`, {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  getModelStageRollbacks: (params?: { q?: string; model_code?: string }) =>
+    request<any[]>(
+      `/model-stage-rollbacks/${buildQuery({
+        q: params?.q,
+        model_code: params?.model_code
+      })}`
+    ),
+
   // خامات التشغيل والأمبالاج (Packaging & Operating Materials MRP)
   getPackagingMaterialRules: () => request<any[]>('/packaging-material-rules/'),
   savePackagingMaterialRule: (data: any) =>

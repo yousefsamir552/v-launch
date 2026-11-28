@@ -12,7 +12,9 @@ import {
   Lock,
   Star,
   Search,
-  Clock
+  Clock,
+  AlertTriangle,
+  Calendar
 } from 'lucide-react';
 import { DispatchStatus, GarmentPart, PART_EMOJI, getPartLabel, PrintDispatch, PART_STAGE_LABELS, PartStage } from '../types';
 import { PrintShopOrderModal } from './PrintShopOrderModal';
@@ -579,14 +581,14 @@ export const DispatchAssemblyView: React.FC = () => {
         </div>
       )}
 
-      {/* Dispatches Tracking Table */}
+      {/* Dispatches Tracking Table — unified layout matching SewingView active dispatches */}
       <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
-        <div className="p-6 border-b border-slate-100 flex items-center justify-between">
+        <div className="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Truck className="w-5 h-5 text-teal-700" />
             <h3 className="font-extrabold text-base text-slate-900">
               {effectiveShowCompleted
-                ? 'سجل تشغيلات المطابع السابقة (المستلمة)'
+                ? 'سجل تشغيلات المطابع والتطريز السابقة (المستلمة)'
                 : 'سجل تشغيلات المطابع والتطريز النشطة'}
             </h3>
           </div>
@@ -599,173 +601,280 @@ export const DispatchAssemblyView: React.FC = () => {
           <table className="w-full text-xs text-start">
             <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
               <tr>
-                <th className="px-6 py-3.5">كود الموديل</th>
-                <th className="px-6 py-3.5">المطبعة / ورشة التطريز</th>
+                <th className="px-6 py-3.5">الموديل وصورته</th>
+                <th className="px-6 py-3.5 text-center">القطعة المستهدفة</th>
+                <th className="px-6 py-3.5">اسم المطبعة / ورشة التطريز</th>
                 <th className="px-6 py-3.5 text-center">القطع المرسلة</th>
-                <th className="px-6 py-3.5 text-center">نوع القطعة</th>
-                <th className="px-6 py-3.5">نوع الطباعة / التشغيل</th>
                 {canViewPrintingPrices() && (
                   <>
-                    <th className="px-6 py-3.5 text-center">تكلفة القطعة</th>
-                    <th className="px-6 py-3.5 text-center">الإجمالي</th>
+                    <th className="px-6 py-3.5 text-center">سعر القطعة</th>
+                    <th className="px-6 py-3.5 text-center">إجمالي التشغيل</th>
                   </>
                 )}
                 <th className="px-6 py-3.5 text-center">تاريخ الإرسال</th>
-                <th className="px-6 py-3.5 text-center">الاستلام المتوقع / الفعلي</th>
-                <th className="px-6 py-3.5 text-center">الحالة</th>
-                <th className="px-6 py-3.5 text-center">الإجراء</th>
+                <th className="px-6 py-3.5 text-center">تاريخ الاستلام المتوقع / الفعلي</th>
+                <th className="px-6 py-3.5 text-center">الحالة والتنبيه</th>
+                <th className="px-6 py-3.5 text-center">الإجراءات</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {visibleDispatches.length > 0 ? (
                 visibleDispatches.map((disp) => {
                   const m = models.find((model) => model.id === disp.model_id);
+                  const isShirt = (disp.piece_type || 'shirt') === 'shirt';
+                  const totalPieces = Math.max(0, Number(disp.pieces_count || 0));
                   const receivedPieces = Math.max(0, Number(disp.received_pieces || 0));
-                  const remainingPieces = Math.max(0, Number(disp.pieces_count || 0) - receivedPieces);
+                  const remainingPieces = Math.max(0, totalPieces - receivedPieces);
                   const isReceivedStatus = disp.status === 'تم الاستلام بالمصنع';
+                  const progressPct = isReceivedStatus
+                    ? 100
+                    : totalPieces > 0
+                      ? Math.min(100, Math.round((receivedPieces / totalPieces) * 100))
+                      : 0;
 
-                  return (
-                    <tr key={disp.id} className="hover:bg-slate-50 transition">
-                      <td className="px-6 py-4 font-bold text-slate-900 flex items-center gap-2">
-                        {m && (
-                          <ZoomableImage
-                            src={m.image}
-                            alt={m.model_code}
-                            downloadName={`${m.model_code}.jpg`}
-                            className="w-9 h-9 rounded-lg object-contain bg-white border p-0.5"
-                          />
-                        )}
-                        <span>{m?.model_code || 'موديل'}</span>
-                      </td>
-                      <td className="px-6 py-4 font-bold text-slate-800">{disp.shop_name}</td>
-                      <td className="px-6 py-4 text-center font-black text-slate-900 text-sm">
-                        <div>{Number(disp.pieces_count || 0).toLocaleString('en-US')}</div>
-                        {isReceivedStatus ? (
-                          <div className="mt-1 text-[10px] font-bold text-emerald-700">
-                            {receivedPieces > 0
-                              ? `مستلم: ${receivedPieces.toLocaleString('en-US')}`
-                              : 'بانتظار العد بالفرز'}
-                          </div>
-                        ) : receivedPieces > 0 ? (
-                          <div className="mt-1 text-[10px] font-bold text-amber-700">
-                            مستلم {receivedPieces.toLocaleString('en-US')} • متبقي {remainingPieces.toLocaleString('en-US')}
-                          </div>
-                        ) : null}
-                      </td>
-                      <td className="px-6 py-4 text-center">
-                        <span className="px-2 py-0.5 rounded-md bg-teal-700 text-white font-bold text-[10px] whitespace-nowrap">
-                          {disp.piece_label || getPartLabel(disp.piece_type || 'shirt')}
+                  const renderDateStatusBadge = () => {
+                    if (isReceivedStatus) {
+                      return (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">
+                          <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                          تم الاستلام بالفرز
                         </span>
-                      </td>
-                      <td className="px-6 py-4 text-slate-600 font-medium">
-                        {disp.print_type}
-                        {disp.print_location && (
-                          <span className="block text-[10px] text-teal-700 font-bold">
-                            📍 {disp.print_location}
-                          </span>
-                        )}
-                        {disp.print_details && (
-                          <span className="block text-[10px] text-slate-400">{disp.print_details}</span>
-                        )}
-                        {disp.notes && <span className="block text-[10px] text-slate-400">{disp.notes}</span>}
-                      </td>
-
-                      {/* Printing Cost Columns guarded by permission */}
-                      {canViewPrintingPrices() && (
-                        <>
-                          <td className="px-6 py-4 text-center font-mono font-bold text-slate-700">
-                            {disp.cost_per_piece ? `${disp.cost_per_piece} ج.م` : '-'}
-                          </td>
-                          <td className="px-6 py-4 text-center font-mono font-black text-teal-800">
-                            {disp.total_cost ? `${disp.total_cost.toLocaleString('en-US')} ج.م` : '-'}
-                          </td>
-                        </>
-                      )}
-
-                      <td className="px-6 py-4 text-center text-slate-500 font-mono">
-                        {disp.dispatched_at}
-                      </td>
-                      <td className="px-6 py-4 text-center">
-                        {disp.expected_delivery_date ? (() => {
-                          const today = new Date();
-                          today.setHours(0, 0, 0, 0);
-                          const exp = new Date(disp.expected_delivery_date);
-                          exp.setHours(0, 0, 0, 0);
-                          const diff = Math.round((exp.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-                          const isReceived = disp.status === 'تم الاستلام بالمصنع';
-
-                          if (!isReceived && diff < 0) {
-                            return (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black bg-red-100 text-red-700 border border-red-300 animate-pulse">
-                                🚨 متأخر ({Math.abs(diff)} يوم)
-                              </span>
-                            );
-                          }
-                          if (!isReceived && diff === 0) {
-                            return (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300">
-                                ⏰ موعد اليوم!
-                              </span>
-                            );
-                          }
-                          if (!isReceived && diff === 1) {
-                            return (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-200">
-                                📅 غداً
-                              </span>
-                            );
-                          }
-                          return (
-                            <span className="font-mono text-slate-700 text-xs font-semibold">
-                              {disp.expected_delivery_date}
-                            </span>
-                          );
-                        })() : (
-                          <span className="text-slate-400">-</span>
-                        )}
-                        {disp.received_at && (
-                          <span className="block mt-1 font-mono text-[10px] font-bold text-emerald-700">
-                            استلم: {disp.received_at}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-6 py-4 text-center">
+                      );
+                    }
+                    if (!disp.expected_delivery_date) {
+                      return (
                         <span
-                          className={`inline-block px-3 py-1 rounded-full text-xs font-bold border ${getStatusBadge(
+                          className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${getStatusBadge(
                             disp.status
                           )}`}
                         >
                           {disp.status}
                         </span>
+                      );
+                    }
+                    const today = new Date();
+                    today.setHours(0, 0, 0, 0);
+                    const target = new Date(disp.expected_delivery_date);
+                    target.setHours(0, 0, 0, 0);
+                    const diffDays = Math.round(
+                      (target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)
+                    );
+                    if (diffDays < 0) {
+                      return (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-red-100 text-red-700 border border-red-300 animate-pulse">
+                          <AlertTriangle className="w-3.5 h-3.5 text-red-600" />
+                          متأخر {Math.abs(diffDays)} يوم عن الموعد!
+                        </span>
+                      );
+                    }
+                    if (diffDays === 0) {
+                      return (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300">
+                          <Clock className="w-3.5 h-3.5 text-amber-600" />
+                          موعد الاستلام اليوم
+                        </span>
+                      );
+                    }
+                    if (diffDays === 1) {
+                      return (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 text-blue-800 border border-blue-200">
+                          <Calendar className="w-3 h-3 text-blue-600" />
+                          موعد الاستلام غداً
+                        </span>
+                      );
+                    }
+                    return (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700">
+                        <Calendar className="w-3 h-3 text-slate-400" />
+                        متبقي {diffDays} أيام ({disp.expected_delivery_date})
+                      </span>
+                    );
+                  };
+
+                  return (
+                    <tr key={disp.id} className="hover:bg-slate-50/80 transition">
+                      {/* 1) الموديل وصورته */}
+                      <td className="px-6 py-4 font-bold text-slate-900">
+                        <div className="flex items-center gap-3">
+                          {m && (
+                            <div className="w-12 h-12 rounded-xl bg-white border border-slate-200 p-1 shrink-0 flex items-center justify-center overflow-hidden">
+                              <ZoomableImage
+                                src={m.image}
+                                alt={m.model_code}
+                                downloadName={`${m.model_code}.jpg`}
+                                className="w-full h-full object-contain"
+                              />
+                            </div>
+                          )}
+                          <div>
+                            <span className="block text-slate-900 font-extrabold text-sm">
+                              {m?.model_code || '—'}
+                            </span>
+                            <span className="text-[11px] text-slate-500">
+                              {m?.model_type || 'ملابس جاهزة'}
+                            </span>
+                          </div>
+                        </div>
                       </td>
+
+                      {/* 2) القطعة المستهدفة */}
                       <td className="px-6 py-4 text-center">
-                        <div className="flex flex-wrap items-center justify-center gap-1.5">
-                          {disp.status !== 'تم الاستلام بالمصنع' && canEdit ? (
-                            <button
-                              onClick={() => openReceiveModal(disp)}
-                              className="px-3.5 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition shadow-xs cursor-pointer"
-                              title="تسجيل وقت الاستلام بالمصنع وتحويل تلقائي للعد بعد الطباعة"
+                        <span
+                          className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-black ${
+                            isShirt
+                              ? 'bg-blue-100 text-blue-800 border border-blue-200'
+                              : disp.piece_type === 'jacket'
+                              ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                              : disp.piece_type === 'single'
+                              ? 'bg-purple-100 text-purple-800 border border-purple-200'
+                              : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                          }`}
+                        >
+                          {disp.piece_label || getPartLabel(disp.piece_type || 'shirt')}
+                        </span>
+                      </td>
+
+                      {/* 3) اسم المطبعة / ورشة التطريز + تفاصيل الطباعة والملاحظات */}
+                      <td className="px-6 py-4 font-extrabold text-slate-800">
+                        <div className="flex items-center gap-1.5">
+                          <Printer className="w-4 h-4 text-teal-600 shrink-0" />
+                          <span>{disp.shop_name}</span>
+                        </div>
+                        <div className="mt-0.5 space-y-0.5 font-normal">
+                          {(disp.print_type || disp.print_location) && (
+                            <p className="text-[11px] text-teal-700 font-bold">
+                              {disp.print_type || ''}
+                              {disp.print_location ? ` • 📍 ${disp.print_location}` : ''}
+                            </p>
+                          )}
+                          {disp.print_details && (
+                            <p className="text-[11px] text-slate-500 max-w-xs truncate">
+                              {disp.print_details}
+                            </p>
+                          )}
+                          {disp.notes && (
+                            <p className="text-[11px] text-slate-500 max-w-xs truncate">
+                              {disp.notes}
+                            </p>
+                          )}
+                        </div>
+                      </td>
+
+                      {/* 4) القطع المرسلة مع شريط التقدم (مستلم / متبقي) */}
+                      <td className="px-6 py-4 text-center font-black text-slate-900 text-sm">
+                        <div>{totalPieces.toLocaleString('en-US')} ق</div>
+                        <div className="mt-1.5 w-28 mx-auto">
+                          <div className="h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${
+                                isReceivedStatus || remainingPieces === 0
+                                  ? 'bg-emerald-600'
+                                  : receivedPieces > 0
+                                    ? 'bg-amber-500'
+                                    : 'bg-slate-300'
+                              }`}
+                              style={{ width: `${progressPct}%` }}
+                            />
+                          </div>
+                          <div className="mt-1 flex items-center justify-between text-[10px] font-bold">
+                            <span className="text-emerald-700">
+                              مستلم {receivedPieces.toLocaleString('en-US')}
+                            </span>
+                            <span
+                              className={
+                                !isReceivedStatus && remainingPieces > 0
+                                  ? 'text-amber-700'
+                                  : 'text-slate-400'
+                              }
                             >
-                              استلام بالمصنع 📥
-                            </button>
-                          ) : (
-                            <span className="text-emerald-700 font-bold text-xs flex items-center justify-center gap-1">
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              <span>مستلم بالفرز</span>
+                              متبقي {(isReceivedStatus ? 0 : remainingPieces).toLocaleString('en-US')}
+                            </span>
+                          </div>
+                        </div>
+                        {disp.status === 'استلام جزئي' && (
+                          <span className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                            <Clock className="w-3 h-3" />
+                            استلام جزئي
+                          </span>
+                        )}
+                      </td>
+
+                      {/* 5) التكلفة (محمية بالصلاحية) */}
+                      {canViewPrintingPrices() && (
+                        <>
+                          <td className="px-6 py-4 text-center font-mono font-bold text-slate-700">
+                            {disp.cost_per_piece ? `${disp.cost_per_piece} ج.م` : '—'}
+                          </td>
+                          <td className="px-6 py-4 text-center font-mono font-black text-teal-800">
+                            {disp.total_cost
+                              ? `${Number(disp.total_cost).toLocaleString('en-US')} ج.م`
+                              : '—'}
+                          </td>
+                        </>
+                      )}
+
+                      {/* 6) تاريخ الإرسال */}
+                      <td className="px-6 py-4 text-center text-slate-500 font-mono text-[11px]">
+                        {disp.dispatched_at}
+                      </td>
+
+                      {/* 7) تاريخ الاستلام المتوقع / الفعلي */}
+                      <td className="px-6 py-4 text-center font-mono font-bold text-slate-800">
+                        <div>{disp.expected_delivery_date || 'غير محدد'}</div>
+                        {disp.received_at && (
+                          <div className="mt-1 text-[10px] font-bold text-emerald-700">
+                            استلم: {disp.received_at}
+                          </div>
+                        )}
+                      </td>
+
+                      {/* 8) الحالة والتنبيه */}
+                      <td className="px-6 py-4 text-center">
+                        <div className="flex flex-col items-center gap-1">
+                          {renderDateStatusBadge()}
+                          {!isReceivedStatus && disp.expected_delivery_date && (
+                            <span
+                              className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${getStatusBadge(
+                                disp.status
+                              )}`}
+                            >
+                              {disp.status}
                             </span>
                           )}
+                        </div>
+                      </td>
+
+                      {/* 9) الإجراءات */}
+                      <td className="px-6 py-4 text-center">
+                        <div className="flex items-center justify-center gap-2">
+                          {!isReceivedStatus && canEdit ? (
+                            <button
+                              onClick={() => openReceiveModal(disp)}
+                              className="px-3 py-1.5 rounded-xl font-bold text-xs shadow-xs transition flex items-center gap-1 cursor-pointer bg-purple-700 hover:bg-purple-800 text-white whitespace-nowrap"
+                              title="تسجيل وقت الاستلام بالمصنع وتحويل تلقائي للعد بعد الطباعة"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>استلام</span>
+                            </button>
+                          ) : (
+                            <span className="text-emerald-700 font-bold text-xs flex items-center gap-1 whitespace-nowrap">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>تم</span>
+                            </span>
+                          )}
+
                           <button
                             onClick={() => setPrintTarget(disp)}
-                            className="px-3.5 py-1.5 rounded-full bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs transition shadow-xs cursor-pointer whitespace-nowrap"
+                            className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
                             title="طباعة أو حفظ أوردر المطبعة PDF"
                           >
-                            🖨️ طباعة / PDF للمطبعة
+                            <Printer className="w-4 h-4" />
                           </button>
+
                           {disp.shop_name && (() => {
                             const existingEv = workshopEvaluations.find(
                               (ev) => ev.print_dispatch_id === disp.id && ev.stage === 'printing'
                             ) || null;
-                            const dispModel = models.find((mm) => mm.id === disp.model_id);
                             const matchedW = workshops.find((w) => w.name === disp.shop_name);
                             return (
                               <button
@@ -776,14 +885,14 @@ export const DispatchAssemblyView: React.FC = () => {
                                     workshopName: disp.shop_name,
                                     stage: 'printing',
                                     modelId: disp.model_id,
-                                    modelCode: dispModel?.model_code || '—',
+                                    modelCode: m?.model_code || '—',
                                     printDispatchId: disp.id,
                                     expectedDate: disp.expected_delivery_date,
                                     actualDate: disp.received_at,
                                     existing: existingEv
                                   })
                                 }
-                                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full font-bold text-xs border transition cursor-pointer whitespace-nowrap ${
+                                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl font-bold text-xs border transition cursor-pointer whitespace-nowrap ${
                                   existingEv
                                     ? 'bg-amber-100 text-amber-800 border-amber-300 hover:bg-amber-200'
                                     : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
@@ -802,8 +911,8 @@ export const DispatchAssemblyView: React.FC = () => {
                 })
               ) : (
                 <tr>
-                  <td colSpan={canViewPrintingPrices() ? 10 : 8} className="text-center py-8 text-slate-400">
-                    لا توجد تشغيلات مسجلة للمطابع والتطريز بعد.
+                  <td colSpan={canViewPrintingPrices() ? 10 : 8} className="px-6 py-8 text-center text-slate-400">
+                    لا توجد تشغيلات مسجلة للمطابع والتطريز تطابق البحث المحدد.
                   </td>
                 </tr>
               )}

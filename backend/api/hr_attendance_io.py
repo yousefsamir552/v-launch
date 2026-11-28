@@ -1139,6 +1139,7 @@ def reapply_employee_month(settings, employee, month_start, month_end, preserve_
         worked_weekly_off = is_weekly_off and bool(record.check_in)
 
         # حذف سجل يوم الإجازة الشبح المُنشأ تلقائياً إذا لم تعد هناك أي سجلات في الأسبوع أو كان خارج فترة التوظيف.
+        override_val = str(getattr(record, 'weekly_off_override', '') or 'default').strip()
         is_auto_weekly_off_placeholder = (
             is_weekly_off
             and not record.check_in
@@ -1146,6 +1147,7 @@ def reapply_employee_month(settings, employee, month_start, month_end, preserve_
             and record.status == 'leave'
             and record.is_excused
             and not (record.excuse_note or '').strip()
+            and override_val in ('', 'default')
         )
         if is_auto_weekly_off_placeholder:
             outside_employment = bool(
@@ -1218,18 +1220,30 @@ def reapply_employee_month(settings, employee, month_start, month_end, preserve_
         weekly_off_days = 0.0
         weekly_off_note = ''
         if is_weekly_off:
-            scoped_week = eligible_week_dates(
-                _week_dates_before(record.date),
-                hire_date=hire_date,
-                termination_date=termination_date,
-            )
-            if scoped_week and any(day in records_by_date for day in scoped_week):
-                result = sunday_deduction_for_week(
-                    records_by_date, scoped_week,
-                    hire_date=hire_date, termination_date=termination_date,
+            override_val = str(getattr(record, 'weekly_off_override', '') or 'default').strip()
+            if override_val == 'deduct_1':
+                weekly_off_days = 1.0
+                weekly_off_note = 'إلغاء إجازة الأسبوع بقرار المشرف (خصم يوم واحد)'
+                if (record.excuse_note or '').strip():
+                    weekly_off_note += f' — {record.excuse_note.strip()}'
+            elif override_val == 'deduct_2':
+                weekly_off_days = 2.0
+                weekly_off_note = 'إلغاء إجازة الأسبوع بقرار المشرف (خصم يومين)'
+                if (record.excuse_note or '').strip():
+                    weekly_off_note += f' — {record.excuse_note.strip()}'
+            else:
+                scoped_week = eligible_week_dates(
+                    _week_dates_before(record.date),
+                    hire_date=hire_date,
+                    termination_date=termination_date,
                 )
-                weekly_off_days = result['sunday_deduction_days']
-                weekly_off_note = result['sunday_deduction_note']
+                if scoped_week and any(day in records_by_date for day in scoped_week):
+                    result = sunday_deduction_for_week(
+                        records_by_date, scoped_week,
+                        hire_date=hire_date, termination_date=termination_date,
+                    )
+                    weekly_off_days = result['sunday_deduction_days']
+                    weekly_off_note = result['sunday_deduction_note']
 
         new_values = {
             'status': new_status,

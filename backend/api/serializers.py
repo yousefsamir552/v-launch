@@ -8,7 +8,7 @@ from .models import (
     PurchaseRequest,
     ModelItem, ModelRequirement, ModelAccessory, ModelTimeline,
     CuttingRecord, CuttingSpreadLayer, QCRecord, PrintDispatch,
-    SewingDispatch, AppNotification, InternalMessage, AuditLog,
+    SewingDispatch, AppNotification, InternalMessage, AuditLog, ModelStageRollbackLog,
     PackagingRequirement, FinishingRecord, AssemblyStageRecord,
     WorkshopEvaluation, WORKSHOP_EVALUATION_STAGE_LABELS,
     PackagingMaterialRule, PackagingMaterialSizeRule, PackagingMaterialTransaction,
@@ -1348,6 +1348,8 @@ class HRAttendanceRecordSerializer(serializers.ModelSerializer):
             ),
             'sunday_deduction_days': float(instance.sunday_deduction_days or 0),
             'sunday_deduction_note': instance.sunday_deduction_note or '',
+            'weekly_off_override': instance.weekly_off_override or 'default',
+            'weekly_off_override_label': instance.get_weekly_off_override_display(),
             'review_status': instance.review_status,
             'review_status_label': instance.get_review_status_display(),
             'updated_at': instance.updated_at.isoformat() if instance.updated_at else '',
@@ -1462,4 +1464,34 @@ class HRPayrollSnapshotSerializer(serializers.ModelSerializer):
             'rows': instance.rows_json if isinstance(instance.rows_json, list) else [],
             'totals': instance.totals_json if isinstance(instance.totals_json, dict) else {},
             'notes': instance.notes or '',
+        }
+
+
+class ModelStageRollbackLogSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ModelStageRollbackLog
+        fields = '__all__'
+
+    def to_representation(self, instance):
+        from .services_rollback import ROLLBACK_STAGE_LABELS
+        return {
+            'id': get_ext_id(instance),
+            'model_id': get_ext_id(instance.model_item) if instance.model_item else '',
+            'model_code': instance.model_code or '',
+            'from_stage': instance.from_stage or '',
+            'from_stage_label': ROLLBACK_STAGE_LABELS.get(instance.from_stage, instance.from_stage),
+            'to_stage': instance.to_stage or '',
+            'to_stage_label': ROLLBACK_STAGE_LABELS.get(instance.to_stage, instance.to_stage),
+            'reason': instance.reason or '',
+            'performed_by': instance.performed_by or '',
+            'deleted_records_snapshot': (
+                instance.deleted_records_snapshot
+                if isinstance(instance.deleted_records_snapshot, dict)
+                else {}
+            ),
+            'created_at': (
+                timezone.localtime(instance.created_at).strftime('%Y-%m-%d %H:%M:%S')
+                if instance.created_at
+                else ''
+            ),
         }

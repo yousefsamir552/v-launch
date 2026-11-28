@@ -20,7 +20,8 @@ import {
   Scale,
   Wallet,
   Settings,
-  History
+  History,
+  RotateCcw
 } from 'lucide-react';
 import {
   CardsLayoutConfig,
@@ -56,6 +57,7 @@ export interface NavPermissionCheckers {
   canAccessHRSection: (section: HRSectionKey) => boolean;
   canAccessSettings: () => boolean;
   canViewAuditLogs: () => boolean;
+  canRollbackModelStage?: () => boolean;
   purchaseAlertCount?: number;
 }
 
@@ -69,6 +71,7 @@ export function getAuthorizedNavSections(perms: NavPermissionCheckers): NavSecti
     canAccessHRSection,
     canAccessSettings,
     canViewAuditLogs,
+    canRollbackModelStage,
     purchaseAlertCount = 0
   } = perms;
 
@@ -410,6 +413,18 @@ export function getAuthorizedNavSections(perms: NavPermissionCheckers): NavSecti
       iconBg: 'bg-slate-100',
       borderHover: 'hover:border-slate-400',
       isVisible: canViewAuditLogs()
+    },
+    {
+      id: 'model_history_undo',
+      label: 'سجل المراحل والتراجع',
+      subtitle: 'إرجاع الموديلات للمراحل السابقة (Ctrl+Z) ومراجعة سجل التراجعات الدائم',
+      defaultGroupId: 'grp-admin',
+      defaultGroupTitle: 'الإدارة والإعدادات',
+      icon: RotateCcw,
+      iconColor: 'text-rose-600',
+      iconBg: 'bg-rose-50',
+      borderHover: 'hover:border-rose-400',
+      isVisible: Boolean(canRollbackModelStage?.())
     }
   ];
 

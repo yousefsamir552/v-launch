@@ -31,6 +31,7 @@ import { ReportsView } from './components/ReportsView';
 import { HRView } from './components/HRView';
 import { LoginModal } from './components/LoginModal';
 import { NavigationCardsView } from './components/NavigationCardsView';
+import { ModelHistoryUndoView } from './components/ModelHistoryUndoView';
 
 export const App: React.FC = () => {
   const {
@@ -41,6 +42,7 @@ export const App: React.FC = () => {
     hasAssemblyPackagingAccess,
     canAccessSettings,
     canViewAuditLogs,
+    canRollbackModelStage,
     canAccessHRSection,
     canAccessReadinessStage,
     globalSettings,
@@ -163,6 +165,7 @@ export const App: React.FC = () => {
     if (tab === 'reports') return hasPermission('reports');
     if (tab === 'settings') return canAccessSettings();
     if (tab === 'logs') return canViewAuditLogs();
+    if (tab === 'model_history_undo') return canRollbackModelStage();
     if (isHrTab(tab)) {
       return canAccessHrTab(tab);
     }
@@ -451,6 +454,8 @@ export const App: React.FC = () => {
         {currentTab === 'logs' && (
           <AuditLogsView onBack={() => handleStepBack('settings')} />
         )}
+
+        {currentTab === 'model_history_undo' && <ModelHistoryUndoView />}
       </main>
 
       {/* Dynamic Footer connected to GlobalSettings (Task 3) */}

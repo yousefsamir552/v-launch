@@ -272,12 +272,41 @@ export const SewingView: React.FC = () => {
       .join('\n');
   };
 
-  // Parts currently at the sewing stage — each part is tracked independently.
+  // القطع التي لها إرسالية مكن نشطة (أو تم تسليمها بالكامل بالفعل) تختفي فوراً من قائمة «جاهز للمكن»
+  // وتُدار بالكامل من جدول «سجلات تشغيل ورش المكن النشطة» بالأسفل — بنفس سلوك قسم المطابع.
+  const openSewingKeys = new Set(
+    sewingDispatches
+      .filter((d) => d.status !== 'تم الاستلام')
+      .map((d) => `${d.model_id}-${d.piece_type || 'shirt'}`)
+  );
+
+  // Parts currently at the sewing stage AND still awaiting dispatch to a sewing workshop.
   const readyPartCards = models.flatMap((m) => {
     if (m.is_deleted) return [] as { model: Model; part: GarmentPart }[];
     const stages = getPartStages(m.id);
     return getModelParts(m.id)
-      .filter((part) => (stages[part] || 'cutting') === 'sewing')
+      .filter((part) => {
+        if ((stages[part] || 'cutting') !== 'sewing') return false;
+        if (openSewingKeys.has(`${m.id}-${part}`)) return false;
+        const partDispatches = sewingDispatches.filter(
+          (d) => d.model_id === m.id && (d.piece_type || 'shirt') === part
+        );
+        if (partDispatches.length > 0) {
+          const totalAvailable = resolvePartSewingFallbackCount(m, part, qcRecords);
+          const totalDispatched = partDispatches.reduce(
+            (sum, d) => sum + (Number(d.pieces_count) || 0),
+            0
+          );
+          // إذا لم تعد هناك كمية متبقية جاهزة للإرسال أو تم استلامها بالكامل -> لا تظهر بالأعلى
+          if (totalAvailable <= 0 || totalDispatched >= totalAvailable) return false;
+        } else {
+          const legacyDispatched =
+            (part === 'shirt' && m.sewing_shirt_status === 'في ورشة المكن') ||
+            (part === 'pants' && m.sewing_pants_status === 'في ورشة المكن');
+          if (legacyDispatched) return false;
+        }
+        return true;
+      })
       .map((part) => ({ model: m, part }));
   });
   const readyModels = models.filter(
@@ -781,50 +810,21 @@ export const SewingView: React.FC = () => {
               .map(({ model: m, part }) => {
                 const isShirt = part === 'shirt';
                 const isPants = part === 'pants';
-                // Dispatch state comes from the sewing dispatch records so each
-                // part keeps its own workshop / dates independently.
-                const partDispatches = sewingDispatches.filter(
-                  (d) => d.model_id === m.id && d.piece_type === part
-                );
-                const openDispatch = partDispatches.find((d) => d.status !== 'تم الاستلام');
-                const allReceived =
-                  partDispatches.length > 0 &&
-                  partDispatches.every((d) => d.status === 'تم الاستلام');
-                const legacyDispatched = isShirt
-                  ? m.sewing_shirt_status === 'في ورشة المكن'
-                  : isPants && m.sewing_pants_status === 'في ورشة المكن';
-                const isDispatched =
-                  Boolean(openDispatch) ||
-                  (partDispatches.length === 0 && Boolean(legacyDispatched));
-                const isReceived = allReceived && !openDispatch;
-                const workshop =
-                  openDispatch?.workshop_name ||
-                  (legacyDispatched
-                    ? isShirt
-                      ? m.sewing_shirt_workshop || ''
-                      : isPants
-                      ? m.sewing_pants_workshop || ''
-                      : ''
-                    : '');
-                const expectedDate =
-                  openDispatch?.expected_delivery_date ||
-                  (legacyDispatched
-                    ? isShirt
-                      ? m.sewing_shirt_expected_date || ''
-                      : isPants
-                      ? m.sewing_pants_expected_date || ''
-                      : ''
-                    : '');
                 const prevPieces = isShirt
                   ? m.sewing_shirt_pieces
                   : isPants
                   ? m.sewing_pants_pieces
                   : 0;
-                // Each card shows ONLY its own part quantity (no shared combined number).
-                const pieces =
-                  Number(openDispatch?.pieces_count) ||
-                  Number(prevPieces) ||
-                  resolvePartSewingFallbackCount(m, part, qcRecords);
+                const partDispatches = sewingDispatches.filter(
+                  (d) => d.model_id === m.id && (d.piece_type || 'shirt') === part
+                );
+                const alreadySent = partDispatches.reduce(
+                  (sum, d) => sum + (Number(d.pieces_count) || 0),
+                  0
+                );
+                const basePieces =
+                  Number(prevPieces) || resolvePartSewingFallbackCount(m, part, qcRecords);
+                const pieces = alreadySent > 0 ? Math.max(0, basePieces - alreadySent) : basePieces;
                 const style = PART_CARD_STYLES[part] || PART_CARD_STYLES.shirt;
 
                 return {
@@ -835,14 +835,10 @@ export const SewingView: React.FC = () => {
                   accentColor: style.accentColor,
                   badgeColor: style.badgeColor,
                   button: style.button,
-                  isDispatched,
-                  isReceived,
-                  workshop,
-                  expectedDate,
-                  pieces,
-                  dispatchRecord: openDispatch
+                  pieces
                 };
-              }).map((item) => (
+              })
+              .map((item) => (
               <div
                 key={item.id}
                 className="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-4 flex flex-col justify-between hover:bg-white/15 transition group shadow-xs"
@@ -889,72 +885,37 @@ export const SewingView: React.FC = () => {
                         موديل: {item.model.model_code}
                       </h4>
                       <p className="text-[11px] text-slate-300">
-                        العدد: <strong className="text-white font-bold">{item.pieces.toLocaleString('en-US')} ق</strong>
+                        العدد الجاهز: <strong className="text-white font-bold">{item.pieces.toLocaleString('en-US')} ق</strong>
                       </p>
                     </div>
                   </div>
 
-                  {/* Status / Workshop Info */}
+                  {/* Ready Status Info */}
                   <div className="bg-black/25 rounded-xl p-2.5 mb-3 text-xs space-y-1">
-                    {item.isReceived ? (
-                      <div className="flex items-center gap-1 text-emerald-400 font-bold">
-                        <CheckCircle className="w-3.5 h-3.5" />
-                        <span>تم الاستلام بالفرز</span>
-                      </div>
-                    ) : item.isDispatched ? (
-                      <div>
-                        <div className="text-[11px] text-slate-400">بالورشة:</div>
-                        <div className="font-black text-white truncate">{item.workshop}</div>
-                        <div className="mt-1">
-                          {getDateStatusBadge(item.expectedDate, 'في ورشة المكن')}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="text-slate-400 text-[11px] flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5 text-amber-400" />
-                        <span>بانتظار تحديد ورشة {getPartLabel(item.pieceType)}</span>
-                      </div>
-                    )}
+                    <div className="text-slate-300 text-[11px] flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5 text-amber-400" />
+                      <span>بانتظار تحديد ورشة {getPartLabel(item.pieceType)} للتسليم</span>
+                    </div>
                   </div>
                 </div>
 
-                {/* Actions */}
+                {/* Actions: Dispatch ONLY — post-dispatch actions live exclusively in the active dispatches table below */}
                 <div className="pt-2 border-t border-white/10">
-                  {item.isReceived ? (
-                    <div className="w-full py-2 px-3 rounded-xl bg-emerald-500/20 text-emerald-300 font-bold text-xs text-center">
-                      جاهز بالفرز والجودة
-                    </div>
-                  ) : item.isDispatched ? (
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => {
-                          if (item.dispatchRecord) {
-                            handleReceive(item.dispatchRecord);
-                          }
-                        }}
-                        className="flex-1 py-2 px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-black text-xs transition flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
-                      >
-                        <CheckCircle className="w-3.5 h-3.5" />
-                        <span>استلام {getPartLabel(item.pieceType)}</span>
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      onClick={() => openDispatchModal(item.model, item.pieceType)}
-                      className={`w-full py-2 px-3 rounded-xl font-black text-xs transition flex items-center justify-center gap-1.5 shadow-xs cursor-pointer ${
-                        item.button || 'bg-blue-500 hover:bg-blue-400 text-white'
-                      }`}
-                    >
-                      <Scissors className="w-3.5 h-3.5" />
-                      <span>إرسال ورشة {getPartLabel(item.pieceType)}</span>
-                    </button>
-                  )}
+                  <button
+                    onClick={() => openDispatchModal(item.model, item.pieceType)}
+                    className={`w-full py-2 px-3 rounded-xl font-black text-xs transition flex items-center justify-center gap-1.5 shadow-xs cursor-pointer ${
+                      item.button || 'bg-blue-500 hover:bg-blue-400 text-white'
+                    }`}
+                  >
+                    <Scissors className="w-3.5 h-3.5" />
+                    <span>إرسال ورشة {getPartLabel(item.pieceType)}</span>
+                  </button>
                 </div>
               </div>
             ))
           ) : (
             <p className="col-span-full text-slate-300 text-xs py-6 text-center">
-              لا توجد قطع بانتظار الإرسال إلى ورش المكن حالياً. كل القطع إما بالورش أو بمراحل أخرى.
+              لا توجد قطع بانتظار الإرسال إلى ورش المكن حالياً. كل القطع إما بالورش (بالجدول أدناه) أو بمراحل أخرى.
             </p>
           )}
         </div>

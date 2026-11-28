@@ -651,6 +651,9 @@ class HRAttendanceRecordViewSet(BasePermViewSet):
                 Decimal('0.00'),
                 to_decimal(data.get('weekly_off_hour_multiplier_override'), Decimal('1.00'), places=2),
             )
+        weekly_off_override = str(data.get('weekly_off_override') or 'default').strip()
+        if weekly_off_override not in dict(HR_WEEKLY_OFF_OVERRIDE_CHOICES):
+            weekly_off_override = 'default'
         obj = HRAttendanceRecord.objects.create(
             client_id=(data.get('id') or data.get('client_id') or None),
             employee=employee,
@@ -668,6 +671,7 @@ class HRAttendanceRecordViewSet(BasePermViewSet):
             early_minutes=early_minutes_val,
             weekly_off_worked_hours=weekly_off_worked_hours,
             weekly_off_hour_multiplier_override=weekly_off_hour_mult,
+            weekly_off_override=weekly_off_override,
             review_status=review_val,
         )
         if is_weekly_off_no_punch or not is_attended_record(obj):
@@ -859,6 +863,11 @@ class HRAttendanceRecordViewSet(BasePermViewSet):
                 obj.weekly_off_hour_multiplier_override = max(
                     Decimal('0.00'), to_decimal(raw_wm, Decimal('1.00'), places=2)
                 )
+        if 'weekly_off_override' in data:
+            raw_wo = str(data.get('weekly_off_override') or 'default').strip()
+            if raw_wo not in dict(HR_WEEKLY_OFF_OVERRIDE_CHOICES):
+                raw_wo = 'default'
+            obj.weekly_off_override = raw_wo
 
         if is_weekly_off_no_punch or not is_attended_record(obj):
             obj.overtime_days = 0.0

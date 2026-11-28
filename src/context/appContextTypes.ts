@@ -378,6 +378,7 @@ export interface AppContextType {
   canViewPreviousModels: () => boolean;
   /** صلاحية مستقلة لتخصيص شكل التنقل والواجهة (وضع الكروت / Accordion / ترتيب الكروت). */
   canCustomizeNavigation: () => boolean;
+  canRollbackModelStage: () => boolean;
 
   // User Navigation & UI Preferences (تفضيلات التنقل والواجهة لكل مستخدم)
   uiPreferences: UIPreferences;

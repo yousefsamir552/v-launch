@@ -16,7 +16,7 @@ import { api } from '../../api/client';
 import {
   HRJobTitle, HREmployee, HRAttendanceSettings, HRAttendanceRule,
   HRAttendanceRecord, HRAttendanceStatus, HRAttendanceStats,
-  HRAttendanceImportResult, HRReviewStatus, HRAbsenceDecision, HRPenalty, HRPenaltyType,
+  HRAttendanceImportResult, HRReviewStatus, HRAbsenceDecision, HRWeeklyOffOverride, HRPenalty, HRPenaltyType,
   HRLoan, HRDepartmentKey, HR_DEPARTMENTS, HR_DEPARTMENT_LABELS,
   HR_WEEK_DAYS, HRWeekDayKey, HRRuleApplicationMode, HRRuleViolationType,
   HRRuleDeductionType, HRRuleApplyMode, HROvertimeRule, HROvertimeRewardType
@@ -47,6 +47,7 @@ interface AttendanceRecordForm {
   calculated_deduction_hours: string;
   weekly_off_worked_hours: string;
   weekly_off_hour_multiplier_override: string;
+  weekly_off_override: HRWeeklyOffOverride;
   review_status: HRReviewStatus;
 }
 
@@ -63,6 +64,7 @@ const emptyRecordForm = (employeeId: string): AttendanceRecordForm => ({
   calculated_deduction_hours: '0',
   weekly_off_worked_hours: '',
   weekly_off_hour_multiplier_override: '',
+  weekly_off_override: 'default',
   review_status: 'auto_applied'
 });
 
@@ -384,6 +386,7 @@ export const AttendanceRecordsPanel: React.FC<{ employees: HREmployee[] }> = ({ 
         record.weekly_off_hour_multiplier_override !== null
           ? String(record.weekly_off_hour_multiplier_override)
           : '',
+      weekly_off_override: (record.weekly_off_override || 'default') as HRWeeklyOffOverride,
       review_status: record.review_status || 'auto_applied'
     });
     setFormError('');
@@ -447,6 +450,7 @@ export const AttendanceRecordsPanel: React.FC<{ employees: HREmployee[] }> = ({ 
         form.weekly_off_hour_multiplier_override !== ''
           ? Number(form.weekly_off_hour_multiplier_override)
           : null,
+      weekly_off_override: form.weekly_off_override || 'default',
       review_status: form.review_status,
       manual_deduction: manualDeduction,
       recalculate: !manualDeduction
@@ -534,6 +538,33 @@ export const AttendanceRecordsPanel: React.FC<{ employees: HREmployee[] }> = ({ 
       await Promise.all([loadRecords(), loadStats()]);
     } catch (err: any) {
       addFlashMessage(err?.message || 'فشل تحديث قرار الغياب', 'danger');
+    }
+  };
+
+  /** قرار المشرف السريع على يوم الإجازة الأسبوعية (الأحد): تلقائي / إلغاء خصم يوم / إلغاء خصم يومين. */
+  const handleWeeklyOffOverride = async (
+    record: HRAttendanceRecord,
+    override: HRWeeklyOffOverride
+  ) => {
+    const labels: Record<HRWeeklyOffOverride, string> = {
+      default: 'إجازة عادية (تلقائي)',
+      deduct_1: `إلغاء إجازة ${weeklyOffLabel} (خصم يوم)`,
+      deduct_2: `إلغاء إجازة ${weeklyOffLabel} (خصم يومين)`
+    };
+    try {
+      await api.updateHRAttendanceRecord(record.id, {
+        weekly_off_override: override
+      });
+      addFlashMessage(`تم حفظ قرار ${weeklyOffLabel}: ${labels[override]}`);
+      logAction(
+        'الموارد البشرية',
+        `قرار إجازة أسبوعية (${labels[override]}) للموظف ${
+          record.employee_name || record.employee_code || ''
+        } بتاريخ ${record.date}`
+      );
+      await Promise.all([loadRecords(), loadStats()]);
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'فشل تحديث قرار الإجازة الأسبوعية', 'danger');
     }
   };
 
@@ -1209,6 +1240,62 @@ export const AttendanceRecordsPanel: React.FC<{ employees: HREmployee[] }> = ({ 
                             </button>
                           </div>
                         </div>
+                      ) : new Date(`${record.date}T00:00:00`).getDay() === weeklyOffIndex ? (
+                        <div className="mt-1.5 space-y-1">
+                          <span
+                            className={`inline-block px-1.5 py-0.5 rounded-md text-[9px] font-black border ${
+                              record.weekly_off_override === 'deduct_2'
+                                ? 'bg-rose-50 text-rose-800 border-rose-300'
+                                : record.weekly_off_override === 'deduct_1'
+                                  ? 'bg-amber-50 text-amber-800 border-amber-300'
+                                  : 'bg-blue-50 text-blue-700 border-blue-200'
+                            }`}
+                          >
+                            {record.weekly_off_override === 'deduct_2'
+                              ? `إلغاء إجازة ${weeklyOffLabel} (خصم يومين)`
+                              : record.weekly_off_override === 'deduct_1'
+                                ? `إلغاء إجازة ${weeklyOffLabel} (خصم يوم)`
+                                : `إجازة ${weeklyOffLabel} عادية (تلقائي)`}
+                          </span>
+                          <div className="flex flex-wrap items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => void handleWeeklyOffOverride(record, 'default')}
+                              className={`px-1.5 py-0.5 rounded-md text-[9px] font-black border transition cursor-pointer ${
+                                !record.weekly_off_override || record.weekly_off_override === 'default'
+                                  ? 'bg-blue-600 text-white border-blue-700'
+                                  : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
+                              }`}
+                              title="احتساب يوم الإجازة الأسبوعية تلقائياً حسب شرائح الغياب"
+                            >
+                              إجازة عادية (تلقائي)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleWeeklyOffOverride(record, 'deduct_1')}
+                              className={`px-1.5 py-0.5 rounded-md text-[9px] font-black border transition cursor-pointer ${
+                                record.weekly_off_override === 'deduct_1'
+                                  ? 'bg-amber-600 text-white border-amber-700'
+                                  : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                              }`}
+                              title="إلغاء إجازة الأسبوع وخصم يوم واحد (يُعامل كيوم غير مدفوع)"
+                            >
+                              إلغاء إجازة {weeklyOffLabel} (خصم يوم)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleWeeklyOffOverride(record, 'deduct_2')}
+                              className={`px-1.5 py-0.5 rounded-md text-[9px] font-black border transition cursor-pointer ${
+                                record.weekly_off_override === 'deduct_2'
+                                  ? 'bg-rose-600 text-white border-rose-700'
+                                  : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                              }`}
+                              title="إلغاء إجازة الأسبوع وخصم يومين (مثلاً تغيّب عن حضور طارئ)"
+                            >
+                              إلغاء إجازة {weeklyOffLabel} (خصم يومين)
+                            </button>
+                          </div>
+                        </div>
                       ) : record.is_excused ? (
                         <p className="mt-1 text-[10px] font-bold text-slate-500">بعذر</p>
                       ) : null}
@@ -1542,36 +1629,52 @@ export const AttendanceRecordsPanel: React.FC<{ employees: HREmployee[] }> = ({ 
             </div>
 
             {form.date && new Date(`${form.date}T00:00:00`).getDay() === weeklyOffIndex && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3 rounded-2xl bg-blue-50/70 border border-blue-200">
+              <div className="space-y-3 p-3 rounded-2xl bg-blue-50/70 border border-blue-200">
                 <div>
-                  <label className={labelClass}>
-                    ساعات العمل الفعلية يوم {weeklyOffLabel} (اختياري — تُحسب تلقائياً من البصمات)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.25"
-                    placeholder="مثال: 5"
-                    value={form.weekly_off_worked_hours}
-                    onChange={(event) => updateForm({ weekly_off_worked_hours: event.target.value })}
-                    className={`${inputClass} font-mono`}
-                  />
-                </div>
-                <div>
-                  <label className={labelClass}>
-                    معامل ساعات يوم {weeklyOffLabel} المخصص (اختياري — افتراضي الإعدادات)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.25"
-                    placeholder="مثال: 1.5"
-                    value={form.weekly_off_hour_multiplier_override}
+                  <label className={labelClass}>قرار إجازة {weeklyOffLabel} (للمشرف)</label>
+                  <select
+                    value={form.weekly_off_override}
                     onChange={(event) =>
-                      updateForm({ weekly_off_hour_multiplier_override: event.target.value })
+                      updateForm({ weekly_off_override: event.target.value as HRWeeklyOffOverride })
                     }
-                    className={`${inputClass} font-mono`}
-                  />
+                    className={inputClass}
+                  >
+                    <option value="default">إجازة عادية (تلقائي حسب شرائح الغياب)</option>
+                    <option value="deduct_1">إلغاء إجازة {weeklyOffLabel} (خصم يوم واحد — غير مدفوع)</option>
+                    <option value="deduct_2">إلغاء إجازة {weeklyOffLabel} (خصم يومين — غياب طوارئ)</option>
+                  </select>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className={labelClass}>
+                      ساعات العمل الفعلية يوم {weeklyOffLabel} (اختياري — تُحسب تلقائياً من البصمات)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.25"
+                      placeholder="مثال: 5"
+                      value={form.weekly_off_worked_hours}
+                      onChange={(event) => updateForm({ weekly_off_worked_hours: event.target.value })}
+                      className={`${inputClass} font-mono`}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>
+                      معامل ساعات يوم {weeklyOffLabel} المخصص (اختياري — افتراضي الإعدادات)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.25"
+                      placeholder="مثال: 1.5"
+                      value={form.weekly_off_hour_multiplier_override}
+                      onChange={(event) =>
+                        updateForm({ weekly_off_hour_multiplier_override: event.target.value })
+                      }
+                      className={`${inputClass} font-mono`}
+                    />
+                  </div>
                 </div>
               </div>
             )}

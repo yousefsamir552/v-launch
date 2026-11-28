@@ -19,7 +19,7 @@ import {
   HRJobTitle, HREmployee, HRAttendanceSettings, HRAttendanceRule,
   HRAttendanceRecord, HRAttendanceStatus, HRAttendanceStats,
   HRAttendanceImportResult, HRReviewStatus, HRPenalty, HRPenaltyType,
-  HRLoan, HRDepartmentKey, HR_DEPARTMENTS, HR_DEPARTMENT_LABELS,
+  HRLoan, HRDirectBonus, HRDepartmentKey, HR_DEPARTMENTS, HR_DEPARTMENT_LABELS,
   HR_WEEK_DAYS, HRWeekDayKey, HRRuleApplicationMode, HRRuleViolationType,
   HRRuleDeductionType, HRRuleApplyMode, HROvertimeRule, HROvertimeRewardType
 } from '../../types';
@@ -32,6 +32,7 @@ import {
   weekDatesBeforeWeeklyOff, eligibleWeekDates, weeklyOffRatioForAbsences, weeklyOffRatioLabel,
   weeklyOffDeductionForDate, sumWeeklyOffDeductionsForEmployeeMonth,
   dailyRateFor, hourlyRateFor, workingHoursPerDayFor, timeToMinutes, lateMinutesFor, matchLateRule,
+  earlyMinutesFor, matchEarlyDepartureRule,
   effectiveAbsenceDecision, isAttendedRecord, isExcusedUnpaidRecord, isUnexcusedAbsenceRecord,
   absenceExtraPenaltyDaysFor, MonthAccrual, computeMonthAccrual, computeEmployeeMonthPayroll
 } from './hrShared';
@@ -54,6 +55,7 @@ interface PayrollRow {
   directBonusPay: number;
   recurringBonusPay: number;
   bonusPay: number;
+  bonusBreakdown: Array<{ kind?: string; label?: string; amount?: number; note?: string; base_amount?: number }>;
   attendanceDays: number;
   attendanceHours: number;
   attendanceDeduction: number;
@@ -82,6 +84,8 @@ export const PayrollPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
   const [month, setMonth] = useState(currentMonth());
   const [records, setRecords] = useState<HRAttendanceRecord[]>([]);
   const [loans, setLoans] = useState<HRLoan[]>([]);
+  const [penalties, setPenalties] = useState<HRPenalty[]>([]);
+  const [directBonuses, setDirectBonuses] = useState<HRDirectBonus[]>([]);
   const [settings, setSettings] = useState<HRAttendanceSettings | null>(null);
   const [previewRowsRaw, setPreviewRowsRaw] = useState<any[]>([]);
   const [previewTotalsRaw, setPreviewTotalsRaw] = useState<any | null>(null);
@@ -114,10 +118,12 @@ export const PayrollPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
     setIsLoading(true);
     try {
       // مصدر الحساب الوحيد (Single Source of Truth): قراءة كشف الشهر محسوباً بالكامل في الباك إند بدقة Decimal.
-      const [previewRes, recordsRes, loansRes, settingsRes] = await Promise.all([
+      const [previewRes, recordsRes, loansRes, penaltiesRes, bonusesRes, settingsRes] = await Promise.all([
         api.getHRPayrollPreview(month),
         api.getHRAttendanceRecords({ month, includePrevWeek: true }).catch(() => []),
         api.getHRLoans(month).catch(() => []),
+        api.getHRPenalties(month).catch(() => []),
+        api.getHRDirectBonuses(month).catch(() => []),
         api.getHRAttendanceSettings().catch(() => null)
       ]);
       setPreviewRowsRaw(Array.isArray(previewRes?.rows) ? previewRes.rows : []);
@@ -125,6 +131,8 @@ export const PayrollPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
       setLockedSnapshot(previewRes?.is_locked ? previewRes.snapshot : null);
       setRecords(Array.isArray(recordsRes) ? recordsRes : []);
       setLoans(Array.isArray(loansRes) ? loansRes : []);
+      setPenalties(Array.isArray(penaltiesRes) ? penaltiesRes : []);
+      setDirectBonuses(Array.isArray(bonusesRes) ? bonusesRes : []);
       setSettings(previewRes?.settings_snapshot || settingsRes || null);
     } catch (err: any) {
       addFlashMessage(err?.message || 'فشل تحميل بيانات المرتبات', 'danger');
@@ -221,6 +229,7 @@ export const PayrollPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
         directBonusPay: Number(item.direct_bonus_pay) || 0,
         recurringBonusPay: Number(item.recurring_bonus_pay) || 0,
         bonusPay: Number(item.bonus_pay) || 0,
+        bonusBreakdown: Array.isArray(item.bonus_breakdown) ? item.bonus_breakdown : [],
         attendanceDays: Number(item.attendance_days) || 0,
         attendanceHours: Number(item.attendance_hours) || 0,
         attendanceDeduction: Number(item.attendance_deduction) || 0,
@@ -296,6 +305,31 @@ export const PayrollPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
     row.employee.department_label ||
     (row.employee.department ? HR_DEPARTMENT_LABELS[row.employee.department] : '—');
 
+  const formatDayAmountLabel = (days: number): string => {
+    const rounded = Math.round(days * 100) / 100;
+    if (Math.abs(rounded - 0.25) < 0.01) return 'ربع يوم';
+    if (Math.abs(rounded - 0.5) < 0.01) return 'نصف يوم';
+    if (Math.abs(rounded - 0.75) < 0.01) return 'ثلاثة أرباع يوم';
+    if (Math.abs(rounded - 1) < 0.01) return 'يوم واحد';
+    if (Math.abs(rounded - 2) < 0.01) return 'يومين';
+    return `${rounded} يوم`;
+  };
+
+  const formatRuleDeductionLabel = (rule: HRAttendanceRule | null | undefined): string => {
+    if (!rule) return '';
+    const val = Number(rule.deduction_value) || 0;
+    if (val <= 0) return 'بدون خصم';
+    if (rule.deduction_type === 'days') return `خصم ${formatDayAmountLabel(val)}`;
+    return `خصم ${val} ساعة`;
+  };
+
+  const formatDeductionPairLabel = (days: number, hours: number): string => {
+    const parts: string[] = [];
+    if (days > 0) parts.push(formatDayAmountLabel(days));
+    if (hours > 0) parts.push(`${Math.round(hours * 100) / 100} ساعة`);
+    return parts.join(' و ');
+  };
+
   const buildWorkerSheetHtml = (row: PayrollRow) => {
     // نُبقي سجلات الأسبوع السابق من الشهر الماضي داخل recordsByDate حتى يتطابق خصم أول يوم إجازة 100% مع جدول المرتبات.
     const recordsByDate = new Map<string, HRAttendanceRecord>();
@@ -304,16 +338,37 @@ export const PayrollPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
       .forEach((record) => recordsByDate.set(record.date, record));
 
     // سُلف الشهر موزّعة على أيام تواريخها لتظهر في صف اليوم نفسه.
+    const employeeMonthLoans = loans.filter(
+      (loan) => loan.employee_id === row.employee.id && (loan.date || '').startsWith(month)
+    );
     const loansByDate = new Map<string, HRLoan[]>();
-    loans
-      .filter(
-        (loan) => loan.employee_id === row.employee.id && (loan.date || '').startsWith(month)
-      )
-      .forEach((loan) => {
-        const key = loan.date;
-        if (!loansByDate.has(key)) loansByDate.set(key, []);
-        loansByDate.get(key)!.push(loan);
-      });
+    employeeMonthLoans.forEach((loan) => {
+      const key = loan.date;
+      if (!loansByDate.has(key)) loansByDate.set(key, []);
+      loansByDate.get(key)!.push(loan);
+    });
+
+    // جزاءات الشهر اليدوية موزّعة على تواريخها.
+    const employeeMonthPenalties = penalties.filter(
+      (p) => p.employee_id === row.employee.id && (p.date || '').startsWith(month)
+    );
+    const penaltiesByDate = new Map<string, HRPenalty[]>();
+    employeeMonthPenalties.forEach((p) => {
+      const key = p.date;
+      if (!penaltiesByDate.has(key)) penaltiesByDate.set(key, []);
+      penaltiesByDate.get(key)!.push(p);
+    });
+
+    // المكافآت الفورية للشهر موزّعة على تواريخها.
+    const employeeMonthBonuses = directBonuses.filter(
+      (b) => b.employee_id === row.employee.id && (b.date || '').startsWith(month)
+    );
+    const bonusesByDate = new Map<string, HRDirectBonus[]>();
+    employeeMonthBonuses.forEach((b) => {
+      const key = b.date;
+      if (!bonusesByDate.has(key)) bonusesByDate.set(key, []);
+      bonusesByDate.get(key)!.push(b);
+    });
 
     const [yearStr, monthStr] = month.split('-');
     const year = Number(yearStr);
@@ -334,17 +389,12 @@ export const PayrollPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
     const isPartialMonth =
       Boolean(hireDate && monthFirstIso && hireDate > monthFirstIso) ||
       Boolean(terminationDate && monthLastIso && terminationDate < monthLastIso);
-    const dayRate = dailyRateFor(row.baseSalary);
-    const hourRate = hourlyRateFor(row.baseSalary, shiftHours);
-    const officialStart = effectiveSettings?.official_start_time || '08:00';
-    const officialEnd = effectiveSettings?.official_end_time || '17:00';
+    const dayRate = row.dayRate || dailyRateFor(row.baseSalary);
+    const hourRate = row.hourRate || hourlyRateFor(row.baseSalary, shiftHours);
+    const officialStart = row.employee.shift_start_time || effectiveSettings?.official_start_time || '08:00';
+    const officialEnd = row.employee.shift_end_time || effectiveSettings?.official_end_time || '17:00';
     const extraAbsenceDaysDefault = absenceExtraPenaltyDaysFor(effectiveSettings?.rules_json);
-    const statusLabels: Record<string, string> = {
-      present: 'حاضر',
-      absent: 'غائب',
-      leave: 'إجازة',
-      missing_punch: 'بصمة ناقصة'
-    };
+    const rulesList = effectiveSettings?.rules_json || [];
 
     const dayRows: string[] = [];
     for (let day = 1; day <= daysInMonth; day += 1) {
@@ -354,20 +404,56 @@ export const PayrollPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
       const record = recordsByDate.get(iso);
       const dayLabel = WEEK_DAY_AR[cursor.getDay()];
       const dateLabel = `${String(day).padStart(2, '0')}/${String(monthNumber).padStart(2, '0')}`;
+
       const dayLoans = loansByDate.get(iso) || [];
       const loansTotal = dayLoans.reduce((sum, loan) => sum + (Number(loan.amount) || 0), 0);
       const loansCell = loansTotal > 0 ? formatMoney(loansTotal) : '—';
-      const loansReason = dayLoans.map((loan) => loan.notes || 'سلفة').join('، ');
+
+      const dayPenalties = penaltiesByDate.get(iso) || [];
+      const dayPenaltiesMoney = dayPenalties.reduce(
+        (sum, p) => sum + (p.penalty_type === 'days' ? (Number(p.value) || 0) * dayRate : (Number(p.value) || 0) * hourRate),
+        0
+      );
+      const dayBonuses = bonusesByDate.get(iso) || [];
+
+      const extraNotes: string[] = [];
+      dayPenalties.forEach((p) => {
+        const valText =
+          p.penalty_type === 'days'
+            ? formatDayAmountLabel(Number(p.value) || 0)
+            : `${Number(p.value) || 0} ساعة`;
+        extraNotes.push(
+          `جزاء يدوي (خصم ${valText}${p.reason ? `: ${p.reason}` : ''})`
+        );
+      });
+      dayLoans.forEach((loan) => {
+        const kindLabel =
+          loan.loan_kind === 'carryover_debt'
+            ? 'مديونية مرحّلة'
+            : loan.loan_kind === 'installment'
+              ? 'قسط سلفة'
+              : 'سلفة';
+        extraNotes.push(
+          `${kindLabel} ${formatMoney(Number(loan.amount) || 0)}${loan.notes ? ` (${loan.notes})` : ''}`
+        );
+      });
+      dayBonuses.forEach((b) => {
+        extraNotes.push(
+          `مكافأة ${formatMoney(Number(b.amount) || 0)}${b.reason ? ` (${b.reason})` : ''}`
+        );
+      });
 
       if ((hireDate && iso < hireDate) || (terminationDate && iso > terminationDate)) {
+        const allNotes = ['خارج فترة التوظيف', ...extraNotes].join(' + ');
         dayRows.push(`<tr class="row-off">
           <td class="mono">${dateLabel} — ${dayLabel}</td><td>—</td><td>—</td><td>—</td>
-          <td class="mono">${loansCell}</td><td class="mono">—</td>
-          <td class="note">خارج فترة التوظيف${loansReason ? ` — ${escapeHtml(loansReason)}` : ''}</td></tr>`);
+          <td class="mono">${loansCell}</td><td class="mono">${dayPenaltiesMoney > 0 ? formatMoney(-dayPenaltiesMoney) : '—'}</td>
+          <td class="note">${escapeHtml(allNotes)}</td></tr>`);
         continue;
       }
 
-      // حساب نسبة خصم يوم الإجازة الأسبوعية لنفس الأسبوع (مطابق 100% لـ computeMonthAccrual).
+      // حساب نسبة خصم يوم الإجازة الأسبوعية مع احترام قرار المشرف (weekly_off_override).
+      const overrideVal = (record?.weekly_off_override || 'default').trim();
       const scopedWeek = isWeeklyOff
         ? eligibleWeekDates(weekDatesBeforeWeeklyOff(iso), hireDate, terminationDate)
         : [];
@@ -375,39 +461,58 @@ export const PayrollPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
       const weekAbsentCount = isWeeklyOff
         ? scopedWeek.filter((dateStr) => !isAttendedRecord(recordsByDate.get(dateStr))).length
         : 0;
-      const weekOffRatio = isWeeklyOff
-        ? hasWeekData
-          ? weeklyOffRatioForAbsences(weekAbsentCount)
-          : monthComplete && !isPartialMonth
-            ? 1
-            : 0
-        : 0;
+      let weekOffRatio = 0;
+      if (isWeeklyOff) {
+        if (overrideVal === 'deduct_1') {
+          weekOffRatio = 1;
+        } else if (overrideVal === 'deduct_2') {
+          weekOffRatio = 2;
+        } else {
+          weekOffRatio = hasWeekData
+            ? weeklyOffRatioForAbsences(weekAbsentCount)
+            : monthComplete && !isPartialMonth
+              ? 1
+              : 0;
+        }
+      }
 
-      // يوم الإجازة الأسبوعية إجازة مدفوعة فقط عند غياب بصمة الحضور؛
-      // اليوم الذي عُمل فيه يُطبع كيوم عمل إضافي فوق سقف الـ30 يوماً بمضاعف الإعدادات.
+      // يوم الإجازة الأسبوعية بدون بصمة حضور
       if (isWeeklyOff && !(record && record.check_in)) {
-        const deduction = weekOffRatio * dayRate;
-        const reason =
-          weekOffRatio > 0
-            ? hasWeekData
-              ? `خصم ${weeklyOffRatioLabel(weekOffRatio)} بسبب غياب ${weekAbsentCount} أيام بدون عذر`
-              : `خصم يوم الإجازة كاملاً (لا توجد سجلات عمل في الأسبوع)`
-            : hasWeekData
+        const deduction = weekOffRatio * dayRate + dayPenaltiesMoney;
+        const reasons: string[] = [];
+        if (overrideVal === 'deduct_1') {
+          reasons.push(`إلغاء إجازة ${weeklyOffLabel} بقرار المشرف (خصم يوم واحد)`);
+        } else if (overrideVal === 'deduct_2') {
+          reasons.push(`إلغاء إجازة ${weeklyOffLabel} بقرار المشرف (خصم يومين)`);
+        } else if (weekOffRatio > 0) {
+          reasons.push(
+            hasWeekData
+              ? `خصم ${weeklyOffRatioLabel(weekOffRatio)} من إجازة ${weeklyOffLabel} (غياب ${weekAbsentCount} أيام)`
+              : `خصم يوم ${weeklyOffLabel} كاملاً (لا توجد سجلات عمل في الأسبوع)`
+          );
+        } else {
+          reasons.push(
+            hasWeekData
               ? `إجازة أسبوعية مدفوعة (${weeklyOffLabel})`
-              : `لا توجد سجلات عمل في الأسبوع`;
+              : `إجازة ${weeklyOffLabel} (لا توجد سجلات عمل في الأسبوع)`
+          );
+        }
+        if (record?.excuse_note) reasons.push(record.excuse_note);
+        reasons.push(...extraNotes);
         dayRows.push(`<tr class="${weekOffRatio > 0 ? 'row-absent' : 'row-off'}">
           <td class="mono">${dateLabel} — ${dayLabel}</td><td>—</td><td>—</td><td>—</td>
           <td class="mono">${loansCell}</td>
-          <td class="mono">${deduction ? formatMoney(-deduction) : '—'}</td>
-          <td class="note">${escapeHtml(reason)}${loansReason ? ` — ${escapeHtml(loansReason)}` : ''}</td></tr>`);
+          <td class="mono">${deduction > 0 ? formatMoney(-deduction) : '—'}</td>
+          <td class="note">${escapeHtml(reasons.join(' + '))}</td></tr>`);
         continue;
       }
 
       if (!record) {
+        const allNotes = ['لا يوجد سجل', ...extraNotes].join(' + ');
         dayRows.push(`<tr class="row-off">
           <td class="mono">${dateLabel} — ${dayLabel}</td><td>—</td><td>—</td><td>—</td>
-          <td class="mono">${loansCell}</td><td class="mono">—</td>
-          <td class="note">لا يوجد سجل${loansReason ? ` — ${escapeHtml(loansReason)}` : ''}</td></tr>`);
+          <td class="mono">${loansCell}</td><td class="mono">${dayPenaltiesMoney > 0 ? formatMoney(-dayPenaltiesMoney) : '—'}</td>
+          <td class="note">${escapeHtml(allNotes)}</td></tr>`);
         continue;
       }
 
@@ -415,10 +520,26 @@ export const PayrollPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
       const excusedUnpaid = isExcusedUnpaidRecord(record);
       const decision = effectiveAbsenceDecision(record);
       const waivedByReview = record.review_status === 'rejected' || record.review_status === 'pending_review';
+      const lateMinutes =
+        (Number(record.late_minutes) || 0) > 0
+          ? Math.round(Number(record.late_minutes))
+          : lateMinutesFor(record.check_in, officialStart, officialEnd);
+      const earlyMinutes =
+        (Number(record.early_minutes) || 0) > 0
+          ? Math.round(Number(record.early_minutes))
+          : earlyMinutesFor(record.check_out, officialStart, officialEnd, record.check_in);
+
+      const lateRule = lateMinutes > 0 ? matchLateRule(rulesList, lateMinutes) : null;
+      const earlyRule = earlyMinutes > 0 ? matchEarlyDepartureRule(rulesList, earlyMinutes) : null;
+      const isGraceManagedLate = Boolean(
+        lateRule && lateRule.uses_monthly_grace && row.graceLimitMinutes > 0
+      );
+
       let dedDays = 0;
       let dedHours = 0;
       if (!attended) {
-        if (!excusedUnpaid && record.review_status !== 'rejected') {
+        const isPendingAbsence = !record.absence_decision && !record.is_excused && record.review_status === 'pending_review';
+        if (!excusedUnpaid && record.review_status !== 'rejected' && (!isPendingAbsence || record.manual_deduction)) {
           if (record.manual_deduction) {
             dedDays = Number(record.calculated_deduction_days) || 0;
             dedHours = Number(record.calculated_deduction_hours) || 0;
@@ -434,56 +555,205 @@ export const PayrollPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
           }
         }
       } else if (!record.is_excused && !waivedByReview && !(record.status === 'absent' || record.status === 'leave')) {
-        dedDays = Number(record.calculated_deduction_days) || 0;
-        dedHours = Number(record.calculated_deduction_hours) || 0;
-        if (
-          dedDays === 0 &&
-          dedHours === 0 &&
-          !record.manual_deduction &&
-          row.employee.rule_application_mode !== 'manual_review'
-        ) {
-          const lm = lateMinutesFor(record.check_in, officialStart, officialEnd);
-          const rule = matchLateRule(effectiveSettings?.rules_json, lm);
-          const rv = Number(rule?.deduction_value) || 0;
-          if (rule && rv > 0 && rule.apply_mode !== 'manual_review') {
-            if (rule.deduction_type === 'days') dedDays = rv;
-            else dedHours = rv;
+        if (record.manual_deduction) {
+          dedDays = Number(record.calculated_deduction_days) || 0;
+          dedHours = Number(record.calculated_deduction_hours) || 0;
+        } else if (isGraceManagedLate) {
+          if (
+            row.graceExceeded &&
+            lateRule &&
+            (record.review_status === 'approved' ||
+              (row.employee.rule_application_mode !== 'manual_review' &&
+                lateRule.apply_mode !== 'manual_review'))
+          ) {
+            const rv = Number(lateRule.deduction_value) || 0;
+            if (lateRule.deduction_type === 'days') dedDays += rv;
+            else dedHours += rv;
+          }
+          if (
+            earlyRule &&
+            (record.review_status === 'approved' ||
+              (row.employee.rule_application_mode !== 'manual_review' &&
+                earlyRule.apply_mode !== 'manual_review'))
+          ) {
+            const rv = Number(earlyRule.deduction_value) || 0;
+            if (earlyRule.deduction_type === 'days') dedDays += rv;
+            else dedHours += rv;
+          }
+        } else {
+          dedDays = Number(record.calculated_deduction_days) || 0;
+          dedHours = Number(record.calculated_deduction_hours) || 0;
+          if (dedDays === 0 && dedHours === 0) {
+            if (
+              lateRule &&
+              (record.review_status === 'approved' ||
+                (row.employee.rule_application_mode !== 'manual_review' &&
+                  lateRule.apply_mode !== 'manual_review'))
+            ) {
+              const rv = Number(lateRule.deduction_value) || 0;
+              if (lateRule.deduction_type === 'days') dedDays += rv;
+              else dedHours += rv;
+            }
+            if (
+              earlyRule &&
+              (record.review_status === 'approved' ||
+                (row.employee.rule_application_mode !== 'manual_review' &&
+                  earlyRule.apply_mode !== 'manual_review'))
+            ) {
+              const rv = Number(earlyRule.deduction_value) || 0;
+              if (earlyRule.deduction_type === 'days') dedDays += rv;
+              else dedHours += rv;
+            }
           }
         }
       }
-      const deduction = dedDays * dayRate + dedHours * hourRate;
+
+      const attendanceDedMoney = dedDays * dayRate + dedHours * hourRate;
+      const totalDayDeduction = attendanceDedMoney + dayPenaltiesMoney;
       const overtime = attended
         ? (Number(record.overtime_days) || 0) * dayRate +
           (Number(record.overtime_hours) || 0) * hourRate
         : 0;
-      const lateMinutes = lateMinutesFor(record.check_in, officialStart, officialEnd);
-      let reason = isWeeklyOff
-        ? weekOffRatio > 0
-          ? `عمل يوم الإجازة (×${weeklyOffMultiplier}) — خصم ${weeklyOffRatioLabel(weekOffRatio)} من الإجازة لغياب ${weekAbsentCount} أيام`
-          : `عمل يوم الإجازة الأسبوعية (×${weeklyOffMultiplier})`
-        : 'حضور كامل';
+
+      // بناء قائمة الملاحظات التفصيلية الكاملة لكل أسباب اليوم بدون إسقاط أي سبب!
+      const reasons: string[] = [];
+
       if (record.status === 'absent' || record.status === 'leave') {
         if (decision === 'paid_company') {
-          reason = `على حساب الشركة (مدفوع)${record.excuse_note ? `: ${record.excuse_note}` : ''}`;
+          reasons.push('إجازة على حساب الشركة (مدفوعة 100%)');
         } else if (decision === 'excused_unpaid') {
-          reason = `غياب بعذر (خصم اليوم فقط)${record.excuse_note ? `: ${record.excuse_note}` : ''}`;
+          reasons.push('غياب بعذر (خصم يوم واحد)');
+        } else if (record.review_status === 'rejected') {
+          reasons.push('غياب (رفض الجزاء الإضافي — خصم يوم الغياب فقط)');
+        } else if (!record.absence_decision && !record.is_excused && record.review_status === 'pending_review' && !record.manual_deduction) {
+          reasons.push('غياب بانتظار قرار المشرف (خصم يوم الغياب فقط حتى الاعتماد)');
+        } else if (record.manual_deduction) {
+          const extraTxt = formatDeductionPairLabel(dedDays, dedHours);
+          reasons.push(
+            extraTxt
+              ? `غياب بدون عذر (خصم يوم الغياب + جزاء يدوي ${extraTxt})`
+              : 'غياب بدون عذر (خصم يوم الغياب فقط — تصفير الجزاء يدوياً)'
+          );
         } else {
-          reason = 'غياب بدون عذر (خصم يومين: يوم غياب + يوم جزاء)';
+          const totalDaysOff = 1 + dedDays;
+          reasons.push(
+            `غياب بدون عذر (خصم ${formatDayAmountLabel(totalDaysOff)}: يوم غياب + ${formatDayAmountLabel(dedDays)} جزاء)`
+          );
         }
-      } else if (record.is_excused) reason = `بعذر: ${record.excuse_note || 'بدون خصم'}`;
-      else if (record.review_status === 'rejected') reason = 'تم رفض الخصم (بدون خصم)';
-      else if (record.review_status === 'pending_review') reason = 'بانتظار المراجعة (غير مخصوم حتى الاعتماد)';
-      else if (record.status === 'missing_punch') reason = 'بصمة ناقصة (حضور مؤقت — تحتاج مراجعة)';
-      else if (lateMinutes > 0 && !isWeeklyOff) reason = `تأخير ${lateMinutes} دقيقة`;
-      else if (deduction > 0) reason = 'خصم تأخير / انصراف مبكر';
+        if (record.excuse_note) reasons.push(record.excuse_note);
+      } else {
+        if (isWeeklyOff) {
+          if (record.weekly_off_worked_hours && Number(record.weekly_off_worked_hours) > 0) {
+            reasons.push(`عمل يوم ${weeklyOffLabel} (${Number(record.weekly_off_worked_hours)} ساعة)`);
+          } else {
+            reasons.push(`عمل يوم ${weeklyOffLabel} (×${weeklyOffMultiplier})`);
+          }
+          if (overrideVal === 'deduct_1') {
+            reasons.push(`إلغاء إجازة ${weeklyOffLabel} (خصم يوم واحد)`);
+          } else if (overrideVal === 'deduct_2') {
+            reasons.push(`إلغاء إجازة ${weeklyOffLabel} (خصم يومين)`);
+          } else if (weekOffRatio > 0) {
+            reasons.push(`خصم ${weeklyOffRatioLabel(weekOffRatio)} من الإجازة (غياب ${weekAbsentCount} أيام)`);
+          }
+        }
 
-      // أحمر للغياب، أزرق لأيام الإضافي/عمل الإجازة، أصفر للتأخير.
+        if (record.status === 'missing_punch') {
+          reasons.push('بصمة ناقصة (حضور مؤقت)');
+        }
+
+        // 1) سبب التأخير (بالتفصيل: بدون خصم ضمن السماح / تجاوز السماح بأثر رجعي / خصم شريحة / معذور / مرفوض)
+        if (lateMinutes > 0 && !isWeeklyOff) {
+          if (record.is_excused) {
+            reasons.push(`تأخير ${lateMinutes} دقيقة (معذور — بدون خصم)`);
+          } else if (record.review_status === 'rejected') {
+            reasons.push(`تأخير ${lateMinutes} دقيقة (تم رفض الخصم — بدون خصم)`);
+          } else if (record.review_status === 'pending_review') {
+            reasons.push(`تأخير ${lateMinutes} دقيقة (بانتظار المراجعة — بدون خصم)`);
+          } else if (isGraceManagedLate) {
+            if (row.graceExceeded) {
+              reasons.push(
+                `تأخير ${lateMinutes} دقيقة (تجاوز رصيد السماح — ${formatRuleDeductionLabel(lateRule)} بأثر رجعي)`
+              );
+            } else {
+              reasons.push(`تأخير ${lateMinutes} دقيقة (بدون خصم — ضمن السماح)`);
+            }
+          } else if (lateRule && (Number(lateRule.deduction_value) || 0) > 0) {
+            const ruleApplied =
+              record.manual_deduction ||
+              record.review_status === 'approved' ||
+              (row.employee.rule_application_mode !== 'manual_review' &&
+                lateRule.apply_mode !== 'manual_review');
+            reasons.push(
+              ruleApplied
+                ? `تأخير ${lateMinutes} دقيقة (${formatRuleDeductionLabel(lateRule)})`
+                : `تأخير ${lateMinutes} دقيقة (بدون خصم)`
+            );
+          } else {
+            reasons.push(`تأخير ${lateMinutes} دقيقة (بدون خصم)`);
+          }
+        }
+
+        // 2) سبب الانصراف المبكر (مستقل تماماً عن التأخير — يظهر معه دائماً بعلامة +)
+        if (earlyMinutes > 0 && !isWeeklyOff) {
+          if (record.is_excused) {
+            reasons.push(`انصراف مبكر ${earlyMinutes} دقيقة (معذور — بدون خصم)`);
+          } else if (record.review_status === 'rejected') {
+            reasons.push(`انصراف مبكر ${earlyMinutes} دقيقة (تم رفض الخصم — بدون خصم)`);
+          } else if (record.review_status === 'pending_review') {
+            reasons.push(`انصراف مبكر ${earlyMinutes} دقيقة (بانتظار المراجعة — بدون خصم)`);
+          } else if (earlyRule && (Number(earlyRule.deduction_value) || 0) > 0) {
+            const ruleApplied =
+              record.manual_deduction ||
+              record.review_status === 'approved' ||
+              (row.employee.rule_application_mode !== 'manual_review' &&
+                earlyRule.apply_mode !== 'manual_review');
+            reasons.push(
+              ruleApplied
+                ? `انصراف مبكر ${earlyMinutes} دقيقة (${formatRuleDeductionLabel(earlyRule)})`
+                : `انصراف مبكر ${earlyMinutes} دقيقة (بدون خصم)`
+            );
+          } else {
+            reasons.push(`انصراف مبكر ${earlyMinutes} دقيقة (بدون خصم)`);
+          }
+        }
+
+        // 3) تعديل/خصم يدوي من المشرف
+        if (record.manual_deduction) {
+          const manualTxt = formatDeductionPairLabel(dedDays, dedHours);
+          reasons.push(manualTxt ? `خصم يدوي (${manualTxt})` : 'تصفير الخصم يدوياً (بدون خصم)');
+        } else if (attendanceDedMoney > 0 && lateMinutes === 0 && earlyMinutes === 0) {
+          const dedTxt = formatDeductionPairLabel(dedDays, dedHours);
+          reasons.push(`خصم حضور (${dedTxt})`);
+        }
+
+        // 4) العمل الإضافي
+        if (overtime > 0) {
+          const otTxt = formatDeductionPairLabel(
+            Number(record.overtime_days) || 0,
+            Number(record.overtime_hours) || 0
+          );
+          reasons.push(`إضافي (${otTxt})`);
+        }
+
+        if (record.is_excused && lateMinutes === 0 && earlyMinutes === 0) {
+          reasons.push(`بعذر${record.excuse_note ? `: ${record.excuse_note}` : ' (بدون خصم)'}`);
+        } else if (record.excuse_note) {
+          reasons.push(record.excuse_note);
+        }
+
+        if (reasons.length === 0) {
+          reasons.push('حضور كامل');
+        }
+      }
+
+      reasons.push(...extraNotes);
+
       let rowClass = 'row-ok';
       if (record.status === 'absent' && decision !== 'paid_company') rowClass = 'row-absent';
       else if (overtime > 0 || isWeeklyOff) rowClass = 'row-overtime';
       else if (record.status === 'missing_punch') rowClass = 'row-info';
       else if (record.status === 'leave') rowClass = 'row-off';
-      else if (deduction > 0) rowClass = 'row-warn';
+      else if (totalDayDeduction > 0) rowClass = 'row-warn';
 
       dayRows.push(`<tr class="${rowClass}">
         <td class="mono">${dateLabel} — ${dayLabel}</td>
@@ -491,8 +761,8 @@ export const PayrollPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
         <td class="mono">${escapeHtml(record.check_out || '—')}</td>
         <td class="mono">${overtime ? formatMoney(overtime) : '—'}</td>
         <td class="mono">${loansCell}</td>
-        <td class="mono">${deduction ? formatMoney(-deduction) : '—'}</td>
-        <td class="note">${escapeHtml(reason)}${loansReason ? ` — ${escapeHtml(loansReason)}` : ''}</td></tr>`);
+        <td class="mono">${totalDayDeduction > 0 ? formatMoney(-totalDayDeduction) : '—'}</td>
+        <td class="note">${escapeHtml(reasons.join(' + '))}</td></tr>`);
     }
     const dayRowsHtml = dayRows.join('');
     const overtimeText = `${row.overtimeDays} يوم / ${row.overtimeHours} ساعة`;
@@ -502,6 +772,61 @@ export const PayrollPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
     const extraOffText =
       row.workedWeeklyOffDays > 0
         ? ` + عمل إجازة ${row.workedWeeklyOffDays}×${weeklyOffMultiplier} (${row.weeklyOffExtraDays.toFixed(2)} يوم)`
+        : '';
+
+    // بناء قسم «ملخص تفصيلي لأسباب الخصومات والإضافات» في أسفل الورقة
+    const breakdownNotes: string[] = [];
+    if (row.graceLimitMinutes > 0) {
+      breakdownNotes.push(
+        row.graceExceeded
+          ? `رصيد سماح التأخير: تم استهلاك ${row.graceUsedMinutes} من ${row.graceLimitMinutes} دقيقة (تم التجاوز — خُصم التأخير بأثر رجعي)`
+          : `رصيد سماح التأخير: تم استهلاك ${row.graceUsedMinutes} من ${row.graceLimitMinutes} دقيقة (ضمن السماح — بدون خصم)`
+      );
+    }
+    if (row.sundayDeductionDays > 0) {
+      breakdownNotes.push(
+        `خصم أيام ${weeklyOffLabel}: ${row.sundayDeductionDays.toFixed(2)} يوم (${formatMoney(row.sundayDeduction)} — مطبّق ضمن الأيام المستحقة)`
+      );
+    }
+    employeeMonthPenalties.forEach((p) => {
+      const valText =
+        p.penalty_type === 'days'
+          ? formatDayAmountLabel(Number(p.value) || 0)
+          : `${Number(p.value) || 0} ساعة`;
+      const money =
+        p.penalty_type === 'days'
+          ? (Number(p.value) || 0) * dayRate
+          : (Number(p.value) || 0) * hourRate;
+      breakdownNotes.push(
+        `جزاء يدوي (${p.date}): خصم ${valText} (${formatMoney(money)})${p.reason ? ` — ${p.reason}` : ''}`
+      );
+    });
+    employeeMonthLoans.forEach((l) => {
+      const kindLabel =
+        l.loan_kind === 'carryover_debt'
+          ? 'مديونية مرحّلة'
+          : l.loan_kind === 'installment'
+            ? 'قسط سلفة'
+            : 'سلفة';
+      breakdownNotes.push(
+        `${kindLabel} (${l.date}): ${formatMoney(Number(l.amount) || 0)}${l.notes ? ` — ${l.notes}` : ''}`
+      );
+    });
+    (row.bonusBreakdown || []).forEach((b) => {
+      const amt = Number(b.amount) || 0;
+      if (amt > 0 || b.note) {
+        breakdownNotes.push(
+          `مكافأة (${b.label || 'مكافأة'}): ${formatMoney(amt)}${b.note ? ` — ${b.note}` : ''}`
+        );
+      }
+    });
+
+    const notesSummaryHtml =
+      breakdownNotes.length > 0
+        ? `<div class="notes-breakdown">
+            <div class="notes-breakdown-title">تفصيل الملاحظات وأسباب الخصومات والإضافات</div>
+            <ul>${breakdownNotes.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>
+          </div>`
         : '';
 
     const headerHtml = renderUnifiedPrintHeader({
@@ -518,7 +843,7 @@ export const PayrollPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
       <table class="info">
         <tr>
           <td class="label">اسم العامل</td><td><strong>${escapeHtml(row.employee.name)}</strong></td>
-          <td class="label">كود البصمة</td><td class="mono">${escapeHtml(row.employee.employee_code || '-')}</td>
+          <td class="label">كود البصمة</td><td class="mono"><strong>${escapeHtml(row.employee.employee_code || '-')}</strong></td>
         </tr>
         <tr>
           <td class="label">الوظيفة</td><td>${escapeHtml(row.employee.job_title || '—')}</td>
@@ -539,55 +864,189 @@ export const PayrollPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
       </table>
       <table class="days">
         <thead><tr>
-          <th style="width:19%">الأيام / التاريخ</th>
+          <th style="width:17%">الأيام / التاريخ</th>
           <th style="width:8%">حضور</th>
           <th style="width:8%">انصراف</th>
-          <th style="width:11%">الإضافي</th>
-          <th style="width:11%">السُلف</th>
-          <th style="width:11%">الخصومات</th>
-          <th class="text-right" style="width:32%">ملاحظات</th>
+          <th style="width:10%">الإضافي</th>
+          <th style="width:10%">السُلف</th>
+          <th style="width:10%">الخصومات</th>
+          <th class="text-right" style="width:37%">الملاحظات (تفصيل الأسباب)</th>
         </tr></thead>
         <tbody>${dayRowsHtml}</tbody>
       </table>
       <div class="bottom-summary">
-        <table class="totals">
-          <tr><td>الأجر المكتسب (${row.earnedDays.toFixed(2)} يوم)</td><td class="mono">${formatMoney(row.earnedBase)}</td></tr>
-          <tr><td>إجمالي الإضافي (${overtimeText})</td><td class="mono pos">${formatMoney(row.overtimePay)}</td></tr>
-          ${row.bonusPay > 0 ? `<tr><td>المكافآت (فورية ${formatMoney(row.directBonusPay)} + دورية ${formatMoney(row.recurringBonusPay)})</td><td class="mono pos">${formatMoney(row.bonusPay)}</td></tr>` : ''}
-          <tr><td>خصم التأخير والانصراف والغياب الإضافي (${attendanceText})</td><td class="mono neg">${formatMoney(row.attendanceDeduction)}</td></tr>
-          <tr><td>خصم أيام ${escapeHtml(weeklyOffLabel)} (${row.sundayDeductionDays.toFixed(2)} يوم — مطبّق ضمن الأيام المستحقة)</td><td class="mono">${row.sundayDeduction > 0 ? formatMoney(row.sundayDeduction) : '—'}</td></tr>
-          <tr><td>الجزاءات (${penaltyText})</td><td class="mono neg">${formatMoney(row.penaltyDeduction)}</td></tr>
-          <tr><td>السُلف والأقساط${row.carryoverDebtDeduction > 0 ? ` (تشمل مديونية مرحّلة ${formatMoney(row.carryoverDebtDeduction)})` : ''}</td><td class="mono neg">${formatMoney(row.loanDeduction)}</td></tr>
-          <tr><td>إجمالي الخصومات</td><td class="mono neg">${formatMoney(row.totalDeduction)}</td></tr>
-          ${Math.abs(row.exactNetPay - row.netPay) > 0.001 ? `<tr><td>الصافي الدقيق قبل التقريب</td><td class="mono">${formatMoney(row.exactNetPay)}</td></tr>` : ''}
-          <tr class="net-row"><td>${row.netPay < 0 ? 'رصيد سالب يترحّل للشهر التالي (صرف كاش 0.00)' : 'صافي الصرف النهائي (مقرّب لأقرب 5 ج.م)'}</td><td class="mono">${formatMoney(row.netPay)}</td></tr>
-        </table>
+        <div class="bottom-grid">
+          <table class="totals">
+            <tr><td>الأجر المكتسب (${row.earnedDays.toFixed(2)} يوم)</td><td class="mono">${formatMoney(row.earnedBase)}</td></tr>
+            <tr><td>إجمالي الإضافي (${overtimeText})</td><td class="mono pos">${formatMoney(row.overtimePay)}</td></tr>
+            ${row.bonusPay > 0 ? `<tr><td>المكافآت (فورية ${formatMoney(row.directBonusPay)} + دورية ${formatMoney(row.recurringBonusPay)})</td><td class="mono pos">${formatMoney(row.bonusPay)}</td></tr>` : ''}
+            <tr><td>خصم التأخير والانصراف والغياب الإضافي (${attendanceText})</td><td class="mono neg">${formatMoney(row.attendanceDeduction)}</td></tr>
+            <tr><td>خصم أيام ${escapeHtml(weeklyOffLabel)} (${row.sundayDeductionDays.toFixed(2)} يوم — داخل المستحق)</td><td class="mono">${row.sundayDeduction > 0 ? formatMoney(row.sundayDeduction) : '—'}</td></tr>
+            <tr><td>الجزاءات اليدوية (${penaltyText})</td><td class="mono neg">${formatMoney(row.penaltyDeduction)}</td></tr>
+            <tr><td>السُلف والأقساط${row.carryoverDebtDeduction > 0 ? ` (تشمل مديونية مرحّلة ${formatMoney(row.carryoverDebtDeduction)})` : ''}</td><td class="mono neg">${formatMoney(row.loanDeduction)}</td></tr>
+            <tr><td>إجمالي الخصومات</td><td class="mono neg">${formatMoney(row.totalDeduction)}</td></tr>
+            ${Math.abs(row.exactNetPay - row.netPay) > 0.001 ? `<tr><td>الصافي الدقيق قبل التقريب</td><td class="mono">${formatMoney(row.exactNetPay)}</td></tr>` : ''}
+            <tr class="net-row"><td>${row.netPay < 0 ? 'رصيد سالب يترحّل للشهر التالي (صرف كاش 0.00)' : 'صافي الصرف النهائي (مقرّب لأقرب 5 ج.م)'}</td><td class="mono">${formatMoney(row.netPay)}</td></tr>
+          </table>
+          ${notesSummaryHtml}
+        </div>
       </div>
-      ${renderSignatureBar(['توقيع العامل بالاستلام', 'مسؤول الموارد البشرية', 'اعتماد الإدارة'], true)}
     `;
   };
 
   const workerSheetExtraCss = `
-    table.info { font-size: 8.8px; margin-bottom: 4px; }
-    table.info td { padding: 2.5px 5px; }
-    table.info td.label { background: #f1f5f9 !important; font-weight: 800; width: 16%; text-align: right; }
-    table.days { font-size: 8px; margin-bottom: 4px; table-layout: fixed; }
-    table.days th { font-size: 8.2px; padding: 2.5px 3px; }
-    table.days tbody td { padding: 1.6px 3px; line-height: 1.18; }
-    table.days td.note { text-align: right; font-size: 7.8px; color: #334155; }
-    .pos { color: #047857; font-weight: 800; }
-    .neg { color: #be123c; font-weight: 800; }
-    table.days tbody tr.row-ok td { background: #f0fdf4 !important; }
-    table.days tbody tr.row-warn td { background: #fefce8 !important; }
-    table.days tbody tr.row-absent td { background: #fef2f2 !important; color: #991b1b; font-weight: 700; }
-    table.days tbody tr.row-overtime td { background: #eff6ff !important; color: #1e40af; }
-    table.days tbody tr.row-info td { background: #eef2ff !important; }
-    table.days tbody tr.row-off td { background: #f8fafc !important; color: #64748b; }
-    .bottom-summary { break-inside: avoid; page-break-inside: avoid; }
-    table.totals { width: 64%; margin-left: auto; margin-right: 0; font-size: 8.8px; margin-bottom: 4px; }
-    table.totals td { padding: 2.5px 6px; line-height: 1.2; }
-    table.totals td:first-child { background: #f1f5f9 !important; font-weight: 800; text-align: right; width: 68%; }
-    table.totals tr.net-row td { background: #dcfce7 !important; color: #047857; font-weight: 800; font-size: 10.5px; border-top: 2px solid #047857; }
+    body, .sheet, .print-root {
+      color: #000000 !important;
+      font-family: 'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif;
+    }
+    .print-header {
+      border-bottom: 2.5px solid #000000 !important;
+      padding-bottom: 6px !important;
+      margin-bottom: 8px !important;
+    }
+    .print-header .ph-factory-name,
+    .print-header .ph-title {
+      color: #000000 !important;
+      font-size: 18px !important;
+      font-weight: 900 !important;
+    }
+    .print-header .ph-subtitle,
+    .print-header .ph-factory-tag,
+    .print-header .ph-meta,
+    .print-header .ph-k {
+      color: #000000 !important;
+      font-size: 13px !important;
+      font-weight: 700 !important;
+    }
+    table.info, table.days, table.totals {
+      border-collapse: collapse !important;
+      width: 100%;
+      color: #000000 !important;
+    }
+    table.info {
+      font-size: 14px;
+      margin-bottom: 8px;
+    }
+    table.info td {
+      border: 1.5px solid #000000 !important;
+      padding: 5px 8px;
+      color: #000000 !important;
+      font-weight: 700;
+    }
+    table.info td.label {
+      background: #e5e7eb !important;
+      color: #000000 !important;
+      font-weight: 900;
+      width: 16%;
+      text-align: right;
+    }
+    table.days {
+      font-size: 13px;
+      margin-bottom: 10px;
+      table-layout: fixed;
+    }
+    table.days th {
+      font-size: 13.5px;
+      padding: 5px 4px;
+      background: #e5e7eb !important;
+      color: #000000 !important;
+      font-weight: 900 !important;
+      border: 1.5px solid #000000 !important;
+    }
+    table.days tbody td {
+      padding: 3.5px 5px;
+      line-height: 1.3;
+      border: 1.3px solid #000000 !important;
+      color: #000000 !important;
+      font-weight: 700;
+      vertical-align: middle;
+    }
+    table.days td.note {
+      text-align: right;
+      font-size: 12.5px;
+      color: #000000 !important;
+      font-weight: 700;
+      word-wrap: break-word;
+    }
+    .mono {
+      font-family: 'Cairo', monospace !important;
+      font-variant-numeric: tabular-nums;
+      direction: ltr;
+      unicode-bidi: isolate;
+      color: #000000 !important;
+    }
+    .pos, .neg {
+      color: #000000 !important;
+      font-weight: 900 !important;
+    }
+    table.days tbody tr.row-ok td { background: #ffffff !important; }
+    table.days tbody tr.row-warn td { background: #f3f4f6 !important; font-weight: 800; }
+    table.days tbody tr.row-absent td { background: #e5e7eb !important; color: #000000 !important; font-weight: 900; }
+    table.days tbody tr.row-overtime td { background: #ffffff !important; color: #000000 !important; font-weight: 800; }
+    table.days tbody tr.row-info td { background: #f3f4f6 !important; color: #000000 !important; }
+    table.days tbody tr.row-off td { background: #f9fafb !important; color: #111827 !important; }
+    .bottom-summary {
+      break-inside: avoid;
+      page-break-inside: avoid;
+      margin-top: 6px;
+    }
+    .bottom-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    table.totals {
+      width: 100%;
+      font-size: 15px;
+      margin-bottom: 4px;
+    }
+    table.totals td {
+      border: 1.5px solid #000000 !important;
+      padding: 6px 10px;
+      line-height: 1.35;
+      color: #000000 !important;
+      font-weight: 800;
+    }
+    table.totals td:first-child {
+      background: #e5e7eb !important;
+      font-weight: 900;
+      text-align: right;
+      width: 72%;
+    }
+    table.totals tr.net-row td {
+      background: #d1d5db !important;
+      color: #000000 !important;
+      font-weight: 900 !important;
+      font-size: 18px !important;
+      border: 2.5px solid #000000 !important;
+      padding: 8px 10px;
+    }
+    .notes-breakdown {
+      border: 1.8px solid #000000;
+      border-radius: 6px;
+      padding: 8px 12px;
+      background: #ffffff;
+      color: #000000;
+    }
+    .notes-breakdown-title {
+      font-size: 15px;
+      font-weight: 900;
+      color: #000000;
+      border-bottom: 1.5px solid #000000;
+      padding-bottom: 4px;
+      margin-bottom: 6px;
+    }
+    .notes-breakdown ul {
+      margin: 0;
+      padding-right: 18px;
+      font-size: 13.5px;
+      font-weight: 700;
+      line-height: 1.45;
+      color: #000000;
+    }
+    .notes-breakdown li {
+      margin-bottom: 3px;
+    }
   `;
 
   const printWorkerSheet = (row: PayrollRow) => {

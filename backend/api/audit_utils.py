@@ -36,6 +36,7 @@ ACTION_TYPE_LABELS = {
     'login': 'تسجيل دخول',
     'logout': 'تسجيل خروج',
     'upload': 'رفع ملف',
+    'model_stage_rollback': 'تراجع عن مرحلة موديل',
     'custom': 'إجراء',
 }
 
@@ -85,6 +86,7 @@ SECTION_BY_MODEL = {
     'InternalMessage': 'المراسلات الداخلية',
     'AppNotification': 'التنبيهات',
     'AuditLog': 'سجل المراقبة',
+    'ModelStageRollbackLog': 'سجل المراحل والتراجع',
     'HRJobTitle': 'الموارد البشرية',
     'HREmployee': 'الموارد البشرية',
     'HRAttendanceRecord': 'الموارد البشرية',
@@ -243,6 +245,7 @@ PERMISSION_LABELS = {
     'readiness_dest': 'جاهزية الموديلات — الدَست',
     'previous_models_view': 'عرض الموديلات السابقة / المنتهية',
     'customize_navigation': 'تخصيص شكل التنقل والواجهة',
+    'model_stage_rollback': 'سجل المراحل والتراجع (History / Undo)',
     'can_reports': 'التقارير',
     'can_settings': 'الإعدادات',
 }
@@ -775,11 +778,12 @@ def log_action(
     details: str = '',
     changes=None,
     user=None,
+    include_sudo: bool = False,
 ):
     """تسجيل إجراء في سجل المراقبة. لا يكسر أي طلب حتى لو فشل التسجيل."""
     try:
         profile = user if user is not None else resolve_profile_for_audit(request)
-        if is_sudo_account(profile):
+        if is_sudo_account(profile) and not include_sudo:
             return None
 
         user_name = ''
@@ -1019,7 +1023,7 @@ class AuditedModelViewSetMixin:
             status_code = int(getattr(response, 'status_code', 200) or 200)
         except Exception:
             status_code = 200
-        if status_code >= 400:
+        if status_code >= 400 or getattr(request, '_audit_already_logged', False):
             return response
 
         try:

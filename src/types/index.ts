@@ -176,6 +176,9 @@ export interface RolePermissions {
 
   // Dedicated permission to customize navigation & UI layout (cards mode, accordion, layout)
   customize_navigation?: boolean;
+
+  // Dedicated permission for Model Stage History / Undo (سجل المراحل والتراجع)
+  model_stage_rollback?: boolean;
 }
 
 export type NavigationMode = 'sidebar' | 'cards';
@@ -328,6 +331,9 @@ export interface UserPermissions {
 
   // Navigation & UI customization override
   customize_navigation?: boolean;
+
+  // Model Stage History / Undo rollback override
+  model_stage_rollback?: boolean;
 
   [key: string]: any;
 }
@@ -1667,6 +1673,8 @@ export type HRReviewStatus = 'auto_applied' | 'pending_review' | 'approved' | 'r
 
 export type HRAbsenceDecision = '' | 'unexcused' | 'excused_unpaid' | 'paid_company';
 
+export type HRWeeklyOffOverride = 'default' | 'deduct_1' | 'deduct_2';
+
 export interface HRAttendanceRecord {
   id: string;
   employee_id: string;
@@ -1693,6 +1701,8 @@ export interface HRAttendanceRecord {
   weekly_off_hour_multiplier_override?: number | null;
   sunday_deduction_days?: number;
   sunday_deduction_note?: string;
+  weekly_off_override?: HRWeeklyOffOverride;
+  weekly_off_override_label?: string;
   review_status: HRReviewStatus;
   review_status_label?: string;
   updated_at?: string;

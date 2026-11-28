@@ -149,7 +149,8 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
         readiness_packaging: true,
         readiness_dest: true,
         previous_models_view: true,
-        customize_navigation: true
+        customize_navigation: true,
+        model_stage_rollback: true
       };
     }
 
@@ -337,6 +338,13 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
     if (!currentUser) return false;
     if (currentUser.username?.toLowerCase() === 'sudo' || currentUser.is_sudo) return true;
     return hasSpecificPermission('customize_navigation');
+  };
+
+  // صلاحية مستقلة لصفحة سجل المراحل والتراجع (History / Undo) — مفعّلة افتراضياً لـ sudo فقط.
+  const canRollbackModelStage = (): boolean => {
+    if (!currentUser) return false;
+    if (currentUser.username?.toLowerCase() === 'sudo' || currentUser.is_sudo) return true;
+    return hasSpecificPermission('model_stage_rollback');
   };
 
   const canAccessSettings = (): boolean => {
@@ -594,6 +602,7 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
     canAccessAnyReadiness,
     canViewPreviousModels,
     canCustomizeNavigation,
+    canRollbackModelStage,
     currentUserRank,
     visibleRankLevels,
     visibleRankOptions,

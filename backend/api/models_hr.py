@@ -32,6 +32,13 @@ HR_BONUS_VALUE_TYPE_CHOICES = [
 ]
 HR_BONUS_VALUE_TYPE_LABELS = dict(HR_BONUS_VALUE_TYPE_CHOICES)
 
+HR_WEEKLY_OFF_OVERRIDE_CHOICES = [
+    ('default', 'تلقائي حسب شرائح الغياب'),
+    ('deduct_1', 'إلغاء إجازة الأحد — خصم يوم واحد'),
+    ('deduct_2', 'إلغاء إجازة الأحد — خصم يومين'),
+]
+HR_WEEKLY_OFF_OVERRIDE_LABELS = dict(HR_WEEKLY_OFF_OVERRIDE_CHOICES)
+
 
 class HRBonusPlan(models.Model):
     """نظام مكافأة دورية ديناميكي (حافز انتظام / جودة / أخرى) يمكن إلحاق الموظفين به."""
@@ -393,6 +400,13 @@ class HRAttendanceRecord(models.Model):
     )
     sunday_deduction_days = models.FloatField(default=0.0, verbose_name="خصم يوم الإجازة (أيام)")
     sunday_deduction_note = models.TextField(blank=True, default='', verbose_name="سبب خصم يوم الإجازة")
+    weekly_off_override = models.CharField(
+        max_length=20,
+        choices=HR_WEEKLY_OFF_OVERRIDE_CHOICES,
+        default='default',
+        blank=True,
+        verbose_name="قرار إجازة الأسبوع (الأحد)",
+    )
     review_status = models.CharField(
         max_length=20, choices=HR_REVIEW_STATUS_CHOICES, default='auto_applied',
         verbose_name="حالة المراجعة",
