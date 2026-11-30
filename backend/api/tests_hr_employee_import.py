@@ -20,6 +20,7 @@ from .models import (
     RANK_LEVEL_ONE,
     RANK_LEVEL_THREE,
     RANK_LEVEL_TWO,
+    RANK_SUDO,
     Role,
     UserProfile,
 )
@@ -71,7 +72,7 @@ class HREmployeeBulkImportTests(TestCase):
         )
         self.hr_manager = _make_user('hr_mgr', self.hr_payroll_role, rank=RANK_LEVEL_ONE)
 
-        # مدخل بيانات يملك صلاحية الموظفين فقط بدون صلاحية الرواتب
+        # مدخل بيانات يملك صلاحية الموظفين فقط بدون صلاحية الرواتب (المستوى الثالث)
         self.data_entry_role = _make_role(
             'hr-data-entry',
             rank=RANK_LEVEL_THREE,
@@ -80,13 +81,59 @@ class HREmployeeBulkImportTests(TestCase):
         )
         self.data_entry = _make_user('data_entry', self.data_entry_role, rank=RANK_LEVEL_THREE)
 
+        # مستخدم مستوى ثالث بصلاحية الرواتب أيضاً لاختبار إخفاء عمود المستويات بشكل مستقل
+        self.tier3_payroll_role = _make_role(
+            'hr-tier3-payroll',
+            rank=RANK_LEVEL_THREE,
+            hr_employees=True,
+            hr_payroll=True,
+        )
+        self.tier3_payroll = _make_user('tier3_pay', self.tier3_payroll_role, rank=RANK_LEVEL_THREE)
+
+        # مستخدم مستوى ثاني بصلاحية الموظفين والرواتب
+        self.tier2_role = _make_role(
+            'hr-tier2',
+            rank=RANK_LEVEL_TWO,
+            hr_employees=True,
+            hr_payroll=True,
+        )
+        self.tier2_user = _make_user('tier2_mgr', self.tier2_role, rank=RANK_LEVEL_TWO)
+
+        # حساب sudo
+        self.sudo_user = UserProfile.objects.create(
+            username='sudo',
+            real_name='مدير الطوارئ',
+            rank_level=RANK_SUDO,
+            is_sudo=True,
+            auth_token='tok-sudo-import-test',
+            is_active=True,
+        )
+
         self.client = APIClient()
 
     def _auth(self, user: UserProfile):
         self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {user.auth_token}')
 
+    @staticmethod
+    def _workbook_all_text(wb) -> str:
+        """جمع كل النصوص الموجودة في جميع أوراق الملف وتعليقات DataValidation للفحص الأمني."""
+        parts = []
+        for sheet_name in wb.sheetnames:
+            parts.append(sheet_name)
+            ws = wb[sheet_name]
+            for row in ws.iter_rows(values_only=True):
+                for val in row:
+                    if val is not None:
+                        parts.append(str(val))
+            for dv in ws.data_validations.dataValidation:
+                for attr in ('formula1', 'formula2', 'promptTitle', 'prompt', 'errorTitle', 'error'):
+                    val = getattr(dv, attr, None)
+                    if val:
+                        parts.append(str(val))
+        return '\n'.join(parts)
+
     # ------------------------------------------------------------------
-    # 1) تحميل قالب Excel .xlsx والتحقق من الأعمدة والـ Data Validation
+    # 1) تحميل قالب Excel .xlsx والتحقق من الأعمدة والـ Data Validation (Google Sheets + Excel)
     # ------------------------------------------------------------------
     def test_download_import_template_xlsx_with_data_validations(self):
         self._auth(self.hr_manager)
@@ -99,9 +146,10 @@ class HREmployeeBulkImportTests(TestCase):
         self.assertIn('.xlsx', res['Content-Disposition'])
 
         wb = load_workbook(io.BytesIO(res.content))
+        self.assertEqual(LISTS_SHEET_NAME, 'Lists')
         self.assertIn(EMPLOYEE_SHEET_NAME, wb.sheetnames)
         self.assertIn(INSTRUCTIONS_SHEET_NAME, wb.sheetnames)
-        self.assertIn(LISTS_SHEET_NAME, wb.sheetnames)
+        self.assertIn('Lists', wb.sheetnames)
 
         ws = wb[EMPLOYEE_SHEET_NAME]
         self.assertTrue(ws.views.sheetView[0].rightToLeft)
@@ -113,23 +161,163 @@ class HREmployeeBulkImportTests(TestCase):
         self.assertEqual(ws.cell(row=2, column=1).value, EXAMPLE_ROW_NAME)
         self.assertEqual(str(ws.cell(row=2, column=2).value), '1001')
 
-        # التحقق من وجود قائمة الوظائف داخل الورقة المخفية + Data Validation على عمود C
-        ws_lists = wb[LISTS_SHEET_NAME]
+        # التحقق من ورقة Lists الإنجليزية بحالة hidden عادية (ليست veryHidden) وبدء القيم من الصف 2
+        ws_lists = wb['Lists']
         self.assertEqual(ws_lists.sheet_state, 'hidden')
+        self.assertEqual(ws_lists.cell(row=1, column=1).value, 'Jobs')
         list_jobs = [
             ws_lists.cell(row=r, column=1).value
-            for r in range(1, ws_lists.max_row + 1)
+            for r in range(2, ws_lists.max_row + 1)
             if ws_lists.cell(row=r, column=1).value
         ]
         self.assertTrue(any('فني ماكينة' in j for j in list_jobs))
         self.assertTrue(any('عامل قص' in j for j in list_jobs))
 
+        # التحقق من أن جميع DataValidations لا تُخفي سهم القائمة (showDropDown ليس True) وتستخدم صيغة Lists القياسية
         validations = list(ws.data_validations.dataValidation)
-        self.assertGreaterEqual(len(validations), 3)
+        self.assertEqual(len(validations), 3)
+        for dv in validations:
+            self.assertIn(dv.showDropDown, (False, None))
+            self.assertTrue(dv.allow_blank)
+            self.assertTrue(str(dv.formula1).startswith("='Lists'!$"))
+            self.assertIn('$2:$', str(dv.formula1))
+
         sqrefs = [str(dv.sqref) for dv in validations]
-        self.assertTrue(any('C2:C' in s for s in sqrefs))
-        self.assertTrue(any('E2:E' in s for s in sqrefs))
-        self.assertTrue(any('F2:F' in s for s in sqrefs))
+        self.assertTrue(any('C2:C500' in s for s in sqrefs))
+        self.assertTrue(any('E2:E500' in s for s in sqrefs))
+        self.assertTrue(any('F2:F500' in s for s in sqrefs))
+
+    # ------------------------------------------------------------------
+    # 1b) منع تسريب نظام المستويات حسب مستوى المستخدم (Tier 3 / Tier 2 / Tier 1 / Sudo)
+    # ------------------------------------------------------------------
+    def test_import_template_tier3_has_zero_rank_leakage_and_hides_salary_without_perm(self):
+        # أ) مستخدم مستوى ثالث بدون صلاحية رواتب
+        self._auth(self.data_entry)
+        res = self.client.get('/api/hr-employees/import-template/')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        wb = load_workbook(io.BytesIO(res.content))
+        ws = wb[EMPLOYEE_SHEET_NAME]
+        headers = [ws.cell(row=1, column=c).value for c in range(1, ws.max_column + 1)]
+        self.assertNotIn('نطاق الرؤية والتحكم', headers)
+        self.assertNotIn('المرتب الشهري', headers)
+        self.assertEqual(
+            headers,
+            [
+                'اسم الموظف',
+                'كود البصمة',
+                'الوظيفة / القسم',
+                'طريقة تطبيق التأخير والخصم',
+                'تاريخ التعيين',
+                'تاريخ ترك العمل',
+            ],
+        )
+
+        # التحقق الصارم من عدم وجود أي تسريب في أي ورقة داخل الملف
+        full_text = self._workbook_all_text(wb)
+        for forbidden in ('نطاق الرؤية', 'المستوى الأول', 'المستوى الثاني', 'المستوى الثالث'):
+            self.assertNotIn(forbidden, full_text)
+
+        # التحقق من تحديث مواقع أعمدة DataValidation (الوظيفة = C، طريقة القواعد = D)
+        dvs = list(ws.data_validations.dataValidation)
+        self.assertEqual(len(dvs), 2)
+        for dv in dvs:
+            self.assertIn(dv.showDropDown, (False, None))
+            self.assertTrue(str(dv.formula1).startswith("='Lists'!$"))
+        sqrefs = [str(dv.sqref) for dv in dvs]
+        self.assertIn('C2:C500', sqrefs)
+        self.assertIn('D2:D500', sqrefs)
+
+        # ب) مستخدم مستوى ثالث مع صلاحية رواتب -> يظهر المرتب ويستمر إخفاء المستويات تماماً
+        self._auth(self.tier3_payroll)
+        res2 = self.client.get('/api/hr-employees/import-template/')
+        self.assertEqual(res2.status_code, status.HTTP_200_OK)
+        wb2 = load_workbook(io.BytesIO(res2.content))
+        ws2 = wb2[EMPLOYEE_SHEET_NAME]
+        headers2 = [ws2.cell(row=1, column=c).value for c in range(1, ws2.max_column + 1)]
+        self.assertIn('المرتب الشهري', headers2)
+        self.assertNotIn('نطاق الرؤية والتحكم', headers2)
+        full_text2 = self._workbook_all_text(wb2)
+        for forbidden in ('نطاق الرؤية', 'المستوى الأول', 'المستوى الثاني', 'المستوى الثالث'):
+            self.assertNotIn(forbidden, full_text2)
+
+    def test_import_template_tier2_shows_only_tier2_and_tier3_never_tier1(self):
+        self._auth(self.tier2_user)
+        res = self.client.get('/api/hr-employees/import-template/')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        wb = load_workbook(io.BytesIO(res.content))
+        ws = wb[EMPLOYEE_SHEET_NAME]
+        ws_lists = wb['Lists']
+
+        headers = [ws.cell(row=1, column=c).value for c in range(1, ws.max_column + 1)]
+        self.assertIn('نطاق الرؤية والتحكم', headers)
+
+        ranks_in_lists = [
+            ws_lists.cell(row=r, column=3).value
+            for r in range(2, ws_lists.max_row + 1)
+            if ws_lists.cell(row=r, column=3).value
+        ]
+        self.assertEqual(len(ranks_in_lists), 2)
+        self.assertTrue(any('المستوى الثاني' in r for r in ranks_in_lists))
+        self.assertTrue(any('المستوى الثالث' in r for r in ranks_in_lists))
+
+        full_text = self._workbook_all_text(wb)
+        self.assertNotIn('المستوى الأول', full_text)
+
+    def test_import_template_tier1_and_sudo_show_all_three_levels(self):
+        for user in (self.hr_manager, self.sudo_user):
+            self._auth(user)
+            res = self.client.get('/api/hr-employees/import-template/')
+            self.assertEqual(res.status_code, status.HTTP_200_OK)
+            wb = load_workbook(io.BytesIO(res.content))
+            ws_lists = wb['Lists']
+            ranks_in_lists = [
+                ws_lists.cell(row=r, column=3).value
+                for r in range(2, ws_lists.max_row + 1)
+                if ws_lists.cell(row=r, column=3).value
+            ]
+            self.assertEqual(len(ranks_in_lists), 3)
+            self.assertTrue(any('المستوى الأول' in r for r in ranks_in_lists))
+            self.assertTrue(any('المستوى الثاني' in r for r in ranks_in_lists))
+            self.assertTrue(any('المستوى الثالث' in r for r in ranks_in_lists))
+
+    def test_bulk_import_enforces_rank_boundaries_for_tier3_and_tier2(self):
+        # 1) مستخدم المستوى الثالث يحاول رفع شيت يحتوي على عمود نطاق الرؤية بقيمة المستوى الأول -> يُجبر على المستوى الثالث
+        self._auth(self.tier3_payroll)
+        xlsx_tier3 = _build_xlsx_bytes(
+            EMPLOYEE_TEMPLATE_HEADERS,
+            [
+                ['موظف من مستوى 3', '7001', 'فني ماكينة', 4000, 'المستوى الأول - إدارة عليا', '', '', ''],
+                ['موظف ثاني من مستوى 3', '7002', 'فني ماكينة', 4000, 'المستوى الثاني - إشرافي', '', '', ''],
+            ],
+        )
+        res3 = self.client.post(
+            '/api/hr-employees/bulk-import/',
+            {'file': SimpleUploadedFile('t3.xlsx', xlsx_tier3)},
+            format='multipart',
+        )
+        self.assertEqual(res3.status_code, status.HTTP_200_OK)
+        self.assertEqual(HREmployee.objects.get(employee_code='7001').rank_level, RANK_LEVEL_THREE)
+        self.assertEqual(HREmployee.objects.get(employee_code='7002').rank_level, RANK_LEVEL_THREE)
+
+        # 2) مستخدم المستوى الثاني يحاول تعيين موظف للمستوى الأول -> يُمنع تعيين المستوى الأول
+        self._auth(self.tier2_user)
+        xlsx_tier2 = _build_xlsx_bytes(
+            EMPLOYEE_TEMPLATE_HEADERS,
+            [
+                ['محاولة مستوى أول', '7003', 'فني ماكينة', 5000, 'المستوى الأول - إدارة عليا', '', '', ''],
+                ['تعيين مستوى ثاني', '7004', 'فني ماكينة', 5000, 'المستوى الثاني - إشرافي', '', '', ''],
+            ],
+        )
+        res2 = self.client.post(
+            '/api/hr-employees/bulk-import/',
+            {'file': SimpleUploadedFile('t2.xlsx', xlsx_tier2)},
+            format='multipart',
+        )
+        self.assertEqual(res2.status_code, status.HTTP_200_OK)
+        self.assertNotEqual(HREmployee.objects.get(employee_code='7003').rank_level, RANK_LEVEL_ONE)
+        self.assertEqual(HREmployee.objects.get(employee_code='7003').rank_level, RANK_LEVEL_THREE)
+        self.assertEqual(HREmployee.objects.get(employee_code='7004').rank_level, RANK_LEVEL_TWO)
+        self.assertTrue(len(res2.data['errors']) >= 1)
 
     # ------------------------------------------------------------------
     # 2) استيراد شيت به موظفون مكتملون وناقصون + القيم الافتراضية الذكية

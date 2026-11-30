@@ -1009,6 +1009,7 @@ export const EmployeesPanel: React.FC<{
           jobTitles={jobTitles}
           canViewSalary={canViewSalary}
           canChooseRank={canChooseRank}
+          currentUserRank={currentUserRank}
           forcedRankLevel={forcedRankLevel}
           rankOptions={rankOptions}
           onClose={() => setIsQuickCompleteOpen(false)}

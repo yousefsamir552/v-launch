@@ -126,8 +126,8 @@ export const EmployeeBulkImportModal: React.FC<{
         <div className="p-3 rounded-2xl bg-indigo-50/70 border border-indigo-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="text-[11px] font-bold text-indigo-900 leading-relaxed">
             يدعم الملفات بصيغة <span className="font-mono font-black">.xlsx</span> و{' '}
-            <span className="font-mono font-black">.csv</span> (تحويل الأرقام العربية تلقائياً، القيم الافتراضية
-            للمستوى الثالث وتطبيق القواعد تلقائياً، وتحديث الخانات الممتلئة فقط بكود البصمة).
+            <span className="font-mono font-black">.csv</span> (تحويل الأرقام العربية تلقائياً، تطبيق القيم
+            الافتراضية للتأخير والوردية، وتحديث الخانات الممتلئة فقط بكود البصمة).
           </div>
           <button
             type="button"
@@ -296,6 +296,7 @@ export const QuickCompleteEmployeesModal: React.FC<{
   jobTitles: HRJobTitle[];
   canViewSalary: boolean;
   canChooseRank: boolean;
+  currentUserRank: number;
   forcedRankLevel: number;
   rankOptions: Array<{ value: number; label: string; description?: string }>;
   onClose: () => void;
@@ -308,6 +309,7 @@ export const QuickCompleteEmployeesModal: React.FC<{
   jobTitles,
   canViewSalary,
   canChooseRank,
+  currentUserRank,
   forcedRankLevel,
   rankOptions,
   onClose,
@@ -315,6 +317,16 @@ export const QuickCompleteEmployeesModal: React.FC<{
   onEmployeesDismissed,
   onEmployeesDeleted
 }) => {
+  // حماية مزدوجة: إخفاء خيارات المستويات عن المستوى الثالث، ومنع إظهار المستوى الأول للمستوى الثاني
+  const safeRankOptions = useMemo(() => {
+    if (!canChooseRank || currentUserRank === 3) return [];
+    return rankOptions.filter((opt) => {
+      if (opt.value === 0) return false;
+      if (currentUserRank === 2 && opt.value === 1) return false;
+      return true;
+    });
+  }, [canChooseRank, currentUserRank, rankOptions]);
+  const showRankSelector = canChooseRank && currentUserRank !== 3 && safeRankOptions.length > 1;
   const [sidebarSearch, setSidebarSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(
     initialSelectedId || incompleteEmployees[0]?.id || null
@@ -415,7 +427,7 @@ export const QuickCompleteEmployeesModal: React.FC<{
       if (editState.rule_application_mode !== currentEmployee.rule_application_mode) {
         payload.rule_application_mode = editState.rule_application_mode;
       }
-      if (canChooseRank && editState.rank_level !== Number(currentEmployee.rank_level ?? 3)) {
+      if (showRankSelector && editState.rank_level !== Number(currentEmployee.rank_level ?? 3)) {
         payload.rank_level = editState.rank_level;
       }
       if (editState.hire_date !== (currentEmployee.hire_date || '')) {
@@ -841,7 +853,9 @@ export const QuickCompleteEmployeesModal: React.FC<{
                       ) : (
                         <>
                           <ChevronDown className="w-3.5 h-3.5" />
-                          إظهار باقي الحقول (الاسم، الرتبة، القواعد، التواريخ، الهاتف...)
+                          {showRankSelector
+                            ? 'إظهار باقي الحقول (الاسم، نطاق الرؤية، القواعد، التواريخ، الهاتف...)'
+                            : 'إظهار باقي الحقول (الاسم، القواعد، التواريخ، الهاتف...)'}
                         </>
                       )}
                     </button>
@@ -901,7 +915,7 @@ export const QuickCompleteEmployeesModal: React.FC<{
                           </select>
                         </div>
 
-                        {canChooseRank && (
+                        {showRankSelector && (
                           <div>
                             <label className={labelClass}>نطاق الرؤية والتحكم</label>
                             <select
@@ -913,7 +927,7 @@ export const QuickCompleteEmployeesModal: React.FC<{
                               }
                               className={inputClass}
                             >
-                              {rankOptions.map((opt) => (
+                              {safeRankOptions.map((opt) => (
                                 <option key={opt.value} value={opt.value}>
                                   {opt.label}
                                 </option>

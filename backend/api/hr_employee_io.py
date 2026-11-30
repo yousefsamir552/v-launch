@@ -26,7 +26,7 @@ from .models import (
     RANK_LEVEL_ONE,
     RANK_LEVEL_THREE,
     RANK_LEVEL_TWO,
-    grantable_rank_levels,
+    RANK_SUDO,
 )
 
 # ---------------------------------------------------------------------------
@@ -45,7 +45,7 @@ _EXCEL_EPOCH = date(1899, 12, 30)
 
 EMPLOYEE_SHEET_NAME = 'الموظفين'
 INSTRUCTIONS_SHEET_NAME = 'تعليمات'
-LISTS_SHEET_NAME = '_القوائم'
+LISTS_SHEET_NAME = 'Lists'
 
 EXAMPLE_ROW_NAME = 'مثال إرشادي - أحمد محمد (يُحذف أو يُتجاهل تلقائياً)'
 
@@ -59,6 +59,18 @@ EMPLOYEE_TEMPLATE_HEADERS = [
     'تاريخ التعيين',
     'تاريخ ترك العمل',
 ]
+
+# تعريف أعمدة القالب بمفاتيحها وعرضها لتوليد الأعمدة ديناميكياً حسب مستوى المستخدم وصلاحية الرواتب
+_TEMPLATE_COLUMN_DEFS = {
+    'name': ('اسم الموظف', 32),
+    'biometric_code': ('كود البصمة', 18),
+    'job': ('الوظيفة / القسم', 30),
+    'monthly_salary': ('المرتب الشهري', 18),
+    'rank_level': ('نطاق الرؤية والتحكم', 28),
+    'rule_application_mode': ('طريقة تطبيق التأخير والخصم', 34),
+    'hire_date': ('تاريخ التعيين', 18),
+    'termination_date': ('تاريخ ترك العمل', 18),
+}
 
 _RANK_LABELS_DICT = dict(RANK_LEVEL_CHOICES)
 _RULE_MODE_LABELS = [label for _, label in HR_RULE_APPLICATION_CHOICES]
@@ -172,10 +184,32 @@ def format_job_option_label(job) -> str:
     return title or dept
 
 
-def build_employee_import_template_xlsx(jobs, viewer_rank: int = RANK_LEVEL_THREE) -> bytes:
+def allowed_import_rank_levels(viewer_rank: int) -> list:
+    """
+    المستويات المسموح بإظهارها في قالب الاستيراد ومنحها أثناء الرفع حسب مستوى المستخدم الحالي:
+    - المستوى الثالث (3): لا يرى أي مستويات نهائياً (قائمة فارغة؛ كل موظف يُحفظ بالمستوى الثالث فقط).
+    - المستوى الثاني (2): المستوى الثاني والثالث فقط (ممنوع تماماً ذكر أو منح المستوى الأول).
+    - المستوى الأول (1) أو Sudo (0): المستويات الثلاثة (الأول / الثاني / الثالث).
+    """
+    if viewer_rank in (RANK_SUDO, RANK_LEVEL_ONE):
+        return [RANK_LEVEL_ONE, RANK_LEVEL_TWO, RANK_LEVEL_THREE]
+    if viewer_rank == RANK_LEVEL_TWO:
+        return [RANK_LEVEL_TWO, RANK_LEVEL_THREE]
+    return []
+
+
+def build_employee_import_template_xlsx(
+    jobs,
+    viewer_rank: int = RANK_LEVEL_THREE,
+    include_salary: bool = True,
+) -> bytes:
     """
     إنشاء ملف Excel (.xlsx) منسق ونظيف من اليمين لليسار (RTL) لاستيراد الموظفين بالجملة.
-    يحتوي على ورقة «الموظفين» + ورقة «تعليمات» + ورقة مخفية «_القوائم» لقوائم Data Validation.
+    - يستخدم ورقة قوائم إنجليزية مخفية باسم ``Lists`` مع صيغة ``='Lists'!$A$2:$A$N``
+      و``showDropDown=False`` لضمان عمل القوائم المنسدلة 100% في Google Sheets وExcel وNumbers.
+    - يخفي عمود «نطاق الرؤية والتحكم» وأي ذكر للمستويات تماماً عن مستخدمي المستوى الثالث،
+      ويخفي «المستوى الأول» تماماً عن مستخدمي المستوى الثاني.
+    - يخفي عمود «المرتب الشهري» لمن لا يملك صلاحية تعديل المرتبات.
     """
     wb = Workbook()
 
@@ -189,27 +223,44 @@ def build_employee_import_template_xlsx(jobs, viewer_rank: int = RANK_LEVEL_THRE
     ws_help = wb.create_sheet(title=INSTRUCTIONS_SHEET_NAME)
     ws_help.views.sheetView[0].rightToLeft = True
 
-    # ----- 3) ورقة مخفية «_القوائم» لمصادر Data Validation (بدون حد الـ 255 حرفاً) -----
+    # ----- 3) ورقة مخفية «Lists» باسم إنجليزي قياسي وحالة hidden عادية -----
     ws_lists = wb.create_sheet(title=LISTS_SHEET_NAME)
     ws_lists.sheet_state = 'hidden'
 
-    job_labels = [format_job_option_label(j) for j in jobs if format_job_option_label(j)]
-    allowed_ranks = grantable_rank_levels(viewer_rank)
-    # ترتيب المستويات بحيث يظهر المستوى الثالث الافتراضي ضمن القائمة بوضوح
+    allowed_ranks = allowed_import_rank_levels(viewer_rank)
+    show_rank_column = len(allowed_ranks) > 0
     rank_labels = [
         _RANK_LABELS_DICT.get(r, f'المستوى {r}')
         for r in allowed_ranks
     ]
-    if not rank_labels:
-        rank_labels = [_RANK_LABELS_DICT[DEFAULT_RANK_LEVEL]]
     default_rank_label = _RANK_LABELS_DICT.get(DEFAULT_RANK_LEVEL, 'المستوى الثالث - عام')
 
-    for idx, label in enumerate(job_labels, start=1):
+    job_labels = [format_job_option_label(j) for j in jobs if format_job_option_label(j)]
+
+    # تعبئة ورقة Lists بدءاً من الصف 2 (الصف 1 عناوين إنجليزية بسيطة)
+    ws_lists.cell(row=1, column=1, value='Jobs')
+    for idx, label in enumerate(job_labels, start=2):
         ws_lists.cell(row=idx, column=1, value=label)
-    for idx, label in enumerate(rank_labels, start=1):
+
+    ws_lists.cell(row=1, column=2, value='RuleModes')
+    for idx, label in enumerate(_RULE_MODE_LABELS, start=2):
         ws_lists.cell(row=idx, column=2, value=label)
-    for idx, label in enumerate(_RULE_MODE_LABELS, start=1):
-        ws_lists.cell(row=idx, column=3, value=label)
+
+    # عمود المستويات يُكتب في Lists فقط إذا كان المستخدم مخوّلاً برؤية المستويات (ممنوع للمستوى الثالث)
+    if show_rank_column:
+        ws_lists.cell(row=1, column=3, value='Ranks')
+        for idx, label in enumerate(rank_labels, start=2):
+            ws_lists.cell(row=idx, column=3, value=label)
+
+    # تحديد الأعمدة الفعلية لورقة «الموظفين» حسب الصلاحيات ومستوى الرؤية
+    active_col_keys = ['name', 'biometric_code', 'job']
+    if include_salary:
+        active_col_keys.append('monthly_salary')
+    if show_rank_column:
+        active_col_keys.append('rank_level')
+    active_col_keys.extend(['rule_application_mode', 'hire_date', 'termination_date'])
+
+    col_index_by_key = {key: idx for idx, key in enumerate(active_col_keys, start=1)}
 
     # أنماط الخلايا
     header_fill = PatternFill(start_color='4F46E5', end_color='4F46E5', fill_type='solid')
@@ -220,57 +271,66 @@ def build_employee_import_template_xlsx(jobs, viewer_rank: int = RANK_LEVEL_THRE
     thin_side = Side(style='thin', color='CBD5E1')
     cell_border = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
 
-    col_widths = [32, 18, 30, 18, 28, 34, 18, 18]
     ws.row_dimensions[1].height = 30
-    for col_idx, header_text in enumerate(EMPLOYEE_TEMPLATE_HEADERS, start=1):
+    for col_idx, col_key in enumerate(active_col_keys, start=1):
+        header_text, col_width = _TEMPLATE_COLUMN_DEFS[col_key]
         cell = ws.cell(row=1, column=col_idx, value=header_text)
         cell.fill = header_fill
         cell.font = header_font
         cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
         cell.border = cell_border
-        ws.column_dimensions[get_column_letter(col_idx)].width = col_widths[col_idx - 1]
+        ws.column_dimensions[get_column_letter(col_idx)].width = col_width
 
     # صف المثال الإرشادي في السطر الثاني (يتم تجاهله تلقائياً عند الرفع)
     example_job = job_labels[0] if job_labels else 'عامل خياطة - الخياطة'
-    example_values = [
-        EXAMPLE_ROW_NAME,
-        '1001',
-        example_job,
-        5000,
-        default_rank_label,
-        _RULE_MODE_LABELS[0],
-        '2026-01-01',
-        '',
-    ]
+    example_map = {
+        'name': EXAMPLE_ROW_NAME,
+        'biometric_code': '1001',
+        'job': example_job,
+        'monthly_salary': 5000,
+        'rank_level': default_rank_label,
+        'rule_application_mode': _RULE_MODE_LABELS[0],
+        'hire_date': '2026-01-01',
+        'termination_date': '',
+    }
     ws.row_dimensions[2].height = 24
-    for col_idx, val in enumerate(example_values, start=1):
-        cell = ws.cell(row=2, column=col_idx, value=val)
+    for col_idx, col_key in enumerate(active_col_keys, start=1):
+        cell = ws.cell(row=2, column=col_idx, value=example_map[col_key])
         cell.fill = example_fill
         cell.font = example_font
         cell.border = cell_border
-        cell.alignment = Alignment(horizontal='center' if col_idx != 1 else 'right', vertical='center')
+        cell.alignment = Alignment(horizontal='center' if col_key != 'name' else 'right', vertical='center')
 
-    # تنسيق صفوف الإدخال (الصفوف 2 إلى 501) مع أرقام إنجليزية
-    max_data_row = 501
+    # تنسيق صفوف الإدخال (الصفوف 2 إلى 500) مع أرقام إنجليزية
+    max_data_row = 500
+    total_cols = len(active_col_keys)
+    code_col = col_index_by_key.get('biometric_code')
+    salary_col = col_index_by_key.get('monthly_salary')
+    hire_col = col_index_by_key.get('hire_date')
+    term_col = col_index_by_key.get('termination_date')
+
     for row_idx in range(2, max_data_row + 1):
-        c_code = ws.cell(row=row_idx, column=2)
-        c_code.number_format = '@'
-        c_salary = ws.cell(row=row_idx, column=4)
-        c_salary.number_format = '#,##0.00'
-        c_hire = ws.cell(row=row_idx, column=7)
-        c_hire.number_format = 'yyyy-mm-dd'
-        c_term = ws.cell(row=row_idx, column=8)
-        c_term.number_format = 'yyyy-mm-dd'
+        if code_col:
+            ws.cell(row=row_idx, column=code_col).number_format = '@'
+        if salary_col:
+            ws.cell(row=row_idx, column=salary_col).number_format = '#,##0.00'
+        if hire_col:
+            ws.cell(row=row_idx, column=hire_col).number_format = 'yyyy-mm-dd'
+        if term_col:
+            ws.cell(row=row_idx, column=term_col).number_format = 'yyyy-mm-dd'
         if row_idx > 2:
-            for col_idx in range(1, 9):
+            for col_idx in range(1, total_cols + 1):
                 ws.cell(row=row_idx, column=col_idx).font = data_font
 
-    # قوائم Data Validation
+    # قوائم Data Validation متوافقة 100% مع Google Sheets و Excel و Numbers
+    # ملاحظة OOXML: showDropDown=False هو ما يُظهر سهم القائمة المنسدلة!
     if job_labels:
+        job_col_letter = get_column_letter(col_index_by_key['job'])
         dv_jobs = DataValidation(
             type='list',
-            formula1=f"='{LISTS_SHEET_NAME}'!$A$1:$A${len(job_labels)}",
+            formula1=f"='{LISTS_SHEET_NAME}'!$A$2:$A${len(job_labels) + 1}",
             allow_blank=True,
+            showDropDown=False,
         )
         dv_jobs.errorStyle = 'warning'
         dv_jobs.promptTitle = 'الوظيفة / القسم'
@@ -278,31 +338,36 @@ def build_employee_import_template_xlsx(jobs, viewer_rank: int = RANK_LEVEL_THRE
         dv_jobs.errorTitle = 'وظيفة غير مسجلة'
         dv_jobs.error = 'يفضّل اختيار وظيفة من القائمة المنسدلة.'
         ws.add_data_validation(dv_jobs)
-        dv_jobs.add(f'C2:C{max_data_row}')
+        dv_jobs.add(f'{job_col_letter}2:{job_col_letter}{max_data_row}')
 
-    dv_ranks = DataValidation(
-        type='list',
-        formula1=f"='{LISTS_SHEET_NAME}'!$B$1:$B${len(rank_labels)}",
-        allow_blank=True,
-    )
-    dv_ranks.errorStyle = 'warning'
-    dv_ranks.promptTitle = 'نطاق الرؤية والتحكم'
-    dv_ranks.prompt = 'الافتراضي عند تركه فارغاً: المستوى الثالث - عام.'
-    ws.add_data_validation(dv_ranks)
-    dv_ranks.add(f'E2:E{max_data_row}')
+    if show_rank_column and rank_labels:
+        rank_col_letter = get_column_letter(col_index_by_key['rank_level'])
+        dv_ranks = DataValidation(
+            type='list',
+            formula1=f"='{LISTS_SHEET_NAME}'!$C$2:$C${len(rank_labels) + 1}",
+            allow_blank=True,
+            showDropDown=False,
+        )
+        dv_ranks.errorStyle = 'warning'
+        dv_ranks.promptTitle = 'نطاق الرؤية والتحكم'
+        dv_ranks.prompt = f'الافتراضي عند تركه فارغاً: {default_rank_label}.'
+        ws.add_data_validation(dv_ranks)
+        dv_ranks.add(f'{rank_col_letter}2:{rank_col_letter}{max_data_row}')
 
+    rule_col_letter = get_column_letter(col_index_by_key['rule_application_mode'])
     dv_rules = DataValidation(
         type='list',
-        formula1=f"='{LISTS_SHEET_NAME}'!$C$1:$C${len(_RULE_MODE_LABELS)}",
+        formula1=f"='{LISTS_SHEET_NAME}'!$B$2:$B${len(_RULE_MODE_LABELS) + 1}",
         allow_blank=True,
+        showDropDown=False,
     )
     dv_rules.errorStyle = 'warning'
     dv_rules.promptTitle = 'طريقة تطبيق التأخير والخصم'
     dv_rules.prompt = 'الافتراضي عند تركه فارغاً: تطبيق القواعد تلقائياً.'
     ws.add_data_validation(dv_rules)
-    dv_rules.add(f'F2:F{max_data_row}')
+    dv_rules.add(f'{rule_col_letter}2:{rule_col_letter}{max_data_row}')
 
-    # محتوى ورقة «تعليمات»
+    # محتوى ورقة «تعليمات» (مخصص بدقة حسب الصلاحيات ومستوى الرؤية لمنع أي تسريب)
     help_title_fill = PatternFill(start_color='1E293B', end_color='1E293B', fill_type='solid')
     help_title_font = Font(name='Arial', size=12, bold=True, color='FFFFFF')
     help_label_font = Font(name='Arial', size=10, bold=True, color='1E293B')
@@ -318,14 +383,27 @@ def build_employee_import_template_xlsx(jobs, viewer_rank: int = RANK_LEVEL_THRE
     instructions_rows = [
         ('العمود الأساسي المطلوب', '«اسم الموظف» فقط. يمكنك ترك أي عمود آخر فارغاً واستكماله بسرعة لاحقاً من شاشة «استكمال البيانات السريع».'),
         ('مواعيد الوردية (بداية ونهاية العمل)', 'بداية ونهاية الوردية تُسحب تلقائياً من إعدادات الحضور والانصراف العامة ولا يلزم إدخالها في الشيت.'),
-        ('نطاق الرؤية والتحكم', 'عند تركه فارغاً يُطبّق تلقائياً «المستوى الثالث - عام».'),
+    ]
+    if show_rank_column:
+        allowed_desc = ' / '.join(rank_labels)
+        instructions_rows.append((
+            'نطاق الرؤية والتحكم',
+            f'الخيارات المتاحة: ({allowed_desc}). عند تركه فارغاً يُطبّق تلقائياً «{default_rank_label}».',
+        ))
+    instructions_rows.extend([
         ('طريقة تطبيق التأخير والخصم', 'عند تركها فارغة يُطبّق تلقائياً «تطبيق القواعد تلقائياً».'),
         ('تاريخ التعيين وتاريخ ترك العمل', 'اختياري بصيغة YYYY-MM-DD وبأرقام إنجليزية (مثال: 2026-01-15). عند ترك تاريخ التعيين فارغاً يُحسب الموظف شغالاً من أول الشهر.'),
-        ('المرتب الشهري (اختياري)', 'يُحفظ فقط إذا كان المستخدم يملك صلاحية تعديل المرتبات، ويُتجاهل بأمان لمدخل البيانات دون أخطاء.'),
-        ('التحديث الذكي بكود البصمة (Upsert)', 'إذا وُجد موظف بنفس «كود البصمة»، لا يتم تكراره بل تُحدّث الخانات الممتلئة فقط في الشيت (مثلاً عند رفع عمود المرتبات لاحقاً).'),
+    ])
+    if include_salary:
+        instructions_rows.append((
+            'المرتب الشهري (اختياري)',
+            'يمكن تركه فارغاً واستكماله لاحقاً من شاشة الاستكمال السريع أو برفع شيت محدث بنفس كود البصمة.',
+        ))
+    instructions_rows.extend([
+        ('التحديث الذكي بكود البصمة (Upsert)', 'إذا وُجد موظف بنفس «كود البصمة»، لا يتم تكراره بل تُحدّث الخانات الممتلئة فقط في الشيت دون مسح بياناته السابقة.'),
         ('سطر المثال الإرشادي', 'السطر الثاني في ورقة «الموظفين» هو مثال توضيحي فقط ويتم تجاهله تلقائياً عند الاستيراد.'),
         ('الأرقام والتنسيق', 'استخدم الأرقام الإنجليزية (0123456789)؛ كما يقوم النظام تلقائياً بتحويل أي أرقام عربية إلى إنجليزية عند الرفع.'),
-    ]
+    ])
 
     ws_help.column_dimensions['A'].width = 34
     ws_help.column_dimensions['B'].width = 88

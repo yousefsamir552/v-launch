@@ -10,6 +10,7 @@ from .hr_attendance_io import (
     is_pending_absence_record,
 )
 from .hr_employee_io import (
+    allowed_import_rank_levels,
     build_employee_import_template_xlsx,
     clean_biometric_code,
     compute_employee_missing_fields,
@@ -463,11 +464,12 @@ class HREmployeeViewSet(BasePermViewSet):
 
     @action(detail=False, methods=['get'], url_path='import-template')
     def import_template(self, request):
-        """تحميل قالب Excel (.xlsx) منسق RTL مع قوائم Data Validation للوظائف والرتب والقواعد."""
+        """تحميل قالب Excel (.xlsx) منسق RTL مع قوائم Data Validation مخصصة حسب مستوى وصلاحيات المستخدم."""
         jobs = list(HRJobTitle.objects.all().order_by('department', 'title', 'id'))
         xlsx_bytes = build_employee_import_template_xlsx(
             jobs,
             viewer_rank=get_viewer_rank(request),
+            include_salary=can_edit_employee_salary(request),
         )
         response = HttpResponse(
             xlsx_bytes,
@@ -554,6 +556,9 @@ class HREmployeeViewSet(BasePermViewSet):
                 all_by_code[code_key] = existing_emp
 
         user_can_salary = can_edit_employee_salary(request)
+        viewer_rank = get_viewer_rank(request)
+        allowed_ranks = set(allowed_import_rank_levels(viewer_rank))
+        can_set_rank = len(allowed_ranks) > 0
         created_count = 0
         updated_count = 0
         affected_employees = []
@@ -617,13 +622,13 @@ class HREmployeeViewSet(BasePermViewSet):
                         'message': f"الصف {row_num}: صيغة تاريخ ترك العمل «{row['termination_date_raw']}» غير صحيحة (المطلوب YYYY-MM-DD).",
                     })
 
-                # معالجة الرتبة الهرمية (نطاق الرؤية والتحكم)
-                parsed_rank = row['rank_parsed']
-                if row['rank_raw'] and parsed_rank is None:
+                # معالجة الرتبة الهرمية (نطاق الرؤية والتحكم) — مخفية وممنوعة تماماً عن المستوى الثالث
+                parsed_rank = row['rank_parsed'] if can_set_rank else None
+                if can_set_rank and row['rank_raw'] and parsed_rank is None:
                     errors.append({
                         'row': row_num,
                         'field': 'rank_level',
-                        'message': f"الصف {row_num}: قيمة نطاق الرؤية «{row['rank_raw']}» غير معروفة — تم استخدام المستوى الثالث.",
+                        'message': f"الصف {row_num}: قيمة نطاق الرؤية «{row['rank_raw']}» غير معروفة — تم استخدام القيمة الافتراضية.",
                     })
 
                 if existing is not None:
@@ -646,17 +651,14 @@ class HREmployeeViewSet(BasePermViewSet):
                         existing.monthly_salary = parsed_salary
                     if row['rule_mode_parsed'] in ('auto', 'manual_review'):
                         existing.rule_application_mode = row['rule_mode_parsed']
-                    if parsed_rank is not None:
-                        granted_rank, rank_err = resolve_rank_for_grant(
-                            request, parsed_rank, default=existing.rank_level
-                        )
-                        if rank_err is None and granted_rank is not None:
-                            existing.rank_level = granted_rank
+                    if can_set_rank and parsed_rank is not None:
+                        if parsed_rank in allowed_ranks:
+                            existing.rank_level = parsed_rank
                         else:
                             errors.append({
                                 'row': row_num,
                                 'field': 'rank_level',
-                                'message': f"الصف {row_num}: لا تملك صلاحية منح هذه الرتبة — تم الإبقاء على الرتبة الحالية.",
+                                'message': f"الصف {row_num}: لا تملك صلاحية تعيين هذا النطاق — تم الإبقاء على القيمة الحالية.",
                             })
                     if hire_dt is not None:
                         existing.hire_date = hire_dt
@@ -697,16 +699,18 @@ class HREmployeeViewSet(BasePermViewSet):
                         })
                         continue
 
-                    if parsed_rank is not None:
-                        granted_rank, rank_err = resolve_rank_for_grant(
-                            request, parsed_rank, default=DEFAULT_RANK_LEVEL
-                        )
-                        if rank_err is not None or granted_rank is None:
+                    if not can_set_rank:
+                        # مستخدم المستوى الثالث: يُحفظ دائماً بالمستوى الثالث ويُتجاهل أي عمود/قيمة مستوى أعلى
+                        granted_rank = DEFAULT_RANK_LEVEL
+                    elif parsed_rank is not None:
+                        if parsed_rank in allowed_ranks:
+                            granted_rank = parsed_rank
+                        else:
                             granted_rank = DEFAULT_RANK_LEVEL
                             errors.append({
                                 'row': row_num,
                                 'field': 'rank_level',
-                                'message': f"الصف {row_num}: لا تملك صلاحية منح هذه الرتبة — تم تعيين المستوى الثالث تلقائياً.",
+                                'message': f"الصف {row_num}: لا تملك صلاحية تعيين هذا النطاق — تم حفظ الموظف بالقيمة الافتراضية.",
                             })
                     else:
                         granted_rank = DEFAULT_RANK_LEVEL
