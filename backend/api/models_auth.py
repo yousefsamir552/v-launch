@@ -71,6 +71,11 @@ MODEL_STAGE_ROLLBACK_PERM_KEY = 'model_stage_rollback'
 # صلاحية مستقلة لقسم المتطلبات الثانوية للموديلات (التصوير، ورق التصوير، الباركود، الكروت).
 MODEL_SECONDARY_REQUIREMENTS_PERM_KEY = 'model_secondary_requirements'
 
+# صلاحيات مستقلة لقسم الدست ومخزن الإنتاج التام وإدارة أسعاره.
+DOZENS_PACKING_PERM_KEY = 'dozens_packing'
+FINISHED_GOODS_WAREHOUSE_PERM_KEY = 'finished_goods_warehouse'
+MANAGE_FINISHED_GOODS_PRICES_PERM_KEY = 'manage_finished_goods_prices'
+
 # القيم الافتراضية لتفضيلات الواجهة والتنقل المحفوظة على حساب كل مستخدم.
 DEFAULT_UI_PREFERENCES = {
     'nav_mode': 'sidebar',        # 'sidebar' | 'cards'
@@ -468,6 +473,10 @@ class Role(models.Model):
             'model_stage_rollback': False,
             # Dedicated permission for Model Secondary Requirements (photography, photo paper, barcode, cards)
             'model_secondary_requirements': False,
+            # Dedicated permissions for Dozens Packing & Finished Goods Warehouse
+            'dozens_packing': False,
+            'finished_goods_warehouse': False,
+            'manage_finished_goods_prices': False,
         }
         if isinstance(self.permissions_json, dict) and self.permissions_json:
             base.update(self.permissions_json)

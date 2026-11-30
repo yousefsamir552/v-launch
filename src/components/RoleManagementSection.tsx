@@ -409,6 +409,24 @@ export const ADMIN_AND_SETTINGS_PERMISSIONS_LIST: {
     label: 'المتطلبات الثانوية للموديلات',
     description: 'إدارة ومتابعة التصوير وورق التصوير والباركود والكروت للموديلات بشكل مستقل (متاحة أيضاً للإدارة وقسم الأسمبلي)',
     badge: 'إنتاج وتجهيز'
+  },
+  {
+    key: 'dozens_packing',
+    label: 'قسم الدست',
+    description: 'إدخال الموديلات لتصنيع الدست، طباعة ورقة الدست، تسجيل دفعات الدست وتغذية مخزن الإنتاج التام، والتنزيل المؤقت',
+    badge: 'إنتاج وتغليف'
+  },
+  {
+    key: 'finished_goods_warehouse',
+    label: 'مخزن الإنتاج التام',
+    description: 'الاطلاع على أرصدة مخزن الإنتاج التام بالقطع والدست، والبحث والفلترة، وتسجيل وتعديل أرقام الفرش والأوصاف',
+    badge: 'مخازن'
+  },
+  {
+    key: 'manage_finished_goods_prices',
+    label: 'إدارة أسعار مخزن الإنتاج التام',
+    description: 'عرض وتسجيل وتعديل سعر القطعة وإجمالي قيمة المخزون داخل مخزن الإنتاج التام',
+    badge: 'مالية وأسعار'
   }
 ];
 
@@ -589,7 +607,10 @@ export const DEFAULT_PERMISSIONS: RolePermissions = {
   previous_models_view: false,
   customize_navigation: false,
   model_stage_rollback: false,
-  model_secondary_requirements: false
+  model_secondary_requirements: false,
+  dozens_packing: false,
+  finished_goods_warehouse: false,
+  manage_finished_goods_prices: false
 };
 
 export const RoleManagementSection: React.FC = () => {
@@ -824,6 +845,9 @@ export const RoleManagementSection: React.FC = () => {
         next.customize_navigation = true;
         next.model_stage_rollback = false;
         next.model_secondary_requirements = true;
+        next.dozens_packing = true;
+        next.finished_goods_warehouse = true;
+        next.manage_finished_goods_prices = true;
       } else if (preset === 'all_view') {
         SYSTEM_SECTIONS.forEach((s) => {
           (next as any)[`${s.key}_view`] = true;
@@ -868,6 +892,9 @@ export const RoleManagementSection: React.FC = () => {
         next.customize_navigation = false;
         next.model_stage_rollback = false;
         next.model_secondary_requirements = true;
+        next.dozens_packing = false;
+        next.finished_goods_warehouse = true;
+        next.manage_finished_goods_prices = false;
       } else if (preset === 'warehouse_only') {
         SYSTEM_SECTIONS.forEach((s) => {
           const isWh = s.key.includes('warehouse') || s.key === 'purchase_requests';
@@ -876,6 +903,7 @@ export const RoleManagementSection: React.FC = () => {
         });
         next.send_whatsapp_requests = true;
         next.manage_suppliers = true;
+        next.finished_goods_warehouse = true;
       } else if (preset === 'production_only') {
         SYSTEM_SECTIONS.forEach((s) => {
           const isProd = ['design', 'cutting', 'qc', 'printing', 'sewing', 'models_tracking', 'reports'].includes(s.key);
@@ -894,6 +922,7 @@ export const RoleManagementSection: React.FC = () => {
         next.readiness_ironing = true;
         next.readiness_packaging = true;
         next.readiness_dest = true;
+        next.dozens_packing = true;
       }
       // لا يمنح النمط السريع أي صلاحية لا يملكها المدير أو لا يحق له تفويضها.
       Object.keys(next).forEach((key) => {

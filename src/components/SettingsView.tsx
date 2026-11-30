@@ -38,6 +38,7 @@ import {
 import { EditUserModal } from './EditUserModal';
 import { RoleManagementSection, DEFAULT_PERMISSIONS } from './RoleManagementSection';
 import { AccessoryGroupsManager } from './AccessoryGroupsManager';
+import { FactoryBrandsSection } from './FactoryBrandsSection';
 
 interface SettingsViewProps {
   onOpenLogs: () => void;
@@ -894,6 +895,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenLogs, onOpenNa
 
       {/* Tab 2: Global Site Settings & General Tools */}
       {activeTab === 'global_settings' && hasGlobalSettingsPerm && (
+        <div className="space-y-6">
         <form onSubmit={handleSaveGlobalSettings} className="space-y-6">
           <div className="bg-white rounded-3xl p-4 sm:p-6 border border-slate-200/80 shadow-xs space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
@@ -1196,6 +1198,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenLogs, onOpenNa
             </div>
           </div>
         </form>
+        <FactoryBrandsSection />
+        </div>
       )}
 
       {/* مدير الأدوات العامة (مجموعات الإكسسوارات + الإكسسوارات المفضلة) */}

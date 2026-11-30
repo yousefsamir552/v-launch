@@ -7,11 +7,13 @@ from .views import (
     FabricViewSet, FabricColorViewSet, FabricTransactionViewSet,
     AccessoryTypeViewSet, AccessoryViewSet, AccessoryTransactionViewSet,
     PurchaseRequestViewSet,
+    FactoryBrandViewSet,
     ModelItemViewSet, ModelRequirementViewSet, ModelAccessoryViewSet,
     ModelSecondaryRequirementViewSet,
     ModelStageRollbackLogViewSet,
     CuttingRecordViewSet, QCRecordViewSet, PrintDispatchViewSet,
-    SewingDispatchViewSet, NotificationViewSet, InternalMessageViewSet,
+    SewingDispatchViewSet, DozenProductionViewSet, FinishedGoodsStockViewSet,
+    NotificationViewSet, InternalMessageViewSet,
     AuditLogViewSet, ReportsViewSet,
     HRJobTitleViewSet, HREmployeeViewSet, HRAttendanceSettingsViewSet,
     HRAttendanceRecordViewSet, HRPenaltyViewSet, HRLoanViewSet,
@@ -34,6 +36,7 @@ router.register(r'users', UserProfileViewSet)
 router.register(r'sizes', SizeDefViewSet)
 router.register(r'suppliers', SupplierViewSet)
 router.register(r'workshops', WorkshopViewSet)
+router.register(r'factories', FactoryBrandViewSet, basename='factories')
 router.register(r'fabrics', FabricViewSet)
 router.register(r'fabric-colors', FabricColorViewSet)
 router.register(r'fabric-transactions', FabricTransactionViewSet)
@@ -50,6 +53,8 @@ router.register(r'cutting-records', CuttingRecordViewSet)
 router.register(r'qc-records', QCRecordViewSet)
 router.register(r'dispatches', PrintDispatchViewSet)
 router.register(r'sewing-dispatches', SewingDispatchViewSet)
+router.register(r'dozens', DozenProductionViewSet, basename='dozens')
+router.register(r'finished-goods', FinishedGoodsStockViewSet, basename='finished-goods')
 router.register(r'notifications', NotificationViewSet, basename='notifications')
 router.register(r'internal-messages', InternalMessageViewSet, basename='internal-messages')
 router.register(r'audit-logs', AuditLogViewSet)

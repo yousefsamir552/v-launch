@@ -1546,3 +1546,377 @@ class WorkshopEvaluationViewSet(BasePermViewSet):
         return Response(WorkshopEvaluationSerializer(obj, context={'request': request}).data)
 
 
+class DozenProductionViewSet(BasePermViewSet):
+    """
+    قسم الدست (Dozens Packing):
+      - GET  /api/dozens/
+      - POST /api/dozens/start/               ({ model_id })
+      - POST /api/dozens/<run_id>/record-batch/ ({ dozens_count, extra_pieces?, notes? })
+      - POST /api/dozens/<run_id>/toggle-shelve/ ({ shelved, note? })
+    """
+    queryset = DozenProductionRun.objects.select_related(
+        'model', 'model__factory', 'started_by'
+    ).prefetch_related('logs', 'logs__recorded_by')
+    serializer_class = DozenProductionRunSerializer
+    permission_classes = [CanAccessDozensPacking]
+
+    @staticmethod
+    def _is_model_ready_for_dozens(model: ModelItem) -> bool:
+        """هل الموديل جاهز لدخول تصنيع الدست؟"""
+        if model.is_deleted:
+            return False
+        if model.status in ('مخزن الإنتاج التام', 'مكتمل الإنتاج'):
+            return False
+        if model.status == 'جاهز للدَست':
+            return True
+        raw_stages = model.part_stages if isinstance(model.part_stages, dict) else {}
+        if raw_stages:
+            stages = [st for st in raw_stages.values() if st]
+            if stages and all(st == 'dest' for st in stages):
+                return True
+        return False
+
+    def _serialize_ready_model(self, model: ModelItem) -> dict:
+        factory_obj = getattr(model, 'factory', None)
+        actual_pieces = compute_after_sewing_actual_pieces(model)
+        exp_dozens, exp_rem = split_dozens_and_pieces(actual_pieces)
+        return {
+            'id': get_ext_id(model),
+            'model_id': get_ext_id(model),
+            'model_code': model.model_code,
+            'model_type': model.model_type or '',
+            'model_description': default_model_description(model),
+            'model_image': model.image or '',
+            'model_status': model.status or '',
+            'size_category_id': model.size_category_id or '',
+            'factory_id': get_ext_id(factory_obj) if factory_obj else None,
+            'factory_name': factory_obj.name if factory_obj else '',
+            'factory_logo_url': (factory_obj.logo_url or '') if factory_obj else '',
+            'actual_pieces': actual_pieces,
+            'expected_dozens': exp_dozens,
+            'expected_remainder_pieces': exp_rem,
+            'created_at': model.created_at.isoformat() if model.created_at else '',
+            'after_sewing_matrix': build_after_sewing_matrix(model),
+        }
+
+    def list(self, request, *args, **kwargs):
+        req_ctx = {'request': request, 'include_matrix': True}
+        runs = list(self.get_queryset().filter(model__is_deleted=False))
+
+        in_progress = []
+        shelved = []
+        completed = []
+        for run in runs:
+            serialized = DozenProductionRunSerializer(run, context=req_ctx).data
+            if run.completed_at is not None:
+                completed.append(serialized)
+            elif run.is_temporarily_shelved:
+                shelved.append(serialized)
+            else:
+                in_progress.append(serialized)
+
+        candidate_models = (
+            ModelItem.objects.filter(is_deleted=False, dozen_run__isnull=True)
+            .select_related('factory')
+            .order_by('-updated_at', '-id')
+        )
+        ready = [
+            self._serialize_ready_model(m)
+            for m in candidate_models
+            if self._is_model_ready_for_dozens(m)
+        ]
+
+        return Response({
+            'ready': ready,
+            'in_progress': in_progress,
+            'shelved': shelved,
+            'completed': completed,
+            'summary': {
+                'ready_count': len(ready),
+                'in_progress_count': len(in_progress),
+                'shelved_count': len(shelved),
+                'completed_count': len(completed),
+            },
+        })
+
+    @action(detail=False, methods=['post'], url_path='start')
+    def start(self, request):
+        data = request.data if isinstance(request.data, dict) else {}
+        raw_model_id = data.get('model_id') or data.get('modelId') or data.get('model')
+        if not raw_model_id:
+            return Response({'detail': 'يرجى تحديد الموديل (model_id)'}, status=status.HTTP_400_BAD_REQUEST)
+
+        target_model = resolve_by_id(ModelItem, raw_model_id)
+        if not target_model or target_model.is_deleted:
+            return Response({'detail': 'الموديل غير موجود'}, status=status.HTTP_404_NOT_FOUND)
+
+        profile = getattr(request, 'user_profile', None)
+        operator_name = (profile.real_name or profile.username) if profile else 'مسؤول الدست'
+        now_str = timezone.now().strftime('%Y-%m-%d %H:%M')
+
+        with transaction.atomic():
+            model = ModelItem.objects.select_for_update().select_related('factory').get(pk=target_model.pk)
+            if DozenProductionRun.objects.filter(model=model).exists():
+                return Response(
+                    {'detail': 'تم إدخال هذا الموديل لتصنيع الدست بالفعل'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            actual_pieces = compute_after_sewing_actual_pieces(model)
+            run = DozenProductionRun.objects.create(
+                model=model,
+                started_by=profile,
+                actual_pieces=actual_pieces,
+            )
+
+            if model.status not in ('مخزن الإنتاج التام', 'مكتمل الإنتاج'):
+                model.status = 'جاهز للدَست'
+                model._skip_timeline_signal = True
+                model.save(update_fields=['status', 'updated_at'])
+
+            exp_dozens, exp_rem = split_dozens_and_pieces(actual_pieces)
+            ModelTimeline.objects.create(
+                model=model,
+                stage='قسم الدَست',
+                title='دخول الموديل لتصنيع الدست',
+                notes=(
+                    f"تم إدخال الموديل ({model.model_code}) لتصنيع الدست — "
+                    f"العدد الفعلي بعد المكن: {actual_pieces} قطعة "
+                    f"({exp_dozens} دستة و {exp_rem} قطعة)"
+                ),
+                user=operator_name,
+                timestamp_str=now_str,
+                details={
+                    'phase_type': 'dozens_start',
+                    'run_id': get_ext_id(run),
+                    'actual_pieces': actual_pieces,
+                    'expected_dozens': exp_dozens,
+                    'expected_remainder_pieces': exp_rem,
+                },
+            )
+
+        self._audit_created_instance = run
+        set_audit_meta(
+            request,
+            section='قسم الدست',
+            action_type='create',
+            target_name=model.model_code,
+            details=(
+                f"إدخال الموديل ({model.model_code}) لتصنيع الدست — "
+                f"العدد الفعلي: {actual_pieces} قطعة ({exp_dozens} دستة و {exp_rem} قطعة)"
+            ),
+        )
+        run = self.get_queryset().get(pk=run.pk)
+        return Response(
+            DozenProductionRunSerializer(run, context={'request': request, 'include_matrix': True}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(detail=True, methods=['post'], url_path='record-batch')
+    def record_batch(self, request, pk=None):
+        target_run = self.get_object()
+        data = request.data if isinstance(request.data, dict) else {}
+
+        try:
+            dozens_count = int(data.get('dozens_count', 0) or 0)
+        except (TypeError, ValueError):
+            return Response({'detail': 'عدد الدست يجب أن يكون رقماً صحيحاً'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            extra_pieces = int(data.get('extra_pieces', 0) or 0)
+        except (TypeError, ValueError):
+            return Response({'detail': 'القطع الإضافية يجب أن تكون رقماً صحيحاً'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if dozens_count < 0:
+            return Response({'detail': 'عدد الدست لا يمكن أن يكون سالباً'}, status=status.HTTP_400_BAD_REQUEST)
+        if extra_pieces < 0 or extra_pieces > 11:
+            return Response(
+                {'detail': 'القطع الإضافية يجب أن تكون بين 0 و 11 قطعة'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        total_pieces = dozens_count * 12 + extra_pieces
+        if total_pieces <= 0:
+            return Response(
+                {'detail': 'يجب تسجيل دستة واحدة أو قطعة إضافية واحدة على الأقل'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        notes = str(data.get('notes') or '').strip()
+        profile = getattr(request, 'user_profile', None)
+        operator_name = (profile.real_name or profile.username) if profile else 'مسؤول الدست'
+        now_str = timezone.now().strftime('%Y-%m-%d %H:%M')
+
+        with transaction.atomic():
+            run = DozenProductionRun.objects.select_for_update().select_related(
+                'model', 'model__factory', 'started_by'
+            ).get(pk=target_run.pk)
+            model = ModelItem.objects.select_for_update().get(pk=run.model_id)
+
+            batch = DozenProductionLog.objects.create(
+                run=run,
+                dozens_count=dozens_count,
+                extra_pieces=extra_pieces,
+                total_pieces=total_pieces,
+                recorded_by=profile,
+                notes=notes,
+            )
+
+            # تغذية مخزن الإنتاج التام تلقائياً وفوراً من أول دستة تُقفل
+            stock, _created = FinishedGoodsStock.objects.select_for_update().get_or_create(
+                model=model,
+                defaults={'description': default_model_description(model)},
+            )
+            old_received = int(stock.total_received_pieces or 0)
+            stock.total_received_pieces = old_received + total_pieces
+            if not stock.description:
+                stock.description = default_model_description(model)
+            stock.save(update_fields=['total_received_pieces', 'description', 'updated_at'])
+
+            completed_pieces = sum(run.logs.values_list('total_pieces', flat=True))
+            became_completed = False
+            if run.actual_pieces > 0 and completed_pieces >= run.actual_pieces:
+                if run.completed_at is None:
+                    run.completed_at = timezone.now()
+                    became_completed = True
+                run.is_temporarily_shelved = False
+                run.save(update_fields=['completed_at', 'is_temporarily_shelved', 'updated_at'])
+
+                set_all_part_stages(model, 'completed')
+                model.status = 'مخزن الإنتاج التام'
+                model._skip_timeline_signal = True
+                model.save(update_fields=['part_stages', 'status', 'updated_at'])
+
+            rem_pieces = max(0, int(run.actual_pieces or 0) - completed_pieces)
+            rem_doz, rem_extra = split_dozens_and_pieces(rem_pieces)
+            tl_notes = (
+                f"تم تسجيل دفعة دست: {dozens_count} دستة"
+                + (f" و {extra_pieces} قطعة" if extra_pieces else '')
+                + f" ({total_pieces} قطعة) — الإجمالي المجمّع: {completed_pieces} قطعة"
+                + f" — المتبقي: {rem_doz} دستة و {rem_extra} قطعة"
+            )
+            if became_completed:
+                tl_notes += ' | اكتمل تصنيع الدست بالكامل وتم الترحيل لمخزن الإنتاج التام'
+            if notes:
+                tl_notes += f" | ملاحظات: {notes}"
+
+            ModelTimeline.objects.create(
+                model=model,
+                stage='قسم الدَست',
+                title=f"تسجيل دفعة دست ({dozens_count} دستة" + (f" + {extra_pieces}" if extra_pieces else '') + ")",
+                notes=tl_notes,
+                user=operator_name,
+                timestamp_str=now_str,
+                details={
+                    'phase_type': 'dozens_record_batch',
+                    'run_id': get_ext_id(run),
+                    'batch_id': get_ext_id(batch),
+                    'dozens_count': dozens_count,
+                    'extra_pieces': extra_pieces,
+                    'total_pieces': total_pieces,
+                    'completed_pieces': completed_pieces,
+                    'remaining_pieces': rem_pieces,
+                    'finished_goods_received': stock.total_received_pieces,
+                    'completed': bool(run.completed_at),
+                },
+            )
+
+        set_audit_meta(
+            request,
+            section='قسم الدست',
+            action_type='transaction',
+            target_name=model.model_code,
+            details=(
+                f"تسجيل دفعة دست للموديل ({model.model_code}): {dozens_count} دستة و {extra_pieces} قطعة "
+                f"({total_pieces} قطعة) — رصيد مخزن الإنتاج التام أصبح {stock.total_received_pieces} قطعة"
+            ),
+            changes=[
+                {'field': 'dozens_batch', 'label': 'دفعة الدست المسجلة', 'old': '—', 'new': f'{dozens_count} دستة و {extra_pieces} قطعة ({total_pieces} قطعة)'},
+                {'field': 'total_received_pieces', 'label': 'وارد مخزن الإنتاج التام', 'old': str(old_received), 'new': str(stock.total_received_pieces)},
+            ],
+        )
+
+        refreshed_run = self.get_queryset().get(pk=run.pk)
+        payload = DozenProductionRunSerializer(
+            refreshed_run, context={'request': request, 'include_matrix': True}
+        ).data
+        payload['batch'] = DozenProductionLogSerializer(batch, context={'request': request}).data
+        payload['finished_goods_stock'] = FinishedGoodsStockSerializer(
+            stock, context={'request': request}
+        ).data
+        return Response(payload, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'], url_path='toggle-shelve')
+    def toggle_shelve(self, request, pk=None):
+        target_run = self.get_object()
+        data = request.data if isinstance(request.data, dict) else {}
+        if 'shelved' not in data:
+            return Response({'detail': 'يرجى تحديد حالة التنزيل المؤقت (shelved)'}, status=status.HTTP_400_BAD_REQUEST)
+
+        shelved = bool(data.get('shelved'))
+        note = str(data.get('note') or '').strip()
+        profile = getattr(request, 'user_profile', None)
+        operator_name = (profile.real_name or profile.username) if profile else 'مسؤول الدست'
+        now_str = timezone.now().strftime('%Y-%m-%d %H:%M')
+
+        with transaction.atomic():
+            run = DozenProductionRun.objects.select_for_update().select_related('model').get(pk=target_run.pk)
+            if run.completed_at is not None and shelved:
+                return Response(
+                    {'detail': 'لا يمكن تنزيل موديل مكتمل الدست مؤقتاً'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            old_shelved = bool(run.is_temporarily_shelved)
+            run.is_temporarily_shelved = shelved
+            if shelved:
+                run.shelved_at = timezone.now()
+                if note or 'note' in data:
+                    run.shelved_note = note
+            else:
+                run.shelved_at = None
+                if 'note' in data:
+                    run.shelved_note = note
+            run.save(update_fields=['is_temporarily_shelved', 'shelved_at', 'shelved_note', 'updated_at'])
+
+            action_label = 'تنزيل مؤقت (عجز معلّق)' if shelved else 'إعادة للتشغيل في الدست'
+            ModelTimeline.objects.create(
+                model=run.model,
+                stage='قسم الدَست',
+                title=action_label,
+                notes=f"{action_label} للموديل ({run.model.model_code})" + (f" | {note}" if note else ''),
+                user=operator_name,
+                timestamp_str=now_str,
+                details={
+                    'phase_type': 'dozens_toggle_shelve',
+                    'run_id': get_ext_id(run),
+                    'shelved': shelved,
+                    'note': run.shelved_note,
+                },
+            )
+
+        set_audit_meta(
+            request,
+            section='قسم الدست',
+            action_type='status_change',
+            target_name=run.model.model_code,
+            details=(
+                f"{'تنزيل مؤقت' if shelved else 'إعادة للتشغيل'} للموديل ({run.model.model_code}) في قسم الدست"
+                + (f" — ملاحظة: {run.shelved_note}" if run.shelved_note else '')
+            ),
+            changes=[
+                {
+                    'field': 'is_temporarily_shelved',
+                    'label': 'حالة التشغيل',
+                    'old': 'منزّل مؤقتاً' if old_shelved else 'قيد التشغيل',
+                    'new': 'منزّل مؤقتاً' if shelved else 'قيد التشغيل',
+                }
+            ],
+        )
+        refreshed_run = self.get_queryset().get(pk=run.pk)
+        return Response(
+            DozenProductionRunSerializer(
+                refreshed_run, context={'request': request, 'include_matrix': True}
+            ).data
+        )
+
+
+

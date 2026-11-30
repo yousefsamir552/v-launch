@@ -73,7 +73,7 @@ import { NOTIFICATION_STAGE_PERMISSION, FlashMessage, modelPartsOf, seedModelPar
 
 export const buildSettingsUsersActions = (ctx: AppInternalContext) => {
   const {
-    currentUser, setCurrentUser, setCurrentUserState, isLoadingState, setIsLoadingState, globalSettings, setGlobalSettings, roles, setRoles, users, setUsers, onlineUsers, setOnlineUsers, sizeDefs, setSizeDefs, suppliers, setSuppliers, workshops, setWorkshops, fabrics, setFabrics, fabricColorsRaw, setFabricColors, fabricColors, fabricTransactions, setFabricTransactions, models, setModels, requirements, setRequirements, accessories, setAccessories, accessoryTypes, setAccessoryTypes, accessoryItemsRaw, setAccessoryItems, accessoryItems, accessoryTransactions, setAccessoryTransactions, cuttingRecords, setCuttingRecords, qcRecords, setQcRecords, printDispatches, setPrintDispatches, sewingDispatches, setSewingDispatches, packagingRequirements, setPackagingRequirements, finishingRecords, setFinishingRecords, assemblyStageRecords, setAssemblyStageRecords, packagingMaterialRules, setPackagingMaterialRules, internalMessages, setInternalMessages, auditLogs, setAuditLogs, flashMessages, setFlashMessages, readNotificationIds, setReadNotificationIds, snoozedNotifications, setSnoozedNotifications, designModelIdsSet, removeFlashMessage, addFlashMessage, refreshState, login, logout, logAction, updateGlobalSettings, formatSupplierWhatsappMessage, openWhatsAppOrder, addModelTimelineEvent, addRole, updateRole, deleteRole, sendInternalMessage, markMessageRead, normalizePartKey, getModelParts, getModelColorList, getModelSizeList, getPackagingRequirement, getPartStages, isPackagingReady, getUserPermissionsObject, hasSpecificPermission, hasPermission, hasAssemblyPackagingAccess, canManagePermissions, canManageUsers, canManageSuppliers, canManageSizes, canViewAuditLogs, canViewGlobalSettings, canEditHeaderSettings, canEditMessageTemplates, canAccessSettings, isCurrentUserSudo, canAccessHRSection, canManageHR, currentUserRank, visibleRankLevels, visibleRankOptions, rankLabelFor, isRankVisibleToActor, clampRankToVisible, getEffectiveDelegatablePermissions, canDelegatePermission, getRoleEnabledPermissionKeys, isRoleAssignable, getCreatedDescendants, canAddDesignNotes, canAddCuttingNotes, canAddQCBeforePrintNotes, canAddQCAfterPrintNotes, canAddSewingNotes, canAddPrintingNotes, canViewFabricPrices, canEditFabricPrices, canViewAccessoryPrices, canEditAccessoryPrices, canViewPrintingPrices, canEditPrintingPrices, canViewPrintingCosts, canEditPrintingCosts, canViewSewingPrices, canEditSewingPrices, canViewAssemblyPrices, canEditAssemblyPrices, canSendWhatsApp, canSendMessages, addModelAccessory
+    currentUser, setCurrentUser, setCurrentUserState, isLoadingState, setIsLoadingState, globalSettings, setGlobalSettings, roles, setRoles, users, setUsers, onlineUsers, setOnlineUsers, sizeDefs, setSizeDefs, suppliers, setSuppliers, workshops, setWorkshops, factories, setFactories, fabrics, setFabrics, fabricColorsRaw, setFabricColors, fabricColors, fabricTransactions, setFabricTransactions, models, setModels, requirements, setRequirements, accessories, setAccessories, accessoryTypes, setAccessoryTypes, accessoryItemsRaw, setAccessoryItems, accessoryItems, accessoryTransactions, setAccessoryTransactions, cuttingRecords, setCuttingRecords, qcRecords, setQcRecords, printDispatches, setPrintDispatches, sewingDispatches, setSewingDispatches, packagingRequirements, setPackagingRequirements, finishingRecords, setFinishingRecords, assemblyStageRecords, setAssemblyStageRecords, packagingMaterialRules, setPackagingMaterialRules, internalMessages, setInternalMessages, auditLogs, setAuditLogs, flashMessages, setFlashMessages, readNotificationIds, setReadNotificationIds, snoozedNotifications, setSnoozedNotifications, designModelIdsSet, removeFlashMessage, addFlashMessage, refreshState, login, logout, logAction, updateGlobalSettings, formatSupplierWhatsappMessage, openWhatsAppOrder, addModelTimelineEvent, addRole, updateRole, deleteRole, sendInternalMessage, markMessageRead, normalizePartKey, getModelParts, getModelColorList, getModelSizeList, getPackagingRequirement, getPartStages, isPackagingReady, getUserPermissionsObject, hasSpecificPermission, hasPermission, hasAssemblyPackagingAccess, canManagePermissions, canManageUsers, canManageSuppliers, canManageSizes, canViewAuditLogs, canViewGlobalSettings, canEditHeaderSettings, canEditMessageTemplates, canAccessSettings, isCurrentUserSudo, canAccessHRSection, canManageHR, currentUserRank, visibleRankLevels, visibleRankOptions, rankLabelFor, isRankVisibleToActor, clampRankToVisible, getEffectiveDelegatablePermissions, canDelegatePermission, getRoleEnabledPermissionKeys, isRoleAssignable, getCreatedDescendants, canAddDesignNotes, canAddCuttingNotes, canAddQCBeforePrintNotes, canAddQCAfterPrintNotes, canAddSewingNotes, canAddPrintingNotes, canViewFabricPrices, canEditFabricPrices, canViewAccessoryPrices, canEditAccessoryPrices, canViewPrintingPrices, canEditPrintingPrices, canViewPrintingCosts, canEditPrintingCosts, canViewSewingPrices, canEditSewingPrices, canViewAssemblyPrices, canEditAssemblyPrices, canSendWhatsApp, canSendMessages, addModelAccessory
   } = ctx;
 
   const addSizeDef = (name: string, values: string) => {
@@ -298,6 +298,63 @@ export const buildSettingsUsersActions = (ctx: AppInternalContext) => {
       });
   };
 
+  const addFactory = async (data: {
+    name: string;
+    logo_url?: string;
+    is_active?: boolean;
+  }) => {
+    const cleanName = (data.name || '').trim();
+    if (!cleanName) {
+      return { success: false, message: 'اسم المصنع / البراند مطلوب' };
+    }
+    try {
+      const saved = await api.createFactory({
+        name: cleanName,
+        logo_url: (data.logo_url || '').trim(),
+        is_active: data.is_active !== false
+      });
+      setFactories((prev) => [...prev, saved].sort((a, b) => a.name.localeCompare(b.name, 'ar')));
+      addFlashMessage(`تم إضافة المصنع / البراند «${saved.name}» بنجاح`);
+      return { success: true, message: 'تم الإضافة بنجاح', factory: saved };
+    } catch (err: any) {
+      const msg = err?.message || 'فشل إنشاء المصنع / البراند';
+      addFlashMessage(msg, 'danger');
+      return { success: false, message: msg };
+    }
+  };
+
+  const updateFactory = async (
+    id: string,
+    data: { name?: string; logo_url?: string; is_active?: boolean }
+  ) => {
+    try {
+      const saved = await api.updateFactory(id, data);
+      setFactories((prev) =>
+        prev.map((f) => (f.id === id ? saved : f)).sort((a, b) => a.name.localeCompare(b.name, 'ar'))
+      );
+      addFlashMessage(`تم تحديث المصنع / البراند «${saved.name}» بنجاح`);
+      return { success: true, message: 'تم التحديث بنجاح', factory: saved };
+    } catch (err: any) {
+      const msg = err?.message || 'فشل تحديث المصنع / البراند';
+      addFlashMessage(msg, 'danger');
+      return { success: false, message: msg };
+    }
+  };
+
+  const deleteFactory = async (id: string) => {
+    const target = (factories || []).find((f) => f.id === id);
+    try {
+      await api.deleteFactory(id);
+      setFactories((prev) => prev.filter((f) => f.id !== id));
+      addFlashMessage(`تم حذف المصنع / البراند ${target ? `«${target.name}»` : ''} بنجاح`);
+      return { success: true, message: 'تم الحذف بنجاح' };
+    } catch (err: any) {
+      const msg = err?.message || 'فشل حذف المصنع / البراند';
+      addFlashMessage(msg, 'danger');
+      return { success: false, message: msg };
+    }
+  };
+
 
 
   const addUser = async (userData: Omit<User, 'id'>): Promise<boolean> => {
@@ -515,6 +572,9 @@ export const buildSettingsUsersActions = (ctx: AppInternalContext) => {
     addWorkshop,
     updateWorkshop,
     deleteWorkshop,
+    addFactory,
+    updateFactory,
+    deleteFactory,
     addUser,
     toggleUserActive,
     updateUserPermissionsAndPassword,

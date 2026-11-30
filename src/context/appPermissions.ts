@@ -151,7 +151,10 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
         previous_models_view: true,
         customize_navigation: true,
         model_stage_rollback: true,
-        model_secondary_requirements: true
+        model_secondary_requirements: true,
+        dozens_packing: true,
+        finished_goods_warehouse: true,
+        manage_finished_goods_prices: true
       };
     }
 
@@ -364,6 +367,53 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
       hasAssemblyPackagingAccess(false) ||
       hasPermission('models_tracking', false) ||
       canAccessAnyReadiness()
+    );
+  };
+
+  // Phase 1: Dozens Packing, Finished Goods Warehouse & Factory Brands permissions
+  const canAccessDozensPacking = (): boolean => {
+    if (!currentUser) return false;
+    if (currentUser.username?.toLowerCase() === 'sudo' || currentUser.is_sudo) return true;
+    return (
+      hasSpecificPermission('dozens_packing') ||
+      hasSpecificPermission('manage_permissions')
+    );
+  };
+
+  const canAccessFinishedGoodsWarehouse = (): boolean => {
+    if (!currentUser) return false;
+    if (currentUser.username?.toLowerCase() === 'sudo' || currentUser.is_sudo) return true;
+    return (
+      hasSpecificPermission('finished_goods_warehouse') ||
+      hasSpecificPermission('manage_permissions')
+    );
+  };
+
+  const canManageFinishedGoodsPrices = (): boolean => {
+    if (!currentUser) return false;
+    if (currentUser.username?.toLowerCase() === 'sudo' || currentUser.is_sudo) return true;
+    return (
+      hasSpecificPermission('manage_finished_goods_prices') ||
+      hasSpecificPermission('manage_permissions')
+    );
+  };
+
+  const canViewFinishedGoodsPrices = (): boolean => {
+    if (!currentUser) return false;
+    if (canManageFinishedGoodsPrices()) return true;
+    return (
+      hasSpecificPermission('view_assembly_prices') ||
+      hasSpecificPermission('edit_assembly_prices')
+    );
+  };
+
+  const canManageFactories = (): boolean => {
+    if (!currentUser) return false;
+    if (currentUser.username?.toLowerCase() === 'sudo' || currentUser.is_sudo) return true;
+    return (
+      hasSpecificPermission('manage_permissions') ||
+      hasSpecificPermission('edit_header_settings') ||
+      hasSpecificPermission('manage_suppliers')
     );
   };
 
@@ -624,6 +674,11 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
     canCustomizeNavigation,
     canRollbackModelStage,
     canAccessModelSecondaryRequirements,
+    canAccessDozensPacking,
+    canAccessFinishedGoodsWarehouse,
+    canManageFinishedGoodsPrices,
+    canViewFinishedGoodsPrices,
+    canManageFactories,
     currentUserRank,
     visibleRankLevels,
     visibleRankOptions,

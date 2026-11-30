@@ -6,7 +6,109 @@ from .models import (
     PREVIOUS_MODELS_PERM_KEY,
     MODEL_STAGE_ROLLBACK_PERM_KEY,
     MODEL_SECONDARY_REQUIREMENTS_PERM_KEY,
+    DOZENS_PACKING_PERM_KEY,
+    FINISHED_GOODS_WAREHOUSE_PERM_KEY,
+    MANAGE_FINISHED_GOODS_PRICES_PERM_KEY,
 )
+
+
+def can_manage_factories(profile) -> bool:
+    """هل يملك المستخدم صلاحية إنشاء/تعديل/حذف المصانع والبراندات؟"""
+    if profile is None:
+        return False
+    if profile.is_sudo or (profile.username or '').lower() == 'sudo':
+        return True
+    return bool(
+        profile.has_perm('manage_permissions')
+        or profile.has_perm('edit_header_settings')
+        or profile.has_perm('manage_suppliers')
+    )
+
+
+class CanManageFactories(permissions.BasePermission):
+    """قراءة المصانع متاحة لكل المستخدمين المسجلين؛ التعديل محصور بالإدارة/الإعدادات."""
+    message = 'ليس لديك صلاحية إدارة المصانع / البراندات.'
+
+    def has_permission(self, request, view):
+        profile = resolve_profile_from_request(request)
+        if profile is None:
+            return False
+        request.user_profile = profile
+        if request.method in permissions.SAFE_METHODS:
+            return True
+        return can_manage_factories(profile)
+
+
+def can_access_dozens_packing(profile) -> bool:
+    """صلاحية قسم الدست المستقلة (dozens_packing) — مفعّلة افتراضياً للـ sudo."""
+    if profile is None:
+        return False
+    if profile.is_sudo or (profile.username or '').lower() == 'sudo':
+        return True
+    return bool(
+        profile.has_perm(DOZENS_PACKING_PERM_KEY)
+        or profile.has_perm('manage_permissions')
+    )
+
+
+class CanAccessDozensPacking(permissions.BasePermission):
+    """يتحقق من صلاحية الوصول والتشغيل لقسم الدست (dozens_packing)."""
+    message = 'ليس لديك صلاحية الوصول إلى قسم الدست.'
+
+    def has_permission(self, request, view):
+        profile = resolve_profile_from_request(request)
+        if profile is None:
+            return False
+        request.user_profile = profile
+        return can_access_dozens_packing(profile)
+
+
+def can_access_finished_goods_warehouse(profile) -> bool:
+    """صلاحية مخزن الإنتاج التام المستقلة (finished_goods_warehouse) — مفعّلة افتراضياً للـ sudo."""
+    if profile is None:
+        return False
+    if profile.is_sudo or (profile.username or '').lower() == 'sudo':
+        return True
+    return bool(
+        profile.has_perm(FINISHED_GOODS_WAREHOUSE_PERM_KEY)
+        or profile.has_perm('manage_permissions')
+    )
+
+
+class CanAccessFinishedGoodsWarehouse(permissions.BasePermission):
+    """يتحقق من صلاحية الوصول لمخزن الإنتاج التام (finished_goods_warehouse)."""
+    message = 'ليس لديك صلاحية الوصول إلى مخزن الإنتاج التام.'
+
+    def has_permission(self, request, view):
+        profile = resolve_profile_from_request(request)
+        if profile is None:
+            return False
+        request.user_profile = profile
+        return can_access_finished_goods_warehouse(profile)
+
+
+def can_manage_finished_goods_prices(profile) -> bool:
+    """صلاحية تسجيل وتعديل أسعار القطع في مخزن الإنتاج التام."""
+    if profile is None:
+        return False
+    if profile.is_sudo or (profile.username or '').lower() == 'sudo':
+        return True
+    return bool(
+        profile.has_perm(MANAGE_FINISHED_GOODS_PRICES_PERM_KEY)
+        or profile.has_perm('manage_permissions')
+    )
+
+
+def can_view_finished_goods_prices(profile) -> bool:
+    """صلاحية عرض أسعار وإجمالي قيمة مخزن الإنتاج التام."""
+    if profile is None:
+        return False
+    if can_manage_finished_goods_prices(profile):
+        return True
+    return bool(
+        profile.has_perm('view_assembly_prices')
+        or profile.has_perm('edit_assembly_prices')
+    )
 
 
 def can_access_model_secondary_requirements(profile, require_edit: bool = False) -> bool:

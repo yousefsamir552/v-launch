@@ -7,6 +7,7 @@ import {
   Supplier,
   Workshop,
   WorkshopType,
+  FactoryBrand,
   Fabric,
   FabricColor,
   FabricTransaction,
@@ -257,6 +258,7 @@ export interface AppContextType {
   sizeDefs: SizeDef[];
   suppliers: Supplier[];
   workshops: Workshop[];
+  factories: FactoryBrand[];
   fabrics: Fabric[];
   fabricColors: FabricColor[];
   fabricTransactions: FabricTransaction[];
@@ -382,6 +384,11 @@ export interface AppContextType {
   canCustomizeNavigation: () => boolean;
   canRollbackModelStage: () => boolean;
   canAccessModelSecondaryRequirements: (requireEdit?: boolean) => boolean;
+  canAccessDozensPacking: () => boolean;
+  canAccessFinishedGoodsWarehouse: () => boolean;
+  canManageFinishedGoodsPrices: () => boolean;
+  canViewFinishedGoodsPrices: () => boolean;
+  canManageFactories: () => boolean;
 
   // User Navigation & UI Preferences (تفضيلات التنقل والواجهة لكل مستخدم)
   uiPreferences: UIPreferences;
@@ -540,6 +547,7 @@ export interface AppContextType {
   addDesignModel: (data: {
     modelCode: string;
     modelType: string;
+    factoryId?: string;
     sizeCategoryId?: string;
     imageUrl?: string;
     targetCutQuantity?: number;
@@ -583,6 +591,7 @@ export interface AppContextType {
       model_code?: string;
       image?: string;
       model_type?: string;
+      factory_id?: string | null;
       size_category_id?: string;
       garment_composition?: GarmentComposition;
       target_cut_quantity?: number;
@@ -845,6 +854,16 @@ export interface AppContextType {
     }
   ) => void;
   deleteWorkshop: (id: string) => void;
+  addFactory: (data: {
+    name: string;
+    logo_url?: string;
+    is_active?: boolean;
+  }) => Promise<{ success: boolean; message: string; factory?: FactoryBrand }>;
+  updateFactory: (
+    id: string,
+    data: { name?: string; logo_url?: string; is_active?: boolean }
+  ) => Promise<{ success: boolean; message: string; factory?: FactoryBrand }>;
+  deleteFactory: (id: string) => Promise<{ success: boolean; message: string }>;
   addUser: (user: Omit<User, 'id'>) => Promise<boolean>;
   toggleUserActive: (userId: string, cascade?: boolean) => { success: boolean; message: string };
   updateUserPermissionsAndPassword: (
@@ -906,6 +925,7 @@ export interface AppInternalContext extends AppContextType {
   setSizeDefs: React.Dispatch<React.SetStateAction<SizeDef[]>>;
   setSuppliers: React.Dispatch<React.SetStateAction<Supplier[]>>;
   setWorkshops: React.Dispatch<React.SetStateAction<Workshop[]>>;
+  setFactories: React.Dispatch<React.SetStateAction<FactoryBrand[]>>;
   setFabrics: React.Dispatch<React.SetStateAction<Fabric[]>>;
   fabricColorsRaw: FabricColor[];
   setFabricColors: React.Dispatch<React.SetStateAction<FabricColor[]>>;

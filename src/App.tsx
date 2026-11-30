@@ -25,6 +25,8 @@ import { QCDetailsView } from './components/QCDetailsView';
 import { ProductionControlView } from './components/ProductionControlView';
 import { UnifiedModelCardsView } from './components/UnifiedModelCardsView';
 import { AssemblyPackagingView } from './components/AssemblyPackagingView';
+import { DozensView } from './components/DozensView';
+import { FinishedGoodsWarehouseView } from './components/FinishedGoodsWarehouseView';
 import { SettingsView } from './components/SettingsView';
 import { AuditLogsView } from './components/AuditLogsView';
 import { ReportsView } from './components/ReportsView';
@@ -45,6 +47,8 @@ export const App: React.FC = () => {
     canViewAuditLogs,
     canRollbackModelStage,
     canAccessModelSecondaryRequirements,
+    canAccessDozensPacking,
+    canAccessFinishedGoodsWarehouse,
     canAccessHRSection,
     canAccessReadinessStage,
     globalSettings,
@@ -145,6 +149,7 @@ export const App: React.FC = () => {
     if (tab === 'warehouse') return hasPermission('fabric_warehouse');
     if (tab === 'accessories_warehouse') return hasPermission('accessories_warehouse');
     if (tab === 'packaging_materials') return hasAssemblyPackagingAccess();
+    if (tab === 'finished_goods') return canAccessFinishedGoodsWarehouse();
     if (tab === 'production_warehouse') return hasPermission('production_warehouse');
     if (tab === 'purchase_requests') return hasPermission('purchase_requests');
     if (tab === 'design' || tab === 'model_details') return hasPermission('design');
@@ -163,7 +168,15 @@ export const App: React.FC = () => {
     if (tab === 'unified_model_cards') {
       return hasPermission('models_tracking') || hasPermission('reports');
     }
-    if (tab === 'assembly_packaging') return hasAssemblyPackagingAccess();
+    if (
+      tab === 'assembly_packaging' ||
+      tab === 'finishing' ||
+      tab === 'ironing' ||
+      tab === 'packing'
+    ) {
+      return hasAssemblyPackagingAccess();
+    }
+    if (tab === 'dozens') return canAccessDozensPacking();
     if (tab === 'model_secondary_requirements') return canAccessModelSecondaryRequirements();
     if (tab === 'reports') return hasPermission('reports');
     if (tab === 'settings') return canAccessSettings();
@@ -334,6 +347,7 @@ export const App: React.FC = () => {
         {currentTab === 'warehouse' && <WarehouseView />}
         {currentTab === 'accessories_warehouse' && <AccessoriesWarehouseView />}
         {currentTab === 'packaging_materials' && <PackagingMaterialsView />}
+        {currentTab === 'finished_goods' && <FinishedGoodsWarehouseView />}
         {currentTab === 'production_warehouse' && <ProductionWarehouseView />}
         {currentTab === 'purchase_requests' && <PurchaseRequestsView />}
 
@@ -377,8 +391,13 @@ export const App: React.FC = () => {
           />
         )}
 
-        {/* Assembly & Packaging Section (الأسمبلي والأمبالاج) */}
-        {currentTab === 'assembly_packaging' && <AssemblyPackagingView />}
+        {/* Finishing & Packaging Group (4 Independent Pages: Finishing, Ironing, Packing, Dozens) */}
+        {(currentTab === 'assembly_packaging' || currentTab === 'finishing') && (
+          <AssemblyPackagingView fixedTab="finishing" />
+        )}
+        {currentTab === 'ironing' && <AssemblyPackagingView fixedTab="ironing" />}
+        {currentTab === 'packing' && <AssemblyPackagingView fixedTab="packaging" />}
+        {currentTab === 'dozens' && <DozensView />}
 
         {/* Model Secondary Requirements Section (المتطلبات الثانوية للموديلات) */}
         {currentTab === 'model_secondary_requirements' && <ModelSecondaryRequirementsView />}

@@ -324,11 +324,11 @@ class AuthViewSet(viewsets.ViewSet):
 # the frontend keeps its shape (no crash on `undefined.map`).
 # ---------------------------------------------------------------------------
 STATE_SECTION_KEYS = {
-    'models': ('design', 'cutting', 'printing', 'qc', 'sewing', 'assembly_packaging', 'tracking', 'reports', 'production_wh', 'accessories', 'purchase_requests', 'readiness', 'secondary_requirements'),
-    'requirements': ('design', 'cutting', 'printing', 'qc', 'sewing', 'assembly_packaging', 'tracking', 'reports', 'production_wh', 'readiness'),
+    'models': ('design', 'cutting', 'printing', 'qc', 'sewing', 'assembly_packaging', 'dozens', 'finished_goods', 'tracking', 'reports', 'production_wh', 'accessories', 'purchase_requests', 'readiness', 'secondary_requirements'),
+    'requirements': ('design', 'cutting', 'printing', 'qc', 'sewing', 'assembly_packaging', 'dozens', 'tracking', 'reports', 'production_wh', 'readiness'),
     'accessories': ('design', 'cutting', 'printing', 'qc', 'sewing', 'assembly_packaging', 'tracking', 'reports', 'production_wh', 'accessories', 'readiness'),
     'cuttingRecords': ('cutting', 'printing', 'qc', 'sewing', 'assembly_packaging', 'tracking', 'reports', 'production_wh', 'readiness'),
-    'qcRecords': ('cutting', 'printing', 'qc', 'sewing', 'assembly_packaging', 'tracking', 'reports', 'production_wh', 'readiness'),
+    'qcRecords': ('cutting', 'printing', 'qc', 'sewing', 'assembly_packaging', 'dozens', 'tracking', 'reports', 'production_wh', 'readiness'),
     'printDispatches': ('cutting', 'printing', 'qc', 'sewing', 'assembly_packaging', 'tracking', 'reports', 'production_wh', 'readiness'),
     'sewingDispatches': ('printing', 'qc', 'sewing', 'assembly_packaging', 'tracking', 'reports', 'production_wh', 'readiness'),
     'packagingRequirements': ('assembly_packaging', 'tracking', 'reports', 'production_wh', 'readiness', 'secondary_requirements'),
@@ -372,6 +372,10 @@ def visible_sections_for(profile):
         or profile.has_perm('manage_permissions')
     ):
         allowed.add('secondary_requirements')
+    if can_access_dozens_packing(profile):
+        allowed.add('dozens')
+    if can_access_finished_goods_warehouse(profile):
+        allowed.add('finished_goods')
     return allowed
 
 
@@ -510,6 +514,7 @@ class StateViewSet(viewsets.ViewSet):
             'sizeDefs': SizeDefSerializer(SizeDef.objects.all(), many=True).data,
             'suppliers': SupplierSerializer(Supplier.objects.all(), many=True).data,
             'workshops': WorkshopSerializer(Workshop.objects.all(), many=True).data,
+            'factories': FactoryBrandSerializer(FactoryBrand.objects.all(), many=True).data,
             'fabrics': FabricSerializer(Fabric.objects.filter(is_deleted=False), many=True, context=req_ctx).data,
             'fabricColors': FabricColorSerializer(fabric_colors_qs, many=True, context=req_ctx).data,
             'fabricTransactions': FabricTransactionSerializer(FabricTransaction.objects.select_related('color', 'fabric', 'model').all()[:300], many=True, context=req_ctx).data,
@@ -521,7 +526,7 @@ class StateViewSet(viewsets.ViewSet):
                 many=True, context=req_ctx
             ).data,
             'models': ModelItemSerializer(
-                ModelItem.objects.filter(is_deleted=False).prefetch_related(
+                ModelItem.objects.filter(is_deleted=False).select_related('factory').prefetch_related(
                     'timeline', 'accessories', 'requirements', 'requirements__color'
                 ),
                 many=True, context=req_ctx

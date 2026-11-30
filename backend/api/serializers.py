@@ -6,10 +6,12 @@ from .models import (
     Fabric, FabricColor, FabricTransaction,
     AccessoryType, Accessory, AccessoryTransaction,
     PurchaseRequest,
+    FactoryBrand,
     ModelItem, ModelRequirement, ModelAccessory, ModelTimeline,
     CuttingRecord, CuttingSpreadLayer, QCRecord, PrintDispatch,
     SewingDispatch, AppNotification, InternalMessage, AuditLog, ModelStageRollbackLog,
     PackagingRequirement, ModelSecondaryRequirement, FinishingRecord, AssemblyStageRecord,
+    DozenProductionRun, DozenProductionLog, FinishedGoodsStock,
     WorkshopEvaluation, WORKSHOP_EVALUATION_STAGE_LABELS,
     PackagingMaterialRule, PackagingMaterialSizeRule, PackagingMaterialTransaction,
     PART_STAGE_LABELS, PART_STAGE_ORDER, PART_TYPE_CHOICES,
@@ -798,11 +800,17 @@ class ModelItemSerializer(serializers.ModelSerializer):
             for part, stage in raw_stages.items()
             if stage in PART_STAGE_ORDER
         }
+        factory_obj = getattr(instance, 'factory', None)
+        factory_ext_id = get_ext_id(factory_obj) if factory_obj else None
         return {
             'id': get_ext_id(instance),
             'model_code': instance.model_code,
             'image': instance.image or 'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?w=500&auto=format&fit=crop&q=60',
             'model_type': instance.model_type or 'أولادي',
+            'factory': factory_ext_id,
+            'factory_id': factory_ext_id,
+            'factory_name': factory_obj.name if factory_obj else '',
+            'factory_logo_url': (factory_obj.logo_url or '') if factory_obj else '',
             'status': instance.status,
             'size_category_id': instance.size_category_id or '',
             'main_marker_url': instance.main_marker_url or '',
@@ -1551,4 +1559,318 @@ class ModelStageRollbackLogSerializer(serializers.ModelSerializer):
                 if instance.created_at
                 else ''
             ),
+        }
+
+
+# ---------------------------------------------------------------------------
+# Phase 1: FactoryBrand, Dozens Packing, and Finished Goods Warehouse
+# ---------------------------------------------------------------------------
+
+def split_dozens_and_pieces(total_pieces: int):
+    pieces = max(0, int(total_pieces or 0))
+    return pieces // 12, pieces % 12
+
+
+def compute_after_sewing_actual_pieces(model: ModelItem) -> int:
+    """
+    حساب العدد الفعلي السليم من العد بعد المكن (after_sewing):
+    - يقرأ سجلات QCRecord(stage='after_sewing') أولاً.
+    - في الموديلات متعددة القطع (مثل طقم تيشرت + بنطلون) يأخذ الحد الأدنى بين القطع
+      المقاسة بعد المكن لتكوين أطقم كاملة (أو مجموعها إن وُجدت قطعة واحدة).
+    - إن لم توجد سجلات QC بعد المكن، يأخذ model.count_after_sewing، ثم احتياطياً
+      الأطقم السليمة / المقصوصة.
+    """
+    from .services import get_model_parts, normalize_part_key, model_part_summary
+
+    qc_rows = list(QCRecord.objects.filter(model=model, stage='after_sewing'))
+    if qc_rows:
+        parts = get_model_parts(model)
+        by_part = {}
+        for rec in qc_rows:
+            pkey = normalize_part_key(getattr(rec, 'part_type', '') or 'shirt')
+            by_part[pkey] = by_part.get(pkey, 0) + max(0, int(rec.counted_pieces or 0))
+        non_zero_parts = {k: v for k, v in by_part.items() if v > 0}
+        if 'single' in parts or len(non_zero_parts) <= 1:
+            total = sum(by_part.values())
+            if total > 0:
+                return total
+        elif non_zero_parts:
+            # طقم متعدد القطع: عدد الأطقم السليمة الكاملة بعد المكن = أقل قطعة سليمة
+            matched = [non_zero_parts[p] for p in parts if p in non_zero_parts]
+            if matched:
+                return min(matched)
+            return min(non_zero_parts.values())
+
+    if int(getattr(model, 'count_after_sewing', 0) or 0) > 0:
+        return int(model.count_after_sewing)
+
+    summary = model_part_summary(model)
+    return (
+        int(summary.get('finished_good_sets') or 0)
+        or int(summary.get('completed_sets') or 0)
+        or int(getattr(model, 'total_cut_pieces', 0) or 0)
+        or 0
+    )
+
+
+def build_after_sewing_matrix(model: ModelItem) -> dict:
+    """
+    يبني مصفوفة الألوان × المقاسات من سجلات العد بعد المكن (QCRecord stage='after_sewing')
+    للعرض والطباعة على ورقة الدست.
+    """
+    from .services import get_model_parts, normalize_part_key
+
+    size_def = resolve_by_id(SizeDef, getattr(model, 'size_category_id', None))
+    ordered_sizes = []
+    if size_def and size_def.values:
+        ordered_sizes = [s.strip() for s in str(size_def.values).split(',') if s.strip()]
+
+    qc_rows = list(
+        QCRecord.objects.filter(model=model, stage='after_sewing').order_by('id')
+    )
+
+    parts = get_model_parts(model)
+    part_labels = dict(PART_TYPE_CHOICES)
+    by_part_raw = {}
+    all_sizes = list(ordered_sizes)
+    all_colors = []
+
+    for rec in qc_rows:
+        pkey = normalize_part_key(getattr(rec, 'part_type', '') or 'shirt')
+        cname = (rec.color_name or '').strip() or 'بدون لون'
+        sname = (rec.size or '').strip() or '—'
+        qty = max(0, int(rec.counted_pieces or 0))
+        if cname not in all_colors:
+            all_colors.append(cname)
+        if sname not in all_sizes:
+            all_sizes.append(sname)
+        part_entry = by_part_raw.setdefault(pkey, {})
+        color_entry = part_entry.setdefault(cname, {})
+        color_entry[sname] = color_entry.get(sname, 0) + qty
+
+    # المصفوفة المجمعة للعرض الأساسي في الورقة
+    distinct_parts = [p for p in parts if p in by_part_raw] or list(by_part_raw.keys())
+    combined_cells = {}
+    row_totals = {}
+    col_totals = {s: 0 for s in all_sizes}
+    grand_total = 0
+
+    for cname in all_colors:
+        combined_cells[cname] = {}
+        row_sum = 0
+        for sname in all_sizes:
+            if len(distinct_parts) > 1 and 'single' not in parts:
+                vals = [
+                    by_part_raw.get(p, {}).get(cname, {}).get(sname, 0)
+                    for p in distinct_parts
+                    if cname in by_part_raw.get(p, {})
+                ]
+                cell_val = min(vals) if vals else 0
+            else:
+                cell_val = sum(
+                    by_part_raw.get(p, {}).get(cname, {}).get(sname, 0)
+                    for p in distinct_parts
+                )
+            combined_cells[cname][sname] = cell_val
+            row_sum += cell_val
+            col_totals[sname] = col_totals.get(sname, 0) + cell_val
+        row_totals[cname] = row_sum
+        grand_total += row_sum
+
+    by_part = []
+    for pkey in distinct_parts:
+        p_colors = list(by_part_raw[pkey].keys())
+        p_row_totals = {}
+        p_col_totals = {s: 0 for s in all_sizes}
+        p_grand = 0
+        for cname in p_colors:
+            rsum = 0
+            for sname in all_sizes:
+                v = by_part_raw[pkey][cname].get(sname, 0)
+                rsum += v
+                p_col_totals[sname] = p_col_totals.get(sname, 0) + v
+            p_row_totals[cname] = rsum
+            p_grand += rsum
+        by_part.append({
+            'part_type': pkey,
+            'part_label': part_labels.get(pkey, pkey),
+            'colors': p_colors,
+            'sizes': all_sizes,
+            'cells': by_part_raw[pkey],
+            'row_totals': p_row_totals,
+            'col_totals': p_col_totals,
+            'grand_total': p_grand,
+        })
+
+    return {
+        'size_category_name': size_def.name if size_def else '',
+        'sizes': all_sizes,
+        'colors': all_colors,
+        'cells': combined_cells,
+        'row_totals': row_totals,
+        'col_totals': col_totals,
+        'grand_total': grand_total,
+        'by_part': by_part,
+    }
+
+
+def default_model_description(model: ModelItem) -> str:
+    """وصف افتراضي للموديل يُسحب تلقائياً عند إنشاء سجل مخزن الإنتاج التام."""
+    parts = [p for p in [(model.model_type or '').strip(), (model.design_notes or '').strip()] if p]
+    if not parts:
+        return model.model_code or ''
+    return ' - '.join(parts)[:255]
+
+
+class FactoryBrandSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = FactoryBrand
+        fields = '__all__'
+
+    def to_representation(self, instance):
+        return {
+            'id': get_ext_id(instance),
+            'db_id': instance.pk,
+            'name': instance.name,
+            'logo_url': instance.logo_url or '',
+            'is_active': bool(instance.is_active),
+            'created_at': instance.created_at.isoformat() if instance.created_at else '',
+        }
+
+
+class DozenProductionLogSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DozenProductionLog
+        fields = '__all__'
+
+    def to_representation(self, instance):
+        rec_by = getattr(instance, 'recorded_by', None)
+        return {
+            'id': get_ext_id(instance),
+            'db_id': instance.pk,
+            'run_id': get_ext_id(instance.run) if instance.run_id else '',
+            'dozens_count': int(instance.dozens_count or 0),
+            'extra_pieces': int(instance.extra_pieces or 0),
+            'total_pieces': int(instance.total_pieces or 0),
+            'recorded_by_id': get_ext_id(rec_by) if rec_by else '',
+            'recorded_by_name': (rec_by.real_name or rec_by.username) if rec_by else 'النظام',
+            'recorded_at': instance.recorded_at.isoformat() if instance.recorded_at else '',
+            'recorded_at_display': (
+                timezone.localtime(instance.recorded_at).strftime('%Y-%m-%d %H:%M')
+                if instance.recorded_at
+                else ''
+            ),
+            'notes': instance.notes or '',
+        }
+
+
+class DozenProductionRunSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DozenProductionRun
+        fields = '__all__'
+
+    def to_representation(self, instance):
+        model = instance.model
+        factory_obj = getattr(model, 'factory', None)
+        started_by = getattr(instance, 'started_by', None)
+        logs_qs = list(instance.logs.select_related('recorded_by').all())
+        completed_pieces = sum(int(l.total_pieces or 0) for l in logs_qs)
+        actual_pieces = int(instance.actual_pieces or 0)
+        remaining_pieces = max(0, actual_pieces - completed_pieces)
+
+        expected_dozens, expected_remainder = split_dozens_and_pieces(actual_pieces)
+        completed_dozens, completed_remainder = split_dozens_and_pieces(completed_pieces)
+        remaining_dozens, remaining_remainder = split_dozens_and_pieces(remaining_pieces)
+
+        include_matrix = bool(self.context.get('include_matrix', True))
+        matrix = build_after_sewing_matrix(model) if include_matrix else None
+
+        return {
+            'id': get_ext_id(instance),
+            'db_id': instance.pk,
+            'model_id': get_ext_id(model),
+            'model_code': model.model_code,
+            'model_type': model.model_type or '',
+            'model_description': default_model_description(model),
+            'model_image': model.image or '',
+            'model_status': model.status or '',
+            'size_category_id': model.size_category_id or '',
+            'factory_id': get_ext_id(factory_obj) if factory_obj else None,
+            'factory_name': factory_obj.name if factory_obj else '',
+            'factory_logo_url': (factory_obj.logo_url or '') if factory_obj else '',
+            'started_at': instance.started_at.isoformat() if instance.started_at else '',
+            'started_at_display': (
+                timezone.localtime(instance.started_at).strftime('%Y-%m-%d %H:%M')
+                if instance.started_at
+                else ''
+            ),
+            'started_by_id': get_ext_id(started_by) if started_by else '',
+            'started_by_name': (started_by.real_name or started_by.username) if started_by else 'النظام',
+            'actual_pieces': actual_pieces,
+            'expected_dozens': expected_dozens,
+            'expected_remainder_pieces': expected_remainder,
+            'completed_pieces': completed_pieces,
+            'completed_dozens': completed_dozens,
+            'completed_remainder_pieces': completed_remainder,
+            'remaining_pieces': remaining_pieces,
+            'remaining_dozens': remaining_dozens,
+            'remaining_remainder_pieces': remaining_remainder,
+            'is_temporarily_shelved': bool(instance.is_temporarily_shelved),
+            'shelved_at': instance.shelved_at.isoformat() if instance.shelved_at else None,
+            'shelved_note': instance.shelved_note or '',
+            'completed_at': instance.completed_at.isoformat() if instance.completed_at else None,
+            'completed_at_display': (
+                timezone.localtime(instance.completed_at).strftime('%Y-%m-%d %H:%M')
+                if instance.completed_at
+                else ''
+            ),
+            'logs': DozenProductionLogSerializer(logs_qs, many=True, context=self.context).data,
+            'after_sewing_matrix': matrix,
+        }
+
+
+class FinishedGoodsStockSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = FinishedGoodsStock
+        fields = '__all__'
+
+    def to_representation(self, instance):
+        from .permissions import can_manage_finished_goods_prices, can_view_finished_goods_prices
+
+        request = self.context.get('request') if isinstance(self.context, dict) else None
+        profile = getattr(request, 'user_profile', None) if request is not None else None
+        can_view_prices = True if profile is None else can_view_finished_goods_prices(profile)
+        can_manage_prices = True if profile is None else can_manage_finished_goods_prices(profile)
+
+        model = instance.model
+        factory_obj = getattr(model, 'factory', None)
+        available_pieces = instance.available_pieces
+        available_dozens, available_remainder = split_dozens_and_pieces(available_pieces)
+
+        unit_price_val = float(instance.unit_price or 0) if can_view_prices else None
+        total_value_val = float(instance.total_value) if can_view_prices else None
+
+        return {
+            'id': get_ext_id(instance),
+            'db_id': instance.pk,
+            'model_id': get_ext_id(model),
+            'model_code': model.model_code,
+            'model_type': model.model_type or '',
+            'model_image': model.image or '',
+            'factory_id': get_ext_id(factory_obj) if factory_obj else None,
+            'factory_name': factory_obj.name if factory_obj else '',
+            'factory_logo_url': (factory_obj.logo_url or '') if factory_obj else '',
+            'description': instance.description or default_model_description(model),
+            'total_received_pieces': int(instance.total_received_pieces or 0),
+            'total_sold_pieces': int(instance.total_sold_pieces or 0),
+            'available_pieces': available_pieces,
+            'available_dozens': available_dozens,
+            'available_remainder_pieces': available_remainder,
+            'unit_price': unit_price_val,
+            'total_value': total_value_val,
+            'can_view_prices': can_view_prices,
+            'can_manage_prices': can_manage_prices,
+            'farsha_number': instance.farsha_number or '',
+            'farsha_assigned_at': instance.farsha_assigned_at.isoformat() if instance.farsha_assigned_at else None,
+            'updated_at': instance.updated_at.isoformat() if instance.updated_at else '',
         }

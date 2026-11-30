@@ -418,6 +418,85 @@ def ensure_schema_columns():
                     cursor.execute(
                         "ALTER TABLE api_hrloan ADD COLUMN source_month varchar(7) NOT NULL DEFAULT '';"
                     )
+
+            # المرحلة 1: المصانع/البراندات، تصنيع الدست، ومخزن الإنتاج التام
+            is_pg = connection.vendor == 'postgresql'
+            pk_def = 'bigserial PRIMARY KEY' if is_pg else 'integer PRIMARY KEY AUTOINCREMENT'
+            fk_type = 'bigint' if is_pg else 'integer'
+            dt_type = 'timestamp with time zone' if is_pg else 'datetime'
+            bool_true = 'true' if is_pg else '1'
+            bool_false = 'false' if is_pg else '0'
+
+            if 'api_factorybrand' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE api_factorybrand (
+                        id {pk_def},
+                        client_id varchar(100) NULL,
+                        name varchar(150) NOT NULL UNIQUE,
+                        logo_url text NOT NULL DEFAULT '',
+                        is_active boolean NOT NULL DEFAULT {bool_true},
+                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                ''')
+                table_names.append('api_factorybrand')
+
+            if 'api_modelitem' in table_names:
+                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_modelitem')]
+                if 'factory_id' not in cols:
+                    cursor.execute(
+                        f'ALTER TABLE api_modelitem ADD COLUMN factory_id {fk_type} NULL REFERENCES api_factorybrand(id) ON DELETE SET NULL;'
+                    )
+
+            if 'api_dozenproductionrun' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE api_dozenproductionrun (
+                        id {pk_def},
+                        client_id varchar(100) NULL,
+                        model_id {fk_type} NOT NULL UNIQUE REFERENCES api_modelitem(id) ON DELETE CASCADE,
+                        started_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        started_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                        actual_pieces integer NOT NULL DEFAULT 0,
+                        is_temporarily_shelved boolean NOT NULL DEFAULT {bool_false},
+                        shelved_at {dt_type} NULL,
+                        shelved_note text NOT NULL DEFAULT '',
+                        completed_at {dt_type} NULL,
+                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                ''')
+                table_names.append('api_dozenproductionrun')
+
+            if 'api_dozenproductionlog' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE api_dozenproductionlog (
+                        id {pk_def},
+                        client_id varchar(100) NULL,
+                        run_id {fk_type} NOT NULL REFERENCES api_dozenproductionrun(id) ON DELETE CASCADE,
+                        dozens_count integer NOT NULL DEFAULT 0,
+                        extra_pieces integer NOT NULL DEFAULT 0,
+                        total_pieces integer NOT NULL DEFAULT 0,
+                        recorded_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                        recorded_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        notes text NOT NULL DEFAULT ''
+                    );
+                ''')
+                table_names.append('api_dozenproductionlog')
+
+            if 'api_finishedgoodsstock' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE api_finishedgoodsstock (
+                        id {pk_def},
+                        client_id varchar(100) NULL,
+                        model_id {fk_type} NOT NULL UNIQUE REFERENCES api_modelitem(id) ON DELETE CASCADE,
+                        description varchar(255) NOT NULL DEFAULT '',
+                        total_received_pieces integer NOT NULL DEFAULT 0,
+                        total_sold_pieces integer NOT NULL DEFAULT 0,
+                        unit_price numeric(12,2) NOT NULL DEFAULT 0.00,
+                        farsha_number varchar(50) NOT NULL DEFAULT '',
+                        farsha_assigned_at {dt_type} NULL,
+                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                ''')
+                table_names.append('api_finishedgoodsstock')
         # Only mark as done after a fully successful pass so transient failures retry.
         _SCHEMA_ENSURED = True
     except Exception:

@@ -182,6 +182,11 @@ export interface RolePermissions {
 
   // Dedicated permission for Model Secondary Requirements (التصوير / ورق التصوير / الباركود / الكروت)
   model_secondary_requirements?: boolean;
+
+  // Phase 1: Dozens Packing & Finished Goods Warehouse permissions
+  dozens_packing?: boolean;
+  finished_goods_warehouse?: boolean;
+  manage_finished_goods_prices?: boolean;
 }
 
 export type NavigationMode = 'sidebar' | 'cards';
@@ -340,6 +345,11 @@ export interface UserPermissions {
 
   // Model Secondary Requirements override
   model_secondary_requirements?: boolean;
+
+  // Phase 1: Dozens Packing & Finished Goods Warehouse overrides
+  dozens_packing?: boolean;
+  finished_goods_warehouse?: boolean;
+  manage_finished_goods_prices?: boolean;
 
   [key: string]: any;
 }
@@ -554,6 +564,10 @@ export interface DesignModel {
   model_code: string;
   image: string;
   model_type: string;
+  factory?: string | null;
+  factory_id?: string | null;
+  factory_name?: string;
+  factory_logo_url?: string;
   status: ModelStatus;
   size_category_id?: string;
   main_marker_url: string;
@@ -2288,5 +2302,146 @@ export interface PurchaseRequest {
   created_by?: string;
   created_at?: string;
   created_at_iso?: string;
+  updated_at?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Phase 1: Factories / Brands, Dozens Packing, and Finished Goods Warehouse
+// ---------------------------------------------------------------------------
+
+export interface FactoryBrand {
+  id: string;
+  db_id?: number;
+  name: string;
+  logo_url: string;
+  is_active: boolean;
+  created_at?: string;
+}
+
+export interface AfterSewingMatrixPart {
+  part_type: string;
+  part_label: string;
+  colors: string[];
+  sizes: string[];
+  cells: Record<string, Record<string, number>>;
+  row_totals: Record<string, number>;
+  col_totals: Record<string, number>;
+  grand_total: number;
+}
+
+export interface AfterSewingMatrix {
+  size_category_name: string;
+  sizes: string[];
+  colors: string[];
+  cells: Record<string, Record<string, number>>;
+  row_totals: Record<string, number>;
+  col_totals: Record<string, number>;
+  grand_total: number;
+  by_part?: AfterSewingMatrixPart[];
+}
+
+export interface DozenReadyModel {
+  id: string;
+  model_id: string;
+  model_code: string;
+  model_type: string;
+  model_description: string;
+  model_image: string;
+  model_status: string;
+  size_category_id: string;
+  factory_id?: string | null;
+  factory_name: string;
+  factory_logo_url: string;
+  actual_pieces: number;
+  expected_dozens: number;
+  expected_remainder_pieces: number;
+  created_at?: string;
+  after_sewing_matrix?: AfterSewingMatrix;
+}
+
+export interface DozenProductionLogItem {
+  id: string;
+  db_id?: number;
+  run_id: string;
+  dozens_count: number;
+  extra_pieces: number;
+  total_pieces: number;
+  recorded_by_id?: string;
+  recorded_by_name: string;
+  recorded_at: string;
+  recorded_at_display: string;
+  notes: string;
+}
+
+export interface DozenProductionRunItem {
+  id: string;
+  db_id?: number;
+  model_id: string;
+  model_code: string;
+  model_type: string;
+  model_description: string;
+  model_image: string;
+  model_status: string;
+  size_category_id: string;
+  factory_id?: string | null;
+  factory_name: string;
+  factory_logo_url: string;
+  started_at: string;
+  started_at_display: string;
+  started_by_id?: string;
+  started_by_name: string;
+  actual_pieces: number;
+  expected_dozens: number;
+  expected_remainder_pieces: number;
+  completed_pieces: number;
+  completed_dozens: number;
+  completed_remainder_pieces: number;
+  remaining_pieces: number;
+  remaining_dozens: number;
+  remaining_remainder_pieces: number;
+  is_temporarily_shelved: boolean;
+  shelved_at?: string | null;
+  shelved_note: string;
+  completed_at?: string | null;
+  completed_at_display?: string;
+  logs: DozenProductionLogItem[];
+  after_sewing_matrix?: AfterSewingMatrix;
+}
+
+export interface DozensDashboardResponse {
+  ready: DozenReadyModel[];
+  in_progress: DozenProductionRunItem[];
+  shelved: DozenProductionRunItem[];
+  completed: DozenProductionRunItem[];
+  summary: {
+    ready_count: number;
+    in_progress_count: number;
+    shelved_count: number;
+    completed_count: number;
+  };
+}
+
+export interface FinishedGoodsStockItem {
+  id: string;
+  db_id?: number;
+  model_id: string;
+  model_code: string;
+  model_type: string;
+  model_image: string;
+  factory_id?: string | null;
+  factory_name: string;
+  factory_logo_url: string;
+  description: string;
+  total_received_pieces: number;
+  total_sold_pieces: number;
+  available_pieces: number;
+  available_dozens: number;
+  available_remainder_pieces: number;
+  unit_price: number | null;
+  total_value: number | null;
+  can_view_prices: boolean;
+  can_manage_prices: boolean;
+  farsha_number: string;
+  farsha_assigned_at?: string | null;
   updated_at?: string;
 }

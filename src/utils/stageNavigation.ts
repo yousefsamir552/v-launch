@@ -91,25 +91,51 @@ export const getPartStageNavigationTarget = (stage: NavigablePartStage): PartSta
         buttonClass: 'bg-emerald-600 hover:bg-emerald-700 text-white'
       };
     case 'finishing':
+      return {
+        stage,
+        stageLabel: PART_STAGE_LABELS.finishing,
+        sectionLabel: 'قسم التشطيب',
+        tab: 'finishing',
+        permissionSection: 'assembly_packaging',
+        badgeClass: 'bg-purple-50 text-purple-700 border-purple-200',
+        buttonClass: 'bg-purple-600 hover:bg-purple-700 text-white'
+      };
     case 'ironing':
+      return {
+        stage,
+        stageLabel: PART_STAGE_LABELS.ironing,
+        sectionLabel: 'قسم المكواة',
+        tab: 'ironing',
+        permissionSection: 'assembly_packaging',
+        badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+        buttonClass: 'bg-rose-600 hover:bg-rose-700 text-white'
+      };
     case 'packaging':
+      return {
+        stage,
+        stageLabel: PART_STAGE_LABELS.packaging,
+        sectionLabel: 'قسم التعبئة والتغليف',
+        tab: 'packing',
+        permissionSection: 'assembly_packaging',
+        badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        buttonClass: 'bg-emerald-600 hover:bg-emerald-700 text-white'
+      };
     case 'dest':
       return {
         stage,
-        stageLabel: PART_STAGE_LABELS[stage],
-        sectionLabel: 'الأسمبلي والأمبالاج',
-        tab: 'assembly_packaging',
+        stageLabel: PART_STAGE_LABELS.dest,
+        sectionLabel: 'قسم الدست',
+        tab: 'dozens',
         permissionSection: 'assembly_packaging',
-        badgeClass: 'bg-orange-50 text-orange-700 border-orange-200',
-        buttonClass: 'bg-orange-600 hover:bg-orange-700 text-white'
+        badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+        buttonClass: 'bg-indigo-600 hover:bg-indigo-700 text-white'
       };
     case 'completed':
       return {
         stage,
         stageLabel: PART_STAGE_LABELS.completed,
         sectionLabel: 'مخزن الإنتاج التام',
-        tab: 'warehouse',
-        subTab: 'production_warehouse',
+        tab: 'finished_goods',
         permissionSection: 'production_warehouse',
         badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
         buttonClass: 'bg-indigo-600 hover:bg-indigo-700 text-white'

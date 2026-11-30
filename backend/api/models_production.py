@@ -5,6 +5,32 @@ from .storage_r2 import guard_image_field
 from .models_auth import *
 from .models_warehouse import *
 
+
+class FactoryBrand(models.Model):
+    """
+    المصانع / البراندات المعتمدة لإنتاج الموديلات وإصدار الفواتير والأوراق.
+    """
+    client_id = models.CharField(max_length=100, blank=True, null=True, db_index=True, verbose_name="المعرف")
+    name = models.CharField(max_length=150, unique=True, verbose_name="اسم المصنع / البراند")
+    logo_url = models.TextField(blank=True, default='', verbose_name="شعار / لوجو المصنع")
+    is_active = models.BooleanField(default=True, db_index=True, verbose_name="نشط")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['name', 'id']
+        verbose_name = "مصنع / براند"
+        verbose_name_plural = "المصانع / البراندات"
+
+    def save(self, *args, **kwargs):
+        guard_image_field(self, 'logo_url', 'شعار المصنع')
+        if not self.client_id:
+            self.client_id = generate_client_id('fac')
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.name
+
+
 class ModelItem(models.Model):
     STATUS_CHOICES = [
         ('مرحلة التصميم', 'مرحلة التصميم'),
@@ -32,6 +58,14 @@ class ModelItem(models.Model):
     client_id = models.CharField(max_length=100, blank=True, null=True, db_index=True, verbose_name="المعرف")
     model_code = models.CharField(max_length=100, unique=True, verbose_name="كود الموديل")
     model_type = models.CharField(max_length=100, blank=True, null=True, verbose_name="نوع الموديل")
+    factory = models.ForeignKey(
+        FactoryBrand,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='models',
+        verbose_name="المصنع / البراند",
+    )
     status = models.CharField(max_length=50, choices=STATUS_CHOICES, default='مرحلة التصميم', db_index=True, verbose_name="الحالة")
     size_category_id = models.CharField(max_length=100, blank=True, null=True, verbose_name="فئة المقاسات")
     main_marker_url = models.CharField(max_length=255, blank=True, default='', verbose_name="الماركر الأساسي")
@@ -870,6 +904,172 @@ class AssemblyStageRecord(models.Model):
 
     def __str__(self):
         return f"{self.stage_label} - {self.model.model_code}"
+
+
+class DozenProductionRun(models.Model):
+    """
+    تشغيل تصنيع الدست لموديل واحد (1-to-1 مع ModelItem).
+    يُسحب العدد الفعلي من العد بعد المكن، وتُسجّل دفعات الدست في DozenProductionLog
+    مع تغذية فورية لمخزن الإنتاج التام (FinishedGoodsStock).
+    """
+    client_id = models.CharField(max_length=100, blank=True, null=True, db_index=True, verbose_name="المعرف")
+    model = models.OneToOneField(
+        ModelItem,
+        on_delete=models.CASCADE,
+        related_name='dozen_run',
+        verbose_name="الموديل",
+    )
+    started_at = models.DateTimeField(auto_now_add=True, verbose_name="تاريخ وساعة الدخول")
+    started_by = models.ForeignKey(
+        UserProfile,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='started_dozen_runs',
+        verbose_name="أُدخل بواسطة",
+    )
+    actual_pieces = models.PositiveIntegerField(
+        default=0,
+        verbose_name="العدد الفعلي من العد بعد المكن",
+    )
+    is_temporarily_shelved = models.BooleanField(
+        default=False,
+        db_index=True,
+        verbose_name="تنزيل مؤقت (عجز معلّق)",
+    )
+    shelved_at = models.DateTimeField(null=True, blank=True, verbose_name="تاريخ التنزيل المؤقت")
+    shelved_note = models.TextField(blank=True, default='', verbose_name="ملاحظة التنزيل المؤقت")
+    completed_at = models.DateTimeField(null=True, blank=True, verbose_name="تاريخ وساعة الاكتمال")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-started_at', '-id']
+        verbose_name = "تشغيل تصنيع دست"
+        verbose_name_plural = "تشغيلات تصنيع الدست"
+
+    def save(self, *args, **kwargs):
+        if not self.client_id:
+            self.client_id = generate_client_id('dzn')
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"دست {self.model.model_code} ({self.actual_pieces} قطعة)"
+
+
+class DozenProductionLog(models.Model):
+    """
+    دفعة تسجيل دست (12 قطعة لكل دستة + 0..11 قطع إضافية) ضمن تشغيل تصنيع الدست.
+    """
+    client_id = models.CharField(max_length=100, blank=True, null=True, db_index=True, verbose_name="المعرف")
+    run = models.ForeignKey(
+        DozenProductionRun,
+        on_delete=models.CASCADE,
+        related_name='logs',
+        verbose_name="تشغيل الدست",
+    )
+    dozens_count = models.PositiveIntegerField(default=0, verbose_name="عدد الدست")
+    extra_pieces = models.PositiveIntegerField(default=0, verbose_name="قطع إضافية (0-11)")
+    total_pieces = models.PositiveIntegerField(default=0, verbose_name="إجمالي القطع")
+    recorded_by = models.ForeignKey(
+        UserProfile,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='dozen_logs',
+        verbose_name="سُجّل بواسطة",
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True, verbose_name="تاريخ وساعة التسجيل")
+    notes = models.TextField(blank=True, default='', verbose_name="ملاحظات")
+
+    class Meta:
+        ordering = ['-recorded_at', '-id']
+        verbose_name = "دفعة دست مسجلة"
+        verbose_name_plural = "دفعات الدست المسجلة"
+
+    def save(self, *args, **kwargs):
+        if not self.client_id:
+            self.client_id = generate_client_id('dlog')
+        self.total_pieces = int(self.dozens_count or 0) * 12 + int(self.extra_pieces or 0)
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.run.model.model_code}: {self.dozens_count} دستة + {self.extra_pieces} قطعة ({self.total_pieces})"
+
+
+class FinishedGoodsStock(models.Model):
+    """
+    رصيد مخزن الإنتاج التام لموديل واحد (1-to-1 مع ModelItem).
+    يتغذى تلقائياً من دفعات الدست (DozenProductionLog) ويحمل السعر ورقم الفرشة.
+    """
+    client_id = models.CharField(max_length=100, blank=True, null=True, db_index=True, verbose_name="المعرف")
+    model = models.OneToOneField(
+        ModelItem,
+        on_delete=models.CASCADE,
+        related_name='finished_goods_stock',
+        verbose_name="الموديل",
+    )
+    description = models.CharField(
+        max_length=255,
+        blank=True,
+        default='',
+        verbose_name="وصف الموديل",
+    )
+    total_received_pieces = models.PositiveIntegerField(
+        default=0,
+        verbose_name="إجمالي الوارد (قطعة)",
+    )
+    total_sold_pieces = models.PositiveIntegerField(
+        default=0,
+        verbose_name="إجمالي المباع (قطعة)",
+    )
+    unit_price = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal('0.00'),
+        verbose_name="سعر القطعة",
+    )
+    farsha_number = models.CharField(
+        max_length=50,
+        blank=True,
+        default='',
+        db_index=True,
+        verbose_name="رقم الفرشة",
+    )
+    farsha_assigned_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="تاريخ تسجيل دخول الفرشة",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-updated_at', '-id']
+        verbose_name = "رصيد مخزن الإنتاج التام"
+        verbose_name_plural = "أرصدة مخزن الإنتاج التام"
+
+    @property
+    def available_pieces(self) -> int:
+        return max(0, int(self.total_received_pieces or 0) - int(self.total_sold_pieces or 0))
+
+    @property
+    def available_dozens(self) -> int:
+        return self.available_pieces // 12
+
+    @property
+    def available_remainder_pieces(self) -> int:
+        return self.available_pieces % 12
+
+    @property
+    def total_value(self) -> Decimal:
+        return (Decimal(self.available_pieces) * (self.unit_price or Decimal('0.00'))).quantize(Decimal('0.01'))
+
+    def save(self, *args, **kwargs):
+        if not self.client_id:
+            self.client_id = generate_client_id('fgs')
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"مخزن تام {self.model.model_code}: {self.available_pieces} قطعة (فرشة: {self.farsha_number or '—'})"
 
 
 WORKSHOP_EVALUATION_STAGE_CHOICES = [

@@ -52,6 +52,8 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
     canCustomizeNavigation,
     canRollbackModelStage,
     canAccessModelSecondaryRequirements,
+    canAccessDozensPacking,
+    canAccessFinishedGoodsWarehouse,
     uiPreferences,
     updateUiPreferences,
     addFlashMessage,
@@ -85,7 +87,9 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
         canAccessSettings,
         canViewAuditLogs,
         canRollbackModelStage,
-    canAccessModelSecondaryRequirements,
+        canAccessModelSecondaryRequirements,
+        canAccessDozensPacking,
+        canAccessFinishedGoodsWarehouse,
         purchaseAlertCount
       }),
     [
@@ -98,7 +102,9 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
       canAccessSettings,
       canViewAuditLogs,
       canRollbackModelStage,
-    canAccessModelSecondaryRequirements,
+      canAccessModelSecondaryRequirements,
+      canAccessDozensPacking,
+      canAccessFinishedGoodsWarehouse,
       purchaseAlertCount
     ]
   );

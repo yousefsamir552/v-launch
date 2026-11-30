@@ -60,6 +60,8 @@ export interface NavPermissionCheckers {
   canViewAuditLogs: () => boolean;
   canRollbackModelStage?: () => boolean;
   canAccessModelSecondaryRequirements?: () => boolean;
+  canAccessDozensPacking?: () => boolean;
+  canAccessFinishedGoodsWarehouse?: () => boolean;
   purchaseAlertCount?: number;
 }
 
@@ -75,6 +77,8 @@ export function getAuthorizedNavSections(perms: NavPermissionCheckers): NavSecti
     canViewAuditLogs,
     canRollbackModelStage,
     canAccessModelSecondaryRequirements,
+    canAccessDozensPacking,
+    canAccessFinishedGoodsWarehouse,
     purchaseAlertCount = 0
   } = perms;
 
@@ -133,9 +137,21 @@ export function getAuthorizedNavSections(perms: NavPermissionCheckers): NavSecti
       isVisible: hasAssemblyPackagingAccess()
     },
     {
-      id: 'production_warehouse',
+      id: 'finished_goods',
       label: 'مخزن الإنتاج التام',
-      subtitle: 'الموديلات المكتملة وجرد الإنتاج الجاهز للتسليم',
+      subtitle: 'أرصدة الإنتاج التام بالقطع والدست وأسعار القطع وأرقام الفَرَش',
+      defaultGroupId: 'grp-warehouses',
+      defaultGroupTitle: 'قسم المخازن',
+      icon: Boxes,
+      iconColor: 'text-emerald-600',
+      iconBg: 'bg-emerald-50',
+      borderHover: 'hover:border-emerald-400',
+      isVisible: Boolean(canAccessFinishedGoodsWarehouse?.())
+    },
+    {
+      id: 'production_warehouse',
+      label: 'أرشيف مخزن الإنتاج',
+      subtitle: 'الأرشيف العام للموديلات المكتملة وجرد الأطقم',
       defaultGroupId: 'grp-warehouses',
       defaultGroupTitle: 'قسم المخازن',
       icon: Boxes,
@@ -219,17 +235,54 @@ export function getAuthorizedNavSections(perms: NavPermissionCheckers): NavSecti
       borderHover: 'hover:border-emerald-400',
       isVisible: hasPermission('sewing')
     },
+    // جروب التشطيب والتغليف (4 صفحات مستقلة: التشطيب، المكواة، التعبئة والتغليف، الدست)
     {
-      id: 'assembly_packaging',
-      label: 'الأسمبلي والأمبالاج',
-      subtitle: 'التشطيب والمكواة والتعبئة والدَست النهائي',
-      defaultGroupId: 'grp-production',
-      defaultGroupTitle: 'التصنيع ومتابعة الإنتاج',
-      icon: Boxes,
-      iconColor: 'text-orange-600',
-      iconBg: 'bg-orange-50',
-      borderHover: 'hover:border-orange-400',
+      id: 'finishing',
+      label: 'التشطيب',
+      subtitle: 'تسجيل دخول وخروج قطع الموديلات من ورش التشطيب',
+      defaultGroupId: 'grp-finishing',
+      defaultGroupTitle: 'التشطيب والتغليف',
+      icon: Sparkles,
+      iconColor: 'text-purple-600',
+      iconBg: 'bg-purple-50',
+      borderHover: 'hover:border-purple-400',
       isVisible: hasAssemblyPackagingAccess()
+    },
+    {
+      id: 'ironing',
+      label: 'المكواة',
+      subtitle: 'متابعة دخول واستلام قطع الموديلات من قسم المكواة',
+      defaultGroupId: 'grp-finishing',
+      defaultGroupTitle: 'التشطيب والتغليف',
+      icon: Flame,
+      iconColor: 'text-rose-600',
+      iconBg: 'bg-rose-50',
+      borderHover: 'hover:border-rose-400',
+      isVisible: hasAssemblyPackagingAccess()
+    },
+    {
+      id: 'packing',
+      label: 'التعبئة والتغليف',
+      subtitle: 'تعبئة وتغليف الموديلات وخصم خامات التشغيل تلقائياً',
+      defaultGroupId: 'grp-finishing',
+      defaultGroupTitle: 'التشطيب والتغليف',
+      icon: Package,
+      iconColor: 'text-emerald-600',
+      iconBg: 'bg-emerald-50',
+      borderHover: 'hover:border-emerald-400',
+      isVisible: hasAssemblyPackagingAccess()
+    },
+    {
+      id: 'dozens',
+      label: 'الدست',
+      subtitle: 'تصنيع الدست وطباعة ورقة الدست وتغذية مخزن الإنتاج التام',
+      defaultGroupId: 'grp-finishing',
+      defaultGroupTitle: 'التشطيب والتغليف',
+      icon: PackageCheck,
+      iconColor: 'text-indigo-600',
+      iconBg: 'bg-indigo-50',
+      borderHover: 'hover:border-indigo-400',
+      isVisible: Boolean(canAccessDozensPacking?.())
     },
     {
       id: 'model_secondary_requirements',

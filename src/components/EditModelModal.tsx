@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { api } from '../api/client';
 import { useModalBackHandler } from '../utils/mobileBackNav';
-import { X, Upload, Layers, FileText, Lock, Image as ImageIcon } from 'lucide-react';
+import { X, Upload, Layers, FileText, Lock, Image as ImageIcon, Building2 } from 'lucide-react';
 import {
   DesignModel,
   GarmentComposition,
@@ -23,11 +23,12 @@ interface EditModelModalProps {
  */
 export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }) => {
   useModalBackHandler(true, onClose);
-  const { sizeDefs, updateDesignModelBasicInfo, canAddDesignNotes } = useApp();
+  const { sizeDefs, factories, updateDesignModelBasicInfo, canAddDesignNotes } = useApp();
   const canWriteNotes = canAddDesignNotes();
 
   const [modelCode, setModelCode] = useState(model.model_code || '');
   const [modelType, setModelType] = useState(model.model_type || 'أولادي');
+  const [factoryId, setFactoryId] = useState(model.factory_id || model.factory || '');
   const [sizeCategoryId, setSizeCategoryId] = useState(model.size_category_id || '');
   const [imageUrl, setImageUrl] = useState(model.image || '');
   const [imagePreview, setImagePreview] = useState<string | null>(model.image || null);
@@ -82,6 +83,7 @@ export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }
       const updates: Parameters<typeof updateDesignModelBasicInfo>[1] = {
         model_code: modelCode.trim(),
         model_type: modelType,
+        factory_id: factoryId || null,
         size_category_id: sizeCategoryId,
         garment_composition: garmentComposition,
         target_cut_quantity: Math.max(1, Number(targetCutQuantity) || 1),
@@ -235,6 +237,30 @@ export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }
                 className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-slate-900 focus:ring-2 focus:ring-slate-900 focus:outline-hidden disabled:bg-slate-100"
               />
             </div>
+          </div>
+
+          {/* 3.5) المصنع / البراند */}
+          <div>
+            <label className="block text-xs font-bold text-slate-600 mb-1 flex items-center gap-1.5">
+              <Building2 className="w-3.5 h-3.5 text-indigo-600" />
+              <span>المصنع / البراند (اختياري)</span>
+            </label>
+            <select
+              value={factoryId}
+              disabled={saving}
+              onChange={(e) => setFactoryId(e.target.value)}
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-slate-900 focus:outline-hidden disabled:bg-slate-100"
+            >
+              <option value="">-- بدون تحديد مصنع --</option>
+              {factories
+                .filter((f) => f.is_active || f.id === factoryId)
+                .map((fac) => (
+                  <option key={fac.id} value={fac.id}>
+                    {fac.name}
+                    {!fac.is_active ? ' (معطّل)' : ''}
+                  </option>
+                ))}
+            </select>
           </div>
 
           {/* 4) فئة المقاسات */}

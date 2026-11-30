@@ -1649,7 +1649,38 @@ const DestCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({ model, c
 /* Main view                                                          */
 /* ------------------------------------------------------------------ */
 
-export const AssemblyPackagingView: React.FC = () => {
+export interface AssemblyPackagingViewProps {
+  /** عند التحديد تعرض الصفحة مرحلة واحدة مستقلة بدون أزرار تبديل داخلية */
+  fixedTab?: 'finishing' | 'ironing' | 'packaging';
+}
+
+const STAGE_PAGE_META: Record<
+  'finishing' | 'ironing' | 'packaging',
+  { title: string; subtitle: string; gradient: string; icon: React.ReactNode }
+> = {
+  finishing: {
+    title: 'قسم التشطيب',
+    subtitle: 'تسجيل دخول وخروج قطع الموديلات من ورش التشطيب ومتابعة المواعيد والموديلات السابقة',
+    gradient: 'from-purple-700 via-fuchsia-700 to-slate-900',
+    icon: <Sparkles className="w-6 h-6" />
+  },
+  ironing: {
+    title: 'قسم المكواة',
+    subtitle: 'تسجيل دخول وخروج قطع الموديلات من المكواة بعد التشطيب ومتابعة التسليم للتعبئة والتغليف',
+    gradient: 'from-rose-600 via-orange-600 to-slate-900',
+    icon: <Flame className="w-6 h-6" />
+  },
+  packaging: {
+    title: 'قسم التعبئة والتغليف',
+    subtitle: 'إدخال الموديلات المكتملة من المكواة، خصم خامات التغليف تلقائياً، وتسليمها لقسم الدست',
+    gradient: 'from-emerald-700 via-teal-700 to-slate-900',
+    icon: <Package className="w-6 h-6" />
+  }
+};
+
+export const AssemblyPackagingView: React.FC<AssemblyPackagingViewProps> = ({
+  fixedTab = 'finishing'
+}) => {
   const {
     models,
     packagingRequirements,
@@ -1663,7 +1694,8 @@ export const AssemblyPackagingView: React.FC = () => {
   } = useApp();
 
   const canEdit = hasAssemblyPackagingAccess(true);
-  const [activeTab, setActiveTab] = useState<TabKey>('finishing');
+  const activeTab: TabKey = fixedTab;
+  const pageMeta = STAGE_PAGE_META[fixedTab];
   const [searchTerm, setSearchTerm] = useState('');
   const [sortBy, setSortBy] = useState<AssemblySortKey>('code_asc');
   const [showCompleted, setShowCompleted] = useState(false);
@@ -1769,29 +1801,25 @@ export const AssemblyPackagingView: React.FC = () => {
   return (
     <div className="max-w-7xl mx-auto space-y-5">
       {/* Header */}
-      <div className="bg-gradient-to-l from-orange-600 via-amber-600 to-slate-900 rounded-3xl p-6 text-white shadow-lg">
+      <div className={`bg-gradient-to-l ${pageMeta.gradient} rounded-3xl p-6 text-white shadow-lg`}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-3">
             <div className="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center shrink-0">
-              <Boxes className="w-6 h-6" />
+              {pageMeta.icon}
             </div>
             <div>
-              <h2 className="text-xl font-black">قسم الأسمبلي والأمبالاج</h2>
-              <p className="text-[12px] text-white/80 font-semibold mt-1 leading-relaxed">
-                التشطيب ← المكواة ← التعبئة والتغليف ← الدَست
-                <span className="block text-[11px] text-white/70 mt-0.5">
-                  مخصص للتجميع والتغليف فقط (التصوير وورق التصوير والباركود والكروت في قسم «المتطلبات الثانوية للموديلات»).
-                </span>
+              <h2 className="text-xl font-black">{pageMeta.title}</h2>
+              <p className="text-[12px] text-white/85 font-semibold mt-1 leading-relaxed">
+                {pageMeta.subtitle}
               </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="px-3 py-1.5 rounded-full bg-white/15 text-[11px] font-black">
-              موديلات مؤهلة: {eligibleModels.length}
+              متبقي في المرحلة: {pendingCountForTab(activeTab)}
             </div>
             <div className="px-3 py-1.5 rounded-full bg-white/15 text-[11px] font-black">
-              {TABS.find((tab) => tab.key === activeTab)?.label}: متبقي{' '}
-              {pendingCountForTab(activeTab)}
+              منتهي منها: {completedCountForTab(activeTab)}
             </div>
             <button
               type="button"
@@ -1804,8 +1832,8 @@ export const AssemblyPackagingView: React.FC = () => {
         </div>
       </div>
 
-      {/* Search + Tabs */}
-      <div className="bg-white rounded-3xl border border-slate-200/80 p-4 shadow-xs space-y-3">
+      {/* Search + Sort + Previous Models (No internal stage-switching tabs) */}
+      <div className="bg-white rounded-3xl border border-slate-200/80 p-4 shadow-xs">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative flex-grow min-w-[200px]">
             <Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3" />
@@ -1828,35 +1856,6 @@ export const AssemblyPackagingView: React.FC = () => {
             onChange={setShowCompleted}
             tone="orange"
           />
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          {TABS.map((tab) => {
-            const isActive = activeTab === tab.key;
-            const pending = pendingCountForTab(tab.key);
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setActiveTab(tab.key)}
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-full text-[11px] font-black border transition ${
-                  isActive
-                    ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
-                    : `${tab.accent} hover:opacity-90`
-                }`}
-              >
-                {tab.icon}
-                <span>{tab.label}</span>
-                <span
-                  className={`min-w-[20px] h-5 px-1 rounded-full text-[9px] flex items-center justify-center font-black ${
-                    isActive ? 'bg-white/20 text-white' : 'bg-white/70 text-slate-700'
-                  }`}
-                >
-                  {pending}
-                </span>
-              </button>
-            );
-          })}
         </div>
       </div>
 

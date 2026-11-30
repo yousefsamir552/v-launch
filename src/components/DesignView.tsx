@@ -13,7 +13,8 @@ import {
   FileText,
   Lock,
   Layers,
-  Ruler
+  Ruler,
+  Building2
 } from 'lucide-react';
 import { ZoomableImage } from './ZoomableImage';
 import { EditModelModal } from './EditModelModal';
@@ -50,6 +51,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
   const {
     models,
     sizeDefs,
+    factories,
     requirements,
     accessories,
     getModelSizeList,
@@ -75,6 +77,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
   const [editModel, setEditModel] = useState<DesignModel | null>(null);
   const [modelCode, setModelCode] = useState('');
   const [modelType, setModelType] = useState('أولادي');
+  const [factoryId, setFactoryId] = useState('');
   const [sizeCategoryId, setSizeCategoryId] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [imagePreview, setImagePreview] = useState<string | null>(null);
@@ -153,6 +156,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
         return (
           m.model_code.toLowerCase().includes(q) ||
           (m.model_type && m.model_type.toLowerCase().includes(q)) ||
+          (m.factory_name && m.factory_name.toLowerCase().includes(q)) ||
           sizeList.includes(q)
         );
       });
@@ -170,6 +174,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
         return (
           m.model_code.toLowerCase().includes(q) ||
           (m.model_type && m.model_type.toLowerCase().includes(q)) ||
+          (m.factory_name && m.factory_name.toLowerCase().includes(q)) ||
           sizeList.includes(q)
         );
       });
@@ -219,6 +224,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
     const res = addDesignModel({
       modelCode: modelCode.trim(),
       modelType,
+      factoryId: factoryId || undefined,
       sizeCategoryId: sizeCategoryId || undefined,
       imageUrl: imageUrl || undefined,
       targetCutQuantity: Number(targetCutQuantity) || 500,
@@ -230,6 +236,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
       setShowAddModal(false);
       setModelCode('');
       setModelType('أولادي');
+      setFactoryId('');
       setSizeCategoryId('');
       setImageUrl('');
       setImagePreview(null);
@@ -358,10 +365,16 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                     <span className="text-xs">بدون صورة</span>
                   </div>
                 )}
-                <div className="absolute top-3 end-3">
+                <div className="absolute top-3 end-3 flex flex-col items-end gap-1">
                   <span className="px-3 py-1 rounded-full text-xs font-bold bg-white/90 backdrop-blur-xs text-slate-800 shadow-xs">
                     {model.model_type || 'أولادي'}
                   </span>
+                  {model.factory_name && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-indigo-600/95 text-white shadow-xs">
+                      <Building2 className="w-3 h-3" />
+                      <span>{model.factory_name}</span>
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -783,6 +796,27 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                     className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-slate-900 focus:ring-2 focus:ring-slate-900 focus:outline-hidden"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1 flex items-center gap-1.5">
+                  <Building2 className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>المصنع / البراند (اختياري)</span>
+                </label>
+                <select
+                  value={factoryId}
+                  onChange={(e) => setFactoryId(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-slate-900 focus:outline-hidden"
+                >
+                  <option value="">-- بدون تحديد مصنع --</option>
+                  {factories
+                    .filter((f) => f.is_active)
+                    .map((fac) => (
+                      <option key={fac.id} value={fac.id}>
+                        {fac.name}
+                      </option>
+                    ))}
+                </select>
               </div>
 
               <div>

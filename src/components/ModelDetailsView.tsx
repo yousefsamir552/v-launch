@@ -686,13 +686,27 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
         <div className="flex-grow space-y-4 w-full">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 flex-wrap">
                 <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
                   موديل: {model.model_code}
                 </h1>
                 <span className="inline-block px-3 py-1 rounded-full text-xs font-black bg-amber-100 text-amber-900 border border-amber-300">
                   {model.status}
                 </span>
+                {model.factory_name && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-indigo-100 text-indigo-900 border border-indigo-300">
+                    {model.factory_logo_url ? (
+                      <img
+                        src={model.factory_logo_url}
+                        alt={model.factory_name}
+                        className="w-4 h-4 rounded object-contain bg-white"
+                      />
+                    ) : (
+                      <span>🏭</span>
+                    )}
+                    <span>المصنع: {model.factory_name}</span>
+                  </span>
+                )}
                 {isDesignCompleted && <EndedModelBadge currentStage={currentStageLabel(model)} />}
               </div>
               <p className="text-slate-500 text-xs sm:text-sm mt-1">

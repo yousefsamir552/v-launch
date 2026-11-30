@@ -73,12 +73,13 @@ import { NOTIFICATION_STAGE_PERMISSION, FlashMessage, modelPartsOf, seedModelPar
 
 export const buildDesignActions = (ctx: AppInternalContext) => {
   const {
-    currentUser, setCurrentUser, setCurrentUserState, isLoadingState, setIsLoadingState, globalSettings, setGlobalSettings, roles, setRoles, users, setUsers, onlineUsers, setOnlineUsers, sizeDefs, setSizeDefs, suppliers, setSuppliers, workshops, setWorkshops, fabrics, setFabrics, fabricColorsRaw, setFabricColors, fabricColors, fabricTransactions, setFabricTransactions, models, setModels, requirements, setRequirements, accessories, setAccessories, accessoryTypes, setAccessoryTypes, accessoryItemsRaw, setAccessoryItems, accessoryItems, accessoryTransactions, setAccessoryTransactions, cuttingRecords, setCuttingRecords, qcRecords, setQcRecords, printDispatches, setPrintDispatches, sewingDispatches, setSewingDispatches, packagingRequirements, setPackagingRequirements, finishingRecords, setFinishingRecords, assemblyStageRecords, setAssemblyStageRecords, packagingMaterialRules, setPackagingMaterialRules, internalMessages, setInternalMessages, auditLogs, setAuditLogs, flashMessages, setFlashMessages, readNotificationIds, setReadNotificationIds, snoozedNotifications, setSnoozedNotifications, designModelIdsSet, removeFlashMessage, addFlashMessage, refreshState, login, logout, logAction, updateGlobalSettings, formatSupplierWhatsappMessage, openWhatsAppOrder, addModelTimelineEvent, addRole, updateRole, deleteRole, sendInternalMessage, markMessageRead, normalizePartKey, getModelParts, getModelColorList, getModelSizeList, getPackagingRequirement, getPartStages, isPackagingReady, getUserPermissionsObject, hasSpecificPermission, hasPermission, hasAssemblyPackagingAccess, canManagePermissions, canManageUsers, canManageSuppliers, canManageSizes, canViewAuditLogs, canViewGlobalSettings, canEditHeaderSettings, canEditMessageTemplates, canAccessSettings, isCurrentUserSudo, canAccessHRSection, canManageHR, currentUserRank, visibleRankLevels, visibleRankOptions, rankLabelFor, isRankVisibleToActor, clampRankToVisible, getEffectiveDelegatablePermissions, canDelegatePermission, getRoleEnabledPermissionKeys, isRoleAssignable, getCreatedDescendants, canAddDesignNotes, canAddCuttingNotes, canAddQCBeforePrintNotes, canAddQCAfterPrintNotes, canAddSewingNotes, canAddPrintingNotes, canViewFabricPrices, canEditFabricPrices, canViewAccessoryPrices, canEditAccessoryPrices, canViewPrintingPrices, canEditPrintingPrices, canViewPrintingCosts, canEditPrintingCosts, canViewSewingPrices, canEditSewingPrices, canViewAssemblyPrices, canEditAssemblyPrices, canSendWhatsApp, canSendMessages
+    currentUser, setCurrentUser, setCurrentUserState, isLoadingState, setIsLoadingState, globalSettings, setGlobalSettings, roles, setRoles, users, setUsers, onlineUsers, setOnlineUsers, sizeDefs, setSizeDefs, suppliers, setSuppliers, workshops, setWorkshops, factories, fabrics, setFabrics, fabricColorsRaw, setFabricColors, fabricColors, fabricTransactions, setFabricTransactions, models, setModels, requirements, setRequirements, accessories, setAccessories, accessoryTypes, setAccessoryTypes, accessoryItemsRaw, setAccessoryItems, accessoryItems, accessoryTransactions, setAccessoryTransactions, cuttingRecords, setCuttingRecords, qcRecords, setQcRecords, printDispatches, setPrintDispatches, sewingDispatches, setSewingDispatches, packagingRequirements, setPackagingRequirements, finishingRecords, setFinishingRecords, assemblyStageRecords, setAssemblyStageRecords, packagingMaterialRules, setPackagingMaterialRules, internalMessages, setInternalMessages, auditLogs, setAuditLogs, flashMessages, setFlashMessages, readNotificationIds, setReadNotificationIds, snoozedNotifications, setSnoozedNotifications, designModelIdsSet, removeFlashMessage, addFlashMessage, refreshState, login, logout, logAction, updateGlobalSettings, formatSupplierWhatsappMessage, openWhatsAppOrder, addModelTimelineEvent, addRole, updateRole, deleteRole, sendInternalMessage, markMessageRead, normalizePartKey, getModelParts, getModelColorList, getModelSizeList, getPackagingRequirement, getPartStages, isPackagingReady, getUserPermissionsObject, hasSpecificPermission, hasPermission, hasAssemblyPackagingAccess, canManagePermissions, canManageUsers, canManageSuppliers, canManageSizes, canViewAuditLogs, canViewGlobalSettings, canEditHeaderSettings, canEditMessageTemplates, canAccessSettings, isCurrentUserSudo, canAccessHRSection, canManageHR, currentUserRank, visibleRankLevels, visibleRankOptions, rankLabelFor, isRankVisibleToActor, clampRankToVisible, getEffectiveDelegatablePermissions, canDelegatePermission, getRoleEnabledPermissionKeys, isRoleAssignable, getCreatedDescendants, canAddDesignNotes, canAddCuttingNotes, canAddQCBeforePrintNotes, canAddQCAfterPrintNotes, canAddSewingNotes, canAddPrintingNotes, canViewFabricPrices, canEditFabricPrices, canViewAccessoryPrices, canEditAccessoryPrices, canViewPrintingPrices, canEditPrintingPrices, canViewPrintingCosts, canEditPrintingCosts, canViewSewingPrices, canEditSewingPrices, canViewAssemblyPrices, canEditAssemblyPrices, canSendWhatsApp, canSendMessages
   } = ctx;
 
   const addDesignModel = (data: {
     modelCode: string;
     modelType: string;
+    factoryId?: string;
     sizeCategoryId?: string;
     imageUrl?: string;
     targetCutQuantity?: number;
@@ -106,10 +107,18 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
     const allowedJacketNotes = canAddDesignNotes() ? (data.notesJacket || '') : '';
     const userName = currentUser?.real_name || 'مسؤول التصميم';
 
+    const selectedFactory = data.factoryId
+      ? (factories || []).find((f) => f.id === data.factoryId)
+      : undefined;
+
     const newModel: DesignModel = {
       id: newModelId,
       model_code: cleanCode,
       model_type: data.modelType,
+      factory: selectedFactory ? selectedFactory.id : null,
+      factory_id: selectedFactory ? selectedFactory.id : null,
+      factory_name: selectedFactory?.name || '',
+      factory_logo_url: selectedFactory?.logo_url || '',
       size_category_id: data.sizeCategoryId,
       image:
         data.imageUrl ||
@@ -156,6 +165,7 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
         id: newModelId,
         model_code: cleanCode,
         model_type: data.modelType,
+        factory_id: data.factoryId || null,
         size_category_id: data.sizeCategoryId,
         image: newModel.image,
         target_cut_quantity: targetCutQty,
@@ -515,6 +525,7 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
       model_code?: string;
       image?: string;
       model_type?: string;
+      factory_id?: string | null;
       size_category_id?: string;
       garment_composition?: GarmentComposition;
       target_cut_quantity?: number;
@@ -551,6 +562,7 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
     if (data.model_code !== undefined) updates.model_code = cleanCode;
     if (data.image !== undefined) updates.image = data.image;
     if (data.model_type !== undefined) updates.model_type = data.model_type;
+    if (data.factory_id !== undefined) updates.factory_id = data.factory_id || null;
     if (data.size_category_id !== undefined) updates.size_category_id = data.size_category_id;
     if (data.garment_composition !== undefined) {
       updates.garment_composition = data.garment_composition;

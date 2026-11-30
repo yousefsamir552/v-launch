@@ -7,7 +7,11 @@ import type {
   DepartmentTargetsResponse,
   DepartmentTargetsMap,
   WorkshopEvaluation,
-  WorkshopEvaluationsReportResponse
+  WorkshopEvaluationsReportResponse,
+  FactoryBrand,
+  DozensDashboardResponse,
+  DozenProductionRunItem,
+  FinishedGoodsStockItem
 } from '../types';
 
 /**
@@ -1032,5 +1036,68 @@ export const api = {
         date_from: params?.date_from,
         date_to: params?.date_to
       })}`
-    )
+    ),
+
+  // المصانع / البراندات (Factories / Brands)
+  getFactories: () => request<FactoryBrand[]>('/factories/'),
+  createFactory: (data: { name: string; logo_url?: string; is_active?: boolean }) =>
+    request<FactoryBrand>('/factories/', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  updateFactory: (
+    id: string,
+    data: { name?: string; logo_url?: string; is_active?: boolean }
+  ) =>
+    request<FactoryBrand>(`/factories/${id}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(data)
+    }),
+  deleteFactory: (id: string) =>
+    request<void>(`/factories/${id}/`, {
+      method: 'DELETE'
+    }),
+
+  // قسم الدست (Dozens Packing)
+  getDozens: () => request<DozensDashboardResponse>('/dozens/'),
+  startDozenRun: (modelId: string) =>
+    request<DozenProductionRunItem>('/dozens/start/', {
+      method: 'POST',
+      body: JSON.stringify({ model_id: modelId })
+    }),
+  recordDozenBatch: (
+    runId: string,
+    data: { dozens_count: number; extra_pieces?: number; notes?: string }
+  ) =>
+    request<
+      DozenProductionRunItem & {
+        finished_goods_stock?: FinishedGoodsStockItem;
+      }
+    >(`/dozens/${runId}/record-batch/`, {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  toggleDozenShelve: (runId: string, data: { shelved: boolean; note?: string }) =>
+    request<DozenProductionRunItem>(`/dozens/${runId}/toggle-shelve/`, {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+
+  // مخزن الإنتاج التام (Finished Goods Warehouse)
+  getFinishedGoods: (params?: { factory?: string; farsha?: string; search?: string }) =>
+    request<FinishedGoodsStockItem[]>(
+      `/finished-goods/${buildQuery({
+        factory: params?.factory,
+        farsha: params?.farsha,
+        search: params?.search
+      })}`
+    ),
+  updateFinishedGoods: (
+    id: string,
+    data: { farsha_number?: string; unit_price?: number; description?: string }
+  ) =>
+    request<FinishedGoodsStockItem>(`/finished-goods/${id}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(data)
+    })
 };

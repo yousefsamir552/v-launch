@@ -61,6 +61,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
     canAccessSettings,
     canRollbackModelStage,
     canAccessModelSecondaryRequirements,
+    canAccessDozensPacking,
+    canAccessFinishedGoodsWarehouse,
     canManageHR,
     canAccessHRSection,
     canAccessReadinessStage,
@@ -88,6 +90,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
   const [productionOpen, setProductionOpen] = useState(true);
   const [warehousesOpen, setWarehousesOpen] = useState(false);
   const [productionControlOpen, setProductionControlOpen] = useState(false);
+  const [finishingOpen, setFinishingOpen] = useState(false);
   const [readinessOpen, setReadinessOpen] = useState(false);
   const [hrOpen, setHrOpen] = useState(!accordionMode);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -148,8 +151,15 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
       isVisible: hasAssemblyPackagingAccess()
     },
     {
-      id: 'production_warehouse',
+      id: 'finished_goods',
       label: 'مخزن الإنتاج التام',
+      icon: Boxes,
+      color: 'text-emerald-600',
+      isVisible: canAccessFinishedGoodsWarehouse()
+    },
+    {
+      id: 'production_warehouse',
+      label: 'أرشيف مخزن الإنتاج',
       icon: Boxes,
       color: 'text-indigo-600',
       isVisible: hasPermission('production_warehouse')
@@ -186,6 +196,38 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
       icon: Shirt,
       color: 'text-emerald-600',
       isVisible: hasPermission('sewing')
+    }
+  ].filter((item) => item.isVisible);
+
+  // Nested Group B2: التشطيب والتغليف (4 independent pages: finishing, ironing, packing, dozens)
+  const finishingSubItems = [
+    {
+      id: 'finishing',
+      label: 'التشطيب',
+      icon: Sparkles,
+      color: 'text-purple-600',
+      isVisible: hasAssemblyPackagingAccess()
+    },
+    {
+      id: 'ironing',
+      label: 'المكواة',
+      icon: Flame,
+      color: 'text-rose-600',
+      isVisible: hasAssemblyPackagingAccess()
+    },
+    {
+      id: 'packing',
+      label: 'التعبئة والتغليف',
+      icon: Package,
+      color: 'text-emerald-600',
+      isVisible: hasAssemblyPackagingAccess()
+    },
+    {
+      id: 'dozens',
+      label: 'الدست',
+      icon: PackageCheck,
+      color: 'text-indigo-600',
+      isVisible: canAccessDozensPacking()
     }
   ].filter((item) => item.isVisible);
 
@@ -244,9 +286,9 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
         color: string;
         isVisible: boolean;
       }
-    | {
+      | {
         kind: 'group';
-        id: 'warehouses_group' | 'production_control_group' | 'readiness_group';
+        id: 'warehouses_group' | 'production_control_group' | 'finishing_group' | 'readiness_group';
         label: string;
         icon: any;
         color: string;
@@ -307,12 +349,13 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
         children: productionControlSubItems
       },
       {
-        kind: 'item',
-        id: 'assembly_packaging',
-        label: 'الأسمبلي والأمبالاج',
+        kind: 'group',
+        id: 'finishing_group',
+        label: 'التشطيب والتغليف',
         icon: Boxes,
         color: 'text-orange-600',
-        isVisible: hasAssemblyPackagingAccess()
+        isVisible: finishingSubItems.length > 0,
+        children: finishingSubItems
       },
       {
         kind: 'item',
@@ -368,6 +411,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
         setProductionOpen(false);
         setWarehousesOpen(false);
         setProductionControlOpen(false);
+        setFinishingOpen(false);
         setReadinessOpen(false);
       }
       return next;
@@ -375,13 +419,14 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
   };
 
   const toggleNestedProductionGroup = (
-    groupId: 'warehouses_group' | 'production_control_group' | 'readiness_group'
+    groupId: 'warehouses_group' | 'production_control_group' | 'finishing_group' | 'readiness_group'
   ) => {
     if (groupId === 'warehouses_group') {
       setWarehousesOpen((prev) => {
         const next = !prev;
         if (next && accordionMode) {
           setProductionControlOpen(false);
+          setFinishingOpen(false);
           setReadinessOpen(false);
           setHrOpen(false);
         }
@@ -392,6 +437,18 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
         const next = !prev;
         if (next && accordionMode) {
           setWarehousesOpen(false);
+          setFinishingOpen(false);
+          setReadinessOpen(false);
+          setHrOpen(false);
+        }
+        return next;
+      });
+    } else if (groupId === 'finishing_group') {
+      setFinishingOpen((prev) => {
+        const next = !prev;
+        if (next && accordionMode) {
+          setWarehousesOpen(false);
+          setProductionControlOpen(false);
           setReadinessOpen(false);
           setHrOpen(false);
         }
@@ -403,6 +460,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
         if (next && accordionMode) {
           setWarehousesOpen(false);
           setProductionControlOpen(false);
+          setFinishingOpen(false);
           setHrOpen(false);
         }
         return next;
@@ -416,6 +474,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
       currentTab === 'warehouse' ||
       currentTab === 'accessories_warehouse' ||
       currentTab === 'packaging_materials' ||
+      currentTab === 'finished_goods' ||
       currentTab === 'production_warehouse' ||
       currentTab === 'purchase_requests';
     const isProdControlTab =
@@ -424,6 +483,12 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
       currentTab === 'printing' ||
       currentTab === 'sewing' ||
       currentTab === 'production_control';
+    const isFinishingTab =
+      currentTab === 'finishing' ||
+      currentTab === 'ironing' ||
+      currentTab === 'packing' ||
+      currentTab === 'dozens' ||
+      currentTab === 'assembly_packaging';
     const isReadinessTab = currentTab.startsWith('readiness_');
     const isHrTabCurrent = currentTab.startsWith('hr_');
 
@@ -432,6 +497,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
       setWarehousesOpen(true);
       if (accordionMode) {
         setProductionControlOpen(false);
+        setFinishingOpen(false);
         setReadinessOpen(false);
         setHrOpen(false);
       }
@@ -440,6 +506,16 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
       setProductionControlOpen(true);
       if (accordionMode) {
         setWarehousesOpen(false);
+        setFinishingOpen(false);
+        setReadinessOpen(false);
+        setHrOpen(false);
+      }
+    } else if (isFinishingTab) {
+      setProductionOpen(true);
+      setFinishingOpen(true);
+      if (accordionMode) {
+        setWarehousesOpen(false);
+        setProductionControlOpen(false);
         setReadinessOpen(false);
         setHrOpen(false);
       }
@@ -449,6 +525,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
       if (accordionMode) {
         setWarehousesOpen(false);
         setProductionControlOpen(false);
+        setFinishingOpen(false);
         setHrOpen(false);
       }
     } else if (isHrTabCurrent) {
@@ -457,6 +534,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
         setProductionOpen(false);
         setWarehousesOpen(false);
         setProductionControlOpen(false);
+        setFinishingOpen(false);
         setReadinessOpen(false);
       }
     }
@@ -1296,6 +1374,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
                         ? warehousesOpen
                         : entry.id === 'production_control_group'
                         ? productionControlOpen
+                        : entry.id === 'finishing_group'
+                        ? finishingOpen
                         : readinessOpen;
                     const toggleGroup = () => toggleNestedProductionGroup(entry.id);
                     const isGroupActive = entry.children.some((c) => isTabActive(c.id));
@@ -1576,11 +1656,16 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
                       key={notif.id}
                       onClick={() => {
                         markNotificationRead(notif.id);
-                        const assemblyStages = ['finishing', 'ironing', 'packaging', 'dest'];
                         if (notif.kind === 'material' || notif.stage === 'materials') {
                           setCurrentTab('packaging_materials');
-                        } else if (assemblyStages.includes(notif.stage)) {
-                          setCurrentTab('assembly_packaging');
+                        } else if (notif.stage === 'finishing') {
+                          setCurrentTab('finishing');
+                        } else if (notif.stage === 'ironing') {
+                          setCurrentTab('ironing');
+                        } else if (notif.stage === 'packaging') {
+                          setCurrentTab('packing');
+                        } else if (notif.stage === 'dest') {
+                          setCurrentTab('dozens');
                         } else if (notif.stage === 'sewing') {
                           setCurrentTab('sewing');
                         } else if (notif.stage === 'printing') {
