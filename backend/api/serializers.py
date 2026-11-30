@@ -21,6 +21,7 @@ from .models import (
     normalize_ui_preferences,
 )
 from .storage_r2 import normalize_image_field
+from .hr_employee_io import compute_employee_missing_fields
 
 
 def resolve_by_id(model_cls, val):
@@ -1273,6 +1274,8 @@ class HREmployeeSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         job = instance.job
+        can_salary = viewer_can_view(self.context, *SALARY_PERMISSION_KEYS)
+        missing_fields = compute_employee_missing_fields(instance, include_salary=can_salary)
         return {
             'id': get_ext_id(instance),
             'employee_code': instance.employee_code or '',
@@ -1286,7 +1289,7 @@ class HREmployeeSerializer(serializers.ModelSerializer):
             # بدلاً من الاعتماد على ترقية has_perm الضمنية للصلاحية العامة.
             'monthly_salary': (
                 float(instance.monthly_salary or 0)
-                if viewer_can_view(self.context, *SALARY_PERMISSION_KEYS)
+                if can_salary
                 else None
             ),
             'rule_application_mode': instance.rule_application_mode,
@@ -1326,6 +1329,8 @@ class HREmployeeSerializer(serializers.ModelSerializer):
             'photo': instance.photo or '',
             'notes': instance.notes or '',
             'is_active': bool(instance.is_active),
+            'skip_incomplete_review': bool(getattr(instance, 'skip_incomplete_review', False)),
+            'missing_fields': missing_fields,
             'created_at': instance.created_at.isoformat() if instance.created_at else '',
             'updated_at': instance.updated_at.isoformat() if instance.updated_at else '',
             **rank_payload(instance, self.context),

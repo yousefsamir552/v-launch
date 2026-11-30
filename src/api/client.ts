@@ -819,8 +819,27 @@ export const api = {
     request<any>('/hr-employees/', { method: 'POST', body: JSON.stringify(data) }),
   updateHREmployee: (id: string, data: any) =>
     request<any>(`/hr-employees/${encodeURIComponent(id)}/`, { method: 'PUT', body: JSON.stringify(data) }),
+  patchHREmployee: (id: string, data: any) =>
+    request<any>(`/hr-employees/${encodeURIComponent(id)}/`, { method: 'PATCH', body: JSON.stringify(data) }),
   deleteHREmployee: (id: string) =>
     request<any>(`/hr-employees/${encodeURIComponent(id)}/`, { method: 'DELETE' }),
+  downloadHREmployeeImportTemplate: () =>
+    requestBlob('/hr-employees/import-template/'),
+  bulkImportHREmployees: (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return requestForm<any>('/hr-employees/bulk-import/', form);
+  },
+  dismissIncompleteHREmployees: (employeeIds?: Array<string | number>) =>
+    request<any>('/hr-employees/dismiss-incomplete/', {
+      method: 'POST',
+      body: JSON.stringify(employeeIds && employeeIds.length > 0 ? { employee_ids: employeeIds } : {})
+    }),
+  bulkDeleteIncompleteHREmployees: (employeeIds: Array<string | number>, confirm = true) =>
+    request<any>('/hr-employees/bulk-delete-incomplete/', {
+      method: 'POST',
+      body: JSON.stringify({ employee_ids: employeeIds, confirm })
+    }),
   getHRAttendanceSettings: () => request<any>('/hr-attendance-settings/'),
   updateHRAttendanceSettings: (data: any) =>
     request<any>('/hr-attendance-settings/update_settings/', { method: 'POST', body: JSON.stringify(data) }),

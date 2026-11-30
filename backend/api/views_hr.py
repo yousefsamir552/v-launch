@@ -9,6 +9,16 @@ from .hr_attendance_io import (
     is_excused_unpaid_record,
     is_pending_absence_record,
 )
+from .hr_employee_io import (
+    build_employee_import_template_xlsx,
+    clean_biometric_code,
+    compute_employee_missing_fields,
+    format_job_option_label,
+    normalize_lookup_key,
+    parse_employee_import_sheet,
+    parse_import_salary,
+    to_latin_digits,
+)
 
 
 def _next_month_key(month_key: str) -> str:
@@ -338,21 +348,26 @@ class HREmployeeViewSet(BasePermViewSet):
                 return Response({'detail': 'يرجى اختيار وظيفة صحيحة'}, status=status.HTTP_400_BAD_REQUEST)
             obj.job = job
         if data.get('monthly_salary') is not None:
+            raw_sal = to_latin_digits(data.get('monthly_salary'))
             try:
-                salary = parse_finite_float(data.get('monthly_salary'), 'المرتب الشهري', default=0.0, minimum=0.0, allow_zero=False)
+                salary = parse_finite_float(raw_sal, 'المرتب الشهري', default=0.0, minimum=0.0, allow_zero=False)
             except ValueError as exc:
                 return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
             obj.monthly_salary = salary
         if data.get('rule_application_mode') is not None:
             mode = data.get('rule_application_mode') or 'auto'
             obj.rule_application_mode = mode if mode in ('auto', 'manual_review') else 'auto'
-        if data.get('employee_code') is not None:
-            code = str(data.get('employee_code') or '').strip()
+        raw_code_present = ('employee_code' in data) or ('biometric_code' in data)
+        if raw_code_present:
+            raw_code_val = data.get('employee_code') if 'employee_code' in data else data.get('biometric_code')
+            code = clean_biometric_code(raw_code_val)
             if code:
                 if HREmployee.objects.exclude(pk=obj.pk).filter(employee_code=code).exists():
                     return Response({'detail': 'كود الموظف / ID البصمة مستخدم بالفعل'}, status=status.HTTP_400_BAD_REQUEST)
                 obj.employee_code = code
             # إذا تُرك الحقل فارغاً نحتفظ بالكود الحالي بدلاً من تفريغه
+        if 'skip_incomplete_review' in data:
+            obj.skip_incomplete_review = parse_bool_flag(data.get('skip_incomplete_review'), default=False)
         if 'national_id' in data:
             obj.national_id = data.get('national_id') or None
         if 'phone' in data:
@@ -420,6 +435,450 @@ class HREmployeeViewSet(BasePermViewSet):
             )
         obj.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @staticmethod
+    def _resolve_employee_ids(queryset, raw_ids):
+        """حل قائمة معرفات الموظفين (سواء كانت أرقام PK أو client_id نصية) ضمن queryset مقيّد."""
+        if not isinstance(raw_ids, (list, tuple)):
+            return []
+        int_ids = []
+        str_ids = []
+        for item in raw_ids:
+            if item is None:
+                continue
+            s_val = str(item).strip()
+            if not s_val:
+                continue
+            str_ids.append(s_val)
+            if s_val.isdigit():
+                int_ids.append(int(s_val))
+        if not int_ids and not str_ids:
+            return []
+        q = Q()
+        if int_ids:
+            q |= Q(pk__in=int_ids)
+        if str_ids:
+            q |= Q(client_id__in=str_ids)
+        return list(queryset.filter(q).distinct())
+
+    @action(detail=False, methods=['get'], url_path='import-template')
+    def import_template(self, request):
+        """تحميل قالب Excel (.xlsx) منسق RTL مع قوائم Data Validation للوظائف والرتب والقواعد."""
+        jobs = list(HRJobTitle.objects.all().order_by('department', 'title', 'id'))
+        xlsx_bytes = build_employee_import_template_xlsx(
+            jobs,
+            viewer_rank=get_viewer_rank(request),
+        )
+        response = HttpResponse(
+            xlsx_bytes,
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        response['Content-Disposition'] = 'attachment; filename="hr_employees_import_template.xlsx"'
+        return response
+
+    @action(detail=False, methods=['post'], url_path='bulk-import')
+    def bulk_import(self, request):
+        """
+        استيراد الموظفين بالجملة من ملف .xlsx أو .csv مع:
+        - تطبيق القيم الافتراضية الذكية (المستوى الثالث، تطبيق القواعد تلقائياً، الوردية الفارغة).
+        - التحديث الذكي بكود البصمة (Upsert للخانات الممتلئة فقط بدون تكرار).
+        - احترام صلاحية الرواتب can_edit_employee_salary بأمان.
+        """
+        upload = (
+            request.FILES.get('file')
+            or request.FILES.get('sheet')
+            or request.FILES.get('attachment')
+        )
+        if not upload:
+            return Response(
+                {'detail': 'لم يتم إرفاق ملف الاستيراد.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        filename = str(upload.name or '').strip()
+        lower_name = filename.lower()
+        if not lower_name.endswith(('.xlsx', '.xlsm', '.csv')):
+            return Response(
+                {'detail': 'صيغة الملف غير مدعومة. المسموح: Excel (.xlsx) أو CSV (.csv).'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if upload.size and upload.size > 10 * 1024 * 1024:
+            return Response(
+                {'detail': 'حجم الملف أكبر من الحد المسموح (10 ميجابايت).'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            content = upload.read()
+        except Exception:
+            return Response(
+                {'detail': 'تعذر قراءة الملف المرفوع.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            parsed = parse_employee_import_sheet(filename, content)
+        except Exception:
+            return Response(
+                {'detail': 'تعذر تحليل الملف. تأكد من سلامة ملف Excel أو CSV وتطابق الأعمدة.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        rows = parsed['rows']
+        skipped_rows = int(parsed['skipped_rows'] or 0)
+        errors = list(parsed['errors'] or [])
+
+        # فهرسة الوظائف المسجلة في النظام للمطابقة المرنة
+        jobs = list(HRJobTitle.objects.all().order_by('id'))
+        job_lookup = {}
+        for job in jobs:
+            variants = (
+                format_job_option_label(job),
+                f'{job.title} ({job.department_label})',
+                f'{job.title} / {job.department_label}',
+                f'{job.title} {job.department_label}',
+                job.title,
+                str(job.pk),
+                job.client_id or '',
+            )
+            for variant in variants:
+                key = normalize_lookup_key(variant)
+                if key and key not in job_lookup:
+                    job_lookup[key] = job
+
+        # فهرسة الموظفين الموجودين بكود البصمة لمنع التكرار ودعم التحديث الذكي (Upsert)
+        all_by_code = {}
+        for existing_emp in HREmployee.objects.select_related('job').all():
+            code_key = clean_biometric_code(existing_emp.employee_code).casefold()
+            if code_key:
+                all_by_code[code_key] = existing_emp
+
+        user_can_salary = can_edit_employee_salary(request)
+        created_count = 0
+        updated_count = 0
+        affected_employees = []
+        affected_pks = set()
+
+        with transaction.atomic():
+            for row in rows:
+                row_num = row['row_number']
+                name = row['name']
+                code = row['biometric_code']
+                code_key = code.casefold() if code else ''
+
+                existing = all_by_code.get(code_key) if code_key else None
+
+                # معالجة الوظيفة إن وُجدت في الصف
+                resolved_job = None
+                if row['job_raw']:
+                    resolved_job = job_lookup.get(normalize_lookup_key(row['job_raw']))
+                    if resolved_job is None:
+                        errors.append({
+                            'row': row_num,
+                            'field': 'job',
+                            'message': (
+                                f"الصف {row_num}: الوظيفة «{row['job_raw']}» غير مسجلة في النظام "
+                                "— تم الحفظ بدون وظيفة لاستكمالها لاحقاً."
+                            ),
+                        })
+
+                # معالجة المرتب فقط لمن يملك صلاحية تعديل المرتبات
+                parsed_salary = None
+                if user_can_salary and row['salary_has_value']:
+                    sal_val, sal_err = parse_import_salary(row['salary_raw'])
+                    if sal_err:
+                        errors.append({
+                            'row': row_num,
+                            'field': 'monthly_salary',
+                            'message': f"الصف {row_num}: {sal_err}.",
+                        })
+                    elif sal_val is not None and sal_val > 0:
+                        parsed_salary = sal_val
+                    elif sal_val is not None and sal_val < 0:
+                        errors.append({
+                            'row': row_num,
+                            'field': 'monthly_salary',
+                            'message': f"الصف {row_num}: المرتب الشهري لا يمكن أن يكون سالباً.",
+                        })
+
+                # معالجة التواريخ
+                hire_dt = row['hire_date_parsed']
+                if row['hire_date_raw'] and hire_dt is None:
+                    errors.append({
+                        'row': row_num,
+                        'field': 'hire_date',
+                        'message': f"الصف {row_num}: صيغة تاريخ التعيين «{row['hire_date_raw']}» غير صحيحة (المطلوب YYYY-MM-DD).",
+                    })
+                term_dt = row['termination_date_parsed']
+                if row['termination_date_raw'] and term_dt is None:
+                    errors.append({
+                        'row': row_num,
+                        'field': 'termination_date',
+                        'message': f"الصف {row_num}: صيغة تاريخ ترك العمل «{row['termination_date_raw']}» غير صحيحة (المطلوب YYYY-MM-DD).",
+                    })
+
+                # معالجة الرتبة الهرمية (نطاق الرؤية والتحكم)
+                parsed_rank = row['rank_parsed']
+                if row['rank_raw'] and parsed_rank is None:
+                    errors.append({
+                        'row': row_num,
+                        'field': 'rank_level',
+                        'message': f"الصف {row_num}: قيمة نطاق الرؤية «{row['rank_raw']}» غير معروفة — تم استخدام المستوى الثالث.",
+                    })
+
+                if existing is not None:
+                    # التحقق من صلاحية الرتبة قبل التعديل على موظف موجود
+                    if not can_manage_target(request, existing.rank_level):
+                        skipped_rows += 1
+                        errors.append({
+                            'row': row_num,
+                            'field': 'biometric_code',
+                            'message': f"الصف {row_num}: لا تملك صلاحية تعديل الموظف صاحب كود البصمة {code}.",
+                        })
+                        continue
+
+                    # التحديث الذكي: تحديث الخانات الممتلئة فقط دون مسح البيانات السابقة
+                    if name:
+                        existing.name = name
+                    if resolved_job is not None:
+                        existing.job = resolved_job
+                    if user_can_salary and parsed_salary is not None:
+                        existing.monthly_salary = parsed_salary
+                    if row['rule_mode_parsed'] in ('auto', 'manual_review'):
+                        existing.rule_application_mode = row['rule_mode_parsed']
+                    if parsed_rank is not None:
+                        granted_rank, rank_err = resolve_rank_for_grant(
+                            request, parsed_rank, default=existing.rank_level
+                        )
+                        if rank_err is None and granted_rank is not None:
+                            existing.rank_level = granted_rank
+                        else:
+                            errors.append({
+                                'row': row_num,
+                                'field': 'rank_level',
+                                'message': f"الصف {row_num}: لا تملك صلاحية منح هذه الرتبة — تم الإبقاء على الرتبة الحالية.",
+                            })
+                    if hire_dt is not None:
+                        existing.hire_date = hire_dt
+                    if term_dt is not None:
+                        effective_hire = existing.hire_date
+                        if effective_hire and term_dt < effective_hire:
+                            errors.append({
+                                'row': row_num,
+                                'field': 'termination_date',
+                                'message': f"الصف {row_num}: تاريخ ترك العمل يسبق تاريخ التعيين وتم تجاهله.",
+                            })
+                        else:
+                            existing.termination_date = term_dt
+                    if row['phone']:
+                        existing.phone = row['phone']
+                    if row['national_id']:
+                        existing.national_id = row['national_id']
+                    if row['notes']:
+                        existing.notes = row['notes']
+
+                    # إعادة تفعيل المراجعة إذا بقيت بيانات ناقصة بعد التحديث
+                    if compute_employee_missing_fields(existing, include_salary=True):
+                        existing.skip_incomplete_review = False
+
+                    existing.save()
+                    updated_count += 1
+                    if existing.pk not in affected_pks:
+                        affected_pks.add(existing.pk)
+                        affected_employees.append(existing)
+                else:
+                    # إنشاء موظف جديد (يتطلب اسم الموظف فقط)
+                    if not name:
+                        skipped_rows += 1
+                        errors.append({
+                            'row': row_num,
+                            'field': 'name',
+                            'message': f"الصف {row_num}: اسم الموظف مطلوب لإنشاء موظف جديد.",
+                        })
+                        continue
+
+                    if parsed_rank is not None:
+                        granted_rank, rank_err = resolve_rank_for_grant(
+                            request, parsed_rank, default=DEFAULT_RANK_LEVEL
+                        )
+                        if rank_err is not None or granted_rank is None:
+                            granted_rank = DEFAULT_RANK_LEVEL
+                            errors.append({
+                                'row': row_num,
+                                'field': 'rank_level',
+                                'message': f"الصف {row_num}: لا تملك صلاحية منح هذه الرتبة — تم تعيين المستوى الثالث تلقائياً.",
+                            })
+                    else:
+                        granted_rank = DEFAULT_RANK_LEVEL
+
+                    rule_mode = row['rule_mode_parsed'] or 'auto'
+                    if hire_dt and term_dt and term_dt < hire_dt:
+                        errors.append({
+                            'row': row_num,
+                            'field': 'termination_date',
+                            'message': f"الصف {row_num}: تاريخ ترك العمل يسبق تاريخ التعيين وتم تجاهله.",
+                        })
+                        term_dt = None
+
+                    emp = HREmployee(
+                        employee_code=code or None,
+                        name=name,
+                        job=resolved_job,
+                        monthly_salary=parsed_salary if (user_can_salary and parsed_salary is not None) else 0.0,
+                        rule_application_mode=rule_mode,
+                        rank_level=granted_rank,
+                        hire_date=hire_dt,
+                        termination_date=term_dt,
+                        shift_start_time=None,
+                        shift_end_time=None,
+                        phone=row['phone'] or None,
+                        national_id=row['national_id'] or None,
+                        notes=row['notes'] or None,
+                        is_active=True,
+                        skip_incomplete_review=False,
+                    )
+                    emp.save()
+                    if code_key:
+                        all_by_code[code_key] = emp
+                    created_count += 1
+                    affected_pks.add(emp.pk)
+                    affected_employees.append(emp)
+
+        # إعادة تحميل الموظفين المتأثرين مع العلاقات للـ Serializer
+        refreshed_qs = (
+            HREmployee.objects.select_related('job')
+            .prefetch_related('recurring_bonus_plans')
+            .filter(pk__in=affected_pks)
+            .order_by('name', 'id')
+        )
+        serialized_employees = HREmployeeSerializer(
+            refreshed_qs, many=True, context={'request': request}
+        ).data
+        incomplete_count = sum(
+            1 for item in serialized_employees
+            if item.get('missing_fields') and not item.get('skip_incomplete_review')
+        )
+
+        set_audit_meta(
+            request,
+            section='الموارد البشرية',
+            action_type='import',
+            target_name=filename,
+            details=(
+                f"استيراد الموظفين بالجملة ({filename}): "
+                f"تمت إضافة {created_count}، تم تحديث {updated_count}، "
+                f"ناقص البيانات {incomplete_count}، متجاهل {skipped_rows}"
+            ),
+            changes=[
+                {'field': 'filename', 'label': 'الملف', 'old': '—', 'new': filename},
+                {'field': 'created_count', 'label': 'موظفون جدد', 'old': '0', 'new': str(created_count)},
+                {'field': 'updated_count', 'label': 'موظفون محدّثون', 'old': '0', 'new': str(updated_count)},
+                {'field': 'incomplete_count', 'label': 'ينقصهم بيانات', 'old': '0', 'new': str(incomplete_count)},
+            ],
+        )
+
+        return Response({
+            'created_count': created_count,
+            'updated_count': updated_count,
+            'incomplete_count': incomplete_count,
+            'skipped_rows': skipped_rows,
+            'errors': errors,
+            'employees': serialized_employees,
+        })
+
+    @action(detail=False, methods=['post'], url_path='dismiss-incomplete')
+    def dismiss_incomplete(self, request):
+        """تجاهل موظف محدد أو كل المتبقين من قائمة النواقص دون حذفهم (skip_incomplete_review = True)."""
+        data = request.data if isinstance(request.data, dict) else {}
+        raw_ids = data.get('employee_ids')
+        scoped_qs = self.get_queryset()
+
+        if isinstance(raw_ids, (list, tuple)) and len(raw_ids) > 0:
+            candidates = self._resolve_employee_ids(scoped_qs, raw_ids)
+        else:
+            include_salary = can_edit_employee_salary(request)
+            candidates = [
+                emp for emp in scoped_qs.filter(skip_incomplete_review=False)
+                if compute_employee_missing_fields(emp, include_salary=include_salary)
+            ]
+
+        targets = [emp for emp in candidates if can_manage_target(request, emp.rank_level)]
+        target_pks = [emp.pk for emp in targets]
+        target_ext_ids = [get_ext_id(emp) for emp in targets]
+
+        if target_pks:
+            with transaction.atomic():
+                HREmployee.objects.filter(pk__in=target_pks).update(skip_incomplete_review=True)
+
+        set_audit_meta(
+            request,
+            section='الموارد البشرية',
+            action_type='update',
+            target_name=f'{len(target_pks)} موظف',
+            details=f"تجاهل {len(target_pks)} موظف من قائمة استكمال البيانات الناقصة دون حذفهم",
+            changes=[
+                {'field': 'dismissed_count', 'label': 'عدد الموظفين المتجاهَلين', 'old': '0', 'new': str(len(target_pks))},
+            ],
+        )
+
+        return Response({
+            'dismissed_count': len(target_pks),
+            'employee_ids': target_ext_ids,
+            'db_ids': target_pks,
+        })
+
+    @action(detail=False, methods=['post'], url_path='bulk-delete-incomplete')
+    def bulk_delete_incomplete(self, request):
+        """حذف الصفوف المتبقية الناقصة نهائياً بعد تأكيد صريح (confirm: true) وتسجيل العملية في AuditLog."""
+        data = request.data if isinstance(request.data, dict) else {}
+        if data.get('confirm') is not True:
+            return Response(
+                {'detail': 'يجب تأكيد الحذف النهائي صراحةً (confirm: true).'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        raw_ids = data.get('employee_ids')
+        if not isinstance(raw_ids, (list, tuple)) or len(raw_ids) == 0:
+            return Response(
+                {'detail': 'يرجى تحديد الموظفين المطلوب حذفهم.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        scoped_qs = self.get_queryset()
+        candidates = self._resolve_employee_ids(scoped_qs, raw_ids)
+        targets = [emp for emp in candidates if can_manage_target(request, emp.rank_level)]
+
+        if not targets:
+            return Response(
+                {'detail': 'لم يتم العثور على موظفين صالحين للحذف ضمن صلاحياتك.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        deleted_pks = [emp.pk for emp in targets]
+        deleted_ext_ids = [get_ext_id(emp) for emp in targets]
+        deleted_names = [emp.name for emp in targets[:10]]
+        names_preview = '، '.join(deleted_names) + ('...' if len(targets) > 10 else '')
+
+        with transaction.atomic():
+            HREmployee.objects.filter(pk__in=deleted_pks).delete()
+
+        set_audit_meta(
+            request,
+            section='الموارد البشرية',
+            action_type='delete',
+            target_name=f'{len(deleted_pks)} موظف',
+            details=f"حذف نهائي لـ {len(deleted_pks)} موظف من قائمة النواقص: {names_preview}",
+            changes=[
+                {'field': 'deleted_count', 'label': 'عدد الموظفين المحذوفين', 'old': str(len(deleted_pks)), 'new': '0'},
+                {'field': 'employees', 'label': 'الموظفون', 'old': names_preview, 'new': '—'},
+            ],
+        )
+
+        return Response({
+            'deleted_count': len(deleted_pks),
+            'employee_ids': deleted_ext_ids,
+            'db_ids': deleted_pks,
+        })
 
 
 class HRAttendanceSettingsViewSet(viewsets.ViewSet):

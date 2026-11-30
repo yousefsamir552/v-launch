@@ -138,6 +138,9 @@ NOUN_BY_MODEL = {
 # اسم الدالة (action method) -> (نوع الإجراء، صيغة عربية للتفاصيل)
 ACTION_METHOD_LABELS = {
     'add_fabric_or_color': ('create', 'أضاف قماش/لون جديد'),
+    'bulk_import': ('import', 'استيراد موظفين بالجملة'),
+    'dismiss_incomplete': ('update', 'تجاهل مراجعة نواقص الموظفين'),
+    'bulk_delete_incomplete': ('delete', 'حذف جماعي للموظفين الناقصين'),
     'record_transaction': ('transaction', 'سجّل حركة مخزون'),
     'mark_withdrawn': ('status_change', 'علّم الصنف كمسحوب للموديل'),
     'mark_purchased': ('status_change', 'أتمّ شراء طلب الشراء'),

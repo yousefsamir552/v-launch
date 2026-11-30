@@ -1655,6 +1655,23 @@ export interface HRJobTitle {
   created_at?: string;
 }
 
+export type HREmployeeMissingField = 'job' | 'biometric_code' | 'monthly_salary';
+
+export interface HREmployeeBulkImportError {
+  row: number;
+  field?: string;
+  message: string;
+}
+
+export interface HREmployeeBulkImportResult {
+  created_count: number;
+  updated_count: number;
+  incomplete_count: number;
+  skipped_rows: number;
+  errors: HREmployeeBulkImportError[];
+  employees: HREmployee[];
+}
+
 export interface HREmployee {
   id: string;
   employee_code: string;
@@ -1689,6 +1706,8 @@ export interface HREmployee {
   photo?: string;
   notes?: string;
   is_active?: boolean;
+  skip_incomplete_review?: boolean;
+  missing_fields?: HREmployeeMissingField[];
   created_at?: string;
   updated_at?: string;
   /** الرتبة الهرمية للموظف. */

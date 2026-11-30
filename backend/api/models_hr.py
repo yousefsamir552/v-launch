@@ -132,12 +132,13 @@ class HREmployee(models.Model):
     """ملف الموظف وربطه بجهاز البصمة ZKTeco عبر employee_code."""
     client_id = models.CharField(max_length=100, blank=True, null=True, db_index=True, verbose_name="المعرف")
     employee_code = models.CharField(
-        max_length=50, unique=True, blank=True, db_index=True,
+        max_length=50, unique=True, blank=True, null=True, db_index=True,
         verbose_name="كود الموظف / ID البصمة",
     )
     name = models.CharField(max_length=200, verbose_name="اسم الموظف")
     job = models.ForeignKey(
         HRJobTitle, on_delete=models.PROTECT, related_name='employees',
+        null=True, blank=True,
         verbose_name="الوظيفة",
     )
     monthly_salary = models.FloatField(default=0.0, verbose_name="المرتب الشهري")
@@ -163,6 +164,10 @@ class HREmployee(models.Model):
     photo = models.TextField(blank=True, null=True, verbose_name="صورة الموظف (Base64 أو URL)")
     notes = models.TextField(blank=True, null=True, verbose_name="ملاحظات")
     is_active = models.BooleanField(default=True, verbose_name="نشط")
+    skip_incomplete_review = models.BooleanField(
+        default=False,
+        verbose_name="تجاهل مراجعة النواقص",
+    )
     rank_level = models.IntegerField(
         default=DEFAULT_RANK_LEVEL,
         choices=RANK_LEVEL_CHOICES,
@@ -190,15 +195,12 @@ class HREmployee(models.Model):
         # الرتبة 0 (Sudo) محصورة حصرياً في حساب الطوارئ ولا تُمنح لأي موظف.
         if self.rank_level == RANK_SUDO or self.rank_level not in RANK_LEVEL_KEYS:
             self.rank_level = DEFAULT_RANK_LEVEL
-        if not self.employee_code:
-            code = generate_employee_code()
-            while HREmployee.objects.filter(employee_code=code).exists():
-                code = generate_employee_code()
-            self.employee_code = code
+        cleaned_code = (self.employee_code or '').strip()
+        self.employee_code = cleaned_code or None
         super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"{self.employee_code} - {self.name}"
+        return f"{self.employee_code or 'بدون كود'} - {self.name}"
 
 
 class HRAttendanceSettings(models.Model):

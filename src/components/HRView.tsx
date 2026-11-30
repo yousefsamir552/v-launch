@@ -264,6 +264,7 @@ export const HRView: React.FC<HRViewProps> = ({ initialSection = 'staff', initia
           jobTitles={jobTitles}
           isLoading={isLoading}
           onRefresh={loadHRData}
+          onEmployeesChange={setEmployees}
         />
       )}
 

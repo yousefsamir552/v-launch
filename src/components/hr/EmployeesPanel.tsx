@@ -9,13 +9,19 @@ import { useApp } from '../../context/AppContext';
 import { escapeHtml, renderLogoHtml } from '../../utils/printShared';
 import { api } from '../../api/client';
 import {
-  HRJobTitle, HREmployee, HRAttendanceSettings, HRAttendanceRule,
+  HRJobTitle, HREmployee, HREmployeeBulkImportResult, HRAttendanceSettings, HRAttendanceRule,
   HRAttendanceRecord, HRAttendanceStatus, HRAttendanceStats,
   HRAttendanceImportResult, HRReviewStatus, HRPenalty, HRPenaltyType,
   HRLoan, HRBonusPlan, HRDepartmentKey, HR_DEPARTMENTS, HR_DEPARTMENT_LABELS,
   HR_WEEK_DAYS, HRWeekDayKey, HRRuleApplicationMode, HRRuleViolationType,
   HRRuleDeductionType, HRRuleApplyMode, HROvertimeRule, HROvertimeRewardType
 } from '../../types';
+import { formatLatinNumber, toLatinDigits } from '../../utils/latinDigits';
+import {
+  EmployeeBulkImportModal,
+  MISSING_FIELD_LABELS,
+  QuickCompleteEmployeesModal
+} from './EmployeeBulkImportModals';
 import {
   inputClass, labelClass, formatMoney, VIOLATION_LABELS, DEDUCTION_LABELS,
   APPLY_MODE_LABELS, RULE_APPLICATION_LABELS, Modal, ErrorNote, PlaceholderPanel,
@@ -77,7 +83,8 @@ export const EmployeesPanel: React.FC<{
   jobTitles: HRJobTitle[];
   isLoading: boolean;
   onRefresh: () => void | Promise<void>;
-}> = ({ employees, jobTitles, isLoading, onRefresh }) => {
+  onEmployeesChange?: React.Dispatch<React.SetStateAction<HREmployee[]>>;
+}> = ({ employees, jobTitles, isLoading, onRefresh, onEmployeesChange }) => {
   const { addFlashMessage, logAction, visibleRankOptions, rankLabelFor, currentUserRank, canAccessHRSection } = useApp();
   const rankOptions = visibleRankOptions();
   // المرتب الشهري مخفي كلياً عمّن لا يملك صلاحية تبويب المرتبات (يحجبها الباك إند أيضاً).
@@ -104,6 +111,92 @@ export const EmployeesPanel: React.FC<{
   const [isDeleting, setIsDeleting] = useState(false);
   const [isPhotoUploading, setIsPhotoUploading] = useState(false);
   const [bonusPlans, setBonusPlans] = useState<HRBonusPlan[]>([]);
+  const [isDownloadingTemplate, setIsDownloadingTemplate] = useState(false);
+  const [isBulkImportOpen, setIsBulkImportOpen] = useState(false);
+  const [isQuickCompleteOpen, setIsQuickCompleteOpen] = useState(false);
+  const [quickCompleteInitialId, setQuickCompleteInitialId] = useState<string | null>(null);
+
+  const incompleteEmployees = useMemo(
+    () =>
+      employees.filter(
+        (emp) =>
+          !emp.skip_incomplete_review &&
+          Array.isArray(emp.missing_fields) &&
+          emp.missing_fields.length > 0
+      ),
+    [employees]
+  );
+
+  const handleDownloadImportTemplate = async () => {
+    setIsDownloadingTemplate(true);
+    try {
+      const blob = await api.downloadHREmployeeImportTemplate();
+      const url = window.URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = 'hr_employees_import_template.xlsx';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.URL.revokeObjectURL(url);
+      addFlashMessage('تم تحميل قالب استيراد الموظفين (Excel) بنجاح');
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'فشل تحميل قالب Excel', 'danger');
+    } finally {
+      setIsDownloadingTemplate(false);
+    }
+  };
+
+  const handleImportSuccess = (result: HREmployeeBulkImportResult) => {
+    if (onEmployeesChange && Array.isArray(result.employees) && result.employees.length > 0) {
+      onEmployeesChange((prev) => {
+        const byId = new Map<string, HREmployee>();
+        prev.forEach((item) => byId.set(item.id, item));
+        result.employees.forEach((item) => byId.set(item.id, item));
+        return Array.from(byId.values()).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+      });
+    } else {
+      void onRefresh();
+    }
+    addFlashMessage(
+      `تم استيراد الموظفين: إضافة ${formatLatinNumber(result.created_count)}، تحديث ${formatLatinNumber(result.updated_count)}`
+    );
+  };
+
+  const handleEmployeeUpdatedLocal = (saved: HREmployee) => {
+    if (onEmployeesChange) {
+      onEmployeesChange((prev) => prev.map((item) => (item.id === saved.id ? saved : item)));
+    } else {
+      void onRefresh();
+    }
+  };
+
+  const handleEmployeesDismissedLocal = (dismissedIds: string[]) => {
+    const idSet = new Set(dismissedIds);
+    if (onEmployeesChange) {
+      onEmployeesChange((prev) =>
+        prev.map((item) => (idSet.has(item.id) ? { ...item, skip_incomplete_review: true } : item))
+      );
+    } else {
+      void onRefresh();
+    }
+    addFlashMessage(`تم تجاهل ${formatLatinNumber(dismissedIds.length)} موظف من قائمة النواقص دون حذفهم`);
+  };
+
+  const handleEmployeesDeletedLocal = (deletedIds: string[]) => {
+    const idSet = new Set(deletedIds);
+    if (onEmployeesChange) {
+      onEmployeesChange((prev) => prev.filter((item) => !idSet.has(item.id)));
+    } else {
+      void onRefresh();
+    }
+    addFlashMessage(`تم حذف ${formatLatinNumber(deletedIds.length)} موظف نهائياً`);
+  };
+
+  const openQuickComplete = (employeeId: string | null = null) => {
+    setQuickCompleteInitialId(employeeId);
+    setIsQuickCompleteOpen(true);
+  };
 
   useEffect(() => {
     api
@@ -301,23 +394,55 @@ export const EmployeesPanel: React.FC<{
 
   return (
     <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
-      <div className="p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="p-4 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-black text-slate-900">ملفات الموظفين</h2>
           <p className="text-[11px] font-bold text-slate-500 mt-0.5">
             الوظيفة تحدد القسم والمرتب، وكود الموظف هو نفس الـ ID المسجل على ماكينة البصمة.
           </p>
         </div>
-        {canViewSalary && (
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {incompleteEmployees.length > 0 && (
+            <button
+              type="button"
+              onClick={() => openQuickComplete(null)}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-black transition cursor-pointer shadow-2xs"
+            >
+              <AlertTriangle className="w-4 h-4 text-amber-600" />
+              <span>⚠️ موظفين ينقصهم بيانات</span>
+              <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white font-mono text-[10px]">
+                {formatLatinNumber(incompleteEmployees.length)}
+              </span>
+            </button>
+          )}
           <button
             type="button"
-            onClick={openCreate}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 text-white text-[11px] font-black hover:bg-purple-700 transition cursor-pointer shrink-0"
+            onClick={() => void handleDownloadImportTemplate()}
+            disabled={isDownloadingTemplate}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-black transition cursor-pointer disabled:opacity-60"
           >
-            <Plus className="w-4 h-4" />
-            إضافة موظف
+            <Download className="w-3.5 h-3.5" />
+            {isDownloadingTemplate ? 'جاري التحميل...' : '📥 تحميل قالب Excel'}
           </button>
-        )}
+          <button
+            type="button"
+            onClick={() => setIsBulkImportOpen(true)}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-black transition cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            📤 استيراد موظفين (Excel / CSV)
+          </button>
+          {canViewSalary && (
+            <button
+              type="button"
+              onClick={openCreate}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 text-white text-[11px] font-black hover:bg-purple-700 transition cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              إضافة موظف
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="p-4 bg-slate-50/60 border-b border-slate-100 grid grid-cols-1 md:grid-cols-3 gap-2">
@@ -390,7 +515,7 @@ export const EmployeesPanel: React.FC<{
               {filteredEmployees.map((emp) => (
                 <tr key={emp.id} className="hover:bg-slate-50/70 transition">
                   <td className="px-3 py-2.5 font-mono text-slate-600">
-                    {emp.employee_code || '-'}
+                    {emp.employee_code ? toLatinDigits(emp.employee_code) : '-'}
                   </td>
                   <td className="px-3 py-2.5">
                     <div className="flex items-center gap-2">
@@ -398,6 +523,18 @@ export const EmployeesPanel: React.FC<{
                         {(emp.name || '?').charAt(0)}
                       </span>
                       <span className="font-black text-slate-800 truncate">{emp.name}</span>
+                      {!emp.skip_incomplete_review &&
+                        Array.isArray(emp.missing_fields) &&
+                        emp.missing_fields.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => openQuickComplete(emp.id)}
+                            title={`ينقصه: ${emp.missing_fields.map((k) => MISSING_FIELD_LABELS[k] || k).join('، ')}`}
+                            className="px-1.5 py-0.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-[9px] font-black whitespace-nowrap cursor-pointer transition"
+                          >
+                            ⚠️ ناقص ({formatLatinNumber(emp.missing_fields.length)})
+                          </button>
+                        )}
                       {rankLabelOf(emp) && (
                         <span className="px-1.5 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-200 text-[9px] font-black whitespace-nowrap">
                           {rankLabelOf(emp)}
@@ -853,6 +990,32 @@ export const EmployeesPanel: React.FC<{
             </div>
           </div>
         </Modal>
+      )}
+
+      {isBulkImportOpen && (
+        <EmployeeBulkImportModal
+          onClose={() => setIsBulkImportOpen(false)}
+          onImportSuccess={handleImportSuccess}
+          onOpenQuickComplete={() => openQuickComplete(null)}
+          onDownloadTemplate={handleDownloadImportTemplate}
+          isDownloadingTemplate={isDownloadingTemplate}
+        />
+      )}
+
+      {isQuickCompleteOpen && (
+        <QuickCompleteEmployeesModal
+          incompleteEmployees={incompleteEmployees}
+          initialSelectedId={quickCompleteInitialId}
+          jobTitles={jobTitles}
+          canViewSalary={canViewSalary}
+          canChooseRank={canChooseRank}
+          forcedRankLevel={forcedRankLevel}
+          rankOptions={rankOptions}
+          onClose={() => setIsQuickCompleteOpen(false)}
+          onEmployeeUpdated={handleEmployeeUpdatedLocal}
+          onEmployeesDismissed={handleEmployeesDismissedLocal}
+          onEmployeesDeleted={handleEmployeesDeletedLocal}
+        />
       )}
     </div>
   );

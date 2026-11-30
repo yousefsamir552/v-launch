@@ -336,6 +336,19 @@ def ensure_schema_columns():
                     cursor.execute('ALTER TABLE api_hremployee ADD COLUMN late_grace_minutes integer NULL;')
                 if 'late_grace_period_months' not in cols:
                     cursor.execute('ALTER TABLE api_hremployee ADD COLUMN late_grace_period_months integer NULL;')
+                if 'skip_incomplete_review' not in cols:
+                    cursor.execute(
+                        'ALTER TABLE api_hremployee ADD COLUMN skip_incomplete_review boolean NOT NULL DEFAULT false;'
+                    )
+                if connection.vendor == 'postgresql':
+                    try:
+                        cursor.execute('ALTER TABLE api_hremployee ALTER COLUMN job_id DROP NOT NULL;')
+                    except Exception:
+                        pass
+                    try:
+                        cursor.execute('ALTER TABLE api_hremployee ALTER COLUMN employee_code DROP NOT NULL;')
+                    except Exception:
+                        pass
 
             if 'api_hrattendancesettings' in table_names:
                 cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_hrattendancesettings')]
