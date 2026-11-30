@@ -39,7 +39,9 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   RotateCcw,
-  Camera
+  Camera,
+  UserCheck,
+  Receipt
 } from 'lucide-react';
 import { InternalMessagingModal } from './InternalMessagingModal';
 import { MyProfileModal } from './MyProfileModal';
@@ -63,6 +65,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
     canAccessModelSecondaryRequirements,
     canAccessDozensPacking,
     canAccessFinishedGoodsWarehouse,
+    canAccessAccountingCustomers,
+    canAccessAccountingInvoices,
     canManageHR,
     canAccessHRSection,
     canAccessReadinessStage,
@@ -92,6 +96,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
   const [productionControlOpen, setProductionControlOpen] = useState(false);
   const [finishingOpen, setFinishingOpen] = useState(false);
   const [readinessOpen, setReadinessOpen] = useState(false);
+  const [accountingOpen, setAccountingOpen] = useState(!accordionMode);
   const [hrOpen, setHrOpen] = useState(!accordionMode);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [messagesModalOpen, setMessagesModalOpen] = useState(false);
@@ -398,6 +403,22 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
     setProductionOpen((prev) => {
       const next = !prev;
       if (next && accordionMode) {
+        setAccountingOpen(false);
+        setHrOpen(false);
+      }
+      return next;
+    });
+  };
+
+  const toggleAccountingGroup = () => {
+    setAccountingOpen((prev) => {
+      const next = !prev;
+      if (next && accordionMode) {
+        setProductionOpen(false);
+        setWarehousesOpen(false);
+        setProductionControlOpen(false);
+        setFinishingOpen(false);
+        setReadinessOpen(false);
         setHrOpen(false);
       }
       return next;
@@ -413,6 +434,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
         setProductionControlOpen(false);
         setFinishingOpen(false);
         setReadinessOpen(false);
+        setAccountingOpen(false);
       }
       return next;
     });
@@ -490,6 +512,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
       currentTab === 'dozens' ||
       currentTab === 'assembly_packaging';
     const isReadinessTab = currentTab.startsWith('readiness_');
+    const isAccountingTabCurrent =
+      currentTab === 'accounting_customers' || currentTab === 'accounting_invoices';
     const isHrTabCurrent = currentTab.startsWith('hr_');
 
     if (isWarehouseTab) {
@@ -499,6 +523,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
         setProductionControlOpen(false);
         setFinishingOpen(false);
         setReadinessOpen(false);
+        setAccountingOpen(false);
         setHrOpen(false);
       }
     } else if (isProdControlTab) {
@@ -508,6 +533,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
         setWarehousesOpen(false);
         setFinishingOpen(false);
         setReadinessOpen(false);
+        setAccountingOpen(false);
         setHrOpen(false);
       }
     } else if (isFinishingTab) {
@@ -517,6 +543,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
         setWarehousesOpen(false);
         setProductionControlOpen(false);
         setReadinessOpen(false);
+        setAccountingOpen(false);
         setHrOpen(false);
       }
     } else if (isReadinessTab) {
@@ -526,6 +553,17 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
         setWarehousesOpen(false);
         setProductionControlOpen(false);
         setFinishingOpen(false);
+        setAccountingOpen(false);
+        setHrOpen(false);
+      }
+    } else if (isAccountingTabCurrent) {
+      setAccountingOpen(true);
+      if (accordionMode) {
+        setProductionOpen(false);
+        setWarehousesOpen(false);
+        setProductionControlOpen(false);
+        setFinishingOpen(false);
+        setReadinessOpen(false);
         setHrOpen(false);
       }
     } else if (isHrTabCurrent) {
@@ -536,9 +574,28 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
         setProductionControlOpen(false);
         setFinishingOpen(false);
         setReadinessOpen(false);
+        setAccountingOpen(false);
       }
     }
   }, [currentTab, accordionMode]);
+
+  // قسم الحسابات (مجموعة مستقلة: حسابات العملاء + الفواتير)
+  const accountingSubItems = [
+    {
+      id: 'accounting_customers',
+      label: 'حسابات العملاء',
+      icon: UserCheck,
+      color: 'text-emerald-600',
+      isVisible: canAccessAccountingCustomers()
+    },
+    {
+      id: 'accounting_invoices',
+      label: 'الفواتير',
+      icon: Receipt,
+      color: 'text-emerald-700',
+      isVisible: canAccessAccountingInvoices()
+    }
+  ].filter((item) => item.isVisible);
 
   // الموارد البشرية (HR) - 4 عناصر رئيسية فقط.
   // الصفحات المدمجة (موظفين + وظائف)، (حضور + قواعد)، (سلف + جزاءات) تُفتح كشاشة واحدة
@@ -623,6 +680,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
       ? entry.children.some((child) => isTabActive(child.id))
       : isTabActive(entry.id)
   );
+  const isAnyAccountingActive = accountingSubItems.some((item) => isTabActive(item.id));
   const isAnyHrActive = hrSubItems.some((item) => isTabActive(item.id));
 
   // Flattened authorized items for the Collapsed Slim Rail (sidebar mode)
@@ -635,7 +693,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
         icon: any;
         color: string;
         alertCount?: number;
-        accent?: 'blue' | 'purple' | 'slate';
+        accent?: 'blue' | 'emerald' | 'purple' | 'slate';
       }>;
     }> = [];
 
@@ -645,7 +703,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
       icon: any;
       color: string;
       alertCount?: number;
-      accent?: 'blue' | 'purple' | 'slate';
+      accent?: 'blue' | 'emerald' | 'purple' | 'slate';
     }> = [];
 
     productionNavEntries.forEach((entry) => {
@@ -674,6 +732,19 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
 
     if (mainItems.length > 0) {
       groups.push({ id: 'prod', items: mainItems });
+    }
+
+    if (accountingSubItems.length > 0) {
+      groups.push({
+        id: 'accounting',
+        items: accountingSubItems.map((it) => ({
+          id: it.id,
+          label: it.label,
+          icon: it.icon,
+          color: it.color,
+          accent: 'emerald'
+        }))
+      });
     }
 
     if (canManageHR() && hrSubItems.length > 0) {
@@ -722,7 +793,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
     }
 
     return groups;
-  }, [productionNavEntries, hrSubItems, canManageHR, canAccessSettings, canRollbackModelStage]);
+  }, [productionNavEntries, accountingSubItems, hrSubItems, canManageHR, canAccessSettings, canRollbackModelStage]);
 
   const userInitial = (currentUser?.real_name || currentUser?.username || 'U')
     .trim()
@@ -1154,7 +1225,9 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
                   const Icon = item.icon;
                   const active = isTabActive(item.id);
                   const activeClass =
-                    item.accent === 'purple'
+                    item.accent === 'emerald'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : item.accent === 'purple'
                       ? 'bg-purple-600 text-white shadow-xs'
                       : item.accent === 'slate'
                       ? 'bg-slate-900 text-white shadow-xs'
@@ -1498,20 +1571,52 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
             )}
           </div>
 
-          {/* 3. Accounting Button */}
-          <button
-            type="button"
-            onClick={() => handleComingSoon('الحسابات')}
-            className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-black text-slate-700 hover:bg-slate-100 transition cursor-pointer"
-          >
-            <div className="flex items-center gap-2.5">
-              <Calculator className="w-4 h-4 text-emerald-600" />
-              <span>الحسابات</span>
-            </div>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
-              قريباً
-            </span>
-          </button>
+          {/* 3. Accounting Dropdown (الحسابات) - gated by accounting_customers / accounting_invoices */}
+          {accountingSubItems.length > 0 && (
+          <div className="space-y-1">
+            <button
+              type="button"
+              onClick={toggleAccountingGroup}
+              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-black transition cursor-pointer ${
+                isAnyAccountingActive
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                <Calculator className={`w-4 h-4 ${isAnyAccountingActive ? 'text-white' : 'text-emerald-600'}`} />
+                <span>الحسابات</span>
+              </div>
+              <ChevronDown
+                className={`w-4 h-4 transition-transform duration-200 ${accountingOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+
+            {accountingOpen && (
+              <div className="pr-3 pl-1 py-1 space-y-1 border-r-2 border-slate-200 mr-3">
+                {accountingSubItems.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = isTabActive(item.id);
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleNavClick(item.id)}
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer text-start ${
+                        isActive
+                          ? 'bg-emerald-600 text-white shadow-xs'
+                          : 'text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : item.color}`} />
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          )}
 
           {/* 4. HR Dropdown (الموارد البشرية) - gated by can_manage_hr permission */}
           {canManageHR() && (

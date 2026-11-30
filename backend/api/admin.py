@@ -9,7 +9,8 @@ from .models import (
     WorkshopEvaluation,
     PackagingMaterialRule, PackagingMaterialSizeRule, PackagingMaterialTransaction,
     HRJobTitle, HREmployee, HRAttendanceSettings,
-    HRAttendanceRecord, HRPenalty, HRLoan, HRPayrollSnapshot
+    HRAttendanceRecord, HRPenalty, HRLoan, HRPayrollSnapshot,
+    Customer, Invoice, InvoiceItem,
 )
 
 
@@ -229,3 +230,23 @@ class HRPayrollSnapshotAdmin(admin.ModelAdmin):
     list_display = ('month', 'is_locked', 'locked_by', 'locked_at')
     list_filter = ('is_locked',)
     search_fields = ('month', 'locked_by')
+
+
+@admin.register(Customer)
+class CustomerAdmin(admin.ModelAdmin):
+    list_display = ('name', 'discount_percentage', 'phone', 'is_active', 'created_at')
+    list_filter = ('is_active',)
+    search_fields = ('name', 'phone', 'address')
+
+
+class InvoiceItemInline(admin.TabularInline):
+    model = InvoiceItem
+    extra = 0
+
+
+@admin.register(Invoice)
+class InvoiceAdmin(admin.ModelAdmin):
+    list_display = ('invoice_number', 'customer', 'invoice_date', 'subtotal', 'discount_percentage', 'total_amount', 'status', 'created_at')
+    list_filter = ('status', 'invoice_date')
+    search_fields = ('invoice_number', 'customer__name')
+    inlines = [InvoiceItemInline]

@@ -43,6 +43,34 @@ ACTION_TYPE_LABELS = {
 # علامة تُضاف لبداية تفاصيل أي سجل تدقيق ناتج عن تعديل على موديل/قطعة منتهية.
 COMPLETED_MODEL_MARKER = '[تعديل على موديل منتهي]'
 
+# ثوابت قسم الحسابات في سجل التدقيق والتشويش الإجباري في الباك إند
+ACCOUNTING_AUDIT_SECTION = 'accounting'
+ACCOUNTING_AUDIT_MASKED_MESSAGE = (
+    'عملية في قسم الحسابات — التفاصيل والأرقام محجوبة لعدم وجود صلاحية الحسابات'
+)
+ACCOUNTING_SECTION_KEYWORDS = (
+    'accounting',
+    'الحسابات',
+    'حسابات العملاء',
+    'الفواتير',
+    'فاتور',
+)
+
+
+def is_accounting_audit_log(instance) -> bool:
+    """تحديد ما إذا كان سجل AuditLog ينتمي لقسم الحسابات ليخضع للتشويش الإجباري في الباك إند."""
+    if instance is None:
+        return False
+    section_val = str(getattr(instance, 'section', '') or '').strip().lower()
+    if section_val == ACCOUNTING_AUDIT_SECTION:
+        return True
+    if any(kw in section_val for kw in ACCOUNTING_SECTION_KEYWORDS):
+        return True
+    action_type_val = str(getattr(instance, 'action_type', '') or '').strip().lower()
+    if action_type_val.startswith('accounting'):
+        return True
+    return False
+
 # قيم الحالات التي تعني أن السجل/القطعة قد انتهى فعلياً من مرحلته.
 COMPLETED_MODEL_STATUSES = {
     'تم الاستلام بالمصنع',
@@ -98,6 +126,9 @@ SECTION_BY_MODEL = {
     'HRPenalty': 'الموارد البشرية',
     'HRLoan': 'الموارد البشرية',
     'HRPayrollSnapshot': 'الموارد البشرية',
+    'Customer': ACCOUNTING_AUDIT_SECTION,
+    'Invoice': ACCOUNTING_AUDIT_SECTION,
+    'InvoiceItem': ACCOUNTING_AUDIT_SECTION,
 }
 
 # اسم العنصر العربي المستخدم في صياغة التفاصيل
@@ -141,6 +172,9 @@ NOUN_BY_MODEL = {
     'HRPenalty': 'جزاء',
     'HRLoan': 'سلفة',
     'HRPayrollSnapshot': 'اعتماد كشف رواتب شهري',
+    'Customer': 'عميل',
+    'Invoice': 'فاتورة',
+    'InvoiceItem': 'بند فاتورة',
 }
 
 # اسم الدالة (action method) -> (نوع الإجراء، صيغة عربية للتفاصيل)
@@ -183,6 +217,7 @@ ACTION_METHOD_LABELS = {
     'unlock': ('status_change', 'أعاد فتح كشف الرواتب الشهري'),
     'refund_deleted_inventory': ('transaction', 'فحص واسترداد خامات الموديلات المحذوفة'),
     'toggle_active': ('status_change', 'غيّر حالة تفعيل الحساب'),
+    'cancel': ('status_change', 'ألغى فاتورة'),
     'login': ('login', 'سجّل الدخول'),
     'logout': ('logout', 'سجّل الخروج'),
 }
@@ -263,6 +298,9 @@ PERMISSION_LABELS = {
     'dozens_packing': 'قسم الدست',
     'finished_goods_warehouse': 'مخزن الإنتاج التام',
     'manage_finished_goods_prices': 'إدارة أسعار مخزن الإنتاج التام',
+    'accounting_customers': 'إدارة حسابات العملاء',
+    'accounting_invoices': 'إنشاء وعرض وطباعة الفواتير',
+    'accounting_cancel_invoice': 'إلغاء الفواتير وإرجاع المخزون التام',
     'can_reports': 'التقارير',
     'can_settings': 'الإعدادات',
 }
@@ -272,6 +310,15 @@ FIELD_LABELS = {
     'logo_url': 'شعار المصنع',
     'farsha_number': 'رقم الفرشة',
     'unit_price': 'سعر القطعة',
+    'discount_percentage': 'نسبة الخصم %',
+    'address': 'العنوان',
+    'invoice_number': 'رقم الفاتورة',
+    'invoice_date': 'تاريخ الفاتورة',
+    'subtotal': 'إجمالي السعر قبل الخصم',
+    'discount_amount': 'قيمة الخصم',
+    'total_amount': 'الإجمالي الصافي',
+    'cancel_reason': 'سبب الإلغاء',
+    'customer': 'العميل',
     'role': 'الدور الوظيفي',
     'created_by': 'أنشأه',
     'created_by_name': 'اسم من أنشأ الحساب',

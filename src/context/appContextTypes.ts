@@ -389,6 +389,10 @@ export interface AppContextType {
   canManageFinishedGoodsPrices: () => boolean;
   canViewFinishedGoodsPrices: () => boolean;
   canManageFactories: () => boolean;
+  canAccessAccountingCustomers: () => boolean;
+  canAccessAccountingInvoices: () => boolean;
+  canCancelAccountingInvoice: () => boolean;
+  canAccessAccounting: () => boolean;
 
   // User Navigation & UI Preferences (تفضيلات التنقل والواجهة لكل مستخدم)
   uiPreferences: UIPreferences;

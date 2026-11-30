@@ -497,6 +497,67 @@ def ensure_schema_columns():
                     );
                 ''')
                 table_names.append('api_finishedgoodsstock')
+
+            # المرحلة 2: قسم الحسابات (العملاء + الفواتير + بنود الفواتير)
+            if 'api_customer' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE api_customer (
+                        id {pk_def},
+                        client_id varchar(100) NULL,
+                        name varchar(255) NOT NULL,
+                        discount_percentage numeric(5,2) NOT NULL DEFAULT 0.00,
+                        phone varchar(50) NOT NULL DEFAULT '',
+                        address text NOT NULL DEFAULT '',
+                        is_active boolean NOT NULL DEFAULT {bool_true},
+                        created_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                ''')
+                table_names.append('api_customer')
+
+            if 'api_invoice' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE api_invoice (
+                        id {pk_def},
+                        client_id varchar(100) NULL,
+                        invoice_number integer NOT NULL UNIQUE,
+                        customer_id {fk_type} NOT NULL REFERENCES api_customer(id) ON DELETE RESTRICT,
+                        factory_id {fk_type} NULL REFERENCES api_factorybrand(id) ON DELETE SET NULL,
+                        invoice_date date NOT NULL,
+                        subtotal numeric(14,2) NOT NULL DEFAULT 0.00,
+                        discount_percentage numeric(5,2) NOT NULL DEFAULT 0.00,
+                        discount_amount numeric(14,2) NOT NULL DEFAULT 0.00,
+                        total_amount numeric(14,2) NOT NULL DEFAULT 0.00,
+                        total_items_count integer NOT NULL DEFAULT 0,
+                        total_pieces_count integer NOT NULL DEFAULT 0,
+                        status varchar(20) NOT NULL DEFAULT 'active',
+                        cancelled_at {dt_type} NULL,
+                        cancelled_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                        cancel_reason text NOT NULL DEFAULT '',
+                        notes text NOT NULL DEFAULT '',
+                        created_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                ''')
+                table_names.append('api_invoice')
+
+            if 'api_invoiceitem' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE api_invoiceitem (
+                        id {pk_def},
+                        client_id varchar(100) NULL,
+                        invoice_id {fk_type} NOT NULL REFERENCES api_invoice(id) ON DELETE CASCADE,
+                        line_number integer NOT NULL DEFAULT 1,
+                        model_item_id {fk_type} NOT NULL REFERENCES api_modelitem(id) ON DELETE RESTRICT,
+                        model_code varchar(100) NOT NULL,
+                        description varchar(255) NOT NULL DEFAULT '',
+                        quantity_pieces integer NOT NULL DEFAULT 1,
+                        unit_price numeric(12,2) NOT NULL DEFAULT 0.00,
+                        line_total numeric(14,2) NOT NULL DEFAULT 0.00
+                    );
+                ''')
+                table_names.append('api_invoiceitem')
         # Only mark as done after a fully successful pass so transient failures retry.
         _SCHEMA_ENSURED = True
     except Exception:

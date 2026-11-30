@@ -54,6 +54,8 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
     canAccessModelSecondaryRequirements,
     canAccessDozensPacking,
     canAccessFinishedGoodsWarehouse,
+    canAccessAccountingCustomers,
+    canAccessAccountingInvoices,
     uiPreferences,
     updateUiPreferences,
     addFlashMessage,
@@ -90,6 +92,8 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
         canAccessModelSecondaryRequirements,
         canAccessDozensPacking,
         canAccessFinishedGoodsWarehouse,
+        canAccessAccountingCustomers,
+        canAccessAccountingInvoices,
         purchaseAlertCount
       }),
     [
@@ -105,6 +109,8 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
       canAccessModelSecondaryRequirements,
       canAccessDozensPacking,
       canAccessFinishedGoodsWarehouse,
+      canAccessAccountingCustomers,
+      canAccessAccountingInvoices,
       purchaseAlertCount
     ]
   );

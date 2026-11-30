@@ -154,7 +154,10 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
         model_secondary_requirements: true,
         dozens_packing: true,
         finished_goods_warehouse: true,
-        manage_finished_goods_prices: true
+        manage_finished_goods_prices: true,
+        accounting_customers: true,
+        accounting_invoices: true,
+        accounting_cancel_invoice: true
       };
     }
 
@@ -416,6 +419,30 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
       hasSpecificPermission('manage_suppliers')
     );
   };
+
+  // Phase 2: Accounting Section permissions (enabled by default for sudo only)
+  const canAccessAccountingCustomers = (): boolean => {
+    if (!currentUser) return false;
+    if (currentUser.username?.toLowerCase() === 'sudo' || currentUser.is_sudo) return true;
+    return hasSpecificPermission('accounting_customers');
+  };
+
+  const canAccessAccountingInvoices = (): boolean => {
+    if (!currentUser) return false;
+    if (currentUser.username?.toLowerCase() === 'sudo' || currentUser.is_sudo) return true;
+    return hasSpecificPermission('accounting_invoices');
+  };
+
+  const canCancelAccountingInvoice = (): boolean => {
+    if (!currentUser) return false;
+    if (currentUser.username?.toLowerCase() === 'sudo' || currentUser.is_sudo) return true;
+    return hasSpecificPermission('accounting_cancel_invoice');
+  };
+
+  const canAccessAccounting = (): boolean =>
+    canAccessAccountingCustomers() ||
+    canAccessAccountingInvoices() ||
+    canCancelAccountingInvoice();
 
   const canAccessSettings = (): boolean => {
     if (!currentUser) return false;
@@ -679,6 +706,10 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
     canManageFinishedGoodsPrices,
     canViewFinishedGoodsPrices,
     canManageFactories,
+    canAccessAccountingCustomers,
+    canAccessAccountingInvoices,
+    canCancelAccountingInvoice,
+    canAccessAccounting,
     currentUserRank,
     visibleRankLevels,
     visibleRankOptions,

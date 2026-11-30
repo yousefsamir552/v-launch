@@ -187,6 +187,11 @@ export interface RolePermissions {
   dozens_packing?: boolean;
   finished_goods_warehouse?: boolean;
   manage_finished_goods_prices?: boolean;
+
+  // Phase 2: Accounting Section permissions (enabled by default for sudo only)
+  accounting_customers?: boolean;
+  accounting_invoices?: boolean;
+  accounting_cancel_invoice?: boolean;
 }
 
 export type NavigationMode = 'sidebar' | 'cards';
@@ -2444,4 +2449,97 @@ export interface FinishedGoodsStockItem {
   farsha_number: string;
   farsha_assigned_at?: string | null;
   updated_at?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2: Accounting Section (Customers & Invoices)
+// ---------------------------------------------------------------------------
+
+export interface AccountingCustomer {
+  id: string;
+  db_id?: number;
+  name: string;
+  discount_percentage: number;
+  phone: string;
+  address: string;
+  is_active: boolean;
+  invoices_count: number;
+  total_invoiced_amount: number;
+  created_by_id?: string;
+  created_by_name?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface AccountingCustomerOption {
+  id: string;
+  db_id?: number;
+  name: string;
+  discount_percentage: number;
+  phone: string;
+  address: string;
+}
+
+export interface AccountingModelLookupResult {
+  stock_id: string;
+  model_id: string;
+  model_db_id?: number;
+  model_code: string;
+  description: string;
+  unit_price: number;
+  available_pieces: number;
+  total_received_pieces: number;
+  total_sold_pieces: number;
+  factory_id?: string | null;
+  factory_name: string;
+  factory_logo_url: string;
+  farsha_number: string;
+  is_available: boolean;
+  has_valid_price: boolean;
+  warning: string;
+}
+
+export interface AccountingInvoiceItem {
+  id?: string;
+  db_id?: number;
+  line_number: number;
+  model_id: string;
+  model_code: string;
+  description: string;
+  quantity_pieces: number;
+  unit_price: number;
+  line_total: number;
+}
+
+export interface AccountingInvoice {
+  id: string;
+  db_id?: number;
+  invoice_number: number;
+  customer_id: string;
+  customer_name: string;
+  customer_phone: string;
+  customer_address: string;
+  factory_id?: string | null;
+  factory_name: string;
+  factory_logo_url: string;
+  invoice_date: string;
+  subtotal: number;
+  discount_percentage: number;
+  discount_amount: number;
+  total_amount: number;
+  total_items_count: number;
+  total_pieces_count: number;
+  status: 'active' | 'cancelled';
+  status_label: string;
+  cancelled_at?: string | null;
+  cancelled_at_display?: string;
+  cancelled_by_id?: string;
+  cancelled_by_name?: string;
+  cancel_reason: string;
+  notes: string;
+  created_by_id?: string;
+  created_by_name?: string;
+  created_at?: string;
+  created_at_display?: string;
+  items: AccountingInvoiceItem[];
 }

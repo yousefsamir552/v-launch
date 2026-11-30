@@ -35,6 +35,8 @@ import { LoginModal } from './components/LoginModal';
 import { NavigationCardsView } from './components/NavigationCardsView';
 import { ModelHistoryUndoView } from './components/ModelHistoryUndoView';
 import { ModelSecondaryRequirementsView } from './components/ModelSecondaryRequirementsView';
+import { CustomersView } from './components/accounting/CustomersView';
+import { InvoicesView } from './components/accounting/InvoicesView';
 
 export const App: React.FC = () => {
   const {
@@ -49,6 +51,8 @@ export const App: React.FC = () => {
     canAccessModelSecondaryRequirements,
     canAccessDozensPacking,
     canAccessFinishedGoodsWarehouse,
+    canAccessAccountingCustomers,
+    canAccessAccountingInvoices,
     canAccessHRSection,
     canAccessReadinessStage,
     globalSettings,
@@ -177,6 +181,8 @@ export const App: React.FC = () => {
       return hasAssemblyPackagingAccess();
     }
     if (tab === 'dozens') return canAccessDozensPacking();
+    if (tab === 'accounting_customers') return canAccessAccountingCustomers();
+    if (tab === 'accounting_invoices') return canAccessAccountingInvoices();
     if (tab === 'model_secondary_requirements') return canAccessModelSecondaryRequirements();
     if (tab === 'reports') return hasPermission('reports');
     if (tab === 'settings') return canAccessSettings();
@@ -419,6 +425,10 @@ export const App: React.FC = () => {
         {currentTab === 'reports' && (
           <ReportsView onNavigateToStage={handleNavigateToStage} />
         )}
+
+        {/* Accounting Section (حسابات العملاء + الفواتير) */}
+        {currentTab === 'accounting_customers' && <CustomersView />}
+        {currentTab === 'accounting_invoices' && <InvoicesView />}
 
         {/* Human Resources (HR) - الموارد البشرية */}
         {isHrTab(currentTab) &&

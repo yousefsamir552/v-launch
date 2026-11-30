@@ -427,6 +427,24 @@ export const ADMIN_AND_SETTINGS_PERMISSIONS_LIST: {
     label: 'إدارة أسعار مخزن الإنتاج التام',
     description: 'عرض وتسجيل وتعديل سعر القطعة وإجمالي قيمة المخزون داخل مخزن الإنتاج التام',
     badge: 'مالية وأسعار'
+  },
+  {
+    key: 'accounting_customers',
+    label: 'إدارة حسابات العملاء (الحسابات)',
+    description: 'إنشاء وتعديل حسابات العملاء وتحديد نسبة الخصم والاطلاع على إجمالي فواتير كل عميل (مفعّلة افتراضياً للـ sudo فقط)',
+    badge: 'قسم الحسابات'
+  },
+  {
+    key: 'accounting_invoices',
+    label: 'إنشاء وعرض وطباعة الفواتير (الحسابات)',
+    description: 'إنشاء فواتير المبيعات بالكيبورد السريع وخصم مخزن الإنتاج التام ذرياً وعرض وطباعة الفواتير (مفعّلة افتراضياً للـ sudo فقط)',
+    badge: 'قسم الحسابات'
+  },
+  {
+    key: 'accounting_cancel_invoice',
+    label: 'إلغاء الفواتير وإرجاع المخزون التام (الحسابات)',
+    description: 'إلغاء الفواتير الفعّالة مع توثيق السبب وإرجاع الكميات تلقائياً إلى مخزن الإنتاج التام (مفعّلة افتراضياً للـ sudo فقط)',
+    badge: 'قسم الحسابات'
   }
 ];
 
@@ -610,7 +628,10 @@ export const DEFAULT_PERMISSIONS: RolePermissions = {
   model_secondary_requirements: false,
   dozens_packing: false,
   finished_goods_warehouse: false,
-  manage_finished_goods_prices: false
+  manage_finished_goods_prices: false,
+  accounting_customers: false,
+  accounting_invoices: false,
+  accounting_cancel_invoice: false
 };
 
 export const RoleManagementSection: React.FC = () => {
@@ -848,6 +869,9 @@ export const RoleManagementSection: React.FC = () => {
         next.dozens_packing = true;
         next.finished_goods_warehouse = true;
         next.manage_finished_goods_prices = true;
+        next.accounting_customers = false;
+        next.accounting_invoices = false;
+        next.accounting_cancel_invoice = false;
       } else if (preset === 'all_view') {
         SYSTEM_SECTIONS.forEach((s) => {
           (next as any)[`${s.key}_view`] = true;

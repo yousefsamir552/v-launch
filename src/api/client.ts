@@ -11,7 +11,11 @@ import type {
   FactoryBrand,
   DozensDashboardResponse,
   DozenProductionRunItem,
-  FinishedGoodsStockItem
+  FinishedGoodsStockItem,
+  AccountingCustomer,
+  AccountingCustomerOption,
+  AccountingInvoice,
+  AccountingModelLookupResult
 } from '../types';
 
 /**
@@ -1099,5 +1103,97 @@ export const api = {
     request<FinishedGoodsStockItem>(`/finished-goods/${id}/`, {
       method: 'PATCH',
       body: JSON.stringify(data)
+    }),
+
+  // قسم الحسابات: حسابات العملاء (Accounting Customers)
+  getAccountingCustomers: (params?: {
+    search?: string;
+    discount_filter?: string;
+    sort?: string;
+    is_active?: string;
+  }) =>
+    request<AccountingCustomer[]>(
+      `/accounting/customers/${buildQuery({
+        search: params?.search,
+        discount_filter: params?.discount_filter,
+        sort: params?.sort,
+        is_active: params?.is_active
+      })}`
+    ),
+  createAccountingCustomer: (data: {
+    name: string;
+    discount_percentage: number;
+    phone?: string;
+    address?: string;
+    is_active?: boolean;
+  }) =>
+    request<AccountingCustomer>('/accounting/customers/', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  updateAccountingCustomer: (
+    id: string,
+    data: {
+      name?: string;
+      discount_percentage?: number;
+      phone?: string;
+      address?: string;
+      is_active?: boolean;
+    }
+  ) =>
+    request<AccountingCustomer>(`/accounting/customers/${encodeURIComponent(id)}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(data)
+    }),
+
+  // قسم الحسابات: الفواتير (Accounting Invoices)
+  getAccountingInvoices: (params?: {
+    search?: string;
+    status?: string;
+    customer?: string;
+    date_from?: string;
+    date_to?: string;
+    sort?: string;
+  }) =>
+    request<AccountingInvoice[]>(
+      `/accounting/invoices/${buildQuery({
+        search: params?.search,
+        status: params?.status,
+        customer: params?.customer,
+        date_from: params?.date_from,
+        date_to: params?.date_to,
+        sort: params?.sort
+      })}`
+    ),
+  getAccountingInvoice: (id: string) =>
+    request<AccountingInvoice>(`/accounting/invoices/${encodeURIComponent(id)}/`),
+  getAccountingInvoiceCustomers: () =>
+    request<AccountingCustomerOption[]>('/accounting/invoices/customers/'),
+  getNextInvoiceNumber: () =>
+    request<{ next_invoice_number: number }>('/accounting/invoices/next-number/'),
+  lookupInvoiceModel: (code: string) =>
+    request<AccountingModelLookupResult>(
+      `/accounting/invoices/lookup-model/${buildQuery({ code })}`
+    ),
+  createAccountingInvoice: (data: {
+    customer_id: string;
+    factory_id?: string | null;
+    invoice_date?: string;
+    notes?: string;
+    items: Array<{
+      model_id?: string;
+      model_code: string;
+      quantity_pieces: number;
+      description?: string;
+    }>;
+  }) =>
+    request<AccountingInvoice>('/accounting/invoices/', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  cancelAccountingInvoice: (id: string, cancel_reason?: string) =>
+    request<AccountingInvoice>(`/accounting/invoices/${encodeURIComponent(id)}/cancel/`, {
+      method: 'POST',
+      body: JSON.stringify({ cancel_reason: cancel_reason || '' })
     })
 };

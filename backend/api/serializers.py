@@ -1,3 +1,4 @@
+from decimal import Decimal
 from rest_framework import serializers
 from django.utils import timezone
 from .models import (
@@ -12,6 +13,7 @@ from .models import (
     SewingDispatch, AppNotification, InternalMessage, AuditLog, ModelStageRollbackLog,
     PackagingRequirement, ModelSecondaryRequirement, FinishingRecord, AssemblyStageRecord,
     DozenProductionRun, DozenProductionLog, FinishedGoodsStock,
+    Customer, Invoice, InvoiceItem,
     WorkshopEvaluation, WORKSHOP_EVALUATION_STAGE_LABELS,
     PackagingMaterialRule, PackagingMaterialSizeRule, PackagingMaterialTransaction,
     PART_STAGE_LABELS, PART_STAGE_ORDER, PART_TYPE_CHOICES,
@@ -1192,13 +1194,59 @@ class AuditLogSerializer(serializers.ModelSerializer):
         section_text = instance.section or ''
         details_text = instance.details or ''
 
+        # ------------------------------------------------------------------
+        # Server-Side AuditLog Masking (قسم الحسابات — أمني حرج / Zero Client-Side Leakage)
+        # إذا كان السجل تابعاً لقسم الحسابات والناظر لا يملك صلاحية الحسابات:
+        # يُحجب كل رقم أو مبلغ أو اسم عميل أو رقم فاتورة قبل إرسال JSON تماماً.
+        # ------------------------------------------------------------------
+        from .audit_utils import (
+            ACCOUNTING_AUDIT_MASKED_MESSAGE,
+            ACCOUNTING_AUDIT_SECTION,
+            is_accounting_audit_log,
+        )
+
+        if is_accounting_audit_log(instance):
+            from .permissions import user_has_accounting_access
+
+            viewer_profile = _viewer_profile(self.context)
+            if not user_has_accounting_access(viewer_profile):
+                masked_changes = [
+                    {
+                        'field': '***',
+                        'label': '***',
+                        'old': '***',
+                        'new': '***',
+                    }
+                    for ch in raw_changes
+                    if isinstance(ch, dict)
+                ]
+                return {
+                    'id': get_ext_id(instance),
+                    'userId': instance.user_id_ref or '',
+                    'userName': instance.user_name,
+                    'userFullName': instance.user_full_name or instance.user_name,
+                    'section': section_text or ACCOUNTING_AUDIT_SECTION,
+                    'actionType': instance.action_type or '',
+                    'action': 'عملية في قسم الحسابات',
+                    'targetName': '***',
+                    'details': ACCOUNTING_AUDIT_MASKED_MESSAGE,
+                    'changes': masked_changes,
+                    'masked': True,
+                    'ip_address': instance.ip_address or '127.0.0.1',
+                    'timestamp': ts,
+                }
+
         def _can_see_change(field_name: str) -> bool:
             if field_name in {'monthly_salary', 'net_pay', 'total_net_pay'}:
                 return viewer_can_view(self.context, *SALARY_PERMISSION_KEYS)
             if field_name == 'amount' and any(k in section_text for k in ('موارد', 'رواتب', 'سلف', 'سُلف')):
                 return viewer_can_view(self.context, 'hr_loans', 'hr_payroll', 'can_manage_hr')
+            if field_name == 'unit_price' and 'الإنتاج التام' in section_text:
+                from .permissions import can_view_finished_goods_prices
+                vp = _viewer_profile(self.context)
+                return True if vp is None else can_view_finished_goods_prices(vp)
             if field_name in {
-                'price', 'price_per_unit', 'unit_price_snapshot', 'purchased_price',
+                'price', 'price_per_unit', 'unit_price', 'unit_price_snapshot', 'purchased_price',
                 'cost_per_piece', 'print_cost_per_piece', 'total_cost',
             }:
                 if 'قماش' in section_text or 'أقمشة' in section_text:
@@ -1873,4 +1921,123 @@ class FinishedGoodsStockSerializer(serializers.ModelSerializer):
             'farsha_number': instance.farsha_number or '',
             'farsha_assigned_at': instance.farsha_assigned_at.isoformat() if instance.farsha_assigned_at else None,
             'updated_at': instance.updated_at.isoformat() if instance.updated_at else '',
+        }
+
+
+# ---------------------------------------------------------------------------
+# Phase 2: Accounting Section (Customers & Invoices)
+# ---------------------------------------------------------------------------
+
+class CustomerSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Customer
+        fields = '__all__'
+
+    def to_representation(self, instance):
+        from django.db.models import Sum
+
+        created_by = getattr(instance, 'created_by', None)
+
+        if hasattr(instance, 'invoices_count_ann') and instance.invoices_count_ann is not None:
+            invoices_count = int(instance.invoices_count_ann or 0)
+        else:
+            invoices_count = instance.invoices.filter(status=Invoice.STATUS_ACTIVE).count()
+
+        if hasattr(instance, 'total_invoiced_amount_ann') and instance.total_invoiced_amount_ann is not None:
+            total_invoiced = Decimal(str(instance.total_invoiced_amount_ann or '0.00'))
+        else:
+            agg = instance.invoices.filter(status=Invoice.STATUS_ACTIVE).aggregate(
+                total=Sum('total_amount')
+            )
+            total_invoiced = agg.get('total') or Decimal('0.00')
+
+        return {
+            'id': get_ext_id(instance),
+            'db_id': instance.pk,
+            'name': instance.name,
+            'discount_percentage': float(instance.discount_percentage or Decimal('0.00')),
+            'phone': instance.phone or '',
+            'address': instance.address or '',
+            'is_active': bool(instance.is_active),
+            'invoices_count': invoices_count,
+            'total_invoiced_amount': float(total_invoiced),
+            'created_by_id': get_ext_id(created_by) if created_by else '',
+            'created_by_name': (created_by.real_name or created_by.username) if created_by else 'النظام',
+            'created_at': instance.created_at.isoformat() if instance.created_at else '',
+            'updated_at': instance.updated_at.isoformat() if instance.updated_at else '',
+        }
+
+
+class InvoiceItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = InvoiceItem
+        fields = '__all__'
+
+    def to_representation(self, instance):
+        return {
+            'id': get_ext_id(instance),
+            'db_id': instance.pk,
+            'line_number': int(instance.line_number or 0),
+            'model_id': get_ext_id(instance.model_item) if instance.model_item_id else '',
+            'model_code': instance.model_code or '',
+            'description': instance.description or '',
+            'quantity_pieces': int(instance.quantity_pieces or 0),
+            'unit_price': float(instance.unit_price or Decimal('0.00')),
+            'line_total': float(instance.line_total or Decimal('0.00')),
+        }
+
+
+class InvoiceSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Invoice
+        fields = '__all__'
+
+    def to_representation(self, instance):
+        customer = getattr(instance, 'customer', None)
+        factory = getattr(instance, 'factory', None)
+        created_by = getattr(instance, 'created_by', None)
+        cancelled_by = getattr(instance, 'cancelled_by', None)
+        items_qs = list(instance.items.select_related('model_item').all())
+
+        return {
+            'id': get_ext_id(instance),
+            'db_id': instance.pk,
+            'invoice_number': int(instance.invoice_number),
+            'customer_id': get_ext_id(customer) if customer else '',
+            'customer_name': customer.name if customer else '',
+            'customer_phone': (customer.phone or '') if customer else '',
+            'customer_address': (customer.address or '') if customer else '',
+            'factory_id': get_ext_id(factory) if factory else None,
+            'factory_name': factory.name if factory else '',
+            'factory_logo_url': (factory.logo_url or '') if factory else '',
+            'invoice_date': to_date_str(instance.invoice_date),
+            'subtotal': float(instance.subtotal or Decimal('0.00')),
+            'discount_percentage': float(instance.discount_percentage or Decimal('0.00')),
+            'discount_amount': float(instance.discount_amount or Decimal('0.00')),
+            'total_amount': float(instance.total_amount or Decimal('0.00')),
+            'total_items_count': int(instance.total_items_count or 0),
+            'total_pieces_count': int(instance.total_pieces_count or 0),
+            'status': instance.status or Invoice.STATUS_ACTIVE,
+            'status_label': instance.get_status_display(),
+            'cancelled_at': instance.cancelled_at.isoformat() if instance.cancelled_at else None,
+            'cancelled_at_display': (
+                timezone.localtime(instance.cancelled_at).strftime('%Y-%m-%d %H:%M')
+                if instance.cancelled_at
+                else ''
+            ),
+            'cancelled_by_id': get_ext_id(cancelled_by) if cancelled_by else '',
+            'cancelled_by_name': (
+                (cancelled_by.real_name or cancelled_by.username) if cancelled_by else ''
+            ),
+            'cancel_reason': instance.cancel_reason or '',
+            'notes': instance.notes or '',
+            'created_by_id': get_ext_id(created_by) if created_by else '',
+            'created_by_name': (created_by.real_name or created_by.username) if created_by else 'النظام',
+            'created_at': instance.created_at.isoformat() if instance.created_at else '',
+            'created_at_display': (
+                timezone.localtime(instance.created_at).strftime('%Y-%m-%d %H:%M')
+                if instance.created_at
+                else ''
+            ),
+            'items': InvoiceItemSerializer(items_qs, many=True, context=self.context).data,
         }

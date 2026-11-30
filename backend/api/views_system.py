@@ -336,15 +336,42 @@ class AuditLogViewSet(BasePermViewSet):
 
         search = (params.get('search') or params.get('q') or '').strip()
         if search:
-            qs = qs.filter(
-                Q(details__icontains=search)
-                | Q(target_name__icontains=search)
-                | Q(user_name__icontains=search)
-                | Q(user_full_name__icontains=search)
-                | Q(ip_address__icontains=search)
-                | Q(section__icontains=search)
-                | Q(action__icontains=search)
-            )
+            profile = getattr(self.request, 'user_profile', None) or resolve_request_user_profile(self.request)
+            if user_has_accounting_access(profile):
+                qs = qs.filter(
+                    Q(details__icontains=search)
+                    | Q(target_name__icontains=search)
+                    | Q(user_name__icontains=search)
+                    | Q(user_full_name__icontains=search)
+                    | Q(ip_address__icontains=search)
+                    | Q(section__icontains=search)
+                    | Q(action__icontains=search)
+                )
+            else:
+                # منع تسريب بيانات قسم الحسابات عبر البحث النصي (Search-Oracle Protection)
+                accounting_q = (
+                    Q(section__iexact='accounting')
+                    | Q(section__icontains='الحسابات')
+                    | Q(section__icontains='حسابات العملاء')
+                    | Q(section__icontains='فواتير')
+                    | Q(section__icontains='فاتور')
+                )
+                non_acc_match = ~accounting_q & (
+                    Q(details__icontains=search)
+                    | Q(target_name__icontains=search)
+                    | Q(user_name__icontains=search)
+                    | Q(user_full_name__icontains=search)
+                    | Q(ip_address__icontains=search)
+                    | Q(section__icontains=search)
+                    | Q(action__icontains=search)
+                )
+                acc_safe_match = accounting_q & (
+                    Q(user_name__icontains=search)
+                    | Q(user_full_name__icontains=search)
+                    | Q(ip_address__icontains=search)
+                    | Q(section__icontains=search)
+                )
+                qs = qs.filter(non_acc_match | acc_safe_match)
 
         return qs.order_by('-created_at', '-id')
 

@@ -9,7 +9,94 @@ from .models import (
     DOZENS_PACKING_PERM_KEY,
     FINISHED_GOODS_WAREHOUSE_PERM_KEY,
     MANAGE_FINISHED_GOODS_PRICES_PERM_KEY,
+    ACCOUNTING_CUSTOMERS_PERM_KEY,
+    ACCOUNTING_INVOICES_PERM_KEY,
+    ACCOUNTING_CANCEL_INVOICE_PERM_KEY,
+    ACCOUNTING_PERM_KEYS,
 )
+
+
+def user_has_accounting_access(user) -> bool:
+    """
+    دالة مساعدة مركزية لصلاحية الوصول لقسم الحسابات وتفاصيل سجلاته في AuditLog:
+    تُرجع True فقط لحساب sudo أو من يملك إحدى صلاحيات قسم الحسابات المستقلة.
+    """
+    if user is None:
+        return False
+    # دعم تمرير request أو UserProfile بأمان.
+    if hasattr(user, 'user_profile'):
+        user = getattr(user, 'user_profile', None)
+        if user is None:
+            return False
+    if getattr(user, 'is_sudo', False) or str(getattr(user, 'username', '') or '').lower() == 'sudo':
+        return True
+    has_perm = getattr(user, 'has_perm', None)
+    if not callable(has_perm):
+        return False
+    return any(bool(has_perm(key)) for key in ACCOUNTING_PERM_KEYS)
+
+
+def can_access_accounting_customers(profile) -> bool:
+    """صلاحية إدارة حسابات العملاء (accounting_customers) — مفعّلة افتراضياً للـ sudo فقط."""
+    if profile is None:
+        return False
+    if getattr(profile, 'is_sudo', False) or str(getattr(profile, 'username', '') or '').lower() == 'sudo':
+        return True
+    return bool(profile.has_perm(ACCOUNTING_CUSTOMERS_PERM_KEY))
+
+
+def can_access_accounting_invoices(profile) -> bool:
+    """صلاحية إنشاء وعرض وطباعة الفواتير (accounting_invoices) — مفعّلة افتراضياً للـ sudo فقط."""
+    if profile is None:
+        return False
+    if getattr(profile, 'is_sudo', False) or str(getattr(profile, 'username', '') or '').lower() == 'sudo':
+        return True
+    return bool(profile.has_perm(ACCOUNTING_INVOICES_PERM_KEY))
+
+
+def can_cancel_accounting_invoice(profile) -> bool:
+    """صلاحية إلغاء الفواتير وإرجاع المخزون التام (accounting_cancel_invoice) — مفعّلة افتراضياً للـ sudo فقط."""
+    if profile is None:
+        return False
+    if getattr(profile, 'is_sudo', False) or str(getattr(profile, 'username', '') or '').lower() == 'sudo':
+        return True
+    return bool(profile.has_perm(ACCOUNTING_CANCEL_INVOICE_PERM_KEY))
+
+
+class CanAccessAccountingCustomers(permissions.BasePermission):
+    """يتحقق من صلاحية إدارة حسابات العملاء (accounting_customers)."""
+    message = 'ليس لديك صلاحية الوصول إلى حسابات العملاء.'
+
+    def has_permission(self, request, view):
+        profile = resolve_profile_from_request(request)
+        if profile is None:
+            return False
+        request.user_profile = profile
+        return can_access_accounting_customers(profile)
+
+
+class CanAccessAccountingInvoices(permissions.BasePermission):
+    """يتحقق من صلاحية إنشاء وعرض وطباعة الفواتير (accounting_invoices)."""
+    message = 'ليس لديك صلاحية الوصول إلى قسم الفواتير.'
+
+    def has_permission(self, request, view):
+        profile = resolve_profile_from_request(request)
+        if profile is None:
+            return False
+        request.user_profile = profile
+        return can_access_accounting_invoices(profile)
+
+
+class CanCancelAccountingInvoice(permissions.BasePermission):
+    """يتحقق من صلاحية إلغاء الفواتير وإرجاع المخزون التام (accounting_cancel_invoice)."""
+    message = 'ليس لديك صلاحية إلغاء الفواتير.'
+
+    def has_permission(self, request, view):
+        profile = resolve_profile_from_request(request)
+        if profile is None:
+            return False
+        request.user_profile = profile
+        return can_cancel_accounting_invoice(profile)
 
 
 def can_manage_factories(profile) -> bool:

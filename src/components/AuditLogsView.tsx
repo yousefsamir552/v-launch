@@ -407,7 +407,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onBack }) => {
               <option value="">كل الأقسام</option>
               {meta.sections.map((section) => (
                 <option key={section} value={section}>
-                  {section}
+                  {section === 'accounting' ? 'الحسابات' : section}
                 </option>
               ))}
             </select>
@@ -515,7 +515,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onBack }) => {
                     <td className="px-4 py-3.5">
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-bold text-[11px]">
                         <Building2 className="w-3 h-3" />
-                        {log.section || '—'}
+                        {log.section === 'accounting' ? 'الحسابات' : (log.section || '—')}
                       </span>
                     </td>
                     <td className="px-4 py-3.5">

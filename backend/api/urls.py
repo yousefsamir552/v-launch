@@ -13,6 +13,7 @@ from .views import (
     ModelStageRollbackLogViewSet,
     CuttingRecordViewSet, QCRecordViewSet, PrintDispatchViewSet,
     SewingDispatchViewSet, DozenProductionViewSet, FinishedGoodsStockViewSet,
+    CustomerViewSet, InvoiceViewSet,
     NotificationViewSet, InternalMessageViewSet,
     AuditLogViewSet, ReportsViewSet,
     HRJobTitleViewSet, HREmployeeViewSet, HRAttendanceSettingsViewSet,
@@ -55,6 +56,8 @@ router.register(r'dispatches', PrintDispatchViewSet)
 router.register(r'sewing-dispatches', SewingDispatchViewSet)
 router.register(r'dozens', DozenProductionViewSet, basename='dozens')
 router.register(r'finished-goods', FinishedGoodsStockViewSet, basename='finished-goods')
+router.register(r'accounting/customers', CustomerViewSet, basename='accounting-customers')
+router.register(r'accounting/invoices', InvoiceViewSet, basename='accounting-invoices')
 router.register(r'notifications', NotificationViewSet, basename='notifications')
 router.register(r'internal-messages', InternalMessageViewSet, basename='internal-messages')
 router.register(r'audit-logs', AuditLogViewSet)

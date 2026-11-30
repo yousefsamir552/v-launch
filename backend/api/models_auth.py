@@ -76,6 +76,16 @@ DOZENS_PACKING_PERM_KEY = 'dozens_packing'
 FINISHED_GOODS_WAREHOUSE_PERM_KEY = 'finished_goods_warehouse'
 MANAGE_FINISHED_GOODS_PRICES_PERM_KEY = 'manage_finished_goods_prices'
 
+# صلاحيات مستقلة لقسم الحسابات (مفعّلة افتراضياً لحساب sudo فقط).
+ACCOUNTING_CUSTOMERS_PERM_KEY = 'accounting_customers'
+ACCOUNTING_INVOICES_PERM_KEY = 'accounting_invoices'
+ACCOUNTING_CANCEL_INVOICE_PERM_KEY = 'accounting_cancel_invoice'
+ACCOUNTING_PERM_KEYS = (
+    ACCOUNTING_CUSTOMERS_PERM_KEY,
+    ACCOUNTING_INVOICES_PERM_KEY,
+    ACCOUNTING_CANCEL_INVOICE_PERM_KEY,
+)
+
 # القيم الافتراضية لتفضيلات الواجهة والتنقل المحفوظة على حساب كل مستخدم.
 DEFAULT_UI_PREFERENCES = {
     'nav_mode': 'sidebar',        # 'sidebar' | 'cards'
@@ -477,6 +487,10 @@ class Role(models.Model):
             'dozens_packing': False,
             'finished_goods_warehouse': False,
             'manage_finished_goods_prices': False,
+            # Dedicated permissions for Accounting Section (enabled by default for sudo only)
+            'accounting_customers': False,
+            'accounting_invoices': False,
+            'accounting_cancel_invoice': False,
         }
         if isinstance(self.permissions_json, dict) and self.permissions_json:
             base.update(self.permissions_json)

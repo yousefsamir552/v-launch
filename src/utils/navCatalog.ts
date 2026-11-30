@@ -22,7 +22,9 @@ import {
   Settings,
   History,
   RotateCcw,
-  Camera
+  Camera,
+  UserCheck,
+  Receipt
 } from 'lucide-react';
 import {
   CardsLayoutConfig,
@@ -62,6 +64,8 @@ export interface NavPermissionCheckers {
   canAccessModelSecondaryRequirements?: () => boolean;
   canAccessDozensPacking?: () => boolean;
   canAccessFinishedGoodsWarehouse?: () => boolean;
+  canAccessAccountingCustomers?: () => boolean;
+  canAccessAccountingInvoices?: () => boolean;
   purchaseAlertCount?: number;
 }
 
@@ -79,6 +83,8 @@ export function getAuthorizedNavSections(perms: NavPermissionCheckers): NavSecti
     canAccessModelSecondaryRequirements,
     canAccessDozensPacking,
     canAccessFinishedGoodsWarehouse,
+    canAccessAccountingCustomers,
+    canAccessAccountingInvoices,
     purchaseAlertCount = 0
   } = perms;
 
@@ -393,6 +399,32 @@ export function getAuthorizedNavSections(perms: NavPermissionCheckers): NavSecti
       iconBg: 'bg-indigo-50',
       borderHover: 'hover:border-indigo-400',
       isVisible: canAccessReadinessStage('dest')
+    },
+
+    // الحسابات (مجموعة مستقلة: حسابات العملاء + الفواتير)
+    {
+      id: 'accounting_customers',
+      label: 'حسابات العملاء',
+      subtitle: 'إدارة العملاء ونسب الخصم وإجمالي الفواتير لكل عميل',
+      defaultGroupId: 'grp-accounting',
+      defaultGroupTitle: 'الحسابات',
+      icon: UserCheck,
+      iconColor: 'text-emerald-600',
+      iconBg: 'bg-emerald-50',
+      borderHover: 'hover:border-emerald-400',
+      isVisible: Boolean(canAccessAccountingCustomers?.())
+    },
+    {
+      id: 'accounting_invoices',
+      label: 'الفواتير',
+      subtitle: 'إنشاء فواتير المبيعات بالكيبورد السريع وخصم المخزن التام وطباعة الفواتير',
+      defaultGroupId: 'grp-accounting',
+      defaultGroupTitle: 'الحسابات',
+      icon: Receipt,
+      iconColor: 'text-emerald-700',
+      iconBg: 'bg-emerald-50',
+      borderHover: 'hover:border-emerald-400',
+      isVisible: Boolean(canAccessAccountingInvoices?.())
     },
 
     // الموارد البشرية
