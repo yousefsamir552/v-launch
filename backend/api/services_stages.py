@@ -13,7 +13,7 @@ from .models import (
     CuttingRecord, QCRecord, PrintDispatch,
     SewingDispatch, AppNotification, InternalMessage, AuditLog,
     COMPOSITION_TO_PARTS, DEFAULT_GARMENT_COMPOSITION,
-    PackagingRequirement, FinishingRecord, AssemblyStageRecord,
+    PackagingRequirement, ModelSecondaryRequirement, FinishingRecord, AssemblyStageRecord,
     PackagingMaterialRule, PackagingMaterialSizeRule, PackagingMaterialTransaction,
     PACKAGING_MATERIAL_LABELS, PACKAGING_MATERIAL_EMOJI,
     PACKAGING_STEP_ORDER, PACKAGING_STEP_LABELS, ASSEMBLY_STAGE_LABELS,
@@ -229,7 +229,7 @@ def _append_receive_note(existing_notes, clean_notes):
 def dispatch_model_to_sewing_service(
     model_id, workshop_name, pieces_count, expected_delivery_date,
     notes=None, user_name='مدير الإنتاج', piece_type='shirt', piece_label=None, client_id=None,
-    cost_per_piece=0.0, total_cost=None, workshop=None,
+    cost_per_piece=0.0, total_cost=None, workshop=None, allow_over_limit=False,
 ):
     """
     Records sewing dispatch and moves model into sewing stage with independent piece tracking.
@@ -242,6 +242,7 @@ def dispatch_model_to_sewing_service(
     # القاعدة المحاسبية المؤكدة: تكلفة تشغيل المكن تُحسب دائماً على القطع المستلمة فعلياً
     # (وعند الإرسال يكون المستلم 0، وتُحدَّث تلقائياً عند كل دفعة استلام).
     total_work_cost = 0.0
+    over_limit_meta = None
 
     with transaction.atomic():
         model = ModelItem.objects.select_for_update().get(pk=model.pk)
@@ -261,12 +262,21 @@ def dispatch_model_to_sewing_service(
             SewingDispatch.objects.filter(model=model, piece_type=piece_type)
             .aggregate(total=_Sum('pieces_count'))['total'] or 0
         )
+        remaining_allowed = max(0, part_cut - already_sent)
         if already_sent + int(pieces_count) > part_cut:
-            remaining_allowed = max(0, part_cut - already_sent)
-            raise ValueError(
-                f'إجمالي القطع المرسلة للمكن ({already_sent + int(pieces_count)}) يتجاوز الكمية المقصوصة ({part_cut})؛ '
-                f'المتاح للإرسال حالياً: {remaining_allowed} قطعة.'
-            )
+            if not allow_over_limit:
+                raise ValueError(
+                    f'إجمالي القطع المرسلة للمكن ({already_sent + int(pieces_count)}) يتجاوز الكمية المقصوصة ({part_cut})؛ '
+                    f'المتاح للإرسال حالياً: {remaining_allowed} قطعة.'
+                )
+            over_limit_meta = {
+                'part_cut': part_cut,
+                'already_sent': already_sent,
+                'remaining_allowed': remaining_allowed,
+                'requested_pieces': int(pieces_count),
+                'new_total_sent': already_sent + int(pieces_count),
+                'over_by': (already_sent + int(pieces_count)) - part_cut,
+            }
         if piece_type == 'shirt':
             model.sewing_shirt_workshop = workshop_name
             model.sewing_shirt_expected_date = expected_delivery_date
@@ -309,6 +319,10 @@ def dispatch_model_to_sewing_service(
         )
 
         tl_notes = f"تم إرسال {pieces_count} قطعة [{resolved_label}] للخياطة إلى ورشة ({workshop_name})، تاريخ الاستلام المتوقع: {expected_delivery_date}"
+        if over_limit_meta:
+            tl_notes += (
+                f" | تجاوز العدد المقصوص (+{over_limit_meta['over_by']} قطعة عن المقصوص {over_limit_meta['part_cut']} بتأكيد المستخدم)"
+            )
         if clean_notes:
             tl_notes += f" | ملاحظات: {clean_notes}"
 
@@ -333,9 +347,11 @@ def dispatch_model_to_sewing_service(
                 'operator_name': user_name,
                 'cost_per_piece': unit_cost,
                 'total_cost': total_work_cost,
+                **({'allow_over_limit': True, 'over_limit': over_limit_meta} if over_limit_meta else {}),
             }
         )
 
+    dispatch._over_limit_meta = over_limit_meta
     return dispatch
 
 
@@ -504,6 +520,91 @@ def get_or_create_packaging_requirement(model):
         raise ValueError('الموديل غير موجود')
     requirement, _created = PackagingRequirement.objects.get_or_create(model=model)
     return requirement
+
+
+def get_or_create_secondary_requirement(model):
+    """يرجع سجل المتطلبات الثانوية للموديل، وينشئه تلقائياً مع ترحيل بيانات PackagingRequirement إن وُجدت."""
+    if not model:
+        raise ValueError('الموديل غير موجود')
+    sec_req = ModelSecondaryRequirement.objects.filter(model=model).first()
+    if sec_req is not None:
+        return sec_req
+
+    legacy = PackagingRequirement.objects.filter(model=model).first()
+    defaults = {}
+    if legacy is not None:
+        photo_status = (
+            'received'
+            if legacy.received_from_photo_date
+            else ('in_progress' if (legacy.sent_to_photo_date or int(legacy.photography_sent_qty or 0) > 0) else 'not_started')
+        )
+        paper_status = (
+            'received'
+            if legacy.received_printed_cards_date
+            else ('in_progress' if legacy.sent_to_print_cards_date else 'not_started')
+        )
+        defaults = {
+            'photo_status': photo_status,
+            'photo_sent_qty': int(legacy.photography_sent_qty or 0),
+            'photo_sent_date': legacy.sent_to_photo_date,
+            'photo_received_date': legacy.received_from_photo_date,
+            'photo_received_qty': int(legacy.photography_received_qty or 0),
+            'photo_notes': legacy.notes or '',
+            'photo_paper_status': paper_status,
+            'photo_paper_sent_date': legacy.sent_to_print_cards_date,
+            'photo_paper_received_date': legacy.received_printed_cards_date,
+            'cards_status': paper_status,
+            'cards_ordered_date': legacy.sent_to_print_cards_date,
+            'cards_received_date': legacy.received_printed_cards_date,
+        }
+    sec_req, _created = ModelSecondaryRequirement.objects.get_or_create(model=model, defaults=defaults)
+    return sec_req
+
+
+def sync_packaging_requirement_from_secondary(sec_req):
+    """يزامن PackagingRequirement تلقائياً من ModelSecondaryRequirement للحفاظ على توافق جاهزية الموديلات والدَست."""
+    if not sec_req or not sec_req.model_id:
+        return None
+    pkg_req, _created = PackagingRequirement.objects.get_or_create(model=sec_req.model)
+    today = date.today()
+
+    # 1. التصوير
+    if sec_req.photo_status == 'received':
+        pkg_req.sent_to_photo_date = sec_req.photo_sent_date or pkg_req.sent_to_photo_date or today
+        pkg_req.received_from_photo_date = sec_req.photo_received_date or pkg_req.received_from_photo_date or today
+    elif sec_req.photo_status == 'in_progress':
+        pkg_req.sent_to_photo_date = sec_req.photo_sent_date or pkg_req.sent_to_photo_date or today
+        pkg_req.received_from_photo_date = sec_req.photo_received_date
+    else:
+        pkg_req.sent_to_photo_date = sec_req.photo_sent_date
+        pkg_req.received_from_photo_date = sec_req.photo_received_date
+
+    sent_qty = max(0, int(sec_req.photo_sent_qty or 0))
+    recv_qty = max(0, int(sec_req.photo_received_qty or 0))
+    if sent_qty > 0 and recv_qty > sent_qty:
+        recv_qty = sent_qty
+    pkg_req.photography_sent_qty = sent_qty
+    pkg_req.photography_received_qty = recv_qty
+
+    # 2. ورق التصوير / الكروت
+    cards_or_paper_in_progress = sec_req.photo_paper_status in ('in_progress', 'received') or sec_req.cards_status in ('in_progress', 'received')
+    cards_or_paper_received = sec_req.photo_paper_status == 'received' or sec_req.cards_status == 'received'
+    sent_print_date = sec_req.photo_paper_sent_date or sec_req.cards_ordered_date
+    recv_print_date = sec_req.photo_paper_received_date or sec_req.cards_received_date
+
+    if cards_or_paper_received:
+        pkg_req.sent_to_print_cards_date = sent_print_date or pkg_req.sent_to_print_cards_date or today
+        pkg_req.received_printed_cards_date = recv_print_date or pkg_req.received_printed_cards_date or today
+    elif cards_or_paper_in_progress:
+        pkg_req.sent_to_print_cards_date = sent_print_date or pkg_req.sent_to_print_cards_date or today
+        pkg_req.received_printed_cards_date = recv_print_date
+    else:
+        pkg_req.sent_to_print_cards_date = sent_print_date
+        pkg_req.received_printed_cards_date = recv_print_date
+
+    pkg_req.notes = sec_req.photo_notes or sec_req.photo_paper_notes or sec_req.cards_notes or pkg_req.notes or ''
+    pkg_req.save()
+    return pkg_req
 
 
 def packaging_requirement_summary(model):

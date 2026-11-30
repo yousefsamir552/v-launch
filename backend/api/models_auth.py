@@ -68,6 +68,9 @@ CUSTOMIZE_NAVIGATION_PERM_KEY = 'customize_navigation'
 # صلاحية مستقلة لصفحة سجل المراحل والتراجع (History / Undo) للموديلات.
 MODEL_STAGE_ROLLBACK_PERM_KEY = 'model_stage_rollback'
 
+# صلاحية مستقلة لقسم المتطلبات الثانوية للموديلات (التصوير، ورق التصوير، الباركود، الكروت).
+MODEL_SECONDARY_REQUIREMENTS_PERM_KEY = 'model_secondary_requirements'
+
 # القيم الافتراضية لتفضيلات الواجهة والتنقل المحفوظة على حساب كل مستخدم.
 DEFAULT_UI_PREFERENCES = {
     'nav_mode': 'sidebar',        # 'sidebar' | 'cards'
@@ -463,6 +466,8 @@ class Role(models.Model):
             'customize_navigation': False,
             # Dedicated permission for model stage history / undo rollback (sudo by default)
             'model_stage_rollback': False,
+            # Dedicated permission for Model Secondary Requirements (photography, photo paper, barcode, cards)
+            'model_secondary_requirements': False,
         }
         if isinstance(self.permissions_json, dict) and self.permissions_json:
             base.update(self.permissions_json)

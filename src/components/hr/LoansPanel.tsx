@@ -10,8 +10,10 @@ import {
   escapeHtml,
   logClientPrintAction,
   openUnifiedPrintWindow,
-  renderSignatureBar
+  renderSignatureBar,
+  renderUnifiedPrintHeader
 } from '../../utils/printShared';
+import { toLatinDigits } from '../../utils/latinDigits';
 import { api } from '../../api/client';
 import {
   HRJobTitle, HREmployee, HRAttendanceSettings, HRAttendanceRule,
@@ -91,6 +93,21 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
   const [dueSearch, setDueSearch] = useState('');
   const [overLimit, setOverLimit] = useState<{ amount: number; limit: number } | null>(null);
   const [pendingLoanPayload, setPendingLoanPayload] = useState<any | null>(null);
+
+  // نافذة طباعة ورقة كشف السُلف الأسبوعية/اليومية (A4 بالطول)
+  const getArabicDayName = (isoStr: string): string => {
+    const parts = (isoStr || '').split('-').map((n) => parseInt(n, 10));
+    if (parts.length === 3 && !parts.some(Number.isNaN)) {
+      const d = new Date(parts[0], parts[1] - 1, parts[2]);
+      return WEEK_DAY_AR[d.getDay()] || 'السبت';
+    }
+    return WEEK_DAY_AR[new Date().getDay()] || 'السبت';
+  };
+  const [isLoanSheetOpen, setIsLoanSheetOpen] = useState(false);
+  const [sheetDepartment, setSheetDepartment] = useState<string>('');
+  const [sheetDate, setSheetDate] = useState<string>(todayISO());
+  const [sheetDayName, setSheetDayName] = useState<string>(() => getArabicDayName(todayISO()));
+  const [sheetBlankRows, setSheetBlankRows] = useState<number>(20);
 
   // فترة الاستحقاق: متطابقة مع PayrollPanel (اليوم الأخير من الشهر = شهر مكتمل 30 يوماً، وأول يوم لا ينزلق للشهر السابق).
   const duePeriod = useMemo(() => {
@@ -259,55 +276,247 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
     return Math.max(0, sameEmpAndMonth ? row.netPayRaw + editingAmount : row.currentDue);
   }, [loanDueRows, form.employee_id, editing, duePeriod.monthKey]);
 
-  const printEmptyLoanForm = () => {
-    const formBlock = `
-      <div class="form-block">
-        <h2>نموذج طلب سلفة</h2>
-        <p class="sub">${escapeHtml(globalSettings.site_name || 'مصنع الملابس الجاهزة')} — إدارة الموارد البشرية</p>
-        <table>
-          <tr><td class="label">اسم الموظف</td><td></td></tr>
-          <tr><td class="label">كود الموظف</td><td></td></tr>
-          <tr><td class="label">القسم</td><td></td></tr>
-          <tr><td class="label">الوظيفة</td><td></td></tr>
-          <tr><td class="label">قيمة السلفة</td><td></td></tr>
-          <tr><td class="label">تاريخ الطلب</td><td></td></tr>
-          <tr><td class="label">سبب السلفة</td><td></td></tr>
-          <tr><td class="label">طريقة السداد</td><td></td></tr>
-        </table>
-        <div class="sign">
-          <div class="sign-box"><span>توقيع الموظف</span><span class="sign-line"></span></div>
-          <div class="sign-box"><span>اعتماد الإدارة</span><span class="sign-line"></span></div>
-        </div>
-      </div>`;
+  const activeDepartmentEmployees = useMemo(() => {
+    if (!sheetDepartment) return [] as HREmployee[];
+    return employees
+      .filter((emp) => {
+        if (emp.is_active === false) return false;
+        if (sheetDepartment === '__all__') return true;
+        return emp.department === sheetDepartment;
+      })
+      .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
+  }, [employees, sheetDepartment]);
 
-    const opened = openUnifiedPrintWindow({
-      documentTitle: 'نموذج طلب سلفة فارغ',
-      mode: 'fit-single-page',
-      orientation: 'landscape',
-      header: {
+  const openLoanSheetModal = () => {
+    const today = todayISO();
+    setSheetDate(today);
+    setSheetDayName(getArabicDayName(today));
+    setIsLoanSheetOpen(true);
+  };
+
+  const printEmptyLoanForm = () => {
+    const ROWS_PER_PAGE = 20;
+    const deptLabel =
+      sheetDepartment === '__all__'
+        ? 'جميع الأقسام'
+        : sheetDepartment
+        ? HR_DEPARTMENT_LABELS[sheetDepartment as HRDepartmentKey] || sheetDepartment
+        : '';
+
+    const cleanIso = toLatinDigits(sheetDate || todayISO()).replace(/-/g, '/');
+    const cleanDay = (sheetDayName || getArabicDayName(sheetDate || todayISO())).trim();
+
+    const rowNames: string[] = sheetDepartment
+      ? activeDepartmentEmployees.map((emp) => (emp.name || '').trim()).filter(Boolean)
+      : Array.from({ length: Math.max(1, Math.min(80, Number(sheetBlankRows) || 20)) }, () => '');
+
+    const finalRows =
+      rowNames.length > 0
+        ? rowNames
+        : Array.from({ length: ROWS_PER_PAGE }, () => '');
+
+    const pages: string[][] = [];
+    for (let i = 0; i < finalRows.length; i += ROWS_PER_PAGE) {
+      pages.push(finalRows.slice(i, i + ROWS_PER_PAGE));
+    }
+    const totalPages = Math.max(1, pages.length);
+
+    const sheetsHtml = pages.map((pageRows, pageIndex) => {
+      const headerHtml = renderUnifiedPrintHeader({
         siteName: globalSettings.site_name,
         logo: globalSettings.logo,
-        title: 'نماذج طلب سلفة (3 نسخ جاهزة للقص)',
-        subtitle: 'إدارة الموارد البشرية',
+        title: 'كشف سُلف الموظفين',
+        subtitle: deptLabel ? `إدارة الموارد البشرية — قسم ${deptLabel}` : 'إدارة الموارد البشرية',
+        metaItems:
+          totalPages > 1
+            ? [`صفحة ${toLatinDigits(String(pageIndex + 1))} من ${toLatinDigits(String(totalPages))}`]
+            : [],
         compact: true
-      },
-      bodyHtml: `<div class="forms">${formBlock}${formBlock}${formBlock}</div>`,
+      });
+
+      const titleLine = `
+        <div class="loan-sheet-banner">
+          <span class="loan-sheet-title">
+            سلف ${escapeHtml(cleanDay)} :
+            <span dir="ltr" style="unicode-bidi: isolate;" class="num">${escapeHtml(cleanIso)}</span>
+          </span>
+          ${
+            deptLabel
+              ? `<span class="loan-sheet-dept">( ${escapeHtml(deptLabel)} )</span>`
+              : ''
+          }
+        </div>
+      `;
+
+      const tableRowsHtml = pageRows
+        .map(
+          (empName) => `
+          <tr>
+            <td class="col-name">${empName ? escapeHtml(toLatinDigits(empName)) : '&nbsp;'}</td>
+            <td class="col-blank">&nbsp;</td>
+            <td class="col-blank">&nbsp;</td>
+            <td class="col-sign">&nbsp;</td>
+          </tr>`
+        )
+        .join('');
+
+      return `
+        <div class="loan-sheet-wrap">
+          ${headerHtml}
+          ${titleLine}
+          <table class="loan-sheet-table">
+            <thead>
+              <tr>
+                <th class="col-name-h">الاسم</th>
+                <th class="col-blank-h">السلفة</th>
+                <th class="col-blank-h">المستحق</th>
+                <th class="col-sign-h">استلام</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${tableRowsHtml}
+            </tbody>
+          </table>
+          <div class="loan-sheet-footer">
+            ${renderSignatureBar(
+              ['توقيع مدير الإنتاج', 'توقيع الحسابات', 'توقيع مدير المصنع'],
+              true
+            )}
+          </div>
+        </div>
+      `;
+    });
+
+    const docTitle = `كشف سلف ${cleanDay} ${cleanIso}${deptLabel ? ` - ${deptLabel}` : ''}`;
+    const opened = openUnifiedPrintWindow({
+      documentTitle: docTitle,
+      mode: 'fit-single-page',
+      orientation: 'portrait',
+      sheetsHtml,
       extraCss: `
-        .forms { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5mm; }
-        .form-block { border: 1px dashed #64748b; border-radius: 6px; padding: 4mm; background: #fff; break-inside: avoid; }
-        .form-block h2 { font-size: 13px; text-align: center; margin: 0 0 2px; color: #0f172a; }
-        .form-block p.sub { text-align: center; color: #64748b; font-size: 8.5px; margin: 0 0 6px; }
-        .form-block table { font-size: 9.5px; margin-bottom: 0; }
-        .form-block td { padding: 5px 6px; height: 26px; background: #fff !important; }
-        .form-block td.label { background: #f1f5f9 !important; font-weight: 800; width: 38%; text-align: right; }
-        .form-block .sign { margin-top: 5mm; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 8.8px; font-weight: 800; }
-        .form-block .sign-box { border: 1px solid #64748b; border-radius: 5px; padding: 5px 6px 8px; min-height: 78px; display: flex; flex-direction: column; justify-content: space-between; text-align: center; background: #fff; }
-        .form-block .sign-line { border-top: 1px dashed #64748b; width: 85%; margin: 0 auto; }
+        body, .sheet, .sheet-page {
+          color: #000000 !important;
+        }
+        .sheet-page {
+          page-break-after: always;
+          break-after: page;
+        }
+        .sheet-page:last-child {
+          page-break-after: auto;
+          break-after: auto;
+        }
+        .print-header.is-compact {
+          border-bottom: 2px solid #000000 !important;
+          padding-bottom: 5px;
+          margin-bottom: 7px;
+        }
+        .print-header .ph-factory-name,
+        .print-header .ph-title,
+        .print-header .ph-subtitle,
+        .print-header .ph-factory-tag,
+        .print-header .ph-meta,
+        .print-header .ph-k {
+          color: #000000 !important;
+        }
+        .loan-sheet-wrap {
+          display: flex;
+          flex-direction: column;
+        }
+        .loan-sheet-banner {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          flex-wrap: wrap;
+          gap: 14px;
+          background: #ffffff;
+          border: 2px solid #000000;
+          border-radius: 6px;
+          padding: 7px 14px;
+          margin-bottom: 9px;
+          color: #000000;
+        }
+        .loan-sheet-title {
+          font-size: 16px;
+          font-weight: 900;
+          color: #000000;
+        }
+        .loan-sheet-dept {
+          font-size: 15px;
+          font-weight: 900;
+          color: #000000;
+        }
+        table.loan-sheet-table {
+          width: 100%;
+          border-collapse: collapse !important;
+          table-layout: fixed;
+          margin-bottom: 10px;
+          color: #000000 !important;
+        }
+        table.loan-sheet-table th,
+        table.loan-sheet-table td {
+          border: 1.5px solid #000000 !important;
+          color: #000000 !important;
+          vertical-align: middle;
+        }
+        table.loan-sheet-table thead th {
+          background: #f8f9fa !important;
+          font-size: 13px;
+          font-weight: 900;
+          padding: 7px 6px;
+          text-align: center;
+        }
+        table.loan-sheet-table thead th.col-name-h { width: 44%; }
+        table.loan-sheet-table thead th.col-blank-h { width: 18%; }
+        table.loan-sheet-table thead th.col-sign-h { width: 20%; }
+        table.loan-sheet-table tbody td {
+          height: 32px;
+          padding: 3px 8px;
+          background: #ffffff !important;
+          font-size: 12.5px;
+          font-weight: 800;
+        }
+        table.loan-sheet-table tbody td.col-name {
+          text-align: right;
+          padding-right: 10px;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        table.loan-sheet-table tbody td.col-blank,
+        table.loan-sheet-table tbody td.col-sign {
+          text-align: center;
+        }
+        .loan-sheet-footer {
+          margin-top: 6px;
+        }
+        .print-signatures.is-compact {
+          margin-top: 4px;
+          gap: 10px;
+        }
+        .print-signatures.is-compact .print-sig-box {
+          border: 1.5px solid #000000 !important;
+          background: #ffffff !important;
+          min-height: 68px;
+          padding: 6px 8px 8px;
+        }
+        .print-signatures.is-compact .print-sig-label {
+          color: #000000 !important;
+          font-size: 11px;
+          font-weight: 900;
+        }
+        .print-signatures.is-compact .print-sig-line {
+          border-top: 1.2px dashed #000000 !important;
+        }
       `,
       onPopupBlocked: () => addFlashMessage('فضلاً اسمح بالنوافذ المنبثقة للطباعة', 'danger')
     });
     if (opened) {
-      logClientPrintAction('الموارد البشرية', 'طباعة نموذج طلب سلفة فارغ', 'نموذج طلب سلفة');
+      logClientPrintAction(
+        'الموارد البشرية',
+        `طباعة كشف سلف ${cleanDay} (${cleanIso})${deptLabel ? ` — ${deptLabel}` : ' (ورقة فارغة)'}`,
+        deptLabel ? `كشف سلف ${deptLabel}` : 'ورقة سلف فارغة'
+      );
+      setIsLoanSheetOpen(false);
     }
   };
 
@@ -536,11 +745,11 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={printEmptyLoanForm}
+            onClick={openLoanSheetModal}
             className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-[11px] font-black hover:bg-slate-50 transition cursor-pointer"
           >
             <Printer className="w-4 h-4" />
-            طباعة ورق سلفة فاضي
+            طباعة ورقة السُلف
           </button>
           <button
             type="button"
@@ -1005,6 +1214,143 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
               </button>
             </div>
           </form>
+        </Modal>
+      )}
+
+      {isLoanSheetOpen && (
+        <Modal
+          title="طباعة ورقة كشف السُلف (A4)"
+          subtitle="كشف سُلف يدوي فارغ في خانات الأرقام والتوقيع، بأسماء الموظفين النشطين أو ورقة فارغة"
+          onClose={() => setIsLoanSheetOpen(false)}
+          maxWidthClass="max-w-lg"
+        >
+          <div className="space-y-4">
+            <div>
+              <label className={labelClass}>القسم</label>
+              <select
+                value={sheetDepartment}
+                onChange={(e) => setSheetDepartment(e.target.value)}
+                className={inputClass}
+              >
+                <option value="">بدون اسم قسم / ورقة فارغة</option>
+                {HR_DEPARTMENTS.map((dept) => {
+                  const cnt = employees.filter(
+                    (emp) => emp.is_active !== false && emp.department === dept.key
+                  ).length;
+                  return (
+                    <option key={dept.key} value={dept.key}>
+                      {dept.label} ({cnt} موظف نشط)
+                    </option>
+                  );
+                })}
+                <option value="__all__">
+                  جميع الأقسام ({employees.filter((emp) => emp.is_active !== false).length} موظف نشط)
+                </option>
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className={labelClass}>تاريخ الكشف</label>
+                <input
+                  type="date"
+                  value={sheetDate}
+                  onChange={(e) => {
+                    const nextDate = e.target.value;
+                    setSheetDate(nextDate);
+                    if (nextDate) {
+                      setSheetDayName(getArabicDayName(nextDate));
+                    }
+                  }}
+                  className={`${inputClass} font-mono`}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>اليوم (في العنوان: سلف [اليوم])</label>
+                <select
+                  value={sheetDayName}
+                  onChange={(e) => setSheetDayName(e.target.value)}
+                  className={inputClass}
+                >
+                  {['السبت', 'الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'].map(
+                    (d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    )
+                  )}
+                </select>
+              </div>
+            </div>
+
+            {!sheetDepartment && (
+              <div>
+                <label className={labelClass}>عدد الصفوف الفارغة</label>
+                <input
+                  type="number"
+                  min={5}
+                  max={80}
+                  value={sheetBlankRows}
+                  onChange={(e) => setSheetBlankRows(Math.max(5, Math.min(80, parseInt(e.target.value, 10) || 20)))}
+                  className={`${inputClass} font-mono`}
+                />
+              </div>
+            )}
+
+            <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3 text-[11px] font-bold text-slate-700 space-y-1">
+              <div className="flex items-center justify-between">
+                <span>معاينة العنوان:</span>
+                <span className="font-black text-slate-900">
+                  سلف {sheetDayName} :{' '}
+                  <span dir="ltr" className="font-mono">
+                    {toLatinDigits((sheetDate || todayISO()).replace(/-/g, '/'))}
+                  </span>
+                  {sheetDepartment
+                    ? ` ( ${
+                        sheetDepartment === '__all__'
+                          ? 'جميع الأقسام'
+                          : HR_DEPARTMENT_LABELS[sheetDepartment as HRDepartmentKey] || sheetDepartment
+                      } )`
+                    : ''}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-slate-500">
+                <span>عدد الصفوف / الصفحات:</span>
+                <span className="font-mono font-black text-slate-800">
+                  {sheetDepartment
+                    ? `${activeDepartmentEmployees.length} موظف • ${Math.max(
+                        1,
+                        Math.ceil(Math.max(1, activeDepartmentEmployees.length) / 20)
+                      )} صفحة A4`
+                    : `${sheetBlankRows} صف فارغ • ${Math.max(
+                        1,
+                        Math.ceil(sheetBlankRows / 20)
+                      )} صفحة A4`}
+                </span>
+              </div>
+              <p className="text-[10px] text-slate-500 pt-1">
+                تبقى خانات «السلفة» و«المستحق» و«استلام» فارغة تماماً للكتابة والتوقيع بالقلم، مع تكرار الهيدر والتوقيعات الثلاثة في كل صفحة تلقائياً.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setIsLoanSheetOpen(false)}
+                className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-[11px] font-black hover:bg-slate-200 transition cursor-pointer"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                onClick={printEmptyLoanForm}
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-slate-900 text-white text-[11px] font-black hover:bg-slate-800 transition cursor-pointer"
+              >
+                <Printer className="w-4 h-4" />
+                طباعة ورقة السُلف
+              </button>
+            </div>
+          </div>
         </Modal>
       )}
 

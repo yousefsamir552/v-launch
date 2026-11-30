@@ -298,6 +298,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
     finishingRecords,
     assemblyStageRecords,
     packagingRequirements,
+    modelSecondaryRequirements,
     getModelParts,
     getPartStages,
     getModelColorList,
@@ -380,6 +381,8 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
 
     const pkgReqByModel = new Map<string, (typeof packagingRequirements)[number]>();
     packagingRequirements.forEach((p) => pkgReqByModel.set(p.model_id, p));
+    const secReqByModel = new Map<string, (typeof modelSecondaryRequirements)[number]>();
+    modelSecondaryRequirements.forEach((s) => secReqByModel.set(s.model_id, s));
 
     const sizeDefById = new Map<string, string>();
     sizeDefs.forEach((s) => sizeDefById.set(s.id, s.name));
@@ -524,21 +527,43 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
               .reduce((sum, pq) => sum + pq.qty, 0);
 
       const pkgReq = pkgReqByModel.get(model.id);
-      const photoStatus: 'done' | 'sent' | 'none' = pkgReq?.received_from_photo_date
+      const secReq = secReqByModel.get(model.id);
+      const photoStatus: 'done' | 'sent' | 'none' = secReq
+        ? secReq.photo_status === 'received'
+          ? 'done'
+          : secReq.photo_status === 'in_progress'
+          ? 'sent'
+          : 'none'
+        : pkgReq?.received_from_photo_date
         ? 'done'
         : pkgReq?.sent_to_photo_date
         ? 'sent'
         : 'none';
-      const cardStatus: 'done' | 'sent' | 'none' = pkgReq?.received_printed_cards_date
+      const cardStatus: 'done' | 'sent' | 'none' = secReq
+        ? secReq.cards_status === 'received' && secReq.photo_paper_status === 'received'
+          ? 'done'
+          : secReq.cards_status !== 'not_started' ||
+            secReq.photo_paper_status !== 'not_started' ||
+            secReq.barcode_status !== 'not_started'
+          ? 'sent'
+          : 'none'
+        : pkgReq?.received_printed_cards_date
         ? 'done'
         : pkgReq?.sent_to_print_cards_date
         ? 'sent'
         : 'none';
-      const photoSentQty = Number(pkgReq?.photography_sent_qty || 0);
-      const photoReceivedQty = Number(pkgReq?.photography_received_qty || 0);
-      const photoShortage = Number(pkgReq?.photography_shortage || 0);
-      const photoOutstanding =
-        Number(pkgReq?.photography_outstanding_qty || 0) || photographyOutstandingOf(model);
+      const photoSentQty = secReq
+        ? Number(secReq.photo_sent_qty || 0)
+        : Number(pkgReq?.photography_sent_qty || 0);
+      const photoReceivedQty = secReq
+        ? Number(secReq.photo_received_qty || 0)
+        : Number(pkgReq?.photography_received_qty || 0);
+      const photoShortage = secReq
+        ? Number(secReq.photo_shortage || 0)
+        : Number(pkgReq?.photography_shortage || 0);
+      const photoOutstanding = secReq
+        ? Number(secReq.photo_outstanding_qty || Math.max(0, photoSentQty - photoReceivedQty))
+        : Number(pkgReq?.photography_outstanding_qty || 0) || photographyOutstandingOf(model);
       const destShortage = destShortageByModel.get(model.id) || 0;
 
       const notesParts = [
@@ -760,6 +785,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
     finishingRecords,
     assemblyStageRecords,
     packagingRequirements,
+    modelSecondaryRequirements,
     stage,
     getModelParts,
     getPartStages,

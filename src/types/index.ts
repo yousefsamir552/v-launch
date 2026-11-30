@@ -179,6 +179,9 @@ export interface RolePermissions {
 
   // Dedicated permission for Model Stage History / Undo (سجل المراحل والتراجع)
   model_stage_rollback?: boolean;
+
+  // Dedicated permission for Model Secondary Requirements (التصوير / ورق التصوير / الباركود / الكروت)
+  model_secondary_requirements?: boolean;
 }
 
 export type NavigationMode = 'sidebar' | 'cards';
@@ -334,6 +337,9 @@ export interface UserPermissions {
 
   // Model Stage History / Undo rollback override
   model_stage_rollback?: boolean;
+
+  // Model Secondary Requirements override
+  model_secondary_requirements?: boolean;
 
   [key: string]: any;
 }
@@ -920,6 +926,58 @@ export interface PackagingRequirement {
   is_complete: boolean;
   notes?: string;
   updated_at?: string;
+}
+
+export type SecondaryReqStatus = 'not_started' | 'in_progress' | 'received';
+
+export const SECONDARY_REQ_STATUS_LABELS: Record<SecondaryReqStatus, string> = {
+  not_started: 'لم يبدأ',
+  in_progress: 'قيد التنفيذ',
+  received: 'تم الاستلام'
+};
+
+export interface ModelSecondaryRequirement {
+  id: string;
+  model_id: string;
+  model_code: string;
+  model_type?: string;
+  model_status?: string;
+  model_image?: string;
+  // 1. التصوير
+  photo_status: SecondaryReqStatus;
+  photo_sent_qty: number;
+  photo_studio_name: string;
+  photo_sent_date?: string | null;
+  photo_received_date?: string | null;
+  photo_received_qty: number;
+  photo_outstanding_qty?: number;
+  photo_shortage?: number;
+  photo_notes: string;
+  // 2. ورق التصوير
+  photo_paper_status: SecondaryReqStatus;
+  photo_paper_printer_name: string;
+  photo_paper_requested_qty: number;
+  photo_paper_sent_date?: string | null;
+  photo_paper_received_date?: string | null;
+  photo_paper_received_qty: number;
+  photo_paper_notes: string;
+  // 3. الباركود
+  barcode_status: SecondaryReqStatus;
+  barcode_requested_qty: number;
+  barcode_ordered_date?: string | null;
+  barcode_received_date?: string | null;
+  barcode_notes: string;
+  // 4. الكروت
+  cards_status: SecondaryReqStatus;
+  cards_printer_name: string;
+  cards_requested_qty: number;
+  cards_ordered_date?: string | null;
+  cards_received_date?: string | null;
+  cards_received_qty: number;
+  cards_notes: string;
+  is_all_complete?: boolean;
+  updated_at?: string;
+  packagingRequirement?: PackagingRequirement | null;
 }
 
 export interface FinishingRecord {

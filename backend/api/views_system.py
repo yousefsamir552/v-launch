@@ -754,6 +754,7 @@ class FactoryResetViewSet(viewsets.ViewSet):
                 _count_and_delete(FinishingRecord.objects.all(), 'سجلات التشطيب', summary)
                 _count_and_delete(AssemblyStageRecord.objects.all(), 'سجلات الأسمبلي', summary)
                 _count_and_delete(WorkshopEvaluation.objects.all(), 'تقييمات الورش', summary)
+                _count_and_delete(ModelSecondaryRequirement.objects.all(), 'المتطلبات الثانوية للموديلات', summary)
                 _count_and_delete(PackagingRequirement.objects.all(), 'متطلبات التعبئة', summary)
                 _count_and_delete(ModelRequirement.objects.all(), 'متطلبات الموديلات', summary)
                 _count_and_delete(ModelAccessory.objects.all(), 'إكسسوارات الموديلات', summary)

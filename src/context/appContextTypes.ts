@@ -49,6 +49,7 @@ import {
   AppNotification,
   InternalMessage,
   PackagingRequirement,
+  ModelSecondaryRequirement,
   PackagingStepKey,
   FinishingRecord,
   AssemblyStageRecord,
@@ -268,6 +269,7 @@ export interface AppContextType {
   printDispatches: PrintDispatch[];
   sewingDispatches: SewingDispatch[];
   packagingRequirements: PackagingRequirement[];
+  modelSecondaryRequirements: ModelSecondaryRequirement[];
   finishingRecords: FinishingRecord[];
   assemblyStageRecords: AssemblyStageRecord[];
   workshopEvaluations: WorkshopEvaluation[];
@@ -379,6 +381,7 @@ export interface AppContextType {
   /** صلاحية مستقلة لتخصيص شكل التنقل والواجهة (وضع الكروت / Accordion / ترتيب الكروت). */
   canCustomizeNavigation: () => boolean;
   canRollbackModelStage: () => boolean;
+  canAccessModelSecondaryRequirements: (requireEdit?: boolean) => boolean;
 
   // User Navigation & UI Preferences (تفضيلات التنقل والواجهة لكل مستخدم)
   uiPreferences: UIPreferences;
@@ -739,6 +742,7 @@ export interface AppContextType {
     totalCost?: number;
     notes?: string;
     clientId?: string;
+    allowOverLimit?: boolean;
   }) => Promise<boolean>;
   receiveModelFromSewing: (
     dispatchId: string,
@@ -752,6 +756,11 @@ export interface AppContextType {
 
   // Assembly & Packaging Actions (الأسمبلي والأمبالاج)
   getPackagingRequirement: (modelId: string) => PackagingRequirement | undefined;
+  getModelSecondaryRequirement: (modelId: string) => ModelSecondaryRequirement | undefined;
+  updateModelSecondaryRequirement: (
+    modelId: string,
+    patch: Partial<ModelSecondaryRequirement>
+  ) => Promise<ModelSecondaryRequirement | null>;
   setPackagingStep: (
     modelId: string,
     step: PackagingStepKey,

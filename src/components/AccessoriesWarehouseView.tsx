@@ -70,6 +70,15 @@ const PERMIT_PART_LABELS: Record<string, string> = {
   single: 'قطعة واحدة'
 };
 
+const formatAccQty = (val: unknown): string => {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return '0';
+  const rounded = Math.round(n * 1000) / 1000;
+  return Number.isInteger(rounded)
+    ? rounded.toLocaleString('en-US', { maximumFractionDigits: 0 })
+    : rounded.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+};
+
 export const AccessoriesWarehouseView: React.FC = () => {
   const {
     accessoryTypes,
@@ -209,7 +218,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
   const lowStockItems = accessoryItems
     .map((item) => {
       const sup = suppliers.find((s) => s.id === item.supplier_id);
-      const available = Number((item.quantity - item.reserved_quantity).toFixed(2));
+      const available = Number((item.quantity - item.reserved_quantity).toFixed(3));
 
       // بضاعة الرصيد السابق / المرحّل تُصفّى فقط ولا تُحسب ضمن النواقص أبداً.
       if (item.usage_type === 'carryover') {
@@ -274,8 +283,8 @@ export const AccessoriesWarehouseView: React.FC = () => {
       return true;
     })
     .sort((a, b) => {
-      const availA = Number((a.quantity - a.reserved_quantity).toFixed(2));
-      const availB = Number((b.quantity - b.reserved_quantity).toFixed(2));
+      const availA = Number((a.quantity - a.reserved_quantity).toFixed(3));
+      const availB = Number((b.quantity - b.reserved_quantity).toFixed(3));
       if (accSortBy === 'code_desc') return compareNatural(b.code, a.code);
       if (accSortBy === 'qty_desc') return Number(b.quantity || 0) - Number(a.quantity || 0);
       if (accSortBy === 'qty_asc') return Number(a.quantity || 0) - Number(b.quantity || 0);
@@ -572,7 +581,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
 
   const handleOpenReorder = (item: AccessoryItem, suggestedDeficit?: number) => {
     const sup = suppliers.find((s) => s.id === item.supplier_id);
-    const available = Number((item.quantity - item.reserved_quantity).toFixed(2));
+    const available = Number((item.quantity - item.reserved_quantity).toFixed(3));
     setReorderItem({ item, supplier: sup, available, deficit: suggestedDeficit });
     setReorderQty(suggestedDeficit && suggestedDeficit > 0 ? suggestedDeficit : 100);
     setReorderNotes('');
@@ -704,7 +713,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                 modelId: linkedModel.id,
                 target_type: addForm.linkSection,
                 piece_consumption: Math.max(0, Number(addForm.pieceConsumption) || 1),
-                ...(targetQty > 0 ? { planned_quantity: Math.round(targetQty) } : {})
+                ...(targetQty > 0 ? { planned_quantity: Number(targetQty.toFixed(3)) } : {})
               }
             }
           : {})
@@ -1260,7 +1269,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
         {filteredAccessories.map((item) => {
           const supplier = suppliers.find((s) => s.id === item.supplier_id);
-          const available = Number((item.quantity - item.reserved_quantity).toFixed(2));
+          const available = Number((item.quantity - item.reserved_quantity).toFixed(3));
           const isCustom = item.usage_type === 'custom_model';
           const isCarryover = item.usage_type === 'carryover';
           const threshold = Number(item.min_threshold ?? 0);
@@ -1359,8 +1368,8 @@ export const AccessoriesWarehouseView: React.FC = () => {
                     <div className="flex items-center justify-between gap-2">
                       <div>
                         <span className="text-[10px] text-slate-400 block">المتاح للتصميم:</span>
-                        <strong className={`text-base font-black ${isLow ? 'text-amber-600' : 'text-slate-900'}`}>
-                          {available} {item.unit}
+                        <strong className={`text-base font-black font-mono ${isLow ? 'text-amber-600' : 'text-slate-900'}`}>
+                          {formatAccQty(available)} {item.unit}
                         </strong>
                       </div>
 
@@ -1369,12 +1378,12 @@ export const AccessoriesWarehouseView: React.FC = () => {
                           {isCustom ? 'الكمية المستهدفة:' : 'حد التنبيه:'}
                         </span>
                         <div className="flex items-center gap-1 justify-end">
-                          <span className="text-xs font-bold text-slate-700">
+                          <span className="text-xs font-bold font-mono text-slate-700">
                             {isCustom
-                              ? `${item.target_quantity ?? threshold} ${item.unit}`
+                              ? `${formatAccQty(item.target_quantity ?? threshold)} ${item.unit}`
                               : isCarryover || threshold <= 0
                               ? 'ملغي (0)'
-                              : `${threshold} ${item.unit}`}
+                              : `${formatAccQty(threshold)} ${item.unit}`}
                           </span>
                           {canEdit && (
                             <button
@@ -1393,11 +1402,11 @@ export const AccessoriesWarehouseView: React.FC = () => {
                     <div className="flex items-center justify-between gap-2 border-t border-slate-200/70 pt-1.5 text-[10px] font-bold">
                       <span className="text-slate-500">
                         الرصيد الفعلي:{' '}
-                        <strong className="text-slate-800">{item.quantity} {item.unit}</strong>
+                        <strong className="text-slate-800 font-mono">{formatAccQty(item.quantity)} {item.unit}</strong>
                       </span>
                       <span className="text-slate-500">
                         محجوز للموديلات:{' '}
-                        <strong className="text-pink-700">{item.reserved_quantity} {item.unit}</strong>
+                        <strong className="text-pink-700 font-mono">{formatAccQty(item.reserved_quantity)} {item.unit}</strong>
                       </span>
                     </div>
                   </div>
@@ -1687,20 +1696,20 @@ export const AccessoriesWarehouseView: React.FC = () => {
                                 {partLabel}
                               </span>
                             </div>
-                            <div className="col-span-2 text-center text-xs font-black text-slate-700">
-                              {Number(line.planned_quantity || 0)}
+                            <div className="col-span-2 text-center text-xs font-black font-mono text-slate-700">
+                              {formatAccQty(line.planned_quantity || 0)}
                             </div>
                             <div className="col-span-3 flex justify-center">
                               {permitIssuedMode ? (
-                                <span className="text-xs font-black text-emerald-700">
-                                  {Number(line.issued_quantity ?? line.planned_quantity ?? 0)}{' '}
+                                <span className="text-xs font-black font-mono text-emerald-700">
+                                  {formatAccQty(line.issued_quantity ?? line.planned_quantity ?? 0)}{' '}
                                   {line.unit || 'قطعة'}
                                 </span>
                               ) : (
                                 <input
                                   type="number"
                                   min={0}
-                                  step="0.01"
+                                  step="0.001"
                                   value={Number.isFinite(required) ? required : 0}
                                   onChange={(e) =>
                                     setPermitQuantity(
@@ -1911,6 +1920,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                         <input
                           type="number"
                           min="0"
+                          step="0.001"
                           required
                           value={addForm.targetQuantity}
                           onChange={(e) => setAddForm({ ...addForm, targetQuantity: Number(e.target.value) })}
@@ -1961,8 +1971,8 @@ export const AccessoriesWarehouseView: React.FC = () => {
                             <label className="block text-[11px] font-bold text-slate-700 mb-1">استهلاك القطعة الواحدة</label>
                             <input
                               type="number"
-                              min="0.01"
-                              step="0.01"
+                              min="0.001"
+                              step="0.001"
                               value={addForm.pieceConsumption}
                               onChange={(e) =>
                                 setAddForm({
@@ -2050,6 +2060,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                   <input
                     type="number"
                     min="0"
+                    step="0.001"
                     value={addForm.quantity}
                     onChange={(e) => setAddForm({ ...addForm, quantity: Number(e.target.value) })}
                     className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 font-bold focus:outline-hidden"
@@ -2066,6 +2077,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                     <input
                       type="number"
                       min="0"
+                      step="0.001"
                       required
                       value={addForm.minThreshold}
                       onChange={(e) => setAddForm({ ...addForm, minThreshold: Number(e.target.value) })}
@@ -2293,6 +2305,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                       <input
                         type="number"
                         min="0"
+                        step="0.001"
                         required
                         value={editForm.targetQuantity}
                         onChange={(e) => setEditForm({ ...editForm, targetQuantity: Number(e.target.value) })}
@@ -2365,6 +2378,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                   <input
                     type="number"
                     min="0"
+                    step="0.001"
                     value={editForm.quantity}
                     onChange={(e) => setEditForm({ ...editForm, quantity: Number(e.target.value) })}
                     className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 font-bold focus:outline-hidden"
@@ -2381,6 +2395,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                     <input
                       type="number"
                       min="0"
+                      step="0.001"
                       required
                       value={editForm.minThreshold}
                       onChange={(e) => setEditForm({ ...editForm, minThreshold: Number(e.target.value) })}
@@ -2644,7 +2659,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                             }`}
                           >
                             {isAdd ? '+' : '−'}
-                            {Number(tx.amount || 0).toLocaleString('en-US')}
+                            {formatAccQty(tx.amount || 0)}
                           </td>
                           <td className="border border-slate-200 p-2 text-center font-bold text-slate-700 whitespace-nowrap">
                             {tx.model_code_ref || '—'}
@@ -2875,8 +2890,8 @@ export const AccessoriesWarehouseView: React.FC = () => {
                 <label className="block text-xs font-bold text-slate-700 mb-1">الكمية ({activeItem.unit}) *</label>
                 <input
                   type="number"
-                  min="0.1"
-                  step="any"
+                  min="0.001"
+                  step="0.001"
                   required
                   value={transForm.amount}
                   onChange={(e) => setTransForm({ ...transForm, amount: Number(e.target.value) })}
@@ -2947,7 +2962,8 @@ export const AccessoriesWarehouseView: React.FC = () => {
                 </label>
                 <input
                   type="number"
-                  min="1"
+                  min="0.001"
+                  step="0.001"
                   required
                   value={reorderQty}
                   onChange={(e) => setReorderQty(Number(e.target.value))}

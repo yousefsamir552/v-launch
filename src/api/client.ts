@@ -588,6 +588,22 @@ export const api = {
       body: JSON.stringify(data)
     }),
 
+  // المتطلبات الثانوية للموديلات (التصوير / ورق التصوير / الباركود / الكروت)
+  getModelSecondaryRequirements: (params?: { search?: string; model_id?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set('search', params.search);
+    if (params?.model_id) qs.set('model_id', params.model_id);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<any[]>(`/model-secondary-requirements/${suffix}`);
+  },
+  getModelSecondaryRequirement: (modelId: string) =>
+    request<any>(`/model-secondary-requirements/${encodeURIComponent(modelId)}/`),
+  updateModelSecondaryRequirement: (modelId: string, data: any) =>
+    request<any>(`/model-secondary-requirements/${encodeURIComponent(modelId)}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(data)
+    }),
+
   // الأسمبلي والأمبالاج (Assembly & Packaging)
   getPackagingRequirement: (modelId: string) =>
     request<any>(`/models/${encodeURIComponent(modelId)}/packaging_requirement/`),

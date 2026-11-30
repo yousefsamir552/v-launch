@@ -478,15 +478,35 @@ export const SewingView: React.FC = () => {
   const pendingDispatchReqIdRef = React.useRef<string | null>(null);
   const [isDispatchSubmitting, setIsDispatchSubmitting] = useState(false);
   const [isReceivingSubmitting, setIsReceivingSubmitting] = useState(false);
+  const [overLimitConfirm, setOverLimitConfirm] = useState<{
+    partCut: number;
+    alreadySent: number;
+    available: number;
+    requested: number;
+    overBy: number;
+  } | null>(null);
 
-  const handleSubmitDispatch = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const selectedDispatchLimits = useMemo(() => {
+    const model = models.find((m) => m.id === selectedModelId);
+    if (!model) return { partCut: 0, alreadySent: 0, available: 0 };
+    let partCut = 0;
+    if (dispatchPieceType === 'shirt') partCut = Number(model.cut_shirt_pieces || 0);
+    else if (dispatchPieceType === 'pants') partCut = Number(model.cut_pants_pieces || 0);
+    else if (dispatchPieceType === 'jacket') partCut = Number(model.cut_jacket_pieces || 0);
+    if (partCut <= 0) partCut = Number(model.total_cut_pieces || 0);
+    const alreadySent = sewingDispatches
+      .filter(
+        (d) =>
+          d.model_id === model.id &&
+          (d.piece_type || 'shirt') === dispatchPieceType
+      )
+      .reduce((sum, d) => sum + Number(d.pieces_count || 0), 0);
+    const available = Math.max(0, partCut - alreadySent);
+    return { partCut, alreadySent, available };
+  }, [models, selectedModelId, dispatchPieceType, sewingDispatches]);
+
+  const executeDispatchSubmit = async (allowOverLimit: boolean) => {
     if (submitLockRef.current || isDispatchSubmitting) return;
-    if (!selectedModelId || !resolvedWorkshopName || piecesCount <= 0 || !expectedDeliveryDate) {
-      alert('يرجى ملء جميع الحقول المطلوبة وتحديد اسم الورشة وتاريخ الاستلام المتوقع');
-      return;
-    }
-
     if (!pendingDispatchReqIdRef.current) {
       pendingDispatchReqIdRef.current = makeIdempotentRequestId('sew-disp');
     }
@@ -505,7 +525,8 @@ export const SewingView: React.FC = () => {
         pieceLabel: dispatchPieceLabel,
         // يظهر ويُرسل فقط لمن يملك صلاحية تعديل أسعار المكن.
         costPerPiece: canEditSewingPrices() ? Math.max(0, parseFloat(sewingCost) || 0) : undefined,
-        notes: allowSewingNotes ? dispatchNotes.trim() : ''
+        notes: allowSewingNotes ? dispatchNotes.trim() : '',
+        allowOverLimit
       });
     } finally {
       submitLockRef.current = false;
@@ -514,6 +535,7 @@ export const SewingView: React.FC = () => {
 
     if (ok) {
       pendingDispatchReqIdRef.current = null;
+      setOverLimitConfirm(null);
       setShowDispatchModal(false);
       setSelectedModelId('');
       setWorkshopSelection('');
@@ -523,6 +545,29 @@ export const SewingView: React.FC = () => {
       setSewingCost('');
       setDispatchNotes('');
     }
+  };
+
+  const handleSubmitDispatch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitLockRef.current || isDispatchSubmitting) return;
+    if (!selectedModelId || !resolvedWorkshopName || piecesCount <= 0 || !expectedDeliveryDate) {
+      alert('يرجى ملء جميع الحقول المطلوبة وتحديد اسم الورشة وتاريخ الاستلام المتوقع');
+      return;
+    }
+
+    const { partCut, alreadySent, available } = selectedDispatchLimits;
+    if (partCut > 0 && alreadySent + piecesCount > partCut) {
+      setOverLimitConfirm({
+        partCut,
+        alreadySent,
+        available,
+        requested: piecesCount,
+        overBy: alreadySent + piecesCount - partCut
+      });
+      return;
+    }
+
+    await executeDispatchSubmit(false);
   };
 
   const handleReceive = (dispatch: SewingDispatch) => {
@@ -565,7 +610,7 @@ export const SewingView: React.FC = () => {
       alert('اختر صنف الإكسسوار المطلوب صرفه');
       return;
     }
-    const qty = Math.floor(Number(extraAccessoryQty) || 0);
+    const qty = Math.round((Number(extraAccessoryQty) || 0) * 1000) / 1000;
     if (qty <= 0) {
       alert('أدخل كمية صرف أكبر من صفر');
       return;
@@ -1387,6 +1432,25 @@ export const SewingView: React.FC = () => {
                     onChange={(e) => setPiecesCount(parseInt(e.target.value) || 0)}
                     className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs text-center font-bold focus:ring-2 focus:ring-emerald-700 focus:outline-hidden"
                   />
+                  {selectedDispatchLimits.partCut > 0 && (
+                    <p
+                      className={`mt-1 text-[10px] font-bold ${
+                        selectedDispatchLimits.alreadySent + piecesCount > selectedDispatchLimits.partCut
+                          ? 'text-amber-700'
+                          : 'text-slate-500'
+                      }`}
+                    >
+                      المتاح من المقصوص: {selectedDispatchLimits.available.toLocaleString('en-US')} /{' '}
+                      {selectedDispatchLimits.partCut.toLocaleString('en-US')} قطعة
+                      {selectedDispatchLimits.alreadySent + piecesCount > selectedDispatchLimits.partCut
+                        ? ` (زيادة +${(
+                            selectedDispatchLimits.alreadySent +
+                            piecesCount -
+                            selectedDispatchLimits.partCut
+                          ).toLocaleString('en-US')} — يتطلب تأكيداً إضافياً)`
+                        : ''}
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -1714,9 +1778,10 @@ export const SewingView: React.FC = () => {
                 <input
                   type="number"
                   required
-                  min={1}
+                  min="0.001"
+                  step="0.001"
                   value={extraAccessoryQty || ''}
-                  onChange={(e) => setExtraAccessoryQty(parseInt(e.target.value) || 0)}
+                  onChange={(e) => setExtraAccessoryQty(parseFloat(e.target.value) || 0)}
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm text-center font-black text-amber-800 focus:ring-2 focus:ring-amber-600 focus:outline-hidden"
                 />
                 {(() => {
@@ -1758,6 +1823,74 @@ export const SewingView: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* نافذة تأكيد تجاوز العدد المقصوص عند الإرسال لورشة المكن */}
+      {overLimitConfirm && (
+        <div className="fixed inset-0 z-[60] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl w-full max-w-md p-6 shadow-2xl border border-amber-200 animate-in fade-in zoom-in-95 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="font-black text-slate-900 text-base">
+                  تأكيد تجاوز العدد المقصوص للمكن
+                </h3>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                  الكمية المدخلة أكبر من الكمية المتاحة من المقصوص لهذه القطعة. سيتم تسجيل هذا التجاوز في سجل المراقبة (Audit Log).
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 text-center bg-amber-50/70 border border-amber-200 rounded-2xl p-3">
+              <div>
+                <span className="block text-[10px] font-bold text-slate-500">المتاح للإرسال</span>
+                <strong className="text-sm font-black font-mono text-slate-900">
+                  {overLimitConfirm.available.toLocaleString('en-US')}
+                </strong>
+              </div>
+              <div>
+                <span className="block text-[10px] font-bold text-slate-500">الكمية المدخلة</span>
+                <strong className="text-sm font-black font-mono text-indigo-700">
+                  {overLimitConfirm.requested.toLocaleString('en-US')}
+                </strong>
+              </div>
+              <div>
+                <span className="block text-[10px] font-bold text-amber-700">مقدار الزيادة</span>
+                <strong className="text-sm font-black font-mono text-rose-700">
+                  +{overLimitConfirm.overBy.toLocaleString('en-US')}
+                </strong>
+              </div>
+            </div>
+
+            <p className="text-[11px] font-bold text-slate-500">
+              إجمالي المقصوص للقطعة: <span className="font-mono text-slate-800">{overLimitConfirm.partCut.toLocaleString('en-US')}</span> قطعة
+              {overLimitConfirm.alreadySent > 0
+                ? ` • مُرسل سابقاً: ${overLimitConfirm.alreadySent.toLocaleString('en-US')} قطعة`
+                : ''}
+            </p>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setOverLimitConfirm(null)}
+                disabled={isDispatchSubmitting}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black transition cursor-pointer"
+              >
+                تراجع وتعديل الكمية
+              </button>
+              <button
+                type="button"
+                disabled={isDispatchSubmitting}
+                onClick={() => void executeDispatchSubmit(true)}
+                className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black shadow-md shadow-amber-600/20 transition cursor-pointer disabled:opacity-60"
+              >
+                {isDispatchSubmitting ? 'جاري الإرسال...' : 'تأكيد الإرسال بالتجاوز'}
+              </button>
+            </div>
           </div>
         </div>
       )}

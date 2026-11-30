@@ -403,6 +403,12 @@ export const ADMIN_AND_SETTINGS_PERMISSIONS_LIST: {
     label: 'سجل المراحل والتراجع (History / Undo)',
     description: 'إرجاع أي موديل خطوة أو أكثر للخلف بأمان مع توثيق السبب وحفظ نسخة دائمة من البيانات المتراجع عنها (مفعّلة افتراضياً لـ sudo فقط)',
     badge: 'إدارة عليا'
+  },
+  {
+    key: 'model_secondary_requirements',
+    label: 'المتطلبات الثانوية للموديلات',
+    description: 'إدارة ومتابعة التصوير وورق التصوير والباركود والكروت للموديلات بشكل مستقل (متاحة أيضاً للإدارة وقسم الأسمبلي)',
+    badge: 'إنتاج وتجهيز'
   }
 ];
 
@@ -582,7 +588,8 @@ export const DEFAULT_PERMISSIONS: RolePermissions = {
   readiness_dest: false,
   previous_models_view: false,
   customize_navigation: false,
-  model_stage_rollback: false
+  model_stage_rollback: false,
+  model_secondary_requirements: false
 };
 
 export const RoleManagementSection: React.FC = () => {
@@ -816,6 +823,7 @@ export const RoleManagementSection: React.FC = () => {
         next.previous_models_view = true;
         next.customize_navigation = true;
         next.model_stage_rollback = false;
+        next.model_secondary_requirements = true;
       } else if (preset === 'all_view') {
         SYSTEM_SECTIONS.forEach((s) => {
           (next as any)[`${s.key}_view`] = true;
@@ -859,6 +867,7 @@ export const RoleManagementSection: React.FC = () => {
         next.readiness_dest = true;
         next.customize_navigation = false;
         next.model_stage_rollback = false;
+        next.model_secondary_requirements = true;
       } else if (preset === 'warehouse_only') {
         SYSTEM_SECTIONS.forEach((s) => {
           const isWh = s.key.includes('warehouse') || s.key === 'purchase_requests';

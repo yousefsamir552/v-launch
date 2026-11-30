@@ -150,7 +150,8 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
         readiness_dest: true,
         previous_models_view: true,
         customize_navigation: true,
-        model_stage_rollback: true
+        model_stage_rollback: true,
+        model_secondary_requirements: true
       };
     }
 
@@ -345,6 +346,25 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
     if (!currentUser) return false;
     if (currentUser.username?.toLowerCase() === 'sudo' || currentUser.is_sudo) return true;
     return hasSpecificPermission('model_stage_rollback');
+  };
+
+  const canAccessModelSecondaryRequirements = (requireEdit = false): boolean => {
+    if (!currentUser) return false;
+    if (currentUser.username?.toLowerCase() === 'sudo' || currentUser.is_sudo) return true;
+    if (
+      hasSpecificPermission('model_secondary_requirements') ||
+      hasSpecificPermission('manage_permissions')
+    ) {
+      return true;
+    }
+    if (requireEdit) {
+      return hasAssemblyPackagingAccess(true);
+    }
+    return (
+      hasAssemblyPackagingAccess(false) ||
+      hasPermission('models_tracking', false) ||
+      canAccessAnyReadiness()
+    );
   };
 
   const canAccessSettings = (): boolean => {
@@ -603,6 +623,7 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
     canViewPreviousModels,
     canCustomizeNavigation,
     canRollbackModelStage,
+    canAccessModelSecondaryRequirements,
     currentUserRank,
     visibleRankLevels,
     visibleRankOptions,

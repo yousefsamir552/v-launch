@@ -13,7 +13,7 @@ from .models import (
     CuttingRecord, QCRecord, PrintDispatch,
     SewingDispatch, AppNotification, InternalMessage, AuditLog,
     COMPOSITION_TO_PARTS, DEFAULT_GARMENT_COMPOSITION,
-    PackagingRequirement, FinishingRecord, AssemblyStageRecord,
+    PackagingRequirement, ModelSecondaryRequirement, FinishingRecord, AssemblyStageRecord,
     PackagingMaterialRule, PackagingMaterialSizeRule, PackagingMaterialTransaction,
     PACKAGING_MATERIAL_LABELS, PACKAGING_MATERIAL_EMOJI,
     PACKAGING_STEP_ORDER, PACKAGING_STEP_LABELS, ASSEMBLY_STAGE_LABELS,
@@ -259,12 +259,20 @@ def model_part_summary(model):
 
     # قطع العينات التي ما زالت في التصوير تُخصم مؤقتاً من الأطقم السليمة.
     photography_outstanding_qty = 0
+    sec_req = None
     try:
-        requirement = model.packaging_requirement
-    except PackagingRequirement.DoesNotExist:
-        requirement = None
-    if requirement is not None:
-        photography_outstanding_qty = max(0, int(requirement.photography_outstanding_qty or 0))
+        sec_req = model.secondary_requirement
+    except ModelSecondaryRequirement.DoesNotExist:
+        sec_req = None
+    if sec_req is not None:
+        photography_outstanding_qty = max(0, int(sec_req.photo_outstanding_qty or 0))
+    else:
+        try:
+            requirement = model.packaging_requirement
+        except PackagingRequirement.DoesNotExist:
+            requirement = None
+        if requirement is not None:
+            photography_outstanding_qty = max(0, int(requirement.photography_outstanding_qty or 0))
     finished_good_sets = max(0, healthy_sets - photography_outstanding_qty)
 
     # بعد المكن/التشطيب/الإنتاج التام يصبح عدد الأطقم التامة هو المعتمد فعلياً
@@ -850,20 +858,20 @@ def sync_reserved_quantities():
             .exclude(accessory_id_ref__isnull=True)
             .exclude(accessory_id_ref='')
         )
+        from decimal import Decimal as _Dec
         reserved_by_acc_ref = {}
         for m_acc in design_accs:
             ref = str(m_acc.accessory_id_ref).strip()
-            reserved_by_acc_ref[ref] = round(
-                reserved_by_acc_ref.get(ref, 0.0) + max(0.0, float(m_acc.planned_quantity or 0.0)),
-                3
-            )
+            qty_dec = max(_Dec('0'), _Dec(str(m_acc.planned_quantity or 0)))
+            reserved_by_acc_ref[ref] = (reserved_by_acc_ref.get(ref, _Dec('0')) + qty_dec).quantize(_Dec('0.001'))
 
         for acc in Accessory.objects.all():
             ext_id = acc.client_id or str(acc.id)
-            expected_acc_res = reserved_by_acc_ref.get(ext_id, 0.0)
+            expected_acc_res = reserved_by_acc_ref.get(ext_id, _Dec('0'))
             if str(acc.id) in reserved_by_acc_ref and ext_id != str(acc.id):
-                expected_acc_res = round(expected_acc_res + reserved_by_acc_ref[str(acc.id)], 3)
-            if round(float(acc.reserved_quantity or 0.0), 3) != expected_acc_res:
+                expected_acc_res = (expected_acc_res + reserved_by_acc_ref[str(acc.id)]).quantize(_Dec('0.001'))
+            current_res = _Dec(str(acc.reserved_quantity or 0)).quantize(_Dec('0.001'))
+            if current_res != expected_acc_res:
                 acc.reserved_quantity = expected_acc_res
                 acc.save(update_fields=['reserved_quantity'])
 
@@ -1004,8 +1012,9 @@ def refund_model_consumed_inventory(model, user_name=''):
                 item = Accessory.objects.select_for_update().get(pk=accessory_id)
             except Accessory.DoesNotExist:
                 continue
+            net_dec = _Decimal(str(net)).quantize(_Decimal('0.001'))
             cur = _Decimal(str(item.current_stock or 0))
-            item.current_stock = (cur + _Decimal(str(net))).quantize(_Decimal('0.001'))
+            item.current_stock = (cur + net_dec).quantize(_Decimal('0.001'))
             item.save(update_fields=['current_stock'])
 
             AccessoryTransaction.objects.create(
@@ -1013,7 +1022,7 @@ def refund_model_consumed_inventory(model, user_name=''):
                 accessory_code=item.code or '',
                 accessory_name=item.name or '',
                 operation='add',
-                amount=net,
+                amount=net_dec,
                 model=model if getattr(model, 'pk', None) else None,
                 model_code_ref=model.model_code,
                 notes=refund_note,
@@ -1101,7 +1110,7 @@ def refund_model_consumed_inventory(model, user_name=''):
         'fabric_total_quantity': round(sum(d['quantity'] for d in fabric_details), 2),
         'fabric_details': fabric_details,
         'accessories_count': len(accessory_details),
-        'accessories_total_quantity': round(sum(d['quantity'] for d in accessory_details), 2),
+        'accessories_total_quantity': round(sum(d['quantity'] for d in accessory_details), 3),
         'accessory_details': accessory_details,
         'packaging_materials_count': len(packaging_details),
         'packaging_total_quantity': round(sum(d['quantity'] for d in packaging_details), 3),

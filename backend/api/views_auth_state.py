@@ -324,14 +324,15 @@ class AuthViewSet(viewsets.ViewSet):
 # the frontend keeps its shape (no crash on `undefined.map`).
 # ---------------------------------------------------------------------------
 STATE_SECTION_KEYS = {
-    'models': ('design', 'cutting', 'printing', 'qc', 'sewing', 'assembly_packaging', 'tracking', 'reports', 'production_wh', 'accessories', 'purchase_requests', 'readiness'),
+    'models': ('design', 'cutting', 'printing', 'qc', 'sewing', 'assembly_packaging', 'tracking', 'reports', 'production_wh', 'accessories', 'purchase_requests', 'readiness', 'secondary_requirements'),
     'requirements': ('design', 'cutting', 'printing', 'qc', 'sewing', 'assembly_packaging', 'tracking', 'reports', 'production_wh', 'readiness'),
     'accessories': ('design', 'cutting', 'printing', 'qc', 'sewing', 'assembly_packaging', 'tracking', 'reports', 'production_wh', 'accessories', 'readiness'),
     'cuttingRecords': ('cutting', 'printing', 'qc', 'sewing', 'assembly_packaging', 'tracking', 'reports', 'production_wh', 'readiness'),
     'qcRecords': ('cutting', 'printing', 'qc', 'sewing', 'assembly_packaging', 'tracking', 'reports', 'production_wh', 'readiness'),
     'printDispatches': ('cutting', 'printing', 'qc', 'sewing', 'assembly_packaging', 'tracking', 'reports', 'production_wh', 'readiness'),
     'sewingDispatches': ('printing', 'qc', 'sewing', 'assembly_packaging', 'tracking', 'reports', 'production_wh', 'readiness'),
-    'packagingRequirements': ('assembly_packaging', 'tracking', 'reports', 'production_wh', 'readiness'),
+    'packagingRequirements': ('assembly_packaging', 'tracking', 'reports', 'production_wh', 'readiness', 'secondary_requirements'),
+    'modelSecondaryRequirements': ('assembly_packaging', 'tracking', 'reports', 'production_wh', 'readiness', 'secondary_requirements'),
     'finishingRecords': ('assembly_packaging', 'tracking', 'reports', 'production_wh', 'readiness'),
     'assemblyStageRecords': ('assembly_packaging', 'tracking', 'reports', 'production_wh', 'readiness'),
     'workshopEvaluations': ('qc', 'printing', 'sewing', 'assembly_packaging', 'tracking', 'reports'),
@@ -366,6 +367,11 @@ def visible_sections_for(profile):
         allowed.add('reports')
     if any(profile.has_perm(key) for key in READINESS_PERM_KEYS):
         allowed.add('readiness')
+    if (
+        profile.has_perm('model_secondary_requirements')
+        or profile.has_perm('manage_permissions')
+    ):
+        allowed.add('secondary_requirements')
     return allowed
 
 
@@ -527,6 +533,7 @@ class StateViewSet(viewsets.ViewSet):
             'printDispatches': PrintDispatchSerializer(PrintDispatch.objects.select_related('model').filter(model__is_deleted=False), many=True, context=req_ctx).data,
             'sewingDispatches': SewingDispatchSerializer(SewingDispatch.objects.select_related('model').filter(model__is_deleted=False), many=True, context=req_ctx).data,
             'packagingRequirements': PackagingRequirementSerializer(PackagingRequirement.objects.select_related('model').filter(model__is_deleted=False), many=True).data,
+            'modelSecondaryRequirements': ModelSecondaryRequirementSerializer(ModelSecondaryRequirement.objects.select_related('model').filter(model__is_deleted=False), many=True).data,
             'finishingRecords': FinishingRecordSerializer(FinishingRecord.objects.select_related('model').filter(model__is_deleted=False), many=True, context=req_ctx).data,
             'assemblyStageRecords': AssemblyStageRecordSerializer(AssemblyStageRecord.objects.select_related('model').filter(model__is_deleted=False), many=True, context=req_ctx).data,
             'workshopEvaluations': WorkshopEvaluationSerializer(

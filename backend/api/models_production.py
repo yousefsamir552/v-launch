@@ -149,15 +149,15 @@ class ModelAccessory(models.Model):
     accessory_code = models.CharField(max_length=100, blank=True, null=True, verbose_name="كود الإكسسوار")
     accessory_name = models.CharField(max_length=200, verbose_name="اسم الإكسسوار")
     target_type = models.CharField(max_length=20, choices=TARGET_TYPES, default='shirt', verbose_name="القسم المستهدف")
-    piece_consumption = models.FloatField(default=1.0, verbose_name="استهلاك القطعة الواحدة")
-    planned_quantity = models.FloatField(default=0.0, verbose_name="الكمية المخططة")
+    piece_consumption = models.DecimalField(max_digits=12, decimal_places=3, default=Decimal('1'), verbose_name="استهلاك القطعة الواحدة")
+    planned_quantity = models.DecimalField(max_digits=12, decimal_places=3, default=Decimal('0'), verbose_name="الكمية المخططة")
     unit = models.CharField(max_length=50, default="قطعة", verbose_name="الوحدة")
     image = models.TextField(blank=True, null=True, verbose_name="صورة الإكسسوار")
     # سعر الوحدة التاريخي وقت الصرف للموديل (لحساب التكلفة الفعلية لاحقاً).
     unit_price_snapshot = models.DecimalField(max_digits=12, decimal_places=2, default=0.0, verbose_name="سعر الوحدة وقت العملية")
     # دورة صرف الإكسسوار: يبقى محجوزاً حتى يؤكّد أمين مخزن الإكسسوارات الصرف الفعلي.
     is_issued = models.BooleanField(default=False, verbose_name="تم صرف الإكسسوار فعلياً")
-    issued_quantity = models.FloatField(default=0.0, verbose_name="الكمية المصروفة فعلياً")
+    issued_quantity = models.DecimalField(max_digits=12, decimal_places=3, default=Decimal('0'), verbose_name="الكمية المصروفة فعلياً")
     issued_to = models.CharField(max_length=150, blank=True, default='', verbose_name="اسم المستلم")
     issued_at = models.CharField(max_length=100, blank=True, default='', verbose_name="تاريخ ووقت الصرف")
     issued_by = models.CharField(max_length=150, blank=True, default='', verbose_name="أمين المخزن المنفذ للصرف")
@@ -630,6 +630,110 @@ class PackagingRequirement(models.Model):
 
     def __str__(self):
         return f"متطلبات أمبالاج {self.model.model_code} - {'مكتملة' if self.is_complete else 'غير مكتملة'}"
+
+
+SECONDARY_REQ_STATUS_CHOICES = [
+    ('not_started', 'لم يبدأ'),
+    ('in_progress', 'قيد التنفيذ'),
+    ('received', 'تم الاستلام'),
+]
+SECONDARY_REQ_STATUS_KEYS = [key for key, _label in SECONDARY_REQ_STATUS_CHOICES]
+SECONDARY_REQ_STATUS_LABELS = dict(SECONDARY_REQ_STATUS_CHOICES)
+
+
+class ModelSecondaryRequirement(models.Model):
+    """
+    المتطلبات الثانوية للموديل (مستقلة عن الأسمبلي والأمبالاج):
+      1. التصوير (خروج العينات للتصوير)
+      2. ورق التصوير (طباعة صور الموديل)
+      3. الباركود (طباعة استيكر الباركود)
+      4. الكروت (طباعة وتجهيز كروت الموديل)
+    ترتبط 1-1 بـ ModelItem وتُزامن تلقائياً مع PackagingRequirement وجاهزية الموديلات.
+    """
+    client_id = models.CharField(max_length=100, blank=True, null=True, db_index=True, verbose_name="المعرف")
+    model = models.OneToOneField(
+        ModelItem,
+        on_delete=models.CASCADE,
+        related_name='secondary_requirement',
+        verbose_name="الموديل",
+    )
+
+    # 1. التصوير (خروج العينات للتصوير)
+    photo_status = models.CharField(
+        max_length=20, choices=SECONDARY_REQ_STATUS_CHOICES, default='not_started', verbose_name="حالة التصوير"
+    )
+    photo_sent_qty = models.IntegerField(default=0, verbose_name="عدد القطع الخارجة للتصوير")
+    photo_studio_name = models.CharField(max_length=200, blank=True, default='', verbose_name="اسم المصور / الاستوديو")
+    photo_sent_date = models.DateField(blank=True, null=True, verbose_name="تاريخ الخروج للتصوير")
+    photo_received_date = models.DateField(blank=True, null=True, verbose_name="تاريخ الاستلام من التصوير")
+    photo_received_qty = models.IntegerField(default=0, verbose_name="العدد المستلم من التصوير")
+    photo_notes = models.TextField(blank=True, default='', verbose_name="ملاحظات التصوير")
+
+    # 2. ورق التصوير (طباعة صور الموديل)
+    photo_paper_status = models.CharField(
+        max_length=20, choices=SECONDARY_REQ_STATUS_CHOICES, default='not_started', verbose_name="حالة ورق التصوير"
+    )
+    photo_paper_printer_name = models.CharField(max_length=200, blank=True, default='', verbose_name="اسم المطبعة / الجهة (ورق التصوير)")
+    photo_paper_requested_qty = models.IntegerField(default=0, verbose_name="العدد المطلوب/المرسل (ورق التصوير)")
+    photo_paper_sent_date = models.DateField(blank=True, null=True, verbose_name="تاريخ الإرسال لطباعة الورق")
+    photo_paper_received_date = models.DateField(blank=True, null=True, verbose_name="تاريخ استلام ورق التصوير")
+    photo_paper_received_qty = models.IntegerField(default=0, verbose_name="العدد المستلم (ورق التصوير)")
+    photo_paper_notes = models.TextField(blank=True, default='', verbose_name="ملاحظات ورق التصوير")
+
+    # 3. الباركود (طباعة استيكر الباركود)
+    barcode_status = models.CharField(
+        max_length=20, choices=SECONDARY_REQ_STATUS_CHOICES, default='not_started', verbose_name="حالة الباركود"
+    )
+    barcode_requested_qty = models.IntegerField(default=0, verbose_name="العدد المطلوب/المطبوع (الباركود)")
+    barcode_ordered_date = models.DateField(blank=True, null=True, verbose_name="تاريخ طلب/طباعة الباركود")
+    barcode_received_date = models.DateField(blank=True, null=True, verbose_name="تاريخ استلام الباركود")
+    barcode_notes = models.TextField(blank=True, default='', verbose_name="ملاحظات الباركود")
+
+    # 4. الكروت (طباعة وتجهيز كروت الموديل)
+    cards_status = models.CharField(
+        max_length=20, choices=SECONDARY_REQ_STATUS_CHOICES, default='not_started', verbose_name="حالة الكروت"
+    )
+    cards_printer_name = models.CharField(max_length=200, blank=True, default='', verbose_name="اسم المطبعة / الجهة (الكروت)")
+    cards_requested_qty = models.IntegerField(default=0, verbose_name="العدد المطلوب/المطبوع (الكروت)")
+    cards_ordered_date = models.DateField(blank=True, null=True, verbose_name="تاريخ طلب الكروت")
+    cards_received_date = models.DateField(blank=True, null=True, verbose_name="تاريخ استلام الكروت")
+    cards_received_qty = models.IntegerField(default=0, verbose_name="العدد المستلم (الكروت)")
+    cards_notes = models.TextField(blank=True, default='', verbose_name="ملاحظات الكروت")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-updated_at', '-id']
+        verbose_name = "متطلبات ثانوية للموديل"
+        verbose_name_plural = "المتطلبات الثانوية للموديلات"
+
+    @property
+    def photo_outstanding_qty(self) -> int:
+        return max(0, int(self.photo_sent_qty or 0) - int(self.photo_received_qty or 0))
+
+    @property
+    def photo_shortage(self) -> int:
+        if self.photo_status != 'received' and not self.photo_received_date:
+            return 0
+        return self.photo_outstanding_qty
+
+    @property
+    def is_all_complete(self) -> bool:
+        return (
+            self.photo_status == 'received'
+            and self.photo_paper_status == 'received'
+            and self.barcode_status == 'received'
+            and self.cards_status == 'received'
+        )
+
+    def save(self, *args, **kwargs):
+        if not self.client_id:
+            self.client_id = generate_client_id('secreq')
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"المتطلبات الثانوية للموديل {self.model.model_code}"
 
 
 class FinishingRecord(models.Model):

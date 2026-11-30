@@ -38,7 +38,8 @@ import {
   LayoutGrid,
   PanelLeftClose,
   PanelLeftOpen,
-  RotateCcw
+  RotateCcw,
+  Camera
 } from 'lucide-react';
 import { InternalMessagingModal } from './InternalMessagingModal';
 import { MyProfileModal } from './MyProfileModal';
@@ -59,6 +60,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
     hasAssemblyPackagingAccess,
     canAccessSettings,
     canRollbackModelStage,
+    canAccessModelSecondaryRequirements,
     canManageHR,
     canAccessHRSection,
     canAccessReadinessStage,
@@ -311,6 +313,14 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
         icon: Boxes,
         color: 'text-orange-600',
         isVisible: hasAssemblyPackagingAccess()
+      },
+      {
+        kind: 'item',
+        id: 'model_secondary_requirements',
+        label: 'المتطلبات الثانوية للموديلات',
+        icon: Camera,
+        color: 'text-indigo-600',
+        isVisible: canAccessModelSecondaryRequirements()
       },
       {
         kind: 'group',

@@ -107,9 +107,9 @@ export const QCPrintPreviewModal: React.FC<QCPrintPreviewModalProps> = ({ config
 
           {/* Body */}
           <div className="p-5 overflow-y-auto space-y-4">
-            {/* Prominent Bold Stage Banner Preview */}
-            <div className="rounded-2xl bg-slate-900 text-white px-4 py-3 flex items-center justify-center gap-3 shadow-xs">
-              <span className="px-2.5 py-0.5 rounded-full bg-white text-slate-900 text-[11px] font-black">
+            {/* Clean Ink-Saving Stage Banner Preview */}
+            <div className="rounded-2xl bg-white text-black border-2 border-black px-4 py-3 flex items-center justify-center gap-3 shadow-xs">
+              <span className="px-2.5 py-0.5 rounded-full bg-white text-black border border-black text-[11px] font-black">
                 مرحلة الفرز والعد
               </span>
               <span className="text-xl font-black tracking-tight">{bannerLabel}</span>

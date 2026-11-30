@@ -377,6 +377,15 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
       }
     }
 
+    const modelAccsForCheck = accessories.filter((a) => a.model_id === data.modelId);
+    const anyIssuedAccChanged = modelAccsForCheck.some((a) => {
+      if (!a.is_issued) return false;
+      const newQty = data.accQuantities[a.id];
+      if (newQty === undefined) return false;
+      const oldQty = Number(a.issued_quantity ?? a.planned_quantity ?? 0);
+      return Math.abs(Number(newQty) - oldQty) > 0.0001;
+    });
+
     setRequirements((prev) =>
       prev.map((r) => {
         if (r.model_id !== data.modelId) return r;
@@ -427,10 +436,15 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
       }, auditHeadersForModel(model, 'التصميم'))
       .then((savedModel) => {
         setModels((prev) => prev.map((m) => (m.id === data.modelId ? savedModel : m)));
-        if (isPostCutting && anyFabricQtyChanged) {
+        if ((isPostCutting && anyFabricQtyChanged) || anyIssuedAccChanged) {
           refreshState();
-          logAction('مخزن القماش', `تعديل كمية قماش بعد القص للموديل ${model.model_code} مع تسوية رصيد المخزن`);
-          addFlashMessage('تم حفظ تعديل كمية القماش وتسوية رصيد مخزن القماش وسجل الحركات بنجاح');
+          if (anyIssuedAccChanged) {
+            logAction('مخزن الإكسسوارات', `تعديل إكسسوارات التصميم بعد الصرف للموديل ${model.model_code} مع تسوية رصيد المخزن`);
+            addFlashMessage('تم حفظ تعديل خطة الموديل وتسوية فروق الإكسسوارات/الخامات في المخزن تلقائياً');
+          } else {
+            logAction('مخزن القماش', `تعديل كمية قماش بعد القص للموديل ${model.model_code} مع تسوية رصيد المخزن`);
+            addFlashMessage('تم حفظ تعديل كمية القماش وتسوية رصيد مخزن القماش وسجل الحركات بنجاح');
+          }
         } else {
           logAction('التصميم', `تحديث خطة وخامات الموديل ${model.model_code} (حجز من المتاح للتصميم)`);
           addFlashMessage('تم حفظ خطة الموديل وخصم الكميات المحددة من (المتاح للتصميم) فقط بنجاح');
@@ -721,11 +735,20 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
   };
 
   const deleteModelAccessory = (accId: string) => {
+    const target = accessories.find((a) => a.id === accId);
     setAccessories((prev) => prev.filter((a) => a.id !== accId));
     api
       .deleteModelAccessory(accId)
-      .then(() => {
-        addFlashMessage('تم إزالة الإكسسوار من الموديل');
+      .then((res: any) => {
+        if (res?.refunded || target?.is_issued) {
+          refreshState();
+          const refundedQty = Number(res?.refunded_quantity ?? target?.issued_quantity ?? target?.planned_quantity ?? 0);
+          addFlashMessage(
+            `تم حذف الإكسسوار وإرجاع ${refundedQty.toLocaleString('en-US', { maximumFractionDigits: 3 })} ${target?.unit || ''} تلقائياً إلى رصيد مخزن الإكسسوارات`
+          );
+        } else {
+          addFlashMessage('تم إزالة الإكسسوار من الموديل');
+        }
       })
       .catch((err) => {
         refreshState();

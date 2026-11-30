@@ -50,8 +50,12 @@ const PART_LABELS: Record<string, string> = {
   single: 'قطعة واحدة'
 };
 
-const fmtNum = (value: number): string =>
-  (Number.isFinite(value) ? value : 0).toLocaleString('en-US');
+const fmtNum = (value: number): string => {
+  const n = Number.isFinite(value) ? Math.round(value * 1000) / 1000 : 0;
+  return Number.isInteger(n)
+    ? n.toLocaleString('en-US', { maximumFractionDigits: 0 })
+    : n.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+};
 
 export const printAccessoryIssueOrder = (options: AccessoryIssueOrderOptions): void => {
   logClientPrintAction(

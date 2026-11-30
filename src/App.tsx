@@ -32,6 +32,7 @@ import { HRView } from './components/HRView';
 import { LoginModal } from './components/LoginModal';
 import { NavigationCardsView } from './components/NavigationCardsView';
 import { ModelHistoryUndoView } from './components/ModelHistoryUndoView';
+import { ModelSecondaryRequirementsView } from './components/ModelSecondaryRequirementsView';
 
 export const App: React.FC = () => {
   const {
@@ -43,6 +44,7 @@ export const App: React.FC = () => {
     canAccessSettings,
     canViewAuditLogs,
     canRollbackModelStage,
+    canAccessModelSecondaryRequirements,
     canAccessHRSection,
     canAccessReadinessStage,
     globalSettings,
@@ -162,6 +164,7 @@ export const App: React.FC = () => {
       return hasPermission('models_tracking') || hasPermission('reports');
     }
     if (tab === 'assembly_packaging') return hasAssemblyPackagingAccess();
+    if (tab === 'model_secondary_requirements') return canAccessModelSecondaryRequirements();
     if (tab === 'reports') return hasPermission('reports');
     if (tab === 'settings') return canAccessSettings();
     if (tab === 'logs') return canViewAuditLogs();
@@ -376,6 +379,9 @@ export const App: React.FC = () => {
 
         {/* Assembly & Packaging Section (الأسمبلي والأمبالاج) */}
         {currentTab === 'assembly_packaging' && <AssemblyPackagingView />}
+
+        {/* Model Secondary Requirements Section (المتطلبات الثانوية للموديلات) */}
+        {currentTab === 'model_secondary_requirements' && <ModelSecondaryRequirementsView />}
 
         {/* Model Readiness Views (جاهزية الموديلات — 6 مراحل مستقلة) */}
         {currentTab in READINESS_TAB_STAGE && (

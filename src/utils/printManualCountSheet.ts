@@ -2,6 +2,7 @@ import { GarmentPart, ImageCropRegion, getPartLabel } from '../types';
 import { toLatinDigits } from './latinDigits';
 import {
   escapeHtml,
+  formatCleanLatinDate,
   logClientPrintAction,
   openUnifiedPrintWindow,
   renderSignatureBar,
@@ -83,8 +84,8 @@ export const QC_STAGE_BANNER_CSS = `
     align-items: center;
     justify-content: center;
     gap: 12px;
-    background: #000000;
-    color: #ffffff;
+    background: #ffffff;
+    color: #000000;
     border: 2px solid #000000;
     border-radius: 8px;
     padding: 6px 14px;
@@ -98,6 +99,7 @@ export const QC_STAGE_BANNER_CSS = `
     font-weight: 800;
     background: #ffffff;
     color: #000000;
+    border: 1.5px solid #000000;
     padding: 2px 10px;
     border-radius: 999px;
     letter-spacing: 0.2px;
@@ -106,6 +108,7 @@ export const QC_STAGE_BANNER_CSS = `
   .qc-stage-banner-title {
     font-size: 20px;
     font-weight: 900;
+    color: #000000;
     line-height: 1.15;
     letter-spacing: 0.3px;
   }
@@ -260,7 +263,7 @@ const QC_SHARED_PRINT_CSS = `
     page-break-inside: avoid;
   }
   .part-sec-title {
-    background: #e5e7eb;
+    background: #f8f9fa;
     border: 1.6px solid #000000;
     border-bottom: none;
     padding: 4px 8px;
@@ -288,7 +291,7 @@ const QC_SHARED_PRINT_CSS = `
     vertical-align: middle;
   }
   table.qc-grid th {
-    background: #e5e7eb !important;
+    background: #f8f9fa !important;
     font-size: 11.5px;
     font-weight: 900 !important;
     color: #000000 !important;
@@ -298,7 +301,7 @@ const QC_SHARED_PRINT_CSS = `
     text-align: center;
     font-weight: 900;
     font-size: 12px;
-    background: #f3f4f6 !important;
+    background: #f8f9fa !important;
   }
   table.qc-grid td.cell {
     height: var(--cell-h, 28px);
@@ -306,18 +309,18 @@ const QC_SHARED_PRINT_CSS = `
     font-weight: 800;
   }
   table.qc-grid td.c-size-total {
-    background: #f3f4f6 !important;
+    background: #ffffff !important;
     font-weight: 900;
   }
   table.qc-grid tr.row-color-total td {
-    background: #e5e7eb !important;
+    background: #f8f9fa !important;
     font-weight: 900 !important;
     font-size: 12px;
     height: 30px;
     border-top: 2px solid #000000 !important;
   }
   table.qc-grid tr.row-grand-total td {
-    background: #d1d5db !important;
+    background: #f8f9fa !important;
     font-weight: 900 !important;
     font-size: 13.5px;
     height: 34px;
@@ -326,7 +329,7 @@ const QC_SHARED_PRINT_CSS = `
   }
   .qc-grand-total-box {
     border: 2px solid #000000;
-    background: #e5e7eb;
+    background: #f8f9fa;
     border-radius: 6px;
     padding: 6px 12px;
     margin-bottom: 6px;
@@ -428,7 +431,7 @@ export const printManualCountSheet = (options: ManualCountSheetOptions): void =>
   }));
 
   const cellHeightPx = computeSizeRowHeightPx(sizes.length, normalizedParts.length);
-  const today = toLatinDigits(new Date().toLocaleDateString('ar-EG-u-nu-latn'));
+  const today = formatCleanLatinDate(new Date());
 
   const partSections = normalizedParts
     .map((part) => {
@@ -521,7 +524,7 @@ export const printManualCountSheet = (options: ManualCountSheetOptions): void =>
         <div class="qc-meta-item"><span class="qc-meta-k">كود الموديل:</span><span class="qc-meta-v num">${escapeHtml(modelCodeText)}</span></div>
         <div class="qc-meta-item"><span class="qc-meta-k">النوع:</span><span class="qc-meta-v">${escapeHtml(options.modelType || '—')}</span></div>
         <div class="qc-meta-item"><span class="qc-meta-k">المرحلة:</span><span class="qc-meta-v">${escapeHtml(bannerLabel)}</span></div>
-        <div class="qc-meta-item"><span class="qc-meta-k">التاريخ:</span><span class="qc-meta-v num">${escapeHtml(today)}</span></div>
+        <div class="qc-meta-item"><span class="qc-meta-k">التاريخ:</span><span class="qc-meta-v num"><span dir="ltr" style="unicode-bidi: isolate;">${escapeHtml(today)}</span></span></div>
       </div>
     </div>
 
@@ -579,7 +582,7 @@ export const printQCWorkerMatrixSheet = (options: QCWorkerMatrixSheetOptions): v
   );
   const parts = options.parts.length > 0 ? options.parts : [];
   const cellHeightPx = computeSizeRowHeightPx(sizes.length, Math.max(1, parts.length));
-  const today = toLatinDigits(new Date().toLocaleDateString('ar-EG-u-nu-latn'));
+  const today = formatCleanLatinDate(new Date());
 
   let grandModelGood = 0;
   let grandModelDef = 0;
@@ -726,7 +729,7 @@ export const printQCWorkerMatrixSheet = (options: QCWorkerMatrixSheetOptions): v
         <div class="qc-meta-item"><span class="qc-meta-k">كود الموديل:</span><span class="qc-meta-v num">${escapeHtml(modelCodeText)}</span></div>
         <div class="qc-meta-item"><span class="qc-meta-k">النوع:</span><span class="qc-meta-v">${escapeHtml(options.modelType || '—')}</span></div>
         <div class="qc-meta-item"><span class="qc-meta-k">المرحلة:</span><span class="qc-meta-v">${escapeHtml(bannerLabel)}</span></div>
-        <div class="qc-meta-item"><span class="qc-meta-k">التاريخ:</span><span class="qc-meta-v num">${escapeHtml(today)}</span></div>
+        <div class="qc-meta-item"><span class="qc-meta-k">التاريخ:</span><span class="qc-meta-v num"><span dir="ltr" style="unicode-bidi: isolate;">${escapeHtml(today)}</span></span></div>
       </div>
     </div>
 

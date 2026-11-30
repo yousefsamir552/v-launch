@@ -47,6 +47,7 @@ import {
   AppNotification,
   InternalMessage,
   PackagingRequirement,
+  ModelSecondaryRequirement,
   PackagingStepKey,
   FinishingRecord,
   AssemblyStageRecord,
@@ -155,6 +156,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [printDispatches, setPrintDispatches] = useState<PrintDispatch[]>([]);
   const [sewingDispatches, setSewingDispatches] = useState<SewingDispatch[]>([]);
   const [packagingRequirements, setPackagingRequirements] = useState<PackagingRequirement[]>([]);
+  const [modelSecondaryRequirements, setModelSecondaryRequirements] = useState<ModelSecondaryRequirement[]>([]);
   const [finishingRecords, setFinishingRecords] = useState<FinishingRecord[]>([]);
   const [assemblyStageRecords, setAssemblyStageRecords] = useState<AssemblyStageRecord[]>([]);
   const [workshopEvaluations, setWorkshopEvaluations] = useState<WorkshopEvaluation[]>([]);
@@ -430,6 +432,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setSewingDispatches(Array.isArray(state.sewingDispatches) ? state.sewingDispatches : []);
         setPackagingRequirements(
           Array.isArray(state.packagingRequirements) ? state.packagingRequirements : []
+        );
+        setModelSecondaryRequirements(
+          Array.isArray(state.modelSecondaryRequirements) ? state.modelSecondaryRequirements : []
         );
         setFinishingRecords(Array.isArray(state.finishingRecords) ? state.finishingRecords : []);
         setAssemblyStageRecords(
@@ -938,6 +943,46 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [packagingRequirements]
   );
 
+  const getModelSecondaryRequirement = useCallback(
+    (modelId: string): ModelSecondaryRequirement | undefined =>
+      modelSecondaryRequirements.find((req) => req.model_id === modelId),
+    [modelSecondaryRequirements]
+  );
+
+  const updateModelSecondaryRequirement = useCallback(
+    async (
+      modelId: string,
+      patch: Partial<ModelSecondaryRequirement>
+    ): Promise<ModelSecondaryRequirement | null> => {
+      try {
+        const saved: ModelSecondaryRequirement = await api.updateModelSecondaryRequirement(
+          modelId,
+          {
+            ...patch,
+            user_name: currentUser?.real_name || currentUser?.username || 'مسؤول المتطلبات الثانوية'
+          }
+        );
+        setModelSecondaryRequirements((prev) => [
+          saved,
+          ...prev.filter((item) => item.model_id !== saved.model_id && item.id !== saved.id)
+        ]);
+        if (saved.packagingRequirement) {
+          const pkg = saved.packagingRequirement;
+          setPackagingRequirements((prev) => [
+            pkg,
+            ...prev.filter((item) => item.model_id !== pkg.model_id && item.id !== pkg.id)
+          ]);
+        }
+        addFlashMessage('تم حفظ تحديثات المتطلبات الثانوية للموديل بنجاح');
+        return saved;
+      } catch (err: any) {
+        addFlashMessage(err?.message || 'فشل حفظ المتطلبات الثانوية للموديل', 'danger');
+        return null;
+      }
+    },
+    [currentUser, addFlashMessage]
+  );
+
   /** Independent stage per garment part, falling back to the model status. */
   const getPartStages = useCallback(
     (modelId: string): Partial<Record<GarmentPart, PartStage>> => {
@@ -1013,7 +1058,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const baseCtx: any = { currentUser, setCurrentUser, setCurrentUserState, isLoadingState, setIsLoadingState, globalSettings, setGlobalSettings, roles, setRoles, users, setUsers, onlineUsers, setOnlineUsers, sizeDefs, setSizeDefs, suppliers, setSuppliers, workshops, setWorkshops, fabrics, setFabrics, fabricColorsRaw, setFabricColors, fabricColors, fabricTransactions, setFabricTransactions, models, setModels, requirements, setRequirements, accessories, setAccessories, accessoryTypes, setAccessoryTypes, accessoryItemsRaw, setAccessoryItems, accessoryItems, accessoryTransactions, setAccessoryTransactions, purchaseRequests, setPurchaseRequests, cuttingRecords, setCuttingRecords, qcRecords, setQcRecords, printDispatches, setPrintDispatches, sewingDispatches, setSewingDispatches, packagingRequirements, setPackagingRequirements, finishingRecords, setFinishingRecords, assemblyStageRecords, setAssemblyStageRecords, workshopEvaluations, setWorkshopEvaluations, submitWorkshopEvaluation, packagingMaterialRules, setPackagingMaterialRules, internalMessages, setInternalMessages, auditLogs, setAuditLogs, flashMessages, setFlashMessages, readNotificationIds, setReadNotificationIds, snoozedNotifications, setSnoozedNotifications, designModelIdsSet, removeFlashMessage, addFlashMessage, refreshState, login, logout, logAction, updateGlobalSettings, formatSupplierWhatsappMessage, openWhatsAppOrder, addModelTimelineEvent, sendInternalMessage, markMessageRead, normalizePartKey, getModelParts, getModelColorList, getModelSizeList, getPackagingRequirement, getPartStages, isPackagingReady };
   const permHelpers = buildPermissionHelpers(baseCtx);
-  const { getUserPermissionsObject, hasSpecificPermission, hasPermission, ASSEMBLY_ACCESS_KEYS, hasAssemblyPackagingAccess, canManagePermissions, canManageUsers, canManageSuppliers, canManageSizes, canViewAuditLogs, canViewGlobalSettings, canEditHeaderSettings, canEditMessageTemplates, canAccessSettings, isCurrentUserSudo, canAccessHRSection, canManageHR, canAccessReadinessStage, canAccessAnyReadiness, canViewPreviousModels, canCustomizeNavigation, canRollbackModelStage, currentUserRank, visibleRankLevels, visibleRankOptions, rankLabelFor, isRankVisibleToActor, clampRankToVisible, getEffectiveDelegatablePermissions, canDelegatePermission, getRoleEnabledPermissionKeys, isRoleAssignable, getCreatedDescendants, canAddDesignNotes, canAddCuttingNotes, canAddQCBeforePrintNotes, canAddQCAfterPrintNotes, canAddSewingNotes, canAddPrintingNotes, canViewFabricPrices, canEditFabricPrices, canViewAccessoryPrices, canEditAccessoryPrices, canViewPrintingPrices, canEditPrintingPrices, canViewPrintingCosts, canEditPrintingCosts, canViewSewingPrices, canEditSewingPrices, canViewAssemblyPrices, canEditAssemblyPrices, canSendWhatsApp, canSendMessages } = permHelpers;
+  const { getUserPermissionsObject, hasSpecificPermission, hasPermission, ASSEMBLY_ACCESS_KEYS, hasAssemblyPackagingAccess, canManagePermissions, canManageUsers, canManageSuppliers, canManageSizes, canViewAuditLogs, canViewGlobalSettings, canEditHeaderSettings, canEditMessageTemplates, canAccessSettings, isCurrentUserSudo, canAccessHRSection, canManageHR, canAccessReadinessStage, canAccessAnyReadiness, canViewPreviousModels, canCustomizeNavigation, canRollbackModelStage, canAccessModelSecondaryRequirements, currentUserRank, visibleRankLevels, visibleRankOptions, rankLabelFor, isRankVisibleToActor, clampRankToVisible, getEffectiveDelegatablePermissions, canDelegatePermission, getRoleEnabledPermissionKeys, isRoleAssignable, getCreatedDescendants, canAddDesignNotes, canAddCuttingNotes, canAddQCBeforePrintNotes, canAddQCAfterPrintNotes, canAddSewingNotes, canAddPrintingNotes, canViewFabricPrices, canEditFabricPrices, canViewAccessoryPrices, canEditAccessoryPrices, canViewPrintingPrices, canEditPrintingPrices, canViewPrintingCosts, canEditPrintingCosts, canViewSewingPrices, canEditSewingPrices, canViewAssemblyPrices, canEditAssemblyPrices, canSendWhatsApp, canSendMessages } = permHelpers;
   // Dynamic Role Management
   const addRole = (data: Omit<CustomRole, 'id'>) => {
     const newRole: CustomRole = {
@@ -1169,6 +1214,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         printDispatches,
         sewingDispatches,
         packagingRequirements,
+        modelSecondaryRequirements,
         finishingRecords,
         assemblyStageRecords,
         workshopEvaluations,
@@ -1217,6 +1263,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         canViewPreviousModels,
         canCustomizeNavigation,
         canRollbackModelStage,
+        canAccessModelSecondaryRequirements,
         uiPreferences,
         setSidebarCollapsed,
         updateUiPreferences,
@@ -1314,6 +1361,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         finishSewingToQC,
         finishQCToProduction,
         getPackagingRequirement,
+        getModelSecondaryRequirement,
+        updateModelSecondaryRequirement,
         setPackagingStep,
         startFinishing,
         receiveFinishing,

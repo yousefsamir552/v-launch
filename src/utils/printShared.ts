@@ -92,21 +92,25 @@ export const getCurrentPrintUserName = (fallback = 'النظام'): string => {
   }
 };
 
-/** يُنسّق تاريخ ووقت الطباعة بشكل موحد وواضح بأرقام إنجليزية. */
+/** يُنسّق التاريخ بصيغة YYYY/MM/DD نظيفة بأرقام إنجليزية بدون علامات RTL مخفية. */
+export const formatCleanLatinDate = (date: Date = new Date()): string => {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return toLatinDigits(`${y}/${m}/${d}`);
+};
+
+/** يُنسّق تاريخ ووقت الطباعة بشكل موحد وواضح بأرقام إنجليزية (YYYY/MM/DD HH:MM) دون انقلاب اتجاه. */
 export const formatPrintDateTime = (date: Date = new Date()): string => {
   try {
-    return toLatinDigits(
-      date.toLocaleString('ar-EG-u-nu-latn', {
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false
-      })
-    );
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    const hh = String(date.getHours()).padStart(2, '0');
+    const mm = String(date.getMinutes()).padStart(2, '0');
+    return toLatinDigits(`${y}/${m}/${d} ${hh}:${mm}`);
   } catch {
-    return date.toISOString().slice(0, 16).replace('T', ' ');
+    return date.toISOString().slice(0, 16).replace('T', ' ').replace(/-/g, '/');
   }
 };
 
@@ -229,7 +233,7 @@ export const renderUnifiedPrintHeader = (options: UnifiedPrintHeaderOptions): st
       ${options.subtitle ? `<div class="ph-subtitle">${escapeHtml(options.subtitle)}</div>` : ''}
     </div>
     <div class="ph-meta">
-      <div class="ph-meta-line"><span class="ph-k">تاريخ الطباعة:</span> <strong class="num">${escapeHtml(printedAt)}</strong></div>
+      <div class="ph-meta-line"><span class="ph-k">تاريخ الطباعة:</span> <strong class="num"><span dir="ltr" style="unicode-bidi: isolate;">${escapeHtml(printedAt)}</span></strong></div>
       <div class="ph-meta-line"><span class="ph-k">طُبع بواسطة:</span> <strong>${escapeHtml(printedBy)}</strong></div>
       ${extraMeta}
     </div>

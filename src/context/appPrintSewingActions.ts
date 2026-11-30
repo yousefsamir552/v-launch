@@ -345,6 +345,7 @@ export const buildPrintSewingActions = (ctx: AppInternalContext) => {
     totalCost?: number;
     notes?: string;
     clientId?: string;
+    allowOverLimit?: boolean;
   }): Promise<boolean> => {
     const targetModel = models.find((m) => m.id === data.modelId);
     const resolvedType = data.pieceType || 'shirt';
@@ -412,7 +413,8 @@ export const buildPrintSewingActions = (ctx: AppInternalContext) => {
         notes: cleanNotes,
         user_name: currentUser?.real_name || 'مسؤول خطوط الخياطة',
         // حقول السعر تُرسل فقط عند امتلاك edit_sewing_prices (الباك إند يرفض غير المصرح).
-        ...(canSetPrice ? { cost_per_piece: piecePrice, total_cost: totalPrice } : {})
+        ...(canSetPrice ? { cost_per_piece: piecePrice, total_cost: totalPrice } : {}),
+        ...(data.allowOverLimit ? { allow_over_limit: true } : {})
       })
       .then((saved) => {
         setSewingDispatches((prev) => prev.map((d) => (d.id === dispId ? saved : d)));

@@ -77,6 +77,7 @@ SECTION_BY_MODEL = {
     'PrintDispatch': 'المطابع',
     'SewingDispatch': 'المكن',
     'PackagingRequirement': 'الأسمبلي والأمبالاج',
+    'ModelSecondaryRequirement': 'المتطلبات الثانوية للموديلات',
     'FinishingRecord': 'الأسمبلي والأمبالاج',
     'AssemblyStageRecord': 'الأسمبلي والأمبالاج',
     'WorkshopEvaluation': 'تقييم الورش',
@@ -118,6 +119,7 @@ NOUN_BY_MODEL = {
     'PrintDispatch': 'إرسالية مطبعة',
     'SewingDispatch': 'إرسالية مكن',
     'PackagingRequirement': 'متطلبات أمبالاج',
+    'ModelSecondaryRequirement': 'متطلبات ثانوية للموديل',
     'FinishingRecord': 'سجل تشطيب',
     'AssemblyStageRecord': 'مرحلة أسمبلي',
     'WorkshopEvaluation': 'تقييم ورشة',
@@ -246,6 +248,7 @@ PERMISSION_LABELS = {
     'previous_models_view': 'عرض الموديلات السابقة / المنتهية',
     'customize_navigation': 'تخصيص شكل التنقل والواجهة',
     'model_stage_rollback': 'سجل المراحل والتراجع (History / Undo)',
+    'model_secondary_requirements': 'المتطلبات الثانوية للموديلات (التصوير / الورق / الباركود / الكروت)',
     'can_reports': 'التقارير',
     'can_settings': 'الإعدادات',
 }

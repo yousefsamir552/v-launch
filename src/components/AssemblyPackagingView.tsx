@@ -183,7 +183,7 @@ const WorkshopPicker: React.FC<{
   );
 };
 
-type TabKey = 'requirements' | 'finishing' | 'ironing' | 'packaging' | 'dest';
+type TabKey = 'finishing' | 'ironing' | 'packaging' | 'dest';
 
 /** الحالات التي تدخل فيها الموديلات إلى قسم الأسمبلي والأمبالاج (بعد اعتماد العد بعد المكن). */
 const ELIGIBLE_STATUSES: string[] = [
@@ -212,12 +212,6 @@ const todayStr = () => new Date().toISOString().slice(0, 10);
 const formatDate = (value?: string | null) => (value ? String(value).slice(0, 10) : '—');
 
 const TABS: { key: TabKey; label: string; icon: React.ReactNode; accent: string }[] = [
-  {
-    key: 'requirements',
-    label: 'متطلبات الأمبالاج',
-    icon: <ClipboardList className="w-4 h-4" />,
-    accent: 'bg-amber-100 text-amber-800 border-amber-300'
-  },
   {
     key: 'finishing',
     label: 'التشطيب',
@@ -1508,10 +1502,10 @@ const DestCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({ model, c
               </>
             ) : (
               <>
-                لا يمكن بدء الدَست قبل اكتمال متطلبات الأمبالاج.
+                لا يمكن بدء الدَست قبل استكمال متطلبات التصوير والورق والكروت من قسم «المتطلبات الثانوية للموديلات».
                 {requirement?.missing_steps?.length
                   ? ` المتبقي: ${requirement.missing_steps.join(' / ')}`
-                  : ' يرجى تسجيل خطوات الأمبالاج الأربعة أولاً.'}
+                  : ''}
               </>
             )}
           </span>
@@ -1669,35 +1663,22 @@ export const AssemblyPackagingView: React.FC = () => {
   } = useApp();
 
   const canEdit = hasAssemblyPackagingAccess(true);
-  const [activeTab, setActiveTab] = useState<TabKey>('requirements');
+  const [activeTab, setActiveTab] = useState<TabKey>('finishing');
   const [searchTerm, setSearchTerm] = useState('');
   const [sortBy, setSortBy] = useState<AssemblySortKey>('code_asc');
   const [showCompleted, setShowCompleted] = useState(false);
   const effectiveShowCompleted = showCompleted && canViewPreviousModels();
 
-  const requirementCompleteMap = useMemo(() => {
-    const map: Record<string, boolean> = {};
-    packagingRequirements.forEach((req) => {
-      // يظل الموديل مفتوحاً للتعديل في تبويب متطلبات الأمبالاج حتى يزول عجز قطع التصوير بالكامل.
-      const hasPhotoShortage =
-        Number(req.photography_shortage || 0) > 0 ||
-        Number(req.photography_outstanding_qty || 0) > 0;
-      map[req.model_id] = Boolean(req.is_complete) && !hasPhotoShortage;
-    });
-    return map;
-  }, [packagingRequirements]);
-
   const eligibleModels = useMemo(() => {
     const withRecords = new Set<string>([
       ...finishingRecords.map((record) => record.model_id),
-      ...assemblyStageRecords.map((record) => record.model_id),
-      ...packagingRequirements.map((req) => req.model_id)
+      ...assemblyStageRecords.map((record) => record.model_id)
     ]);
     return models.filter(
       (model) =>
         !model.is_deleted && (ELIGIBLE_STATUSES.includes(model.status) || withRecords.has(model.id))
     );
-  }, [models, finishingRecords, assemblyStageRecords, packagingRequirements]);
+  }, [models, finishingRecords, assemblyStageRecords]);
 
   const visibleModels = useMemo(() => {
     const term = toLatinDigits(searchTerm).trim().toLowerCase();
@@ -1721,7 +1702,6 @@ export const AssemblyPackagingView: React.FC = () => {
   };
 
   const isDoneForTab = (model: DesignModel, tab: TabKey) => {
-    if (tab === 'requirements') return Boolean(requirementCompleteMap[model.id]);
     if (tab === 'finishing') return allPartsAtOrBeyond(model, 'ironing');
     if (tab === 'ironing') return allPartsAtOrBeyond(model, 'packaging');
     if (tab === 'packaging') return allPartsAtOrBeyond(model, 'dest');
@@ -1730,7 +1710,6 @@ export const AssemblyPackagingView: React.FC = () => {
 
   /** هل يظهر الموديل في هذا التبويب حسب المرحلة الحالية لكل قطعة؟ */
   const modelInTab = (model: DesignModel, tab: TabKey): boolean => {
-    if (tab === 'requirements') return true;
     const stages = Object.values(getPartStages(model.id)) as PartStage[];
     if (!stages.length) return false;
     const rank = (stage: PartStage) => PART_STAGE_ORDER.indexOf(stage);
@@ -1782,7 +1761,6 @@ export const AssemblyPackagingView: React.FC = () => {
     activeTab,
     effectiveShowCompleted,
     sortBy,
-    requirementCompleteMap,
     finishingRecords,
     assemblyStageRecords,
     models
@@ -1800,9 +1778,9 @@ export const AssemblyPackagingView: React.FC = () => {
             <div>
               <h2 className="text-xl font-black">قسم الأسمبلي والأمبالاج</h2>
               <p className="text-[12px] text-white/80 font-semibold mt-1 leading-relaxed">
-                متطلبات الأمبالاج (الصور والكروت) ← التشطيب ← المكواة ← التعبئة والتغليف ← الدَست
+                التشطيب ← المكواة ← التعبئة والتغليف ← الدَست
                 <span className="block text-[11px] text-white/70 mt-0.5">
-                  كل قطعة (تيشرت / بنطلون / جاكيت) تتبع مراحلها بشكل مستقل، والتعبئة مقفولة حتى وصول كل القطع.
+                  مخصص للتجميع والتغليف فقط (التصوير وورق التصوير والباركود والكروت في قسم «المتطلبات الثانوية للموديلات»).
                 </span>
               </p>
             </div>
@@ -1900,9 +1878,7 @@ export const AssemblyPackagingView: React.FC = () => {
             // منع أي إجراء تحويل مسبق على موديل منتهٍ من هذا التبويب.
             const effectiveCanEdit = canEdit && !ended;
             const card =
-              activeTab === 'requirements' ? (
-                <RequirementsCard model={model} canEdit={effectiveCanEdit} />
-              ) : activeTab === 'finishing' ? (
+              activeTab === 'finishing' ? (
                 <FinishingCard model={model} canEdit={effectiveCanEdit} />
               ) : activeTab === 'ironing' ? (
                 <IroningCard model={model} canEdit={effectiveCanEdit} />

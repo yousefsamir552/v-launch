@@ -9,7 +9,7 @@ from .models import (
     ModelItem, ModelRequirement, ModelAccessory, ModelTimeline,
     CuttingRecord, CuttingSpreadLayer, QCRecord, PrintDispatch,
     SewingDispatch, AppNotification, InternalMessage, AuditLog, ModelStageRollbackLog,
-    PackagingRequirement, FinishingRecord, AssemblyStageRecord,
+    PackagingRequirement, ModelSecondaryRequirement, FinishingRecord, AssemblyStageRecord,
     WorkshopEvaluation, WORKSHOP_EVALUATION_STAGE_LABELS,
     PackagingMaterialRule, PackagingMaterialSizeRule, PackagingMaterialTransaction,
     PART_STAGE_LABELS, PART_STAGE_ORDER, PART_TYPE_CHOICES,
@@ -336,7 +336,7 @@ class FabricTransactionSerializer(serializers.ModelSerializer):
             'model_code_ref': instance.model_code_ref or '',
             'notes': instance.notes or '',
             'operation': instance.operation,
-            'amount': float(instance.amount or 0),
+            'amount': round(float(instance.amount or 0), 3),
             'timestamp': instance.timestamp or (instance.created_at.strftime('%Y-%m-%d %H:%M') if instance.created_at else ''),
             # سعر الوحدة التاريخي يُخفى (None) لمن لا يملك صلاحية عرض أسعار الخامات.
             'unit_price_snapshot': (
@@ -381,8 +381,8 @@ class AccessorySerializer(serializers.ModelSerializer):
             'name': instance.name,
             'image': instance.image or 'https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?w=500&auto=format&fit=crop&q=60',
             'unit': instance.unit or 'قطعة',
-            'quantity': float(instance.current_stock or 0),
-            'reserved_quantity': float(instance.reserved_quantity or 0),
+            'quantity': round(float(instance.current_stock or 0), 3),
+            'reserved_quantity': round(float(instance.reserved_quantity or 0), 3),
             # السعر يُخفى (None) لمن لا يملك صلاحية عرض أسعار الإكسسوارات.
             'price_per_unit': (
                 float(instance.price_per_unit or 0)
@@ -390,14 +390,14 @@ class AccessorySerializer(serializers.ModelSerializer):
                 else None
             ),
             'supplier_id': instance.supplier_id_ref or '',
-            'min_threshold': float(instance.min_threshold or 0),
+            'min_threshold': round(float(instance.min_threshold or 0), 3),
             'created_at': instance.created_at_str or '',
             'usage_type': instance.usage_type or 'stock',
             'custom_model_code': instance.custom_model_code or '',
-            'target_quantity': float(instance.target_quantity or 0),
-            'delivered_quantity': float(instance.delivered_quantity or 0),
+            'target_quantity': round(float(instance.target_quantity or 0), 3),
+            'delivered_quantity': round(float(instance.delivered_quantity or 0), 3),
             'withdrawn_for_model': bool(instance.withdrawn_for_model),
-            'deficit_quantity': float(instance.deficit_quantity or 0),
+            'deficit_quantity': round(float(instance.deficit_quantity or 0), 3),
             'notes': instance.notes or '',
         }
 
@@ -414,7 +414,7 @@ class AccessoryTransactionSerializer(serializers.ModelSerializer):
             'accessory_code': instance.accessory_code or instance.accessory.code,
             'accessory_name': instance.accessory_name or instance.accessory.name,
             'operation': instance.operation,
-            'amount': float(instance.amount or 0),
+            'amount': round(float(instance.amount or 0), 3),
             'model_id': get_ext_id(instance.model) if instance.model_id else '',
             'model_code_ref': instance.model_code_ref or '',
             'notes': instance.notes or '',
@@ -521,8 +521,8 @@ class ModelAccessorySerializer(serializers.ModelSerializer):
             'id': get_ext_id(instance),
             'model_id': get_ext_id(instance.model),
             'target_type': instance.target_type or 'shirt',
-            'piece_consumption': float(instance.piece_consumption or 1),
-            'planned_quantity': float(instance.planned_quantity or 0),
+            'piece_consumption': round(float(instance.piece_consumption if instance.piece_consumption is not None else 1), 3),
+            'planned_quantity': round(float(instance.planned_quantity or 0), 3),
             'accessory_id': instance.accessory_id_ref or None,
             'accessory_code': instance.accessory_code or '',
             'accessory_name': instance.accessory_name,
@@ -530,7 +530,7 @@ class ModelAccessorySerializer(serializers.ModelSerializer):
             'image': instance.image or '',
             # حالة صرف الإكسسوار الفعلي من مخزن الإكسسوارات.
             'is_issued': bool(instance.is_issued),
-            'issued_quantity': float(instance.issued_quantity or 0),
+            'issued_quantity': round(float(instance.issued_quantity or 0), 3),
             'issued_to': instance.issued_to or '',
             'issued_at': instance.issued_at or '',
             'issued_by': instance.issued_by or '',
@@ -898,6 +898,58 @@ class PackagingRequirementSerializer(serializers.ModelSerializer):
             'missing_steps': instance.missing_steps,
             'is_complete': instance.is_complete,
             'notes': instance.notes or '',
+            'updated_at': instance.updated_at.isoformat() if instance.updated_at else '',
+        }
+
+
+class ModelSecondaryRequirementSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ModelSecondaryRequirement
+        fields = '__all__'
+
+    def to_representation(self, instance):
+        model = instance.model
+        return {
+            'id': get_ext_id(instance),
+            'model_id': get_ext_id(model),
+            'model_code': model.model_code,
+            'model_type': model.model_type or '',
+            'model_status': model.status or '',
+            'model_image': model.image or '',
+            # 1. التصوير
+            'photo_status': instance.photo_status or 'not_started',
+            'photo_sent_qty': int(instance.photo_sent_qty or 0),
+            'photo_studio_name': instance.photo_studio_name or '',
+            'photo_sent_date': to_date_str(instance.photo_sent_date) or None,
+            'photo_received_date': to_date_str(instance.photo_received_date) or None,
+            'photo_received_qty': int(instance.photo_received_qty or 0),
+            'photo_outstanding_qty': instance.photo_outstanding_qty,
+            'photo_shortage': instance.photo_shortage,
+            'photo_notes': instance.photo_notes or '',
+            # 2. ورق التصوير
+            'photo_paper_status': instance.photo_paper_status or 'not_started',
+            'photo_paper_printer_name': instance.photo_paper_printer_name or '',
+            'photo_paper_requested_qty': int(instance.photo_paper_requested_qty or 0),
+            'photo_paper_sent_date': to_date_str(instance.photo_paper_sent_date) or None,
+            'photo_paper_received_date': to_date_str(instance.photo_paper_received_date) or None,
+            'photo_paper_received_qty': int(instance.photo_paper_received_qty or 0),
+            'photo_paper_notes': instance.photo_paper_notes or '',
+            # 3. الباركود
+            'barcode_status': instance.barcode_status or 'not_started',
+            'barcode_requested_qty': int(instance.barcode_requested_qty or 0),
+            'barcode_ordered_date': to_date_str(instance.barcode_ordered_date) or None,
+            'barcode_received_date': to_date_str(instance.barcode_received_date) or None,
+            'barcode_notes': instance.barcode_notes or '',
+            # 4. الكروت
+            'cards_status': instance.cards_status or 'not_started',
+            'cards_printer_name': instance.cards_printer_name or '',
+            'cards_requested_qty': int(instance.cards_requested_qty or 0),
+            'cards_ordered_date': to_date_str(instance.cards_ordered_date) or None,
+            'cards_received_date': to_date_str(instance.cards_received_date) or None,
+            'cards_received_qty': int(instance.cards_received_qty or 0),
+            'cards_notes': instance.cards_notes or '',
+            # ملخص عام
+            'is_all_complete': instance.is_all_complete,
             'updated_at': instance.updated_at.isoformat() if instance.updated_at else '',
         }
 

@@ -342,7 +342,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
     if (existingEntry) return;
 
     const consumption = Number(accPieceConsumption) || 1;
-    const plannedTotal = Math.round(consumption * (Number(targetCutQuantity) || 100));
+    const plannedTotal = Number((consumption * (Number(targetCutQuantity) || 100)).toFixed(3));
     addModelAccessory(modelId, {
       id: toolItem.id,
       code: toolItem.code,
@@ -535,8 +535,8 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
     const targetItem = accessoryItems.find((a) => a.id === selectedAccessoryId);
     if (!targetItem) return;
 
-    const plannedTotal = Math.round(
-      Number(accPieceConsumption) * (Number(targetCutQuantity) || 100)
+    const plannedTotal = Number(
+      (Number(accPieceConsumption) * (Number(targetCutQuantity) || 100)).toFixed(3)
     );
 
     addModelAccessory(modelId, {
@@ -1121,19 +1121,19 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                 <div className="flex items-center gap-2">
                   <input
                     type="number"
-                    step="0.01"
-                    min="0.01"
+                    step="0.001"
+                    min="0.001"
                     disabled={!canEdit}
                     value={accPieceConsumption}
-                    onChange={(e) => setAccPieceConsumption(parseFloat(e.target.value) || 1)}
+                    onChange={(e) => setAccPieceConsumption(parseFloat(e.target.value) || 0.001)}
                     className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 font-bold focus:outline-hidden"
                   />
                   <span className="text-[11px] text-slate-500 shrink-0">لكل قطعة</span>
                 </div>
                 <p className="text-[10px] text-slate-400 mt-1">
                   المطلوب التلقائي = {accPieceConsumption} × {targetCutQuantity} (الهدف) ={' '}
-                  <strong className="text-slate-700">
-                    {Math.round(accPieceConsumption * targetCutQuantity)}
+                  <strong className="text-slate-700 font-mono">
+                    {Number((accPieceConsumption * targetCutQuantity).toFixed(3)).toLocaleString('en-US', { maximumFractionDigits: 3 })}
                   </strong>
                 </p>
               </div>
@@ -1564,8 +1564,8 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                               <input
                                 type="number"
                                 min="0"
-                                step="any"
-                                disabled={!canEdit || !!acc.is_issued}
+                                step="0.001"
+                                disabled={!canEdit}
                                 value={accQuantities[acc.id] ?? acc.planned_quantity}
                                 onChange={(e) =>
                                   setAccQuantities({
@@ -1573,29 +1573,49 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                                     [acc.id]: parseFloat(e.target.value) || 0
                                   })
                                 }
-                                className="w-20 px-2 py-1 text-center font-black text-xs border rounded-lg disabled:bg-slate-100 disabled:text-slate-500"
+                                title={
+                                  acc.is_issued
+                                    ? 'تم صرف الإكسسوار مسبقاً — أي زيادة أو نقصان سيُسوى تلقائياً في مخزن الإكسسوارات عند الحفظ'
+                                    : undefined
+                                }
+                                className="w-24 px-2 py-1 text-center font-black font-mono text-xs border rounded-lg disabled:bg-slate-100 disabled:text-slate-500"
                               />
                             </td>
                             <td className="p-2 text-center text-slate-500">{acc.unit || 'قطعة'}</td>
                             <td className="p-2 text-center">
-                              {acc.is_issued ? (
-                                <span
-                                  className="inline-block px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-black"
-                                  title="تم صرف الإكسسوار من المخزن ولا يمكن تعديله أو حذفه"
-                                >
-                                  تم الصرف
-                                </span>
-                              ) : (
-                                canEdit && (
+                              <div className="inline-flex items-center justify-center gap-1.5">
+                                {acc.is_issued && (
+                                  <span
+                                    className="inline-block px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-black"
+                                    title="تم صرف الإكسسوار فعلياً — تعديله أو حذفه يعيد الفرق/الكمية تلقائياً للمخزن"
+                                  >
+                                    تم الصرف
+                                  </span>
+                                )}
+                                {canEdit && (
                                   <button
                                     type="button"
-                                    onClick={() => deleteModelAccessory(acc.id)}
+                                    onClick={() => {
+                                      if (acc.is_issued) {
+                                        const issuedAmt = Number(acc.issued_quantity ?? acc.planned_quantity ?? 0);
+                                        const ok = window.confirm(
+                                          `تم صرف الإكسسوار (${acc.accessory_name}) فعلياً بكمية ${issuedAmt.toLocaleString('en-US', { maximumFractionDigits: 3 })} ${acc.unit || ''}.\nعند الحذف سيتم إرجاع الكمية المصروفة تلقائياً إلى رصيد مخزن الإكسسوارات وتسجيل المرتجع في سجل المراقبة.\nهل تريد تأكيد الحذف؟`
+                                        );
+                                        if (!ok) return;
+                                      }
+                                      deleteModelAccessory(acc.id);
+                                    }}
                                     className="text-rose-500 hover:text-rose-700 cursor-pointer"
+                                    title={
+                                      acc.is_issued
+                                        ? 'حذف الإكسسوار وإرجاع الكمية المصروفة للمخزن'
+                                        : 'حذف الإكسسوار'
+                                    }
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
-                                )
-                              )}
+                                )}
+                              </div>
                             </td>
                           </tr>
                         ))
@@ -1642,8 +1662,8 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                               <input
                                 type="number"
                                 min="0"
-                                step="any"
-                                disabled={!canEdit || !!acc.is_issued}
+                                step="0.001"
+                                disabled={!canEdit}
                                 value={accQuantities[acc.id] ?? acc.planned_quantity}
                                 onChange={(e) =>
                                   setAccQuantities({
@@ -1651,29 +1671,49 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                                     [acc.id]: parseFloat(e.target.value) || 0
                                   })
                                 }
-                                className="w-20 px-2 py-1 text-center font-black text-xs border rounded-lg disabled:bg-slate-100 disabled:text-slate-500"
+                                title={
+                                  acc.is_issued
+                                    ? 'تم صرف الإكسسوار مسبقاً — أي زيادة أو نقصان سيُسوى تلقائياً في مخزن الإكسسوارات عند الحفظ'
+                                    : undefined
+                                }
+                                className="w-24 px-2 py-1 text-center font-black font-mono text-xs border rounded-lg disabled:bg-slate-100 disabled:text-slate-500"
                               />
                             </td>
                             <td className="p-2 text-center text-slate-500">{acc.unit || 'قطعة'}</td>
                             <td className="p-2 text-center">
-                              {acc.is_issued ? (
-                                <span
-                                  className="inline-block px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-black"
-                                  title="تم صرف الإكسسوار من المخزن ولا يمكن تعديله أو حذفه"
-                                >
-                                  تم الصرف
-                                </span>
-                              ) : (
-                                canEdit && (
+                              <div className="inline-flex items-center justify-center gap-1.5">
+                                {acc.is_issued && (
+                                  <span
+                                    className="inline-block px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-black"
+                                    title="تم صرف الإكسسوار فعلياً — تعديله أو حذفه يعيد الفرق/الكمية تلقائياً للمخزن"
+                                  >
+                                    تم الصرف
+                                  </span>
+                                )}
+                                {canEdit && (
                                   <button
                                     type="button"
-                                    onClick={() => deleteModelAccessory(acc.id)}
+                                    onClick={() => {
+                                      if (acc.is_issued) {
+                                        const issuedAmt = Number(acc.issued_quantity ?? acc.planned_quantity ?? 0);
+                                        const ok = window.confirm(
+                                          `تم صرف الإكسسوار (${acc.accessory_name}) فعلياً بكمية ${issuedAmt.toLocaleString('en-US', { maximumFractionDigits: 3 })} ${acc.unit || ''}.\nعند الحذف سيتم إرجاع الكمية المصروفة تلقائياً إلى رصيد مخزن الإكسسوارات وتسجيل المرتجع في سجل المراقبة.\nهل تريد تأكيد الحذف؟`
+                                        );
+                                        if (!ok) return;
+                                      }
+                                      deleteModelAccessory(acc.id);
+                                    }}
                                     className="text-rose-500 hover:text-rose-700 cursor-pointer"
+                                    title={
+                                      acc.is_issued
+                                        ? 'حذف الإكسسوار وإرجاع الكمية المصروفة للمخزن'
+                                        : 'حذف الإكسسوار'
+                                    }
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
-                                )
-                              )}
+                                )}
+                              </div>
                             </td>
                           </tr>
                         ))
@@ -1720,8 +1760,8 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                               <input
                                 type="number"
                                 min="0"
-                                step="any"
-                                disabled={!canEdit || !!acc.is_issued}
+                                step="0.001"
+                                disabled={!canEdit}
                                 value={accQuantities[acc.id] ?? acc.planned_quantity}
                                 onChange={(e) =>
                                   setAccQuantities({
@@ -1729,29 +1769,49 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                                     [acc.id]: parseFloat(e.target.value) || 0
                                   })
                                 }
-                                className="w-20 px-2 py-1 text-center font-black text-xs border rounded-lg disabled:bg-slate-100 disabled:text-slate-500"
+                                title={
+                                  acc.is_issued
+                                    ? 'تم صرف الإكسسوار مسبقاً — أي زيادة أو نقصان سيُسوى تلقائياً في مخزن الإكسسوارات عند الحفظ'
+                                    : undefined
+                                }
+                                className="w-24 px-2 py-1 text-center font-black font-mono text-xs border rounded-lg disabled:bg-slate-100 disabled:text-slate-500"
                               />
                             </td>
                             <td className="p-2 text-center text-slate-500">{acc.unit || 'قطعة'}</td>
                             <td className="p-2 text-center">
-                              {acc.is_issued ? (
-                                <span
-                                  className="inline-block px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-black"
-                                  title="تم صرف الإكسسوار من المخزن ولا يمكن تعديله أو حذفه"
-                                >
-                                  تم الصرف
-                                </span>
-                              ) : (
-                                canEdit && (
+                              <div className="inline-flex items-center justify-center gap-1.5">
+                                {acc.is_issued && (
+                                  <span
+                                    className="inline-block px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-black"
+                                    title="تم صرف الإكسسوار فعلياً — تعديله أو حذفه يعيد الفرق/الكمية تلقائياً للمخزن"
+                                  >
+                                    تم الصرف
+                                  </span>
+                                )}
+                                {canEdit && (
                                   <button
                                     type="button"
-                                    onClick={() => deleteModelAccessory(acc.id)}
+                                    onClick={() => {
+                                      if (acc.is_issued) {
+                                        const issuedAmt = Number(acc.issued_quantity ?? acc.planned_quantity ?? 0);
+                                        const ok = window.confirm(
+                                          `تم صرف الإكسسوار (${acc.accessory_name}) فعلياً بكمية ${issuedAmt.toLocaleString('en-US', { maximumFractionDigits: 3 })} ${acc.unit || ''}.\nعند الحذف سيتم إرجاع الكمية المصروفة تلقائياً إلى رصيد مخزن الإكسسوارات وتسجيل المرتجع في سجل المراقبة.\nهل تريد تأكيد الحذف؟`
+                                        );
+                                        if (!ok) return;
+                                      }
+                                      deleteModelAccessory(acc.id);
+                                    }}
                                     className="text-rose-500 hover:text-rose-700 cursor-pointer"
+                                    title={
+                                      acc.is_issued
+                                        ? 'حذف الإكسسوار وإرجاع الكمية المصروفة للمخزن'
+                                        : 'حذف الإكسسوار'
+                                    }
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
-                                )
-                              )}
+                                )}
+                              </div>
                             </td>
                           </tr>
                         ))
@@ -1798,8 +1858,8 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                               <input
                                 type="number"
                                 min="0"
-                                step="any"
-                                disabled={!canEdit || !!acc.is_issued}
+                                step="0.001"
+                                disabled={!canEdit}
                                 value={accQuantities[acc.id] ?? acc.planned_quantity}
                                 onChange={(e) =>
                                   setAccQuantities({
@@ -1807,29 +1867,49 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                                     [acc.id]: parseFloat(e.target.value) || 0
                                   })
                                 }
-                                className="w-20 px-2 py-1 text-center font-black text-xs border rounded-lg disabled:bg-slate-100 disabled:text-slate-500"
+                                title={
+                                  acc.is_issued
+                                    ? 'تم صرف الإكسسوار مسبقاً — أي زيادة أو نقصان سيُسوى تلقائياً في مخزن الإكسسوارات عند الحفظ'
+                                    : undefined
+                                }
+                                className="w-24 px-2 py-1 text-center font-black font-mono text-xs border rounded-lg disabled:bg-slate-100 disabled:text-slate-500"
                               />
                             </td>
                             <td className="p-2 text-center text-slate-500">{acc.unit || 'قطعة'}</td>
                             <td className="p-2 text-center">
-                              {acc.is_issued ? (
-                                <span
-                                  className="inline-block px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-black"
-                                  title="تم صرف الإكسسوار من المخزن ولا يمكن تعديله أو حذفه"
-                                >
-                                  تم الصرف
-                                </span>
-                              ) : (
-                                canEdit && (
+                              <div className="inline-flex items-center justify-center gap-1.5">
+                                {acc.is_issued && (
+                                  <span
+                                    className="inline-block px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-black"
+                                    title="تم صرف الإكسسوار فعلياً — تعديله أو حذفه يعيد الفرق/الكمية تلقائياً للمخزن"
+                                  >
+                                    تم الصرف
+                                  </span>
+                                )}
+                                {canEdit && (
                                   <button
                                     type="button"
-                                    onClick={() => deleteModelAccessory(acc.id)}
+                                    onClick={() => {
+                                      if (acc.is_issued) {
+                                        const issuedAmt = Number(acc.issued_quantity ?? acc.planned_quantity ?? 0);
+                                        const ok = window.confirm(
+                                          `تم صرف الإكسسوار (${acc.accessory_name}) فعلياً بكمية ${issuedAmt.toLocaleString('en-US', { maximumFractionDigits: 3 })} ${acc.unit || ''}.\nعند الحذف سيتم إرجاع الكمية المصروفة تلقائياً إلى رصيد مخزن الإكسسوارات وتسجيل المرتجع في سجل المراقبة.\nهل تريد تأكيد الحذف؟`
+                                        );
+                                        if (!ok) return;
+                                      }
+                                      deleteModelAccessory(acc.id);
+                                    }}
                                     className="text-rose-500 hover:text-rose-700 cursor-pointer"
+                                    title={
+                                      acc.is_issued
+                                        ? 'حذف الإكسسوار وإرجاع الكمية المصروفة للمخزن'
+                                        : 'حذف الإكسسوار'
+                                    }
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
-                                )
-                              )}
+                                )}
+                              </div>
                             </td>
                           </tr>
                         ))

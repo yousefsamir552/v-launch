@@ -21,7 +21,8 @@ import {
   Wallet,
   Settings,
   History,
-  RotateCcw
+  RotateCcw,
+  Camera
 } from 'lucide-react';
 import {
   CardsLayoutConfig,
@@ -58,6 +59,7 @@ export interface NavPermissionCheckers {
   canAccessSettings: () => boolean;
   canViewAuditLogs: () => boolean;
   canRollbackModelStage?: () => boolean;
+  canAccessModelSecondaryRequirements?: () => boolean;
   purchaseAlertCount?: number;
 }
 
@@ -72,6 +74,7 @@ export function getAuthorizedNavSections(perms: NavPermissionCheckers): NavSecti
     canAccessSettings,
     canViewAuditLogs,
     canRollbackModelStage,
+    canAccessModelSecondaryRequirements,
     purchaseAlertCount = 0
   } = perms;
 
@@ -227,6 +230,18 @@ export function getAuthorizedNavSections(perms: NavPermissionCheckers): NavSecti
       iconBg: 'bg-orange-50',
       borderHover: 'hover:border-orange-400',
       isVisible: hasAssemblyPackagingAccess()
+    },
+    {
+      id: 'model_secondary_requirements',
+      label: 'المتطلبات الثانوية للموديلات',
+      subtitle: 'التصوير، ورق التصوير، الباركود، والكروت لكل موديل',
+      defaultGroupId: 'grp-production',
+      defaultGroupTitle: 'التصنيع ومتابعة الإنتاج',
+      icon: Camera,
+      iconColor: 'text-indigo-600',
+      iconBg: 'bg-indigo-50',
+      borderHover: 'hover:border-indigo-400',
+      isVisible: Boolean(canAccessModelSecondaryRequirements?.())
     },
     {
       id: 'unified_model_cards',

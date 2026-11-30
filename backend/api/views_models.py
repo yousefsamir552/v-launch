@@ -1,7 +1,11 @@
 from .views_common import *
 from .views_common import _truthy_permission_keys, _accessory_price_snapshot
 from .services_pipeline import refund_model_consumed_inventory
-from .permissions import CanRollbackModelStage, can_rollback_model_stage
+from .permissions import (
+    CanRollbackModelStage,
+    can_rollback_model_stage,
+    CanAccessModelSecondaryRequirements,
+)
 from .services_rollback import build_rollback_preview, execute_model_stage_rollback
 
 DESIGN_STAGES = ('مرحلة التصميم', 'تصميم')
@@ -113,6 +117,124 @@ def _apply_post_cutting_requirement_stock_delta(
         'new_stock': new_stock,
         'delta': delta,
         'color_label': f'{fabric_name} - {color_obj.color_name}',
+        'unit': unit_label,
+    }
+
+
+def _apply_post_issue_accessory_stock_delta(
+    model,
+    acc_item,
+    delta_qty,
+    acc_label,
+    old_qty,
+    new_qty,
+    reason='تعديل إكسسوارات التصميم بعد الصرف',
+    user_name='مسؤول التصميم',
+):
+    """مزامنة مخزن الإكسسوارات وسجل الحركات والخط الزمني عند تعديل أو حذف إكسسوار مصروف من التصميم.
+
+    يجب استدعاؤها داخل ``transaction.atomic()`` بعد قفل ``acc_item`` بـ ``select_for_update()``.
+    - ``delta_qty > 0``: صرف فرق إضافي من المخزن (``deduct``) مع رفض العملية إن لم يكفِ الرصيد.
+    - ``delta_qty < 0``: إرجاع فرق للمخزن (``add``).
+    جميع الحسابات بدقة 3 أرقام عشرية (``Decimal('0.001')``).
+    """
+    delta = to_decimal(delta_qty, Decimal('0'), places=3)
+    if delta == 0:
+        return None
+
+    old_q = to_decimal(old_qty, Decimal('0'), places=3)
+    new_q = to_decimal(new_qty, Decimal('0'), places=3)
+    old_stock = to_decimal(acc_item.current_stock, Decimal('0'), places=3)
+    unit_label = (acc_item.unit or 'قطعة').strip()
+    item_name = (acc_label or acc_item.name or acc_item.code or 'إكسسوار').strip()
+    now_str = timezone.now().strftime('%Y-%m-%d %H:%M')
+    supplier_obj = resolve_supplier_link(
+        None,
+        getattr(acc_item, 'supplier_id_ref', None),
+        getattr(acc_item, 'supplier', None),
+    )
+
+    if delta > 0:
+        if old_stock + Decimal('0.000001') < delta:
+            raise ValueError(
+                f'رصيد الإكسسوار ({item_name}) غير كافٍ لتعديل الكمية بعد الصرف: '
+                f'المتاح {float(old_stock):g} {unit_label}، والمطلوب خصم فرق {float(delta):g} {unit_label}.'
+            )
+        new_stock = max(Decimal('0'), (old_stock - delta).quantize(Decimal('0.001')))
+        acc_item.current_stock = new_stock
+        acc_item.save(update_fields=['current_stock'])
+        txn_notes = (
+            f"{reason} — موديل {model.model_code} ({item_name}): "
+            f"تعديل الكمية من {float(old_q):g} إلى {float(new_q):g} {unit_label} "
+            f"(صرف فرق +{float(delta):g} | الرصيد: {float(old_stock):g} → {float(new_stock):g})"
+        )
+        txn = AccessoryTransaction.objects.create(
+            accessory=acc_item,
+            accessory_code=acc_item.code or '',
+            accessory_name=acc_item.name or item_name,
+            operation='deduct',
+            amount=delta,
+            model=model,
+            model_code_ref=model.model_code,
+            notes=txn_notes,
+            timestamp=now_str,
+            unit_price_snapshot=acc_item.price_per_unit or 0,
+            supplier=supplier_obj,
+        )
+        tl_title = 'تعديل إكسسوار مصروف من التصميم (صرف فرق)'
+    else:
+        refund_amt = abs(delta).quantize(Decimal('0.001'))
+        new_stock = (old_stock + refund_amt).quantize(Decimal('0.001'))
+        acc_item.current_stock = new_stock
+        acc_item.save(update_fields=['current_stock'])
+        txn_notes = (
+            f"{reason} — موديل {model.model_code} ({item_name}): "
+            f"تعديل الكمية من {float(old_q):g} إلى {float(new_q):g} {unit_label} "
+            f"(مرتجع للمخزن +{float(refund_amt):g} | الرصيد: {float(old_stock):g} → {float(new_stock):g})"
+        )
+        txn = AccessoryTransaction.objects.create(
+            accessory=acc_item,
+            accessory_code=acc_item.code or '',
+            accessory_name=acc_item.name or item_name,
+            operation='add',
+            amount=refund_amt,
+            model=model,
+            model_code_ref=model.model_code,
+            notes=txn_notes,
+            timestamp=now_str,
+            unit_price_snapshot=acc_item.price_per_unit or 0,
+            supplier=supplier_obj,
+        )
+        tl_title = 'تعديل إكسسوار مصروف من التصميم (مرتجع للمخزن)'
+
+    ModelTimeline.objects.create(
+        model=model,
+        stage=model.status,
+        title=tl_title,
+        notes=txn_notes,
+        user=user_name or 'مسؤول التصميم',
+        timestamp_str=now_str,
+        details={
+            'phase_type': 'post_issue_accessory_adjustment',
+            'accessory_id': get_ext_id(acc_item),
+            'accessory_name': item_name,
+            'old_quantity': float(old_q),
+            'new_quantity': float(new_q),
+            'delta': float(delta),
+            'old_stock': float(old_stock),
+            'new_stock': float(new_stock),
+            'unit': unit_label,
+            'reason': reason,
+            'operator_name': user_name or 'مسؤول التصميم',
+        },
+    )
+    return {
+        'txn': txn,
+        'old_stock': float(old_stock),
+        'new_stock': float(new_stock),
+        'delta': float(delta),
+        'refunded_qty': float(abs(delta)) if delta < 0 else 0.0,
+        'acc_label': item_name,
         'unit': unit_label,
     }
 
@@ -631,20 +753,64 @@ class ModelItemViewSet(BasePermViewSet):
                                 'new': f'{new_q:g}',
                             })
 
+                acc_stock_adjusted = False
                 for acc_id, qty in acc_quantities.items():
                     acc_obj = resolve_by_id(ModelAccessory, acc_id)
-                    if acc_obj and acc_obj.model_id == model.id and not acc_obj.is_issued:
-                        old_q = round(float(acc_obj.planned_quantity or 0), 3)
-                        new_q = round(parse_finite_float(qty, 'كمية الإكسسوار', default=0.0, minimum=0.0), 3)
-                        if abs(old_q - new_q) > 1e-6:
-                            acc_obj.planned_quantity = new_q
-                            acc_obj.save(update_fields=['planned_quantity'])
-                            plan_changes.append({
-                                'field': f'acc_{acc_obj.pk}',
-                                'label': f'كمية إكسسوار ({acc_obj.accessory_name or acc_obj.accessory_code})',
-                                'old': f'{old_q:g}',
-                                'new': f'{new_q:g}',
-                            })
+                    if acc_obj and acc_obj.model_id == model.id:
+                        acc_obj = ModelAccessory.objects.select_for_update().get(pk=acc_obj.pk)
+                        parsed_new_f = parse_finite_float(qty, 'كمية الإكسسوار', default=0.0, minimum=0.0)
+                        new_q_dec = to_decimal(parsed_new_f, Decimal('0'), places=3)
+                        if acc_obj.is_issued:
+                            old_q_dec = to_decimal(
+                                acc_obj.issued_quantity if acc_obj.issued_quantity is not None else acc_obj.planned_quantity,
+                                Decimal('0'),
+                                places=3,
+                            )
+                            if old_q_dec != new_q_dec:
+                                acc_wh = resolve_by_id(Accessory, acc_obj.accessory_id_ref) if acc_obj.accessory_id_ref else None
+                                if acc_wh is not None:
+                                    locked_acc = Accessory.objects.select_for_update().get(pk=acc_wh.pk)
+                                    adj = _apply_post_issue_accessory_stock_delta(
+                                        model=model,
+                                        acc_item=locked_acc,
+                                        delta_qty=new_q_dec - old_q_dec,
+                                        acc_label=acc_obj.accessory_name or locked_acc.name,
+                                        old_qty=old_q_dec,
+                                        new_qty=new_q_dec,
+                                        reason='تعديل إكسسوارات التصميم بعد الصرف',
+                                        user_name=user_name,
+                                    )
+                                    if adj:
+                                        acc_stock_adjusted = True
+                                        plan_changes.append({
+                                            'field': f'acc_stock_{locked_acc.pk}',
+                                            'label': f"رصيد المخزن ({adj['acc_label']})",
+                                            'old': f"{adj['old_stock']:g} {adj['unit']}",
+                                            'new': f"{adj['new_stock']:g} {adj['unit']}",
+                                        })
+                                acc_obj.planned_quantity = new_q_dec
+                                acc_obj.issued_quantity = new_q_dec
+                                if new_q_dec <= 0:
+                                    acc_obj.is_issued = False
+                                    acc_obj.issued_quantity = Decimal('0')
+                                acc_obj.save(update_fields=['planned_quantity', 'issued_quantity', 'is_issued'])
+                                plan_changes.append({
+                                    'field': f'acc_{acc_obj.pk}',
+                                    'label': f'كمية إكسسوار مصروف ({acc_obj.accessory_name or acc_obj.accessory_code})',
+                                    'old': f'{float(old_q_dec):g}',
+                                    'new': f'{float(new_q_dec):g}',
+                                })
+                        else:
+                            old_q_dec = to_decimal(acc_obj.planned_quantity, Decimal('0'), places=3)
+                            if old_q_dec != new_q_dec:
+                                acc_obj.planned_quantity = new_q_dec
+                                acc_obj.save(update_fields=['planned_quantity'])
+                                plan_changes.append({
+                                    'field': f'acc_{acc_obj.pk}',
+                                    'label': f'كمية إكسسوار ({acc_obj.accessory_name or acc_obj.accessory_code})',
+                                    'old': f'{float(old_q_dec):g}',
+                                    'new': f'{float(new_q_dec):g}',
+                                })
 
                 if 'mainMarkerUrl' in data:
                     model.main_marker_url = data['mainMarkerUrl'] or ''
@@ -675,13 +841,22 @@ class ModelItemViewSet(BasePermViewSet):
             return Response({'detail': str(exc), 'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
         if plan_changes:
-            if stock_adjusted:
+            if acc_stock_adjusted and not stock_adjusted:
+                set_audit_meta(
+                    request,
+                    section='مخزن الإكسسوارات',
+                    action_type='transaction',
+                    target_name=model.model_code,
+                    details=f"تعديل إكسسوارات التصميم بعد الصرف لموديل {model.model_code} مع تسوية رصيد المخزن تلقائياً",
+                    extra_changes=plan_changes,
+                )
+            elif stock_adjusted:
                 set_audit_meta(
                     request,
                     section='مخزن القماش',
                     action_type='transaction',
                     target_name=model.model_code,
-                    details=f"تعديل كمية قماش بعد القص لموديل {model.model_code} مع تسوية رصيد المخزن تلقائياً",
+                    details=f"تعديل كمية خامات بعد القص/الصرف لموديل {model.model_code} مع تسوية رصيد المخزن تلقائياً",
                     extra_changes=plan_changes,
                 )
             else:
@@ -723,9 +898,10 @@ class ModelItemViewSet(BasePermViewSet):
                 for acc_id, qty in acc_quantities.items():
                     acc_obj = resolve_by_id(ModelAccessory, acc_id)
                     if acc_obj and acc_obj.model_id == model.id and not acc_obj.is_issued:
-                        acc_obj.planned_quantity = parse_finite_float(
+                        parsed_acc = parse_finite_float(
                             qty, 'كمية الإكسسوار المطلوبة', default=0.0, minimum=0.0
                         )
+                        acc_obj.planned_quantity = to_decimal(parsed_acc, Decimal('0'), places=3)
                         acc_obj.save()
             except ValueError as exc:
                 return Response({'detail': str(exc), 'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
@@ -910,27 +1086,26 @@ class ModelItemViewSet(BasePermViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            # تجميع الكميات المطلوبة لكل إكسسوار لضمان كفاية الرصيد قبل أي خصم.
+            # تجميع الكميات المطلوبة لكل إكسسوار لضمان كفاية الرصيد قبل أي خصم (بدقة 3 كسور عشرية 0.001).
             resolved = []
             required_by_acc = {}
             for m_acc in pending:
                 acc_item = resolve_by_id(Accessory, m_acc.accessory_id_ref)
                 if not acc_item:
                     continue
-                qty = quantities.get(str(m_acc.id))
-                if qty is None:
-                    qty = quantities.get(str(get_ext_id(m_acc)))
-                try:
-                    qty = float(qty) if qty is not None else float(m_acc.planned_quantity or 0)
-                except (TypeError, ValueError):
-                    qty = float(m_acc.planned_quantity or 0)
-                qty = round(max(0.0, qty), 2)
-                if qty <= 0:
+                raw_qty = quantities.get(str(m_acc.id))
+                if raw_qty is None:
+                    raw_qty = quantities.get(str(get_ext_id(m_acc)))
+                fallback_dec = to_decimal(m_acc.planned_quantity, Decimal('0'), places=3)
+                qty_dec = to_decimal(raw_qty, fallback_dec, places=3) if raw_qty is not None else fallback_dec
+                if qty_dec < 0:
+                    qty_dec = Decimal('0')
+                if qty_dec <= 0:
                     continue
-                resolved.append((m_acc, acc_item, qty))
-                required_by_acc[acc_item.pk] = round(
-                    required_by_acc.get(acc_item.pk, 0.0) + qty, 2
-                )
+                resolved.append((m_acc, acc_item, qty_dec))
+                required_by_acc[acc_item.pk] = (
+                    required_by_acc.get(acc_item.pk, Decimal('0')) + qty_dec
+                ).quantize(Decimal('0.001'))
 
             if not resolved:
                 return Response(
@@ -941,12 +1116,12 @@ class ModelItemViewSet(BasePermViewSet):
             # قفل أصناف المخزن والتحقق من كفاية الرصيد داخل نفس المعاملة.
             locked_items = {}
             shortages = []
-            for acc_pk, need in required_by_acc.items():
+            for acc_pk, need_dec in required_by_acc.items():
                 item = Accessory.objects.select_for_update().get(pk=acc_pk)
                 locked_items[acc_pk] = item
-                available = float(item.current_stock or 0)
-                if available + 1e-6 < need:
-                    shortages.append(f"{item.name}: المتاح {available:g} والمطلوب {need:g}")
+                available_dec = to_decimal(item.current_stock, Decimal('0'), places=3)
+                if available_dec + Decimal('0.000001') < need_dec:
+                    shortages.append(f"{item.name}: المتاح {float(available_dec):g} والمطلوب {float(need_dec):g}")
             if shortages:
                 return Response(
                     {
@@ -956,11 +1131,11 @@ class ModelItemViewSet(BasePermViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            for m_acc, acc_item, qty in resolved:
+            for m_acc, acc_item, qty_dec in resolved:
                 item = locked_items[acc_item.pk]
                 item.current_stock = max(
                     Decimal('0'),
-                    to_decimal(item.current_stock, Decimal('0')) - to_decimal(qty, Decimal('0')),
+                    (to_decimal(item.current_stock, Decimal('0'), places=3) - qty_dec).quantize(Decimal('0.001')),
                 )
                 item.save(update_fields=['current_stock'])
 
@@ -978,7 +1153,7 @@ class ModelItemViewSet(BasePermViewSet):
                     accessory_code=item.code,
                     accessory_name=item.name,
                     operation='deduct',
-                    amount=qty,
+                    amount=qty_dec,
                     model=model,
                     model_code_ref=model.model_code,
                     notes=txn_notes,
@@ -992,7 +1167,7 @@ class ModelItemViewSet(BasePermViewSet):
                 )
 
                 m_acc.is_issued = True
-                m_acc.issued_quantity = qty
+                m_acc.issued_quantity = qty_dec
                 m_acc.issued_to = issued_to
                 m_acc.issued_at = now_str
                 m_acc.issued_by = user_name
@@ -1006,7 +1181,7 @@ class ModelItemViewSet(BasePermViewSet):
                     'accessory_code': item.code,
                     'accessory_name': item.name,
                     'target_type': m_acc.target_type,
-                    'issued_quantity': qty,
+                    'issued_quantity': float(qty_dec),
                     'unit': m_acc.unit,
                 })
 
@@ -1439,6 +1614,12 @@ class ModelItemViewSet(BasePermViewSet):
         piece_type = request.data.get('piece_type') or request.data.get('pieceType') or 'shirt'
         piece_label = request.data.get('piece_label') or request.data.get('pieceLabel')
         client_id = request.data.get('id') or request.data.get('client_id') or request.data.get('request_id')
+        allow_over_limit = parse_bool_flag(
+            request.data.get('allow_over_limit')
+            if 'allow_over_limit' in request.data
+            else request.data.get('allowOverLimit'),
+            default=False,
+        )
 
         # حقول السعر: تُتجاهل تماماً على الإنشاء لغير المصرح لهم، ويُرفض التعديل الصريح بـ 403.
         has_cost_payload = any(
@@ -1475,9 +1656,28 @@ class ModelItemViewSet(BasePermViewSet):
                 get_ext_id(model), workshop_name, pieces_count, expected_date, notes, user, piece_type,
                 piece_label, client_id=client_id, cost_per_piece=cost_per_piece, total_cost=total_cost,
                 workshop=resolve_workshop_link(request.data, workshop_name),
+                allow_over_limit=allow_over_limit,
             )
         except ValueError as exc:
             return Response({'detail': str(exc), 'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        over_meta = getattr(disp, '_over_limit_meta', None)
+        if over_meta:
+            set_audit_meta(
+                request,
+                section='المكن',
+                action_type='create',
+                target_name=f'{model.model_code} - {disp.workshop_name}',
+                details=(
+                    f"إرسال تشغيلة مكن [{disp.piece_label or disp.piece_type}] لموديل {model.model_code} "
+                    f"إلى ورشة {disp.workshop_name} بعدد {pieces_count} قطعة "
+                    f"(تجاوز العدد المقصوص بمقدار +{over_meta['over_by']} قطعة بتأكيد إضافي من المستخدم — "
+                    f"المقصوص: {over_meta['part_cut']}، المتاح قبل الإرسال: {over_meta['remaining_allowed']})"
+                ),
+                changes=[
+                    {'field': 'pieces_count', 'label': 'عدد القطع المرسلة للمكن', 'old': str(over_meta['remaining_allowed']), 'new': str(pieces_count)},
+                    {'field': 'allow_over_limit', 'label': 'تجاوز الحد المقصوص', 'old': str(over_meta['part_cut']), 'new': f"+{over_meta['over_by']} قطعة (إجمالي {over_meta['new_total_sent']})"},
+                ],
+            )
         log_price_change(
             request, 'قسم المكن والخياطة',
             f'{model.model_code} - {disp.workshop_name}',
@@ -2640,14 +2840,30 @@ class ModelAccessoryViewSet(BasePermViewSet):
     queryset = ModelAccessory.objects.select_related('model').all()
     serializer_class = ModelAccessorySerializer
 
+    def _actor_name(self, request):
+        profile = getattr(request, 'user_profile', None)
+        return (
+            (request.data.get('user_name') if isinstance(request.data, dict) else '')
+            or (getattr(profile, 'real_name', '') if profile else '')
+            or 'مسؤول التصميم'
+        )
+
     def create(self, request, *args, **kwargs):
         data = request.data
         model = resolve_by_id(ModelItem, data.get('model_id') or data.get('modelId'))
         if not model:
             return Response({'detail': 'الموديل غير موجود'}, status=status.HTTP_400_BAD_REQUEST)
         try:
-            piece_cons = parse_finite_float(data.get('piece_consumption'), 'استهلاك القطعة', default=1.0, minimum=0.0)
-            planned_qty = parse_finite_float(data.get('planned_quantity'), 'الكمية المطلوبة للإكسسوار', default=0.0, minimum=0.0)
+            piece_cons = to_decimal(
+                parse_finite_float(data.get('piece_consumption'), 'استهلاك القطعة', default=1.0, minimum=0.0),
+                Decimal('1'),
+                places=3,
+            )
+            planned_qty = to_decimal(
+                parse_finite_float(data.get('planned_quantity'), 'الكمية المطلوبة للإكسسوار', default=0.0, minimum=0.0),
+                Decimal('0'),
+                places=3,
+            )
         except ValueError as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         m_acc = ModelAccessory.objects.create(
@@ -2668,43 +2884,497 @@ class ModelAccessoryViewSet(BasePermViewSet):
         return Response(ModelAccessorySerializer(m_acc, context={'request': request}).data, status=status.HTTP_201_CREATED)
 
     def update(self, request, *args, **kwargs):
-        m_acc = self.get_object()
-        if m_acc.is_issued:
-            return Response(
-                {'detail': 'لا يمكن تعديل إكسسوار تم صرفه فعلياً من مخزن الإكسسوارات'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        data = request.data
-        if 'accessory_id' in data:
-            m_acc.accessory_id_ref = data.get('accessory_id') or None
-            m_acc.unit_price_snapshot = _accessory_price_snapshot(m_acc.accessory_id_ref)
-        try:
-            if 'planned_quantity' in data:
-                m_acc.planned_quantity = parse_finite_float(data.get('planned_quantity'), 'الكمية المطلوبة للإكسسوار', default=0.0, minimum=0.0)
-            if 'piece_consumption' in data:
-                m_acc.piece_consumption = parse_finite_float(data.get('piece_consumption'), 'استهلاك القطعة', default=1.0, minimum=0.0)
-        except ValueError as exc:
-            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        if 'target_type' in data:
-            m_acc.target_type = data.get('target_type') or 'shirt'
+        target = self.get_object()
+        data = request.data if isinstance(request.data, dict) else {}
+        user_name = self._actor_name(request)
+        new_image = None
         if 'image' in data:
-            m_acc.image = clean_image_value(
+            new_image = clean_image_value(
                 data.get('image') or '', 'model-accessories', 'صورة الإكسسوار'
             )
-        m_acc.save()
-        sync_reserved_quantities()
+
+        audit_changes = []
+        stock_adjusted = False
+        model_code = ''
+        acc_display_name = ''
+        old_qty_num = 0.0
+        new_qty_num = 0.0
+
+        try:
+            with transaction.atomic():
+                m_acc = ModelAccessory.objects.select_for_update().select_related('model').get(pk=target.pk)
+                model = ModelItem.objects.select_for_update().get(pk=m_acc.model_id)
+                model_code = model.model_code
+                old_acc_ref = m_acc.accessory_id_ref
+                old_planned = to_decimal(m_acc.planned_quantity, Decimal('0'), places=3)
+                old_issued = to_decimal(
+                    m_acc.issued_quantity if m_acc.is_issued else m_acc.planned_quantity,
+                    Decimal('0'),
+                    places=3,
+                )
+                old_qty_num = float(old_issued if m_acc.is_issued else old_planned)
+
+                new_acc_ref = (data.get('accessory_id') or None) if 'accessory_id' in data else old_acc_ref
+                if 'planned_quantity' in data or 'plannedQuantity' in data:
+                    raw_q = data.get('planned_quantity') if 'planned_quantity' in data else data.get('plannedQuantity')
+                    new_planned = to_decimal(
+                        parse_finite_float(raw_q, 'الكمية المطلوبة للإكسسوار', default=0.0, minimum=0.0),
+                        Decimal('0'),
+                        places=3,
+                    )
+                else:
+                    new_planned = old_planned
+                if 'piece_consumption' in data or 'pieceConsumption' in data:
+                    raw_pc = data.get('piece_consumption') if 'piece_consumption' in data else data.get('pieceConsumption')
+                    new_piece_cons = to_decimal(
+                        parse_finite_float(raw_pc, 'استهلاك القطعة', default=1.0, minimum=0.0),
+                        Decimal('1'),
+                        places=3,
+                    )
+                else:
+                    new_piece_cons = to_decimal(m_acc.piece_consumption, Decimal('1'), places=3)
+
+                new_qty_num = float(new_planned)
+                old_acc_wh = resolve_by_id(Accessory, old_acc_ref) if old_acc_ref else None
+                new_acc_wh = resolve_by_id(Accessory, new_acc_ref) if new_acc_ref else None
+                acc_display_name = (
+                    (data.get('accessory_name') or data.get('name') or '').strip()
+                    or (new_acc_wh.name if new_acc_wh else '')
+                    or m_acc.accessory_name
+                    or m_acc.accessory_code
+                    or 'إكسسوار'
+                )
+
+                if m_acc.is_issued:
+                    old_pk = old_acc_wh.pk if old_acc_wh else None
+                    new_pk = new_acc_wh.pk if new_acc_wh else None
+                    lock_pks = sorted({pk for pk in (old_pk, new_pk) if pk})
+                    locked_map = {
+                        item.pk: item
+                        for item in Accessory.objects.select_for_update().filter(pk__in=lock_pks).order_by('pk')
+                    }
+                    if old_pk != new_pk:
+                        if old_pk in locked_map and old_issued > 0:
+                            adj_old = _apply_post_issue_accessory_stock_delta(
+                                model=model,
+                                acc_item=locked_map[old_pk],
+                                delta_qty=-old_issued,
+                                acc_label=m_acc.accessory_name or locked_map[old_pk].name,
+                                old_qty=old_issued,
+                                new_qty=Decimal('0'),
+                                reason='تعديل إكسسوارات التصميم بعد الصرف (تغيير الصنف)',
+                                user_name=user_name,
+                            )
+                            if adj_old:
+                                stock_adjusted = True
+                                audit_changes.append({
+                                    'field': f'acc_stock_{old_pk}',
+                                    'label': f"رصيد المخزن ({adj_old['acc_label']})",
+                                    'old': f"{adj_old['old_stock']:g} {adj_old['unit']}",
+                                    'new': f"{adj_old['new_stock']:g} {adj_old['unit']}",
+                                })
+                        if new_pk in locked_map and new_planned > 0:
+                            adj_new = _apply_post_issue_accessory_stock_delta(
+                                model=model,
+                                acc_item=locked_map[new_pk],
+                                delta_qty=new_planned,
+                                acc_label=acc_display_name,
+                                old_qty=Decimal('0'),
+                                new_qty=new_planned,
+                                reason='تعديل إكسسوارات التصميم بعد الصرف (تغيير الصنف)',
+                                user_name=user_name,
+                            )
+                            if adj_new:
+                                stock_adjusted = True
+                                audit_changes.append({
+                                    'field': f'acc_stock_{new_pk}',
+                                    'label': f"رصيد المخزن ({adj_new['acc_label']})",
+                                    'old': f"{adj_new['old_stock']:g} {adj_new['unit']}",
+                                    'new': f"{adj_new['new_stock']:g} {adj_new['unit']}",
+                                })
+                    elif new_planned != old_issued and old_pk in locked_map:
+                        adj = _apply_post_issue_accessory_stock_delta(
+                            model=model,
+                            acc_item=locked_map[old_pk],
+                            delta_qty=new_planned - old_issued,
+                            acc_label=m_acc.accessory_name or locked_map[old_pk].name,
+                            old_qty=old_issued,
+                            new_qty=new_planned,
+                            reason='تعديل إكسسوارات التصميم بعد الصرف',
+                            user_name=user_name,
+                        )
+                        if adj:
+                            stock_adjusted = True
+                            audit_changes.append({
+                                'field': f'acc_stock_{old_pk}',
+                                'label': f"رصيد المخزن ({adj['acc_label']})",
+                                'old': f"{adj['old_stock']:g} {adj['unit']}",
+                                'new': f"{adj['new_stock']:g} {adj['unit']}",
+                            })
+
+                    m_acc.issued_quantity = new_planned
+                    if new_planned <= 0:
+                        m_acc.is_issued = False
+                        m_acc.issued_quantity = Decimal('0')
+
+                if 'accessory_id' in data:
+                    m_acc.accessory_id_ref = new_acc_ref
+                    m_acc.unit_price_snapshot = _accessory_price_snapshot(new_acc_ref)
+                    if new_acc_wh is not None:
+                        m_acc.accessory_code = new_acc_wh.code or m_acc.accessory_code
+                        m_acc.accessory_name = new_acc_wh.name or m_acc.accessory_name
+                        m_acc.unit = new_acc_wh.unit or m_acc.unit
+                if 'accessory_name' in data or 'name' in data:
+                    clean_nm = (data.get('accessory_name') or data.get('name') or '').strip()
+                    if clean_nm:
+                        m_acc.accessory_name = clean_nm
+                if 'accessory_code' in data:
+                    m_acc.accessory_code = data.get('accessory_code') or ''
+                if 'unit' in data and data.get('unit'):
+                    m_acc.unit = data.get('unit')
+                m_acc.planned_quantity = new_planned
+                m_acc.piece_consumption = new_piece_cons
+                if 'target_type' in data:
+                    m_acc.target_type = data.get('target_type') or 'shirt'
+                if new_image is not None:
+                    m_acc.image = new_image
+                m_acc.save()
+                if old_qty_num != new_qty_num:
+                    audit_changes.insert(0, {
+                        'field': 'planned_quantity',
+                        'label': f'كمية الإكسسوار ({m_acc.accessory_name})',
+                        'old': f'{old_qty_num:g} {m_acc.unit}',
+                        'new': f'{new_qty_num:g} {m_acc.unit}',
+                    })
+                sync_reserved_quantities()
+        except ValueError as exc:
+            return Response({'detail': str(exc), 'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        if stock_adjusted:
+            set_audit_meta(
+                request,
+                section='مخزن الإكسسوارات',
+                action_type='transaction',
+                target_name=f'{model_code} — {acc_display_name}',
+                details=(
+                    f"تعديل إكسسوارات التصميم بعد الصرف لموديل {model_code} ({acc_display_name}): "
+                    f"{old_qty_num:g} → {new_qty_num:g} مع تسوية رصيد المخزن تلقائياً"
+                ),
+                changes=audit_changes,
+            )
         return Response(ModelAccessorySerializer(m_acc, context={'request': request}).data)
 
     def destroy(self, request, *args, **kwargs):
-        m_acc = self.get_object()
-        if m_acc.is_issued:
-            return Response(
-                {'detail': 'لا يمكن حذف إكسسوار تم صرفه فعلياً من مخزن الإكسسوارات'},
-                status=status.HTTP_400_BAD_REQUEST,
+        target = self.get_object()
+        user_name = self._actor_name(request)
+        adj = None
+        model_code = ''
+        acc_name = ''
+        refunded_qty = Decimal('0')
+        unit_label = 'قطعة'
+
+        with transaction.atomic():
+            m_acc = ModelAccessory.objects.select_for_update().select_related('model').get(pk=target.pk)
+            model = ModelItem.objects.select_for_update().get(pk=m_acc.model_id)
+            model_code = model.model_code
+            acc_name = m_acc.accessory_name or m_acc.accessory_code or 'إكسسوار'
+            unit_label = m_acc.unit or 'قطعة'
+            if m_acc.is_issued:
+                refunded_qty = to_decimal(
+                    m_acc.issued_quantity if m_acc.issued_quantity else m_acc.planned_quantity,
+                    Decimal('0'),
+                    places=3,
+                )
+                acc_wh = resolve_by_id(Accessory, m_acc.accessory_id_ref) if m_acc.accessory_id_ref else None
+                if acc_wh is not None and refunded_qty > 0:
+                    locked_acc = Accessory.objects.select_for_update().get(pk=acc_wh.pk)
+                    adj = _apply_post_issue_accessory_stock_delta(
+                        model=model,
+                        acc_item=locked_acc,
+                        delta_qty=-refunded_qty,
+                        acc_label=acc_name,
+                        old_qty=refunded_qty,
+                        new_qty=Decimal('0'),
+                        reason='تعديل إكسسوارات التصميم بعد الصرف (حذف إكسسوار)',
+                        user_name=user_name,
+                    )
+            m_acc.delete()
+            sync_reserved_quantities()
+
+        if adj:
+            set_audit_meta(
+                request,
+                section='مخزن الإكسسوارات',
+                action_type='transaction',
+                target_name=f'{model_code} — {acc_name}',
+                details=(
+                    f"تعديل إكسسوارات التصميم بعد الصرف (حذف إكسسوار): إرجاع {float(refunded_qty):g} {adj['unit']} "
+                    f"من ({acc_name}) للمخزن لموديل {model_code} "
+                    f"(الرصيد: {adj['old_stock']:g} → {adj['new_stock']:g} {adj['unit']})"
+                ),
+                changes=[
+                    {'field': 'model_code', 'label': 'كود الموديل', 'old': model_code, 'new': model_code},
+                    {'field': 'accessory_name', 'label': 'الإكسسوار المحذوف', 'old': acc_name, 'new': 'محذوف'},
+                    {'field': 'refunded_quantity', 'label': 'الكمية المرتجعة للمخزن', 'old': f'{float(refunded_qty):g} {adj["unit"]}', 'new': '0'},
+                    {'field': 'stock', 'label': f"رصيد المخزن ({adj['acc_label']})", 'old': f"{adj['old_stock']:g} {adj['unit']}", 'new': f"{adj['new_stock']:g} {adj['unit']}"},
+                    {'field': 'reason', 'label': 'السبب', 'old': '—', 'new': 'تعديل إكسسوارات التصميم بعد الصرف'},
+                ],
             )
-        m_acc.delete()
-        sync_reserved_quantities()
-        return Response({'status': 'deleted'})
+        return Response({'status': 'deleted', 'refunded': bool(adj), 'refunded_quantity': float(refunded_qty) if adj else 0.0})
+
+
+class ModelSecondaryRequirementViewSet(BasePermViewSet):
+    """
+    إدارة المتطلبات الثانوية للموديلات (مستقلة عن الأسمبلي والأمبالاج):
+      - GET  /api/model-secondary-requirements/
+      - GET  /api/model-secondary-requirements/<model_id>/
+      - PATCH / PUT /api/model-secondary-requirements/<model_id>/
+    يُنشئ السجل تلقائياً عند القراءة/التحديث، ويُزامن PackagingRequirement وجاهزية الموديلات تلقائياً،
+    ويسجل كل تعديل تفصيلياً في AuditLog.
+    """
+    permission_classes = [CanAccessModelSecondaryRequirements]
+    queryset = ModelSecondaryRequirement.objects.select_related('model').all()
+    serializer_class = ModelSecondaryRequirementSerializer
+    http_method_names = ['get', 'patch', 'put', 'head', 'options']
+
+    _FIELD_LABELS = {
+        'photo_status': 'حالة التصوير',
+        'photo_sent_qty': 'عدد القطع الخارجة للتصوير',
+        'photo_studio_name': 'اسم المصور / الاستوديو',
+        'photo_sent_date': 'تاريخ الخروج للتصوير',
+        'photo_received_date': 'تاريخ استلام التصوير',
+        'photo_received_qty': 'العدد المستلم من التصوير',
+        'photo_notes': 'ملاحظات التصوير',
+        'photo_paper_status': 'حالة ورق التصوير',
+        'photo_paper_printer_name': 'اسم المطبعة (ورق التصوير)',
+        'photo_paper_requested_qty': 'العدد المطلوب/المرسل (ورق التصوير)',
+        'photo_paper_sent_date': 'تاريخ إرسال ورق التصوير',
+        'photo_paper_received_date': 'تاريخ استلام ورق التصوير',
+        'photo_paper_received_qty': 'العدد المستلم (ورق التصوير)',
+        'photo_paper_notes': 'ملاحظات ورق التصوير',
+        'barcode_status': 'حالة الباركود',
+        'barcode_requested_qty': 'العدد المطلوب/المطبوع (الباركود)',
+        'barcode_ordered_date': 'تاريخ طلب/طباعة الباركود',
+        'barcode_received_date': 'تاريخ استلام الباركود',
+        'barcode_notes': 'ملاحظات الباركود',
+        'cards_status': 'حالة الكروت',
+        'cards_printer_name': 'اسم المطبعة (الكروت)',
+        'cards_requested_qty': 'العدد المطلوب/المطبوع (الكروت)',
+        'cards_ordered_date': 'تاريخ طلب الكروت',
+        'cards_received_date': 'تاريخ استلام الكروت',
+        'cards_received_qty': 'العدد المستلم (الكروت)',
+        'cards_notes': 'ملاحظات الكروت',
+    }
+
+    _STATUS_FIELDS = ('photo_status', 'photo_paper_status', 'barcode_status', 'cards_status')
+    _INT_FIELDS = (
+        'photo_sent_qty', 'photo_received_qty',
+        'photo_paper_requested_qty', 'photo_paper_received_qty',
+        'barcode_requested_qty',
+        'cards_requested_qty', 'cards_received_qty',
+    )
+    _DATE_FIELDS = (
+        'photo_sent_date', 'photo_received_date',
+        'photo_paper_sent_date', 'photo_paper_received_date',
+        'barcode_ordered_date', 'barcode_received_date',
+        'cards_ordered_date', 'cards_received_date',
+    )
+    _TEXT_FIELDS = (
+        'photo_studio_name', 'photo_notes',
+        'photo_paper_printer_name', 'photo_paper_notes',
+        'barcode_notes',
+        'cards_printer_name', 'cards_notes',
+    )
+
+    def _resolve_target_requirement(self, lookup_value):
+        model = resolve_by_id(ModelItem, lookup_value)
+        if model is not None and not model.is_deleted:
+            return get_or_create_secondary_requirement(model)
+        existing = resolve_by_id(ModelSecondaryRequirement, lookup_value)
+        if existing is not None and existing.model and not existing.model.is_deleted:
+            return existing
+        raise Http404('الموديل غير موجود')
+
+    def get_object(self):
+        lookup = self.kwargs.get(self.lookup_field or 'pk')
+        return self._resolve_target_requirement(lookup)
+
+    def list(self, request, *args, **kwargs):
+        active_models = list(
+            ModelItem.objects.filter(is_deleted=False).order_by('-created_at', '-id')
+        )
+        existing_by_model_pk = {
+            sr.model_id: sr
+            for sr in ModelSecondaryRequirement.objects.select_related('model').filter(
+                model__is_deleted=False
+            )
+        }
+        results = []
+        for model in active_models:
+            sr = existing_by_model_pk.get(model.pk)
+            if sr is None:
+                sr = get_or_create_secondary_requirement(model)
+                existing_by_model_pk[model.pk] = sr
+            results.append(sr)
+
+        search = (request.query_params.get('search') or request.query_params.get('q') or '').strip().lower()
+        if search:
+            results = [
+                sr for sr in results
+                if search in (sr.model.model_code or '').lower()
+                or search in (sr.model.model_type or '').lower()
+            ]
+        model_id_param = (request.query_params.get('model_id') or '').strip()
+        if model_id_param:
+            target_model = resolve_by_id(ModelItem, model_id_param)
+            if target_model is not None:
+                results = [sr for sr in results if sr.model_id == target_model.pk]
+            else:
+                results = []
+
+        return Response(
+            ModelSecondaryRequirementSerializer(results, many=True, context={'request': request}).data
+        )
+
+    def retrieve(self, request, *args, **kwargs):
+        sr = self.get_object()
+        return Response(ModelSecondaryRequirementSerializer(sr, context={'request': request}).data)
+
+    def _format_val_for_audit(self, field, value):
+        if field in self._STATUS_FIELDS:
+            return SECONDARY_REQ_STATUS_LABELS.get(str(value or 'not_started'), str(value or '—'))
+        if value in (None, ''):
+            return '—'
+        if isinstance(value, date):
+            return value.isoformat()
+        return str(value)
+
+    def update(self, request, *args, **kwargs):
+        target = self.get_object()
+        data = request.data if isinstance(request.data, dict) else {}
+        profile = getattr(request, 'user_profile', None)
+        user_name = (
+            (data.get('user_name') or '').strip()
+            or (getattr(profile, 'real_name', '') if profile else '')
+            or 'مسؤول المتطلبات الثانوية'
+        )
+
+        changes = []
+        with transaction.atomic():
+            sr = ModelSecondaryRequirement.objects.select_for_update().select_related('model').get(pk=target.pk)
+            model = sr.model
+
+            for field in self._STATUS_FIELDS:
+                if field in data:
+                    val = str(data.get(field) or 'not_started').strip()
+                    if val not in SECONDARY_REQ_STATUS_KEYS:
+                        return Response(
+                            {'detail': f'حالة غير صالحة للحقل {self._FIELD_LABELS.get(field, field)}'},
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                    old_val = getattr(sr, field)
+                    if old_val != val:
+                        setattr(sr, field, val)
+                        changes.append({
+                            'field': field,
+                            'label': self._FIELD_LABELS[field],
+                            'old': self._format_val_for_audit(field, old_val),
+                            'new': self._format_val_for_audit(field, val),
+                        })
+
+            for field in self._INT_FIELDS:
+                if field in data:
+                    raw = data.get(field)
+                    try:
+                        val = 0 if raw in (None, '') else max(0, int(parse_finite_float(raw, self._FIELD_LABELS[field], default=0, minimum=0)))
+                    except ValueError as exc:
+                        return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+                    old_val = int(getattr(sr, field) or 0)
+                    if old_val != val:
+                        setattr(sr, field, val)
+                        changes.append({
+                            'field': field,
+                            'label': self._FIELD_LABELS[field],
+                            'old': str(old_val),
+                            'new': str(val),
+                        })
+
+            for field in self._DATE_FIELDS:
+                if field in data:
+                    raw = data.get(field)
+                    if raw in (None, ''):
+                        val = None
+                    elif isinstance(raw, date):
+                        val = raw
+                    else:
+                        val = parse_date(str(raw).strip()[:10])
+                        if val is None:
+                            return Response(
+                                {'detail': f'تاريخ غير صالح للحقل {self._FIELD_LABELS[field]}'},
+                                status=status.HTTP_400_BAD_REQUEST,
+                            )
+                    old_val = getattr(sr, field)
+                    if old_val != val:
+                        setattr(sr, field, val)
+                        changes.append({
+                            'field': field,
+                            'label': self._FIELD_LABELS[field],
+                            'old': self._format_val_for_audit(field, old_val),
+                            'new': self._format_val_for_audit(field, val),
+                        })
+
+            for field in self._TEXT_FIELDS:
+                if field in data:
+                    val = str(data.get(field) or '').strip()
+                    old_val = str(getattr(sr, field) or '').strip()
+                    if old_val != val:
+                        setattr(sr, field, val)
+                        changes.append({
+                            'field': field,
+                            'label': self._FIELD_LABELS[field],
+                            'old': old_val or '—',
+                            'new': val or '—',
+                        })
+
+            sr.save()
+            pkg_req = sync_packaging_requirement_from_secondary(sr)
+
+            if changes:
+                now_str = timezone.now().strftime('%Y-%m-%d %H:%M')
+                summary_text = ' | '.join(f"{c['label']}: {c['old']} → {c['new']}" for c in changes[:6])
+                ModelTimeline.objects.create(
+                    model=model,
+                    stage='المتطلبات الثانوية للموديل',
+                    title='تحديث المتطلبات الثانوية للموديل',
+                    notes=summary_text,
+                    user=user_name,
+                    timestamp_str=now_str,
+                    details={
+                        'phase_type': 'model_secondary_requirements',
+                        'record_id': get_ext_id(sr),
+                        'changes': changes,
+                        'operator_name': user_name,
+                    },
+                )
+
+        set_audit_meta(
+            request,
+            section='المتطلبات الثانوية للموديلات',
+            action_type='update',
+            target_name=sr.model.model_code,
+            details=(
+                f"تحديث المتطلبات الثانوية للموديل {sr.model.model_code}: "
+                + (' | '.join(f"{c['label']}: {c['old']} → {c['new']}" for c in changes[:5]) if changes else 'حفظ بدون تغييرات')
+            ),
+            changes=changes,
+        )
+        return Response({
+            **ModelSecondaryRequirementSerializer(sr, context={'request': request}).data,
+            'packagingRequirement': PackagingRequirementSerializer(pkg_req).data if pkg_req else None,
+        })
+
+    def partial_update(self, request, *args, **kwargs):
+        return self.update(request, *args, **kwargs)
 
 
 class ModelStageRollbackLogViewSet(viewsets.ReadOnlyModelViewSet):

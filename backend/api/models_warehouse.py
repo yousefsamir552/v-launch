@@ -203,7 +203,7 @@ class Accessory(models.Model):
     custom_model_code = models.CharField(max_length=100, blank=True, null=True, verbose_name="كود الموديل المخصص له")
     unit = models.CharField(max_length=50, default="قطعة", verbose_name="وحدة القياس")
     current_stock = models.DecimalField(max_digits=12, decimal_places=3, default=Decimal('0'), verbose_name="الرصيد الفعلي الحالي")
-    reserved_quantity = models.FloatField(default=0.0, verbose_name="الكمية المحجوزة")
+    reserved_quantity = models.DecimalField(max_digits=12, decimal_places=3, default=Decimal('0'), verbose_name="الكمية المحجوزة")
     min_threshold = models.DecimalField(max_digits=12, decimal_places=3, default=Decimal('10'), verbose_name="الحد الأدنى للتنبيه")
 
     # For custom_model usage type
@@ -257,7 +257,7 @@ class AccessoryTransaction(models.Model):
     accessory_code = models.CharField(max_length=100, blank=True, default='', verbose_name="كود الصنف")
     accessory_name = models.CharField(max_length=200, blank=True, default='', verbose_name="اسم الصنف")
     operation = models.CharField(max_length=20, default='deduct', verbose_name="نوع العملية")
-    amount = models.FloatField(default=0.0, verbose_name="الكمية")
+    amount = models.DecimalField(max_digits=12, decimal_places=3, default=Decimal('0'), verbose_name="الكمية")
     model = models.ForeignKey(
         'api.ModelItem',
         on_delete=models.SET_NULL,

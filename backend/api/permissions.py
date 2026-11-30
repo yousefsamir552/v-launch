@@ -5,7 +5,45 @@ from .models import (
     READINESS_PERM_KEYS,
     PREVIOUS_MODELS_PERM_KEY,
     MODEL_STAGE_ROLLBACK_PERM_KEY,
+    MODEL_SECONDARY_REQUIREMENTS_PERM_KEY,
 )
+
+
+def can_access_model_secondary_requirements(profile, require_edit: bool = False) -> bool:
+    """
+    صلاحية قسم المتطلبات الثانوية للموديلات (التصوير / ورق التصوير / الباركود / الكروت):
+    - مفعّلة لـ sudo والإدارة (`manage_permissions`)
+    - ومفعّلة لمن يملك صلاحية `model_secondary_requirements`
+    - كما تُمنح تلقائياً لمن يملك صلاحية الأسمبلي والإنتاج (`assembly_packaging_edit` للتعديل، أو `assembly_packaging_view`/`readiness_*` للعرض).
+    """
+    if profile is None:
+        return False
+    if profile.is_sudo or (profile.username or '').lower() == 'sudo':
+        return True
+    if profile.has_perm(MODEL_SECONDARY_REQUIREMENTS_PERM_KEY) or profile.has_perm('manage_permissions'):
+        return True
+    if require_edit:
+        return bool(profile.has_perm('assembly_packaging_edit'))
+    return bool(
+        profile.has_perm('assembly_packaging_view')
+        or profile.has_perm('assembly_packaging_edit')
+        or profile.has_perm('models_tracking_view')
+        or profile.has_perm('models_tracking_edit')
+        or any(profile.has_perm(k) for k in READINESS_PERM_KEYS)
+    )
+
+
+class CanAccessModelSecondaryRequirements(permissions.BasePermission):
+    """يتحقق من صلاحية الوصول والتعديل لقسم المتطلبات الثانوية للموديلات."""
+    message = 'ليس لديك صلاحية الوصول إلى قسم المتطلبات الثانوية للموديلات.'
+
+    def has_permission(self, request, view):
+        profile = resolve_profile_from_request(request)
+        if profile is None:
+            return False
+        request.user_profile = profile
+        require_edit = request.method not in permissions.SAFE_METHODS
+        return can_access_model_secondary_requirements(profile, require_edit=require_edit)
 
 
 def can_rollback_model_stage(profile) -> bool:
