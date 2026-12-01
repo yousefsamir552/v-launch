@@ -13,6 +13,7 @@ from .models import (
     Customer, Invoice, InvoiceItem,
     CustomerPayment, SalesReturnInvoice, SalesReturnItem,
     DashboardAlertState,
+    ChatConversation, ChatMembership, ChatMessage, ChatRing, UserPresence,
 )
 
 
@@ -286,3 +287,44 @@ class DashboardAlertStateAdmin(admin.ModelAdmin):
     list_display = ('alert_key', 'category', 'status', 'snooze_until', 'updated_by_name', 'updated_at')
     list_filter = ('category', 'status')
     search_fields = ('alert_key', 'action_note', 'updated_by_name')
+
+
+class ChatMembershipInline(admin.TabularInline):
+    model = ChatMembership
+    extra = 0
+
+
+@admin.register(ChatConversation)
+class ChatConversationAdmin(admin.ModelAdmin):
+    list_display = ('id', 'conversation_type', 'title', 'created_by_name', 'last_message_at', 'created_at')
+    list_filter = ('conversation_type',)
+    search_fields = ('title', 'created_by_name')
+    inlines = [ChatMembershipInline]
+
+
+@admin.register(ChatMembership)
+class ChatMembershipAdmin(admin.ModelAdmin):
+    list_display = ('conversation', 'user_key', 'user_name', 'is_admin', 'last_read_at', 'joined_at')
+    list_filter = ('is_admin',)
+    search_fields = ('user_key', 'user_name')
+
+
+@admin.register(ChatMessage)
+class ChatMessageAdmin(admin.ModelAdmin):
+    list_display = ('id', 'conversation', 'sender_name', 'message_type', 'audio_duration_seconds', 'is_deleted', 'purge_after', 'created_at')
+    list_filter = ('message_type', 'is_deleted')
+    search_fields = ('sender_name', 'content')
+
+
+@admin.register(ChatRing)
+class ChatRingAdmin(admin.ModelAdmin):
+    list_display = ('id', 'sender_name', 'target_name', 'is_dismissed', 'expires_at', 'created_at')
+    list_filter = ('is_dismissed',)
+    search_fields = ('sender_name', 'target_name')
+
+
+@admin.register(UserPresence)
+class UserPresenceAdmin(admin.ModelAdmin):
+    list_display = ('user_key', 'user_name', 'last_seen_at', 'typing_conversation_id', 'typing_mode', 'typing_updated_at')
+    list_filter = ('typing_mode',)
+    search_fields = ('user_key', 'user_name')

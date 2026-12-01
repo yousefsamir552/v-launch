@@ -2907,3 +2907,145 @@ export interface ModelCostingReportPayload {
   models: ModelCostingRow[];
   generated_at: string;
 }
+
+// ---------------------------------------------------------------------------
+// نظام الرسائل والشات الداخلي المتكامل للمصنع
+// ---------------------------------------------------------------------------
+export type ChatConversationType = 'direct' | 'group';
+export type ChatMessageType = 'text' | 'image' | 'voice';
+export type ChatTypingMode = '' | 'typing' | 'recording';
+
+export interface ChatContact {
+  id: string;
+  user_key: string;
+  username: string;
+  real_name: string;
+  role: string;
+  avatar?: string;
+  is_online: boolean;
+  last_seen_at?: string | null;
+}
+
+export interface ChatMember {
+  user_key: string;
+  user_id: string;
+  username: string;
+  real_name: string;
+  role: string;
+  avatar?: string;
+  is_admin: boolean;
+  is_online: boolean;
+  last_seen_at?: string | null;
+  joined_at?: string | null;
+}
+
+export interface ChatLastMessagePreview {
+  id: number;
+  sender_key: string;
+  sender_name: string;
+  message_type: ChatMessageType;
+  preview: string;
+  is_deleted: boolean;
+  created_at?: string | null;
+}
+
+export interface ChatConversation {
+  id: number;
+  conversation_type: ChatConversationType;
+  title: string;
+  display_name: string;
+  created_by_key: string;
+  created_by_name: string;
+  members: ChatMember[];
+  members_count: number;
+  other_member: ChatMember | null;
+  unread_count: number;
+  last_message: ChatLastMessagePreview | null;
+  last_message_at?: string | null;
+  can_manage_members: boolean;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface ChatMessage {
+  id: number;
+  conversation_id: number;
+  sender_key: string;
+  sender_name: string;
+  message_type: ChatMessageType;
+  content: string;
+  media_url: string;
+  audio_duration_seconds: number | null;
+  is_deleted: boolean;
+  deleted_at?: string | null;
+  can_delete: boolean;
+  can_hard_delete?: boolean;
+  delete_deadline_at?: string | null;
+  created_at: string;
+}
+
+export interface ChatDeletedAuditMessage {
+  id: number;
+  conversation_id: number;
+  conversation_type: ChatConversationType;
+  conversation_title: string;
+  sender_key: string;
+  sender_name: string;
+  message_type: ChatMessageType;
+  content: string;
+  original_content: string;
+  media_url: string;
+  media_storage_key: string;
+  audio_duration_seconds: number | null;
+  created_at: string | null;
+  deleted_at: string | null;
+  deleted_by_key: string;
+  deleted_by_name: string;
+  purge_after: string | null;
+  remaining_seconds: number;
+  remaining_hours: number;
+}
+
+export interface ChatIncomingRing {
+  id: number;
+  conversation_id: number | null;
+  sender_key: string;
+  sender_name: string;
+  created_at: string | null;
+  expires_at: string | null;
+}
+
+export interface ChatTypingEntry {
+  user_key: string;
+  user_name: string;
+  mode: 'typing' | 'recording';
+}
+
+export interface ChatPulseResponse {
+  total_unread_count: number;
+  per_conversation_unread: Record<string, number>;
+  latest_message_id: number | null;
+  latest_message: {
+    id: number;
+    conversation_id: number;
+    sender_key: string;
+    sender_name: string;
+    message_type: ChatMessageType;
+    preview: string;
+    created_at: string | null;
+  } | null;
+  incoming_rings: ChatIncomingRing[];
+  online_user_keys: string[];
+  last_seen_map: Record<string, string>;
+  typing_map: Record<string, ChatTypingEntry[]>;
+  server_time: string;
+}
+
+export interface ChatMediaUploadResponse {
+  media_url: string;
+  media_storage_key: string;
+  message_type: 'image' | 'voice';
+  size: number;
+  content_type: string;
+  audio_duration_seconds?: number | null;
+}

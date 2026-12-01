@@ -25,7 +25,10 @@ import base64
 import binascii
 import io
 import logging
+import os
+from pathlib import Path
 import re
+import tempfile
 import uuid
 
 from django.conf import settings
@@ -485,3 +488,167 @@ def guard_image_field(instance, field_name, field_label='الصورة'):
             'ولا يجوز حفظها كـ Base64 في قاعدة البيانات.'.format(field_label)
         )
     })
+
+
+# ---------------------------------------------------------------------------
+# Chat media (images & voice notes) + safe R2 deletion
+# ---------------------------------------------------------------------------
+CHAT_MEDIA_MAX_BYTES = 5 * 1024 * 1024  # 5 MB
+
+CHAT_AUDIO_CONTENT_TYPES = {
+    'audio/webm': ('audio/webm', 'webm'),
+    'video/webm': ('audio/webm', 'webm'),
+    'audio/mp4': ('audio/mp4', 'm4a'),
+    'video/mp4': ('audio/mp4', 'm4a'),
+    'audio/x-m4a': ('audio/mp4', 'm4a'),
+    'audio/m4a': ('audio/mp4', 'm4a'),
+    'audio/aac': ('audio/mp4', 'm4a'),
+    'audio/ogg': ('audio/ogg', 'ogg'),
+    'application/ogg': ('audio/ogg', 'ogg'),
+    'audio/opus': ('audio/ogg', 'ogg'),
+    'audio/mpeg': ('audio/mpeg', 'mp3'),
+    'audio/mp3': ('audio/mpeg', 'mp3'),
+    'audio/wav': ('audio/wav', 'wav'),
+    'audio/x-wav': ('audio/wav', 'wav'),
+    'audio/wave': ('audio/wav', 'wav'),
+}
+
+CHAT_AUDIO_EXTENSIONS = {
+    'webm': ('audio/webm', 'webm'),
+    'mp4': ('audio/mp4', 'm4a'),
+    'm4a': ('audio/mp4', 'm4a'),
+    'ogg': ('audio/ogg', 'ogg'),
+    'oga': ('audio/ogg', 'ogg'),
+    'mp3': ('audio/mpeg', 'mp3'),
+    'mpeg': ('audio/mpeg', 'mp3'),
+    'wav': ('audio/wav', 'wav'),
+}
+
+
+def get_local_chat_media_dir() -> Path:
+    configured = _setting('CHAT_LOCAL_MEDIA_DIR', '')
+    if configured:
+        base = Path(str(configured))
+    else:
+        base = Path(tempfile.gettempdir()) / 'vlaunch_chat_media'
+    return base.resolve()
+
+
+def resolve_local_chat_media_path(key: str):
+    """Safely resolves a local fallback chat media key without allowing path traversal."""
+    clean_key = str(key or '').strip().lstrip('/')
+    if not clean_key or '..' in clean_key or '\\' in clean_key:
+        return None
+    base = get_local_chat_media_dir()
+    candidate = (base / clean_key).resolve()
+    try:
+        candidate.relative_to(base)
+    except ValueError:
+        return None
+    return candidate
+
+
+def process_chat_audio(raw_bytes, filename='', content_type=''):
+    """Validates an uploaded chat voice recording (<=5MB, webm/mp4/ogg/mpeg/wav)."""
+    if not raw_bytes:
+        raise ValidationError('ملف التسجيل الصوتي فارغ.')
+    if len(raw_bytes) > CHAT_MEDIA_MAX_BYTES:
+        raise ValidationError('حجم التسجيل الصوتي أكبر من الحد المسموح (5 ميجابايت).')
+
+    base_ct = str(content_type or '').split(';')[0].strip().lower()
+    if base_ct in CHAT_AUDIO_CONTENT_TYPES:
+        norm_ct, ext = CHAT_AUDIO_CONTENT_TYPES[base_ct]
+        return raw_bytes, norm_ct, ext
+
+    ext_part = ''
+    if filename and '.' in str(filename):
+        ext_part = str(filename).rsplit('.', 1)[-1].strip().lower()
+    if ext_part in CHAT_AUDIO_EXTENSIONS:
+        norm_ct, ext = CHAT_AUDIO_EXTENSIONS[ext_part]
+        return raw_bytes, norm_ct, ext
+
+    raise ValidationError(
+        'صيغة الملف الصوتي غير مدعومة. الصيغ المسموحة: webm, mp4, ogg, mpeg/mp3, wav.'
+    )
+
+
+def upload_chat_media_file(uploaded_file, media_kind='image'):
+    """Uploads a chat image or voice note (<=5MB) to Cloudflare R2 (with safe local fallback)."""
+    if uploaded_file is None:
+        raise ValidationError('لم يتم إرسال أي ملف للرفع.')
+
+    kind = str(media_kind or 'image').strip().lower()
+    if kind in ('audio', 'voice'):
+        kind = 'voice'
+    elif kind == 'image':
+        kind = 'image'
+    else:
+        raise ValidationError('نوع الملف غير مدعوم. المسموح فقط: image أو voice.')
+
+    reported_size = getattr(uploaded_file, 'size', None)
+    if reported_size and reported_size > CHAT_MEDIA_MAX_BYTES:
+        raise ValidationError('حجم الملف أكبر من الحد المسموح (5 ميجابايت).')
+
+    raw = uploaded_file.read()
+    if not raw:
+        raise ValidationError('الملف المرفوع فارغ.')
+    if len(raw) > CHAT_MEDIA_MAX_BYTES:
+        raise ValidationError('حجم الملف أكبر من الحد المسموح (5 ميجابايت).')
+
+    if kind == 'image':
+        data, content_type, extension = process_image(raw)
+        folder = 'chat_images'
+    else:
+        filename = getattr(uploaded_file, 'name', '') or ''
+        content_type_in = getattr(uploaded_file, 'content_type', '') or ''
+        data, content_type, extension = process_chat_audio(raw, filename, content_type_in)
+        folder = 'chat_voice'
+
+    if r2_is_configured():
+        result = upload_bytes(data, content_type, extension, folder=folder)
+        result['message_type'] = kind
+        return result
+
+    # Safe local fallback for tests and local development without R2 credentials.
+    key = build_object_key(folder, extension)
+    local_path = resolve_local_chat_media_path(key)
+    if local_path is not None:
+        local_path.parent.mkdir(parents=True, exist_ok=True)
+        local_path.write_bytes(data)
+
+    return {
+        'url': f'/api/chat/local-media/{key}',
+        'key': key,
+        'size': len(data),
+        'content_type': content_type,
+        'message_type': kind,
+        'storage': 'local',
+    }
+
+
+def delete_object_by_key(key):
+    """Deletes an object from Cloudflare R2 (and local fallback if present). Never raises."""
+    clean_key = str(key or '').strip().lstrip('/')
+    if not clean_key:
+        return False
+
+    deleted = False
+    if r2_is_configured():
+        bucket = (_setting('R2_BUCKET_NAME', '') or '').strip()
+        if bucket:
+            try:
+                client = get_client()
+                client.delete_object(Bucket=bucket, Key=clean_key)
+                deleted = True
+            except Exception as exc:
+                logger.warning('Failed to delete R2 object (key=%s): %s', clean_key, exc)
+
+    local_path = resolve_local_chat_media_path(clean_key)
+    if local_path is not None and local_path.is_file():
+        try:
+            local_path.unlink()
+            deleted = True
+        except OSError as exc:
+            logger.warning('Failed to delete local chat media file (key=%s): %s', clean_key, exc)
+
+    return deleted

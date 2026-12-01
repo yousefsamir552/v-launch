@@ -25,7 +25,15 @@ import type {
   ExecutiveDashboardPayload,
   DashboardAlertActionType,
   DashboardAlertCategory,
-  ModelCostingReportPayload
+  ModelCostingReportPayload,
+  ChatContact,
+  ChatConversation,
+  ChatMessage,
+  ChatDeletedAuditMessage,
+  ChatPulseResponse,
+  ChatMediaUploadResponse,
+  ChatMessageType,
+  ChatTypingMode
 } from '../types';
 
 /**
@@ -1380,5 +1388,149 @@ export const api = {
         pricing_status: params?.pricing_status,
         sort: params?.sort
       })}`
-    )
+    ),
+
+  // -------------------------------------------------------------------------
+  // نظام الرسائل والشات الداخلي المتكامل للمصنع
+  // -------------------------------------------------------------------------
+  getChatContacts: () =>
+    request<{ contacts: ChatContact[] }>('/chat/contacts/'),
+
+  getChatConversations: () =>
+    request<{ conversations: ChatConversation[]; total_unread_count: number }>(
+      '/chat/conversations/'
+    ),
+
+  createDirectConversation: (target_user_id: string) =>
+    request<ChatConversation>('/chat/conversations/', {
+      method: 'POST',
+      body: JSON.stringify({ conversation_type: 'direct', target_user_id })
+    }),
+
+  createGroupConversation: (title: string, member_ids: string[]) =>
+    request<ChatConversation>('/chat/conversations/', {
+      method: 'POST',
+      body: JSON.stringify({ conversation_type: 'group', title, member_ids })
+    }),
+
+  renameGroupConversation: (conversationId: number, title: string) =>
+    request<ChatConversation>(`/chat/conversations/${conversationId}/`, {
+      method: 'PATCH',
+      body: JSON.stringify({ title })
+    }),
+
+  addGroupMembers: (conversationId: number, user_ids: string[]) =>
+    request<ChatConversation & { added_count: number }>(
+      `/chat/conversations/${conversationId}/members/`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ user_ids })
+      }
+    ),
+
+  removeGroupMember: (conversationId: number, userKey: string) =>
+    request<ChatConversation & { removed_user_key: string }>(
+      `/chat/conversations/${conversationId}/members/${encodeURIComponent(userKey)}/`,
+      { method: 'DELETE' }
+    ),
+
+  leaveGroupConversation: (conversationId: number) =>
+    request<ChatConversation>(`/chat/conversations/${conversationId}/leave/`, {
+      method: 'POST',
+      body: JSON.stringify({})
+    }),
+
+  getChatMessages: (
+    conversationId: number,
+    params?: { after_id?: number; before_id?: number; limit?: number }
+  ) =>
+    request<{ conversation_id: number; messages: ChatMessage[]; has_more: boolean }>(
+      `/chat/conversations/${conversationId}/messages/${buildQuery({
+        after_id: params?.after_id,
+        before_id: params?.before_id,
+        limit: params?.limit
+      })}`
+    ),
+
+  sendChatMessage: (
+    conversationId: number,
+    payload: {
+      message_type: ChatMessageType;
+      content?: string;
+      media_url?: string;
+      media_storage_key?: string;
+      audio_duration_seconds?: number;
+    }
+  ) =>
+    request<ChatMessage>(`/chat/conversations/${conversationId}/messages/`, {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }),
+
+  markChatConversationRead: (conversationId: number) =>
+    request<{ conversation_id: number; unread_count: number; total_unread_count: number }>(
+      `/chat/conversations/${conversationId}/mark-read/`,
+      {
+        method: 'POST',
+        body: JSON.stringify({})
+      }
+    ),
+
+  deleteChatMessage: (messageId: number, hardDelete = false) =>
+    request<ChatMessage & { deleted?: boolean; hard_deleted?: boolean }>(
+      `/chat/messages/${messageId}/${hardDelete ? '?hard_delete=true' : ''}`,
+      { method: 'DELETE' }
+    ),
+
+  getChatDeletedAudit: () =>
+    request<{
+      count: number;
+      retention_hours: number;
+      deleted_messages: ChatDeletedAuditMessage[];
+    }>('/chat/deleted-audit/'),
+
+  uploadChatMedia: (
+    file: File | Blob,
+    mediaType: 'image' | 'voice',
+    audioDurationSeconds?: number
+  ) => {
+    const form = new FormData();
+    const filename =
+      file instanceof File
+        ? file.name
+        : mediaType === 'voice'
+          ? 'voice-note.webm'
+          : 'chat-image.jpg';
+    form.append('file', file, filename);
+    form.append('media_type', mediaType);
+    if (audioDurationSeconds !== undefined) {
+      form.append('audio_duration_seconds', String(Math.round(audioDurationSeconds)));
+    }
+    return requestForm<ChatMediaUploadResponse>('/chat/upload-media/', form);
+  },
+
+  sendChatRing: (payload: { target_user_id?: string; conversation_id?: number }) =>
+    request<{
+      id: number;
+      conversation_id: number | null;
+      cooldown_seconds: number;
+      expires_at: string;
+    }>('/chat/ring/', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }),
+
+  dismissChatRing: (ringId: number) =>
+    request<{ id: number; is_dismissed: boolean }>(`/chat/ring/${ringId}/dismiss/`, {
+      method: 'POST',
+      body: JSON.stringify({})
+    }),
+
+  sendChatTyping: (conversation_id: number | null, mode: ChatTypingMode) =>
+    request<{ ok: boolean }>('/chat/typing/', {
+      method: 'POST',
+      body: JSON.stringify({ conversation_id, mode })
+    }),
+
+  getChatPulse: () => request<ChatPulseResponse>('/chat/pulse/')
 };

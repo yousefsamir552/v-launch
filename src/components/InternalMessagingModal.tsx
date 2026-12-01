@@ -1,339 +1,1510 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useApp } from '../context/AppContext';
-import { 
-  MessageSquare, 
-  Send, 
-  X, 
-  User, 
-  ShieldAlert, 
+import {
+  Bell,
+  BellRing,
+  Check,
+  Image as ImageIcon,
+  LogOut,
+  MessageSquare,
+  Mic,
+  Plus,
   Search,
-  Sparkles
+  Send,
+  ShieldAlert,
+  Sparkles,
+  Square,
+  Trash2,
+  User,
+  UserMinus,
+  UserPlus,
+  Users,
+  X,
+  ArrowRight,
+  RefreshCw,
+  Maximize2
 } from 'lucide-react';
+import { api } from '../api/client';
+import { useApp } from '../context/AppContext';
+import { useChat } from '../context/ChatContext';
+import type {
+  ChatContact,
+  ChatConversation,
+  ChatDeletedAuditMessage,
+  ChatMessage,
+  ChatTypingEntry
+} from '../types';
+import { VoiceMessagePlayer } from './VoiceMessagePlayer';
+import {
+  compressChatImage,
+  formatDurationMMSS,
+  formatLastSeenArabic,
+  resolveChatMediaUrl
+} from '../utils/chatMedia';
+import {
+  getBrowserNotificationPermission,
+  requestBrowserNotificationPermission
+} from '../utils/chatSounds';
+import { formatLatinDateTime, formatLatinTime, toLatinDigits } from '../utils/latinDigits';
 
 interface InternalMessagingModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({ isOpen, onClose }) => {
-  const { 
-    currentUser, 
-    users, 
-    internalMessages, 
-    unreadMessagesCount, 
-    sendInternalMessage, 
-    markMessageRead, 
-    canSendMessages,
-    globalSettings
-  } = useApp();
+const MAX_VOICE_SECONDS = 120;
+const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
 
-  const [selectedUserId, setSelectedUserId] = useState<string>('');
+type SidebarTab = 'chats' | 'contacts' | 'deleted_audit';
+
+function pickSupportedAudioMime(): string {
+  if (typeof MediaRecorder === 'undefined') return '';
+  const candidates = [
+    'audio/webm;codecs=opus',
+    'audio/webm',
+    'audio/mp4',
+    'audio/ogg;codecs=opus',
+    'audio/ogg'
+  ];
+  for (const mime of candidates) {
+    try {
+      if (MediaRecorder.isTypeSupported(mime)) return mime;
+    } catch {
+      // ignore
+    }
+  }
+  return '';
+}
+
+function typingBannerText(entries: ChatTypingEntry[] | undefined, isGroup: boolean): string {
+  if (!entries || entries.length === 0) return '';
+  const recording = entries.find((e) => e.mode === 'recording');
+  if (recording) {
+    return isGroup ? `🎤 ${recording.user_name} يسجّل ريكورد...` : '🎤 يسجّل ريكورد...';
+  }
+  const typing = entries[0];
+  return isGroup ? `${typing.user_name} يكتب الآن...` : 'يكتب الآن...';
+}
+
+export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
+  isOpen,
+  onClose
+}) => {
+  const { currentUser, globalSettings, addFlashMessage } = useApp();
+  const {
+    totalUnreadCount,
+    perConversationUnread,
+    latestMessageId,
+    onlineUserKeys,
+    lastSeenMap,
+    typingMap,
+    targetConversationId,
+    clearTargetConversationId,
+    refreshPulse
+  } = useChat();
+
+  const isSudo =
+    currentUser?.username?.toLowerCase() === 'sudo' || Boolean(currentUser?.is_sudo);
+  const myKey = currentUser?.id || '';
+
+  const [sidebarTab, setSidebarTab] = useState<SidebarTab>('chats');
+  const [conversations, setConversations] = useState<ChatConversation[]>([]);
+  const [contacts, setContacts] = useState<ChatContact[]>([]);
+  const [selectedConvId, setSelectedConvId] = useState<number | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [loadingConvs, setLoadingConvs] = useState(false);
+  const [loadingMsgs, setLoadingMsgs] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+
+  // Composer state
   const [messageText, setMessageText] = useState('');
-  const [userSearchTerm, setUserSearchTerm] = useState('');
+  const [isSending, setIsSending] = useState(false);
+  const [pendingImageFile, setPendingImageFile] = useState<File | null>(null);
+  const [pendingImagePreview, setPendingImagePreview] = useState<string>('');
+  const [isCompressingImage, setIsCompressingImage] = useState(false);
+
+  // Voice recording state (max 120s auto-stop)
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null);
+  const [recordedPreviewUrl, setRecordedPreviewUrl] = useState<string>('');
+  const [recordedDuration, setRecordedDuration] = useState<number>(0);
+
+  // Ring cooldown map: conversationId -> unix timestamp ms when cooldown ends
+  const [ringCooldownMap, setRingCooldownMap] = useState<Record<number, number>>({});
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
+
+  // Group creation & management modals
+  const [showNewGroupModal, setShowNewGroupModal] = useState(false);
+  const [newGroupTitle, setNewGroupTitle] = useState('');
+  const [newGroupMembers, setNewGroupMembers] = useState<string[]>([]);
+  const [groupMemberSearch, setGroupMemberSearch] = useState('');
+  const [creatingGroup, setCreatingGroup] = useState(false);
+
+  const [showManageMembers, setShowManageMembers] = useState(false);
+  const [addMemberQuery, setAddMemberQuery] = useState('');
+
+  // Sudo Deleted Audit (48h)
+  const [deletedAuditItems, setDeletedAuditItems] = useState<ChatDeletedAuditMessage[]>([]);
+  const [loadingAudit, setLoadingAudit] = useState(false);
+
+  // Fullscreen image viewer
+  const [fullscreenImageUrl, setFullscreenImageUrl] = useState<string | null>(null);
+
+  // Desktop notifications permission state
+  const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(
+    () => getBrowserNotificationPermission()
+  );
+
+  // Mobile responsive view (show sidebar or chat pane on narrow screens)
+  const [mobileShowChat, setMobileShowChat] = useState(false);
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const recordTimerRef = useRef<number | null>(null);
+  const recordSecondsRef = useRef<number>(0);
+  const discardRecordingRef = useRef<boolean>(false);
+  const lastTypingSentRef = useRef<number>(0);
+  const typingClearTimerRef = useRef<number | null>(null);
 
-  // Filter out the current logged-in user AND strictly hide sudo from contact list (Task 2),
-  // AND include synthetic contacts for higher-rank senders/receivers who already messaged us
-  // so lower-rank users can always read and reply to their conversations.
-  const availableContacts = React.useMemo(() => {
-    const byId = new Map<
-      string,
-      { id: string; real_name: string; username: string; role?: string; is_sudo?: boolean }
-    >();
-    users.forEach((u) => {
-      if (u.id === currentUser?.id || u.username.toLowerCase() === 'sudo' || u.is_sudo) return;
-      byId.set(u.id, u);
-    });
-    if (currentUser) {
-      internalMessages.forEach((m) => {
-        const senderIsMe =
-          m.sender_id === currentUser.id || m.sender_id === currentUser.username;
-        const receiverIsMe =
-          m.receiver_id === currentUser.id || m.receiver_id === currentUser.username;
-        if (!senderIsMe && receiverIsMe && m.sender_id) {
-          const senderLower = String(m.sender_name || '').toLowerCase();
-          if (senderLower !== 'sudo' && m.sender_id !== 'user-sudo' && !byId.has(m.sender_id)) {
-            byId.set(m.sender_id, {
-              id: m.sender_id,
-              real_name: m.sender_name || 'إدارة المصنع',
-              username: m.sender_name || m.sender_id,
-              role: 'إدارة عليا'
-            });
-          }
-        } else if (senderIsMe && !receiverIsMe && m.receiver_id) {
-          const recLower = String(m.receiver_name || '').toLowerCase();
-          if (recLower !== 'sudo' && m.receiver_id !== 'user-sudo' && !byId.has(m.receiver_id)) {
-            byId.set(m.receiver_id, {
-              id: m.receiver_id,
-              real_name: m.receiver_name || 'إدارة المصنع',
-              username: m.receiver_name || m.receiver_id,
-              role: 'إدارة عليا'
-            });
-          }
-        }
-      });
-    }
-    return Array.from(byId.values());
-  }, [users, internalMessages, currentUser]);
-
-  const filteredContacts = availableContacts.filter((u) => {
-    const q = userSearchTerm.toLowerCase();
-    return (
-      u.real_name.toLowerCase().includes(q) ||
-      u.username.toLowerCase().includes(q) ||
-      (u.role || '').toLowerCase().includes(q)
-    );
-  });
-
-  // Set default selected user on open
-  useEffect(() => {
-    if (isOpen && !selectedUserId && availableContacts.length > 0) {
-      setSelectedUserId(availableContacts[0].id);
-    }
-  }, [isOpen, selectedUserId, availableContacts]);
-
-  // Allow Escape key to close the modal smoothly
+  // 1-second ticker for ring cooldown countdown & 2h delete visibility
   useEffect(() => {
     if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+    const id = window.setInterval(() => setNowTick(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [isOpen]);
+
+  const loadConversationsAndContacts = useCallback(async () => {
+    if (!currentUser?.id) return;
+    setLoadingConvs(true);
+    try {
+      const [convRes, contactsRes] = await Promise.all([
+        api.getChatConversations(),
+        api.getChatContacts()
+      ]);
+      setConversations(convRes.conversations || []);
+      setContacts(contactsRes.contacts || []);
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر تحميل قائمة المحادثات', 'danger');
+    } finally {
+      setLoadingConvs(false);
+    }
+  }, [currentUser?.id, addFlashMessage]);
+
+  const loadMessages = useCallback(
+    async (convId: number, silent = false) => {
+      if (!convId) return;
+      if (!silent) setLoadingMsgs(true);
+      try {
+        const res = await api.getChatMessages(convId);
+        setMessages(res.messages || []);
+        await api.markChatConversationRead(convId).catch(() => {});
+        setConversations((prev) =>
+          prev.map((c) => (c.id === convId ? { ...c, unread_count: 0 } : c))
+        );
+        refreshPulse();
+      } catch (err: any) {
+        if (!silent) {
+          addFlashMessage(err?.message || 'تعذر تحميل رسائل المحادثة', 'danger');
+        }
+      } finally {
+        if (!silent) setLoadingMsgs(false);
+      }
+    },
+    [addFlashMessage, refreshPulse]
+  );
+
+  const loadDeletedAudit = useCallback(async () => {
+    if (!isSudo) return;
+    setLoadingAudit(true);
+    try {
+      const res = await api.getChatDeletedAudit();
+      setDeletedAuditItems(res.deleted_messages || []);
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر تحميل سجل المحذوفات', 'danger');
+    } finally {
+      setLoadingAudit(false);
+    }
+  }, [isSudo, addFlashMessage]);
+
+  // Initial load on open
+  useEffect(() => {
+    if (!isOpen) return;
+    loadConversationsAndContacts();
+    setNotifPermission(getBrowserNotificationPermission());
+  }, [isOpen, loadConversationsAndContacts]);
+
+  // Jump straight to targetConversationId (e.g. when clicking "فتح الشات" from Incoming Ring Overlay or Desktop Notification)
+  useEffect(() => {
+    if (!isOpen || targetConversationId == null) return;
+    setSidebarTab('chats');
+    setSelectedConvId(targetConversationId);
+    setMobileShowChat(true);
+    clearTargetConversationId();
+  }, [isOpen, targetConversationId, clearTargetConversationId]);
+
+  // Auto-select first conversation on desktop if none selected
+  useEffect(() => {
+    if (isOpen && selectedConvId == null && conversations.length > 0 && sidebarTab === 'chats') {
+      setSelectedConvId(conversations[0].id);
+    }
+  }, [isOpen, selectedConvId, conversations, sidebarTab]);
+
+  // Load messages when selected conversation changes
+  useEffect(() => {
+    if (!isOpen || !selectedConvId) return;
+    setShowManageMembers(false);
+    loadMessages(selectedConvId, false);
+  }, [isOpen, selectedConvId, loadMessages]);
+
+  // Live refresh whenever pulse detects a new latestMessageId
+  useEffect(() => {
+    if (!isOpen || latestMessageId == null) return;
+    loadConversationsAndContacts();
+    if (selectedConvId) {
+      loadMessages(selectedConvId, true);
+    }
+  }, [isOpen, latestMessageId, selectedConvId, loadConversationsAndContacts, loadMessages]);
+
+  // Load Sudo deleted audit whenever that tab is opened
+  useEffect(() => {
+    if (isOpen && sidebarTab === 'deleted_audit' && isSudo) {
+      loadDeletedAudit();
+    }
+  }, [isOpen, sidebarTab, isSudo, loadDeletedAudit]);
+
+  // Scroll to bottom when messages update
+  useEffect(() => {
+    if (isOpen && selectedConvId) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [isOpen, selectedConvId, messages.length]);
+
+  // Escape key closes fullscreen image first, then modals, then main chat modal
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (fullscreenImageUrl) {
+        setFullscreenImageUrl(null);
+      } else if (showNewGroupModal) {
+        setShowNewGroupModal(false);
+      } else if (showManageMembers) {
+        setShowManageMembers(false);
+      } else {
         onClose();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isOpen, fullscreenImageUrl, showNewGroupModal, showManageMembers, onClose]);
 
-  // Scroll to bottom when conversation changes
+  // Clean up object URLs & active recording when modal closes
+  const cleanupRecordingStreams = useCallback(() => {
+    if (recordTimerRef.current !== null) {
+      window.clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      discardRecordingRef.current = true;
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {
+        // ignore
+      }
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+    }
+    setIsRecording(false);
+  }, []);
+
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [internalMessages, selectedUserId]);
+    if (!isOpen) {
+      cleanupRecordingStreams();
+      if (pendingImagePreview) {
+        URL.revokeObjectURL(pendingImagePreview);
+        setPendingImagePreview('');
+        setPendingImageFile(null);
+      }
+      if (recordedPreviewUrl) {
+        URL.revokeObjectURL(recordedPreviewUrl);
+        setRecordedPreviewUrl('');
+        setRecordedBlob(null);
+      }
+    }
+  }, [isOpen, cleanupRecordingStreams, pendingImagePreview, recordedPreviewUrl]);
 
-  // Automatically mark unread messages from selected user as read ONLY when modal is open
+  // Send live typing / recording indicator
+  const sendTypingHeartbeat = useCallback(
+    (mode: '' | 'typing' | 'recording', force = false) => {
+      if (!selectedConvId) return;
+      const now = Date.now();
+      if (!force && mode !== '' && now - lastTypingSentRef.current < 2500) {
+        return;
+      }
+      lastTypingSentRef.current = now;
+      api.sendChatTyping(selectedConvId, mode).catch(() => {});
+    },
+    [selectedConvId]
+  );
+
+  // Keep 'recording' indicator alive every 3s while recording
   useEffect(() => {
-    if (!isOpen || !selectedUserId || !currentUser) return;
-    const unread = internalMessages.filter(
-      (m) =>
-        m.sender_id === selectedUserId &&
-        (m.receiver_id === currentUser.id || m.receiver_id === currentUser.username) &&
-        !m.is_read
-    );
-    unread.forEach((m) => {
-      markMessageRead(m.id);
-    });
-  }, [isOpen, selectedUserId, internalMessages, currentUser, markMessageRead]);
+    if (!isRecording || !selectedConvId) return;
+    sendTypingHeartbeat('recording', true);
+    const id = window.setInterval(() => {
+      sendTypingHeartbeat('recording', true);
+    }, 3000);
+    return () => {
+      window.clearInterval(id);
+      api.sendChatTyping(selectedConvId, '').catch(() => {});
+    };
+  }, [isRecording, selectedConvId, sendTypingHeartbeat]);
 
-  if (!isOpen) return null;
-
-  const selectedUser = availableContacts.find((u) => u.id === selectedUserId);
-
-  // Messages between currentUser and selectedUser
-  const activeConversation = internalMessages.filter((m) => {
-    if (!currentUser || !selectedUser) return false;
-    const isSentByMe = m.sender_id === currentUser.id && m.receiver_id === selectedUser.id;
-    const isSentToMe =
-      m.sender_id === selectedUser.id &&
-      (m.receiver_id === currentUser.id || m.receiver_id === currentUser.username);
-    return isSentByMe || isSentToMe;
-  });
-
-  const handleSend = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!messageText.trim() || !selectedUserId) return;
-
-    const res = sendInternalMessage(selectedUserId, messageText);
-    if (res.success) {
-      setMessageText('');
+  const handleTextChange = (val: string) => {
+    setMessageText(val);
+    if (val.trim()) {
+      sendTypingHeartbeat('typing');
+      if (typingClearTimerRef.current) window.clearTimeout(typingClearTimerRef.current);
+      typingClearTimerRef.current = window.setTimeout(() => {
+        sendTypingHeartbeat('', true);
+      }, 4500);
+    } else {
+      sendTypingHeartbeat('', true);
     }
   };
 
-  const hasPermissionToSend = canSendMessages();
+  // Start direct chat from Contacts list
+  const handleStartDirectChat = async (contact: ChatContact) => {
+    try {
+      const conv = await api.createDirectConversation(contact.id);
+      setConversations((prev) => {
+        const exists = prev.some((c) => c.id === conv.id);
+        return exists ? prev.map((c) => (c.id === conv.id ? conv : c)) : [conv, ...prev];
+      });
+      setSelectedConvId(conv.id);
+      setSidebarTab('chats');
+      setMobileShowChat(true);
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر فتح المحادثة المباشرة', 'danger');
+    }
+  };
+
+  // Create new group
+  const handleCreateGroup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newGroupTitle.trim()) {
+      addFlashMessage('يرجى إدخال اسم الجروب', 'warning');
+      return;
+    }
+    setCreatingGroup(true);
+    try {
+      const conv = await api.createGroupConversation(newGroupTitle.trim(), newGroupMembers);
+      setConversations((prev) => [conv, ...prev]);
+      setSelectedConvId(conv.id);
+      setSidebarTab('chats');
+      setMobileShowChat(true);
+      setShowNewGroupModal(false);
+      setNewGroupTitle('');
+      setNewGroupMembers([]);
+      setGroupMemberSearch('');
+      addFlashMessage(`تم إنشاء الجروب «${conv.title}» بنجاح`);
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر إنشاء الجروب', 'danger');
+    } finally {
+      setCreatingGroup(false);
+    }
+  };
+
+  // Group member add/remove/leave
+  const handleAddMemberToGroup = async (userId: string) => {
+    if (!selectedConvId) return;
+    try {
+      const updated = await api.addGroupMembers(selectedConvId, [userId]);
+      setConversations((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      addFlashMessage('تم إضافة العضو إلى الجروب');
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر إضافة العضو', 'danger');
+    }
+  };
+
+  const handleRemoveMemberFromGroup = async (userKey: string) => {
+    if (!selectedConvId) return;
+    try {
+      const updated = await api.removeGroupMember(selectedConvId, userKey);
+      setConversations((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      addFlashMessage('تم إزالة العضو من الجروب');
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر إزالة العضو', 'danger');
+    }
+  };
+
+  const handleLeaveGroup = async () => {
+    if (!selectedConvId) return;
+    try {
+      await api.leaveGroupConversation(selectedConvId);
+      setConversations((prev) => prev.filter((c) => c.id !== selectedConvId));
+      setSelectedConvId(null);
+      setMessages([]);
+      setShowManageMembers(false);
+      setMobileShowChat(false);
+      addFlashMessage('تمت مغادرة الجروب بنجاح');
+      refreshPulse();
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر مغادرة الجروب', 'danger');
+    }
+  };
+
+  // Image selection & Ctrl+V / Cmd+V screenshot paste with browser compression (<=1280px / <=500KB)
+  const stageImageFile = async (rawFile: File | Blob) => {
+    setIsCompressingImage(true);
+    try {
+      const compressed = await compressChatImage(rawFile, 1280, 500 * 1024);
+      if (pendingImagePreview) URL.revokeObjectURL(pendingImagePreview);
+      setPendingImageFile(compressed);
+      setPendingImagePreview(URL.createObjectURL(compressed));
+    } catch {
+      addFlashMessage('تعذر معالجة الصورة المختارة', 'danger');
+    } finally {
+      setIsCompressingImage(false);
+    }
+  };
+
+  const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      addFlashMessage('يرجى اختيار ملف صورة صالح (JPG / PNG / WEBP)', 'warning');
+      return;
+    }
+    stageImageFile(file);
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item.type.startsWith('image/')) {
+        const blob = item.getAsFile();
+        if (blob) {
+          e.preventDefault();
+          stageImageFile(blob);
+          return;
+        }
+      }
+    }
+  };
+
+  const clearPendingImage = () => {
+    if (pendingImagePreview) URL.revokeObjectURL(pendingImagePreview);
+    setPendingImageFile(null);
+    setPendingImagePreview('');
+  };
+
+  // Voice recording with MediaRecorder & hard 120s (02:00) auto-stop
+  const startVoiceRecording = async () => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      addFlashMessage('المتصفح الحالي لا يدعم تسجيل الصوت (MediaRecorder)', 'danger');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      audioChunksRef.current = [];
+      discardRecordingRef.current = false;
+      recordSecondsRef.current = 0;
+      setRecordingSeconds(0);
+
+      const mimeType = pickSupportedAudioMime();
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          audioChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        if (recordTimerRef.current !== null) {
+          window.clearInterval(recordTimerRef.current);
+          recordTimerRef.current = null;
+        }
+        stream.getTracks().forEach((t) => t.stop());
+        mediaStreamRef.current = null;
+        setIsRecording(false);
+
+        if (discardRecordingRef.current) {
+          audioChunksRef.current = [];
+          return;
+        }
+
+        const finalType = recorder.mimeType || mimeType || 'audio/webm';
+        const blob = new Blob(audioChunksRef.current, { type: finalType });
+        const dur = Math.max(1, Math.min(MAX_VOICE_SECONDS, recordSecondsRef.current || 1));
+        if (blob.size > 0) {
+          if (recordedPreviewUrl) URL.revokeObjectURL(recordedPreviewUrl);
+          setRecordedBlob(blob);
+          setRecordedDuration(dur);
+          setRecordedPreviewUrl(URL.createObjectURL(blob));
+        }
+      };
+
+      recorder.start(250);
+      setIsRecording(true);
+
+      recordTimerRef.current = window.setInterval(() => {
+        recordSecondsRef.current += 1;
+        setRecordingSeconds(recordSecondsRef.current);
+        if (recordSecondsRef.current >= MAX_VOICE_SECONDS) {
+          // إيقاف تلقائي فوري عند بلوغ دقيقتين (02:00)
+          if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+            mediaRecorderRef.current.stop();
+          }
+          addFlashMessage('تم الوصول للحد الأقصى للريكورد (02:00) وإيقاف التسجيل تلقائياً', 'warning');
+        }
+      }, 1000);
+    } catch {
+      addFlashMessage('تعذر الوصول للميكروفون. يرجى منح إذن الميكروفون للمتصفح.', 'danger');
+    }
+  };
+
+  const stopVoiceRecording = () => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      discardRecordingRef.current = false;
+      mediaRecorderRef.current.stop();
+    }
+  };
+
+  const cancelVoiceRecording = () => {
+    discardRecordingRef.current = true;
+    cleanupRecordingStreams();
+    if (recordedPreviewUrl) URL.revokeObjectURL(recordedPreviewUrl);
+    setRecordedBlob(null);
+    setRecordedPreviewUrl('');
+    setRecordedDuration(0);
+    setRecordingSeconds(0);
+  };
+
+  const sendRecordedVoice = async () => {
+    if (!selectedConvId || !recordedBlob) return;
+    setIsSending(true);
+    try {
+      const clampedDuration = Math.max(1, Math.min(MAX_VOICE_SECONDS, recordedDuration || 1));
+      const ext = recordedBlob.type.includes('mp4')
+        ? 'm4a'
+        : recordedBlob.type.includes('ogg')
+          ? 'ogg'
+          : 'webm';
+      const voiceFile = new File([recordedBlob], `voice-${Date.now()}.${ext}`, {
+        type: recordedBlob.type || 'audio/webm'
+      });
+      const uploaded = await api.uploadChatMedia(voiceFile, 'voice', clampedDuration);
+      const sent = await api.sendChatMessage(selectedConvId, {
+        message_type: 'voice',
+        media_url: uploaded.media_url,
+        media_storage_key: uploaded.media_storage_key,
+        audio_duration_seconds: clampedDuration
+      });
+      setMessages((prev) => [...prev, sent]);
+      cancelVoiceRecording();
+      loadConversationsAndContacts();
+      refreshPulse();
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر إرسال التسجيل الصوتي', 'danger');
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  // Send text or staged image
+  const handleSend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedConvId || isSending) return;
+
+    if (pendingImageFile) {
+      setIsSending(true);
+      try {
+        const uploaded = await api.uploadChatMedia(pendingImageFile, 'image');
+        const sent = await api.sendChatMessage(selectedConvId, {
+          message_type: 'image',
+          content: messageText.trim(),
+          media_url: uploaded.media_url,
+          media_storage_key: uploaded.media_storage_key
+        });
+        setMessages((prev) => [...prev, sent]);
+        setMessageText('');
+        clearPendingImage();
+        loadConversationsAndContacts();
+        refreshPulse();
+      } catch (err: any) {
+        addFlashMessage(err?.message || 'تعذر رفع وإرسال الصورة', 'danger');
+      } finally {
+        setIsSending(false);
+      }
+      return;
+    }
+
+    const trimmed = messageText.trim();
+    if (!trimmed) return;
+    setIsSending(true);
+    try {
+      const sent = await api.sendChatMessage(selectedConvId, {
+        message_type: 'text',
+        content: trimmed
+      });
+      setMessages((prev) => [...prev, sent]);
+      setMessageText('');
+      sendTypingHeartbeat('', true);
+      loadConversationsAndContacts();
+      refreshPulse();
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر إرسال الرسالة', 'danger');
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  // Delete message (2h window for owner, anytime + optional hard delete for Sudo)
+  const handleDeleteMessage = async (msg: ChatMessage, hardDelete = false) => {
+    try {
+      const res = await api.deleteChatMessage(msg.id, hardDelete);
+      if (hardDelete || res.hard_deleted) {
+        setMessages((prev) => prev.filter((m) => m.id !== msg.id));
+        addFlashMessage('تم المسح النهائي للرسالة');
+      } else {
+        setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, ...res } : m)));
+        addFlashMessage('تم حذف الرسالة');
+      }
+      loadConversationsAndContacts();
+      refreshPulse();
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر حذف الرسالة', 'danger');
+    }
+  };
+
+  // Ring peer with 30-second cooldown
+  const handleRingPeer = async () => {
+    if (!selectedConvId) return;
+    try {
+      const res = await api.sendChatRing({ conversation_id: selectedConvId });
+      const cooldownSec = Number(res.cooldown_seconds || 30);
+      setRingCooldownMap((prev) => ({
+        ...prev,
+        [selectedConvId]: Date.now() + cooldownSec * 1000
+      }));
+      addFlashMessage('🔔 تم إرسال الرنة بنجاح!');
+    } catch (err: any) {
+      const retrySec = Number(err?.data?.retry_after_seconds || 0);
+      if (retrySec > 0) {
+        setRingCooldownMap((prev) => ({
+          ...prev,
+          [selectedConvId]: Date.now() + retrySec * 1000
+        }));
+      }
+      addFlashMessage(err?.message || 'تعذر إرسال الرنة حالياً', 'warning');
+    }
+  };
+
+  const handleEnableBrowserNotifications = async () => {
+    const result = await requestBrowserNotificationPermission();
+    setNotifPermission(result);
+    if (result === 'granted') {
+      addFlashMessage('تم تفعيل إشعارات المتصفح للرسائل الواردة');
+    } else if (result === 'denied') {
+      addFlashMessage('تم حظر الإشعارات من إعدادات المتصفح', 'warning');
+    }
+  };
+
+  const selectedConv = useMemo(
+    () => conversations.find((c) => c.id === selectedConvId) || null,
+    [conversations, selectedConvId]
+  );
+
+  const filteredConversations = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return conversations;
+    return conversations.filter((c) => {
+      const nameMatch = (c.display_name || '').toLowerCase().includes(q);
+      const titleMatch = (c.title || '').toLowerCase().includes(q);
+      const memberMatch = c.members.some((m) => m.real_name.toLowerCase().includes(q));
+      return nameMatch || titleMatch || memberMatch;
+    });
+  }, [conversations, searchTerm]);
+
+  const filteredContacts = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return contacts;
+    return contacts.filter(
+      (u) =>
+        u.real_name.toLowerCase().includes(q) ||
+        u.username.toLowerCase().includes(q) ||
+        u.role.toLowerCase().includes(q)
+    );
+  }, [contacts, searchTerm]);
+
+  const activeTypingText = useMemo(() => {
+    if (!selectedConv) return '';
+    return typingBannerText(
+      typingMap[String(selectedConv.id)],
+      selectedConv.conversation_type === 'group'
+    );
+  }, [selectedConv, typingMap]);
+
+  const ringCooldownRemaining = useMemo(() => {
+    if (!selectedConvId) return 0;
+    const until = ringCooldownMap[selectedConvId] || 0;
+    return Math.max(0, Math.ceil((until - nowTick) / 1000));
+  }, [selectedConvId, ringCooldownMap, nowTick]);
+
+  const canDeleteMessageNow = (msg: ChatMessage): boolean => {
+    if (msg.is_deleted) return false;
+    if (isSudo) return true;
+    if (!msg.can_delete || msg.sender_key !== myKey) return false;
+    const createdMs = new Date(msg.created_at).getTime();
+    if (Number.isNaN(createdMs)) return msg.can_delete;
+    return nowTick - createdMs <= TWO_HOURS_MS;
+  };
+
+  if (!isOpen) return null;
+
   const readyTemplates = globalSettings?.internal_message_templates || [];
+
+  const getDirectPeerStatus = (conv: ChatConversation) => {
+    const peer = conv.other_member;
+    if (!peer) return { isOnline: false, label: 'غير متصل' };
+    const isOnline = onlineUserKeys.has(peer.user_key) || peer.is_online;
+    const lastSeen = lastSeenMap[peer.user_key] || peer.last_seen_at;
+    return {
+      isOnline,
+      label: isOnline ? 'متصل الآن' : formatLastSeenArabic(lastSeen)
+    };
+  };
 
   const modalContent = (
     <div
-      className="fixed inset-0 z-[100] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-6 overflow-y-auto animate-in fade-in duration-200"
+      className="fixed inset-0 z-[120] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-1.5 sm:p-4 animate-in fade-in duration-150"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="المراسلات والمحادثات الداخلية"
+      aria-label="المراسلات والمحادثات الداخلية للمصنع"
     >
       <div
-        className="bg-white rounded-3xl w-[95vw] sm:w-full max-w-4xl h-[90vh] sm:h-[82vh] max-h-[90vh] sm:max-h-[720px] my-auto shadow-2xl border border-slate-200 flex flex-col overflow-hidden animate-in zoom-in-95 duration-200"
+        className="bg-white rounded-3xl w-[97vw] sm:w-full max-w-6xl h-[93vh] sm:h-[88vh] max-h-[840px] my-auto shadow-2xl border border-slate-200 flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header with prominent Close (X) button */}
-        <div className="p-3 sm:px-6 sm:py-4 border-b border-slate-200 flex items-center justify-between gap-2 bg-slate-50/90 shrink-0">
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-xs shrink-0">
-              <MessageSquare className="w-4 h-4 sm:w-5 sm:h-5" />
+        {/* Top Modal Header */}
+        <div className="px-4 sm:px-6 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2 bg-slate-50/90 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-xs shrink-0">
+              <MessageSquare className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <h3 className="font-black text-slate-900 text-sm sm:text-base flex items-center gap-2 flex-wrap">
-                <span className="truncate">المراسلات والمحادثات الداخلية</span>
-                {unreadMessagesCount > 0 && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white">
-                    {unreadMessagesCount} غير مقروءة
+                <span className="truncate">الشات الداخلي للمصنع</span>
+                {totalUnreadCount > 0 && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-600 text-white tabular-nums">
+                    {toLatinDigits(totalUnreadCount)} غير مقروءة
                   </span>
                 )}
               </h3>
-              <p className="text-xs text-slate-500">
-                نظام التواصل الداخلي المباشر بين مستخدمي ومسؤولي أقسام المصنع
+              <p className="text-[11px] text-slate-500 truncate">
+                محادثات مباشرة، جروبات الأقسام، صور، ريكوردات صوتية، وتنبيهات الرنة الفورية
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="إغلاق نافذة الرسائل"
-            title="إغلاق (Esc)"
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 hover:border-rose-600 font-bold text-xs cursor-pointer transition-all duration-150 shadow-2xs shrink-0"
-          >
-            <X className="w-4 h-4" />
-            <span>إغلاق</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {notifPermission !== 'unsupported' && notifPermission !== 'granted' && (
+              <button
+                type="button"
+                onClick={handleEnableBrowserNotifications}
+                title="تفعيل إشعارات المتصفح عند وصول رسالة وأنت في تاب آخر"
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold transition cursor-pointer"
+              >
+                <Bell className="w-3.5 h-3.5" />
+                <span>تفعيل إشعارات المتصفح</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="إغلاق نافذة الرسائل"
+              title="إغلاق (Esc)"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 hover:border-rose-600 font-bold text-xs cursor-pointer transition"
+            >
+              <X className="w-4 h-4" />
+              <span>إغلاق</span>
+            </button>
+          </div>
         </div>
 
-        {/* Content Body: Two columns (Contacts Sidebar + Chat Area) */}
-        <div className="flex-grow flex flex-col md:flex-row overflow-hidden min-h-0">
-          {/* Contacts Sidebar */}
-          <div className="w-full md:w-80 border-b md:border-b-0 md:border-e border-slate-200 flex flex-col bg-slate-50/50 shrink-0 max-h-48 md:max-h-none">
-            {/* Search Box */}
-            <div className="p-3 border-b border-slate-200 bg-white shrink-0">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder="بحث عن مستخدم أو مسؤول..."
-                  value={userSearchTerm}
-                  onChange={(e) => setUserSearchTerm(e.target.value)}
-                  className="w-full ps-8 pe-3 py-1.5 bg-slate-100 rounded-full text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20"
-                />
+        {/* Main 2-Column Body (RTL: Sidebar Right, Chat Left) */}
+        <div className="flex-1 flex overflow-hidden min-h-0">
+          {/* Right Sidebar: Conversations / Contacts / Sudo Deleted Audit */}
+          <div
+            className={`${
+              mobileShowChat ? 'hidden md:flex' : 'flex'
+            } w-full md:w-84 lg:w-90 border-e border-slate-200 flex-col bg-slate-50/60 shrink-0 min-h-0`}
+          >
+            {/* Sidebar Action Buttons */}
+            <div className="p-3 bg-white border-b border-slate-200 space-y-2.5 shrink-0">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowNewGroupModal(true)}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-xs transition cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>➕ جروب جديد</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSidebarTab(sidebarTab === 'contacts' ? 'chats' : 'contacts')}
+                  className={`px-3 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                    sidebarTab === 'contacts'
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
+                  }`}
+                >
+                  {sidebarTab === 'contacts' ? 'المحادثات' : 'محادثة جديدة'}
+                </button>
               </div>
+
+              {/* Navigation Pills including Sudo-only Deleted Audit */}
+              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => setSidebarTab('chats')}
+                  className={`flex-1 py-1.5 rounded-lg text-[11px] font-black transition cursor-pointer ${
+                    sidebarTab === 'chats'
+                      ? 'bg-white text-indigo-700 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  المحادثات ({toLatinDigits(conversations.length)})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSidebarTab('contacts')}
+                  className={`flex-1 py-1.5 rounded-lg text-[11px] font-black transition cursor-pointer ${
+                    sidebarTab === 'contacts'
+                      ? 'bg-white text-indigo-700 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  المستخدمون ({toLatinDigits(contacts.length)})
+                </button>
+                {isSudo && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSidebarTab('deleted_audit');
+                      setMobileShowChat(true);
+                    }}
+                    className={`flex-1 py-1.5 rounded-lg text-[11px] font-black transition cursor-pointer ${
+                      sidebarTab === 'deleted_audit'
+                        ? 'bg-rose-600 text-white shadow-2xs'
+                        : 'text-rose-700 hover:bg-rose-50'
+                    }`}
+                  >
+                    سجل المحذوفات
+                  </button>
+                )}
+              </div>
+
+              {sidebarTab !== 'deleted_audit' && (
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder={
+                      sidebarTab === 'contacts' ? 'ابحث عن مستخدم لبدء محادثة...' : 'بحث في المحادثات والجروبات...'
+                    }
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="w-full ps-8 pe-3 py-1.5 bg-slate-100 rounded-xl text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+              )}
             </div>
 
-            {/* Users List */}
-            <div className="overflow-y-auto flex-grow p-2 space-y-1">
-              {filteredContacts.length > 0 ? (
-                filteredContacts.map((contact) => {
-                  const isSelected = contact.id === selectedUserId;
-                  const contactUnread = internalMessages.filter(
-                    (m) =>
-                      m.sender_id === contact.id &&
-                      (m.receiver_id === currentUser?.id || m.receiver_id === currentUser?.username) &&
-                      !m.is_read
-                  ).length;
-
-                  const lastMsg = internalMessages
-                    .filter(
-                      (m) =>
-                        (m.sender_id === contact.id && m.receiver_id === currentUser?.id) ||
-                        (m.sender_id === currentUser?.id && m.receiver_id === contact.id)
-                    )
-                    .slice(-1)[0];
+            {/* Sidebar List */}
+            <div className="flex-1 overflow-y-auto p-2 space-y-1.5 min-h-0">
+              {sidebarTab === 'contacts' ? (
+                filteredContacts.length > 0 ? (
+                  filteredContacts.map((contact) => {
+                    const isOnline = onlineUserKeys.has(contact.user_key) || contact.is_online;
+                    const lastSeen = lastSeenMap[contact.user_key] || contact.last_seen_at;
+                    return (
+                      <button
+                        key={contact.id}
+                        type="button"
+                        onClick={() => handleStartDirectChat(contact)}
+                        className="w-full text-start p-2.5 rounded-2xl bg-white hover:bg-indigo-50/70 border border-slate-200/80 transition flex items-center justify-between gap-2 cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="relative shrink-0">
+                            <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center font-black text-xs">
+                              {contact.real_name.charAt(0) || <User className="w-4 h-4" />}
+                            </div>
+                            <span
+                              className={`absolute -bottom-0.5 -end-0.5 w-3 h-3 rounded-full border-2 border-white ${
+                                isOnline ? 'bg-emerald-500' : 'bg-slate-300'
+                              }`}
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <h4 className="font-extrabold text-xs text-slate-900 truncate">
+                              {contact.real_name}
+                            </h4>
+                            <p className="text-[10px] text-slate-500 truncate">
+                              {isOnline ? '🟢 متصل الآن' : `⚪ ${formatLastSeenArabic(lastSeen)}`}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full shrink-0">
+                          محادثة
+                        </span>
+                      </button>
+                    );
+                  })
+                ) : (
+                  <p className="text-center text-xs text-slate-400 py-8">
+                    لا يوجد مستخدمون مطابقون للبحث.
+                  </p>
+                )
+              ) : loadingConvs && conversations.length === 0 ? (
+                <p className="text-center text-xs text-slate-400 py-8">جاري تحميل المحادثات...</p>
+              ) : filteredConversations.length > 0 ? (
+                filteredConversations.map((conv) => {
+                  const isSelected = conv.id === selectedConvId && sidebarTab === 'chats';
+                  const isGroup = conv.conversation_type === 'group';
+                  const unread = perConversationUnread[String(conv.id)] ?? conv.unread_count ?? 0;
+                  const liveTyping = typingBannerText(typingMap[String(conv.id)], isGroup);
+                  const peerStatus = !isGroup ? getDirectPeerStatus(conv) : null;
 
                   return (
                     <button
-                      key={contact.id}
+                      key={conv.id}
                       type="button"
-                      onClick={() => setSelectedUserId(contact.id)}
-                      className={`w-full text-start p-2.5 rounded-2xl transition flex items-center justify-between cursor-pointer border ${
+                      onClick={() => {
+                        setSidebarTab('chats');
+                        setSelectedConvId(conv.id);
+                        setMobileShowChat(true);
+                      }}
+                      className={`w-full text-start p-2.5 rounded-2xl transition flex items-center justify-between gap-2 cursor-pointer border ${
                         isSelected
                           ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                          : 'bg-white hover:bg-slate-100/80 text-slate-800 border-slate-200/70'
+                          : 'bg-white hover:bg-slate-100/80 text-slate-800 border-slate-200/80'
                       }`}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div
-                          className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${
-                            isSelected
-                              ? 'bg-white/20 text-white'
-                              : 'bg-indigo-50 text-indigo-700'
-                          }`}
-                        >
-                          <User className="w-4 h-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <h4 className="font-extrabold text-xs truncate">
-                            {contact.real_name}
-                          </h4>
-                          <p
-                            className={`text-[10px] truncate ${
-                              isSelected ? 'text-indigo-200' : 'text-slate-400'
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <div className="relative shrink-0">
+                          <div
+                            className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-xs ${
+                              isSelected
+                                ? 'bg-white/20 text-white'
+                                : isGroup
+                                  ? 'bg-violet-100 text-violet-700'
+                                  : 'bg-indigo-50 text-indigo-700'
                             }`}
                           >
-                            {lastMsg ? lastMsg.content : contact.role || 'مستخدم'}
-                          </p>
+                            {isGroup ? (
+                              <Users className="w-4 h-4" />
+                            ) : (
+                              conv.display_name.charAt(0) || <User className="w-4 h-4" />
+                            )}
+                          </div>
+                          {!isGroup && peerStatus && (
+                            <span
+                              title={peerStatus.label}
+                              className={`absolute -bottom-0.5 -end-0.5 w-3 h-3 rounded-full border-2 ${
+                                isSelected ? 'border-indigo-600' : 'border-white'
+                              } ${peerStatus.isOnline ? 'bg-emerald-500' : 'bg-slate-300'}`}
+                            />
+                          )}
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-1">
+                            <h4 className="font-extrabold text-xs truncate">{conv.display_name}</h4>
+                            {conv.last_message?.created_at && (
+                              <span
+                                className={`text-[9px] font-bold tabular-nums shrink-0 ${
+                                  isSelected ? 'text-indigo-200' : 'text-slate-400'
+                                }`}
+                              >
+                                {formatLatinTime(conv.last_message.created_at, {
+                                  hour: '2-digit',
+                                  minute: '2-digit'
+                                })}
+                              </span>
+                            )}
+                          </div>
+
+                          {liveTyping ? (
+                            <p
+                              className={`text-[10px] font-black truncate animate-pulse ${
+                                isSelected ? 'text-amber-200' : 'text-emerald-600'
+                              }`}
+                            >
+                              {liveTyping}
+                            </p>
+                          ) : (
+                            <p
+                              className={`text-[10px] truncate ${
+                                isSelected ? 'text-indigo-100' : 'text-slate-500'
+                              }`}
+                            >
+                              {conv.last_message
+                                ? conv.last_message.preview
+                                : isGroup
+                                  ? `${toLatinDigits(conv.members_count)} أعضاء`
+                                  : peerStatus?.isOnline
+                                    ? '🟢 متصل الآن'
+                                    : `⚪ ${peerStatus?.label || ''}`}
+                            </p>
+                          )}
                         </div>
                       </div>
 
-                      {contactUnread > 0 && (
-                        <span className="min-w-[18px] h-[18px] px-1 bg-rose-600 text-white rounded-full text-[10px] font-black flex items-center justify-center shadow-xs shrink-0">
-                          {contactUnread}
+                      {unread > 0 && (
+                        <span className="min-w-[20px] h-[20px] px-1.5 bg-rose-600 text-white rounded-full text-[10px] font-black flex items-center justify-center shadow-xs tabular-nums shrink-0">
+                          {toLatinDigits(unread)}
                         </span>
                       )}
                     </button>
                   );
                 })
               ) : (
-                <p className="text-slate-400 text-xs text-center py-6">
-                  لا يوجد مستخدمون يطابقون البحث.
-                </p>
+                <div className="text-center py-10 px-4 space-y-2">
+                  <MessageSquare className="w-10 h-10 text-slate-300 mx-auto stroke-1" />
+                  <p className="text-xs font-bold text-slate-500">لا توجد محادثات بعد</p>
+                  <button
+                    type="button"
+                    onClick={() => setSidebarTab('contacts')}
+                    className="px-3 py-1.5 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-black hover:bg-indigo-100 transition cursor-pointer"
+                  >
+                    ابدأ محادثة مع زميل الآن
+                  </button>
+                </div>
               )}
             </div>
           </div>
 
-          {/* Chat Area */}
-          <div className="flex-grow flex flex-col bg-white overflow-hidden min-h-0">
-            {selectedUser ? (
-              <>
-                {/* Chat Top Banner */}
-                <div className="p-3 sm:px-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-white shrink-0">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center font-black text-xs shrink-0">
-                      {selectedUser.real_name.charAt(0)}
-                    </div>
-                    <div className="min-w-0">
-                      <h4 className="font-black text-slate-900 text-xs sm:text-sm truncate">
-                        {selectedUser.real_name}
+          {/* Left Main Area: Either Sudo Deleted Audit Panel OR Active Conversation */}
+          <div
+            className={`${
+              mobileShowChat ? 'flex' : 'hidden md:flex'
+            } flex-1 flex-col bg-white overflow-hidden min-h-0`}
+          >
+            {sidebarTab === 'deleted_audit' && isSudo ? (
+              /* ----------------- SUDO DELETED AUDIT PANEL (48H) ----------------- */
+              <div className="flex-1 flex flex-col min-h-0">
+                <div className="p-3.5 sm:px-5 border-b border-rose-200 bg-rose-50/70 flex items-center justify-between gap-2 shrink-0">
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSidebarTab('chats');
+                        setMobileShowChat(false);
+                      }}
+                      className="md:hidden p-1.5 rounded-lg bg-white border border-rose-200 text-rose-700"
+                    >
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                    <ShieldAlert className="w-5 h-5 text-rose-600 shrink-0" />
+                    <div>
+                      <h4 className="font-black text-rose-900 text-sm">
+                        سجل المحذوفات (مهلة المراجعة 48 ساعة) — Sudo فقط
                       </h4>
-                      <p className="text-[10px] text-slate-500 font-semibold truncate">
-                        الدور: {selectedUser.role || 'مسؤول'} • اسم المستخدم: @{selectedUser.username}
+                      <p className="text-[11px] text-rose-700">
+                        تُمسح هذه الرسائل وملفات الوسائط الخاصة بها من R2 نهائياً وتلقائياً بعد مرور 48 ساعة من الحذف.
                       </p>
                     </div>
                   </div>
-
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                    نشط في النظام
-                  </span>
+                  <button
+                    type="button"
+                    onClick={loadDeletedAudit}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${loadingAudit ? 'animate-spin' : ''}`} />
+                    <span>تحديث</span>
+                  </button>
                 </div>
 
-                {/* Conversation History */}
-                <div className="flex-grow overflow-y-auto p-4 space-y-3 bg-slate-50/40 min-h-0">
-                  {activeConversation.length > 0 ? (
-                    activeConversation.map((msg) => {
-                      const isMe = msg.sender_id === currentUser?.id;
+                <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/60 min-h-0">
+                  {loadingAudit ? (
+                    <p className="text-center text-xs text-slate-500 py-10">
+                      جاري تحميل سجل المحذوفات...
+                    </p>
+                  ) : deletedAuditItems.length === 0 ? (
+                    <div className="h-full flex flex-col items-center justify-center text-center py-12 text-slate-400">
+                      <ShieldAlert className="w-12 h-12 text-slate-300 mb-2 stroke-1" />
+                      <p className="text-xs font-bold text-slate-600">
+                        لا توجد رسائل محذوفة خلال آخر 48 ساعة.
+                      </p>
+                    </div>
+                  ) : (
+                    deletedAuditItems.map((item) => (
+                      <div
+                        key={item.id}
+                        className="bg-white rounded-2xl border border-rose-200/80 p-3.5 shadow-2xs space-y-2"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] border-b border-slate-100 pb-2">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-black">
+                              {item.conversation_title}
+                            </span>
+                            <span className="font-bold text-slate-800">
+                              المرسل: {item.sender_name}
+                            </span>
+                            <span className="text-rose-700 font-bold">
+                              حذفها: {item.deleted_by_name || '—'}
+                            </span>
+                          </div>
+                          <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 font-black tabular-nums">
+                            متبقي {toLatinDigits(item.remaining_hours)} ساعة قبل المسح النهائي
+                          </span>
+                        </div>
+
+                        {item.original_content && (
+                          <p className="text-xs font-semibold text-slate-800 whitespace-pre-wrap bg-slate-50 p-2.5 rounded-xl">
+                            {item.original_content}
+                          </p>
+                        )}
+
+                        {item.message_type === 'image' && item.media_url && (
+                          <button
+                            type="button"
+                            onClick={() => setFullscreenImageUrl(resolveChatMediaUrl(item.media_url))}
+                            className="inline-block rounded-xl overflow-hidden border border-slate-200 cursor-pointer"
+                          >
+                            <img
+                              src={resolveChatMediaUrl(item.media_url)}
+                              alt="صورة محذوفة للمراجعة"
+                              className="max-h-48 object-contain"
+                            />
+                          </button>
+                        )}
+
+                        {item.message_type === 'voice' && item.media_url && (
+                          <div className="max-w-xs bg-slate-100 rounded-xl p-2">
+                            <VoiceMessagePlayer
+                              src={item.media_url}
+                              durationSeconds={item.audio_duration_seconds}
+                              isMine={false}
+                            />
+                          </div>
+                        )}
+
+                        <div className="flex items-center justify-between text-[10px] text-slate-400 tabular-nums">
+                          <span>
+                            أُرسلت: {item.created_at ? formatLatinDateTime(item.created_at) : '—'}
+                          </span>
+                          <span>
+                            حُذفت: {item.deleted_at ? formatLatinDateTime(item.deleted_at) : '—'}
+                          </span>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            ) : selectedConv ? (
+              /* ----------------- ACTIVE CONVERSATION AREA ----------------- */
+              <>
+                {/* Conversation Header */}
+                <div className="px-3.5 sm:px-5 py-3 border-b border-slate-200 flex items-center justify-between gap-2 bg-white shrink-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => setMobileShowChat(false)}
+                      className="md:hidden p-1.5 rounded-lg bg-slate-100 text-slate-700"
+                      aria-label="العودة لقائمة المحادثات"
+                    >
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+
+                    <div
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-xs shrink-0 ${
+                        selectedConv.conversation_type === 'group'
+                          ? 'bg-violet-100 text-violet-700'
+                          : 'bg-indigo-100 text-indigo-800'
+                      }`}
+                    >
+                      {selectedConv.conversation_type === 'group' ? (
+                        <Users className="w-5 h-5" />
+                      ) : (
+                        selectedConv.display_name.charAt(0)
+                      )}
+                    </div>
+
+                    <div className="min-w-0">
+                      <h4 className="font-black text-slate-900 text-xs sm:text-sm truncate">
+                        {selectedConv.display_name}
+                      </h4>
+                      {activeTypingText ? (
+                        <p className="text-[11px] font-black text-emerald-600 animate-pulse truncate">
+                          {activeTypingText}
+                        </p>
+                      ) : selectedConv.conversation_type === 'group' ? (
+                        <p className="text-[11px] text-slate-500 font-semibold truncate">
+                          👥 جروب • {toLatinDigits(selectedConv.members_count)} أعضاء
+                        </p>
+                      ) : (
+                        (() => {
+                          const st = getDirectPeerStatus(selectedConv);
+                          return (
+                            <p className="text-[11px] text-slate-500 font-semibold truncate">
+                              {st.isOnline ? '🟢 متصل الآن' : `⚪ ${st.label}`}
+                            </p>
+                          );
+                        })()
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Header Right Controls: Ring button (direct) OR Manage Members (group) */}
+                  <div className="flex items-center gap-2 shrink-0">
+                    {selectedConv.conversation_type === 'direct' ? (
+                      <button
+                        type="button"
+                        onClick={handleRingPeer}
+                        disabled={ringCooldownRemaining > 0}
+                        title="إرسال رنة تنبيه فورية للطرف الآخر (Cooldown 30 ثانية)"
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-black border transition cursor-pointer tabular-nums ${
+                          ringCooldownRemaining > 0
+                            ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                            : 'bg-amber-50 hover:bg-amber-500 text-amber-800 hover:text-white border-amber-300 shadow-2xs'
+                        }`}
+                      >
+                        <BellRing className="w-3.5 h-3.5" />
+                        <span>
+                          {ringCooldownRemaining > 0
+                            ? `انتظر ${toLatinDigits(ringCooldownRemaining)}s`
+                            : '🔔 رن عليه'}
+                        </span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setShowManageMembers((v) => !v)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-violet-50 hover:bg-violet-100 text-violet-800 border border-violet-200 text-xs font-black transition cursor-pointer"
+                      >
+                        <Users className="w-3.5 h-3.5" />
+                        <span>إدارة الأعضاء</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Inline Group Members Manager Drawer */}
+                {showManageMembers && selectedConv.conversation_type === 'group' && (
+                  <div className="p-3.5 bg-violet-50/70 border-b border-violet-200 space-y-3 shrink-0 max-h-60 overflow-y-auto">
+                    <div className="flex items-center justify-between gap-2">
+                      <h5 className="text-xs font-black text-violet-900">
+                        أعضاء الجروب ({toLatinDigits(selectedConv.members_count)})
+                      </h5>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleLeaveGroup}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 text-[11px] font-bold transition cursor-pointer"
+                        >
+                          <LogOut className="w-3 h-3" />
+                          <span>مغادرة الجروب</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowManageMembers(false)}
+                          className="p-1 rounded-lg hover:bg-violet-100 text-violet-700 cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {selectedConv.members.map((m) => (
+                        <div
+                          key={m.user_key}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-violet-200 text-[11px] font-bold text-slate-800"
+                        >
+                          <span
+                            className={`w-2 h-2 rounded-full ${
+                              onlineUserKeys.has(m.user_key) ? 'bg-emerald-500' : 'bg-slate-300'
+                            }`}
+                          />
+                          <span>{m.real_name}</span>
+                          {m.is_admin && (
+                            <span className="text-[9px] px-1.5 py-0.2 bg-violet-100 text-violet-700 rounded-full">
+                              مشرف
+                            </span>
+                          )}
+                          {selectedConv.can_manage_members && m.user_key !== myKey && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveMemberFromGroup(m.user_key)}
+                              title="إزالة من الجروب"
+                              className="text-rose-500 hover:text-rose-700 cursor-pointer"
+                            >
+                              <UserMinus className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    {selectedConv.can_manage_members && (
+                      <div className="space-y-1.5 pt-1 border-t border-violet-200/70">
+                        <input
+                          type="text"
+                          value={addMemberQuery}
+                          onChange={(e) => setAddMemberQuery(e.target.value)}
+                          placeholder="ابحث لإضافة عضو جديد للجروب..."
+                          className="w-full px-3 py-1.5 rounded-xl bg-white border border-violet-200 text-xs font-semibold focus:outline-hidden"
+                        />
+                        <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+                          {contacts
+                            .filter(
+                              (c) =>
+                                !selectedConv.members.some((m) => m.user_key === c.user_key) &&
+                                (!addMemberQuery.trim() ||
+                                  c.real_name.toLowerCase().includes(addMemberQuery.toLowerCase()))
+                            )
+                            .map((c) => (
+                              <button
+                                key={c.id}
+                                type="button"
+                                onClick={() => handleAddMemberToGroup(c.id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 text-[11px] font-bold transition cursor-pointer"
+                              >
+                                <UserPlus className="w-3 h-3" />
+                                <span>{c.real_name}</span>
+                              </button>
+                            ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Messages Feed */}
+                <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/50 min-h-0">
+                  {loadingMsgs && messages.length === 0 ? (
+                    <p className="text-center text-xs text-slate-400 py-10">
+                      جاري تحميل الرسائل...
+                    </p>
+                  ) : messages.length > 0 ? (
+                    messages.map((msg) => {
+                      const isMe = msg.sender_key === myKey;
+                      const showDelete = canDeleteMessageNow(msg);
 
                       return (
                         <div
                           key={msg.id}
                           className={`flex flex-col ${isMe ? 'items-start' : 'items-end'}`}
                         >
-                          <div className="text-[10px] font-bold text-slate-400 mb-0.5 px-1">
-                            {isMe ? 'أنت' : msg.sender_name} • {msg.created_at}
+                          <div className="flex items-center gap-2 text-[10px] font-bold text-slate-400 mb-0.5 px-1">
+                            <span>{isMe ? 'أنت' : msg.sender_name}</span>
+                            <span className="tabular-nums">
+                              {formatLatinTime(msg.created_at, {
+                                hour: '2-digit',
+                                minute: '2-digit'
+                              })}
+                            </span>
+                            {showDelete && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteMessage(msg, false)}
+                                title={
+                                  isSudo
+                                    ? 'حذف الرسالة (Soft Delete لمدة 48 ساعة)'
+                                    : 'حذف الرسالة (متاح خلال ساعتين فقط)'
+                                }
+                                className="inline-flex items-center gap-0.5 text-rose-500 hover:text-rose-700 transition cursor-pointer"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                <span>حذف</span>
+                              </button>
+                            )}
+                            {isSudo && !msg.is_deleted && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteMessage(msg, true)}
+                                title="مسح نهائي فوري (Sudo)"
+                                className="text-[9px] text-rose-700 hover:underline cursor-pointer"
+                              >
+                                مسح فوري
+                              </button>
+                            )}
                           </div>
-                          <div
-                            className={`max-w-[78%] px-4 py-2.5 rounded-2xl text-xs font-semibold leading-relaxed shadow-xs whitespace-pre-wrap ${
-                              isMe
-                                ? 'bg-indigo-600 text-white rounded-br-xs'
-                                : 'bg-white text-slate-800 border border-slate-200 rounded-bl-xs'
-                            }`}
-                          >
-                            {msg.content}
-                          </div>
+
+                          {msg.is_deleted ? (
+                            <div className="max-w-[78%] px-4 py-2 rounded-2xl text-xs font-semibold italic bg-slate-100 text-slate-400 border border-slate-200/80">
+                              🚫 {msg.content || 'تم حذف هذه الرسالة'}
+                            </div>
+                          ) : (
+                            <div
+                              className={`max-w-[82%] sm:max-w-[74%] px-3.5 py-2.5 rounded-2xl text-xs font-semibold leading-relaxed shadow-xs space-y-2 ${
+                                isMe
+                                  ? 'bg-indigo-600 text-white rounded-br-xs'
+                                  : 'bg-white text-slate-800 border border-slate-200 rounded-bl-xs'
+                              }`}
+                            >
+                              {msg.message_type === 'image' && msg.media_url && (
+                                <div className="relative group">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setFullscreenImageUrl(resolveChatMediaUrl(msg.media_url))
+                                    }
+                                    className="block rounded-xl overflow-hidden cursor-pointer focus:outline-hidden"
+                                  >
+                                    <img
+                                      src={resolveChatMediaUrl(msg.media_url)}
+                                      alt="صورة مرسلة في الشات"
+                                      className="max-h-64 w-auto rounded-xl object-contain bg-black/5"
+                                    />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setFullscreenImageUrl(resolveChatMediaUrl(msg.media_url))
+                                    }
+                                    title="عرض بملء الشاشة"
+                                    className="absolute top-2 end-2 p-1.5 rounded-full bg-slate-900/60 text-white opacity-0 group-hover:opacity-100 transition cursor-pointer"
+                                  >
+                                    <Maximize2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              )}
+
+                              {msg.message_type === 'voice' && msg.media_url && (
+                                <VoiceMessagePlayer
+                                  src={msg.media_url}
+                                  durationSeconds={msg.audio_duration_seconds}
+                                  isMine={isMe}
+                                />
+                              )}
+
+                              {msg.content && (
+                                <div className="whitespace-pre-wrap break-words">{msg.content}</div>
+                              )}
+                            </div>
+                          )}
                         </div>
                       );
                     })
@@ -341,79 +1512,343 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({ 
                     <div className="h-full flex flex-col items-center justify-center text-center p-6 text-slate-400">
                       <MessageSquare className="w-12 h-12 text-slate-300 mb-2 stroke-1" />
                       <p className="text-xs font-bold text-slate-600">
-                        لا توجد رسائل سابقة مع {selectedUser.real_name}
+                        لا توجد رسائل بعد في «{selectedConv.display_name}»
                       </p>
-                      <p className="text-[11px] text-slate-400 mt-0.5">
-                        اكتب رسالة في الأسفل لبدء المحادثة الفورية وتنسيق العمليات التشغيلية.
+                      <p className="text-[11px] text-slate-400 mt-1">
+                        اكتب رسالة، الصق سكرين شوت بـ Ctrl+V، أو سجّل ريكورد صوتي بالأسفل.
                       </p>
                     </div>
                   )}
                   <div ref={messagesEndRef} />
                 </div>
 
-                {/* Ready-made message templates bar (Task 3 integration) */}
-                {hasPermissionToSend && readyTemplates.length > 0 && (
-                  <div className="px-3 py-2 bg-slate-50 border-t border-slate-100 flex items-center gap-1.5 overflow-x-auto shrink-0">
+                {/* Ready-made message templates strip */}
+                {readyTemplates.length > 0 && !isRecording && !recordedBlob && (
+                  <div className="px-3 py-1.5 bg-slate-50 border-t border-slate-100 flex items-center gap-1.5 overflow-x-auto shrink-0">
                     <span className="text-[10px] font-bold text-slate-500 flex items-center gap-1 shrink-0">
                       <Sparkles className="w-3 h-3 text-indigo-500" />
-                      <span>رسائل جاهزة:</span>
+                      <span>قوالب جاهزة:</span>
                     </span>
                     {readyTemplates.map((tpl, idx) => (
                       <button
                         key={idx}
                         type="button"
-                        onClick={() => setMessageText(tpl)}
-                        className="px-2.5 py-1 rounded-full bg-white hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 hover:border-indigo-200 text-[10px] font-semibold whitespace-nowrap transition cursor-pointer shrink-0"
+                        onClick={() => handleTextChange(tpl)}
+                        className="px-2.5 py-0.5 rounded-full bg-white hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 text-[10px] font-semibold whitespace-nowrap transition cursor-pointer shrink-0"
                       >
-                        {tpl.length > 42 ? tpl.slice(0, 42) + '...' : tpl}
+                        {tpl.length > 38 ? `${tpl.slice(0, 38)}...` : tpl}
                       </button>
                     ))}
                   </div>
                 )}
 
-                {/* Bottom Input or Permission Denied Message */}
-                <div className="p-3 border-t border-slate-200 bg-white shrink-0">
-                  {hasPermissionToSend ? (
-                    <form onSubmit={handleSend} className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        placeholder={`اكتب رسالتك إلى ${selectedUser.real_name}...`}
-                        value={messageText}
-                        onChange={(e) => setMessageText(e.target.value)}
-                        className="flex-1 min-w-0 px-3.5 sm:px-4 py-2.5 bg-slate-100 border border-slate-200 rounded-full text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:bg-white transition"
-                      />
-                      <button
-                        type="submit"
-                        disabled={!messageText.trim()}
-                        className="px-5 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-black text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer shrink-0"
-                      >
-                        <Send className="w-3.5 h-3.5 rtl:-scale-x-100" />
-                        <span>إرسال</span>
-                      </button>
-                    </form>
-                  ) : (
-                    <div className="flex items-center gap-2 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs">
-                      <ShieldAlert className="w-5 h-5 text-amber-600 shrink-0" />
-                      <div>
-                        <strong className="block font-black">
-                          خاصية إرسال الرسائل مقيدة بالصلاحيات
-                        </strong>
-                        <span className="text-[11px] text-amber-700">
-                          حسابك الحالي لا يمتلك صلاحية (إرسال الرسائل والمراسلات الداخلية). يمكنك الاطلاع على الرسائل فقط، ويرجى مراجعة مسؤول الصلاحيات لتفعيل الإرسال.
-                        </span>
+                {/* Staged Image Preview Bar (from picker or Ctrl+V paste) */}
+                {(pendingImagePreview || isCompressingImage) && (
+                  <div className="px-3.5 py-2 bg-indigo-50/70 border-t border-indigo-200 flex items-center justify-between gap-3 shrink-0">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {pendingImagePreview ? (
+                        <img
+                          src={pendingImagePreview}
+                          alt="معاينة الصورة"
+                          className="w-12 h-12 rounded-xl object-cover border border-indigo-200 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-12 h-12 rounded-xl bg-indigo-100 animate-pulse shrink-0" />
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-xs font-black text-indigo-900 truncate">
+                          {isCompressingImage ? 'جاري ضغط الصورة تلقائياً...' : 'صورة جاهزة للإرسال'}
+                        </p>
+                        {pendingImageFile && (
+                          <p className="text-[10px] text-indigo-700 tabular-nums">
+                            الحجم بعد الضغط: {toLatinDigits(Math.max(1, Math.round(pendingImageFile.size / 1024)))} KB
+                          </p>
+                        )}
                       </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={clearPendingImage}
+                      className="p-1.5 rounded-full bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 cursor-pointer"
+                      title="إلغاء الصورة"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+
+                {/* Bottom Composer Bar */}
+                <div className="p-3 border-t border-slate-200 bg-white shrink-0">
+                  {isRecording ? (
+                    /* Active Voice Recording UI (Live Timer + Auto-stop at 02:00) */
+                    <div className="flex items-center justify-between gap-2 bg-rose-50 border border-rose-200 rounded-2xl px-3.5 py-2">
+                      <div className="flex items-center gap-2.5">
+                        <span className="w-3 h-3 rounded-full bg-rose-600 animate-ping" />
+                        <span className="text-xs font-black text-rose-800">
+                          🎤 جاري التسجيل...
+                        </span>
+                        <span className="text-xs font-black text-rose-900 tabular-nums bg-white px-2 py-0.5 rounded-lg border border-rose-200">
+                          {formatDurationMMSS(recordingSeconds)} / 02:00
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={cancelVoiceRecording}
+                          className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold cursor-pointer"
+                        >
+                          إلغاء
+                        </button>
+                        <button
+                          type="button"
+                          onClick={stopVoiceRecording}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black cursor-pointer"
+                        >
+                          <Square className="w-3 h-3 fill-current" />
+                          <span>إيقاف ومعاينة</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : recordedBlob && recordedPreviewUrl ? (
+                    /* Recorded Voice Preview -> Cancel or Send */
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-indigo-50 border border-indigo-200 rounded-2xl px-3.5 py-2">
+                      <VoiceMessagePlayer
+                        src={recordedPreviewUrl}
+                        durationSeconds={recordedDuration}
+                        isMine={false}
+                      />
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={cancelVoiceRecording}
+                          disabled={isSending}
+                          className="px-3 py-2 rounded-xl bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold cursor-pointer"
+                        >
+                          إلغاء
+                        </button>
+                        <button
+                          type="button"
+                          onClick={sendRecordedVoice}
+                          disabled={isSending}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-black cursor-pointer"
+                        >
+                          <Send className="w-3.5 h-3.5 rtl:-scale-x-100" />
+                          <span>{isSending ? 'جاري الرفع...' : 'إرسال الريكورد'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    /* Standard Text + Image (Picker + Ctrl+V) + Voice Button */
+                    <form onSubmit={handleSend} className="flex items-center gap-2">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={handleFileInputChange}
+                        className="hidden"
+                      />
+
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        title="إرسال صورة (أو الصق سكرين شوت بـ Ctrl+V)"
+                        className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-2.5 rounded-full bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 text-xs font-bold transition cursor-pointer shrink-0"
+                      >
+                        <ImageIcon className="w-4 h-4" />
+                        <span className="hidden sm:inline">صورة</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={startVoiceRecording}
+                        title="تسجيل ريكورد صوتي (بحد أقصى دقيقتين 02:00)"
+                        className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-2.5 rounded-full bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-200 text-xs font-bold transition cursor-pointer shrink-0"
+                      >
+                        <Mic className="w-4 h-4" />
+                        <span className="hidden sm:inline">ريكورد</span>
+                      </button>
+
+                      <input
+                        type="text"
+                        placeholder={
+                          pendingImageFile
+                            ? 'أضف تعليقاً اختيارياً للصورة ثم اضغط إرسال...'
+                            : `اكتب رسالتك أو الصق سكرين شوت (Ctrl+V)...`
+                        }
+                        value={messageText}
+                        onChange={(e) => handleTextChange(e.target.value)}
+                        onPaste={handlePaste}
+                        onBlur={() => sendTypingHeartbeat('', true)}
+                        className="flex-1 min-w-0 px-3.5 sm:px-4 py-2.5 bg-slate-100 border border-slate-200 rounded-full text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:bg-white transition"
+                      />
+
+                      <button
+                        type="submit"
+                        disabled={isSending || isCompressingImage || (!messageText.trim() && !pendingImageFile)}
+                        className="px-4 sm:px-5 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-black text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer shrink-0"
+                      >
+                        <Send className="w-3.5 h-3.5 rtl:-scale-x-100" />
+                        <span>{isSending ? '...' : 'إرسال'}</span>
+                      </button>
+                    </form>
                   )}
                 </div>
               </>
             ) : (
-              <div className="h-full flex items-center justify-center text-slate-400 text-xs">
-                يرجى اختيار مستخدم من القائمة لبدء المحادثة.
+              <div className="flex-1 flex flex-col items-center justify-center text-center p-8 text-slate-400">
+                <MessageSquare className="w-14 h-14 text-slate-200 mb-3 stroke-1" />
+                <p className="text-sm font-black text-slate-600">اختر محادثة أو ابدأ جروباً جديداً</p>
+                <p className="text-xs text-slate-400 mt-1 max-w-sm">
+                  يمكنك مراسلة أي موظف أو إنشاء جروب لقسمك، إرسال صور بـ Ctrl+V، تسجيل ريكوردات حتى دقيقتين، أو إرسال رنة فورية.
+                </p>
               </div>
             )}
           </div>
         </div>
       </div>
+
+      {/* New Group Modal */}
+      {showNewGroupModal && (
+        <div
+          className="fixed inset-0 z-[140] bg-slate-950/60 flex items-center justify-center p-4"
+          onClick={() => setShowNewGroupModal(false)}
+        >
+          <form
+            onSubmit={handleCreateGroup}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-slate-200 overflow-hidden"
+          >
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+              <h4 className="font-black text-slate-900 text-sm flex items-center gap-2">
+                <Users className="w-4 h-4 text-indigo-600" />
+                <span>إنشاء جروب جديد</span>
+              </h4>
+              <button
+                type="button"
+                onClick={() => setShowNewGroupModal(false)}
+                className="p-1 rounded-full hover:bg-slate-200 text-slate-500 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-black text-slate-700 mb-1.5">
+                  اسم الجروب
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newGroupTitle}
+                  onChange={(e) => setNewGroupTitle(e.target.value)}
+                  placeholder="مثال: جروب القص والفرز"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-xs font-black text-slate-700">
+                  اختر أعضاء الجروب ({toLatinDigits(newGroupMembers.length)} محدد)
+                </label>
+                <input
+                  type="text"
+                  value={groupMemberSearch}
+                  onChange={(e) => setGroupMemberSearch(e.target.value)}
+                  placeholder="بحث عن عضو..."
+                  className="w-full px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-semibold focus:outline-hidden"
+                />
+                <div className="max-h-52 overflow-y-auto space-y-1 border border-slate-200 rounded-2xl p-2 bg-slate-50/50">
+                  {contacts
+                    .filter(
+                      (c) =>
+                        !groupMemberSearch.trim() ||
+                        c.real_name.toLowerCase().includes(groupMemberSearch.toLowerCase()) ||
+                        c.username.toLowerCase().includes(groupMemberSearch.toLowerCase())
+                    )
+                    .map((c) => {
+                      const checked = newGroupMembers.includes(c.id);
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() =>
+                            setNewGroupMembers((prev) =>
+                              checked ? prev.filter((id) => id !== c.id) : [...prev, c.id]
+                            )
+                          }
+                          className={`w-full flex items-center justify-between p-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                            checked
+                              ? 'bg-indigo-600 text-white'
+                              : 'bg-white hover:bg-slate-100 text-slate-800'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`w-2 h-2 rounded-full shrink-0 ${
+                                onlineUserKeys.has(c.user_key) ? 'bg-emerald-400' : 'bg-slate-300'
+                              }`}
+                            />
+                            <span className="truncate">{c.real_name}</span>
+                            <span
+                              className={`text-[10px] truncate ${
+                                checked ? 'text-indigo-200' : 'text-slate-400'
+                              }`}
+                            >
+                              ({c.role})
+                            </span>
+                          </div>
+                          {checked && <Check className="w-4 h-4 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowNewGroupModal(false)}
+                className="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                إلغاء
+              </button>
+              <button
+                type="submit"
+                disabled={creatingGroup || !newGroupTitle.trim()}
+                className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-black cursor-pointer"
+              >
+                {creatingGroup ? 'جاري الإنشاء...' : 'إنشاء الجروب'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Fullscreen Image Lightbox */}
+      {fullscreenImageUrl && (
+        <div
+          className="fixed inset-0 z-[200] bg-black/90 flex items-center justify-center p-4"
+          onClick={() => setFullscreenImageUrl(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setFullscreenImageUrl(null)}
+            aria-label="إغلاق عرض الصورة"
+            className="absolute top-4 end-4 p-2.5 rounded-full bg-white/15 hover:bg-white/30 text-white transition cursor-pointer"
+          >
+            <X className="w-6 h-6" />
+          </button>
+          <img
+            src={fullscreenImageUrl}
+            alt="عرض الصورة بملء الشاشة"
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-[95vw] max-h-[92vh] rounded-2xl object-contain shadow-2xl"
+          />
+        </div>
+      )}
     </div>
   );
 

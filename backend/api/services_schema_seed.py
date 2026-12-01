@@ -647,6 +647,98 @@ def ensure_schema_columns():
                     );
                 ''')
                 table_names.append('api_dashboardalertstate')
+
+            # نظام الرسائل والشات الداخلي المتكامل للمصنع (جروبات + وسائط + رنة + حضور حي)
+            if 'api_chatconversation' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_chatconversation (
+                        id {pk_def},
+                        conversation_type varchar(16) NOT NULL DEFAULT 'direct',
+                        title varchar(150) NOT NULL DEFAULT '',
+                        direct_key varchar(180) NULL UNIQUE,
+                        created_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                        created_by_key varchar(120) NOT NULL DEFAULT '',
+                        created_by_name varchar(150) NOT NULL DEFAULT '',
+                        last_message_at {dt_type} NULL,
+                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                ''')
+                table_names.append('api_chatconversation')
+
+            if 'api_chatmembership' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_chatmembership (
+                        id {pk_def},
+                        conversation_id {fk_type} NOT NULL REFERENCES api_chatconversation(id) ON DELETE CASCADE,
+                        user_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE CASCADE,
+                        user_key varchar(120) NOT NULL,
+                        user_name varchar(150) NOT NULL DEFAULT '',
+                        is_admin boolean NOT NULL DEFAULT false,
+                        joined_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        last_read_at {dt_type} NULL,
+                        UNIQUE (conversation_id, user_key)
+                    );
+                ''')
+                table_names.append('api_chatmembership')
+
+            if 'api_chatmessage' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_chatmessage (
+                        id {pk_def},
+                        conversation_id {fk_type} NOT NULL REFERENCES api_chatconversation(id) ON DELETE CASCADE,
+                        sender_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                        sender_key varchar(120) NOT NULL,
+                        sender_name varchar(150) NOT NULL DEFAULT '',
+                        message_type varchar(16) NOT NULL DEFAULT 'text',
+                        content text NOT NULL DEFAULT '',
+                        media_url text NOT NULL DEFAULT '',
+                        media_storage_key varchar(255) NOT NULL DEFAULT '',
+                        audio_duration_seconds integer NULL,
+                        is_deleted boolean NOT NULL DEFAULT false,
+                        deleted_at {dt_type} NULL,
+                        deleted_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                        deleted_by_key varchar(120) NOT NULL DEFAULT '',
+                        deleted_by_name varchar(150) NOT NULL DEFAULT '',
+                        purge_after {dt_type} NULL,
+                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                ''')
+                table_names.append('api_chatmessage')
+
+            if 'api_chatring' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_chatring (
+                        id {pk_def},
+                        conversation_id {fk_type} NULL REFERENCES api_chatconversation(id) ON DELETE CASCADE,
+                        sender_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                        sender_key varchar(120) NOT NULL,
+                        sender_name varchar(150) NOT NULL DEFAULT '',
+                        target_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                        target_key varchar(120) NOT NULL,
+                        target_name varchar(150) NOT NULL DEFAULT '',
+                        is_dismissed boolean NOT NULL DEFAULT false,
+                        dismissed_at {dt_type} NULL,
+                        expires_at {dt_type} NOT NULL,
+                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                ''')
+                table_names.append('api_chatring')
+
+            if 'api_userpresence' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_userpresence (
+                        id {pk_def},
+                        user_key varchar(120) NOT NULL UNIQUE,
+                        user_profile_id {fk_type} NULL UNIQUE REFERENCES api_userprofile(id) ON DELETE CASCADE,
+                        user_name varchar(150) NOT NULL DEFAULT '',
+                        last_seen_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        typing_conversation_id {fk_type} NULL,
+                        typing_mode varchar(16) NOT NULL DEFAULT '',
+                        typing_updated_at {dt_type} NULL
+                    );
+                ''')
+                table_names.append('api_userpresence')
         # Only mark as done after a fully successful pass so transient failures retry.
         _SCHEMA_ENSURED = True
     except Exception:

@@ -39,6 +39,7 @@ import { CustomersView } from './components/accounting/CustomersView';
 import { InvoicesView } from './components/accounting/InvoicesView';
 import { ExecutiveDashboardView } from './components/ExecutiveDashboardView';
 import { ModelCostingProfitabilityView } from './components/ModelCostingProfitabilityView';
+import { IncomingRingOverlay } from './components/IncomingRingOverlay';
 
 export const App: React.FC = () => {
   const {
@@ -531,6 +532,9 @@ export const App: React.FC = () => {
           </p>
         </div>
       </footer>
+
+      {/* نافذة استقبال الرنة (Incoming Ring Overlay) فوق جميع صفحات النظام */}
+      <IncomingRingOverlay />
     </div>
   );
 };

@@ -50,6 +50,8 @@ import { MyProfileModal } from './MyProfileModal';
 import { SNOOZE_OPTIONS } from '../types';
 import { computeAccessoryShortages } from '../utils/accessoryShortages';
 import { useModalBackHandler } from '../utils/mobileBackNav';
+import { useChat } from '../context/ChatContext';
+import { toLatinDigits } from '../utils/latinDigits';
 
 interface NavbarProps {
   currentTab: string;
@@ -81,7 +83,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
     snoozeNotification,
     clearSnoozedNotifications,
     snoozedNotificationsCount,
-    unreadMessagesCount,
+    unreadMessagesCount: legacyUnreadMessagesCount,
     addFlashMessage,
     purchaseRequests,
     accessoryItems,
@@ -89,6 +91,17 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
     uiPreferences,
     setSidebarCollapsed
   } = useApp();
+  const {
+    totalUnreadCount: chatUnreadCount,
+    isChatModalOpen: messagesModalOpen,
+    openChatModal,
+    closeChatModal
+  } = useChat();
+  const unreadMessagesCount = chatUnreadCount > 0 ? chatUnreadCount : legacyUnreadMessagesCount;
+  const setMessagesModalOpen = (open: boolean) => {
+    if (open) openChatModal();
+    else closeChatModal();
+  };
 
   const navMode = uiPreferences.nav_mode;
   const isCardsMode = navMode === 'cards';
@@ -103,7 +116,6 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
   const [accountingOpen, setAccountingOpen] = useState(!accordionMode);
   const [hrOpen, setHrOpen] = useState(!accordionMode);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [messagesModalOpen, setMessagesModalOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [comingSoonModal, setComingSoonModal] = useState<string | null>(null);
@@ -895,8 +907,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
             >
               <MessageSquare className="w-4 h-4" />
               {unreadMessagesCount > 0 && (
-                <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 bg-indigo-600 text-white rounded-full text-[9px] font-black flex items-center justify-center">
-                  {unreadMessagesCount}
+                <span className="absolute -top-1 -end-1 min-w-[17px] h-[17px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white">
+                  {toLatinDigits(unreadMessagesCount)}
                 </span>
               )}
             </button>
@@ -994,8 +1006,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
             >
               <MessageSquare className="w-4 h-4" />
               {unreadMessagesCount > 0 && (
-                <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 bg-indigo-600 text-white rounded-full text-[9px] font-black flex items-center justify-center">
-                  {unreadMessagesCount}
+                <span className="absolute -top-1 -end-1 min-w-[17px] h-[17px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white">
+                  {toLatinDigits(unreadMessagesCount)}
                 </span>
               )}
             </button>
@@ -1099,8 +1111,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
           >
             <MessageSquare className="w-4 h-4" />
             {unreadMessagesCount > 0 && (
-              <span className="absolute -top-1 -end-1 min-w-[17px] h-[17px] px-1 bg-indigo-600 text-white rounded-full text-[9px] font-black flex items-center justify-center">
-                {unreadMessagesCount}
+              <span className="absolute -top-1 -end-1 min-w-[17px] h-[17px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white">
+                {toLatinDigits(unreadMessagesCount)}
               </span>
             )}
           </button>
@@ -1244,8 +1256,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
           >
             <MessageSquare className="w-4 h-4" />
             {unreadMessagesCount > 0 && (
-              <span className="absolute -top-1 -end-1 min-w-[15px] h-[15px] px-0.5 bg-indigo-600 text-white rounded-full text-[9px] font-black flex items-center justify-center">
-                {unreadMessagesCount}
+              <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white">
+                {toLatinDigits(unreadMessagesCount)}
               </span>
             )}
           </button>
@@ -1368,8 +1380,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
               >
                 <MessageSquare className="w-4 h-4" />
                 {unreadMessagesCount > 0 && (
-                  <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 bg-indigo-600 text-white rounded-full text-[9px] font-black flex items-center justify-center">
-                    {unreadMessagesCount}
+                  <span className="absolute -top-1 -end-1 min-w-[17px] h-[17px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white">
+                    {toLatinDigits(unreadMessagesCount)}
                   </span>
                 )}
               </button>
