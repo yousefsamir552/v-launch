@@ -40,7 +40,7 @@ from .models import (
     PACKAGING_MATERIAL_LABELS,
     PACKAGING_MATERIAL_UNIT_KEYS, PACKAGING_MATERIAL_RULE_MODE_KEYS,
     HRJobTitle, HREmployee, HRAttendanceSettings,
-    HRAttendanceRecord, HRPenalty, HRLoan, HRPayrollSnapshot,
+    HRAttendanceRecord, HRUnmatchedAttendancePunch, HRPenalty, HRLoan, HRPayrollSnapshot,
     HRBonusPlan, HRDirectBonus,
     HR_DEPARTMENT_LABELS, WEEK_DAY_LABELS, HR_ATTENDANCE_STATUS_CHOICES,
     HR_REVIEW_STATUS_CHOICES, HR_ABSENCE_DECISION_CHOICES, HR_PENALTY_TYPE_CHOICES,
@@ -159,12 +159,16 @@ from .audit_utils import (
 from .throttles import LoginRateThrottle, ProfileRateThrottle, SyncRateThrottle
 from .storage_r2 import normalize_image_field, upload_image_file
 from .hr_attendance_io import (
+    build_attendance_template_xlsx,
     build_template_csv,
+    clean_attendance_code,
     compute_attendance,
     compute_overtime,
+    fill_missing_workday_absences_for_month,
     month_bounds,
     parse_attendance_sheet,
     reapply_employee_month,
+    upsert_attendance_record_from_punch,
     weekly_off_weekday,
     working_hours_per_day,
 )

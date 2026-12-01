@@ -751,6 +751,7 @@ class FactoryResetViewSet(viewsets.ViewSet):
             if 'hr' in selected:
                 _count_and_delete(HRPayrollSnapshot.objects.all(), 'كشوف الرواتب المعتمدة', summary)
                 _count_and_delete(HRAttendanceRecord.objects.all(), 'سجلات الحضور', summary)
+                _count_and_delete(HRUnmatchedAttendancePunch.objects.all(), 'بصمات بأكواد غير معروفة', summary)
                 _count_and_delete(HRPenalty.objects.all(), 'الجزاءات', summary)
                 _count_and_delete(HRLoan.objects.all(), 'السُلف', summary)
                 _count_and_delete(HRDirectBonus.objects.all(), 'المكافآت الفورية', summary)

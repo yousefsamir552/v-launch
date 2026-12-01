@@ -3,7 +3,8 @@ import {
   Users, Briefcase, Clock, Plus, Search, Pencil, Trash2, X, Save,
   AlertTriangle, CalendarDays, Building2, Coffee, Timer, Info, Wallet,
   Scale, Banknote, RefreshCw, Download, Upload, FileSpreadsheet, FileText,
-  CheckCircle2, XCircle, UsersRound, LayoutList, History, Printer, BarChart3
+  CheckCircle2, XCircle, UsersRound, LayoutList, History, Printer, BarChart3,
+  Link2, UserCheck
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import {
@@ -12,11 +13,12 @@ import {
   openUnifiedPrintWindow,
   renderSignatureBar
 } from '../../utils/printShared';
+import { formatLatinNumber, toLatinDigits } from '../../utils/latinDigits';
 import { api } from '../../api/client';
 import {
   HRJobTitle, HREmployee, HRAttendanceSettings, HRAttendanceRule,
   HRAttendanceRecord, HRAttendanceStatus, HRAttendanceStats,
-  HRAttendanceImportResult, HRReviewStatus, HRAbsenceDecision, HRWeeklyOffOverride, HRPenalty, HRPenaltyType,
+  HRAttendanceImportResult, HRUnmatchedCodeGroup, HRReviewStatus, HRAbsenceDecision, HRWeeklyOffOverride, HRPenalty, HRPenaltyType,
   HRLoan, HRDepartmentKey, HR_DEPARTMENTS, HR_DEPARTMENT_LABELS,
   HR_WEEK_DAYS, HRWeekDayKey, HRRuleApplicationMode, HRRuleViolationType,
   HRRuleDeductionType, HRRuleApplyMode, HROvertimeRule, HROvertimeRewardType
@@ -97,7 +99,536 @@ const AttendanceStatCard: React.FC<{
   );
 };
 
-export const AttendanceRecordsPanel: React.FC<{ employees: HREmployee[] }> = ({ employees }) => {
+/** نافذة مراجعة أكواد البصمة غير المعروفة (سلسة بدون تحديث الصفحة — بنفس روح شاشة استكمال الموظفين). */
+const UnmatchedBiometricCodesModal: React.FC<{
+  items: HRUnmatchedCodeGroup[];
+  employees: HREmployee[];
+  onClose: () => void;
+  onCodeResolved: (code: string, payload: { employeeName: string; resolvedPunches: number; codeUpdated: boolean }) => void;
+  onCodeDismissed: (code: string, deletedPunches: number) => void;
+  onAllDismissed: (codesCount: number, deletedPunches: number) => void;
+}> = ({
+  items,
+  employees,
+  onClose,
+  onCodeResolved,
+  onCodeDismissed,
+  onAllDismissed
+}) => {
+  const [sidebarSearch, setSidebarSearch] = useState('');
+  const [selectedCode, setSelectedCode] = useState<string | null>(items[0]?.biometric_code || null);
+  const [employeeSearch, setEmployeeSearch] = useState('');
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
+  const [updateEmployeeCode, setUpdateEmployeeCode] = useState(true);
+  const [actionError, setActionError] = useState('');
+  const [isResolving, setIsResolving] = useState(false);
+  const [isDismissingOne, setIsDismissingOne] = useState(false);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const [isClearingAll, setIsClearingAll] = useState(false);
+  const [clearAllError, setClearAllError] = useState('');
+  const [resolvedCountSession, setResolvedCountSession] = useState(0);
+
+  const totalPunches = useMemo(
+    () => items.reduce((sum, item) => sum + item.days_count, 0),
+    [items]
+  );
+
+  const filteredItems = useMemo(() => {
+    const q = toLatinDigits(sidebarSearch).trim().toLowerCase();
+    if (!q) return items;
+    return items.filter(
+      (item) =>
+        toLatinDigits(item.biometric_code).toLowerCase().includes(q) ||
+        item.months.some((m) => m.includes(q)) ||
+        item.dates.some((d) => d.includes(q))
+    );
+  }, [items, sidebarSearch]);
+
+  useEffect(() => {
+    if (items.length === 0) {
+      setSelectedCode(null);
+      return;
+    }
+    if (!selectedCode || !items.some((i) => i.biometric_code === selectedCode)) {
+      setSelectedCode(items[0].biometric_code);
+    }
+  }, [items, selectedCode]);
+
+  const currentItem = useMemo(
+    () => items.find((i) => i.biometric_code === selectedCode) || items[0] || null,
+    [items, selectedCode]
+  );
+
+  useEffect(() => {
+    setActionError('');
+    setSelectedEmployeeId('');
+    setEmployeeSearch('');
+    setUpdateEmployeeCode(true);
+  }, [currentItem?.biometric_code]);
+
+  // ترتيب الموظفين بحيث يظهر الموظفون بدون كود بصمة أولاً لسهولة الربط السريع
+  const sortedEmployees = useMemo(() => {
+    const q = toLatinDigits(employeeSearch).trim().toLowerCase();
+    const list = employees.filter((emp) => {
+      if (!q) return true;
+      return (
+        emp.name.toLowerCase().includes(q) ||
+        toLatinDigits(emp.employee_code || '').toLowerCase().includes(q) ||
+        (emp.job_title || '').toLowerCase().includes(q)
+      );
+    });
+    return [...list].sort((a, b) => {
+      const aEmpty = !(a.employee_code || '').trim() ? 0 : 1;
+      const bEmpty = !(b.employee_code || '').trim() ? 0 : 1;
+      if (aEmpty !== bEmpty) return aEmpty - bEmpty;
+      return a.name.localeCompare(b.name);
+    });
+  }, [employees, employeeSearch]);
+
+  const selectedEmployeeObj = useMemo(
+    () => employees.find((e) => e.id === selectedEmployeeId) || null,
+    [employees, selectedEmployeeId]
+  );
+
+  const computeNextCodeAfter = (removingCode: string): string | null => {
+    const idx = items.findIndex((i) => i.biometric_code === removingCode);
+    if (idx === -1) return items[0]?.biometric_code || null;
+    if (idx + 1 < items.length) return items[idx + 1].biometric_code;
+    if (idx - 1 >= 0) return items[idx - 1].biometric_code;
+    return null;
+  };
+
+  const handleResolve = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!currentItem) return;
+    if (!selectedEmployeeId) {
+      setActionError('يرجى اختيار الموظف المطلوب ربط هذا الكود به.');
+      return;
+    }
+    setActionError('');
+    setIsResolving(true);
+    const nextCode = computeNextCodeAfter(currentItem.biometric_code);
+    try {
+      const res = await api.resolveHRUnmatchedAttendanceCode({
+        biometric_code: currentItem.biometric_code,
+        employee_id: selectedEmployeeId,
+        update_employee_code: updateEmployeeCode
+      });
+      setResolvedCountSession((c) => c + 1);
+      setSelectedCode(nextCode);
+      onCodeResolved(currentItem.biometric_code, {
+        employeeName: res.employee_name || selectedEmployeeObj?.name || '',
+        resolvedPunches: res.resolved_punches || currentItem.days_count,
+        codeUpdated: Boolean(res.employee_code_updated)
+      });
+    } catch (err: any) {
+      setActionError(err?.message || 'تعذر ربط الكود واستيراد البصمات.');
+    } finally {
+      setIsResolving(false);
+    }
+  };
+
+  const handleDismissOne = async () => {
+    if (!currentItem) return;
+    setActionError('');
+    setIsDismissingOne(true);
+    const nextCode = computeNextCodeAfter(currentItem.biometric_code);
+    try {
+      const res = await api.dismissHRUnmatchedAttendanceCodes({
+        biometric_code: currentItem.biometric_code
+      });
+      setSelectedCode(nextCode);
+      onCodeDismissed(currentItem.biometric_code, res.deleted_punches_count || currentItem.days_count);
+    } catch (err: any) {
+      setActionError(err?.message || 'تعذر تجاهل/حذف هذا الكود.');
+    } finally {
+      setIsDismissingOne(false);
+    }
+  };
+
+  const handleConfirmClearAll = async () => {
+    setClearAllError('');
+    setIsClearingAll(true);
+    try {
+      const res = await api.dismissHRUnmatchedAttendanceCodes({ dismiss_all: true });
+      setConfirmClearAll(false);
+      onAllDismissed(res.dismissed_codes_count || items.length, res.deleted_punches_count || totalPunches);
+    } catch (err: any) {
+      setClearAllError(err?.message || 'تعذر مسح جميع الأكواد غير المعروفة.');
+    } finally {
+      setIsClearingAll(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/55 backdrop-blur-xs"
+      dir="rtl"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white w-[97vw] max-w-5xl h-[86vh] max-h-[760px] rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col relative"
+        onClick={(event) => event.stopPropagation()}
+      >
+        {/* الهيدر */}
+        <div className="px-5 py-3.5 border-b border-slate-200 bg-gradient-to-l from-amber-50/90 via-white to-white flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-sm font-black text-slate-900">مراجعة أكواد البصمة غير المعروفة</h3>
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-black font-mono">
+                  الأكواد المتبقية: {formatLatinNumber(items.length)}
+                </span>
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-black font-mono">
+                  إجمالي الأيام: {formatLatinNumber(totalPunches)}
+                </span>
+                {resolvedCountSession > 0 && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-black font-mono">
+                    <UserCheck className="w-3.5 h-3.5" />
+                    تم الربط الآن: {formatLatinNumber(resolvedCountSession)}
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] font-bold text-slate-500 mt-0.5">
+                اربط كل كود بصمة غير معروف بموظف موجود لاستيراد بصماته فوراً، أو تجاهله دون التأثير على باقي الشيت
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition cursor-pointer shrink-0"
+            title="إغلاق"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* المحتوى */}
+        {items.length === 0 ? (
+          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3">
+            <div className="w-16 h-16 rounded-3xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center">
+              <CheckCircle2 className="w-8 h-8" />
+            </div>
+            <h4 className="text-base font-black text-slate-900">
+              ممتاز! لا توجد أكواد بصمة غير معروفة
+            </h4>
+            <p className="text-xs font-bold text-slate-500 max-w-md">
+              تمت معالجة جميع أكواد البصمة المعلّقة، وسجلات الحضور محدّثة تلقائياً.
+            </p>
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-black transition cursor-pointer"
+            >
+              العودة لسجل الحضور
+            </button>
+          </div>
+        ) : (
+          <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
+            {/* القائمة الجانبية */}
+            <aside className="w-full md:w-80 lg:w-[330px] border-b md:border-b-0 md:border-l border-slate-200 bg-slate-50/70 flex flex-col min-h-0 max-h-[34vh] md:max-h-none shrink-0">
+              <div className="p-3 border-b border-slate-200 bg-white space-y-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-2.5" />
+                  <input
+                    value={sidebarSearch}
+                    onChange={(event) => setSidebarSearch(event.target.value)}
+                    placeholder="بحث برقم الكود أو الشهر..."
+                    className={`${inputClass} pr-8 py-1.5 text-[11px]`}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[10px] font-black text-slate-500 px-0.5">
+                  <span>الأكواد المعلّقة</span>
+                  <span className="font-mono">
+                    {formatLatinNumber(filteredItems.length)} / {formatLatinNumber(items.length)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex-1 overflow-y-auto divide-y divide-slate-200/70">
+                {filteredItems.length === 0 ? (
+                  <div className="p-5 text-center text-[11px] font-bold text-slate-400">
+                    لا توجد أكواد مطابقة للبحث
+                  </div>
+                ) : (
+                  filteredItems.map((item) => {
+                    const isSelected = currentItem?.biometric_code === item.biometric_code;
+                    return (
+                      <button
+                        key={item.biometric_code}
+                        type="button"
+                        onClick={() => setSelectedCode(item.biometric_code)}
+                        className={`w-full text-right px-3.5 py-2.5 transition cursor-pointer flex flex-col gap-1 ${
+                          isSelected
+                            ? 'bg-amber-50 border-r-4 border-r-amber-500'
+                            : 'hover:bg-white'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`text-xs font-black font-mono ${
+                              isSelected ? 'text-amber-900' : 'text-slate-800'
+                            }`}
+                          >
+                            كود: {toLatinDigits(item.biometric_code)}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-black font-mono shrink-0">
+                            {formatLatinNumber(item.days_count)} يوم
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-slate-500 font-mono">
+                          <span>
+                            {item.first_date}
+                            {item.last_date && item.last_date !== item.first_date ? ` ← ${item.last_date}` : ''}
+                          </span>
+                          <span>{item.months.join('، ')}</span>
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* زر مسح الكل */}
+              <div className="p-3 border-t border-slate-200 bg-white shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setClearAllError('');
+                    setConfirmClearAll(true);
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-black transition cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  تجاهل / مسح الكل ({formatLatinNumber(items.length)})
+                </button>
+              </div>
+            </aside>
+
+            {/* بطاقة الإجراء للكود المختار */}
+            <section className="flex-1 min-w-0 overflow-y-auto p-5 bg-white">
+              {currentItem && (
+                <form onSubmit={handleResolve} className="max-w-2xl mx-auto space-y-4">
+                  {/* بطاقة بيانات الكود */}
+                  <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <div className="text-[10px] font-black text-amber-700">كود البصمة غير المربوط</div>
+                      <div className="text-xl font-black font-mono text-slate-900 mt-0.5">
+                        {toLatinDigits(currentItem.biometric_code)}
+                      </div>
+                      <p className="text-[11px] font-bold text-slate-600 mt-0.5">
+                        له{' '}
+                        <span className="font-mono font-black text-amber-900">
+                          {formatLatinNumber(currentItem.days_count)}
+                        </span>{' '}
+                        يوم مسجّل في الشهور:{' '}
+                        <span className="font-mono font-black">{currentItem.months.join('، ')}</span>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleDismissOne()}
+                      disabled={isDismissingOne || isResolving}
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-black transition cursor-pointer shrink-0 disabled:opacity-60"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      {isDismissingOne ? 'جاري الحذف...' : 'تجاهل / حذف هذا الكود'}
+                    </button>
+                  </div>
+
+                  {/* ربط الكود بموظف موجود */}
+                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                    <div className="flex items-center gap-2 text-slate-900">
+                      <Link2 className="w-4 h-4 text-purple-600" />
+                      <h4 className="text-xs font-black">ربط الكود بموظف موجود واستيراد بصماته فوراً</h4>
+                    </div>
+
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-2.5" />
+                      <input
+                        value={employeeSearch}
+                        onChange={(event) => setEmployeeSearch(event.target.value)}
+                        placeholder="ابحث باسم الموظف أو الوظيفة..."
+                        className={`${inputClass} pr-8 py-1.5 text-[11px]`}
+                      />
+                    </div>
+
+                    <div>
+                      <label className={labelClass}>اختر الموظف</label>
+                      <select
+                        value={selectedEmployeeId}
+                        onChange={(event) => setSelectedEmployeeId(event.target.value)}
+                        className={inputClass}
+                      >
+                        <option value="">— اختر موظفاً لربط البصمات به —</option>
+                        {sortedEmployees.map((emp) => {
+                          const hasCode = Boolean((emp.employee_code || '').trim());
+                          return (
+                            <option key={emp.id} value={emp.id}>
+                              {emp.name}
+                              {hasCode
+                                ? ` (كود حالي: ${toLatinDigits(emp.employee_code || '')})`
+                                : ' — (بدون كود بصمة)'}
+                              {emp.job_title ? ` • ${emp.job_title}` : ''}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </div>
+
+                    <label className="flex items-start gap-2 text-[11px] font-bold text-slate-700 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={updateEmployeeCode}
+                        onChange={(event) => setUpdateEmployeeCode(event.target.checked)}
+                        className="mt-0.5 rounded border-slate-300 text-purple-600 focus:ring-purple-500"
+                      />
+                      <span>
+                        حفظ كود البصمة <strong className="font-mono">{toLatinDigits(currentItem.biometric_code)}</strong>{' '}
+                        في ملف الموظف تلقائياً إن كان كود بصمته فارغاً (لتجنب تكرار المراجعة في الشهور القادمة)
+                      </span>
+                    </label>
+
+                    {selectedEmployeeObj && (selectedEmployeeObj.employee_code || '').trim() && (
+                      <div className="px-3 py-2 rounded-xl bg-blue-50 border border-blue-200 text-blue-800 text-[10px] font-bold">
+                        ملاحظة: هذا الموظف يملك بالفعل كود بصمة{' '}
+                        <strong className="font-mono">{toLatinDigits(selectedEmployeeObj.employee_code || '')}</strong>،
+                        سيتم استيراد البصمات له مع الاحتفاظ بكوده الحالي دون تعديله.
+                      </div>
+                    )}
+
+                    <ErrorNote message={actionError} />
+
+                    <div className="flex items-center justify-end gap-2 pt-1">
+                      <button
+                        type="submit"
+                        disabled={!selectedEmployeeId || isResolving || isDismissingOne}
+                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition cursor-pointer disabled:opacity-50 shadow-xs"
+                      >
+                        <Link2 className="w-4 h-4" />
+                        {isResolving
+                          ? 'جاري الربط والاستيراد...'
+                          : `ربط واستيراد ${formatLatinNumber(currentItem.days_count)} يوم فوراً`}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* معاينة البصمات والتواريخ المسجلة لهذا الكود */}
+                  <div className="rounded-2xl border border-slate-200 overflow-hidden">
+                    <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                      <span className="text-[11px] font-black text-slate-700">
+                        البصمات والتواريخ المسجّلة لهذا الكود
+                      </span>
+                      <span className="text-[10px] font-black font-mono text-slate-500">
+                        {formatLatinNumber(currentItem.punches.length)} سجل
+                      </span>
+                    </div>
+                    <div className="max-h-56 overflow-y-auto">
+                      <table className="w-full text-right text-[11px]">
+                        <thead className="bg-slate-50/80 text-slate-500 font-black border-b border-slate-200 sticky top-0">
+                          <tr>
+                            <th className="px-3 py-2">التاريخ</th>
+                            <th className="px-3 py-2">وقت الحضور</th>
+                            <th className="px-3 py-2">وقت الانصراف</th>
+                            <th className="px-3 py-2">الحالة المتوقعة</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {currentItem.punches.map((punch) => {
+                            const statusBadge =
+                              punch.check_in && punch.check_out
+                                ? { text: 'حضور مكتمل', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
+                                : punch.check_in || punch.check_out
+                                  ? { text: 'بصمة ناقصة (للمراجعة)', cls: 'bg-amber-50 text-amber-800 border-amber-200' }
+                                  : { text: 'غياب', cls: 'bg-rose-50 text-rose-700 border-rose-200' };
+                            return (
+                              <tr key={`${punch.id}-${punch.work_date}`} className="hover:bg-slate-50/60">
+                                <td className="px-3 py-2 font-mono font-bold text-slate-800">
+                                  {punch.work_date}
+                                </td>
+                                <td className="px-3 py-2 font-mono font-bold text-slate-700">
+                                  {punch.check_in || '—'}
+                                </td>
+                                <td className="px-3 py-2 font-mono font-bold text-slate-700">
+                                  {punch.check_out || '—'}
+                                </td>
+                                <td className="px-3 py-2">
+                                  <span
+                                    className={`inline-flex px-2 py-0.5 rounded-full border text-[10px] font-black ${statusBadge.cls}`}
+                                  >
+                                    {statusBadge.text}
+                                  </span>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </form>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* نافذة التأكيد الصريحة لمسح جميع الأكواد غير المعروفة */}
+        {confirmClearAll && (
+          <div className="absolute inset-0 z-20 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white rounded-3xl border border-rose-200 shadow-2xl max-w-md w-full p-5 space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-black text-slate-900">
+                    تأكيد مسح جميع أكواد البصمة غير المعروفة
+                  </h4>
+                  <p className="text-[11px] font-bold text-slate-600 mt-1 leading-relaxed">
+                    سيتم تجاهل وحذف{' '}
+                    <strong className="font-mono text-rose-700">{formatLatinNumber(items.length)}</strong> كود
+                    غير معروف بإجمالي{' '}
+                    <strong className="font-mono text-rose-700">{formatLatinNumber(totalPunches)}</strong> بصمة
+                    معلّقة نهائياً، ولن يتم استيرادها لسجلات الحضور (مع تسجيل الإجراء في سجل المراقبة).
+                  </p>
+                </div>
+              </div>
+              <ErrorNote message={clearAllError} />
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearAll(false)}
+                  disabled={isClearingAll}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-black transition cursor-pointer"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleConfirmClearAll()}
+                  disabled={isClearingAll}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-black transition cursor-pointer disabled:opacity-60"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  {isClearingAll ? 'جاري المسح...' : 'نعم، مسح الكل نهائياً'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export const AttendanceRecordsPanel: React.FC<{
+  employees: HREmployee[];
+  onRefreshEmployees?: () => void | Promise<void>;
+}> = ({ employees, onRefreshEmployees }) => {
   const { addFlashMessage, logAction, globalSettings } = useApp();
 
   const [records, setRecords] = useState<HRAttendanceRecord[]>([]);
@@ -122,11 +653,13 @@ export const AttendanceRecordsPanel: React.FC<{ employees: HREmployee[] }> = ({ 
   // إحصاءات السيرفر لبطاقات أعلى الشاشة
   const [stats, setStats] = useState<HRAttendanceStats | null>(null);
 
-  // شيت البصمة (تحميل القالب / رفع الشيت)
+  // شيت البصمة (تحميل القالب / رفع الشيت / مراجعة الأكواد غير المعروفة)
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadErrors, setUploadErrors] = useState<{ row: number; message: string }[]>([]);
+  const [unmatchedCodes, setUnmatchedCodes] = useState<HRUnmatchedCodeGroup[]>([]);
+  const [isUnmatchedModalOpen, setIsUnmatchedModalOpen] = useState(false);
   // يوم الإجازة الأسبوعية وإعدادات ساعات الشيفت المعتمدة من السيرفر.
   const [settings, setSettings] = useState<HRAttendanceSettings | null>(null);
   const [weeklyOffIndex, setWeeklyOffIndex] = useState<number>(DEFAULT_WEEKLY_OFF_INDEX);
@@ -177,9 +710,22 @@ export const AttendanceRecordsPanel: React.FC<{ employees: HREmployee[] }> = ({ 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [month]);
 
+  const loadUnmatchedCodes = useCallback(async () => {
+    try {
+      const res = await api.getHRUnmatchedAttendanceCodes();
+      setUnmatchedCodes(Array.isArray(res?.items) ? res.items : []);
+    } catch {
+      setUnmatchedCodes([]);
+    }
+  }, []);
+
   useEffect(() => {
     void loadStats();
   }, [loadStats]);
+
+  useEffect(() => {
+    void loadUnmatchedCodes();
+  }, [loadUnmatchedCodes]);
 
   // إعادة تصفير اختيار اليوم/الموظف عند تغيير الشهر حتى لا تبقى تصفية قديمة.
   useEffect(() => {
@@ -568,7 +1114,7 @@ export const AttendanceRecordsPanel: React.FC<{ employees: HREmployee[] }> = ({ 
     }
   };
 
-  // تحميل قالب البصمة الفارغ (CSV) للشهر المختار
+  // تحميل قالب الحضور الفارغ الجديد (Excel .xlsx بـ 4 أعمدة فقط)
   const handleDownloadTemplate = async () => {
     setIsDownloading(true);
     try {
@@ -576,13 +1122,13 @@ export const AttendanceRecordsPanel: React.FC<{ employees: HREmployee[] }> = ({ 
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `attendance_template_${month || currentMonth()}.csv`;
+      link.download = `attendance_template_${month || currentMonth()}.xlsx`;
       document.body.appendChild(link);
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
-      addFlashMessage('تم تحميل قالب البصمة الفارغ، املأ أوقات الحضور والانصراف ثم ارفعه مرة أخرى');
-      logAction('الموارد البشرية', `تحميل قالب بصمة شهر ${month}`);
+      addFlashMessage('تم تحميل قالب الحضور الفارغ (Excel)، الصق بيانات البصمة في الأعمدة الأربعة ثم ارفعه');
+      logAction('الموارد البشرية', `تحميل قالب حضور فارغ (.xlsx) لشهر ${month}`);
     } catch (err: any) {
       addFlashMessage(err?.message || 'فشل تحميل قالب البصمة', 'danger');
     } finally {
@@ -590,7 +1136,7 @@ export const AttendanceRecordsPanel: React.FC<{ employees: HREmployee[] }> = ({ 
     }
   };
 
-  // رفع شيت البصمة واحتساب التأخير والغياب تلقائياً
+  // رفع شيت البصمة واحتساب التأخير والغياب التلقائي وحفظ الأكواد غير المعروفة للمراجعة
   const handleSheetSelected = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -602,18 +1148,23 @@ export const AttendanceRecordsPanel: React.FC<{ employees: HREmployee[] }> = ({ 
       setUploadErrors(result.errors || []);
       const parts = [
         `${result.imported} سجل جديد`,
-        `${result.updated} تحديث`,
-        `${result.pending_review} بانتظار المراجعة`
+        `${result.updated} تحديث`
       ];
+      if (result.auto_absent) {
+        parts.push(`${result.auto_absent} غياب تلقائي`);
+      }
+      if (result.unmatched_codes_count) {
+        parts.push(`${result.unmatched_codes_count} كود بصمة غير معروف للمراجعة`);
+      }
       if (result.skipped) {
-        parts.push(`${result.skipped} صف فارغ تم تجاهله`);
+        parts.push(`${result.skipped} صف فارغ متجاهل`);
       }
       if (result.error_count) {
         parts.push(`${result.error_count} صف به أخطاء`);
       }
       addFlashMessage(`تم رفع الشيت: ${parts.join(' — ')}`);
       logAction('الموارد البشرية', `رفع شيت بصمة ${file.name}`);
-      await Promise.all([loadRecords(), loadStats()]);
+      await Promise.all([loadRecords(), loadStats(), loadUnmatchedCodes()]);
     } catch (err: any) {
       addFlashMessage(err?.message || 'فشل رفع شيت البصمة', 'danger');
     } finally {
@@ -797,6 +1348,18 @@ export const AttendanceRecordsPanel: React.FC<{ employees: HREmployee[] }> = ({ 
               رفع شيت البصمة وتفريغه بالـ ID
             </button>
           </div>
+          {unmatchedCodes.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setIsUnmatchedModalOpen(true)}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-black transition cursor-pointer shadow-xs"
+            >
+              <span>⚠️ أكواد بصمة تحتاج مراجعة</span>
+              <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-amber-500 text-white text-[10px] font-black font-mono">
+                {formatLatinNumber(unmatchedCodes.length)}
+              </span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handlePrintDailyReport}
@@ -816,7 +1379,7 @@ export const AttendanceRecordsPanel: React.FC<{ employees: HREmployee[] }> = ({ 
           <input
             ref={fileInputRef}
             type="file"
-            accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            accept=".xlsx,.xlsm,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             onChange={(event) => void handleSheetSelected(event)}
             className="hidden"
           />
@@ -861,9 +1424,10 @@ export const AttendanceRecordsPanel: React.FC<{ employees: HREmployee[] }> = ({ 
         <div className="flex items-start gap-2 px-3 py-2 rounded-xl bg-blue-50 border border-blue-200 text-blue-800 text-[11px] font-bold">
           <Info className="w-4 h-4 shrink-0" />
           <span>
-            قالب البصمة يُملأ لكل أيام العمل ويُرفع بصيغة CSV أو XLSX. الصفوف الفارغة (بدون بصمات) تُتجاهل
-            عند الرفع، فسجّل الغياب من عمود «الحالة» داخل الشيت أو من «إضافة سجل يدوي». ويُحوَّل السجل
-            للمراجعة اليدوية تلقائياً عند البصمة الناقصة أو التأخير الكبير أو الغياب حسب قواعد الحضور.
+            يقبل النظام القالب الفارغ ذو الـ 4 أعمدة (كود البصمة، التاريخ، وقت الحضور، وقت الانصراف) بصيغة
+            Excel أو CSV، وكذلك شيت جهاز البصمة الخام مباشرةً مع تجاهل الأعمدة الإضافية تلقائياً. تُسجَّل
+            أيام العمل غير الموجودة في الشيت غياباً تلقائياً مع احترام يوم الإجازة الأسبوعية ({weeklyOffLabel})،
+            وتُحفظ أي أكواد بصمة غير معروفة في قائمة المراجعة دون تعطيل رفع الشيت.
           </span>
         </div>
       </div>
@@ -1920,6 +2484,40 @@ export const AttendanceRecordsPanel: React.FC<{ employees: HREmployee[] }> = ({ 
             </div>
           </div>
         </Modal>
+      )}
+      {isUnmatchedModalOpen && (
+        <UnmatchedBiometricCodesModal
+          items={unmatchedCodes}
+          employees={employees}
+          onClose={() => setIsUnmatchedModalOpen(false)}
+          onCodeResolved={(code, info) => {
+            setUnmatchedCodes((prev) => prev.filter((item) => item.biometric_code !== code));
+            addFlashMessage(
+              `تم ربط كود البصمة ${code} بالموظف ${info.employeeName} واستيراد ${formatLatinNumber(info.resolvedPunches)} يوم` +
+                (info.codeUpdated ? ' وتحديث كود بصمته' : '')
+            );
+            logAction('الموارد البشرية', `ربط كود بصمة غير معروف (${code}) بالموظف ${info.employeeName}`);
+            void Promise.all([
+              loadRecords(),
+              loadStats(),
+              info.codeUpdated && onRefreshEmployees ? Promise.resolve(onRefreshEmployees()) : Promise.resolve()
+            ]);
+          }}
+          onCodeDismissed={(code, deletedPunches) => {
+            setUnmatchedCodes((prev) => prev.filter((item) => item.biometric_code !== code));
+            addFlashMessage(
+              `تم تجاهل وحذف كود البصمة غير المعروف ${code} (${formatLatinNumber(deletedPunches)} بصمة)`
+            );
+            logAction('الموارد البشرية', `تجاهل/حذف كود بصمة غير معروف (${code})`);
+          }}
+          onAllDismissed={(codesCount, deletedPunches) => {
+            setUnmatchedCodes([]);
+            addFlashMessage(
+              `تم مسح جميع الأكواد غير المعروفة (${formatLatinNumber(codesCount)} كود / ${formatLatinNumber(deletedPunches)} بصمة)`
+            );
+            logAction('الموارد البشرية', `مسح جميع أكواد البصمة غير المعروفة (${codesCount} كود)`);
+          }}
+        />
       )}
     </div>
   );

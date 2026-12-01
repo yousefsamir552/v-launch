@@ -434,6 +434,53 @@ class HRAttendanceRecord(models.Model):
         return f"{self.employee} - {self.date}"
 
 
+class HRUnmatchedAttendancePunch(models.Model):
+    """
+    بصمات مرفوعة من شيت الحضور بأكواد بصمة غير مربوطة بأي موظف في النظام بعد.
+    تُحفظ للمراجعة دون تعطيل رفع الشيت، ويمكن ربطها لاحقاً بموظف موجود أو تجاهلها/حذفها.
+    """
+    biometric_code = models.CharField(
+        max_length=50,
+        db_index=True,
+        verbose_name="كود البصمة غير المعروف",
+    )
+    work_date = models.DateField(
+        db_index=True,
+        verbose_name="التاريخ",
+    )
+    check_in = models.TimeField(blank=True, null=True, verbose_name="وقت الحضور")
+    check_out = models.TimeField(blank=True, null=True, verbose_name="وقت الانصراف")
+    month_key = models.CharField(
+        max_length=7,
+        db_index=True,
+        blank=True,
+        default='',
+        verbose_name="الشهر (YYYY-MM)",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['biometric_code', 'work_date', 'id']
+        verbose_name = "بصمة بكود غير معروف"
+        verbose_name_plural = "بصمات بأكواد غير معروفة"
+        constraints = [
+            models.UniqueConstraint(
+                fields=['biometric_code', 'work_date'],
+                name='uniq_hr_unmatched_biometric_code_date',
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        self.biometric_code = str(self.biometric_code or '').strip()
+        if self.work_date and not self.month_key:
+            self.month_key = self.work_date.strftime('%Y-%m')
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"كود غير معروف {self.biometric_code} - {self.work_date}"
+
+
 class HRPenalty(models.Model):
     """جزاء يدوي على الموظف (بالأيام أو الساعات)."""
     client_id = models.CharField(max_length=100, blank=True, null=True, db_index=True, verbose_name="المعرف")

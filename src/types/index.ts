@@ -1842,15 +1842,45 @@ export interface HRAttendanceStats {
 /** نتيجة رفع شيت البصمة واحتساب التأخير والغياب. */
 export interface HRAttendanceImportResult {
   month: string;
+  months?: string[];
   filename: string;
   imported: number;
   updated: number;
   processed: number;
+  auto_absent?: number;
   skipped: number;
   total_rows: number;
   pending_review: number;
+  unmatched_punches?: number;
+  unmatched_codes?: string[];
+  unmatched_codes_count?: number;
+  total_pending_unmatched_codes?: number;
   error_count: number;
   errors: { row: number; message: string }[];
+}
+
+export interface HRUnmatchedPunchItem {
+  id: number;
+  work_date: string;
+  check_in: string | null;
+  check_out: string | null;
+  month_key: string;
+}
+
+export interface HRUnmatchedCodeGroup {
+  biometric_code: string;
+  days_count: number;
+  months: string[];
+  dates: string[];
+  first_date: string;
+  last_date: string;
+  punches: HRUnmatchedPunchItem[];
+}
+
+export interface HRUnmatchedCodesResponse {
+  total_codes: number;
+  total_punches: number;
+  items: HRUnmatchedCodeGroup[];
 }
 
 

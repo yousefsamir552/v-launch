@@ -80,5 +80,31 @@ router.register(r'factory-reset', FactoryResetViewSet, basename='factory-reset')
 
 urlpatterns = [
     path('manifest.webmanifest', pwa_manifest_view, name='pwa-manifest'),
+    # نقاط نهاية مختصرة لقالب الحضور ومراجعة أكواد البصمة غير المعروفة (متطابقة مع HRAttendanceRecordViewSet)
+    path(
+        'hr-attendance/import-template/',
+        HRAttendanceRecordViewSet.as_view({'get': 'import_template'}),
+        name='hr-attendance-import-template',
+    ),
+    path(
+        'hr-attendance/upload-sheet/',
+        HRAttendanceRecordViewSet.as_view({'post': 'upload_sheet'}),
+        name='hr-attendance-upload-sheet',
+    ),
+    path(
+        'hr-attendance/unmatched/',
+        HRAttendanceRecordViewSet.as_view({'get': 'unmatched'}),
+        name='hr-attendance-unmatched',
+    ),
+    path(
+        'hr-attendance/unmatched/resolve/',
+        HRAttendanceRecordViewSet.as_view({'post': 'unmatched_resolve'}),
+        name='hr-attendance-unmatched-resolve',
+    ),
+    path(
+        'hr-attendance/unmatched/dismiss/',
+        HRAttendanceRecordViewSet.as_view({'post': 'unmatched_dismiss'}),
+        name='hr-attendance-unmatched-dismiss',
+    ),
     path('', include(router.urls)),
 ]

@@ -15,7 +15,8 @@ import type {
   AccountingCustomer,
   AccountingCustomerOption,
   AccountingInvoice,
-  AccountingModelLookupResult
+  AccountingModelLookupResult,
+  HRUnmatchedCodesResponse
 } from '../types';
 
 /**
@@ -871,7 +872,7 @@ export const api = {
   getHRAttendanceStats: (month?: string) =>
     request<any>(`/hr-attendance-records/stats/${month ? `?month=${encodeURIComponent(month)}` : ''}`),
   downloadHRAttendanceTemplate: (month?: string) =>
-    requestBlob(`/hr-attendance-records/template/${month ? `?month=${encodeURIComponent(month)}` : ''}`),
+    requestBlob(`/hr-attendance/import-template/${month ? `?month=${encodeURIComponent(month)}` : ''}`),
   uploadHRAttendanceSheet: (file: File, month?: string) => {
     const form = new FormData();
     form.append('file', file);
@@ -880,6 +881,47 @@ export const api = {
     }
     return requestForm<any>('/hr-attendance-records/upload-sheet/', form);
   },
+  getHRUnmatchedAttendanceCodes: (month?: string) =>
+    request<HRUnmatchedCodesResponse>(
+      `/hr-attendance/unmatched/${month ? `?month=${encodeURIComponent(month)}` : ''}`
+    ),
+  resolveHRUnmatchedAttendanceCode: (payload: {
+    biometric_code: string;
+    employee_id: string;
+    update_employee_code?: boolean;
+    month?: string;
+  }) =>
+    request<{
+      biometric_code: string;
+      employee_id: string;
+      employee_name: string;
+      employee_code: string;
+      employee_code_updated: boolean;
+      imported: number;
+      updated: number;
+      resolved_punches: number;
+      locked_skipped: number;
+      months: string[];
+      remaining_codes: number;
+    }>('/hr-attendance/unmatched/resolve/', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }),
+  dismissHRUnmatchedAttendanceCodes: (payload: {
+    biometric_code?: string;
+    biometric_codes?: string[];
+    dismiss_all?: boolean;
+    month?: string;
+  }) =>
+    request<{
+      dismissed_codes: string[];
+      dismissed_codes_count: number;
+      deleted_punches_count: number;
+      remaining_codes: number;
+    }>('/hr-attendance/unmatched/dismiss/', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }),
   reapplyHRAttendanceRules: (month?: string, preserveDecisions = true) =>
     request<any>(`/hr-attendance-records/reapply-rules/${month ? `?month=${encodeURIComponent(month)}` : ''}`, {
       method: 'POST',

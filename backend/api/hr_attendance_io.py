@@ -1,45 +1,75 @@
 """
 أدوات سجل الحضور والانصراف (البصمة).
 
-- توليد قالب البصمة الفارغ (CSV) مملوء بموظفي المصنع.
-- قراءة شيتات البصمة المرفوعة بصيغة CSV أو XLSX (بدون مكتبات خارجية).
-- مطابقة كود البصمة employee_code واحتساب التأخير والانصراف المبكر والغياب
+- توليد قالب البصمة الفارغ (Excel .xlsx) بـ 4 أعمدة فقط جاهز للنسخ واللصق.
+- قراءة شيتات البصمة المرفوعة بصيغة CSV أو XLSX (بما يشمل القالب ذو الـ 4 أعمدة أو شيت جهاز البصمة الخام).
+- مطابقة كود البصمة employee_code واحتساب التأخير والانصراف المبكر والغياب التلقائي
   بناءً على إعدادات الحضور العامة (HRAttendanceSettings).
 """
 
 import csv
 import io
+import math
 import re
 import zipfile
 import xml.etree.ElementTree as ET
 from datetime import date, datetime, time, timedelta
 from django.utils import timezone
 
-# أعمدة قالب البصمة الرسمي.
-TEMPLATE_HEADERS = [
-    'كود البصمة ID',
-    'اسم العامل',
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.utils import get_column_letter
+
+ATTENDANCE_SHEET_NAME = 'الحضور والانصراف'
+
+# أعمدة قالب الحضور الفارغ الرسمي الجديد (4 أعمدة فقط — RTL وبأرقام إنجليزية).
+ATTENDANCE_TEMPLATE_HEADERS = [
+    'كود البصمة',
     'التاريخ',
     'وقت الحضور',
     'وقت الانصراف',
 ]
+TEMPLATE_HEADERS = ATTENDANCE_TEMPLATE_HEADERS
+
+_DIGIT_TRANSLATION = str.maketrans({
+    '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4',
+    '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9',
+    '۰': '0', '۱': '1', '۲': '2', '۳': '3', '۴': '4',
+    '۵': '5', '۶': '6', '۷': '7', '۸': '8', '۹': '9',
+    '٫': '.',
+})
+
+_MISSING_CELL_MARKERS = {
+    '-', '--', '---', '—', '–', '−', 'n/a', 'na', 'null', 'none', 'nil',
+    'لا يوجد', 'لايوجد', 'غير مسجل', 'غير موجود',
+}
 
 # أسماء الأعمدة المقبولة عند الرفع (عربي / إنجليزي) بعد تطبيع النص.
+# الأعمدة الإضافية في شيت البصمة الخام (مثل «اليوم» و«ساعات العمل») يتم تجاهلها تلقائياً.
 HEADER_ALIASES = {
     'employee_code': [
-        'كود البصمة id', 'كود البصمة', 'كود الموظف', 'رقم البصمة', 'كود العامل',
-        'employee code', 'employee id', 'employee_code', 'code', 'id',
+        'كود البصمة', 'كود البصمة id', 'كود الموظف', 'رقم البصمة', 'كود العامل',
+        'id البصمة', 'معرف البصمة', 'رقم الموظف', 'الرقم الوظيفي', 'الكود',
+        'biometric code', 'biometric_code', 'employee code', 'employee id',
+        'employee_code', 'emp code', 'emp id', 'code', 'id',
     ],
     'employee_name': ['اسم العامل', 'اسم الموظف', 'الاسم', 'employee name', 'name'],
-    'date': ['التاريخ', 'تاريخ اليوم', 'date', 'day'],
-    'check_in': ['وقت الحضور', 'بصمة الحضور', 'الحضور', 'حضور', 'check in', 'checkin', 'in'],
-    'check_out': ['وقت الانصراف', 'بصمة الانصراف', 'الانصراف', 'انصراف', 'check out', 'checkout', 'out'],
-    'status': ['الحالة', 'حالة الحضور', 'status', 'attendance status'],
+    'date': ['التاريخ', 'تاريخ اليوم', 'تاريخ', 'date', 'work date', 'work_date'],
+    'check_in': [
+        'وقت الحضور', 'بصمة الحضور', 'الحضور', 'حضور', 'وقت الدخول', 'دخول',
+        'check in', 'checkin', 'check_in', 'time in', 'in',
+    ],
+    'check_out': [
+        'وقت الانصراف', 'بصمة الانصراف', 'الانصراف', 'انصراف', 'وقت الخروج', 'خروج',
+        'check out', 'checkout', 'check_out', 'time out', 'out',
+    ],
+    'status': ['الحالة', 'حالة الحضور', 'الحاله', 'status', 'attendance status'],
 }
 
 STATUS_ALIASES = {
     'present': 'present',
     'حاضر': 'present',
+    'حضور': 'present',
     'موجود': 'present',
     'p': 'present',
     'absent': 'absent',
@@ -49,11 +79,14 @@ STATUS_ALIASES = {
     'leave': 'leave',
     'إجازة': 'leave',
     'اجازة': 'leave',
+    'اجازه': 'leave',
+    'إجازه': 'leave',
     'missing punch': 'missing_punch',
     'missing_punch': 'missing_punch',
     'بصمة ناقصة': 'missing_punch',
     'بصمه ناقصه': 'missing_punch',
     'ناقص': 'missing_punch',
+    'غير مكتمل': 'missing_punch',
 }
 
 VALID_ATTENDANCE_STATUSES = ('present', 'absent', 'leave', 'missing_punch')
@@ -94,12 +127,21 @@ _EXCEL_EPOCH = date(1899, 12, 30)
 _XLSX_NS = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
 
 
-def normalize_key(value) -> str:
-    """تطبيع نص للمقارنة (أعمدة / حالات) مع إزالة التشكيل والمسافات الزائدة."""
-    text = str(value or '')
+def to_latin_digits(value) -> str:
+    """تحويل الأرقام العربية (٠-٩) والفارسية (۰-۹) إلى أرقام إنجليزية (0-9) مع تنظيف رموز الاتجاه."""
+    if value is None:
+        return ''
+    text = str(value)
     text = text.replace('\ufeff', '').replace('\u200f', '').replace('\u200e', '')
-    text = text.strip().lower()
-    text = text.replace('_', ' ').replace('-', ' ').replace('.', ' ')
+    return text.translate(_DIGIT_TRANSLATION)
+
+
+def normalize_key(value) -> str:
+    """تطبيع نص للمقارنة (أعمدة / حالات) مع توحيد الحروف العربية والأرقام الإنجليزية."""
+    text = to_latin_digits(value).strip().lower()
+    text = text.replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
+    text = text.replace('ة', 'ه').replace('ى', 'ي')
+    text = text.replace('_', ' ').replace('-', ' ').replace('.', ' ').replace('/', ' ')
     text = re.sub(r'\s+', ' ', text)
     return text.strip()
 
@@ -109,24 +151,43 @@ for _key, _aliases in HEADER_ALIASES.items():
     for _alias in _aliases:
         _HEADER_LOOKUP[normalize_key(_alias)] = _key
 
+_STATUS_LOOKUP = {}
+for _raw_status, _mapped_status in STATUS_ALIASES.items():
+    _STATUS_LOOKUP[normalize_key(_raw_status)] = _mapped_status
+
+
+def _is_missing_marker(text: str) -> bool:
+    cleaned = text.strip().lower()
+    if not cleaned:
+        return True
+    if cleaned in _MISSING_CELL_MARKERS:
+        return True
+    return bool(re.fullmatch(r'[-–—−]+', cleaned))
+
 
 # ---------------------------------------------------------------------------
 # تحويل التواريخ والأوقات
 # ---------------------------------------------------------------------------
 
 def parse_sheet_date(value):
-    """تحويل قيمة تاريخ من الشيت (نص أو رقم إكسيل) إلى datetime.date."""
-    if value is None or value == '':
+    """تحويل قيمة تاريخ من الشيت (نص عربي/إنجليزي أو رقم إكسيل أو date/datetime) إلى datetime.date."""
+    if value is None or value == '' or isinstance(value, bool):
         return None
     if isinstance(value, datetime):
         return value.date()
     if isinstance(value, date):
         return value
-
-    text = str(value).strip()
-    if not text:
+    if isinstance(value, (int, float)):
+        if isinstance(value, float) and not math.isfinite(value):
+            return None
+        serial = int(value)
+        if 20000 < serial < 80000:
+            return _EXCEL_EPOCH + timedelta(days=serial)
         return None
-    text = text.replace('\u200f', '').replace('\u200e', '')
+
+    text = to_latin_digits(value).strip()
+    if _is_missing_marker(text):
+        return None
 
     # جرّب الصيغ المحتوية على مسافات أولاً مثل "15 May 2026" أو "15-May-2026" قبل القص عند المسافة.
     for spaced_fmt in ('%d %B %Y', '%d %b %Y', '%B %d, %Y', '%b %d, %Y', '%d-%b-%Y', '%d-%B-%Y'):
@@ -159,18 +220,38 @@ def parse_sheet_date(value):
 
 
 def parse_sheet_time(value):
-    """تحويل قيمة وقت من الشيت (نص أو كسر إكسيل) إلى datetime.time."""
-    if value is None or value == '':
+    """تحويل قيمة وقت من الشيت (HH:MM / HH:MM:SS أو كسر إكسيل أو time/timedelta) إلى datetime.time أو None."""
+    if value is None or value == '' or isinstance(value, bool):
         return None
     if isinstance(value, datetime):
         return value.time().replace(microsecond=0)
     if isinstance(value, time):
         return value.replace(microsecond=0)
-
-    text = str(value).strip()
-    if not text:
+    if isinstance(value, timedelta):
+        total_seconds = int(round(value.total_seconds()))
+        if total_seconds < 0:
+            return None
+        total_seconds = total_seconds % (24 * 60 * 60)
+        return time(total_seconds // 3600, (total_seconds % 3600) // 60, total_seconds % 60)
+    if isinstance(value, (int, float)):
+        if isinstance(value, float) and not math.isfinite(value):
+            return None
+        number = float(value)
+        if number < 0:
+            return None
+        if isinstance(value, int) and 0 <= value <= 23:
+            return time(value, 0, 0)
+        fraction = number - int(number) if number >= 1 else number
+        if 0 <= fraction < 1:
+            total_seconds = int(round(fraction * 24 * 60 * 60))
+            if total_seconds >= 24 * 60 * 60:
+                total_seconds = 24 * 60 * 60 - 1
+            return time(total_seconds // 3600, (total_seconds % 3600) // 60, total_seconds % 60)
         return None
-    text = text.replace('\u200f', '').replace('\u200e', '')
+
+    text = to_latin_digits(value).strip()
+    if _is_missing_marker(text):
+        return None
 
     # دعم السلاسل المحتوية على تاريخ + وقت مثل "2026-11-09 08:30:00" أو "2026-11-09T08:30:00".
     dt_match = re.match(r'^\d{4}[-/]\d{1,2}[-/]\d{1,2}[T\s]+(.+)$', text)
@@ -190,7 +271,7 @@ def parse_sheet_time(value):
             number = float(text)
         except ValueError:
             return None
-        if number < 0:
+        if number < 0 or not math.isfinite(number):
             return None
         fraction = number - int(number) if number >= 1 else number
         if 0 <= fraction < 1:
@@ -205,7 +286,7 @@ def parse_sheet_time(value):
         text,
     )
     if not match:
-        # صيغة مثل "8" أو "17" (ساعة فقط).
+        # صيغة مثل "8" أو "17" (ساعة فقط مع ص/م أو AM/PM).
         hour_only = re.fullmatch(r'(\d{1,2})\s*([AaPp]\.?[Mm]\.?|ص|م|صباحا|صباحاً|مساء|مساءً)?', text)
         if not hour_only:
             return None
@@ -234,9 +315,9 @@ def parse_sheet_time(value):
 def normalize_status(value) -> str:
     """تطبيع حالة الحضور القادمة من الشيت إلى قيم النظام."""
     key = normalize_key(value)
-    if not key:
+    if not key or _is_missing_marker(key):
         return ''
-    return STATUS_ALIASES.get(key, '')
+    return _STATUS_LOOKUP.get(key, '')
 
 
 def month_bounds(value, today=None):
@@ -266,22 +347,53 @@ def month_bounds(value, today=None):
 # توليد قالب البصمة
 # ---------------------------------------------------------------------------
 
-def build_template_csv(settings, employees, month_start: date, month_end: date) -> str:
-    """توليد قالب CSV فارغ (أوقات فارغة) لكل موظف في كل يوم عمل."""
-    off_weekday = weekly_off_weekday(settings)
+def build_attendance_template_xlsx() -> bytes:
+    """
+    توليد قالب Excel (.xlsx) فارغ تماماً للحضور والانصراف:
+    - 4 أعمدة فقط بالترتيب: كود البصمة، التاريخ، وقت الحضور، وقت الانصراف.
+    - اتجاه RTL وأرقام إنجليزية (0123456789).
+    - بدون أي صفوف بيانات (0 صفوف) وجاهز مباشرة لـ Copy/Paste من شيت جهاز البصمة.
+    """
+    wb = Workbook()
+    ws = wb.active
+    ws.title = ATTENDANCE_SHEET_NAME
+    ws.views.sheetView[0].rightToLeft = True
+    ws.freeze_panes = 'A2'
+
+    header_fill = PatternFill(start_color='4F46E5', end_color='4F46E5', fill_type='solid')
+    header_font = Font(name='Arial', size=11, bold=True, color='FFFFFF')
+    thin_side = Side(style='thin', color='CBD5E1')
+    cell_border = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
+
+    col_specs = [
+        ('كود البصمة', 18, '@'),
+        ('التاريخ', 18, 'yyyy-mm-dd'),
+        ('وقت الحضور', 18, 'hh:mm:ss'),
+        ('وقت الانصراف', 18, 'hh:mm:ss'),
+    ]
+
+    ws.row_dimensions[1].height = 28
+    for col_idx, (title, width, num_fmt) in enumerate(col_specs, start=1):
+        col_letter = get_column_letter(col_idx)
+        ws.column_dimensions[col_letter].width = width
+        ws.column_dimensions[col_letter].number_format = num_fmt
+
+        cell = ws.cell(row=1, column=col_idx, value=title)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        cell.border = cell_border
+
+    output = io.BytesIO()
+    wb.save(output)
+    return output.getvalue()
+
+
+def build_template_csv(settings=None, employees=None, month_start: date = None, month_end: date = None) -> str:
+    """توليد قالب CSV فارغ ذو 4 أعمدة فقط (للتوافق مع الاستدعاءات القديمة)."""
     buffer = io.StringIO()
     writer = csv.writer(buffer, lineterminator='\n')
-    writer.writerow(TEMPLATE_HEADERS)
-
-    for employee in employees:
-        code = (employee.employee_code or '').strip()
-        name = (employee.name or '').strip()
-        current = month_start
-        while current <= month_end:
-            if current.weekday() != off_weekday:
-                writer.writerow([code, name, current.isoformat(), '', ''])
-            current += timedelta(days=1)
-
+    writer.writerow(ATTENDANCE_TEMPLATE_HEADERS)
     return '\ufeff' + buffer.getvalue()
 
 
@@ -341,63 +453,25 @@ def _read_xlsx(content: bytes):
         total_uncompressed = sum(info.file_size for info in archive.infolist())
         if total_uncompressed > 25 * 1024 * 1024:
             raise ValueError('حجم محتوى ملف الإكسيل بعد فك الضغط يتجاوز الحد الآمن المسموح (25 ميجابايت)')
-        names = set(archive.namelist())
-        shared_strings = []
-        if 'xl/sharedStrings.xml' in names:
-            try:
-                shared_root = ET.fromstring(archive.read('xl/sharedStrings.xml'))
-            except ET.ParseError:
-                raise ValueError('تعذر قراءة محتوى ملف الإكسيل')
-            for item in shared_root.findall(f'{_XLSX_NS}si'):
-                parts = [node.text or '' for node in item.iter(f'{_XLSX_NS}t')]
-                shared_strings.append(''.join(parts))
 
-        sheet_name = next(
-            (
-                name for name in sorted(names)
-                if name.startswith('xl/worksheets/sheet') and name.endswith('.xml')
-            ),
-            None,
-        )
-        if not sheet_name:
+    try:
+        wb = load_workbook(io.BytesIO(content), data_only=True, read_only=True)
+    except Exception:
+        raise ValueError('تعذر قراءة محتوى ملف الإكسيل')
+
+    try:
+        ws = wb[ATTENDANCE_SHEET_NAME] if ATTENDANCE_SHEET_NAME in wb.sheetnames else wb.active
+        if ws is None:
             raise ValueError('الملف لا يحتوي على ورقة عمل صالحة')
-        try:
-            sheet_root = ET.fromstring(archive.read(sheet_name))
-        except ET.ParseError:
-            raise ValueError('تعذر قراءة محتوى ملف الإكسيل')
-
-    sheet_data = sheet_root.find(f'{_XLSX_NS}sheetData')
-    if sheet_data is None:
-        return []
-
-    rows = []
-    for row_element in sheet_data.findall(f'{_XLSX_NS}row'):
-        cells = {}
-        for cell in row_element.findall(f'{_XLSX_NS}c'):
-            column = _column_index(cell.get('r'))
-            cell_type = cell.get('t') or ''
-            if cell_type == 'inlineStr':
-                text = ''.join(node.text or '' for node in cell.iter(f'{_XLSX_NS}t'))
-            else:
-                value_element = cell.find(f'{_XLSX_NS}v')
-                raw = value_element.text if value_element is not None else ''
-                if cell_type == 's' and raw:
-                    try:
-                        text = shared_strings[int(raw)]
-                    except (ValueError, IndexError):
-                        text = ''
-                elif cell_type == 'e':
-                    text = ''
-                else:
-                    text = raw or ''
-            if text != '':
-                cells[column] = text
-        if not cells:
-            rows.append([])
-            continue
-        width = max(cells) + 1
-        rows.append([cells.get(index, '') for index in range(width)])
-    return rows
+        rows = []
+        for raw_row in ws.iter_rows(values_only=True):
+            row_vals = list(raw_row)
+            while row_vals and row_vals[-1] is None:
+                row_vals.pop()
+            rows.append([cell if cell is not None else '' for cell in row_vals])
+        return rows
+    finally:
+        wb.close()
 
 
 def read_sheet_rows(filename: str, content: bytes):
@@ -413,26 +487,52 @@ def read_sheet_rows(filename: str, content: bytes):
     return _read_csv(content)
 
 
-def _clean_code(value) -> str:
-    text = str(value or '').strip()
-    text = text.replace('\u200f', '').replace('\u200e', '')
+def clean_attendance_code(value) -> str:
+    """تنظيف كود البصمة وتحويل الأرقام العربية/الفارسية وإزالة .0 من أرقام إكسيل."""
+    if value is None or isinstance(value, bool):
+        return ''
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            return ''
+        if value.is_integer():
+            return str(int(value))
+        return f'{value:g}'
+    text = to_latin_digits(value).strip()
+    if _is_missing_marker(text):
+        return ''
     if re.fullmatch(r'\d+\.0+', text):
-        text = text.split('.')[0]
-    return text
+        text = text.split('.', 1)[0]
+    return text.strip()
+
+
+_clean_code = clean_attendance_code
 
 
 def _find_header(rows):
-    """تحديد صف العناوين وأعمدة الشيت المعروفة."""
+    """تحديد صف العناوين وأعمدة الشيت المعروفة (وتجاهل أي أعمدة إضافية تلقائياً)."""
     for index, row in enumerate(rows[:12]):
         mapping = {}
         for column, cell in enumerate(row):
             key = _HEADER_LOOKUP.get(normalize_key(cell))
             if key and key not in mapping:
                 mapping[key] = column
-        if 'employee_code' in mapping and ('date' in mapping or 'check_in' in mapping):
+        if 'employee_code' in mapping and ('date' in mapping or 'check_in' in mapping or 'check_out' in mapping):
             return index, mapping
 
-    # شيت بدون عناوين: نفترض الترتيب القياسي (كود، اسم، تاريخ، حضور، انصراف).
+    # شيت بدون عناوين: نتحقق هل العمود الثاني تاريخ (القالب الجديد 4 أعمدة) أم اسم (الترتيب القديم 5 أعمدة).
+    for row in rows[:5]:
+        if any(str(c or '').strip() for c in row):
+            if len(row) >= 2 and parse_sheet_date(row[1]) is not None:
+                return -1, {
+                    'employee_code': 0,
+                    'date': 1,
+                    'check_in': 2,
+                    'check_out': 3,
+                }
+            break
+
     return -1, {
         'employee_code': 0,
         'employee_name': 1,
@@ -446,6 +546,10 @@ def parse_attendance_sheet(filename: str, content: bytes):
     """
     تحليل شيت البصمة وإرجاع الصفوف الصالحة مع الأخطاء والصفوف المتجاهلة.
 
+    - يدعم القالب الجديد (4 أعمدة) وكذلك شيت البصمة الخام (7+ أعمدة) بتجاهل الأعمدة الإضافية.
+    - يحوّل الأرقام العربية/الفارسية إلى إنجليزية ويعامل '-' كبصمة ناقصة (None).
+    - يدمج تعدد البصمات في نفس اليوم: أول وقت كحضور وآخر وقت كانصراف.
+
     Returns dict(rows, errors, skipped, total_rows).
     """
     raw_rows = read_sheet_rows(filename, content)
@@ -458,7 +562,7 @@ def parse_attendance_sheet(filename: str, content: bytes):
     skipped = 0
 
     for offset, raw in enumerate(raw_rows[header_index + 1:], start=header_index + 2):
-        if not any(str(cell).strip() for cell in raw):
+        if not any(to_latin_digits(cell).strip() for cell in raw):
             continue
 
         def cell(key):
@@ -467,8 +571,10 @@ def parse_attendance_sheet(filename: str, content: bytes):
                 return ''
             return raw[column]
 
-        code = _clean_code(cell('employee_code'))
-        name = str(cell('employee_name') or '').strip()
+        code = clean_attendance_code(cell('employee_code'))
+        name = to_latin_digits(cell('employee_name')).strip()
+        if _is_missing_marker(name):
+            name = ''
         if not code and not name:
             skipped += 1
             continue
@@ -480,10 +586,17 @@ def parse_attendance_sheet(filename: str, content: bytes):
 
         check_in = parse_sheet_time(cell('check_in'))
         check_out = parse_sheet_time(cell('check_out'))
-        status = normalize_status(cell('status'))
+        raw_status = normalize_status(cell('status'))
 
-        if not check_in and not check_out and not status:
-            # صف موجود في القالب بدون بصمات (لم يُسجل حضور بعد) — يتم تجاهله.
+        if check_in and check_out:
+            status = 'present'
+        elif check_in or check_out:
+            # بصمة واحدة فقط (الأخرى '-' أو فارغة) تُسجل دائماً كبصمة ناقصة للمراجعة.
+            status = 'missing_punch'
+        elif raw_status in ('absent', 'leave', 'missing_punch'):
+            status = raw_status
+        else:
+            # صف بدون بصمات ولا حالة صريحة — يُتجاهل هنا (والغياب التلقائي يغطي الأيام المفقودة).
             skipped += 1
             continue
 
@@ -497,7 +610,7 @@ def parse_attendance_sheet(filename: str, content: bytes):
             'status': status,
         })
 
-    # دمج صفوف البصمة المنفصلة لنفس الموظف في نفس اليوم (مثلاً صف للحضور وصف للانصراف).
+    # دمج صفوف البصمة المنفصلة لنفس الموظف في نفس اليوم: أول وقت كحضور وآخر وقت كانصراف.
     merged_by_key = {}
     merged_order = []
     for item in rows:
@@ -522,13 +635,19 @@ def parse_attendance_sheet(filename: str, content: bytes):
             earliest = min(all_times)
             latest = max(all_times)
             existing['check_in'] = earliest
-            existing['check_out'] = latest if latest != earliest else existing['check_out']
+            if latest != earliest:
+                existing['check_out'] = latest
+                existing['status'] = 'present'
+            else:
+                existing['check_out'] = None
+                existing['status'] = 'missing_punch'
         elif len(all_times) == 1:
             existing['check_in'] = existing['check_in'] or item['check_in']
             existing['check_out'] = existing['check_out'] or item['check_out']
-
-        if item['status'] and (not existing['status'] or existing['status'] == 'missing_punch'):
+            existing['status'] = 'missing_punch'
+        elif item['status'] and not existing['status']:
             existing['status'] = item['status']
+
         if item['employee_name'] and not existing['employee_name']:
             existing['employee_name'] = item['employee_name']
 
@@ -817,9 +936,12 @@ def compute_attendance(settings, employee, work_date, check_in, check_out,
             status = 'missing_punch'
         else:
             status = 'absent'
-    elif check_in and status in ('absent', 'leave'):
-        # أي يوم له بصمة حضور فعلية يُعدّ حضوراً، حتى لو كان مُعلّماً كغياب/إجازة.
-        status = 'present' if check_out else 'missing_punch'
+    elif (check_in or check_out) and status in ('absent', 'leave'):
+        # أي يوم له بصمة حضور أو انصراف فعلية يُعدّ حضوراً (أو بصمة ناقصة)، حتى لو كان مُعلّماً كغياب/إجازة.
+        status = 'present' if (check_in and check_out) else 'missing_punch'
+    elif bool(check_in) != bool(check_out) and status == 'present':
+        # بصمة واحدة فقط لا تُعد حضوراً مكتملاً بل بصمة ناقصة للمراجعة.
+        status = 'missing_punch'
 
     late_minutes = 0
     early_minutes = 0
@@ -1312,3 +1434,182 @@ def reapply_employee_month(settings, employee, month_start, month_end, preserve_
         cursor += timedelta(days=1)
 
     return changed
+
+
+def upsert_attendance_record_from_punch(
+    settings_obj,
+    employee,
+    work_date: date,
+    check_in,
+    check_out,
+    raw_status: str = '',
+):
+    """
+    إنشاء أو تحديث سجل حضور يومي (HRAttendanceRecord) من بصمات شيت مستورد أو كود غير معروف تم ربطه.
+    يحترم قرارات المراجعة اليدوية عند عدم تغيّر البصمات، ويحوّل الغياب التلقائي السابق إلى حضور/بصمة ناقصة عند وصول بصمة.
+
+    Returns (record, created_bool).
+    """
+    from .models import HRAttendanceRecord
+
+    record = HRAttendanceRecord.objects.filter(employee=employee, date=work_date).first()
+    if record is None:
+        record = HRAttendanceRecord(employee=employee, date=work_date)
+        previous = None
+        created = True
+        eff_in = check_in
+        eff_out = check_out
+    else:
+        previous = (
+            record.check_in,
+            record.check_out,
+            record.status,
+            record.review_status,
+        )
+        created = False
+        if check_in and check_out:
+            eff_in = check_in
+            eff_out = check_out
+        elif check_in or check_out:
+            # إذا احتوى الصف المرفوع على بصمة واحدة فقط ندمجها مع البصمة المقابلة المسجّلة مسبقاً إن وجدت.
+            eff_in = check_in or (record.check_in if check_out else None)
+            eff_out = check_out or (record.check_out if check_in else None)
+        else:
+            eff_in = None
+            eff_out = None
+
+    effective_status_hint = raw_status
+    if eff_in and eff_out:
+        effective_status_hint = 'present'
+    elif eff_in or eff_out:
+        effective_status_hint = 'missing_punch'
+
+    computed = compute_attendance(
+        settings_obj,
+        employee,
+        work_date,
+        eff_in,
+        eff_out,
+        effective_status_hint,
+    )
+
+    # القرار اليدوي (قبول/رفض/خصم يدوي) يُحفظ ما دامت البصمات لم تتغير.
+    unchanged = previous is not None and previous[:3] == (
+        eff_in, eff_out, computed['status'],
+    )
+    keep_decision = (
+        unchanged
+        and (previous[3] in ('approved', 'rejected') or bool(record.manual_deduction))
+        and not record.is_excused
+    )
+
+    was_absent_without_punch = (
+        previous is not None
+        and previous[0] is None
+        and previous[1] is None
+        and previous[2] == 'absent'
+    )
+
+    record.check_in = eff_in
+    record.check_out = eff_out
+    record.status = computed['status']
+    if record.status in ('present', 'missing_punch'):
+        record.absence_decision = ''
+        if was_absent_without_punch:
+            record.is_excused = False
+
+    if record.is_excused:
+        record.calculated_deduction_days = 0
+        record.calculated_deduction_hours = 0
+        if not record.absence_decision:
+            record.review_status = 'auto_applied'
+    elif not keep_decision:
+        record.manual_deduction = False
+        record.calculated_deduction_days = computed['deduction_days']
+        record.calculated_deduction_hours = computed['deduction_hours']
+        record.review_status = computed['review_status']
+    record.late_minutes = float(computed['late_minutes'] or 0)
+    record.early_minutes = float(computed['early_minutes'] or 0)
+    record.save()
+    return record, created
+
+
+def fill_missing_workday_absences_for_month(
+    settings_obj,
+    employees,
+    month_start: date,
+    month_end: date,
+    today: date = None,
+):
+    """
+    تسجيل الغياب التلقائي لأيام العمل غير الموجودة في الشيت لكل موظف نشط:
+    - يلتزم بنطاق توظيف الموظف (hire_date .. termination_date).
+    - يلتزم بنطاق الشهر المستورد حتى نهاية الشهر (أو تاريخ اليوم في الشهر المفتوح).
+    - يحترم يوم الإجازة الأسبوعية (الأحد افتراضياً) فلا يُسجّل غياباً أبداً.
+    - لا يستبدل أي سجل موجود مسبقاً (حضور، بصمة ناقصة، إجازة مدفوعة، أو غياب سابق).
+
+    Returns (created_count, touched_employees).
+    """
+    from .models import HRAttendanceRecord
+
+    today = today or timezone.localdate()
+    limit = min(month_end, today)
+    if limit < month_start:
+        return 0, []
+
+    active_employees = [emp for emp in employees if getattr(emp, 'is_active', True)]
+    if not active_employees:
+        return 0, []
+
+    off_weekday = weekly_off_weekday(settings_obj)
+    emp_ids = [emp.pk for emp in active_employees]
+    existing_by_emp = {}
+    for emp_id, rec_date in HRAttendanceRecord.objects.filter(
+        employee_id__in=emp_ids,
+        date__gte=month_start,
+        date__lte=limit,
+    ).values_list('employee_id', 'date'):
+        existing_by_emp.setdefault(emp_id, set()).add(rec_date)
+
+    created_count = 0
+    touched_employees = []
+
+    for emp in active_employees:
+        hire_date = getattr(emp, 'hire_date', None)
+        term_date = getattr(emp, 'termination_date', None)
+        emp_start = max(month_start, hire_date) if hire_date else month_start
+        emp_end = min(limit, term_date) if term_date else limit
+        if emp_start > emp_end:
+            continue
+
+        existing_dates = existing_by_emp.get(emp.pk, set())
+        emp_touched = False
+        cursor = emp_start
+        while cursor <= emp_end:
+            if cursor.weekday() != off_weekday and cursor not in existing_dates:
+                computed = compute_attendance(
+                    settings_obj, emp, cursor, None, None, 'absent',
+                )
+                HRAttendanceRecord.objects.create(
+                    employee=emp,
+                    date=cursor,
+                    check_in=None,
+                    check_out=None,
+                    status='absent',
+                    is_excused=False,
+                    absence_decision='',
+                    calculated_deduction_days=computed['deduction_days'],
+                    calculated_deduction_hours=computed['deduction_hours'],
+                    late_minutes=0.0,
+                    early_minutes=0.0,
+                    review_status=computed['review_status'],
+                )
+                existing_dates.add(cursor)
+                created_count += 1
+                emp_touched = True
+            cursor += timedelta(days=1)
+
+        if emp_touched:
+            touched_employees.append(emp)
+
+    return created_count, touched_employees

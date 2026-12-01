@@ -1374,28 +1374,65 @@ class HRAttendanceRecordViewSet(BasePermViewSet):
 
     @action(detail=False, methods=['get'], url_path='template')
     def download_template(self, request):
-        """تحميل قالب بصمة فارغ (CSV) لكل موظف نشط خلال الشهر المطلوب."""
-        month_start, month_end = self._sheet_month(request)
-        settings_obj = HRAttendanceSettings.get_solo()
-        employees = list(
-            rank_scoped_queryset(HREmployee.objects.filter(is_active=True), request)
-            .order_by('employee_code', 'name')
+        """تحميل قالب حضور وانصراف فارغ (Excel .xlsx) بـ 4 أعمدة فقط جاهز للنسخ واللصق."""
+        xlsx_bytes = build_attendance_template_xlsx()
+        raw_month = str(request.query_params.get('month') or '').strip()
+        if re.fullmatch(r'\d{4}-\d{2}', raw_month):
+            filename = f'attendance_template_{raw_month}.xlsx'
+        else:
+            filename = 'attendance_template.xlsx'
+        response = HttpResponse(
+            xlsx_bytes,
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         )
-        if not employees:
-            return Response(
-                {'detail': 'لا يوجد موظفون نشطون لتوليد قالب البصمة'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        content = build_template_csv(settings_obj, employees, month_start, month_end)
-        filename = f'attendance_template_{month_start.strftime("%Y-%m")}.csv'
-        response = HttpResponse(content.encode('utf-8'), content_type='text/csv; charset=utf-8')
         response['Content-Disposition'] = f'attachment; filename="{filename}"'
         return response
 
+    @action(detail=False, methods=['get'], url_path='import-template')
+    def import_template(self, request):
+        """مسار بديل لتحميل قالب الحضور الفارغ (Excel .xlsx)."""
+        return self.download_template(request)
+
+    @staticmethod
+    def _upsert_unmatched_punch(code: str, work_date: date, check_in, check_out):
+        """حفظ أو تحديث بصمة بكود غير معروف بدون تكرار لنفس الكود والتاريخ (مع دمج أقدم/أحدث بصمة)."""
+        existing = HRUnmatchedAttendancePunch.objects.filter(
+            biometric_code__iexact=code,
+            work_date=work_date,
+        ).first()
+        if existing is None:
+            return HRUnmatchedAttendancePunch.objects.create(
+                biometric_code=code,
+                work_date=work_date,
+                check_in=check_in,
+                check_out=check_out,
+                month_key=work_date.strftime('%Y-%m'),
+            )
+        all_times = [
+            t for t in (existing.check_in, existing.check_out, check_in, check_out)
+            if t is not None
+        ]
+        if len(all_times) >= 2:
+            earliest = min(all_times)
+            latest = max(all_times)
+            existing.check_in = earliest
+            existing.check_out = latest if latest != earliest else None
+        elif len(all_times) == 1:
+            existing.check_in = existing.check_in or check_in
+            existing.check_out = existing.check_out or check_out
+        existing.month_key = work_date.strftime('%Y-%m')
+        existing.save()
+        return existing
+
     @action(detail=False, methods=['post'], url_path='upload-sheet')
     def upload_sheet(self, request):
-        """رفع شيت بصمة (CSV/XLSX) واحتساب التأخير والغياب تلقائياً."""
+        """
+        رفع شيت بصمة (XLSX/CSV):
+        - يدعم القالب الفارغ (4 أعمدة) وشيت البصمة الخام مباشرةً (بتجاهل الأعمدة الإضافية).
+        - يربط الموظفين بكود البصمة تلقائياً بدون اشتراط عمود الاسم.
+        - يحفظ الأكواد غير المعروفة في جدول المراجعة HRUnmatchedAttendancePunch دون تعطيل باقي الصفوف.
+        - يُسجّل الغياب التلقائي للأيام غير المكتوبة في الشيت لكل موظف نشط مع احترام يوم الإجازة الأسبوعية.
+        """
         upload = (
             request.FILES.get('file')
             or request.FILES.get('sheet')
@@ -1408,14 +1445,14 @@ class HRAttendanceRecordViewSet(BasePermViewSet):
             )
 
         filename = str(upload.name or '').strip().lower()
-        if not filename.endswith(('.csv', '.xlsx', '.xls')):
+        if not filename.endswith(('.csv', '.xlsx', '.xlsm', '.xls')):
             return Response(
-                {'detail': 'صيغة الملف غير مدعومة. المسموح: CSV أو XLSX'},
+                {'detail': 'صيغة الملف غير مدعومة. المسموح: XLSX أو CSV'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        if upload.size and upload.size > 5 * 1024 * 1024:
+        if upload.size and upload.size > 10 * 1024 * 1024:
             return Response(
-                {'detail': 'حجم الملف أكبر من الحد المسموح (5 ميجابايت)'},
+                {'detail': 'حجم الملف أكبر من الحد المسموح (10 ميجابايت)'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -1429,6 +1466,11 @@ class HRAttendanceRecordViewSet(BasePermViewSet):
 
         try:
             parsed = parse_attendance_sheet(upload.name, content)
+        except ValueError as exc:
+            return Response(
+                {'detail': str(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         except Exception:
             return Response(
                 {'detail': 'تعذر تحليل ملف البصمة. تأكد من تطابق الأعمدة مع القالب.'},
@@ -1436,23 +1478,34 @@ class HRAttendanceRecordViewSet(BasePermViewSet):
             )
 
         settings_obj = HRAttendanceSettings.get_solo()
-        employees = list(rank_scoped_queryset(HREmployee.objects.all(), request))
+        scoped_employees = list(rank_scoped_queryset(HREmployee.objects.all(), request))
         by_code = {}
         by_name = {}
-        for employee in employees:
-            code = str(employee.employee_code or '').strip().casefold()
+        for employee in scoped_employees:
+            code = clean_attendance_code(employee.employee_code).casefold()
             if code:
                 by_code[code] = employee
             name_key = ' '.join(str(employee.name or '').split()).casefold()
             if name_key:
                 by_name.setdefault(name_key, employee)
 
+        # خريطة عالمية للأكواد لمنع تسريب/استغلال كود موظف برتبة أعلى ككود غير معروف.
+        all_codes_set = set()
+        for raw_emp_code in HREmployee.objects.exclude(employee_code__isnull=True).values_list('employee_code', flat=True):
+            cleaned_emp_code = clean_attendance_code(raw_emp_code).casefold()
+            if cleaned_emp_code:
+                all_codes_set.add(cleaned_emp_code)
+
         errors = list(parsed['errors'])
         created_count = 0
         updated_count = 0
         review_count = 0
+        auto_absent_count = 0
+        unmatched_punches_count = 0
+        unmatched_codes_seen = set()
         affected_employees = {}
         affected_employee_months = {}
+        imported_months = set()
         locked_months = set(
             HRPayrollSnapshot.objects.filter(is_locked=True).values_list('month', flat=True)
         )
@@ -1467,88 +1520,91 @@ class HRAttendanceRecordViewSet(BasePermViewSet):
                     })
                     continue
 
-                code_key = str(row['employee_code'] or '').strip().casefold()
+                raw_code = clean_attendance_code(row['employee_code'])
+                code_key = raw_code.casefold()
                 name_key = ' '.join(str(row['employee_name'] or '').split()).casefold()
+
+                # الربط الأساسي بكود البصمة فقط؛ ولا يُستخدم الاسم إلا إذا كان الكود فارغاً تماماً (ملفات قديمة).
                 employee = by_code.get(code_key) if code_key else None
-                if employee is None and name_key:
+                if employee is None and not code_key and name_key:
                     employee = by_name.get(name_key)
+
                 if employee is None:
-                    errors.append({
-                        'row': row['row'],
-                        'message': f"الموظف غير موجود: {row['employee_code'] or row['employee_name']}",
-                    })
+                    if code_key:
+                        if code_key in all_codes_set:
+                            errors.append({
+                                'row': row['row'],
+                                'message': f'لا تملك صلاحية استيراد حضور صاحب الكود {raw_code}',
+                            })
+                        else:
+                            # كود بصمة غير مربوط بأي موظف: يُحفظ للمراجعة دون تعطيل رفع باقي الشيت.
+                            self._upsert_unmatched_punch(
+                                raw_code,
+                                row['date'],
+                                row['check_in'],
+                                row['check_out'],
+                            )
+                            unmatched_punches_count += 1
+                            unmatched_codes_seen.add(raw_code)
+                    else:
+                        errors.append({
+                            'row': row['row'],
+                            'message': f"الموظف غير موجود: {row['employee_name'] or 'بدون كود'}",
+                        })
                     continue
 
-                record = HRAttendanceRecord.objects.filter(
-                    employee=employee, date=row['date'],
-                ).first()
-                if record is None:
-                    record = HRAttendanceRecord(employee=employee, date=row['date'])
-                    previous = None
-                    created_count += 1
-                    eff_in = row['check_in']
-                    eff_out = row['check_out']
-                else:
-                    previous = (
-                        record.check_in,
-                        record.check_out,
-                        record.status,
-                        record.review_status,
-                    )
-                    updated_count += 1
-                    # إذا احتوى الصف المرفوع على بصمة واحدة فقط (حضور أو انصراف) ندمجها مع البصمة المقابلة المسجّلة مسبقاً.
-                    eff_in = row['check_in'] or (record.check_in if row['check_out'] else None)
-                    eff_out = row['check_out'] or (record.check_out if row['check_in'] else None)
-
-                computed = compute_attendance(
+                record, created = upsert_attendance_record_from_punch(
                     settings_obj,
                     employee,
                     row['date'],
-                    eff_in,
-                    eff_out,
+                    row['check_in'],
+                    row['check_out'],
                     row['status'],
                 )
-
-                # القرار اليدوي (قبول/رفض/خصم يدوي) يُحفظ ما دامت البصمات لم تتغير.
-                unchanged = previous is not None and previous[:3] == (
-                    eff_in, eff_out, computed['status'],
-                )
-                keep_decision = (
-                    unchanged
-                    and (previous[3] in ('approved', 'rejected') or bool(record.manual_deduction))
-                    and not record.is_excused
-                )
-
-                record.check_in = eff_in
-                record.check_out = eff_out
-                record.status = computed['status']
-                if record.status in ('present', 'missing_punch'):
-                    record.absence_decision = ''
-                if record.is_excused:
-                    record.calculated_deduction_days = 0
-                    record.calculated_deduction_hours = 0
-                    if not record.absence_decision:
-                        record.review_status = 'auto_applied'
-                elif not keep_decision:
-                    record.manual_deduction = False
-                    record.calculated_deduction_days = computed['deduction_days']
-                    record.calculated_deduction_hours = computed['deduction_hours']
-                    record.review_status = computed['review_status']
-                record.save()
+                if created:
+                    created_count += 1
+                else:
+                    updated_count += 1
 
                 if record.review_status == 'pending_review':
                     review_count += 1
+
                 affected_employees[employee.pk] = employee
-                affected_employee_months.setdefault(employee.pk, set()).add(
-                    (row['date'].year, row['date'].month)
-                )
+                ym = (row['date'].year, row['date'].month)
+                imported_months.add(ym)
+                affected_employee_months.setdefault(employee.pk, set()).add(ym)
                 # إذا كان الصف ضمن آخر 6 أيام من الشهر، نُدرج الشهر التالي أيضاً لتحديث أول أحد فيه.
                 _m_start, _m_end = month_bounds(row['date'])
                 if (_m_end - row['date']).days < 6:
                     _next_day = _m_end + timedelta(days=1)
                     affected_employee_months[employee.pk].add((_next_day.year, _next_day.month))
 
-            # إعادة احتساب الإضافي وخصم يوم الإجازة الأسبوعية لكل موظف ولكل شهر متأثر بالرفع (شاملاً عبور الشهور).
+            # الغياب التلقائي للأيام المفقودة لكل موظف نشط في الشهور المستوردة (مع احترام يوم الإجازة الأسبوعية).
+            active_scoped_employees = [emp for emp in scoped_employees if emp.is_active]
+            today_local = timezone.localdate()
+            for year_num, month_num in sorted(imported_months):
+                m_key = f'{year_num:04d}-{month_num:02d}'
+                if m_key in locked_months:
+                    continue
+                m_start, m_end = month_bounds(m_key)
+                added_absences, touched_emps = fill_missing_workday_absences_for_month(
+                    settings_obj,
+                    active_scoped_employees,
+                    m_start,
+                    m_end,
+                    today=today_local,
+                )
+                auto_absent_count += added_absences
+                limit_day = min(m_end, today_local)
+                touches_tail = limit_day >= m_start and (m_end - limit_day).days < 6
+                for emp in touched_emps:
+                    affected_employees[emp.pk] = emp
+                    affected_employee_months.setdefault(emp.pk, set()).add((year_num, month_num))
+                    if touches_tail:
+                        _next_day = m_end + timedelta(days=1)
+                        affected_employee_months[emp.pk].add((_next_day.year, _next_day.month))
+
+            # إعادة احتساب الإضافي والإجازة الأسبوعية (الأحد) وخصمها لكل موظف ولكل شهر متأثر بالرفع.
             months_processed = set()
             for emp_pk, employee in affected_employees.items():
                 for year_num, month_num in sorted(affected_employee_months.get(emp_pk, ())):
@@ -1559,6 +1615,9 @@ class HRAttendanceRecordViewSet(BasePermViewSet):
                         settings_obj, employee, month_start, month_end, preserve_decisions=True
                     )
 
+        total_pending_unmatched_codes = (
+            HRUnmatchedAttendancePunch.objects.values('biometric_code').distinct().count()
+        )
         sorted_months = sorted(months_processed)
         month_label = '، '.join(sorted_months) if sorted_months else (
             f'{parsed["rows"][0]["date"].strftime("%Y-%m")}' if parsed['rows'] else 'غير محدد'
@@ -1570,13 +1629,16 @@ class HRAttendanceRecordViewSet(BasePermViewSet):
             target_name=upload.name,
             details=(
                 f"رفع شيت حضور الموظفين ({upload.name}) لشهر {month_label}: "
-                f"جديد {created_count}، محدّث {updated_count}، أخطاء {len(errors)}"
+                f"جديد {created_count}، محدّث {updated_count}، غياب تلقائي {auto_absent_count}، "
+                f"أكواد غير معروفة {len(unmatched_codes_seen)}، أخطاء {len(errors)}"
             ),
             changes=[
                 {'field': 'filename', 'label': 'ملف الشيت', 'old': '—', 'new': str(upload.name)},
                 {'field': 'months', 'label': 'الشهر', 'old': '—', 'new': month_label},
                 {'field': 'imported', 'label': 'سجلات مضافة', 'old': '0', 'new': str(created_count)},
                 {'field': 'updated', 'label': 'سجلات محدّثة', 'old': '0', 'new': str(updated_count)},
+                {'field': 'auto_absent', 'label': 'غياب تلقائي', 'old': '0', 'new': str(auto_absent_count)},
+                {'field': 'unmatched_codes', 'label': 'أكواد غير معروفة', 'old': '0', 'new': str(len(unmatched_codes_seen))},
             ],
         )
         return Response({
@@ -1586,11 +1648,281 @@ class HRAttendanceRecordViewSet(BasePermViewSet):
             'imported': created_count,
             'updated': updated_count,
             'processed': created_count + updated_count,
+            'auto_absent': auto_absent_count,
             'skipped': parsed['skipped'],
             'total_rows': parsed['total_rows'],
-            'pending_review': review_count,
+            'pending_review': review_count + auto_absent_count,
+            'unmatched_punches': unmatched_punches_count,
+            'unmatched_codes': sorted(unmatched_codes_seen),
+            'unmatched_codes_count': len(unmatched_codes_seen),
+            'total_pending_unmatched_codes': total_pending_unmatched_codes,
             'error_count': len(errors),
             'errors': errors[:50],
+        })
+
+    @action(detail=False, methods=['get'], url_path='unmatched')
+    def unmatched(self, request):
+        """إرجاع أكواد البصمة غير المعروفة مجمّعة حسب biometric_code مع عدد الأيام والتواريخ."""
+        qs = HRUnmatchedAttendancePunch.objects.all().order_by('biometric_code', 'work_date', 'id')
+        month_param = str(request.query_params.get('month') or '').strip()
+        if month_param and re.fullmatch(r'\d{4}-\d{2}', month_param):
+            qs = qs.filter(month_key=month_param)
+
+        grouped = {}
+        order = []
+        total_punches = 0
+        for punch in qs:
+            code = punch.biometric_code
+            bucket = grouped.get(code)
+            if bucket is None:
+                bucket = {
+                    'biometric_code': code,
+                    'dates': [],
+                    'months': set(),
+                    'punches': [],
+                }
+                grouped[code] = bucket
+                order.append(code)
+            iso_day = punch.work_date.isoformat()
+            bucket['dates'].append(iso_day)
+            bucket['months'].add(punch.month_key or punch.work_date.strftime('%Y-%m'))
+            bucket['punches'].append({
+                'id': punch.id,
+                'work_date': iso_day,
+                'check_in': punch.check_in.strftime('%H:%M:%S') if punch.check_in else None,
+                'check_out': punch.check_out.strftime('%H:%M:%S') if punch.check_out else None,
+                'month_key': punch.month_key or punch.work_date.strftime('%Y-%m'),
+            })
+            total_punches += 1
+
+        items = []
+        for code in order:
+            bucket = grouped[code]
+            dates = bucket['dates']
+            items.append({
+                'biometric_code': code,
+                'days_count': len(dates),
+                'months': sorted(bucket['months']),
+                'dates': dates,
+                'first_date': dates[0] if dates else '',
+                'last_date': dates[-1] if dates else '',
+                'punches': bucket['punches'],
+            })
+
+        return Response({
+            'total_codes': len(items),
+            'total_punches': total_punches,
+            'items': items,
+        })
+
+    @action(detail=False, methods=['post'], url_path='unmatched/resolve')
+    def unmatched_resolve(self, request):
+        """
+        ربط كود بصمة غير معروف بموظف موجود (مع خيار تحديث كود بصمة الموظف إن كان فارغاً)
+        واستيراد جميع بصماته المعلّقة فوراً في HRAttendanceRecord ثم إزالتها من قائمة المراجعة.
+        """
+        data = request.data if isinstance(request.data, dict) else {}
+        code = clean_attendance_code(data.get('biometric_code'))
+        if not code:
+            return Response(
+                {'detail': 'كود البصمة مطلوب.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        employee = resolve_by_id(HREmployee, data.get('employee_id') or data.get('employee'))
+        if employee is None:
+            return Response(
+                {'detail': 'الموظف المحدد غير موجود.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        hidden = hidden_employee_error(request, employee)
+        if hidden:
+            return hidden
+        if not can_manage_target(request, employee.rank_level):
+            return Response(
+                {'detail': 'لا تملك صلاحية ربط البصمات بهذا الموظف.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        update_employee_code = parse_bool_flag(data.get('update_employee_code'), default=True)
+        month_param = str(data.get('month') or '').strip()
+
+        qs = HRUnmatchedAttendancePunch.objects.filter(biometric_code__iexact=code).order_by('work_date', 'id')
+        if month_param and re.fullmatch(r'\d{4}-\d{2}', month_param):
+            qs = qs.filter(month_key=month_param)
+
+        punches = list(qs)
+        if not punches:
+            return Response(
+                {'detail': f'لا توجد بصمات معلّقة لكود البصمة {code}.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        locked_months = set(
+            HRPayrollSnapshot.objects.filter(is_locked=True).values_list('month', flat=True)
+        )
+        unlocked_punches = [
+            p for p in punches
+            if (p.month_key or p.work_date.strftime('%Y-%m')) not in locked_months
+        ]
+        locked_skipped = len(punches) - len(unlocked_punches)
+        if not unlocked_punches:
+            return Response(
+                {'detail': 'جميع البصمات المعلّقة لهذا الكود تنتمي إلى شهور معتمدة ومغلقة.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        settings_obj = HRAttendanceSettings.get_solo()
+        created_count = 0
+        updated_count = 0
+        employee_code_updated = False
+        affected_months = set()
+        resolved_ids = []
+
+        with transaction.atomic():
+            if update_employee_code and not (employee.employee_code or '').strip():
+                code_taken = HREmployee.objects.exclude(pk=employee.pk).filter(
+                    employee_code__iexact=code
+                ).exists()
+                if not code_taken:
+                    employee.employee_code = code
+                    employee.save()
+                    employee_code_updated = True
+
+            for punch in unlocked_punches:
+                _, created = upsert_attendance_record_from_punch(
+                    settings_obj,
+                    employee,
+                    punch.work_date,
+                    punch.check_in,
+                    punch.check_out,
+                    '',
+                )
+                if created:
+                    created_count += 1
+                else:
+                    updated_count += 1
+                resolved_ids.append(punch.id)
+                affected_months.add((punch.work_date.year, punch.work_date.month))
+                _m_start, _m_end = month_bounds(punch.work_date)
+                if (_m_end - punch.work_date).days < 6:
+                    _next_day = _m_end + timedelta(days=1)
+                    affected_months.add((_next_day.year, _next_day.month))
+
+            HRUnmatchedAttendancePunch.objects.filter(id__in=resolved_ids).delete()
+
+            months_processed = []
+            for year_num, month_num in sorted(affected_months):
+                m_key = f'{year_num:04d}-{month_num:02d}'
+                months_processed.append(m_key)
+                m_start, m_end = month_bounds(m_key)
+                reapply_employee_month(
+                    settings_obj, employee, m_start, m_end, preserve_decisions=True
+                )
+
+        remaining_codes = (
+            HRUnmatchedAttendancePunch.objects.values('biometric_code').distinct().count()
+        )
+        set_audit_meta(
+            request,
+            section='الموارد البشرية',
+            action_type='import',
+            target_name=f'كود البصمة {code} → {employee.name}',
+            details=(
+                f"ربط كود البصمة غير المعروف ({code}) بالموظف «{employee.name}» "
+                f"واستيراد {len(resolved_ids)} بصمة (جديد {created_count}، تحديث {updated_count})"
+                + (" مع تحديث كود بصمة الموظف." if employee_code_updated else ".")
+            ),
+            changes=[
+                {'field': 'biometric_code', 'label': 'كود البصمة', 'old': 'غير معروف', 'new': code},
+                {'field': 'employee', 'label': 'الموظف', 'old': '—', 'new': employee.name},
+                {'field': 'resolved_punches', 'label': 'البصمات المستوردة', 'old': '0', 'new': str(len(resolved_ids))},
+                {'field': 'employee_code_updated', 'label': 'تحديث كود الموظف', 'old': 'لا', 'new': 'نعم' if employee_code_updated else 'لا'},
+            ],
+        )
+        return Response({
+            'biometric_code': code,
+            'employee_id': get_ext_id(employee),
+            'employee_name': employee.name,
+            'employee_code': employee.employee_code or '',
+            'employee_code_updated': employee_code_updated,
+            'imported': created_count,
+            'updated': updated_count,
+            'resolved_punches': len(resolved_ids),
+            'locked_skipped': locked_skipped,
+            'months': months_processed,
+            'remaining_codes': remaining_codes,
+        })
+
+    @action(detail=False, methods=['post'], url_path='unmatched/dismiss')
+    def unmatched_dismiss(self, request):
+        """تجاهل/حذف كود بصمة غير معروف واحد أو مسح جميع الأكواد غير المعروفة المعلّقة (مع تسجيل AuditLog)."""
+        data = request.data if isinstance(request.data, dict) else {}
+        dismiss_all = parse_bool_flag(data.get('dismiss_all'), default=False) or parse_bool_flag(data.get('all'), default=False)
+        single_code = clean_attendance_code(data.get('biometric_code'))
+        raw_codes = data.get('biometric_codes')
+        month_param = str(data.get('month') or '').strip()
+
+        codes_list = []
+        if single_code:
+            codes_list.append(single_code)
+        if isinstance(raw_codes, (list, tuple)):
+            for item in raw_codes:
+                cleaned = clean_attendance_code(item)
+                if cleaned and cleaned not in codes_list:
+                    codes_list.append(cleaned)
+
+        if not dismiss_all and not codes_list:
+            return Response(
+                {'detail': 'يرجى تحديد كود البصمة المطلوب حذفه أو تفعيل مسح الكل (dismiss_all).'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        qs = HRUnmatchedAttendancePunch.objects.all()
+        if month_param and re.fullmatch(r'\d{4}-\d{2}', month_param):
+            qs = qs.filter(month_key=month_param)
+
+        if not dismiss_all:
+            code_q = Q()
+            for item_code in codes_list:
+                code_q |= Q(biometric_code__iexact=item_code)
+            qs = qs.filter(code_q)
+
+        dismissed_codes = sorted(set(qs.values_list('biometric_code', flat=True)))
+        deleted_count = qs.count()
+        with transaction.atomic():
+            qs.delete()
+
+        remaining_codes = (
+            HRUnmatchedAttendancePunch.objects.values('biometric_code').distinct().count()
+        )
+
+        target_label = (
+            f"مسح جميع أكواد البصمة غير المعروفة ({len(dismissed_codes)} كود)"
+            if dismiss_all
+            else f"كود البصمة {', '.join(dismissed_codes[:5]) or single_code}"
+        )
+        set_audit_meta(
+            request,
+            section='الموارد البشرية',
+            action_type='delete',
+            target_name=target_label,
+            details=(
+                f"تجاهل وحذف {len(dismissed_codes)} كود بصمة غير معروف "
+                f"({deleted_count} بصمة معلّقة)"
+                + (f" لشهر {month_param}" if month_param else "")
+            ),
+            changes=[
+                {'field': 'mode', 'label': 'نوع العملية', 'old': 'معلّق للمراجعة', 'new': 'مسح الكل' if dismiss_all else 'حذف محدد'},
+                {'field': 'dismissed_codes_count', 'label': 'عدد الأكواد المحذوفة', 'old': str(len(dismissed_codes)), 'new': '0'},
+                {'field': 'deleted_punches_count', 'label': 'عدد البصمات المحذوفة', 'old': str(deleted_count), 'new': '0'},
+            ],
+        )
+        return Response({
+            'dismissed_codes': dismissed_codes,
+            'dismissed_codes_count': len(dismissed_codes),
+            'deleted_punches_count': deleted_count,
+            'remaining_codes': remaining_codes,
         })
 
     @action(detail=False, methods=['get'])

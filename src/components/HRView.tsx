@@ -282,7 +282,7 @@ export const HRView: React.FC<HRViewProps> = ({ initialSection = 'staff', initia
       )}
 
       {section === 'attendance' && activeTab === 'records' && (
-        <AttendanceRecordsPanel employees={activeEmployees} />
+        <AttendanceRecordsPanel employees={activeEmployees} onRefreshEmployees={loadHRData} />
       )}
 
       {section === 'loans_penalties' && activeTab === 'loans' && (

@@ -9,7 +9,7 @@ from .models import (
     WorkshopEvaluation,
     PackagingMaterialRule, PackagingMaterialSizeRule, PackagingMaterialTransaction,
     HRJobTitle, HREmployee, HRAttendanceSettings,
-    HRAttendanceRecord, HRPenalty, HRLoan, HRPayrollSnapshot,
+    HRAttendanceRecord, HRUnmatchedAttendancePunch, HRPenalty, HRLoan, HRPayrollSnapshot,
     Customer, Invoice, InvoiceItem,
 )
 
@@ -211,6 +211,13 @@ class HRAttendanceSettingsAdmin(admin.ModelAdmin):
 class HRAttendanceRecordAdmin(admin.ModelAdmin):
     list_display = ('employee', 'date', 'check_in', 'check_out', 'status', 'review_status')
     list_filter = ('status', 'review_status')
+
+
+@admin.register(HRUnmatchedAttendancePunch)
+class HRUnmatchedAttendancePunchAdmin(admin.ModelAdmin):
+    list_display = ('biometric_code', 'work_date', 'check_in', 'check_out', 'month_key', 'created_at')
+    list_filter = ('month_key',)
+    search_fields = ('biometric_code',)
 
 
 @admin.register(HRPenalty)
