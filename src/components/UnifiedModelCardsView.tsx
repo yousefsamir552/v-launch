@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ZoomableImage } from './ZoomableImage';
+import { ModelChatterPanel } from './ModelChatterPanel';
 import {
   DesignModel,
   GarmentPart,
@@ -1305,6 +1306,15 @@ export const UnifiedModelCardsView: React.FC<{
                       </p>
                     </div>
                   </div>
+                </section>
+
+                {/* 8. ملاحظات وتايم لاين الموديل (Odoo Chatter) */}
+                <section>
+                  <ModelChatterPanel
+                    modelId={model.id}
+                    modelCode={model.model_code}
+                    compact
+                  />
                 </section>
               </div>
             </div>

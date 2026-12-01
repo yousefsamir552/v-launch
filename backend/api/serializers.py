@@ -16,6 +16,7 @@ from .models import (
     Customer, Invoice, InvoiceItem,
     CustomerPayment, SalesReturnInvoice, SalesReturnItem,
     WorkshopEvaluation, WORKSHOP_EVALUATION_STAGE_LABELS,
+    WORKSHOP_EVALUATION_CRITERIA, get_workshop_criteria_defs,
     PackagingMaterialRule, PackagingMaterialSizeRule, PackagingMaterialTransaction,
     PART_STAGE_LABELS, PART_STAGE_ORDER, PART_TYPE_CHOICES,
     HRJobTitle, HREmployee, HRAttendanceSettings,
@@ -1045,6 +1046,11 @@ class WorkshopEvaluationSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
     def to_representation(self, instance):
+        resolved_criteria = instance.get_resolved_criteria_scores()
+        criteria_defs = [
+            {'key': key, 'label': label, 'score': resolved_criteria.get(key, 5)}
+            for key, label in get_workshop_criteria_defs(instance.stage)
+        ]
         return {
             'id': get_ext_id(instance),
             'workshop_id': workshop_ext_id(instance),
@@ -1059,6 +1065,8 @@ class WorkshopEvaluationSerializer(serializers.ModelSerializer):
             'delivery_timeliness': int(instance.delivery_timeliness or 5),
             'work_quality': int(instance.work_quality or 5),
             'finishing_quality': int(instance.finishing_quality or 5),
+            'criteria_scores': resolved_criteria,
+            'criteria_items': criteria_defs,
             'overall_score': instance.overall_score,
             'notes': instance.notes or '',
             'evaluated_by': instance.evaluated_by or '',

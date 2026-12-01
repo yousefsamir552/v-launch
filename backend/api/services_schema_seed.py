@@ -648,6 +648,10 @@ def ensure_schema_columns():
                 ''')
                 table_names.append('api_dashboardalertstate')
 
+            json_col_type = 'jsonb' if is_pg else 'text'
+            json_list_default = "'[]'::jsonb" if is_pg else "'[]'"
+            json_dict_default = "'{}'::jsonb" if is_pg else "'{}'"
+
             # نظام الرسائل والشات الداخلي المتكامل للمصنع (جروبات + وسائط + رنة + حضور حي)
             if 'api_chatconversation' not in table_names:
                 cursor.execute(f'''
@@ -659,12 +663,19 @@ def ensure_schema_columns():
                         created_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
                         created_by_key varchar(120) NOT NULL DEFAULT '',
                         created_by_name varchar(150) NOT NULL DEFAULT '',
+                        auto_alert_topics {json_col_type} NOT NULL DEFAULT {json_list_default},
                         last_message_at {dt_type} NULL,
                         created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
                         updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
                     );
                 ''')
                 table_names.append('api_chatconversation')
+            else:
+                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_chatconversation')]
+                if 'auto_alert_topics' not in cols:
+                    cursor.execute(
+                        f'ALTER TABLE api_chatconversation ADD COLUMN auto_alert_topics {json_col_type} NOT NULL DEFAULT {json_list_default};'
+                    )
 
             if 'api_chatmembership' not in table_names:
                 cursor.execute(f'''
@@ -688,9 +699,6 @@ def ensure_schema_columns():
                     cursor.execute(
                         f'ALTER TABLE api_chatmembership ADD COLUMN is_muted boolean NOT NULL DEFAULT {bool_false};'
                     )
-
-            json_col_type = 'jsonb' if is_pg else 'text'
-            json_list_default = "'[]'::jsonb" if is_pg else "'[]'"
 
             if 'api_chatmessage' not in table_names:
                 cursor.execute(f'''
@@ -832,6 +840,30 @@ def ensure_schema_columns():
                     );
                 ''')
                 table_names.append('api_userpresence')
+
+            # حزمة A: ملاحظات الموديل (Odoo Chatter) ومعايير تقييم الورش المخصصة
+            if 'api_modelchatternote' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_modelchatternote (
+                        id {pk_def},
+                        client_id varchar(100) NULL,
+                        model_item_id {fk_type} NOT NULL REFERENCES api_modelitem(id) ON DELETE CASCADE,
+                        author_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                        author_name varchar(150) NOT NULL DEFAULT '',
+                        body text NOT NULL DEFAULT '',
+                        mentioned_user_keys {json_col_type} NOT NULL DEFAULT {json_list_default},
+                        attachment_url text NOT NULL DEFAULT '',
+                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                ''')
+                table_names.append('api_modelchatternote')
+
+            if 'api_workshopevaluation' in table_names:
+                eval_cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_workshopevaluation')]
+                if 'criteria_scores' not in eval_cols:
+                    cursor.execute(
+                        f'ALTER TABLE api_workshopevaluation ADD COLUMN criteria_scores {json_col_type} NOT NULL DEFAULT {json_dict_default};'
+                    )
         # Only mark as done after a fully successful pass so transient failures retry.
         _SCHEMA_ENSURED = True
     except Exception:

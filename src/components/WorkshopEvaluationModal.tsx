@@ -5,11 +5,13 @@ import { useModalBackHandler } from '../utils/mobileBackNav';
 import {
   WorkshopEvaluation,
   WorkshopEvaluationStage,
-  WORKSHOP_EVALUATION_STAGE_LABELS
+  WORKSHOP_EVALUATION_STAGE_LABELS,
+  WORKSHOP_EVALUATION_CRITERIA
 } from '../types';
+import { toLatinDigits } from '../utils/latinDigits';
 
 /**
- * يقترح تقييم «ميعاد التسليم» تلقائياً (1–5 نجوم) بمقارنة تاريخ الاستلام الفعلي بالمتوقع.
+ * يقترح تقييم «الالتزام بموعد التسليم» تلقائياً (1–5 نجوم) بمقارنة تاريخ الاستلام الفعلي بالمتوقع.
  */
 export const suggestTimelinessRating = (
   expectedDate?: string | null,
@@ -30,15 +32,82 @@ export const suggestTimelinessRating = (
     return { score: 5, hint: 'تم التسليم في الموعد المحدد — مقترح 5/5' };
   }
   if (lateDays <= 2) {
-    return { score: 4, hint: `تأخير ${lateDays} ${lateDays === 1 ? 'يوم' : 'يومين'} — مقترح 4/5` };
+    return {
+      score: 4,
+      hint: toLatinDigits(`تأخير ${lateDays} ${lateDays === 1 ? 'يوم' : 'يومين'} — مقترح 4/5`)
+    };
   }
   if (lateDays <= 4) {
-    return { score: 3, hint: `تأخير ${lateDays} أيام — مقترح 3/5` };
+    return { score: 3, hint: toLatinDigits(`تأخير ${lateDays} أيام — مقترح 3/5`) };
   }
   if (lateDays <= 7) {
-    return { score: 2, hint: `تأخير ${lateDays} أيام — مقترح 2/5` };
+    return { score: 2, hint: toLatinDigits(`تأخير ${lateDays} أيام — مقترح 2/5`) };
   }
-  return { score: 1, hint: `تأخير ${lateDays} يوماً — مقترح 1/5` };
+  return { score: 1, hint: toLatinDigits(`تأخير ${lateDays} يوماً — مقترح 1/5`) };
+};
+
+export const buildInitialCriteriaScores = (
+  stage: WorkshopEvaluationStage,
+  expectedDate?: string | null,
+  actualDate?: string | null,
+  existing?: WorkshopEvaluation | null
+): Record<string, number> => {
+  const defs = WORKSHOP_EVALUATION_CRITERIA[stage] || WORKSHOP_EVALUATION_CRITERIA.sewing;
+  const scores: Record<string, number> = {};
+  const sug = suggestTimelinessRating(expectedDate, actualDate).score;
+
+  defs.forEach(({ key }) => {
+    const fromExisting = existing?.criteria_scores?.[key];
+    if (typeof fromExisting === 'number' && fromExisting >= 1 && fromExisting <= 5) {
+      scores[key] = fromExisting;
+    } else if (existing) {
+      if (key === 'delivery_timeliness') scores[key] = existing.delivery_timeliness || 5;
+      else if (key === 'overlock_cleanliness' || key === 'finishing_quality') {
+        scores[key] = existing.finishing_quality || 5;
+      } else {
+        scores[key] = existing.work_quality || 5;
+      }
+    } else {
+      scores[key] = key === 'delivery_timeliness' ? sug : 5;
+    }
+  });
+  return scores;
+};
+
+export const mapCriteriaToLegacyFields = (
+  stage: WorkshopEvaluationStage,
+  scores: Record<string, number>
+): { deliveryTimeliness: number; workQuality: number; finishingQuality: number } => {
+  const deliveryTimeliness = scores.delivery_timeliness || 5;
+  if (stage === 'printing') {
+    const workQuality = scores.print_quality || 5;
+    const finishingQuality = Math.round(
+      ((scores.color_accuracy || workQuality) + (scores.placement_accuracy || workQuality)) / 2
+    );
+    return { deliveryTimeliness, workQuality, finishingQuality };
+  }
+  if (stage === 'sewing') {
+    return {
+      deliveryTimeliness,
+      workQuality: scores.sewing_quality || 5,
+      finishingQuality: scores.overlock_cleanliness || 5
+    };
+  }
+  return {
+    deliveryTimeliness,
+    workQuality: scores.work_quality || 5,
+    finishingQuality: scores.finishing_quality || 5
+  };
+};
+
+export const computeCriteriaAverage = (
+  stage: WorkshopEvaluationStage,
+  scores: Record<string, number>
+): number => {
+  const defs = WORKSHOP_EVALUATION_CRITERIA[stage] || WORKSHOP_EVALUATION_CRITERIA.sewing;
+  const vals = defs.map((d) => Number(scores[d.key] || 5));
+  if (!vals.length) return 5;
+  return vals.reduce((acc, v) => acc + v, 0) / vals.length;
 };
 
 export const StarRatingPicker: React.FC<{
@@ -53,12 +122,18 @@ export const StarRatingPicker: React.FC<{
   return (
     <div className={compact ? 'space-y-1' : 'space-y-1.5'}>
       <div className="flex items-center justify-between gap-2">
-        <span className={compact ? 'text-[11px] font-bold text-slate-700' : 'text-xs font-bold text-slate-700'}>
+        <span
+          className={
+            compact ? 'text-[11px] font-bold text-slate-700' : 'text-xs font-bold text-slate-700'
+          }
+        >
           {label}
         </span>
-        <span className="text-[11px] font-black text-amber-600 tabular-nums">{value} / 5</span>
+        <span className="text-[11px] font-black text-amber-600 tabular-nums">
+          {toLatinDigits(`${value} / 5`)}
+        </span>
       </div>
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1 flex-wrap">
         {[1, 2, 3, 4, 5].map((star) => (
           <button
             key={star}
@@ -67,7 +142,7 @@ export const StarRatingPicker: React.FC<{
             onMouseLeave={() => setHovered(null)}
             onClick={() => onChange(star)}
             className="p-0.5 rounded-md transition hover:scale-110 cursor-pointer"
-            title={`${star} من 5`}
+            title={toLatinDigits(`${star} من 5`)}
           >
             <Star
               className={`${compact ? 'w-5 h-5' : 'w-6 h-6'} transition ${
@@ -88,49 +163,93 @@ export const StarRatingPicker: React.FC<{
 
 export interface InlineEvaluationDraft {
   enabled: boolean;
+  stage?: WorkshopEvaluationStage;
   deliveryTimeliness: number;
   workQuality: number;
   finishingQuality: number;
+  criteriaScores: Record<string, number>;
   notes: string;
 }
 
 export const createInitialEvaluationDraft = (
   expectedDate?: string | null,
   actualDate?: string | null,
-  existing?: WorkshopEvaluation | null
+  existing?: WorkshopEvaluation | null,
+  stage: WorkshopEvaluationStage = existing?.stage || 'sewing'
 ): InlineEvaluationDraft => {
-  if (existing) {
-    return {
-      enabled: true,
-      deliveryTimeliness: existing.delivery_timeliness || 5,
-      workQuality: existing.work_quality || 5,
-      finishingQuality: existing.finishing_quality || 5,
-      notes: existing.notes || ''
-    };
-  }
+  const criteriaScores = buildInitialCriteriaScores(stage, expectedDate, actualDate, existing);
+  const legacy = mapCriteriaToLegacyFields(stage, criteriaScores);
   return {
-    enabled: false,
-    deliveryTimeliness: suggestTimelinessRating(expectedDate, actualDate).score,
-    workQuality: 5,
-    finishingQuality: 5,
-    notes: ''
+    enabled: Boolean(existing),
+    stage,
+    deliveryTimeliness: legacy.deliveryTimeliness,
+    workQuality: legacy.workQuality,
+    finishingQuality: legacy.finishingQuality,
+    criteriaScores,
+    notes: existing?.notes || ''
   };
 };
 
 /**
- * قسم تقييم اختياري مدمج داخل نوافذ العد بعد الطباعة/المكن والتشطيب.
+ * قسم تقييم اختياري مدمج داخل نوافذ العد بعد الطباعة/المكن والتشطيب بمعايير مخصصة لكل نوع جهة.
  */
 export const InlineWorkshopEvaluationBox: React.FC<{
   workshopName: string;
+  stage?: WorkshopEvaluationStage;
   expectedDate?: string | null;
   actualDate?: string | null;
   title?: string;
   isEditing?: boolean;
   draft: InlineEvaluationDraft;
   onChange: (next: InlineEvaluationDraft) => void;
-}> = ({ workshopName, expectedDate, actualDate, title, isEditing = false, draft, onChange }) => {
+}> = ({
+  workshopName,
+  stage,
+  expectedDate,
+  actualDate,
+  title,
+  isEditing = false,
+  draft,
+  onChange
+}) => {
+  const effectiveStage: WorkshopEvaluationStage = stage || draft.stage || 'sewing';
+  const defs =
+    WORKSHOP_EVALUATION_CRITERIA[effectiveStage] || WORKSHOP_EVALUATION_CRITERIA.sewing;
   const suggestion = suggestTimelinessRating(expectedDate, actualDate);
-  const avg = ((draft.deliveryTimeliness + draft.workQuality + draft.finishingQuality) / 3).toFixed(1);
+
+  const currentScores: Record<string, number> = {};
+  defs.forEach(({ key }) => {
+    currentScores[key] =
+      draft.criteriaScores?.[key] ??
+      (key === 'delivery_timeliness'
+        ? draft.deliveryTimeliness
+        : key === 'overlock_cleanliness' || key === 'finishing_quality'
+        ? draft.finishingQuality
+        : draft.workQuality) ??
+      5;
+  });
+
+  const avg = toLatinDigits(computeCriteriaAverage(effectiveStage, currentScores).toFixed(2));
+
+  const updateCriterion = (key: string, val: number) => {
+    const nextScores = { ...currentScores, [key]: val };
+    const legacy = mapCriteriaToLegacyFields(effectiveStage, nextScores);
+    onChange({
+      ...draft,
+      stage: effectiveStage,
+      criteriaScores: nextScores,
+      deliveryTimeliness: legacy.deliveryTimeliness,
+      workQuality: legacy.workQuality,
+      finishingQuality: legacy.finishingQuality
+    });
+  };
+
+  const defaultHeading =
+    effectiveStage === 'printing'
+      ? `تقييم أداء المطبعة (${workshopName})`
+      : effectiveStage === 'sewing'
+      ? `تقييم أداء ورشة المكن (${workshopName})`
+      : `تقييم أداء ورشة التشطيب (${workshopName})`;
 
   return (
     <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-3 space-y-2.5">
@@ -138,39 +257,37 @@ export const InlineWorkshopEvaluationBox: React.FC<{
         <span className="flex items-center gap-1.5 text-xs font-black text-amber-900">
           <Star className="w-4 h-4 fill-amber-400 text-amber-500 shrink-0" />
           <span>
-            {title || `تقييم أداء الورشة (${workshopName})`}
+            {title || defaultHeading}
             {isEditing ? ' — تعديل التقييم المسجّل' : ' — اختياري'}
           </span>
         </span>
         <input
           type="checkbox"
           checked={draft.enabled}
-          onChange={(e) => onChange({ ...draft, enabled: e.target.checked })}
+          onChange={(e) =>
+            onChange({
+              ...draft,
+              stage: effectiveStage,
+              criteriaScores: currentScores,
+              enabled: e.target.checked
+            })
+          }
           className="w-4 h-4 accent-amber-600 rounded cursor-pointer shrink-0"
         />
       </label>
 
       {draft.enabled && (
         <div className="space-y-2.5 pt-2 border-t border-amber-200/80">
-          <StarRatingPicker
-            compact
-            label="ميعاد التسليم"
-            value={draft.deliveryTimeliness}
-            onChange={(v) => onChange({ ...draft, deliveryTimeliness: v })}
-            hint={suggestion.hint}
-          />
-          <StarRatingPicker
-            compact
-            label="جودة الشغل"
-            value={draft.workQuality}
-            onChange={(v) => onChange({ ...draft, workQuality: v })}
-          />
-          <StarRatingPicker
-            compact
-            label="جودة التشطيب"
-            value={draft.finishingQuality}
-            onChange={(v) => onChange({ ...draft, finishingQuality: v })}
-          />
+          {defs.map((def, idx) => (
+            <StarRatingPicker
+              key={def.key}
+              compact
+              label={toLatinDigits(`${idx + 1}. ${def.label}`)}
+              value={currentScores[def.key]}
+              onChange={(v) => updateCriterion(def.key, v)}
+              hint={def.key === 'delivery_timeliness' ? suggestion.hint : undefined}
+            />
+          ))}
           <input
             type="text"
             value={draft.notes}
@@ -205,7 +322,7 @@ export interface WorkshopEvaluationTarget {
 }
 
 /**
- * نافذة تقييم ورشة مستقلة تُفتح من زر «⭐ تقييم» في المطابع / المكن / التشطيب.
+ * نافذة تقييم ورشة/مطبعة مستقلة بمعايير مخصصة لكل نوع جهة (مطابع vs ورش مكن vs تشطيب).
  */
 export const WorkshopEvaluationModal: React.FC<{
   target: WorkshopEvaluationTarget | null;
@@ -213,9 +330,7 @@ export const WorkshopEvaluationModal: React.FC<{
   onSaved?: (evaluation: WorkshopEvaluation) => void;
 }> = ({ target, onClose, onSaved }) => {
   const { submitWorkshopEvaluation } = useApp();
-  const [delivery, setDelivery] = useState(5);
-  const [workQuality, setWorkQuality] = useState(5);
-  const [finishingQuality, setFinishingQuality] = useState(5);
+  const [criteriaScores, setCriteriaScores] = useState<Record<string, number>>({});
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -223,28 +338,41 @@ export const WorkshopEvaluationModal: React.FC<{
 
   useEffect(() => {
     if (!target) return;
-    if (target.existing) {
-      setDelivery(target.existing.delivery_timeliness || 5);
-      setWorkQuality(target.existing.work_quality || 5);
-      setFinishingQuality(target.existing.finishing_quality || 5);
-      setNotes(target.existing.notes || '');
-    } else {
-      const sug = suggestTimelinessRating(target.expectedDate, target.actualDate);
-      setDelivery(sug.score);
-      setWorkQuality(5);
-      setFinishingQuality(5);
-      setNotes('');
-    }
+    setCriteriaScores(
+      buildInitialCriteriaScores(
+        target.stage,
+        target.expectedDate,
+        target.actualDate,
+        target.existing
+      )
+    );
+    setNotes(target.existing?.notes || '');
   }, [target]);
 
   if (!target) return null;
 
+  const defs =
+    WORKSHOP_EVALUATION_CRITERIA[target.stage] || WORKSHOP_EVALUATION_CRITERIA.sewing;
   const suggestion = suggestTimelinessRating(target.expectedDate, target.actualDate);
-  const avg = ((delivery + workQuality + finishingQuality) / 3).toFixed(2);
+  const avg = toLatinDigits(computeCriteriaAverage(target.stage, criteriaScores).toFixed(2));
+
+  const headerTitle =
+    target.stage === 'printing'
+      ? target.existing
+        ? 'تعديل تقييم المطبعة / التطريز'
+        : 'تقييم أداء المطبعة / التطريز'
+      : target.stage === 'sewing'
+      ? target.existing
+        ? 'تعديل تقييم ورشة المكن والخياطة'
+        : 'تقييم أداء ورشة المكن والخياطة'
+      : target.existing
+      ? 'تعديل تقييم ورشة التشطيب'
+      : 'تقييم أداء ورشة التشطيب';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    const legacy = mapCriteriaToLegacyFields(target.stage, criteriaScores);
     const res = await submitWorkshopEvaluation({
       workshopId: target.workshopId,
       workshopName: target.workshopName,
@@ -253,9 +381,10 @@ export const WorkshopEvaluationModal: React.FC<{
       printDispatchId: target.printDispatchId,
       sewingDispatchId: target.sewingDispatchId,
       finishingRecordId: target.finishingRecordId,
-      deliveryTimeliness: delivery,
-      workQuality,
-      finishingQuality,
+      deliveryTimeliness: legacy.deliveryTimeliness,
+      workQuality: legacy.workQuality,
+      finishingQuality: legacy.finishingQuality,
+      criteriaScores,
       notes
     });
     setSaving(false);
@@ -275,18 +404,22 @@ export const WorkshopEvaluationModal: React.FC<{
         dir="rtl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 bg-gradient-to-l from-amber-500 to-orange-600 text-white flex items-center justify-between gap-3">
+        <div
+          className={`px-5 py-4 text-white flex items-center justify-between gap-3 ${
+            target.stage === 'printing'
+              ? 'bg-gradient-to-l from-indigo-600 to-violet-700'
+              : 'bg-gradient-to-l from-amber-500 to-orange-600'
+          }`}
+        >
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
               <Sparkles className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h3 className="font-black text-sm truncate">
-                {target.existing ? 'تعديل تقييم الورشة' : 'تقييم أداء الورشة'}
-              </h3>
+              <h3 className="font-black text-sm truncate">{headerTitle}</h3>
               <p className="text-[11px] text-white/90 font-semibold truncate">
                 {target.workshopName} • {WORKSHOP_EVALUATION_STAGE_LABELS[target.stage]} • موديل{' '}
-                {target.modelCode}
+                {toLatinDigits(target.modelCode)}
               </p>
             </div>
           </div>
@@ -301,22 +434,15 @@ export const WorkshopEvaluationModal: React.FC<{
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
           <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-3">
-            <StarRatingPicker
-              label="1. ميعاد التسليم (Delivery Timeliness)"
-              value={delivery}
-              onChange={setDelivery}
-              hint={suggestion.hint}
-            />
-            <StarRatingPicker
-              label="2. جودة الشغل (Work Quality)"
-              value={workQuality}
-              onChange={setWorkQuality}
-            />
-            <StarRatingPicker
-              label="3. جودة التشطيب (Finishing Quality)"
-              value={finishingQuality}
-              onChange={setFinishingQuality}
-            />
+            {defs.map((def, idx) => (
+              <StarRatingPicker
+                key={def.key}
+                label={toLatinDigits(`${idx + 1}. ${def.label}`)}
+                value={criteriaScores[def.key] ?? 5}
+                onChange={(v) => setCriteriaScores((prev) => ({ ...prev, [def.key]: v }))}
+                hint={def.key === 'delivery_timeliness' ? suggestion.hint : undefined}
+              />
+            ))}
           </div>
 
           <div>
@@ -327,7 +453,11 @@ export const WorkshopEvaluationModal: React.FC<{
               rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="اكتب أي ملاحظات عن جودة الشغل أو الالتزام بالمواعيد..."
+              placeholder={
+                target.stage === 'printing'
+                  ? 'اكتب أي ملاحظات عن دقة الطباعة أو ثبات الألوان أو موعد التسليم...'
+                  : 'اكتب أي ملاحظات عن جودة الخياطة والأوفر أو الالتزام بالمقاسات والمواعيد...'
+              }
               className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-amber-400 focus:outline-none"
             />
           </div>

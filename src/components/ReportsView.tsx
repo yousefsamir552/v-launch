@@ -59,8 +59,11 @@ import type {
   ProductionDepartmentsResponse,
   QualityShortageResponse,
   StageLossKey,
+  WorkshopEvaluationReportRow,
+  WorkshopEvaluationStage,
   WorkshopEvaluationsReportResponse
 } from '../types';
+import { WORKSHOP_EVALUATION_CRITERIA } from '../types';
 
 /* ------------------------------------------------------------------ */
 /* Types & constants                                                   */
@@ -866,32 +869,57 @@ export const ReportsView: React.FC<{ onNavigateToStage?: StageNavigateFn }> = ({
 
   const printWorkshopEvaluationsReport = () => {
     if (!evalReport) return;
-    const rows = evalReport.workshops
-      .map(
-        (row) => `<tr>
-          <td>${escapeHtml(row.workshop_name)}</td>
-          <td>${escapeHtml(row.category_label || '—')}</td>
-          <td class="num">${row.evaluations_count > 0 ? row.avg_delivery.toFixed(2) : '—'}</td>
-          <td class="num">${row.evaluations_count > 0 ? row.avg_work_quality.toFixed(2) : '—'}</td>
-          <td class="num">${row.evaluations_count > 0 ? row.avg_finishing_quality.toFixed(2) : '—'}</td>
-          <td class="num"><strong>${row.evaluations_count > 0 ? `${row.overall_avg.toFixed(2)} / 5` : 'غير مُقيّم'}</strong></td>
-          <td class="num">${fmt(row.evaluations_count)}</td>
-          <td class="num">${fmt(row.total_dispatches)}</td>
-          <td class="num">${row.on_time_percent != null ? `${row.on_time_percent.toFixed(1)}%` : '—'}</td>
-          <td class="num">${row.defect_percent != null ? `${row.defect_percent.toFixed(1)}%` : '—'}</td>
-        </tr>`
-      )
-      .join('');
-    openPrintWindow(
-      'تقرير تقييم أداء الورش',
-      `<table>
+    const renderStageTable = (stageKey: WorkshopEvaluationStage, title: string, list: WorkshopEvaluationReportRow[]) => {
+      if (!list.length) return '';
+      const defs = evalReport.criteria_definitions?.[stageKey] || WORKSHOP_EVALUATION_CRITERIA[stageKey] || [];
+      const headerCols = defs.map((d) => `<th>${escapeHtml(d.label)}</th>`).join('');
+      const bodyRows = list
+        .map((row) => {
+          const scoreCols = defs
+            .map((d) => {
+              const val = row.criteria_averages?.[d.key];
+              return `<td class="num">${row.evaluations_count > 0 && val != null ? val.toFixed(2) : '—'}</td>`;
+            })
+            .join('');
+          const delayPct =
+            row.delay_percent != null
+              ? row.delay_percent
+              : row.on_time_percent != null
+              ? Math.max(0, 100 - row.on_time_percent)
+              : null;
+          const lossPct = row.shortage_defect_percent ?? row.defect_percent;
+          return `<tr>
+            <td>${escapeHtml(row.workshop_name)}</td>
+            ${scoreCols}
+            <td class="num"><strong>${row.evaluations_count > 0 ? `${row.overall_avg.toFixed(2)} / 5` : 'غير مُقيّم'}</strong></td>
+            <td class="num">${fmt(row.evaluations_count)}</td>
+            <td class="num">${fmt(row.total_dispatches)}</td>
+            <td class="num">${delayPct != null ? `${delayPct.toFixed(1)}%` : '—'}</td>
+            <td class="num">${lossPct != null ? `${lossPct.toFixed(1)}%` : '—'}</td>
+          </tr>`;
+        })
+        .join('');
+      return `<h3 style="margin:14px 0 6px;">${escapeHtml(title)}</h3>
+      <table>
         <thead><tr>
-          <th>الورشة</th><th>التخصص</th><th>ميعاد التسليم</th><th>جودة الشغل</th>
-          <th>جودة التشطيب</th><th>المتوسط العام</th><th>عدد التقييمات</th>
-          <th>إجمالي التشغيلات</th><th>الالتزام بالمواعيد %</th><th>نسبة العيوب %</th>
+          <th>الجهة</th>${headerCols}<th>المتوسط العام</th><th>التقييمات</th>
+          <th>التشغيلات</th><th>نسبة التأخير %</th><th>العجز والهالك %</th>
         </tr></thead>
-        <tbody>${rows || '<tr><td colspan="10">لا توجد بيانات</td></tr>'}</tbody>
-      </table>`
+        <tbody>${bodyRows}</tbody>
+      </table>`;
+    };
+
+    const printingList = evalReport.workshops.filter((w) => w.category === 'printing');
+    const sewingList = evalReport.workshops.filter((w) => w.category === 'sewing');
+    const finishingList = evalReport.workshops.filter((w) => w.category === 'finishing');
+    const html =
+      renderStageTable('printing', 'المطابع والتطريز', printingList) +
+      renderStageTable('sewing', 'ورش المكن والخياطة', sewingList) +
+      renderStageTable('finishing', 'ورش التشطيب', finishingList);
+
+    openPrintWindow(
+      'تقرير مقارنة أداء المطابع والورش',
+      html || '<p>لا توجد بيانات</p>'
     );
   };
 
@@ -902,31 +930,49 @@ export const ReportsView: React.FC<{ onNavigateToStage?: StageNavigateFn }> = ({
       return;
     }
     const headers = [
-      'اسم الورشة',
+      'اسم الجهة',
       'التخصص',
       'عدد التقييمات',
-      'متوسط ميعاد التسليم (من 5)',
-      'متوسط جودة الشغل (من 5)',
-      'متوسط جودة التشطيب (من 5)',
+      'تفاصيل المعايير (من 5)',
       'المتوسط العام (من 5)',
       'إجمالي التشغيلات',
       'نسبة الالتزام بالمواعيد %',
-      'نسبة العيوب %'
+      'نسبة التأخير في التسليم %',
+      'نسبة العجز والهالك %',
+      'قطع العجز',
+      'قطع الهالك'
     ];
-    const rows = list.map((w) => [
-      w.workshop_name,
-      w.category_label || '—',
-      w.evaluations_count,
-      w.evaluations_count > 0 ? w.avg_delivery.toFixed(2) : '—',
-      w.evaluations_count > 0 ? w.avg_work_quality.toFixed(2) : '—',
-      w.evaluations_count > 0 ? w.avg_finishing_quality.toFixed(2) : '—',
-      w.evaluations_count > 0 ? w.overall_avg.toFixed(2) : '—',
-      w.total_dispatches,
-      w.on_time_percent != null ? `${w.on_time_percent.toFixed(1)}%` : '—',
-      w.defect_percent != null ? `${w.defect_percent.toFixed(1)}%` : '—'
-    ]);
-    exportCsv(datedFileName('تقييم_الورش'), headers, rows);
-    logAction('التقارير', `تصدير تقرير تقييم الورش (${list.length} ورشة) إلى Excel`, {
+    const rows = list.map((w) => {
+      const defs = evalReport?.criteria_definitions?.[w.category] || WORKSHOP_EVALUATION_CRITERIA[w.category] || [];
+      const criteriaSummary =
+        w.evaluations_count > 0
+          ? defs
+              .map((d) => `${d.label}: ${(w.criteria_averages?.[d.key] ?? 0).toFixed(2)}`)
+              .join(' | ')
+          : '—';
+      const delayPct =
+        w.delay_percent != null
+          ? w.delay_percent
+          : w.on_time_percent != null
+          ? Math.max(0, 100 - w.on_time_percent)
+          : null;
+      const lossPct = w.shortage_defect_percent ?? w.defect_percent;
+      return [
+        w.workshop_name,
+        w.category_label || '—',
+        w.evaluations_count,
+        criteriaSummary,
+        w.evaluations_count > 0 ? w.overall_avg.toFixed(2) : '—',
+        w.total_dispatches,
+        w.on_time_percent != null ? `${w.on_time_percent.toFixed(1)}%` : '—',
+        delayPct != null ? `${delayPct.toFixed(1)}%` : '—',
+        lossPct != null ? `${lossPct.toFixed(1)}%` : '—',
+        w.shortage_pieces ?? 0,
+        w.defect_pieces ?? 0
+      ];
+    });
+    exportCsv(datedFileName('مقارنة_أداء_المطابع_والورش'), headers, rows);
+    logAction('التقارير', `تصدير تقرير مقارنة أداء المطابع والورش (${list.length} جهة) إلى Excel`, {
       actionType: 'export'
     });
   };
@@ -2079,207 +2125,294 @@ export const ReportsView: React.FC<{ onNavigateToStage?: StageNavigateFn }> = ({
               ) : null}
 
               <SectionCard
-                title="جدول تقييم وأداء الورش"
-                subtitle="تفصيل الدرجات (من 5 نجوم) ونسبة الالتزام بالمواعيد ونسبة العيوب لكل ورشة"
+                title="مقارنة أداء المطابع والورش (بمعايير مخصصة لكل نوع جهة)"
+                subtitle="عرض مفصول للمطابع وورش المكن: متوسط كل معيار، نسبة التأخير في التسليم %، ونسبة العجز والهالك %"
               >
                 {evalLoading && !evalReport ? (
                   <LoadingBlock />
                 ) : !(evalReport?.workshops || []).length ? (
                   <EmptyState
-                    title="لا توجد ورش مطابقة للبحث"
-                    hint="يمكنك تقييم أي ورشة عند استلام تشغيلاتها من أقسام المطابع أو المكن أو التشطيب."
+                    title="لا توجد مطابع أو ورش مطابقة للبحث"
+                    hint="يمكنك تقييم أي مطبعة أو ورشة عند استلام تشغيلاتها من أقسام المطابع أو المكن أو التشطيب."
                     icon={<Star className="h-5 w-5" />}
                   />
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b border-slate-200 text-xs text-slate-500">
-                          <th className="py-2.5 w-8" />
-                          <th className="py-2.5 text-right font-semibold">الورشة والتخصص</th>
-                          <th className="py-2.5 text-center font-semibold">ميعاد التسليم</th>
-                          <th className="py-2.5 text-center font-semibold">جودة الشغل</th>
-                          <th className="py-2.5 text-center font-semibold">جودة التشطيب</th>
-                          <th className="py-2.5 text-center font-semibold">المتوسط العام</th>
-                          <th className="py-2.5 text-center font-semibold">إجمالي التشغيلات</th>
-                          <th className="py-2.5 text-center font-semibold">الالتزام %</th>
-                          <th className="py-2.5 text-center font-semibold">نسبة العيوب %</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {(evalReport?.workshops || []).map((row) => {
-                          const rowKey = row.workshop_id || row.workshop_name;
-                          const isExpanded = expandedWorkshopKey === rowKey;
-                          const hasEval = row.evaluations_count > 0;
-                          const renderScoreCell = (score: number) =>
-                            hasEval ? (
-                              <div className="inline-flex flex-col items-center gap-0.5">
-                                <span className="font-bold tabular-nums text-slate-800">
-                                  {score.toFixed(1)}
-                                </span>
-                                <span className="flex items-center gap-0.5">
-                                  {[1, 2, 3, 4, 5].map((s) => (
-                                    <Star
-                                      key={s}
-                                      className={`h-3 w-3 ${
-                                        s <= Math.round(score)
-                                          ? 'fill-amber-400 text-amber-500'
-                                          : 'fill-slate-100 text-slate-300'
-                                      }`}
-                                    />
-                                  ))}
-                                </span>
-                              </div>
-                            ) : (
-                              <span className="text-xs text-slate-400">—</span>
-                            );
+                  <div className="space-y-6">
+                    {(
+                      [
+                        {
+                          stage: 'printing' as WorkshopEvaluationStage,
+                          title: '🖨️ مقارنة أداء المطابع والتطريز',
+                          badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                        },
+                        {
+                          stage: 'sewing' as WorkshopEvaluationStage,
+                          title: '🧵 مقارنة أداء ورش المكن والخياطة',
+                          badgeClass: 'bg-amber-50 text-amber-800 border-amber-200'
+                        },
+                        {
+                          stage: 'finishing' as WorkshopEvaluationStage,
+                          title: '✨ مقارنة أداء ورش التشطيب',
+                          badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        }
+                      ] as const
+                    ).map((group) => {
+                      const groupRows = (evalReport?.workshops || []).filter(
+                        (w) => w.category === group.stage
+                      );
+                      if (!groupRows.length) return null;
+                      const criteriaDefs =
+                        evalReport?.criteria_definitions?.[group.stage] ||
+                        WORKSHOP_EVALUATION_CRITERIA[group.stage] ||
+                        [];
+                      const totalCols = criteriaDefs.length + 6;
 
-                          return (
-                            <React.Fragment key={rowKey}>
-                              <tr
-                                onClick={() =>
-                                  setExpandedWorkshopKey(isExpanded ? null : rowKey)
-                                }
-                                className={`cursor-pointer transition hover:bg-slate-50/80 ${
-                                  isExpanded ? 'bg-amber-50/40' : ''
-                                }`}
+                      return (
+                        <div
+                          key={group.stage}
+                          className="rounded-2xl border border-slate-200 overflow-hidden bg-white"
+                        >
+                          <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <h4 className="text-sm font-black text-slate-900">{group.title}</h4>
+                              <span
+                                className={`px-2 py-0.5 rounded-full border text-[11px] font-black tabular-nums ${group.badgeClass}`}
                               >
-                                <td className="py-3 text-center text-slate-400">
-                                  {row.recent_evaluations.length > 0 ? (
-                                    isExpanded ? (
-                                      <ChevronUp className="mx-auto h-4 w-4" />
-                                    ) : (
-                                      <ChevronDown className="mx-auto h-4 w-4" />
-                                    )
-                                  ) : null}
-                                </td>
-                                <td className="py-3 pr-1 text-right">
-                                  <p className="font-bold text-slate-900">{row.workshop_name}</p>
-                                  <div className="mt-0.5 flex flex-wrap gap-1">
-                                    {row.category_label && (
-                                      <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                                        {row.category_label}
-                                      </span>
-                                    )}
-                                    <span className="text-[10px] text-slate-400">
-                                      ({fmt(row.evaluations_count)} تقييم)
-                                    </span>
-                                  </div>
-                                </td>
-                                <td className="py-3 text-center">
-                                  {renderScoreCell(row.avg_delivery)}
-                                </td>
-                                <td className="py-3 text-center">
-                                  {renderScoreCell(row.avg_work_quality)}
-                                </td>
-                                <td className="py-3 text-center">
-                                  {renderScoreCell(row.avg_finishing_quality)}
-                                </td>
-                                <td className="py-3 text-center">
-                                  {hasEval ? (
-                                    <span
-                                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-black tabular-nums ${
-                                        row.overall_avg >= 4
-                                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                          : row.overall_avg >= 3
-                                          ? 'border-amber-200 bg-amber-50 text-amber-700'
-                                          : 'border-rose-200 bg-rose-50 text-rose-700'
-                                      }`}
-                                    >
-                                      <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
-                                      {row.overall_avg.toFixed(2)} / 5
-                                    </span>
-                                  ) : (
-                                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-400">
-                                      لم تُقيّم بعد
-                                    </span>
-                                  )}
-                                </td>
-                                <td className="py-3 text-center font-semibold tabular-nums text-slate-700">
-                                  {fmt(row.total_dispatches)}
-                                </td>
-                                <td className="py-3 text-center tabular-nums">
-                                  {row.on_time_percent != null ? (
-                                    <span
-                                      className={`font-bold ${
-                                        row.on_time_percent >= 80
-                                          ? 'text-emerald-600'
-                                          : row.on_time_percent >= 60
-                                          ? 'text-amber-600'
-                                          : 'text-rose-600'
-                                      }`}
-                                    >
-                                      {row.on_time_percent.toFixed(1)}%
-                                    </span>
-                                  ) : (
-                                    <span className="text-slate-400">—</span>
-                                  )}
-                                </td>
-                                <td className="py-3 text-center tabular-nums">
-                                  {row.defect_percent != null ? (
-                                    <span
-                                      className={`font-bold ${
-                                        row.defect_percent <= 3
-                                          ? 'text-emerald-600'
-                                          : row.defect_percent <= 8
-                                          ? 'text-amber-600'
-                                          : 'text-rose-600'
-                                      }`}
-                                    >
-                                      {row.defect_percent.toFixed(1)}%
-                                    </span>
-                                  ) : (
-                                    <span className="text-slate-400">—</span>
-                                  )}
-                                </td>
-                              </tr>
-                              {isExpanded && row.recent_evaluations.length > 0 && (
-                                <tr>
-                                  <td colSpan={9} className="bg-slate-50/70 px-4 py-3">
-                                    <p className="text-xs font-bold text-slate-700 mb-2">
-                                      أحدث التقييمات المسجّلة لورشة {row.workshop_name}:
-                                    </p>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                                      {row.recent_evaluations.map((ev) => (
-                                        <div
-                                          key={ev.id}
-                                          className="rounded-xl border border-slate-200 bg-white p-2.5 text-xs space-y-1"
-                                        >
-                                          <div className="flex items-center justify-between gap-2">
-                                            <span className="font-bold text-slate-800">
-                                              موديل {ev.model_code || '—'} • {row.category_label}
-                                            </span>
-                                            <span className="font-black text-amber-700 tabular-nums">
-                                              ⭐ {ev.overall_score.toFixed(2)} / 5
-                                            </span>
-                                          </div>
-                                          <div className="flex flex-wrap gap-2 text-[11px] text-slate-500">
-                                            <span>ميعاد: {ev.delivery_timeliness}/5</span>
-                                            <span>شغل: {ev.work_quality}/5</span>
-                                            <span>تشطيب: {ev.finishing_quality}/5</span>
-                                          </div>
-                                          {ev.notes && (
-                                            <p className="text-[11px] text-slate-600 bg-slate-50 rounded-lg px-2 py-1">
-                                              {ev.notes}
-                                            </p>
-                                          )}
-                                          <div className="flex items-center justify-between text-[10px] text-slate-400">
-                                            <span>بواسطة: {ev.evaluated_by || '—'}</span>
-                                            <span className="font-mono">
-                                              {ev.created_at ? ev.created_at.slice(0, 10) : ''}
-                                            </span>
-                                          </div>
-                                        </div>
-                                      ))}
-                                    </div>
-                                  </td>
+                                {fmt(groupRows.length)} جهة
+                              </span>
+                            </div>
+                            <span className="text-[11px] text-slate-500 font-semibold">
+                              المعايير: {criteriaDefs.map((d) => d.label).join(' • ')}
+                            </span>
+                          </div>
+
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-sm">
+                              <thead>
+                                <tr className="border-b border-slate-200 text-xs text-slate-500 bg-slate-50/40">
+                                  <th className="py-2.5 w-8" />
+                                  <th className="py-2.5 text-right font-semibold">
+                                    {group.stage === 'printing' ? 'المطبعة' : 'الورشة'}
+                                  </th>
+                                  {criteriaDefs.map((def) => (
+                                    <th key={def.key} className="py-2.5 text-center font-semibold">
+                                      {def.label}
+                                    </th>
+                                  ))}
+                                  <th className="py-2.5 text-center font-semibold">المتوسط العام</th>
+                                  <th className="py-2.5 text-center font-semibold">التشغيلات</th>
+                                  <th className="py-2.5 text-center font-semibold">نسبة التأخير %</th>
+                                  <th className="py-2.5 text-center font-semibold">العجز والهالك %</th>
                                 </tr>
-                              )}
-                            </React.Fragment>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100">
+                                {groupRows.map((row) => {
+                                  const rowKey = `${group.stage}-${row.workshop_id || row.workshop_name}`;
+                                  const isExpanded = expandedWorkshopKey === rowKey;
+                                  const hasEval = row.evaluations_count > 0;
+                                  const delayPct =
+                                    row.delay_percent != null
+                                      ? row.delay_percent
+                                      : row.on_time_percent != null
+                                      ? Math.max(0, 100 - row.on_time_percent)
+                                      : null;
+                                  const lossPct = row.shortage_defect_percent ?? row.defect_percent;
+                                  const shortageCount = row.shortage_pieces ?? 0;
+                                  const defectCount = row.defect_pieces ?? 0;
+
+                                  const renderScoreCell = (score?: number) =>
+                                    hasEval && score != null ? (
+                                      <div className="inline-flex flex-col items-center gap-0.5">
+                                        <span className="font-bold tabular-nums text-slate-800">
+                                          {score.toFixed(1)}
+                                        </span>
+                                        <span className="flex items-center gap-0.5">
+                                          {[1, 2, 3, 4, 5].map((s) => (
+                                            <Star
+                                              key={s}
+                                              className={`h-3 w-3 ${
+                                                s <= Math.round(score)
+                                                  ? 'fill-amber-400 text-amber-500'
+                                                  : 'fill-slate-100 text-slate-300'
+                                              }`}
+                                            />
+                                          ))}
+                                        </span>
+                                      </div>
+                                    ) : (
+                                      <span className="text-xs text-slate-400">—</span>
+                                    );
+
+                                  return (
+                                    <React.Fragment key={rowKey}>
+                                      <tr
+                                        onClick={() =>
+                                          setExpandedWorkshopKey(isExpanded ? null : rowKey)
+                                        }
+                                        className={`cursor-pointer transition hover:bg-slate-50/80 ${
+                                          isExpanded ? 'bg-amber-50/40' : ''
+                                        }`}
+                                      >
+                                        <td className="py-3 text-center text-slate-400">
+                                          {row.recent_evaluations.length > 0 ? (
+                                            isExpanded ? (
+                                              <ChevronUp className="mx-auto h-4 w-4" />
+                                            ) : (
+                                              <ChevronDown className="mx-auto h-4 w-4" />
+                                            )
+                                          ) : null}
+                                        </td>
+                                        <td className="py-3 pr-1 text-right">
+                                          <p className="font-bold text-slate-900">
+                                            {row.workshop_name}
+                                          </p>
+                                          <span className="text-[10px] text-slate-400">
+                                            ({fmt(row.evaluations_count)} تقييم)
+                                          </span>
+                                        </td>
+                                        {criteriaDefs.map((def) => (
+                                          <td key={def.key} className="py-3 text-center">
+                                            {renderScoreCell(row.criteria_averages?.[def.key])}
+                                          </td>
+                                        ))}
+                                        <td className="py-3 text-center">
+                                          {hasEval ? (
+                                            <span
+                                              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-black tabular-nums ${
+                                                row.overall_avg >= 4
+                                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                                  : row.overall_avg >= 3
+                                                  ? 'border-amber-200 bg-amber-50 text-amber-700'
+                                                  : 'border-rose-200 bg-rose-50 text-rose-700'
+                                              }`}
+                                            >
+                                              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
+                                              {row.overall_avg.toFixed(2)} / 5
+                                            </span>
+                                          ) : (
+                                            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-400">
+                                              لم تُقيّم بعد
+                                            </span>
+                                          )}
+                                        </td>
+                                        <td className="py-3 text-center font-semibold tabular-nums text-slate-700">
+                                          {fmt(row.total_dispatches)}
+                                        </td>
+                                        <td className="py-3 text-center tabular-nums">
+                                          {delayPct != null ? (
+                                            <div className="inline-flex flex-col items-center">
+                                              <span
+                                                className={`font-black ${
+                                                  delayPct <= 10
+                                                    ? 'text-emerald-600'
+                                                    : delayPct <= 30
+                                                    ? 'text-amber-600'
+                                                    : 'text-rose-600'
+                                                }`}
+                                              >
+                                                {delayPct.toFixed(1)}%
+                                              </span>
+                                              {row.timed_dispatches > 0 && (
+                                                <span className="text-[10px] text-slate-400">
+                                                  متأخر {fmt(row.delayed_count ?? 0)}/{fmt(row.timed_dispatches)}
+                                                </span>
+                                              )}
+                                            </div>
+                                          ) : (
+                                            <span className="text-slate-400">—</span>
+                                          )}
+                                        </td>
+                                        <td className="py-3 text-center tabular-nums">
+                                          {lossPct != null ? (
+                                            <div className="inline-flex flex-col items-center">
+                                              <span
+                                                className={`font-black ${
+                                                  lossPct <= 3
+                                                    ? 'text-emerald-600'
+                                                    : lossPct <= 8
+                                                    ? 'text-amber-600'
+                                                    : 'text-rose-600'
+                                                }`}
+                                              >
+                                                {lossPct.toFixed(1)}%
+                                              </span>
+                                              {(shortageCount > 0 || defectCount > 0) && (
+                                                <span className="text-[10px] text-slate-400">
+                                                  عجز {fmt(shortageCount)} • هالك {fmt(defectCount)}
+                                                </span>
+                                              )}
+                                            </div>
+                                          ) : (
+                                            <span className="text-slate-400">—</span>
+                                          )}
+                                        </td>
+                                      </tr>
+                                      {isExpanded && row.recent_evaluations.length > 0 && (
+                                        <tr>
+                                          <td colSpan={totalCols} className="bg-slate-50/70 px-4 py-3">
+                                            <p className="text-xs font-bold text-slate-700 mb-2">
+                                              أحدث التقييمات المسجّلة ({row.workshop_name}):
+                                            </p>
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                              {row.recent_evaluations.map((ev) => (
+                                                <div
+                                                  key={ev.id}
+                                                  className="rounded-xl border border-slate-200 bg-white p-2.5 text-xs space-y-1.5"
+                                                >
+                                                  <div className="flex items-center justify-between gap-2">
+                                                    <span className="font-bold text-slate-800">
+                                                      موديل {ev.model_code || '—'} • {row.category_label}
+                                                    </span>
+                                                    <span className="font-black text-amber-700 tabular-nums">
+                                                      ⭐ {ev.overall_score.toFixed(2)} / 5
+                                                    </span>
+                                                  </div>
+                                                  <div className="flex flex-wrap gap-1.5 text-[10.5px] text-slate-600">
+                                                    {criteriaDefs.map((def) => {
+                                                      const sc =
+                                                        ev.criteria_scores?.[def.key] ??
+                                                        (def.key === 'delivery_timeliness'
+                                                          ? ev.delivery_timeliness
+                                                          : def.key === 'overlock_cleanliness' ||
+                                                            def.key === 'finishing_quality'
+                                                          ? ev.finishing_quality
+                                                          : ev.work_quality);
+                                                      return (
+                                                        <span
+                                                          key={def.key}
+                                                          className="px-2 py-0.5 rounded-md bg-slate-100 font-bold tabular-nums"
+                                                        >
+                                                          {def.label}: {sc}/5
+                                                        </span>
+                                                      );
+                                                    })}
+                                                  </div>
+                                                  {ev.notes && (
+                                                    <p className="text-[11px] text-slate-600 bg-slate-50 rounded-lg px-2 py-1">
+                                                      {ev.notes}
+                                                    </p>
+                                                  )}
+                                                  <div className="flex items-center justify-between text-[10px] text-slate-400">
+                                                    <span>بواسطة: {ev.evaluated_by || '—'}</span>
+                                                    <span className="font-mono">
+                                                      {ev.created_at ? ev.created_at.slice(0, 10) : ''}
+                                                    </span>
+                                                  </div>
+                                                </div>
+                                              ))}
+                                            </div>
+                                          </td>
+                                        </tr>
+                                      )}
+                                    </React.Fragment>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </SectionCard>

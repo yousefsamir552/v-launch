@@ -268,7 +268,8 @@ export const QCView: React.FC = () => {
         createInitialEvaluationDraft(
           modalWorkshopSummary.expectedDate,
           modalWorkshopSummary.receivedAt,
-          modalWorkshopSummary.existingEvaluation
+          modalWorkshopSummary.existingEvaluation,
+          modalWorkshopSummary.stage
         )
       );
     } else {
@@ -445,6 +446,7 @@ export const QCView: React.FC = () => {
       deliveryTimeliness: evalDraft.deliveryTimeliness,
       workQuality: evalDraft.workQuality,
       finishingQuality: evalDraft.finishingQuality,
+      criteriaScores: evalDraft.criteriaScores,
       notes: evalDraft.notes
     });
   };
@@ -1671,6 +1673,7 @@ export const QCView: React.FC = () => {
               {modalWorkshopSummary && canEdit && (
                 <InlineWorkshopEvaluationBox
                   workshopName={modalWorkshopSummary.workshopName}
+                  stage={modalWorkshopSummary.stage}
                   expectedDate={modalWorkshopSummary.expectedDate}
                   actualDate={modalWorkshopSummary.receivedAt}
                   title={

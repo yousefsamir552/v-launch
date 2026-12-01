@@ -19,6 +19,11 @@ from .models_auth import UserProfile
 from .models_production import ModelItem
 from .models_chat import (
     CHAT_ALLOWED_REACTION_EMOJIS,
+    CHAT_BOT_ALERT_TOPIC_LABELS,
+    CHAT_BOT_ALERT_TOPICS,
+    CHAT_BOT_TOPIC_LOW_STOCK,
+    CHAT_BOT_TOPIC_SHORTAGES,
+    CHAT_BOT_TOPIC_STAGE_READY,
     CHAT_CONVERSATION_TYPE_DIRECT,
     CHAT_CONVERSATION_TYPE_GROUP,
     CHAT_DELETED_PLACEHOLDER,
@@ -32,6 +37,8 @@ from .models_chat import (
     CHAT_RING_EXPIRY_SECONDS,
     CHAT_SENDER_DELETE_WINDOW_HOURS,
     CHAT_SOFT_DELETE_RETENTION_HOURS,
+    CHAT_SYSTEM_BOT_KEY,
+    CHAT_SYSTEM_BOT_NAME,
     CHAT_TYPING_MODE_IDLE,
     CHAT_TYPING_MODE_RECORDING,
     CHAT_TYPING_MODE_TYPING,
@@ -293,6 +300,83 @@ def _build_model_card_snapshot(model_id_raw, fallback_snapshot=None):
     return None, None
 
 
+def _normalize_bot_alert_topics(raw) -> list:
+    """Normalizes a list of bot alert topics to unique valid keys in canonical order."""
+    if not isinstance(raw, (list, tuple, set)):
+        return []
+    seen = set()
+    cleaned = []
+    for item in raw:
+        key = str(item or '').strip().lower()
+        if key in CHAT_BOT_ALERT_TOPICS and key not in seen:
+            seen.add(key)
+            cleaned.append(key)
+    return cleaned
+
+
+def emit_chat_bot_alert(topic: str, content: str, model_item=None) -> list:
+    """
+    دالة مساعدة خفيفة وآمنة لبوت التنبيهات التلقائي (🤖 بوت المصنع):
+    مُغلّفة بالكامل بـ try/except حتى لا تعطل أي عملية إنتاجية أبداً.
+    تُرسل رسالة تلقائية في كل جروب مشترك في `topic` مع إرفاق `attached_model_snapshot`
+    تلقائياً إذا كان التنبيه يخص موديلاً.
+    """
+    try:
+        clean_topic = str(topic or '').strip().lower()
+        clean_content = str(content or '').strip()
+        if clean_topic not in CHAT_BOT_ALERT_TOPICS or not clean_content:
+            return []
+
+        # فلترة في بايثون لضمان التوافق 100% بين PostgreSQL و SQLite مع JSONField.
+        target_convs = [
+            conv
+            for conv in ChatConversation.objects.filter(
+                conversation_type=CHAT_CONVERSATION_TYPE_GROUP
+            ).only('id', 'auto_alert_topics')
+            if clean_topic in (conv.auto_alert_topics or [])
+        ]
+        if not target_convs:
+            return []
+
+        attached_model_id = ''
+        attached_model_snapshot = None
+        msg_type = CHAT_MESSAGE_TYPE_TEXT
+        if model_item is not None:
+            model_identifier = (
+                getattr(model_item, 'client_id', None)
+                or getattr(model_item, 'pk', None)
+                or model_item
+            )
+            mid, snap = _build_model_card_snapshot(model_identifier)
+            if mid and snap:
+                attached_model_id = mid
+                attached_model_snapshot = snap
+                msg_type = CHAT_MESSAGE_TYPE_MODEL_CARD
+
+        now = timezone.now()
+        created_ids = []
+        for conv in target_convs:
+            msg = ChatMessage.objects.create(
+                conversation=conv,
+                sender=None,
+                sender_key=CHAT_SYSTEM_BOT_KEY,
+                sender_name=CHAT_SYSTEM_BOT_NAME,
+                message_type=msg_type,
+                content=clean_content,
+                attached_model_id=attached_model_id,
+                attached_model_snapshot=attached_model_snapshot,
+            )
+            ChatConversation.objects.filter(pk=conv.pk).update(
+                last_message_at=now,
+                updated_at=now,
+            )
+            created_ids.append(msg.id)
+        return created_ids
+    except Exception:
+        logger.warning('emit_chat_bot_alert(%s) failed silently', topic, exc_info=True)
+        return []
+
+
 def _extract_mentions(content: str, raw_mentioned_keys, raw_mentions_all, conv_memberships, sender_key: str):
     """Normalizes explicit + text-detected @mentions and @الكل / @all."""
     text = content or ''
@@ -497,6 +581,7 @@ def _serialize_message(
             'conversation_id': msg.conversation_id,
             'sender_key': msg.sender_key,
             'sender_name': msg.sender_name or 'مستخدم',
+            'is_bot': msg.sender_key == CHAT_SYSTEM_BOT_KEY,
             'message_type': msg.message_type,
             'content': CHAT_DELETED_PLACEHOLDER,
             'media_url': '',
@@ -568,12 +653,13 @@ def _serialize_message(
         'conversation_id': msg.conversation_id,
         'sender_key': msg.sender_key,
         'sender_name': msg.sender_name or 'مستخدم',
+        'is_bot': msg.sender_key == CHAT_SYSTEM_BOT_KEY,
         'message_type': msg.message_type,
         'content': msg.content or '',
         'media_url': msg.media_url or '',
         'audio_duration_seconds': msg.audio_duration_seconds,
         'attached_model_id': msg.attached_model_id or '',
-        'attached_model_snapshot': msg.attached_model_snapshot if msg.message_type == CHAT_MESSAGE_TYPE_MODEL_CARD else None,
+        'attached_model_snapshot': msg.attached_model_snapshot if (msg.message_type == CHAT_MESSAGE_TYPE_MODEL_CARD or msg.attached_model_snapshot) else None,
         'reply_to_id': msg.reply_to_id,
         'reply_to': reply_payload,
         'is_forwarded': bool(msg.is_forwarded),
@@ -729,6 +815,7 @@ def _serialize_conversation(
         'is_muted': bool(viewer_membership.is_muted) if viewer_membership else False,
         'last_message': last_message_payload,
         'last_message_at': conv.last_message_at.isoformat() if conv.last_message_at else None,
+        'auto_alert_topics': _normalize_bot_alert_topics(conv.auto_alert_topics) if conv.conversation_type == CHAT_CONVERSATION_TYPE_GROUP else [],
         'can_manage_members': can_manage_members,
         'created_at': conv.created_at.isoformat() if conv.created_at else None,
         'updated_at': conv.updated_at.isoformat() if conv.updated_at else None,
@@ -963,6 +1050,7 @@ class ChatConversationListCreateView(BaseChatAPIView):
                 resolved_members.append(u)
 
         actor_fk = safe_actor_profile(request)
+        auto_alert_topics = _normalize_bot_alert_topics(data.get('auto_alert_topics'))
         with transaction.atomic():
             conv = ChatConversation.objects.create(
                 conversation_type=CHAT_CONVERSATION_TYPE_GROUP,
@@ -971,6 +1059,7 @@ class ChatConversationListCreateView(BaseChatAPIView):
                 created_by=actor_fk,
                 created_by_key=my_key,
                 created_by_name=safe_actor_name(profile),
+                auto_alert_topics=auto_alert_topics,
                 last_message_at=now,
             )
             ChatMembership.objects.create(
@@ -2085,6 +2174,62 @@ class ChatConversationToggleMuteView(BaseChatAPIView):
             'conversation_id': conv.id,
             'is_muted': bool(mem.is_muted),
         })
+
+
+class ChatConversationBotAlertsView(BaseChatAPIView):
+    """
+    PATCH /api/chat/conversations/<pk>/bot-alerts/ —
+    تحديث مواضيع تنبيهات «🤖 بوت المصنع التلقائي» للجروب (shortages / low_stock / stage_ready).
+    """
+
+    def patch(self, request, pk):
+        profile, my_key, viewer_is_sudo = self._actor(request)
+        conv = get_object_or_404(ChatConversation, pk=pk)
+        if conv.conversation_type != CHAT_CONVERSATION_TYPE_GROUP:
+            return Response(
+                {'detail': 'تنبيهات بوت المصنع متاحة للجروبات فقط.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        mem = ChatMembership.objects.filter(conversation=conv, user_key=my_key).first()
+        if not (viewer_is_sudo or conv.created_by_key == my_key or (mem and mem.is_admin)):
+            return Response(
+                {'detail': 'تعديل إعدادات بوت التنبيهات متاح لمنشئ الجروب أو المشرف فقط.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        data = request.data or {}
+        raw_topics = data.get('auto_alert_topics')
+        if raw_topics is None:
+            raw_topics = data.get('topics', [])
+        if not isinstance(raw_topics, list):
+            return Response(
+                {'detail': 'قائمة مواضيع التنبيهات يجب أن تكون مصفوفة.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        cleaned = _normalize_bot_alert_topics(raw_topics)
+        conv.auto_alert_topics = cleaned
+        conv.save(update_fields=['auto_alert_topics', 'updated_at'])
+
+        now = timezone.now()
+        online_keys, last_seen_map = _build_presence_maps(now, viewer_is_sudo)
+        last_msg = conv.messages.order_by('-created_at', '-id').first()
+        unread = 0
+        if mem:
+            per_conv, _ = _compute_unread_counts([mem], my_key)
+            unread = per_conv.get(str(conv.id), 0)
+        return Response(
+            _serialize_conversation(
+                conv,
+                viewer_key=my_key,
+                viewer_is_sudo=viewer_is_sudo,
+                online_keys=online_keys,
+                last_seen_map=last_seen_map,
+                unread_count=unread,
+                last_msg=last_msg,
+                now=now,
+            )
+        )
 
 
 class ChatMessageForwardView(BaseChatAPIView):

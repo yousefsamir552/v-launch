@@ -434,6 +434,7 @@ class ModelItemViewSet(BasePermViewSet):
         'start_assembly_stage': 'assembly_packaging',
         'receive_assembly_stage': 'assembly_packaging',
         'part_stages': 'assembly_packaging',
+        'duplicate': 'design',
         'create': 'design',
         'destroy': 'design',
     }
@@ -467,6 +468,17 @@ class ModelItemViewSet(BasePermViewSet):
         if action_name in ('rollback_preview', 'rollback_stage'):
             if not can_rollback_model_stage(profile):
                 raise PermissionDenied('ليس لديك صلاحية التراجع عن مراحل الموديلات (History / Undo)')
+            return
+
+        # ملاحظات وتايم لاين الموديل (Odoo Chatter): متاحة للقراءة والكتابة لأي مستخدم مخوّل برؤية الموديلات.
+        if action_name == 'chatter':
+            if not (
+                can_rollback_model_stage(profile)
+                or can_access_dozens_packing(profile)
+                or can_access_finished_goods_warehouse(profile)
+                or any(self._section_allowed(profile, s) for s in self.MODEL_READ_SECTIONS)
+            ):
+                raise PermissionDenied('ليس لديك صلاحية الوصول إلى ملاحظات الموديل')
             return
 
         if request.method in permissions.SAFE_METHODS:
@@ -1157,6 +1169,27 @@ class ModelItemViewSet(BasePermViewSet):
             # Re-sync reserved quantities after moving model to 'في القص'
             sync_reserved_quantities()
 
+            # فحص انخفاض الأقمشة المصروفة تحت حد الأمان لإرسال تنبيه بوت المصنع (low_stock)
+            try:
+                gs = GlobalSettings.objects.first()
+                fab_threshold = float(getattr(gs, 'fabric_alert_threshold', 20) or 20)
+                if fab_threshold > 0 and issued_fabrics:
+                    low_msgs = []
+                    for req in reqs:
+                        col = req.color
+                        if col and float(col.quantity or 0) <= fab_threshold:
+                            lbl = f"{col.fabric.name} - {col.color_code}" + (f" ({col.color_name})" if col.color_name else '')
+                            low_msgs.append(f"{lbl}: متبقي {float(col.quantity or 0):g} {col.fabric.unit}")
+                    if low_msgs:
+                        from .views_chat import emit_chat_bot_alert
+                        emit_chat_bot_alert(
+                            'low_stock',
+                            f"⚠️ تنبيه نقص قماش بعد الصرف للموديل {model.model_code}: " + " | ".join(low_msgs[:4]),
+                            model_item=model,
+                        )
+            except Exception:
+                pass
+
             combined_notes = f"تم صرف الأقمشة للعدد المستهدف {model.target_cut_quantity} قطعة"
             if model.design_notes:
                 combined_notes += f" | ملاحظات التصميم: {model.design_notes}"
@@ -1399,6 +1432,23 @@ class ModelItemViewSet(BasePermViewSet):
                 for item in issued_list
             ],
         )
+        try:
+            low_acc_msgs = []
+            for item in issued_list:
+                acc_obj = resolve_by_id(Accessory, item.get('accessory_id'))
+                if acc_obj and acc_obj.deficit_quantity > 0:
+                    low_acc_msgs.append(
+                        f"{acc_obj.name}: متبقي {float(acc_obj.current_stock or 0):g} {acc_obj.unit} (حد الأمان {float(acc_obj.min_threshold or 0):g})"
+                    )
+            if low_acc_msgs:
+                from .views_chat import emit_chat_bot_alert
+                emit_chat_bot_alert(
+                    'low_stock',
+                    f"⚠️ تنبيه نقص إكسسوار بعد الصرف للموديل {model.model_code}: " + " | ".join(low_acc_msgs[:4]),
+                    model_item=model,
+                )
+        except Exception:
+            pass
         return Response({
             'message': 'تم صرف وتسليم الإكسسوارات وتحديث رصيد المخزن بنجاح.',
             'model': ModelItemSerializer(model, context={'request': request}).data,
@@ -1847,6 +1897,15 @@ class ModelItemViewSet(BasePermViewSet):
             f'{model.model_code} - {disp.workshop_name}',
             'سعر تشغيل القطعة', disp.cost_per_piece,
         )
+        try:
+            from .views_chat import emit_chat_bot_alert
+            emit_chat_bot_alert(
+                'stage_ready',
+                f"🧵 انتقال لمرحلة المكن: تم إرسال {pieces_count} قطعة ({disp.piece_label or disp.piece_type}) من الموديل {model.model_code} إلى ورشة ({disp.workshop_name}).",
+                model_item=model,
+            )
+        except Exception:
+            pass
         return Response(SewingDispatchSerializer(disp, context={'request': request}).data)
 
     @action(detail=True, methods=['post'])
@@ -2136,6 +2195,16 @@ class ModelItemViewSet(BasePermViewSet):
 
         # Only return the parts touched by this request so the client never duplicates
         # records belonging to the other garment parts.
+        if defects > 0:
+            try:
+                from .views_chat import emit_chat_bot_alert
+                emit_chat_bot_alert(
+                    'shortages',
+                    f"⚠️ تنبيه عجز وهوالك في الفرز ({stage_label}) للموديل {model.model_code}: تم تسجيل {defects} قطعة تالفة/عجز مقابل {counted} قطعة سليمة.",
+                    model_item=model,
+                )
+            except Exception:
+                pass
         affected_parts = {r.part_type for r in saved_records if r.part_type} or {default_part_type}
         all_model_qc = QCRecord.objects.filter(
             model=model, stage=stage, part_type__in=affected_parts
@@ -2185,6 +2254,15 @@ class ModelItemViewSet(BasePermViewSet):
             target_name=model.model_code,
             details=f"اعتماد الفرز وجاهزية الإرسال للمطابع للموديل {model.model_code}",
         )
+        try:
+            from .views_chat import emit_chat_bot_alert
+            emit_chat_bot_alert(
+                'stage_ready',
+                f"🚀 جاهز للمطابع: تم اعتماد الفرز للموديل {model.model_code} وأصبح جاهزاً للتسليم للمطبعة.",
+                model_item=model,
+            )
+        except Exception:
+            pass
         return Response(ModelItemSerializer(model, context={'request': request}).data)
 
     @action(detail=True, methods=['post'])
@@ -2651,6 +2729,16 @@ class ModelItemViewSet(BasePermViewSet):
                     {'field': 'shortage_pieces', 'label': 'العجز', 'old': '—', 'new': str(record.shortage_pieces)},
                 ],
             )
+            if int(record.shortage_pieces or 0) > 0:
+                try:
+                    from .views_chat import emit_chat_bot_alert
+                    emit_chat_bot_alert(
+                        'shortages',
+                        f"⚠️ تنبيه عجز في الدَست للموديل {model.model_code}: المتوقع {record.expected_pieces} قطعة، المنفذ {record.completed_pieces} قطعة — العجز: {record.shortage_pieces} قطعة.",
+                        model_item=model,
+                    )
+                except Exception:
+                    pass
         return Response({
             'model': ModelItemSerializer(model, context={'request': request}).data,
             'assemblyStageRecord': AssemblyStageRecordSerializer(
@@ -2703,6 +2791,16 @@ class ModelItemViewSet(BasePermViewSet):
                     {'field': 'shortage_pieces', 'label': 'العجز', 'old': '—', 'new': str(record.shortage_pieces)},
                 ],
             )
+            if int(record.shortage_pieces or 0) > 0:
+                try:
+                    from .views_chat import emit_chat_bot_alert
+                    emit_chat_bot_alert(
+                        'shortages',
+                        f"⚠️ تنبيه عجز في الدَست للموديل {model.model_code}: المتوقع {record.expected_pieces} قطعة، المنفذ {record.completed_pieces} قطعة — العجز: {record.shortage_pieces} قطعة.",
+                        model_item=model,
+                    )
+                except Exception:
+                    pass
         return Response({
             'model': ModelItemSerializer(model, context={'request': request}).data,
             'assemblyStageRecord': AssemblyStageRecordSerializer(
@@ -2755,6 +2853,300 @@ class ModelItemViewSet(BasePermViewSet):
             'model': ModelItemSerializer(updated_model, context={'request': request}).data,
             'preview': build_rollback_preview(updated_model),
         })
+
+    @action(detail=True, methods=['get', 'post'], url_path='chatter')
+    def chatter(self, request, pk=None):
+        """
+        ملاحظات وتايم لاين الموديل (Odoo Chatter):
+        - GET  /api/models/<id>/chatter/?filter=all|notes|system
+          يُرجع خطاً زمنياً موحّداً ومرتباً يجمع أحداث ModelTimeline التلقائية + ملاحظات الفريق ModelChatterNote.
+        - POST /api/models/<id>/chatter/
+          إضافة ملاحظة جديدة مع دعم @منشن وإرفاق صورة اختيارية (R2) وتسجيلها في AuditLog مع توافق Sudo.
+        """
+        model = self.get_object()
+        if request.method == 'GET':
+            filter_mode = str(request.query_params.get('filter') or 'all').strip().lower()
+            if filter_mode not in ('all', 'notes', 'system'):
+                filter_mode = 'all'
+
+            timeline_qs = ModelTimeline.objects.filter(model=model).order_by('-timestamp', '-id')
+            notes_qs = ModelChatterNote.objects.filter(model_item=model).select_related('author').order_by('-created_at', '-id')
+
+            system_entries = []
+            for tl in timeline_qs:
+                iso_ts = tl.timestamp.isoformat() if tl.timestamp else ''
+                system_entries.append({
+                    'id': f"tl-{get_ext_id(tl)}",
+                    'raw_id': get_ext_id(tl),
+                    'entry_type': 'system',
+                    'stage': tl.stage or '',
+                    'title': tl.title or tl.stage or 'حدث نظام',
+                    'body': tl.notes or '',
+                    'author_name': tl.user or 'النظام',
+                    'author_key': '',
+                    'mentioned_user_keys': [],
+                    'attachment_url': '',
+                    'details': tl.details if isinstance(tl.details, dict) else {},
+                    'timestamp_str': tl.timestamp_str or (tl.timestamp.strftime('%Y-%m-%d %H:%M') if tl.timestamp else ''),
+                    'created_at': iso_ts,
+                })
+
+            note_entries = []
+            for note in notes_qs:
+                iso_ts = note.created_at.isoformat() if note.created_at else ''
+                author_key = ''
+                if note.author_id and note.author is not None:
+                    author_key = note.author.client_id or str(note.author_id)
+                note_entries.append({
+                    'id': f"note-{get_ext_id(note)}",
+                    'raw_id': get_ext_id(note),
+                    'entry_type': 'note',
+                    'stage': '',
+                    'title': 'ملاحظة فريق',
+                    'body': note.body or '',
+                    'author_name': note.author_name or (note.author.real_name if note.author_id and note.author else 'مستخدم'),
+                    'author_key': author_key,
+                    'mentioned_user_keys': list(note.mentioned_user_keys or []),
+                    'attachment_url': note.attachment_url or '',
+                    'details': {},
+                    'timestamp_str': note.created_at.strftime('%Y-%m-%d %H:%M') if note.created_at else '',
+                    'created_at': iso_ts,
+                })
+
+            if filter_mode == 'notes':
+                combined = note_entries
+            elif filter_mode == 'system':
+                combined = system_entries
+            else:
+                combined = sorted(
+                    system_entries + note_entries,
+                    key=lambda item: (item.get('created_at') or '', item.get('id') or ''),
+                    reverse=True,
+                )
+
+            return Response({
+                'model_id': get_ext_id(model),
+                'model_code': model.model_code,
+                'filter': filter_mode,
+                'notes_count': len(note_entries),
+                'system_count': len(system_entries),
+                'total_count': len(note_entries) + len(system_entries),
+                'items': combined,
+            })
+
+        # POST: إضافة ملاحظة جديدة
+        data = request.data if isinstance(request.data, dict) else {}
+        body = str(data.get('body') or data.get('notes') or '').strip()
+        raw_attachment = str(data.get('attachment_url') or data.get('attachmentUrl') or '').strip()
+        if not body and not raw_attachment:
+            return Response(
+                {'detail': 'يجب كتابة نص الملاحظة أو إرفاق صورة على الأقل.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        attachment_url = ''
+        if raw_attachment:
+            try:
+                attachment_url = clean_image_value(raw_attachment, 'chatter', 'صورة مرفق الملاحظة') or ''
+            except Exception as exc:
+                return Response(
+                    {'detail': format_validation_error(exc, 'تعذر معالجة الصورة المرفقة')},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        raw_mentions = data.get('mentioned_user_keys') or data.get('mentionedUserKeys') or []
+        mentioned_keys = []
+        if isinstance(raw_mentions, list):
+            seen_m = set()
+            for k in raw_mentions:
+                ck = str(k or '').strip()
+                if ck and ck not in seen_m:
+                    seen_m.add(ck)
+                    mentioned_keys.append(ck)
+
+        profile = getattr(request, 'user_profile', None)
+        actor_fk = safe_actor_profile(request)
+        author_name = safe_actor_name(profile, fallback='مستخدم')
+
+        note = ModelChatterNote.objects.create(
+            model_item=model,
+            author=actor_fk,
+            author_name=author_name,
+            body=body,
+            mentioned_user_keys=mentioned_keys,
+            attachment_url=attachment_url,
+        )
+
+        preview_txt = (body[:90] + '…') if len(body) > 90 else (body or 'صورة مرفقة')
+        set_audit_meta(
+            request,
+            section='الموديلات',
+            action_type='create',
+            target_name=model.model_code,
+            details=f"إضافة ملاحظة Chatter على الموديل {model.model_code}: {preview_txt}",
+            changes=[
+                {'field': 'chatter_note', 'label': 'ملاحظة الموديل', 'old': '—', 'new': preview_txt},
+            ],
+        )
+
+        author_key = (actor_fk.client_id or str(actor_fk.pk)) if actor_fk is not None else ''
+        return Response({
+            'id': f"note-{get_ext_id(note)}",
+            'raw_id': get_ext_id(note),
+            'entry_type': 'note',
+            'stage': '',
+            'title': 'ملاحظة فريق',
+            'body': note.body or '',
+            'author_name': note.author_name,
+            'author_key': author_key,
+            'mentioned_user_keys': list(note.mentioned_user_keys or []),
+            'attachment_url': note.attachment_url or '',
+            'details': {},
+            'timestamp_str': note.created_at.strftime('%Y-%m-%d %H:%M') if note.created_at else '',
+            'created_at': note.created_at.isoformat() if note.created_at else '',
+        }, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'], url_path='duplicate')
+    def duplicate(self, request, pk=None):
+        """
+        نسخ كموديل جديد (Duplicate Model) في قسم التصميم:
+        ينشئ موديلاً جديداً في مرحلة التصميم منسوخاً منه (النوع، المصنع، فئة المقاسات، التركيب/القطع،
+        خطة الأقمشة، وخطة الإكسسوارات) مع تصفير جميع الكميات المصروفة (issued_quantity = 0)
+        وبدون نسخ أي سجلات قص أو فرز أو مطابع أو مكن أو مخزون تام أو خصم أي رصيد مخزن.
+        """
+        source = self.get_object()
+        data = request.data if isinstance(request.data, dict) else {}
+        new_code = str(data.get('new_model_code') or data.get('newModelCode') or '').strip().upper()
+        if not new_code:
+            return Response({'detail': 'كود الموديل الجديد مطلوب.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        existing = ModelItem.objects.filter(model_code__iexact=new_code).first()
+        if existing and not existing.is_deleted:
+            return Response(
+                {'detail': f'كود الموديل ({new_code}) مستخدم بالفعل! اختر كوداً آخر.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        copy_fabrics = parse_bool_flag(data.get('copy_fabrics', data.get('copyFabrics', True)), default=True)
+        copy_accessories = parse_bool_flag(data.get('copy_accessories', data.get('copyAccessories', True)), default=True)
+        copy_sizes = parse_bool_flag(data.get('copy_sizes', data.get('copySizes', True)), default=True)
+
+        profile = getattr(request, 'user_profile', None)
+        user_name = safe_actor_name(profile, fallback='مسؤول التصميم')
+        now_str = timezone.now().strftime('%Y-%m-%d %H:%M')
+
+        with transaction.atomic():
+            if existing and existing.is_deleted:
+                _archive_soft_deleted_model_code(existing)
+
+            comp = source.garment_composition or DEFAULT_GARMENT_COMPOSITION
+            if comp not in COMPOSITION_TO_PARTS:
+                comp = DEFAULT_GARMENT_COMPOSITION
+            parts = list(source.garment_parts or COMPOSITION_TO_PARTS[comp])
+
+            new_model = ModelItem(
+                model_code=new_code,
+                model_type=source.model_type or 'أولادي',
+                factory=source.factory,
+                status='مرحلة التصميم',
+                size_category_id=(source.size_category_id or '') if copy_sizes else '',
+                main_marker_url='',
+                print_marker_url='',
+                target_cut_quantity=int(source.target_cut_quantity or 0),
+                total_cut_pieces=0,
+                garment_composition=comp,
+                garment_parts=parts,
+                part_stages={},
+                design_notes=source.design_notes or '',
+                notes_shirt=source.notes_shirt or '',
+                notes_pants=source.notes_pants or '',
+                notes_jacket=source.notes_jacket or '',
+                image=source.image or '',
+            )
+            new_model._skip_timeline_signal = True
+            new_model.save()
+
+            copied_fabrics_count = 0
+            if copy_fabrics:
+                src_reqs = list(ModelRequirement.objects.filter(model=source).select_related('color').order_by('id'))
+                for req in src_reqs:
+                    ModelRequirement.objects.create(
+                        model=new_model,
+                        color=req.color,
+                        part_name=req.part_name,
+                        planned_quantity=float(req.planned_quantity or 0.0),
+                        unit_price_snapshot=req.unit_price_snapshot or Decimal('0.00'),
+                    )
+                    copied_fabrics_count += 1
+
+            copied_accessories_count = 0
+            if copy_accessories:
+                src_accs = list(ModelAccessory.objects.filter(model=source).order_by('id'))
+                for acc in src_accs:
+                    ModelAccessory.objects.create(
+                        model=new_model,
+                        accessory_id_ref=acc.accessory_id_ref,
+                        accessory_code=acc.accessory_code,
+                        accessory_name=acc.accessory_name,
+                        target_type=acc.target_type,
+                        piece_consumption=acc.piece_consumption,
+                        planned_quantity=acc.planned_quantity,
+                        unit=acc.unit,
+                        image=acc.image,
+                        unit_price_snapshot=acc.unit_price_snapshot or Decimal('0.00'),
+                        is_issued=False,
+                        issued_quantity=Decimal('0'),
+                        issued_to='',
+                        issued_at='',
+                        issued_by='',
+                    )
+                    copied_accessories_count += 1
+
+            ModelTimeline.objects.create(
+                model=new_model,
+                stage='مرحلة التصميم',
+                title=f'إنشاء الموديل بالنسخ من {source.model_code}',
+                notes=(
+                    f"تم نسخ الموديل {new_code} من الموديل {source.model_code} "
+                    f"(أقمشة مخططة: {copied_fabrics_count}، إكسسوارات مخططة: {copied_accessories_count}، "
+                    f"بكميات مصروفة = 0 وبدون أي خصم من المخازن)."
+                ),
+                user=user_name,
+                timestamp_str=now_str,
+                details={
+                    'phase_type': 'design_duplicate',
+                    'source_model_id': get_ext_id(source),
+                    'source_model_code': source.model_code,
+                    'copied_fabrics_count': copied_fabrics_count,
+                    'copied_accessories_count': copied_accessories_count,
+                    'copy_sizes': copy_sizes,
+                    'operator_name': user_name,
+                },
+            )
+
+        sync_reserved_quantities()
+        self._audit_created_instance = new_model
+        set_audit_meta(
+            request,
+            section='التصميم',
+            action_type='create',
+            target_name=new_model.model_code,
+            details=(
+                f"نسخ الموديل {source.model_code} إلى موديل جديد {new_model.model_code} في مرحلة التصميم "
+                f"(أقمشة: {copied_fabrics_count}، إكسسوارات: {copied_accessories_count}، مصروف = 0)"
+            ),
+            changes=[
+                {'field': 'source_model_code', 'label': 'الموديل الأصلي', 'old': source.model_code, 'new': new_model.model_code},
+                {'field': 'copied_fabrics', 'label': 'خطة الأقمشة المنسوخة', 'old': '—', 'new': str(copied_fabrics_count)},
+                {'field': 'copied_accessories', 'label': 'خطة الإكسسوارات المنسوخة', 'old': '—', 'new': str(copied_accessories_count)},
+            ],
+        )
+
+        payload = ModelItemSerializer(new_model, context={'request': request}).data
+        payload['copied_fabrics_count'] = copied_fabrics_count
+        payload['copied_accessories_count'] = copied_accessories_count
+        payload['source_model_code'] = source.model_code
+        return Response(payload, status=status.HTTP_201_CREATED)
 
 
 class ModelRequirementViewSet(BasePermViewSet):

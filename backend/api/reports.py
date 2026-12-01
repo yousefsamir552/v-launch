@@ -26,6 +26,8 @@ from .models import (
     Workshop,
     WorkshopEvaluation,
     WORKSHOP_EVALUATION_STAGE_LABELS,
+    WORKSHOP_EVALUATION_CRITERIA,
+    get_workshop_criteria_defs,
     GlobalSettings,
     PART_TYPE_CHOICES,
     COMPOSITION_TO_PARTS,
@@ -1717,6 +1719,7 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
         if key is None:
             return None
         if key not in rows_map:
+            stage_defs = get_workshop_criteria_defs(stage_key)
             rows_map[key] = {
                 'workshop_id': (workshop_obj.client_id or str(workshop_obj.pk)) if workshop_obj else '',
                 'workshop_name': display_name,
@@ -1726,16 +1729,21 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
                 'delivery_scores': [],
                 'work_scores': [],
                 'finishing_scores': [],
+                'overall_scores': [],
+                'criteria_scores_map': {ckey: [] for ckey, _clabel in stage_defs},
                 'total_dispatches': 0,
                 'completed_dispatches': 0,
                 'timed_dispatches': 0,
                 'on_time_count': 0,
+                'delayed_count': 0,
+                'dispatched_pieces': 0,
+                'dispatch_shortage_pieces': 0,
                 'model_part_pairs': set(),
                 'recent_evaluations': [],
             }
         return rows_map[key]
 
-    # 1) تجميع الإرساليات (المطابع / المكن / التشطيب) لحساب إجمالي التشغيلات ونسبة الالتزام بالمواعيد.
+    # 1) تجميع الإرساليات (المطابع / المكن / التشطيب) لحساب إجمالي التشغيلات ونسبة الالتزام/التأخير والعجز.
     if clean_category in ('all', 'printing'):
         p_qs = PrintDispatch.objects.filter(model__is_deleted=False).select_related('workshop', 'model')
         if start:
@@ -1747,14 +1755,21 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
             if not row:
                 continue
             row['total_dispatches'] += 1
+            sent_pcs = int(disp.pieces_count or 0)
+            row['dispatched_pieces'] += sent_pcs
             row['model_part_pairs'].add((disp.model_id, _part_key(disp.piece_type)))
             is_done = disp.status in RECEIVED_DISPATCH_STATUSES
             if is_done:
                 row['completed_dispatches'] += 1
+                rec_pcs = int(disp.received_pieces or 0)
+                if sent_pcs > 0 and 0 < rec_pcs < sent_pcs:
+                    row['dispatch_shortage_pieces'] += (sent_pcs - rec_pcs)
                 if disp.expected_delivery_date and disp.received_date:
                     row['timed_dispatches'] += 1
                     if disp.received_date <= disp.expected_delivery_date:
                         row['on_time_count'] += 1
+                    else:
+                        row['delayed_count'] += 1
 
     if clean_category in ('all', 'sewing'):
         s_qs = SewingDispatch.objects.filter(model__is_deleted=False).select_related('workshop', 'model')
@@ -1767,14 +1782,21 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
             if not row:
                 continue
             row['total_dispatches'] += 1
+            sent_pcs = int(disp.pieces_count or 0)
+            row['dispatched_pieces'] += sent_pcs
             row['model_part_pairs'].add((disp.model_id, _part_key(disp.piece_type)))
             is_done = disp.status in RECEIVED_DISPATCH_STATUSES
             if is_done:
                 row['completed_dispatches'] += 1
+                rec_pcs = int(disp.received_pieces or 0)
+                if sent_pcs > 0 and 0 < rec_pcs < sent_pcs:
+                    row['dispatch_shortage_pieces'] += (sent_pcs - rec_pcs)
                 if disp.expected_delivery_date and disp.received_date:
                     row['timed_dispatches'] += 1
                     if disp.received_date <= disp.expected_delivery_date:
                         row['on_time_count'] += 1
+                    else:
+                        row['delayed_count'] += 1
 
     if clean_category in ('all', 'finishing'):
         f_qs = FinishingRecord.objects.filter(model__is_deleted=False).select_related('workshop', 'model')
@@ -1796,8 +1818,10 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
                     row['timed_dispatches'] += 1
                     if rec.actual_exit_date <= rec.expected_exit_date:
                         row['on_time_count'] += 1
+                    else:
+                        row['delayed_count'] += 1
 
-    # 2) تجميع التقييمات المسجلة (WorkshopEvaluation).
+    # 2) تجميع التقييمات المسجلة (WorkshopEvaluation) بمعايير كل نوع جهة.
     eval_qs = WorkshopEvaluation.objects.filter(model__is_deleted=False).select_related('workshop', 'model')
     if clean_category != 'all':
         eval_qs = eval_qs.filter(stage=clean_category)
@@ -1812,16 +1836,22 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
         if not row:
             continue
         total_evaluations += 1
-        row['delivery_scores'].append(int(ev.delivery_timeliness or 0))
+        resolved_criteria = ev.get_resolved_criteria_scores()
+        row['delivery_scores'].append(int(resolved_criteria.get('delivery_timeliness', ev.delivery_timeliness or 0)))
         row['work_scores'].append(int(ev.work_quality or 0))
         row['finishing_scores'].append(int(ev.finishing_quality or 0))
+        row['overall_scores'].append(float(ev.overall_score or 0.0))
+        for ckey, cval in resolved_criteria.items():
+            row['criteria_scores_map'].setdefault(ckey, []).append(int(cval or 0))
         if len(row['recent_evaluations']) < 8:
             row['recent_evaluations'].append({
                 'id': ev.client_id or str(ev.id),
                 'model_code': ev.model.model_code if ev.model_id else '',
+                'stage': ev.stage,
                 'delivery_timeliness': int(ev.delivery_timeliness or 0),
                 'work_quality': int(ev.work_quality or 0),
                 'finishing_quality': int(ev.finishing_quality or 0),
+                'criteria_scores': resolved_criteria,
                 'overall_score': ev.overall_score,
                 'notes': ev.notes or '',
                 'evaluated_by': ev.evaluated_by or '',
@@ -1848,10 +1878,19 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
         avg_delivery = round(sum(row['delivery_scores']) / eval_count, 2) if eval_count else 0.0
         avg_work = round(sum(row['work_scores']) / eval_count, 2) if eval_count else 0.0
         avg_finishing = round(sum(row['finishing_scores']) / eval_count, 2) if eval_count else 0.0
-        overall_avg = round((avg_delivery + avg_work + avg_finishing) / 3.0, 2) if eval_count else 0.0
+        overall_avg = (
+            round(sum(row['overall_scores']) / eval_count, 2)
+            if eval_count else 0.0
+        )
+
+        criteria_averages = {}
+        for ckey, _clabel in get_workshop_criteria_defs(row['category']):
+            vals = row['criteria_scores_map'].get(ckey) or []
+            criteria_averages[ckey] = round(sum(vals) / len(vals), 2) if vals else 0.0
 
         timed = row['timed_dispatches']
         on_time_pct = round((row['on_time_count'] / timed) * 100.0, 1) if timed > 0 else None
+        delay_pct = round((row['delayed_count'] / timed) * 100.0, 1) if timed > 0 else None
 
         qc_stage = (
             'after_print' if row['category'] == 'printing'
@@ -1865,7 +1904,14 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
                 good_sum += g
                 defect_sum += d
         checked_total = good_sum + defect_sum
+        shortage_pieces = int(row['dispatch_shortage_pieces'] or 0)
         defect_pct = round((defect_sum / checked_total) * 100.0, 1) if checked_total > 0 else 0.0
+        loss_denom = max(checked_total, int(row['dispatched_pieces'] or 0))
+        shortage_defect_total = defect_sum + shortage_pieces
+        shortage_defect_pct = (
+            round((shortage_defect_total / loss_denom) * 100.0, 1)
+            if loss_denom > 0 else 0.0
+        )
 
         items.append({
             'workshop_id': row['workshop_id'],
@@ -1877,15 +1923,21 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
             'avg_delivery': avg_delivery,
             'avg_work_quality': avg_work,
             'avg_finishing_quality': avg_finishing,
+            'criteria_averages': criteria_averages,
             'overall_avg': overall_avg,
             'total_dispatches': row['total_dispatches'],
             'completed_dispatches': row['completed_dispatches'],
+            'dispatched_pieces': int(row['dispatched_pieces'] or 0),
             'on_time_count': row['on_time_count'],
+            'delayed_count': row['delayed_count'],
             'timed_dispatches': timed,
             'on_time_percent': on_time_pct,
+            'delay_percent': delay_pct,
+            'shortage_pieces': shortage_pieces,
             'defect_pieces': defect_sum,
             'total_checked_pieces': checked_total,
             'defect_percent': defect_pct,
+            'shortage_defect_percent': shortage_defect_pct,
             'recent_evaluations': row['recent_evaluations'],
         })
 
@@ -1901,18 +1953,26 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
         round(sum(item['on_time_percent'] for item in timed_items) / len(timed_items), 1)
         if timed_items else 0.0
     )
+    avg_delay = round(100.0 - avg_on_time, 1) if timed_items else 0.0
+
+    criteria_definitions = {
+        stage_key: [{'key': k, 'label': lbl} for k, lbl in defs]
+        for stage_key, defs in WORKSHOP_EVALUATION_CRITERIA.items()
+    }
 
     return {
         'category': clean_category,
         'search': search or '',
         'date_from': start.isoformat() if start else '',
         'date_to': end.isoformat() if end else '',
+        'criteria_definitions': criteria_definitions,
         'summary': {
             'total_workshops': len(items),
             'rated_workshops': len(rated_items),
             'total_evaluations': total_evaluations,
             'avg_overall': avg_overall,
             'avg_on_time_percent': avg_on_time,
+            'avg_delay_percent': avg_delay,
             'top_workshop': rated_items[0]['workshop_name'] if rated_items else '—',
             'top_workshop_score': rated_items[0]['overall_avg'] if rated_items else 0.0,
         },

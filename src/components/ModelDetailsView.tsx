@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import { ZoomableImage } from './ZoomableImage';
 import { EditModelModal } from './EditModelModal';
+import { DuplicateModelModal } from './DuplicateModelModal';
+import { ModelChatterPanel } from './ModelChatterPanel';
 import { useModalBackHandler } from '../utils/mobileBackNav';
 import {
   AccessoryGroup,
@@ -90,12 +92,14 @@ interface ModelDetailsViewProps {
   modelId: string;
   onBack: () => void;
   onGoToCutting: (modelId: string) => void;
+  onOpenModelDetails?: (modelId: string) => void;
 }
 
 export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
   modelId,
   onBack,
-  onGoToCutting
+  onGoToCutting,
+  onOpenModelDetails
 }) => {
   const {
     models,
@@ -129,6 +133,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
   const canWriteNotes = canAddDesignNotes();
   const model = models.find((m) => m.id === modelId && !m.is_deleted);
   const [editModalOpen, setEditModalOpen] = useState(false);
+  const [duplicateModalOpen, setDuplicateModalOpen] = useState(false);
   const [accessoryManagerOpen, setAccessoryManagerOpen] = useState(false);
 
   useModalBackHandler(accessoryManagerOpen, () => setAccessoryManagerOpen(false));
@@ -800,6 +805,16 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                 className="flex items-center gap-2 px-4 py-2.5 rounded-full border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-600 hover:text-white font-bold text-xs shadow-xs transition cursor-pointer"
               >
                 ✏️ <span>تعديل بيانات الموديل</span>
+              </button>
+            )}
+
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => setDuplicateModalOpen(true)}
+                className="flex items-center gap-2 px-4 py-2.5 rounded-full border border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-600 hover:text-white font-bold text-xs shadow-xs transition cursor-pointer"
+              >
+                📋 <span>نسخ كموديل جديد</span>
               </button>
             )}
 
@@ -2069,6 +2084,9 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
         </div>
       </div>
 
+      {/* ملاحظات وتايم لاين الموديل (Odoo Chatter) */}
+      <ModelChatterPanel modelId={model.id} modelCode={model.model_code} />
+
       {editModalOpen && model && (
         <EditModelModal
           key={model.id}
@@ -2076,6 +2094,16 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
           onClose={() => setEditModalOpen(false)}
         />
       )}
+
+      <DuplicateModelModal
+        sourceModel={duplicateModalOpen ? model : null}
+        onClose={() => setDuplicateModalOpen(false)}
+        onDuplicated={(created) => {
+          if (created?.id && onOpenModelDetails) {
+            onOpenModelDetails(created.id);
+          }
+        }}
+      />
 
       {/* إدارة مجموعات الإكسسوارات والأدوات المفضلة (تُطبق فوراً على شاشة التصميم) */}
       <AccessoryGroupsManager

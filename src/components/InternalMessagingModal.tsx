@@ -47,8 +47,10 @@ import type {
   ChatReactionEmoji,
   ChatSavedMessageItem,
   ChatTypingEntry,
-  DesignModel
+  DesignModel,
+  ChatBotAlertTopic
 } from '../types';
+import { CHAT_BOT_ALERT_TOPIC_META } from '../types';
 import { VoiceMessagePlayer } from './VoiceMessagePlayer';
 import {
   ChatAckDetailsModal,
@@ -641,6 +643,28 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
       refreshPulse();
     } catch (err: any) {
       addFlashMessage(err?.message || 'تعذر مغادرة الجروب', 'danger');
+    }
+  };
+
+  const [savingBotAlerts, setSavingBotAlerts] = useState(false);
+
+  const handleToggleBotAlertTopic = async (topic: ChatBotAlertTopic) => {
+    if (!selectedConv || selectedConv.conversation_type !== 'group' || !selectedConv.can_manage_members) {
+      return;
+    }
+    const current = selectedConv.auto_alert_topics || [];
+    const next: ChatBotAlertTopic[] = current.includes(topic)
+      ? current.filter((t) => t !== topic)
+      : [...current, topic];
+    setSavingBotAlerts(true);
+    try {
+      const updated = await api.updateChatBotAlerts(selectedConv.id, next);
+      setConversations((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      addFlashMessage('تم تحديث تنبيهات 🤖 بوت المصنع التلقائي للجروب');
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر تحديث إعدادات بوت التنبيهات', 'danger');
+    } finally {
+      setSavingBotAlerts(false);
     }
   };
 
@@ -2158,6 +2182,60 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                         </div>
                       </div>
                     )}
+
+                    {/* إعدادات 🤖 بوت المصنع التلقائي للجروب */}
+                    <div className="pt-2 border-t border-violet-200/70 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-black text-amber-900 flex items-center gap-1.5">
+                          <span>🤖</span>
+                          <span>بوت المصنع التلقائي (تنبيهات فورية في الجروب)</span>
+                        </span>
+                        {!selectedConv.can_manage_members && (
+                          <span className="text-[10px] font-bold text-slate-400">للمشرف فقط</span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                        {CHAT_BOT_ALERT_TOPIC_META.map((item) => {
+                          const enabled = (selectedConv.auto_alert_topics || []).includes(item.key);
+                          return (
+                            <button
+                              key={item.key}
+                              type="button"
+                              disabled={!selectedConv.can_manage_members || savingBotAlerts}
+                              onClick={() => handleToggleBotAlertTopic(item.key)}
+                              className={`text-right px-2.5 py-2 rounded-xl border text-[11px] transition flex items-start justify-between gap-2 ${
+                                enabled
+                                  ? 'bg-amber-50 border-amber-400 text-amber-950 shadow-2xs'
+                                  : 'bg-white border-slate-200 text-slate-600 hover:border-amber-300'
+                              } ${
+                                selectedConv.can_manage_members
+                                  ? 'cursor-pointer'
+                                  : 'opacity-75 cursor-default'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <div className="font-black flex items-center gap-1">
+                                  <span>{item.emoji}</span>
+                                  <span className="truncate">{item.label}</span>
+                                </div>
+                                <p className="text-[9.5px] font-semibold text-slate-500 mt-0.5 leading-snug">
+                                  {item.description}
+                                </p>
+                              </div>
+                              <span
+                                className={`shrink-0 mt-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-black ${
+                                  enabled
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'bg-slate-200 text-slate-500'
+                                }`}
+                              >
+                                {enabled ? 'مفعّل' : 'متوقف'}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
                 )}
 
@@ -2169,7 +2247,8 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                     </p>
                   ) : messages.length > 0 ? (
                     messages.map((msg) => {
-                      const isMe = msg.sender_key === myKey;
+                      const isBot = Boolean(msg.is_bot || msg.sender_key === 'system-bot');
+                      const isMe = !isBot && msg.sender_key === myKey;
                       const showDelete = canDeleteMessageNow(msg);
                       const isHighlighted = highlightedMsgId === msg.id;
                       const readByNames = msg.read_by_names || [];
@@ -2188,7 +2267,17 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                         >
                           {/* Sender + Time + Hover Action Bar */}
                           <div className="flex items-center gap-1.5 flex-wrap text-[10px] font-bold text-slate-400 mb-0.5 px-1">
-                            <span className="text-slate-600">{isMe ? 'أنت' : msg.sender_name}</span>
+                            {isBot ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-black text-[10px]">
+                                <span>🤖</span>
+                                <span>بوت المصنع</span>
+                                <span className="text-[9px] font-bold text-amber-700 bg-white/80 px-1.5 rounded-full">
+                                  تنبيه تلقائي
+                                </span>
+                              </span>
+                            ) : (
+                              <span className="text-slate-600">{isMe ? 'أنت' : msg.sender_name}</span>
+                            )}
                             <span className="tabular-nums">
                               {formatLatinTime(msg.created_at, {
                                 hour: '2-digit',
@@ -2340,7 +2429,9 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                           ) : (
                             <div
                               className={`max-w-[85%] sm:max-w-[76%] px-3.5 py-2.5 rounded-2xl text-xs font-semibold leading-relaxed shadow-xs space-y-2 ${
-                                isMe
+                                isBot
+                                  ? 'bg-gradient-to-l from-amber-50 to-orange-50/80 text-slate-900 border-2 border-amber-300/90 rounded-bl-xs'
+                                  : isMe
                                   ? 'bg-indigo-600 text-white rounded-br-xs'
                                   : 'bg-white text-slate-800 border border-slate-200 rounded-bl-xs'
                               } ${msg.is_pinned ? 'ring-2 ring-amber-400/70' : ''}`}

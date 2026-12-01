@@ -52,6 +52,28 @@ CHAT_ONLINE_WINDOW_SECONDS = 60
 CHAT_TYPING_WINDOW_SECONDS = 6
 CHAT_DELETED_PLACEHOLDER = 'تم حذف هذه الرسالة'
 
+# ---------------------------------------------------------------------------
+# Chat System Bot (بوت التنبيهات التلقائي داخل جروبات الشات)
+# ---------------------------------------------------------------------------
+CHAT_SYSTEM_BOT_KEY = 'system-bot'
+CHAT_SYSTEM_BOT_NAME = '🤖 بوت المصنع'
+
+CHAT_BOT_TOPIC_SHORTAGES = 'shortages'
+CHAT_BOT_TOPIC_LOW_STOCK = 'low_stock'
+CHAT_BOT_TOPIC_STAGE_READY = 'stage_ready'
+
+CHAT_BOT_ALERT_TOPICS = (
+    CHAT_BOT_TOPIC_SHORTAGES,
+    CHAT_BOT_TOPIC_LOW_STOCK,
+    CHAT_BOT_TOPIC_STAGE_READY,
+)
+
+CHAT_BOT_ALERT_TOPIC_LABELS = {
+    CHAT_BOT_TOPIC_SHORTAGES: 'العجوزات (الفرز والدست)',
+    CHAT_BOT_TOPIC_LOW_STOCK: 'نواقص الخامات (قماش وإكسسوارات)',
+    CHAT_BOT_TOPIC_STAGE_READY: 'جاهزية وانتقال المراحل',
+}
+
 _LAST_PURGE_MONO = 0.0
 
 
@@ -108,6 +130,11 @@ class ChatConversation(models.Model):
     )
     created_by_key = models.CharField(max_length=120, blank=True, default='')
     created_by_name = models.CharField(max_length=150, blank=True, default='')
+    auto_alert_topics = models.JSONField(
+        default=list,
+        blank=True,
+        verbose_name='مواضيع تنبيهات بوت المصنع التلقائية',
+    )
     last_message_at = models.DateTimeField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True, db_index=True)

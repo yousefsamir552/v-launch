@@ -476,6 +476,19 @@ class FabricColorViewSet(BasePermViewSet):
                 {'field': 'quantity', 'label': f'الرصيد ({unit_label})', 'old': f'{old_qty:g}', 'new': f'{new_qty:g}'},
             ],
         )
+        if op != 'add':
+            try:
+                gs = GlobalSettings.objects.first()
+                fab_threshold = float(getattr(gs, 'fabric_alert_threshold', 20) or 20)
+                if fab_threshold > 0 and new_qty <= fab_threshold:
+                    from .views_chat import emit_chat_bot_alert
+                    emit_chat_bot_alert(
+                        'low_stock',
+                        f"⚠️ تنبيه نقص قماش: رصيد ({color_label}) انخفض إلى {new_qty:g} {unit_label} (حد الأمان: {fab_threshold:g} {unit_label}).",
+                        model_item=linked_model,
+                    )
+            except Exception:
+                pass
         return Response(payload)
 
 
@@ -850,6 +863,16 @@ class AccessoryViewSet(BasePermViewSet):
                 {'field': 'current_stock', 'label': f'الرصيد ({unit_label})', 'old': f'{old_stock_num:g}', 'new': f'{new_stock_num:g}'},
             ],
         )
+        if op != 'add' and acc.deficit_quantity > 0:
+            try:
+                from .views_chat import emit_chat_bot_alert
+                emit_chat_bot_alert(
+                    'low_stock',
+                    f"⚠️ تنبيه نقص إكسسوار: رصيد ({acc_label}) أصبح {new_stock_num:g} {unit_label} (حد الأمان: {float(acc.min_threshold or 0):g} {unit_label} — عجز: {acc.deficit_quantity:g}).",
+                    model_item=linked_model,
+                )
+            except Exception:
+                pass
         return Response(payload)
 
     @action(detail=False, methods=['get'])

@@ -57,6 +57,7 @@ interface NavbarProps {
   currentTab: string;
   setCurrentTab: (tab: string) => void;
   onOpenModel?: (modelId: string) => boolean;
+  onOpenGlobalSearch?: () => void;
   onLogout: () => void;
 }
 
@@ -64,6 +65,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   currentTab,
   setCurrentTab,
   onOpenModel,
+  onOpenGlobalSearch,
   onLogout
 }) => {
   const {
@@ -898,6 +900,18 @@ export const Navbar: React.FC<NavbarProps> = ({
               <LayoutGrid className="w-4 h-4" />
             </button>
 
+            {onOpenGlobalSearch && (
+              <button
+                type="button"
+                onClick={onOpenGlobalSearch}
+                className="p-2 rounded-full border bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100 transition cursor-pointer"
+                title="بحث سريع (Cmd+K / Ctrl+K)"
+                aria-label="بحث سريع"
+              >
+                <Search className="w-4 h-4" />
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => {
@@ -1099,6 +1113,20 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           <div className="w-7 h-px bg-slate-200/80" />
 
+          {/* Quick Search (Cmd+K / Ctrl+K) */}
+          {onOpenGlobalSearch && (
+            <button
+              type="button"
+              onClick={onOpenGlobalSearch}
+              onMouseEnter={(e) => showRailTooltip(e, 'بحث سريع (Cmd+K / Ctrl+K)')}
+              onMouseLeave={hideRailTooltip}
+              title="بحث سريع (Cmd+K / Ctrl+K)"
+              className="w-10 h-10 rounded-2xl border bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100 flex items-center justify-center transition cursor-pointer shrink-0"
+            >
+              <Search className="w-4 h-4" />
+            </button>
+          )}
+
           {/* 3. Internal Messages */}
           <button
             type="button"
@@ -1268,6 +1296,19 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </button>
 
+          {onOpenGlobalSearch && (
+            <button
+              type="button"
+              onClick={onOpenGlobalSearch}
+              onMouseEnter={(e) => showRailTooltip(e, 'بحث سريع (Cmd+K / Ctrl+K)')}
+              onMouseLeave={hideRailTooltip}
+              title="بحث سريع (Cmd+K / Ctrl+K)"
+              className="w-9 h-9 rounded-xl border bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100 flex items-center justify-center transition cursor-pointer shrink-0"
+            >
+              <Search className="w-4 h-4" />
+            </button>
+          )}
+
           <div className="w-7 h-px bg-slate-200 shrink-0" />
 
           {/* Authorized Section Icons */}
@@ -1370,6 +1411,18 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
 
             <div className="flex items-center gap-1.5">
+              {/* Quick Search Button (Cmd+K / Ctrl+K) */}
+              {onOpenGlobalSearch && (
+                <button
+                  type="button"
+                  onClick={onOpenGlobalSearch}
+                  className="p-2 rounded-full border bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100 transition cursor-pointer"
+                  title="بحث سريع شامل (Cmd+K / Ctrl+K)"
+                >
+                  <Search className="w-4 h-4" />
+                </button>
+              )}
+
               {/* Internal Messaging Icon Button */}
               <button
                 type="button"

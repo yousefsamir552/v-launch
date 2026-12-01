@@ -606,7 +606,7 @@ const PartFinishingRow: React.FC<{
     record?.cost_per_piece != null ? String(record.cost_per_piece) : ''
   );
   const [evalDraft, setEvalDraft] = useState<InlineEvaluationDraft>(() =>
-    createInitialEvaluationDraft(record?.expected_exit_date)
+    createInitialEvaluationDraft(record?.expected_exit_date, undefined, undefined, 'finishing')
   );
   const [evalModalTarget, setEvalModalTarget] = useState<WorkshopEvaluationTarget | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -619,7 +619,7 @@ const PartFinishingRow: React.FC<{
 
   useEffect(() => {
     if (record?.expected_exit_date) {
-      setEvalDraft(createInitialEvaluationDraft(record.expected_exit_date));
+      setEvalDraft(createInitialEvaluationDraft(record.expected_exit_date, undefined, undefined, 'finishing'));
     }
   }, [record?.id, record?.expected_exit_date]);
 
@@ -745,6 +745,7 @@ const PartFinishingRow: React.FC<{
           {record && record.vendor_name && (
             <InlineWorkshopEvaluationBox
               workshopName={record.vendor_name}
+              stage="finishing"
               expectedDate={record.expected_exit_date}
               draft={evalDraft}
               onChange={setEvalDraft}
@@ -791,6 +792,7 @@ const PartFinishingRow: React.FC<{
                       deliveryTimeliness: evalDraft.deliveryTimeliness,
                       workQuality: evalDraft.workQuality,
                       finishingQuality: evalDraft.finishingQuality,
+                      criteriaScores: evalDraft.criteriaScores,
                       notes: evalDraft.notes
                     });
                   }

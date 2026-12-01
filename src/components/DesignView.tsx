@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { ZoomableImage } from './ZoomableImage';
 import { EditModelModal } from './EditModelModal';
+import { DuplicateModelModal } from './DuplicateModelModal';
 import { SortBySelect, compareNatural, toTimestamp } from './SortBySelect';
 import { useModalBackHandler } from '../utils/mobileBackNav';
 import { toLatinDigits } from '../utils/latinDigits';
@@ -75,6 +76,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
   // Add Model Modal State
   const [showAddModal, setShowAddModal] = useState(false);
   const [editModel, setEditModel] = useState<DesignModel | null>(null);
+  const [duplicateTargetModel, setDuplicateTargetModel] = useState<DesignModel | null>(null);
   const [modelCode, setModelCode] = useState('');
   const [modelType, setModelType] = useState('أولادي');
   const [factoryId, setFactoryId] = useState('');
@@ -446,11 +448,11 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                   {canEdit && (
                     <button
                       type="button"
-                      onClick={() => openCloneModal(model.id, model.model_code, model.target_cut_quantity)}
-                      title="نسخ هذا الموديل إلى كود جديد مع كل الأقمشة والإكسسوارات"
+                      onClick={() => setDuplicateTargetModel(model)}
+                      title="نسخ كموديل جديد في مرحلة التصميم مع خطة الأقمشة والإكسسوارات بدون خصم من المخزن"
                       className="shrink-0 py-2.5 px-3 rounded-full border border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-600 hover:text-white font-bold text-xs transition shadow-xs cursor-pointer"
                     >
-                      📋 نسخ
+                      📋 نسخ كموديل جديد
                     </button>
                   )}
                 </div>
@@ -549,6 +551,15 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                         ✏️ تعديل البيانات الأساسية
                       </button>
                     )}
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => setDuplicateTargetModel(model)}
+                        className="w-full py-2 px-4 rounded-full border border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-600 hover:text-white font-bold text-xs transition cursor-pointer"
+                      >
+                        📋 نسخ كموديل جديد
+                      </button>
+                    )}
                   </div>
                 </div>
                 );
@@ -593,6 +604,17 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
       {editModel && (
         <EditModelModal key={editModel.id} model={editModel} onClose={() => setEditModel(null)} />
       )}
+
+      {/* Duplicate Model Modal (POST /api/models/<id>/duplicate/) */}
+      <DuplicateModelModal
+        sourceModel={duplicateTargetModel}
+        onClose={() => setDuplicateTargetModel(null)}
+        onDuplicated={(created) => {
+          if (created?.id) {
+            onOpenModelDetails(created.id);
+          }
+        }}
+      />
 
       {/* Clone Model Modal */}
       {cloneSourceId && cloneSource && (

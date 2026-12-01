@@ -1031,6 +1031,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       deliveryTimeliness: number;
       workQuality: number;
       finishingQuality: number;
+      criteriaScores?: Record<string, number>;
       notes?: string;
     }): Promise<{ success: boolean; message: string; evaluation?: WorkshopEvaluation }> => {
       try {
@@ -1045,6 +1046,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           delivery_timeliness: data.deliveryTimeliness,
           work_quality: data.workQuality,
           finishing_quality: data.finishingQuality,
+          criteria_scores: data.criteriaScores,
           notes: data.notes || '',
           evaluated_by: currentUser?.real_name || currentUser?.username || 'مسؤول التشغيل'
         });

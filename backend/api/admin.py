@@ -3,7 +3,7 @@ from .models import (
     SystemSetting, GlobalSettings, Role, UserProfile, SizeDef, Supplier, Workshop,
     Fabric, FabricColor, FabricTransaction,
     AccessoryType, Accessory, AccessoryTransaction, PurchaseRequest,
-    ModelItem, ModelRequirement, ModelAccessory, ModelTimeline,
+    ModelItem, ModelRequirement, ModelAccessory, ModelTimeline, ModelChatterNote,
     CuttingRecord, CuttingSpreadLayer, QCRecord, PrintDispatch,
     SewingDispatch, AppNotification, InternalMessage, AuditLog,
     WorkshopEvaluation,
@@ -109,6 +109,12 @@ class ModelRequirementAdmin(admin.ModelAdmin):
 @admin.register(ModelAccessory)
 class ModelAccessoryAdmin(admin.ModelAdmin):
     list_display = ('model', 'accessory_name', 'target_type', 'planned_quantity', 'unit')
+
+
+@admin.register(ModelChatterNote)
+class ModelChatterNoteAdmin(admin.ModelAdmin):
+    list_display = ('model_item', 'author_name', 'created_at')
+    search_fields = ('model_item__model_code', 'author_name', 'body')
 
 
 class CuttingSpreadLayerInline(admin.TabularInline):

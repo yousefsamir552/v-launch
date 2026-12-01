@@ -286,6 +286,7 @@ export interface AppContextType {
     deliveryTimeliness: number;
     workQuality: number;
     finishingQuality: number;
+    criteriaScores?: Record<string, number>;
     notes?: string;
   }) => Promise<{ success: boolean; message: string; evaluation?: WorkshopEvaluation }>;
   packagingMaterialRules: PackagingMaterialRule[];

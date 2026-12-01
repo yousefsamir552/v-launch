@@ -757,6 +757,15 @@ class PrintDispatchViewSet(BasePermViewSet):
             target_name=f"{model.model_code} - {shop_name}",
             details=f"إرسال {pieces} قطعة ({piece_label}) للموديل {model.model_code} إلى مطبعة {shop_name}",
         )
+        try:
+            from .views_chat import emit_chat_bot_alert
+            emit_chat_bot_alert(
+                'stage_ready',
+                f"🖨️ انتقال لمرحلة الطباعة: تم إرسال {pieces} قطعة ({piece_label}) من الموديل {model.model_code} إلى مطبعة ({shop_name}).",
+                model_item=model,
+            )
+        except Exception:
+            pass
         return Response(PrintDispatchSerializer(disp, context={'request': request}).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['post'])
@@ -1393,6 +1402,76 @@ class WorkshopEvaluationViewSet(BasePermViewSet):
             raise ValueError('التقييم يجب أن يكون بين 1 و 5 نجوم')
         return val
 
+    def _extract_criteria_scores(self, data, stage: str, delivery_timeliness: int, work_quality: int, finishing_quality: int, existing_scores=None):
+        """
+        يستخرج درجات المعايير المخصصة حسب نوع الجهة (printing / sewing / finishing)
+        مع مزامنة الحقول التاريخية (delivery_timeliness / work_quality / finishing_quality)
+        وضمان عدم ظهور «جودة التشطيب» أبداً في معايير المطابع.
+        """
+        raw_map = data.get('criteria_scores') or data.get('criteriaScores')
+        if not isinstance(raw_map, dict):
+            raw_map = {}
+        base_existing = existing_scores if isinstance(existing_scores, dict) else {}
+
+        defs = get_workshop_criteria_defs(stage)
+        scores = {}
+        explicit_any = bool(raw_map)
+
+        camel_aliases = {
+            'print_quality': ('print_quality', 'printQuality', 'work_quality', 'workQuality'),
+            'color_accuracy': ('color_accuracy', 'colorAccuracy'),
+            'placement_accuracy': ('placement_accuracy', 'placementAccuracy'),
+            'delivery_timeliness': ('delivery_timeliness', 'deliveryTimeliness'),
+            'sewing_quality': ('sewing_quality', 'sewingQuality', 'work_quality', 'workQuality'),
+            'overlock_cleanliness': ('overlock_cleanliness', 'overlockCleanliness', 'finishing_quality', 'finishingQuality'),
+            'size_compliance': ('size_compliance', 'sizeCompliance'),
+            'finishing_quality': ('finishing_quality', 'finishingQuality'),
+            'work_quality': ('work_quality', 'workQuality'),
+        }
+
+        for key, _label in defs:
+            if key in raw_map and raw_map.get(key) not in (None, ''):
+                scores[key] = self._parse_rating(raw_map, key)
+                explicit_any = True
+                continue
+            found_top = False
+            for alias in camel_aliases.get(key, (key,)):
+                if alias in data and data.get(alias) not in (None, ''):
+                    scores[key] = self._parse_rating(data, alias)
+                    if alias not in ('delivery_timeliness', 'deliveryTimeliness', 'work_quality', 'workQuality', 'finishing_quality', 'finishingQuality'):
+                        explicit_any = True
+                    found_top = True
+                    break
+            if not found_top:
+                if key in base_existing and base_existing.get(key) not in (None, ''):
+                    scores[key] = self._parse_rating(base_existing, key)
+                elif key == 'delivery_timeliness':
+                    scores[key] = delivery_timeliness
+                elif key in ('print_quality', 'sewing_quality', 'work_quality', 'color_accuracy', 'placement_accuracy', 'size_compliance'):
+                    scores[key] = work_quality
+                elif key in ('overlock_cleanliness', 'finishing_quality'):
+                    scores[key] = finishing_quality
+                else:
+                    scores[key] = 5
+
+        # مزامنة الحقول التاريخية مع القيم المخصصة (مع احترام القيم الممررة صراحة للتوافقية).
+        synced_delivery = scores.get('delivery_timeliness', delivery_timeliness)
+        if stage == 'printing':
+            synced_work = scores.get('print_quality', work_quality)
+            if 'finishing_quality' in data or 'finishingQuality' in data:
+                synced_finishing = finishing_quality
+            else:
+                synced_finishing = round((scores.get('color_accuracy', synced_work) + scores.get('placement_accuracy', synced_work)) / 2.0)
+        elif stage == 'sewing':
+            synced_work = scores.get('sewing_quality', work_quality)
+            synced_finishing = scores.get('overlock_cleanliness', finishing_quality)
+        else:
+            synced_work = scores.get('work_quality', work_quality)
+            synced_finishing = scores.get('finishing_quality', finishing_quality)
+
+        final_scores = scores if explicit_any or base_existing else scores
+        return final_scores, synced_delivery, synced_work, synced_finishing
+
     def create(self, request, *args, **kwargs):
         data = request.data or {}
         profile = getattr(request, 'user_profile', None)
@@ -1454,9 +1533,12 @@ class WorkshopEvaluationViewSet(BasePermViewSet):
             return Response({'detail': 'اسم الورشة أو المطبعة مطلوب'}, status=status.HTTP_400_BAD_REQUEST)
 
         try:
-            delivery_timeliness = self._parse_rating(data, 'delivery_timeliness', 'deliveryTimeliness')
-            work_quality = self._parse_rating(data, 'work_quality', 'workQuality')
-            finishing_quality = self._parse_rating(data, 'finishing_quality', 'finishingQuality')
+            raw_delivery = self._parse_rating(data, 'delivery_timeliness', 'deliveryTimeliness')
+            raw_work = self._parse_rating(data, 'work_quality', 'workQuality')
+            raw_finishing = self._parse_rating(data, 'finishing_quality', 'finishingQuality')
+            criteria_scores, delivery_timeliness, work_quality, finishing_quality = self._extract_criteria_scores(
+                data, stage, raw_delivery, raw_work, raw_finishing
+            )
         except ValueError as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -1483,6 +1565,7 @@ class WorkshopEvaluationViewSet(BasePermViewSet):
             existing.delivery_timeliness = delivery_timeliness
             existing.work_quality = work_quality
             existing.finishing_quality = finishing_quality
+            existing.criteria_scores = criteria_scores
             existing.notes = notes
             existing.evaluated_by = evaluated_by
             existing.save()
@@ -1501,25 +1584,27 @@ class WorkshopEvaluationViewSet(BasePermViewSet):
                 delivery_timeliness=delivery_timeliness,
                 work_quality=work_quality,
                 finishing_quality=finishing_quality,
+                criteria_scores=criteria_scores,
                 notes=notes,
                 evaluated_by=evaluated_by,
             )
             http_status = status.HTTP_201_CREATED
 
+        criteria_defs = get_workshop_criteria_defs(stage)
+        resolved = obj.get_resolved_criteria_scores()
+        audit_summary = '، '.join(f"{label} {resolved.get(key, 5)}/5" for key, label in criteria_defs)
         set_audit_meta(
             request,
             section='تقييم الورش',
             action_type='update' if existing else 'create',
             target_name=f"{workshop_name} ({model.model_code})",
             details=(
-                f"تقييم ورشة {workshop_name} لموديل {model.model_code}: "
-                f"التسليم {delivery_timeliness}/5، الجودة {work_quality}/5، التشطيب {finishing_quality}/5 "
-                f"(المتوسط {obj.overall_score}/5)"
+                f"تقييم {WORKSHOP_EVALUATION_STAGE_LABELS.get(stage, stage)} ({workshop_name}) لموديل {model.model_code}: "
+                f"{audit_summary} (المتوسط {obj.overall_score}/5)"
             ),
             changes=[
-                {'field': 'delivery_timeliness', 'label': 'ميعاد التسليم', 'old': '—', 'new': f'{delivery_timeliness}/5'},
-                {'field': 'work_quality', 'label': 'جودة الشغل', 'old': '—', 'new': f'{work_quality}/5'},
-                {'field': 'finishing_quality', 'label': 'جودة التشطيب', 'old': '—', 'new': f'{finishing_quality}/5'},
+                {'field': key, 'label': label, 'old': '—', 'new': f'{resolved.get(key, 5)}/5'}
+                for key, label in criteria_defs
             ],
         )
         return Response(WorkshopEvaluationSerializer(obj, context={'request': request}).data, status=http_status)
@@ -1528,18 +1613,16 @@ class WorkshopEvaluationViewSet(BasePermViewSet):
         obj = self.get_object()
         data = request.data or {}
         try:
-            if 'delivery_timeliness' in data or 'deliveryTimeliness' in data:
-                obj.delivery_timeliness = self._parse_rating(
-                    data, 'delivery_timeliness', 'deliveryTimeliness', default=obj.delivery_timeliness
-                )
-            if 'work_quality' in data or 'workQuality' in data:
-                obj.work_quality = self._parse_rating(
-                    data, 'work_quality', 'workQuality', default=obj.work_quality
-                )
-            if 'finishing_quality' in data or 'finishingQuality' in data:
-                obj.finishing_quality = self._parse_rating(
-                    data, 'finishing_quality', 'finishingQuality', default=obj.finishing_quality
-                )
+            raw_delivery = self._parse_rating(data, 'delivery_timeliness', 'deliveryTimeliness', default=obj.delivery_timeliness)
+            raw_work = self._parse_rating(data, 'work_quality', 'workQuality', default=obj.work_quality)
+            raw_finishing = self._parse_rating(data, 'finishing_quality', 'finishingQuality', default=obj.finishing_quality)
+            criteria_scores, delivery_timeliness, work_quality, finishing_quality = self._extract_criteria_scores(
+                data, obj.stage, raw_delivery, raw_work, raw_finishing, existing_scores=obj.criteria_scores
+            )
+            obj.delivery_timeliness = delivery_timeliness
+            obj.work_quality = work_quality
+            obj.finishing_quality = finishing_quality
+            obj.criteria_scores = criteria_scores
         except ValueError as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         if 'notes' in data:
@@ -1725,6 +1808,15 @@ class DozenProductionViewSet(BasePermViewSet):
                     f"العدد الفعلي: {actual_pieces} قطعة ({exp_dozens} دستة و {exp_rem} قطعة)"
                 ),
             )
+            try:
+                from .views_chat import emit_chat_bot_alert
+                emit_chat_bot_alert(
+                    'stage_ready',
+                    f"📦 دخول مرحلة الدَست: تم إدخال الموديل {model.model_code} لقسم الدست بعدد {actual_pieces} قطعة ({exp_dozens} دستة و {exp_rem} قطعة).",
+                    model_item=model,
+                )
+            except Exception:
+                pass
             run = self.get_queryset().get(pk=run.pk)
             return Response(
                 DozenProductionRunSerializer(run, context={'request': request, 'include_matrix': True}).data,

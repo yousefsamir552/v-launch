@@ -40,7 +40,12 @@ import type {
   ChatPulseResponse,
   ChatMediaUploadResponse,
   ChatMessageType,
-  ChatTypingMode
+  ChatTypingMode,
+  ChatBotAlertTopic,
+  GlobalSearchResponse,
+  ModelChatterItem,
+  ModelChatterResponse,
+  DuplicateModelResponse
 } from '../types';
 
 /**
@@ -1086,6 +1091,7 @@ export const api = {
     delivery_timeliness: number;
     work_quality: number;
     finishing_quality: number;
+    criteria_scores?: Record<string, number>;
     notes?: string;
     evaluated_by?: string;
   }) =>
@@ -1500,6 +1506,50 @@ export const api = {
         body: JSON.stringify(is_muted !== undefined ? { is_muted } : {})
       }
     ),
+
+  updateChatBotAlerts: (conversationId: number, auto_alert_topics: ChatBotAlertTopic[]) =>
+    request<ChatConversation>(`/chat/conversations/${conversationId}/bot-alerts/`, {
+      method: 'PATCH',
+      body: JSON.stringify({ auto_alert_topics })
+    }),
+
+  // حزمة A: البحث الشامل السريع (Cmd+K / Ctrl+K)
+  globalSearch: (q: string, limit = 8) =>
+    request<GlobalSearchResponse>(`/global-search/${buildQuery({ q, limit })}`),
+
+  // حزمة A: ملاحظات وتايم لاين الموديل (Odoo Chatter)
+  getModelChatter: (modelId: string, filter: 'all' | 'notes' | 'system' = 'all') =>
+    request<ModelChatterResponse>(
+      `/models/${encodeURIComponent(modelId)}/chatter/${buildQuery({ filter })}`
+    ),
+
+  postModelChatter: (
+    modelId: string,
+    payload: {
+      body: string;
+      mentioned_user_keys?: string[];
+      attachment_url?: string;
+    }
+  ) =>
+    request<ModelChatterItem>(`/models/${encodeURIComponent(modelId)}/chatter/`, {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }),
+
+  // حزمة A: نسخ كموديل جديد (Duplicate Model)
+  duplicateModel: (
+    modelId: string,
+    payload: {
+      new_model_code: string;
+      copy_fabrics?: boolean;
+      copy_accessories?: boolean;
+      copy_sizes?: boolean;
+    }
+  ) =>
+    request<DuplicateModelResponse>(`/models/${encodeURIComponent(modelId)}/duplicate/`, {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }),
 
   forwardChatMessage: (messageId: number, target_conversation_ids: number[]) =>
     request<{

@@ -26,7 +26,9 @@ import {
   Factory,
   LayoutGrid,
   PanelLeft,
-  Palette
+  Palette,
+  Search,
+  Keyboard
 } from 'lucide-react';
 import {
   NavigationMode,
@@ -43,6 +45,7 @@ import { FactoryBrandsSection } from './FactoryBrandsSection';
 interface SettingsViewProps {
   onOpenLogs: () => void;
   onOpenNavCards?: () => void;
+  onOpenGlobalSearch?: () => void;
 }
 
 type SettingsTab =
@@ -50,9 +53,14 @@ type SettingsTab =
   | 'roles'
   | 'global_settings'
   | 'sizes_suppliers'
-  | 'nav_customization';
+  | 'nav_customization'
+  | 'search_shortcuts';
 
-export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenLogs, onOpenNavCards }) => {
+export const SettingsView: React.FC<SettingsViewProps> = ({
+  onOpenLogs,
+  onOpenNavCards,
+  onOpenGlobalSearch
+}) => {
   const {
     roles,
     sizeDefs,
@@ -689,6 +697,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenLogs, onOpenNa
               <span>🎨 تخصيص التنقل والواجهة</span>
             </button>
           )}
+
+          <button
+            onClick={() => setActiveTab('search_shortcuts')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              activeTab === 'search_shortcuts'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-indigo-700 hover:text-indigo-900 hover:bg-indigo-50 font-bold'
+            }`}
+          >
+            <Keyboard className="w-3.5 h-3.5" />
+            <span>دليل البحث السريع والاختصارات</span>
+          </button>
 
           {hasAuditLogsPerm && (
             <button
@@ -2223,6 +2243,139 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenLogs, onOpenNa
             </div>
           </div>
         </form>
+      )}
+
+      {/* TAB: Quick Search & Shortcuts Guide (دليل البحث السريع والاختصارات) */}
+      {activeTab === 'search_shortcuts' && (
+        <div className="space-y-5">
+          <div className="bg-gradient-to-l from-indigo-600 via-indigo-700 to-slate-900 text-white rounded-3xl p-6 shadow-lg flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div className="space-y-2 max-w-2xl">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-[11px] font-black">
+                <Search className="w-3.5 h-3.5" />
+                <span>البحث الشامل السريع (Command Palette)</span>
+              </div>
+              <h3 className="text-lg sm:text-xl font-black">
+                دليل البحث السريع والاختصارات في النظام
+              </h3>
+              <p className="text-xs text-indigo-100 leading-relaxed">
+                تنقّل بين جميع صفحات المصنع وافتح أي موديل أو فاتورة أو موظف أو خامة في أقل من ثانية واحدة
+                باستخدام لوحة المفاتيح فقط — مع احترام كامل لصلاحيات كل مستخدم دون أي تسريب للبيانات.
+              </p>
+            </div>
+
+            {onOpenGlobalSearch && (
+              <button
+                type="button"
+                onClick={onOpenGlobalSearch}
+                className="shrink-0 inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-white text-indigo-700 hover:bg-indigo-50 font-black text-xs sm:text-sm shadow-md transition cursor-pointer"
+              >
+                <span>🚀 جرّب البحث السريع الآن</span>
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* Keyboard Shortcuts Card */}
+            <div className="bg-white rounded-3xl border border-slate-200 p-5 shadow-xs space-y-4">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                  <Keyboard className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-black text-slate-900">اختصارات لوحة المفاتيح</h4>
+                  <p className="text-[11px] text-slate-500">تعمل من أي صفحة داخل النظام فوراً</p>
+                </div>
+              </div>
+
+              <div className="space-y-2.5 text-xs">
+                <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-100">
+                  <span className="font-bold text-slate-700">فتح أو إغلاق نافذة البحث السريع (Mac)</span>
+                  <div className="flex items-center gap-1 font-mono" dir="ltr">
+                    <kbd className="px-2 py-1 rounded-lg bg-white border border-slate-300 font-black text-[11px] text-slate-800 shadow-2xs">Cmd</kbd>
+                    <span className="text-slate-400">+</span>
+                    <kbd className="px-2 py-1 rounded-lg bg-white border border-slate-300 font-black text-[11px] text-slate-800 shadow-2xs">K</kbd>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-100">
+                  <span className="font-bold text-slate-700">فتح أو إغلاق نافذة البحث السريع (Windows / Linux)</span>
+                  <div className="flex items-center gap-1 font-mono" dir="ltr">
+                    <kbd className="px-2 py-1 rounded-lg bg-white border border-slate-300 font-black text-[11px] text-slate-800 shadow-2xs">Ctrl</kbd>
+                    <span className="text-slate-400">+</span>
+                    <kbd className="px-2 py-1 rounded-lg bg-white border border-slate-300 font-black text-[11px] text-slate-800 shadow-2xs">K</kbd>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-100">
+                  <span className="font-bold text-slate-700">التنقل بين النتائج لأعلى ولأسفل</span>
+                  <div className="flex items-center gap-1 font-mono" dir="ltr">
+                    <kbd className="px-2 py-1 rounded-lg bg-white border border-slate-300 font-black text-[11px] text-slate-800 shadow-2xs">↑</kbd>
+                    <kbd className="px-2 py-1 rounded-lg bg-white border border-slate-300 font-black text-[11px] text-slate-800 shadow-2xs">↓</kbd>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-100">
+                  <span className="font-bold text-slate-700">فتح النتيجة المحددة فوراً</span>
+                  <kbd className="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-mono font-black text-[11px] text-slate-800 shadow-2xs">
+                    Enter
+                  </kbd>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-100">
+                  <span className="font-bold text-slate-700">إغلاق نافذة البحث والعودة لعملك</span>
+                  <kbd className="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-mono font-black text-[11px] text-slate-800 shadow-2xs">
+                    Esc
+                  </kbd>
+                </div>
+              </div>
+            </div>
+
+            {/* What You Can Search + Permissions Card */}
+            <div className="space-y-4">
+              <div className="bg-white rounded-3xl border border-slate-200 p-5 shadow-xs space-y-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                    <Search className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-black text-slate-900">أمثلة لما يمكنك البحث عنه</h4>
+                    <p className="text-[11px] text-slate-500">نتائج الصفحات فورية (0ms) والسجلات الحية تلقائياً</p>
+                  </div>
+                </div>
+
+                <ul className="space-y-2 text-xs text-slate-700">
+                  <li className="p-2.5 rounded-2xl bg-slate-50 border border-slate-100">
+                    <strong className="text-slate-900">• صفحات النظام المصرح بها:</strong> اكتب «الدست»، «الفواتير»، «المرتبات»، «المخزن التام»، «المطابع»، أو «المكن».
+                  </li>
+                  <li className="p-2.5 rounded-2xl bg-slate-50 border border-slate-100">
+                    <strong className="text-slate-900">• الموديلات:</strong> ابحث بكود الموديل (مثل <span className="font-mono font-bold">MOD-101</span>) أو المصنع أو الوصف لفتحه مباشرة.
+                  </li>
+                  <li className="p-2.5 rounded-2xl bg-slate-50 border border-slate-100">
+                    <strong className="text-slate-900">• الموظفون (HR):</strong> ابحث باسم الموظف أو كود البصمة (مثل <span className="font-mono font-bold">1042</span>).
+                  </li>
+                  <li className="p-2.5 rounded-2xl bg-slate-50 border border-slate-100">
+                    <strong className="text-slate-900">• العملاء والفواتير:</strong> ابحث باسم العميل أو رقم الفاتورة (مثل <span className="font-mono font-bold">1005</span>).
+                  </li>
+                  <li className="p-2.5 rounded-2xl bg-slate-50 border border-slate-100">
+                    <strong className="text-slate-900">• الأقمشة والإكسسوارات:</strong> ابحث باسم القماش، كود اللون، أو كود الإكسسوار.
+                  </li>
+                </ul>
+              </div>
+
+              <div className="bg-amber-50/80 rounded-3xl border border-amber-200 p-4 space-y-1.5">
+                <h4 className="text-xs font-black text-amber-900 flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-amber-600" />
+                  <span>كيف يحترم البحث صلاحيات كل مستخدم؟</span>
+                </h4>
+                <p className="text-[11px] text-amber-900/90 leading-relaxed">
+                  يتم التحقق من صلاحياتك في <strong>السيرفر (الباك إند)</strong> قبل إرجاع أي نتيجة: لا تظهر
+                  بيانات العملاء أو الفواتير إلا لمن يملك صلاحية الحسابات المخصصة، ولا يظهر الموظفون إلا لمن يملك
+                  صلاحية الموارد البشرية مع الالتزام الصارم بمستويات الرؤية الهرمية (Rank)، وكذلك المخازن والموديلات.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Standalone Edit User Permissions & Password Modal */}

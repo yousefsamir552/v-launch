@@ -1348,6 +1348,31 @@ export const WORKSHOP_EVALUATION_STAGE_LABELS: Record<WorkshopEvaluationStage, s
   finishing: 'تشطيب'
 };
 
+export interface WorkshopCriterionDef {
+  key: string;
+  label: string;
+}
+
+export const WORKSHOP_EVALUATION_CRITERIA: Record<WorkshopEvaluationStage, WorkshopCriterionDef[]> = {
+  printing: [
+    { key: 'print_quality', label: 'جودة الطباعة / التطريز' },
+    { key: 'color_accuracy', label: 'ثبات ودقة الألوان' },
+    { key: 'placement_accuracy', label: 'دقة التموضع والمقاس' },
+    { key: 'delivery_timeliness', label: 'الالتزام بموعد التسليم' }
+  ],
+  sewing: [
+    { key: 'sewing_quality', label: 'جودة الخياطة والتشطيب' },
+    { key: 'overlock_cleanliness', label: 'نظافة المكن والأوفر' },
+    { key: 'size_compliance', label: 'الالتزام بالمقاسات' },
+    { key: 'delivery_timeliness', label: 'الالتزام بموعد التسليم' }
+  ],
+  finishing: [
+    { key: 'finishing_quality', label: 'جودة التشطيب النهائي' },
+    { key: 'work_quality', label: 'نظافة ودقة الشغل' },
+    { key: 'delivery_timeliness', label: 'الالتزام بموعد التسليم' }
+  ]
+};
+
 export interface WorkshopEvaluation {
   id: string;
   workshop_id?: string;
@@ -1362,6 +1387,8 @@ export interface WorkshopEvaluation {
   delivery_timeliness: number;
   work_quality: number;
   finishing_quality: number;
+  criteria_scores?: Record<string, number>;
+  criteria_items?: Array<{ key: string; label: string; score: number }>;
   overall_score: number;
   notes?: string;
   evaluated_by?: string;
@@ -1372,9 +1399,11 @@ export interface WorkshopEvaluation {
 export interface WorkshopEvaluationRecentItem {
   id: string;
   model_code: string;
+  stage?: WorkshopEvaluationStage;
   delivery_timeliness: number;
   work_quality: number;
   finishing_quality: number;
+  criteria_scores?: Record<string, number>;
   overall_score: number;
   notes: string;
   evaluated_by: string;
@@ -1391,15 +1420,21 @@ export interface WorkshopEvaluationReportRow {
   avg_delivery: number;
   avg_work_quality: number;
   avg_finishing_quality: number;
+  criteria_averages?: Record<string, number>;
   overall_avg: number;
   total_dispatches: number;
   completed_dispatches: number;
+  dispatched_pieces?: number;
   on_time_count: number;
+  delayed_count?: number;
   timed_dispatches: number;
   on_time_percent: number | null;
+  delay_percent?: number | null;
+  shortage_pieces?: number;
   defect_pieces: number;
   total_checked_pieces: number;
   defect_percent: number;
+  shortage_defect_percent?: number;
   recent_evaluations: WorkshopEvaluationRecentItem[];
 }
 
@@ -1408,12 +1443,14 @@ export interface WorkshopEvaluationsReportResponse {
   search: string;
   date_from: string;
   date_to: string;
+  criteria_definitions?: Record<string, WorkshopCriterionDef[]>;
   summary: {
     total_workshops: number;
     rated_workshops: number;
     total_evaluations: number;
     avg_overall: number;
     avg_on_time_percent: number;
+    avg_delay_percent?: number;
     top_workshop: string;
     top_workshop_score: number;
   };
@@ -2951,6 +2988,34 @@ export interface ChatLastMessagePreview {
   created_at?: string | null;
 }
 
+export type ChatBotAlertTopic = 'shortages' | 'low_stock' | 'stage_ready';
+
+export const CHAT_BOT_ALERT_TOPIC_META: Array<{
+  key: ChatBotAlertTopic;
+  label: string;
+  description: string;
+  emoji: string;
+}> = [
+  {
+    key: 'shortages',
+    label: 'تنبيهات العجوزات',
+    description: 'عند تسجيل عجز أو هالك في الفرز أو الدَست',
+    emoji: '⚠️'
+  },
+  {
+    key: 'low_stock',
+    label: 'نواقص الخامات',
+    description: 'عند هبوط رصيد قماش أو إكسسوار تحت حد الأمان',
+    emoji: '📉'
+  },
+  {
+    key: 'stage_ready',
+    label: 'جاهزية المراحل',
+    description: 'عند انتقال موديل للطباعة أو المكن أو الدَست',
+    emoji: '🚀'
+  }
+];
+
 export interface ChatConversation {
   id: number;
   conversation_type: ChatConversationType;
@@ -2964,6 +3029,7 @@ export interface ChatConversation {
   unread_count: number;
   unread_mentions_count?: number;
   is_muted?: boolean;
+  auto_alert_topics?: ChatBotAlertTopic[];
   last_message: ChatLastMessagePreview | null;
   last_message_at?: string | null;
   can_manage_members: boolean;
@@ -3016,6 +3082,7 @@ export interface ChatMessage {
   conversation_id: number;
   sender_key: string;
   sender_name: string;
+  is_bot?: boolean;
   message_type: ChatMessageType;
   content: string;
   media_url: string;
@@ -3150,4 +3217,116 @@ export interface ChatMediaUploadResponse {
   size: number;
   content_type: string;
   audio_duration_seconds?: number | null;
+}
+
+// ===========================================================================
+// Bundle A: Global Search (Cmd+K / Ctrl+K) + Model Chatter + Duplicate Model
+// ===========================================================================
+export interface GlobalSearchModelHit {
+  id: string;
+  model_code: string;
+  description: string;
+  model_type: string;
+  factory_name: string;
+  status: string;
+  image: string;
+}
+
+export interface GlobalSearchEmployeeHit {
+  id: string;
+  name: string;
+  employee_code: string;
+  job_title: string;
+  department_label: string;
+  is_active: boolean;
+  rank_level: number;
+}
+
+export interface GlobalSearchCustomerHit {
+  id: string;
+  name: string;
+  phone: string;
+  discount_percentage: number;
+  is_active: boolean;
+}
+
+export interface GlobalSearchInvoiceHit {
+  id: string;
+  invoice_number: number;
+  customer_id: string;
+  customer_name: string;
+  factory_name: string;
+  invoice_date: string;
+  total_amount: number;
+  status: string;
+}
+
+export interface GlobalSearchFabricHit {
+  id: string;
+  name: string;
+  description: string;
+  unit: string;
+  supplier: string;
+  image: string;
+}
+
+export interface GlobalSearchAccessoryHit {
+  id: string;
+  code: string;
+  name: string;
+  type_name: string;
+  unit: string;
+  current_stock: number;
+  min_threshold: number;
+  image: string;
+}
+
+export interface GlobalSearchResponse {
+  query: string;
+  allowed_categories: {
+    models: boolean;
+    employees: boolean;
+    customers: boolean;
+    invoices: boolean;
+    fabrics: boolean;
+    accessories: boolean;
+  };
+  models: GlobalSearchModelHit[];
+  employees: GlobalSearchEmployeeHit[];
+  customers: GlobalSearchCustomerHit[];
+  invoices: GlobalSearchInvoiceHit[];
+  fabrics: GlobalSearchFabricHit[];
+  accessories: GlobalSearchAccessoryHit[];
+}
+
+export interface ModelChatterItem {
+  id: string;
+  raw_id: string;
+  entry_type: 'note' | 'system';
+  stage: string;
+  title: string;
+  body: string;
+  author_name: string;
+  author_key: string;
+  mentioned_user_keys: string[];
+  attachment_url: string;
+  details: Record<string, any>;
+  timestamp_str: string;
+  created_at: string;
+}
+
+export interface ModelChatterResponse {
+  model_id: string;
+  model_code: string;
+  filter: 'all' | 'notes' | 'system';
+  notes_count: number;
+  system_count: number;
+  total_count: number;
+  items: ModelChatterItem[];
+}
+
+export interface DuplicateModelResponse extends DesignModel {
+  copied_fabrics_count?: number;
+  copied_accessories_count?: number;
+  source_model_code?: string;
 }

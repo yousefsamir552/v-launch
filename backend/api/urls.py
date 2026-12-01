@@ -24,6 +24,7 @@ from .views import (
     PackagingMaterialRuleViewSet, PackagingMaterialTransactionViewSet,
     WorkshopEvaluationViewSet,
     FactoryResetViewSet,
+    GlobalSearchView,
     pwa_manifest_view,
     ChatContactsView,
     ChatConversationListCreateView,
@@ -35,6 +36,7 @@ from .views import (
     ChatConversationMessagesView,
     ChatConversationMediaView,
     ChatConversationToggleMuteView,
+    ChatConversationBotAlertsView,
     ChatConversationMarkReadView,
     ChatMessageDetailView,
     ChatMessageForwardView,
@@ -109,6 +111,7 @@ router.register(r'factory-reset', FactoryResetViewSet, basename='factory-reset')
 
 urlpatterns = [
     path('manifest.webmanifest', pwa_manifest_view, name='pwa-manifest'),
+    path('global-search/', GlobalSearchView.as_view(), name='global-search'),
     # نقاط نهاية مختصرة لقالب الحضور ومراجعة أكواد البصمة غير المعروفة (متطابقة مع HRAttendanceRecordViewSet)
     path(
         'hr-attendance/import-template/',
@@ -146,6 +149,7 @@ urlpatterns = [
     path('chat/conversations/<int:pk>/messages/', ChatConversationMessagesView.as_view(), name='chat-conversation-messages'),
     path('chat/conversations/<int:pk>/media/', ChatConversationMediaView.as_view(), name='chat-conversation-media'),
     path('chat/conversations/<int:pk>/toggle-mute/', ChatConversationToggleMuteView.as_view(), name='chat-conversation-toggle-mute'),
+    path('chat/conversations/<int:pk>/bot-alerts/', ChatConversationBotAlertsView.as_view(), name='chat-conversation-bot-alerts'),
     path('chat/conversations/<int:pk>/mark-read/', ChatConversationMarkReadView.as_view(), name='chat-conversation-mark-read'),
     path('chat/conversations/<int:pk>/mark_read/', ChatConversationMarkReadView.as_view(), name='chat-conversation-mark-read-legacy'),
     path('chat/messages/<int:pk>/', ChatMessageDetailView.as_view(), name='chat-message-detail'),

@@ -226,6 +226,52 @@ class ModelTimeline(models.Model):
         super().save(*args, **kwargs)
 
 
+class ModelChatterNote(models.Model):
+    """
+    ملاحظات وتعليقات الفريق داخل صفحة الموديل (Odoo Chatter):
+    تُدمج زمنياً مع أحداث ModelTimeline التلقائية مع دعم @منشن وإرفاق صورة عبر R2.
+    """
+    client_id = models.CharField(max_length=100, blank=True, null=True, db_index=True, verbose_name="المعرف")
+    model_item = models.ForeignKey(
+        ModelItem,
+        on_delete=models.CASCADE,
+        related_name='chatter_notes',
+        verbose_name="الموديل",
+    )
+    author = models.ForeignKey(
+        UserProfile,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='model_chatter_notes',
+        verbose_name="الكاتب",
+    )
+    author_name = models.CharField(max_length=150, blank=True, default='', verbose_name="اسم الكاتب")
+    body = models.TextField(blank=True, default='', verbose_name="الملاحظة")
+    mentioned_user_keys = models.JSONField(
+        default=list,
+        blank=True,
+        verbose_name="معرفات المستخدمين المذكورين",
+    )
+    attachment_url = models.TextField(blank=True, default='', verbose_name="رابط الصورة المرفقة")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True, verbose_name="تاريخ الإنشاء")
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        verbose_name = "ملاحظة موديل (Chatter)"
+        verbose_name_plural = "ملاحظات الموديلات (Chatter)"
+
+    def save(self, *args, **kwargs):
+        if self.attachment_url:
+            guard_image_field(self, 'attachment_url', 'صورة مرفق الملاحظة')
+        if not self.client_id:
+            self.client_id = generate_client_id('mchat')
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"Chatter #{self.pk} ({self.model_item.model_code}) by {self.author_name or 'مستخدم'}"
+
+
 class CuttingRecord(models.Model):
     """
     Cutting Spread / Lay (فرشة قص):
@@ -1080,11 +1126,39 @@ WORKSHOP_EVALUATION_STAGE_CHOICES = [
 WORKSHOP_EVALUATION_STAGE_KEYS = [key for key, _label in WORKSHOP_EVALUATION_STAGE_CHOICES]
 WORKSHOP_EVALUATION_STAGE_LABELS = dict(WORKSHOP_EVALUATION_STAGE_CHOICES)
 
+# معايير التقييم المخصصة لكل نوع جهة:
+# - المطابع والتطريز: 4 معايير (بدون «جودة التشطيب» نهائياً!)
+# - ورش المكن والخياطة: 4 معايير مخصصة للخياطة والأوفر والمقاسات
+# - ورش التشطيب: 3 معايير
+WORKSHOP_EVALUATION_CRITERIA = {
+    'printing': [
+        ('print_quality', 'جودة الطباعة / التطريز'),
+        ('color_accuracy', 'ثبات ودقة الألوان'),
+        ('placement_accuracy', 'دقة التموضع والمقاس'),
+        ('delivery_timeliness', 'الالتزام بموعد التسليم'),
+    ],
+    'sewing': [
+        ('sewing_quality', 'جودة الخياطة والتشطيب'),
+        ('overlock_cleanliness', 'نظافة المكن والأوفر'),
+        ('size_compliance', 'الالتزام بالمقاسات'),
+        ('delivery_timeliness', 'الالتزام بموعد التسليم'),
+    ],
+    'finishing': [
+        ('finishing_quality', 'جودة التشطيب النهائي'),
+        ('work_quality', 'نظافة ودقة الشغل'),
+        ('delivery_timeliness', 'الالتزام بموعد التسليم'),
+    ],
+}
+
+
+def get_workshop_criteria_defs(stage: str):
+    return WORKSHOP_EVALUATION_CRITERIA.get(stage or 'sewing', WORKSHOP_EVALUATION_CRITERIA['sewing'])
+
 
 class WorkshopEvaluation(models.Model):
     """
-    تقييم أداء الورش والمطابع (1–5 نجوم) على ثلاثة معايير:
-    ميعاد التسليم، جودة الشغل، وجودة التشطيب، مع ربطه بالموديل والورشة والإرسالية.
+    تقييم أداء الورش والمطابع (1–5 نجوم) بمعايير مخصصة لكل نوع جهة (criteria_scores)
+    مع الحفاظ التام على التوافقية مع الحقول التاريخية (delivery_timeliness / work_quality / finishing_quality).
     """
     client_id = models.CharField(max_length=100, blank=True, null=True, db_index=True, verbose_name="المعرف")
     workshop = models.ForeignKey(
@@ -1114,6 +1188,11 @@ class WorkshopEvaluation(models.Model):
     delivery_timeliness = models.PositiveSmallIntegerField(default=5, verbose_name="ميعاد التسليم")
     work_quality = models.PositiveSmallIntegerField(default=5, verbose_name="جودة الشغل")
     finishing_quality = models.PositiveSmallIntegerField(default=5, verbose_name="جودة التشطيب")
+    criteria_scores = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name="درجات المعايير المخصصة حسب نوع الجهة",
+    )
     notes = models.TextField(blank=True, default='', verbose_name="ملاحظات التقييم")
     evaluated_by = models.CharField(max_length=150, blank=True, default='', verbose_name="المُقيِّم")
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
@@ -1124,8 +1203,47 @@ class WorkshopEvaluation(models.Model):
         verbose_name = "تقييم ورشة"
         verbose_name_plural = "تقييمات الورش"
 
+    def get_resolved_criteria_scores(self) -> dict:
+        """
+        يُرجع درجات المعايير المعتمدة لنوع الجهة فقط (مع توافق كامل مع التقييمات القديمة):
+        - للمطابع: لا يتضمن finishing_quality أبداً.
+        """
+        raw = self.criteria_scores if isinstance(self.criteria_scores, dict) else {}
+        stage = self.stage or 'sewing'
+        defs = get_workshop_criteria_defs(stage)
+        resolved = {}
+        for key, _label in defs:
+            val = raw.get(key)
+            if val is None:
+                # توافق تام مع التقييمات القديمة التي لم تحفظ criteria_scores.
+                if key == 'delivery_timeliness':
+                    val = self.delivery_timeliness
+                elif key in ('print_quality', 'sewing_quality', 'work_quality'):
+                    val = self.work_quality
+                elif key in ('color_accuracy', 'placement_accuracy'):
+                    val = self.work_quality
+                elif key in ('overlock_cleanliness', 'finishing_quality'):
+                    val = self.finishing_quality
+                elif key == 'size_compliance':
+                    val = self.work_quality
+                else:
+                    val = 5
+            try:
+                resolved[key] = max(1, min(5, int(round(float(val or 5)))))
+            except (TypeError, ValueError):
+                resolved[key] = 5
+        return resolved
+
     @property
     def overall_score(self) -> float:
+        raw = self.criteria_scores if isinstance(self.criteria_scores, dict) else {}
+        defs = get_workshop_criteria_defs(self.stage)
+        expected_keys = [k for k, _ in defs]
+        if raw and any(k in raw for k in expected_keys):
+            resolved = self.get_resolved_criteria_scores()
+            vals = [resolved[k] for k in expected_keys if k in resolved]
+            if vals:
+                return round(sum(vals) / float(len(vals)), 2)
         return round(
             (int(self.delivery_timeliness or 0) + int(self.work_quality or 0) + int(self.finishing_quality or 0)) / 3.0,
             2,
@@ -1137,6 +1255,19 @@ class WorkshopEvaluation(models.Model):
         self.delivery_timeliness = max(1, min(5, int(self.delivery_timeliness or 5)))
         self.work_quality = max(1, min(5, int(self.work_quality or 5)))
         self.finishing_quality = max(1, min(5, int(self.finishing_quality or 5)))
+        if isinstance(self.criteria_scores, dict) and self.criteria_scores:
+            defs = get_workshop_criteria_defs(self.stage)
+            allowed_keys = {k for k, _ in defs}
+            cleaned = {}
+            for k, v in self.criteria_scores.items():
+                if k in allowed_keys and v not in (None, ''):
+                    try:
+                        cleaned[k] = max(1, min(5, int(round(float(v)))))
+                    except (TypeError, ValueError):
+                        pass
+            self.criteria_scores = cleaned
+        elif not isinstance(self.criteria_scores, dict):
+            self.criteria_scores = {}
         super().save(*args, **kwargs)
 
     def __str__(self):

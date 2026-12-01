@@ -138,7 +138,8 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
         createInitialEvaluationDraft(
           workshopSummary.expectedDate,
           workshopSummary.receivedAt,
-          workshopSummary.existingEvaluation
+          workshopSummary.existingEvaluation,
+          workshopSummary.stage
         )
       );
     } else {
@@ -384,6 +385,7 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
       deliveryTimeliness: evalDraft.deliveryTimeliness,
       workQuality: evalDraft.workQuality,
       finishingQuality: evalDraft.finishingQuality,
+      criteriaScores: evalDraft.criteriaScores,
       notes: evalDraft.notes
     });
   };
@@ -1098,6 +1100,7 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
           {workshopSummary && canEdit && (
             <InlineWorkshopEvaluationBox
               workshopName={workshopSummary.workshopName}
+              stage={workshopSummary.stage}
               expectedDate={workshopSummary.expectedDate}
               actualDate={workshopSummary.receivedAt}
               title={

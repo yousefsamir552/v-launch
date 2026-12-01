@@ -40,6 +40,7 @@ import { InvoicesView } from './components/accounting/InvoicesView';
 import { ExecutiveDashboardView } from './components/ExecutiveDashboardView';
 import { ModelCostingProfitabilityView } from './components/ModelCostingProfitabilityView';
 import { IncomingRingOverlay } from './components/IncomingRingOverlay';
+import { GlobalSearchModal } from './components/GlobalSearchModal';
 
 export const App: React.FC = () => {
   const {
@@ -68,6 +69,20 @@ export const App: React.FC = () => {
     uiPreferences.nav_mode === 'cards' ? 'nav_cards' : 'dashboard'
   );
   const [selectedModelId, setSelectedModelId] = useState<string>('');
+  const [globalSearchOpen, setGlobalSearchOpen] = useState<boolean>(false);
+
+  // اختصار لوحة المفاتيح الشامل Cmd+K (Mac) / Ctrl+K (Windows) لفتح البحث السريع من أي صفحة
+  useEffect(() => {
+    if (!currentUser) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setGlobalSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [currentUser]);
 
   const isSudo =
     currentUser?.username?.toLowerCase() === 'sudo' || Boolean(currentUser?.is_sudo);
@@ -360,6 +375,7 @@ export const App: React.FC = () => {
         currentTab={currentTab}
         setCurrentTab={(tab) => handleNavigate(tab)}
         onOpenModel={handleOpenModelFromChat}
+        onOpenGlobalSearch={() => setGlobalSearchOpen(true)}
         onLogout={handleLogout}
       />
 
@@ -392,6 +408,7 @@ export const App: React.FC = () => {
             modelId={selectedModelId}
             onBack={() => handleStepBack('design')}
             onGoToCutting={(id) => handleNavigate('cutting_details', id)}
+            onOpenModelDetails={(id) => handleNavigate('model_details', id)}
           />
         )}
 
@@ -516,6 +533,7 @@ export const App: React.FC = () => {
           <SettingsView
             onOpenLogs={() => handleNavigate('logs')}
             onOpenNavCards={() => handleNavigate('nav_cards')}
+            onOpenGlobalSearch={() => setGlobalSearchOpen(true)}
           />
         )}
 
@@ -553,6 +571,14 @@ export const App: React.FC = () => {
 
       {/* نافذة استقبال الرنة (Incoming Ring Overlay) فوق جميع صفحات النظام */}
       <IncomingRingOverlay />
+
+      {/* البحث الشامل السريع (Cmd+K / Ctrl+K) */}
+      <GlobalSearchModal
+        isOpen={globalSearchOpen}
+        onClose={() => setGlobalSearchOpen(false)}
+        onNavigate={(tab, id) => handleNavigate(tab, id)}
+        onOpenModel={handleOpenModelFromChat}
+      />
     </div>
   );
 };

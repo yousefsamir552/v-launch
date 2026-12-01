@@ -1006,3 +1006,213 @@ def pwa_manifest_view(request):
     response['Cache-Control'] = 'no-cache, max-age=0'
     return response
 
+
+# ---------------------------------------------------------------------------
+# Global Quick Search (Cmd+K / Ctrl+K) — GET /api/global-search/?q=...
+# ---------------------------------------------------------------------------
+_ARABIC_TO_LATIN_DIGITS = str.maketrans('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789')
+
+
+def _normalize_search_query(raw: str) -> str:
+    return str(raw or '').translate(_ARABIC_TO_LATIN_DIGITS).strip()
+
+
+from rest_framework.views import APIView
+
+
+class GlobalSearchView(APIView):
+    """
+    نقطة بحث شامل سريعة (Cmd+K / Ctrl+K) تحترم صلاحيات المستخدم الحالي بالكامل:
+      - الموديلات: لمن يملك صلاحية الإنتاج/الموديلات فقط.
+      - الموظفون: لمن يملك صلاحية HR فقط مع احترام الرتبة الهرمية (rank_level / hr_rank).
+      - العملاء: فقط لمن يملك accounting_customers (أو sudo).
+      - الفواتير: فقط لمن يملك accounting_invoices (أو sudo).
+      - الأقمشة: فقط لمن يملك صلاحية مخزن الأقمشة (أو sudo).
+      - الإكسسوارات: فقط لمن يملك صلاحية مخزن الإكسسوارات (أو sudo).
+    """
+    permission_classes = [IsAuthenticatedProfile]
+
+    def get(self, request):
+        from django.db.models.functions import Cast
+        from .views_auth_state import STATE_SECTION_KEYS, visible_sections_for
+
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        if profile is None:
+            return Response({'detail': 'مطلوب تسجيل الدخول.'}, status=status.HTTP_401_UNAUTHORIZED)
+
+        q = _normalize_search_query(request.query_params.get('q', ''))
+        try:
+            limit = max(1, min(20, int(request.query_params.get('limit', 8) or 8)))
+        except (TypeError, ValueError):
+            limit = 8
+
+        allowed_sections = visible_sections_for(profile)
+        can_models = allowed_sections is None or bool(allowed_sections & set(STATE_SECTION_KEYS['models']))
+        can_employees = user_has_hr_access(profile)
+        can_customers = can_access_accounting_customers(profile)
+        can_invoices = can_access_accounting_invoices(profile)
+        can_fabrics = allowed_sections is None or ('fabric' in allowed_sections)
+        can_accessories = allowed_sections is None or ('accessories' in allowed_sections)
+
+        results = {
+            'query': q,
+            'allowed_categories': {
+                'models': can_models,
+                'employees': can_employees,
+                'customers': can_customers,
+                'invoices': can_invoices,
+                'fabrics': can_fabrics,
+                'accessories': can_accessories,
+            },
+            'models': [],
+            'employees': [],
+            'customers': [],
+            'invoices': [],
+            'fabrics': [],
+            'accessories': [],
+        }
+
+        if not q:
+            return Response(results)
+
+        # 1) الموديلات
+        if can_models:
+            model_qs = (
+                ModelItem.objects.select_related('factory')
+                .filter(is_deleted=False)
+                .filter(
+                    Q(model_code__icontains=q)
+                    | Q(model_type__icontains=q)
+                    | Q(design_notes__icontains=q)
+                    | Q(factory__name__icontains=q)
+                    | Q(status__icontains=q)
+                )
+                .order_by('-updated_at', '-id')[:limit]
+            )
+            for m in model_qs:
+                results['models'].append({
+                    'id': get_ext_id(m),
+                    'model_code': m.model_code or '',
+                    'description': default_model_description(m) or m.model_type or '',
+                    'model_type': m.model_type or '',
+                    'factory_name': m.factory.name if m.factory_id and m.factory else '',
+                    'status': m.status or '',
+                    'image': m.image or '',
+                })
+
+        # 2) الموظفون (HR فقط + احترام الرتبة الهرمية hr_rank / rank_level)
+        if can_employees:
+            emp_qs = (
+                rank_scoped_queryset(HREmployee.objects.select_related('job'), request, field='rank_level')
+                .filter(
+                    Q(name__icontains=q)
+                    | Q(employee_code__icontains=q)
+                    | Q(phone__icontains=q)
+                    | Q(job__title__icontains=q)
+                )
+                .order_by('name', 'id')[:limit]
+            )
+            for emp in emp_qs:
+                results['employees'].append({
+                    'id': get_ext_id(emp),
+                    'name': emp.name or '',
+                    'employee_code': emp.employee_code or '',
+                    'job_title': emp.job.title if emp.job_id and emp.job else '',
+                    'department_label': emp.department_label or '',
+                    'is_active': bool(emp.is_active),
+                    'rank_level': int(emp.rank_level or DEFAULT_RANK_LEVEL),
+                })
+
+        # 3) العملاء (محجوب تماماً عن غير المخوّلين بـ accounting_customers)
+        if can_customers:
+            cust_qs = (
+                Customer.objects.filter(
+                    Q(name__icontains=q)
+                    | Q(phone__icontains=q)
+                    | Q(address__icontains=q)
+                )
+                .order_by('-created_at', '-id')[:limit]
+            )
+            for c in cust_qs:
+                results['customers'].append({
+                    'id': get_ext_id(c),
+                    'name': c.name or '',
+                    'phone': c.phone or '',
+                    'discount_percentage': float(c.discount_percentage or 0),
+                    'is_active': bool(c.is_active),
+                })
+
+        # 4) الفواتير (محجوب تماماً عن غير المخوّلين بـ accounting_invoices)
+        if can_invoices:
+            q_num = q.lstrip('#').strip()
+            inv_filter = Q(customer__name__icontains=q) | Q(notes__icontains=q)
+            if q_num:
+                inv_filter = inv_filter | Q(invoice_number_str__icontains=q_num)
+            inv_qs = (
+                Invoice.objects.select_related('customer', 'factory')
+                .annotate(invoice_number_str=Cast('invoice_number', models.CharField()))
+                .filter(inv_filter)
+                .order_by('-invoice_number', '-id')[:limit]
+            )
+            for inv in inv_qs:
+                results['invoices'].append({
+                    'id': get_ext_id(inv),
+                    'invoice_number': int(inv.invoice_number),
+                    'customer_id': get_ext_id(inv.customer) if inv.customer_id else '',
+                    'customer_name': inv.customer.name if inv.customer_id and inv.customer else '',
+                    'factory_name': inv.factory.name if inv.factory_id and inv.factory else '',
+                    'invoice_date': inv.invoice_date.isoformat() if inv.invoice_date else '',
+                    'total_amount': float(inv.total_amount or 0),
+                    'status': inv.status or '',
+                })
+
+        # 5) الأقمشة (مخزن الأقمشة فقط)
+        if can_fabrics:
+            fab_qs = (
+                Fabric.objects.filter(is_deleted=False)
+                .filter(
+                    Q(name__icontains=q)
+                    | Q(description__icontains=q)
+                    | Q(supplier__icontains=q)
+                    | Q(colors__color_code__icontains=q)
+                    | Q(colors__color_name__icontains=q)
+                )
+                .distinct()
+                .order_by('name', 'id')[:limit]
+            )
+            for fab in fab_qs:
+                results['fabrics'].append({
+                    'id': get_ext_id(fab),
+                    'name': fab.name or '',
+                    'description': fab.description or '',
+                    'unit': fab.unit or 'كيلو',
+                    'supplier': fab.supplier or '',
+                    'image': fab.image or '',
+                })
+
+        # 6) الإكسسوارات (مخزن الإكسسوارات فقط)
+        if can_accessories:
+            acc_qs = (
+                Accessory.objects.filter(
+                    Q(name__icontains=q)
+                    | Q(code__icontains=q)
+                    | Q(type_name__icontains=q)
+                    | Q(custom_model_code__icontains=q)
+                    | Q(supplier__icontains=q)
+                )
+                .order_by('name', 'id')[:limit]
+            )
+            for acc in acc_qs:
+                results['accessories'].append({
+                    'id': get_ext_id(acc),
+                    'code': acc.code or '',
+                    'name': acc.name or '',
+                    'type_name': acc.type_name or '',
+                    'unit': acc.unit or 'قطعة',
+                    'current_stock': float(acc.current_stock or 0),
+                    'min_threshold': float(acc.min_threshold or 0),
+                    'image': acc.image or '',
+                })
+
+        return Response(results)
+
