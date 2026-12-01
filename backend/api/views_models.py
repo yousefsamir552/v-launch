@@ -1,6 +1,8 @@
 from .views_common import *
-from .views_common import _truthy_permission_keys, _accessory_price_snapshot
+from .views_common import _truthy_permission_keys, _accessory_price_snapshot, _safe_actor_user
 from .services_pipeline import refund_model_consumed_inventory
+
+logger = logging.getLogger(__name__)
 from .permissions import (
     CanRollbackModelStage,
     can_rollback_model_stage,
@@ -274,104 +276,130 @@ class FactoryBrandViewSet(BasePermViewSet):
     permission_classes = [CanManageFactories]
 
     def create(self, request, *args, **kwargs):
-        data = request.data if isinstance(request.data, dict) else {}
-        name = str(data.get('name') or '').strip()
-        if not name:
-            return Response({'detail': 'اسم المصنع / البراند مطلوب'}, status=status.HTTP_400_BAD_REQUEST)
-        if FactoryBrand.objects.filter(name__iexact=name).exists():
-            return Response({'detail': 'يوجد مصنع / براند مسجل بنفس هذا الاسم بالفعل'}, status=status.HTTP_400_BAD_REQUEST)
-
-        raw_logo = data.get('logo_url')
-        if raw_logo is None:
-            raw_logo = data.get('logoUrl')
-        logo_url = (
-            clean_image_value(str(raw_logo).strip(), 'factories', 'شعار المصنع')
-            if raw_logo not in (None, '')
-            else ''
-        )
-        is_active = True if 'is_active' not in data else bool(data.get('is_active'))
-
-        obj = FactoryBrand.objects.create(
-            client_id=data.get('id') or data.get('client_id'),
-            name=name[:150],
-            logo_url=logo_url,
-            is_active=is_active,
-        )
-        self._audit_created_instance = obj
-        set_audit_meta(
-            request,
-            section='المصانع والبراندات',
-            action_type='create',
-            target_name=obj.name,
-            details=f"إنشاء مصنع / براند جديد: {obj.name}",
-        )
-        return Response(FactoryBrandSerializer(obj).data, status=status.HTTP_201_CREATED)
-
-    def update(self, request, *args, **kwargs):
-        obj = self.get_object()
-        data = request.data if isinstance(request.data, dict) else {}
-        changes = []
-
-        if 'name' in data:
-            new_name = str(data.get('name') or '').strip()
-            if not new_name:
+        try:
+            data = request.data if isinstance(request.data, dict) else {}
+            name = str(data.get('name') or '').strip()
+            if not name:
                 return Response({'detail': 'اسم المصنع / البراند مطلوب'}, status=status.HTTP_400_BAD_REQUEST)
-            if FactoryBrand.objects.filter(name__iexact=new_name).exclude(pk=obj.pk).exists():
-                return Response({'detail': 'يوجد مصنع / براند آخر بنفس هذا الاسم بالفعل'}, status=status.HTTP_400_BAD_REQUEST)
-            if new_name != obj.name:
-                changes.append({'field': 'name', 'label': 'الاسم', 'old': obj.name, 'new': new_name})
-                obj.name = new_name[:150]
+            if FactoryBrand.objects.filter(name__iexact=name).exists():
+                return Response({'detail': 'يوجد مصنع / براند مسجل بنفس هذا الاسم بالفعل'}, status=status.HTTP_400_BAD_REQUEST)
 
-        if 'logo_url' in data or 'logoUrl' in data:
-            raw_logo = data.get('logo_url') if 'logo_url' in data else data.get('logoUrl')
-            new_logo = (
+            raw_logo = data.get('logo_url')
+            if raw_logo is None:
+                raw_logo = data.get('logoUrl')
+            logo_url = (
                 clean_image_value(str(raw_logo).strip(), 'factories', 'شعار المصنع')
                 if raw_logo not in (None, '')
                 else ''
             )
-            if new_logo != (obj.logo_url or ''):
-                changes.append({
-                    'field': 'logo_url',
-                    'label': 'شعار المصنع',
-                    'old': 'موجود' if obj.logo_url else '—',
-                    'new': 'محدّث' if new_logo else 'محذوف',
-                })
-                obj.logo_url = new_logo
+            is_active = parse_bool_flag(data.get('is_active'), default=True)
 
-        if 'is_active' in data:
-            new_active = bool(data.get('is_active'))
-            if new_active != bool(obj.is_active):
-                changes.append({
-                    'field': 'is_active',
-                    'label': 'الحالة',
-                    'old': 'نشط' if obj.is_active else 'معطّل',
-                    'new': 'نشط' if new_active else 'معطّل',
-                })
-                obj.is_active = new_active
+            obj = FactoryBrand.objects.create(
+                client_id=data.get('id') or data.get('client_id'),
+                name=name[:150],
+                logo_url=logo_url,
+                is_active=is_active,
+            )
+            self._audit_created_instance = obj
+            set_audit_meta(
+                request,
+                section='المصانع والبراندات',
+                action_type='create',
+                target_name=obj.name,
+                details=f"إنشاء مصنع / براند جديد: {obj.name}",
+            )
+            return Response(FactoryBrandSerializer(obj).data, status=status.HTTP_201_CREATED)
+        except DRFValidationError:
+            raise
+        except Exception:
+            logger.exception(
+                'Unexpected error in FactoryBrandViewSet.create (payload=%r)',
+                getattr(request, 'data', None),
+            )
+            raise
 
-        obj.save()
-        set_audit_meta(
-            request,
-            section='المصانع والبراندات',
-            action_type='update',
-            target_name=obj.name,
-            details=f"تعديل بيانات المصنع / البراند: {obj.name}",
-            changes=changes,
-        )
-        return Response(FactoryBrandSerializer(obj).data)
+    def update(self, request, *args, **kwargs):
+        try:
+            obj = self.get_object()
+            data = request.data if isinstance(request.data, dict) else {}
+            changes = []
+
+            if 'name' in data:
+                new_name = str(data.get('name') or '').strip()
+                if not new_name:
+                    return Response({'detail': 'اسم المصنع / البراند مطلوب'}, status=status.HTTP_400_BAD_REQUEST)
+                if FactoryBrand.objects.filter(name__iexact=new_name).exclude(pk=obj.pk).exists():
+                    return Response({'detail': 'يوجد مصنع / براند آخر بنفس هذا الاسم بالفعل'}, status=status.HTTP_400_BAD_REQUEST)
+                if new_name != obj.name:
+                    changes.append({'field': 'name', 'label': 'الاسم', 'old': obj.name, 'new': new_name})
+                    obj.name = new_name[:150]
+
+            if 'logo_url' in data or 'logoUrl' in data:
+                raw_logo = data.get('logo_url') if 'logo_url' in data else data.get('logoUrl')
+                new_logo = (
+                    clean_image_value(str(raw_logo).strip(), 'factories', 'شعار المصنع')
+                    if raw_logo not in (None, '')
+                    else ''
+                )
+                if new_logo != (obj.logo_url or ''):
+                    changes.append({
+                        'field': 'logo_url',
+                        'label': 'شعار المصنع',
+                        'old': 'موجود' if obj.logo_url else '—',
+                        'new': 'محدّث' if new_logo else 'محذوف',
+                    })
+                    obj.logo_url = new_logo
+
+            if 'is_active' in data:
+                new_active = parse_bool_flag(data.get('is_active'), default=bool(obj.is_active))
+                if new_active != bool(obj.is_active):
+                    changes.append({
+                        'field': 'is_active',
+                        'label': 'الحالة',
+                        'old': 'نشط' if obj.is_active else 'معطّل',
+                        'new': 'نشط' if new_active else 'معطّل',
+                    })
+                    obj.is_active = new_active
+
+            obj.save()
+            set_audit_meta(
+                request,
+                section='المصانع والبراندات',
+                action_type='update',
+                target_name=obj.name,
+                details=f"تعديل بيانات المصنع / البراند: {obj.name}",
+                changes=changes,
+            )
+            return Response(FactoryBrandSerializer(obj).data)
+        except DRFValidationError:
+            raise
+        except Exception:
+            logger.exception(
+                'Unexpected error in FactoryBrandViewSet.update (kwargs=%r, payload=%r)',
+                kwargs,
+                getattr(request, 'data', None),
+            )
+            raise
 
     def destroy(self, request, *args, **kwargs):
-        obj = self.get_object()
-        name = obj.name
-        set_audit_meta(
-            request,
-            section='المصانع والبراندات',
-            action_type='delete',
-            target_name=name,
-            details=f"حذف المصنع / البراند: {name}",
-        )
-        obj.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        try:
+            obj = self.get_object()
+            name = obj.name
+            set_audit_meta(
+                request,
+                section='المصانع والبراندات',
+                action_type='delete',
+                target_name=name,
+                details=f"حذف المصنع / البراند: {name}",
+            )
+            obj.delete()
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        except Exception:
+            logger.exception(
+                'Unexpected error in FactoryBrandViewSet.destroy (kwargs=%r)',
+                kwargs,
+            )
+            raise
 
 
 class ModelItemViewSet(BasePermViewSet):

@@ -1653,11 +1653,12 @@ def compute_after_sewing_actual_pieces(model: ModelItem) -> int:
         return int(model.count_after_sewing)
 
     summary = model_part_summary(model)
-    return (
+    return max(
+        0,
         int(summary.get('finished_good_sets') or 0)
         or int(summary.get('completed_sets') or 0)
         or int(getattr(model, 'total_cut_pieces', 0) or 0)
-        or 0
+        or 0,
     )
 
 

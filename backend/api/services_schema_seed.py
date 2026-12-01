@@ -1,6 +1,9 @@
+import logging
 import math
 import os
 from datetime import date, timedelta
+
+logger = logging.getLogger(__name__)
 from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
@@ -429,7 +432,7 @@ def ensure_schema_columns():
 
             if 'api_factorybrand' not in table_names:
                 cursor.execute(f'''
-                    CREATE TABLE api_factorybrand (
+                    CREATE TABLE IF NOT EXISTS api_factorybrand (
                         id {pk_def},
                         client_id varchar(100) NULL,
                         name varchar(150) NOT NULL UNIQUE,
@@ -449,7 +452,7 @@ def ensure_schema_columns():
 
             if 'api_dozenproductionrun' not in table_names:
                 cursor.execute(f'''
-                    CREATE TABLE api_dozenproductionrun (
+                    CREATE TABLE IF NOT EXISTS api_dozenproductionrun (
                         id {pk_def},
                         client_id varchar(100) NULL,
                         model_id {fk_type} NOT NULL UNIQUE REFERENCES api_modelitem(id) ON DELETE CASCADE,
@@ -467,7 +470,7 @@ def ensure_schema_columns():
 
             if 'api_dozenproductionlog' not in table_names:
                 cursor.execute(f'''
-                    CREATE TABLE api_dozenproductionlog (
+                    CREATE TABLE IF NOT EXISTS api_dozenproductionlog (
                         id {pk_def},
                         client_id varchar(100) NULL,
                         run_id {fk_type} NOT NULL REFERENCES api_dozenproductionrun(id) ON DELETE CASCADE,
@@ -483,7 +486,7 @@ def ensure_schema_columns():
 
             if 'api_finishedgoodsstock' not in table_names:
                 cursor.execute(f'''
-                    CREATE TABLE api_finishedgoodsstock (
+                    CREATE TABLE IF NOT EXISTS api_finishedgoodsstock (
                         id {pk_def},
                         client_id varchar(100) NULL,
                         model_id {fk_type} NOT NULL UNIQUE REFERENCES api_modelitem(id) ON DELETE CASCADE,
@@ -501,7 +504,7 @@ def ensure_schema_columns():
             # المرحلة 2: قسم الحسابات (العملاء + الفواتير + بنود الفواتير)
             if 'api_customer' not in table_names:
                 cursor.execute(f'''
-                    CREATE TABLE api_customer (
+                    CREATE TABLE IF NOT EXISTS api_customer (
                         id {pk_def},
                         client_id varchar(100) NULL,
                         name varchar(255) NOT NULL,
@@ -518,7 +521,7 @@ def ensure_schema_columns():
 
             if 'api_invoice' not in table_names:
                 cursor.execute(f'''
-                    CREATE TABLE api_invoice (
+                    CREATE TABLE IF NOT EXISTS api_invoice (
                         id {pk_def},
                         client_id varchar(100) NULL,
                         invoice_number integer NOT NULL UNIQUE,
@@ -544,7 +547,7 @@ def ensure_schema_columns():
 
             if 'api_invoiceitem' not in table_names:
                 cursor.execute(f'''
-                    CREATE TABLE api_invoiceitem (
+                    CREATE TABLE IF NOT EXISTS api_invoiceitem (
                         id {pk_def},
                         client_id varchar(100) NULL,
                         invoice_id {fk_type} NOT NULL REFERENCES api_invoice(id) ON DELETE CASCADE,
@@ -561,7 +564,7 @@ def ensure_schema_columns():
         # Only mark as done after a fully successful pass so transient failures retry.
         _SCHEMA_ENSURED = True
     except Exception:
-        pass
+        logger.warning('ensure_schema_columns failed; will retry on next seed call', exc_info=True)
 
 
 # ---------------------------------------------------------------------------

@@ -1,5 +1,7 @@
 from .views_common import *
-from .views_common import _truthy_permission_keys, _accessory_price_snapshot
+from .views_common import _truthy_permission_keys, _accessory_price_snapshot, _safe_actor_user
+
+logger = logging.getLogger(__name__)
 
 class SizeDefViewSet(BasePermViewSet):
     queryset = SizeDef.objects.all()
@@ -1175,104 +1177,132 @@ class FinishedGoodsStockViewSet(BasePermViewSet):
     http_method_names = ['get', 'patch', 'put', 'head', 'options']
 
     def list(self, request, *args, **kwargs):
-        qs = self.get_queryset()
+        try:
+            qs = self.get_queryset()
 
-        factory_filter = (request.query_params.get('factory') or '').strip()
-        if factory_filter:
-            fac_obj = resolve_by_id(FactoryBrand, factory_filter)
-            if fac_obj is not None:
-                qs = qs.filter(model__factory=fac_obj)
-            else:
-                qs = qs.filter(model__factory__name__icontains=factory_filter)
+            factory_filter = (request.query_params.get('factory') or '').strip()
+            if factory_filter:
+                fac_obj = resolve_by_id(FactoryBrand, factory_filter)
+                if fac_obj is not None:
+                    qs = qs.filter(model__factory=fac_obj)
+                else:
+                    qs = qs.filter(model__factory__name__icontains=factory_filter)
 
-        farsha_filter = (request.query_params.get('farsha') or '').strip()
-        if farsha_filter:
-            if farsha_filter == '__unassigned__':
-                qs = qs.filter(farsha_number='')
-            else:
-                qs = qs.filter(farsha_number__iexact=farsha_filter)
+            farsha_filter = (request.query_params.get('farsha') or '').strip()
+            if farsha_filter:
+                if farsha_filter == '__unassigned__':
+                    qs = qs.filter(farsha_number='')
+                else:
+                    qs = qs.filter(farsha_number__iexact=farsha_filter)
 
-        search = (request.query_params.get('search') or '').strip()
-        if search:
-            qs = qs.filter(
-                Q(model__model_code__icontains=search)
-                | Q(description__icontains=search)
-                | Q(model__model_type__icontains=search)
-                | Q(model__factory__name__icontains=search)
-                | Q(farsha_number__icontains=search)
-            )
+            search = (request.query_params.get('search') or '').strip()
+            if search:
+                qs = qs.filter(
+                    Q(model__model_code__icontains=search)
+                    | Q(description__icontains=search)
+                    | Q(model__model_type__icontains=search)
+                    | Q(model__factory__name__icontains=search)
+                    | Q(farsha_number__icontains=search)
+                )
 
-        serializer = FinishedGoodsStockSerializer(qs, many=True, context={'request': request})
-        return Response(serializer.data)
+            serializer = FinishedGoodsStockSerializer(qs, many=True, context={'request': request})
+            return Response(serializer.data)
+        except Exception:
+            logger.exception('Unexpected error in FinishedGoodsStockViewSet.list')
+            raise
 
     def update(self, request, *args, **kwargs):
-        obj = self.get_object()
-        data = request.data if isinstance(request.data, dict) else {}
-        profile = getattr(request, 'user_profile', None)
-        changes = []
+        try:
+            target = self.get_object()
+            data = request.data if isinstance(request.data, dict) else {}
+            profile = _safe_actor_user(request)
+            changes = []
 
-        if 'unit_price' in data:
-            if not can_manage_finished_goods_prices(profile):
-                return Response(
-                    {'detail': 'ليس لديك صلاحية إدارة أو تعديل أسعار مخزن الإنتاج التام'},
-                    status=status.HTTP_403_FORBIDDEN,
+            parsed_price = None
+            if 'unit_price' in data:
+                if not can_manage_finished_goods_prices(profile):
+                    return Response(
+                        {'detail': 'ليس لديك صلاحية إدارة أو تعديل أسعار مخزن الإنتاج التام'},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+                try:
+                    raw_price = data.get('unit_price')
+                    parsed_price = Decimal(str(raw_price if raw_price not in (None, '') else '0'))
+                    if not parsed_price.is_finite() or parsed_price < 0:
+                        raise InvalidOperation
+                    parsed_price = parsed_price.quantize(Decimal('0.01'))
+                except (InvalidOperation, ValueError, TypeError):
+                    return Response(
+                        {'detail': 'سعر القطعة يجب أن يكون رقماً غير سالب'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+            with transaction.atomic():
+                obj = (
+                    FinishedGoodsStock.objects.select_for_update(of=('self',))
+                    .select_related('model')
+                    .get(pk=target.pk)
                 )
-            try:
-                raw_price = data.get('unit_price')
-                parsed_price = Decimal(str(raw_price if raw_price not in (None, '') else '0'))
-                if not parsed_price.is_finite() or parsed_price < 0:
-                    raise InvalidOperation
-                parsed_price = parsed_price.quantize(Decimal('0.01'))
-            except (InvalidOperation, ValueError, TypeError):
-                return Response(
-                    {'detail': 'سعر القطعة يجب أن يكون رقماً غير سالب'},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            old_price = obj.unit_price or Decimal('0.00')
-            if parsed_price != old_price:
-                changes.append({
-                    'field': 'unit_price',
-                    'label': 'سعر القطعة',
-                    'old': f'{float(old_price):g}',
-                    'new': f'{float(parsed_price):g}',
-                })
-                obj.unit_price = parsed_price
+                update_fields = ['updated_at']
 
-        if 'farsha_number' in data:
-            new_farsha = str(data.get('farsha_number') or '').strip()[:50]
-            old_farsha = obj.farsha_number or ''
-            if new_farsha != old_farsha:
-                changes.append({
-                    'field': 'farsha_number',
-                    'label': 'رقم الفرشة',
-                    'old': f'فرشة #{old_farsha}' if old_farsha else 'غير مسجل',
-                    'new': f'فرشة #{new_farsha}' if new_farsha else 'غير مسجل',
-                })
-                obj.farsha_number = new_farsha
-                obj.farsha_assigned_at = timezone.now() if new_farsha else None
+                if 'unit_price' in data and parsed_price is not None:
+                    old_price = obj.unit_price or Decimal('0.00')
+                    if parsed_price != old_price:
+                        changes.append({
+                            'field': 'unit_price',
+                            'label': 'سعر القطعة',
+                            'old': f'{float(old_price):g}',
+                            'new': f'{float(parsed_price):g}',
+                        })
+                        obj.unit_price = parsed_price
+                        update_fields.append('unit_price')
 
-        if 'description' in data:
-            new_desc = str(data.get('description') or '').strip()[:255]
-            old_desc = obj.description or ''
-            if new_desc != old_desc:
-                changes.append({
-                    'field': 'description',
-                    'label': 'وصف الموديل',
-                    'old': old_desc or '—',
-                    'new': new_desc or '—',
-                })
-                obj.description = new_desc
+                if 'farsha_number' in data:
+                    new_farsha = str(data.get('farsha_number') or '').strip()[:50]
+                    old_farsha = obj.farsha_number or ''
+                    if new_farsha != old_farsha:
+                        changes.append({
+                            'field': 'farsha_number',
+                            'label': 'رقم الفرشة',
+                            'old': f'فرشة #{old_farsha}' if old_farsha else 'غير مسجل',
+                            'new': f'فرشة #{new_farsha}' if new_farsha else 'غير مسجل',
+                        })
+                        obj.farsha_number = new_farsha
+                        obj.farsha_assigned_at = timezone.now() if new_farsha else None
+                        update_fields.extend(['farsha_number', 'farsha_assigned_at'])
 
-        obj.save()
-        set_audit_meta(
-            request,
-            section='مخزن الإنتاج التام',
-            action_type='update',
-            target_name=obj.model.model_code,
-            details=f"تحديث بيانات مخزن الإنتاج التام للموديل ({obj.model.model_code})",
-            changes=changes,
-        )
-        return Response(FinishedGoodsStockSerializer(obj, context={'request': request}).data)
+                if 'description' in data:
+                    new_desc = str(data.get('description') or '').strip()[:255]
+                    old_desc = obj.description or ''
+                    if new_desc != old_desc:
+                        changes.append({
+                            'field': 'description',
+                            'label': 'وصف الموديل',
+                            'old': old_desc or '—',
+                            'new': new_desc or '—',
+                        })
+                        obj.description = new_desc
+                        update_fields.append('description')
+
+                obj.save(update_fields=update_fields)
+
+            set_audit_meta(
+                request,
+                section='مخزن الإنتاج التام',
+                action_type='update',
+                target_name=obj.model.model_code,
+                details=f"تحديث بيانات مخزن الإنتاج التام للموديل ({obj.model.model_code})",
+                changes=changes,
+            )
+            refreshed = FinishedGoodsStock.objects.select_related('model', 'model__factory').get(pk=obj.pk)
+            return Response(FinishedGoodsStockSerializer(refreshed, context={'request': request}).data)
+        except Exception:
+            logger.exception(
+                'Unexpected error in FinishedGoodsStockViewSet.update (kwargs=%r, payload=%r)',
+                kwargs,
+                getattr(request, 'data', None),
+            )
+            raise
 
 
 

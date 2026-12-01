@@ -12,6 +12,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_time
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
+import logging
 import math
 import re
 import secrets
@@ -201,6 +202,34 @@ def resolve_request_user_profile(request):
     return UserProfile.objects.select_related('role', 'created_by').filter(
         auth_token=token, is_active=True
     ).first()
+
+
+def safe_actor_profile(request):
+    """
+    يُرجع كائن UserProfile محفوظ وموجود فعلياً في قاعدة البيانات لربطه بحقول
+    ForeignKey(UserProfile, null=True) مثل started_by / recorded_by / created_by / cancelled_by،
+    أو None بأمان (يمنع ValueError / IntegrityError سواء لحساب الطوارئ Sudo أو أي مستخدم عادي).
+    """
+    profile = getattr(request, 'user_profile', None)
+    if profile is None and request is not None:
+        profile = resolve_request_user_profile(request)
+    if not isinstance(profile, UserProfile):
+        return None
+    if getattr(profile._state, 'adding', False) or not getattr(profile, 'pk', None):
+        return None
+    return profile
+
+
+_safe_actor_user = safe_actor_profile
+
+
+def safe_actor_name(profile, fallback: str = 'النظام', max_length: int = 150) -> str:
+    """يرجع اسم المستخدم القائم بالإجراء مقصوصاً بأمان لطول الحقل النصي في قاعدة البيانات."""
+    if isinstance(profile, UserProfile):
+        name = str(profile.real_name or profile.username or '').strip()
+        if name:
+            return name[:max_length]
+    return str(fallback or 'النظام')[:max_length]
 
 
 def clean_image_value(value, folder, field_label='الصورة'):
