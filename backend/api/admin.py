@@ -11,6 +11,8 @@ from .models import (
     HRJobTitle, HREmployee, HRAttendanceSettings,
     HRAttendanceRecord, HRUnmatchedAttendancePunch, HRPenalty, HRLoan, HRPayrollSnapshot,
     Customer, Invoice, InvoiceItem,
+    CustomerPayment, SalesReturnInvoice, SalesReturnItem,
+    DashboardAlertState,
 )
 
 
@@ -257,3 +259,30 @@ class InvoiceAdmin(admin.ModelAdmin):
     list_filter = ('status', 'invoice_date')
     search_fields = ('invoice_number', 'customer__name')
     inlines = [InvoiceItemInline]
+
+
+@admin.register(CustomerPayment)
+class CustomerPaymentAdmin(admin.ModelAdmin):
+    list_display = ('payment_number', 'customer', 'payment_date', 'amount', 'payment_method', 'reference_number', 'status', 'created_at')
+    list_filter = ('status', 'payment_method', 'payment_date')
+    search_fields = ('payment_number', 'customer__name', 'reference_number')
+
+
+class SalesReturnItemInline(admin.TabularInline):
+    model = SalesReturnItem
+    extra = 0
+
+
+@admin.register(SalesReturnInvoice)
+class SalesReturnInvoiceAdmin(admin.ModelAdmin):
+    list_display = ('return_number', 'customer', 'return_date', 'subtotal', 'discount_percentage', 'total_amount', 'status', 'created_at')
+    list_filter = ('status', 'return_date')
+    search_fields = ('return_number', 'customer__name')
+    inlines = [SalesReturnItemInline]
+
+
+@admin.register(DashboardAlertState)
+class DashboardAlertStateAdmin(admin.ModelAdmin):
+    list_display = ('alert_key', 'category', 'status', 'snooze_until', 'updated_by_name', 'updated_at')
+    list_filter = ('category', 'status')
+    search_fields = ('alert_key', 'action_note', 'updated_by_name')

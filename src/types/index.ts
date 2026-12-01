@@ -192,6 +192,10 @@ export interface RolePermissions {
   accounting_customers?: boolean;
   accounting_invoices?: boolean;
   accounting_cancel_invoice?: boolean;
+
+  // Executive Morning Dashboard & High-Privilege Model Costing/Profitability Report
+  executive_dashboard?: boolean;
+  view_model_costing_profitability?: boolean;
 }
 
 export type NavigationMode = 'sidebar' | 'cards';
@@ -2495,10 +2499,139 @@ export interface AccountingCustomer {
   is_active: boolean;
   invoices_count: number;
   total_invoiced_amount: number;
+  total_sales: number;
+  total_returns: number;
+  total_payments: number;
+  current_balance: number;
   created_by_id?: string;
   created_by_name?: string;
   created_at?: string;
   updated_at?: string;
+}
+
+export type CustomerPaymentMethod = 'cash' | 'bank_transfer' | 'cheque' | 'other';
+
+export interface AccountingCustomerPayment {
+  id: string;
+  db_id?: number;
+  payment_number: number;
+  customer_id: string;
+  customer_name: string;
+  payment_date: string;
+  amount: number;
+  payment_method: CustomerPaymentMethod;
+  payment_method_label: string;
+  reference_number: string;
+  cheque_due_date: string;
+  notes: string;
+  status: 'active' | 'cancelled';
+  status_label: string;
+  cancelled_at?: string | null;
+  cancelled_at_display?: string;
+  cancelled_by_id?: string;
+  cancelled_by_name?: string;
+  cancel_reason: string;
+  created_by_id?: string;
+  created_by_name?: string;
+  created_at?: string;
+  created_at_display?: string;
+}
+
+export interface CustomerStatementEntry {
+  id: string;
+  entry_type: 'invoice' | 'sales_return' | 'payment';
+  entry_type_label: string;
+  document_number: number;
+  document_label: string;
+  date: string;
+  created_at: string;
+  description: string;
+  payment_method: string;
+  payment_method_label: string;
+  reference_number: string;
+  cheque_due_date: string;
+  notes: string;
+  debit: number;
+  credit: number;
+  running_balance: number;
+}
+
+export interface CustomerStatementSummary {
+  total_sales: number;
+  total_returns: number;
+  total_payments: number;
+  current_balance: number;
+  active_invoices_count: number;
+  active_returns_count: number;
+  active_payments_count: number;
+}
+
+export interface AccountingCustomerStatement {
+  customer: AccountingCustomer;
+  summary: CustomerStatementSummary;
+  entries: CustomerStatementEntry[];
+  payments: AccountingCustomerPayment[];
+}
+
+export interface AccountingReturnModelLookupResult {
+  model_id: string;
+  model_db_id?: number;
+  model_code: string;
+  description: string;
+  unit_price: number;
+  discount_percentage: number;
+  total_purchased_pieces: number;
+  total_returned_pieces: number;
+  returnable_pieces: number;
+  factory_id?: string | null;
+  factory_name: string;
+  factory_logo_url: string;
+}
+
+export interface AccountingSalesReturnItem {
+  id?: string;
+  db_id?: number;
+  line_number: number;
+  model_id: string;
+  model_code: string;
+  description: string;
+  quantity_pieces: number;
+  unit_price: number;
+  line_total: number;
+}
+
+export interface AccountingSalesReturn {
+  id: string;
+  db_id?: number;
+  return_number: number;
+  customer_id: string;
+  customer_name: string;
+  customer_phone: string;
+  customer_address: string;
+  factory_id?: string | null;
+  factory_name: string;
+  factory_logo_url: string;
+  return_date: string;
+  subtotal: number;
+  discount_percentage: number;
+  discount_amount: number;
+  total_amount: number;
+  total_items_count: number;
+  total_pieces_count: number;
+  status: 'active' | 'cancelled';
+  status_label: string;
+  reason: string;
+  notes: string;
+  cancelled_at?: string | null;
+  cancelled_at_display?: string;
+  cancelled_by_id?: string;
+  cancelled_by_name?: string;
+  cancel_reason: string;
+  created_by_id?: string;
+  created_by_name?: string;
+  created_at?: string;
+  created_at_display?: string;
+  items: AccountingSalesReturnItem[];
 }
 
 export interface AccountingCustomerOption {
@@ -2572,4 +2705,205 @@ export interface AccountingInvoice {
   created_at?: string;
   created_at_display?: string;
   items: AccountingInvoiceItem[];
+}
+
+// =========================================================================
+// لوحة المتابعة الصباحية للإدارة (Executive Dashboard + Dismiss/Snooze)
+// =========================================================================
+export type DashboardAlertCategory =
+  | 'shortage'
+  | 'delayed_production'
+  | 'low_stock'
+  | 'hr_pending';
+
+export type DashboardAlertStatus = 'active' | 'snoozed' | 'dismissed' | 'resolved';
+
+export type DashboardAlertActionType = 'snooze' | 'dismiss' | 'resolve' | 'reopen';
+
+export interface ExecutiveAlertBase {
+  alert_key: string;
+  category: DashboardAlertCategory;
+  source: string;
+  source_label: string;
+  title: string;
+  details: string;
+  date: string;
+  target_tab: string;
+  target_stage?: string;
+  state_status: DashboardAlertStatus;
+  woken_up: boolean;
+  snooze_until?: string | null;
+  action_note: string;
+  updated_by_name?: string;
+  updated_at?: string | null;
+}
+
+export interface ExecutiveShortageAlert extends ExecutiveAlertBase {
+  category: 'shortage';
+  model_id: string;
+  model_pk: number;
+  model_code: string;
+  model_image: string;
+  factory_id?: string | null;
+  factory_name: string;
+  stage_label: string;
+  workshop_name?: string;
+  expected_qty: number;
+  actual_qty: number;
+  shortage_qty: number;
+  defect_qty?: number;
+  is_temporarily_shelved?: boolean;
+  shelved_note?: string;
+}
+
+export interface ExecutiveDelayedAlert extends ExecutiveAlertBase {
+  category: 'delayed_production';
+  model_id: string;
+  model_pk: number;
+  model_code: string;
+  model_image: string;
+  factory_id?: string | null;
+  factory_name: string;
+  workshop_name: string;
+  stage_label: string;
+  pieces_count: number;
+  received_pieces: number;
+  remaining_pieces: number;
+  expected_delivery_date: string;
+  days_delayed: number;
+}
+
+export interface ExecutiveLowStockAlert extends ExecutiveAlertBase {
+  category: 'low_stock';
+  item_id: string;
+  item_name: string;
+  item_code: string;
+  hex_code?: string;
+  unit: string;
+  current_stock: number;
+  available_stock: number;
+  min_threshold: number;
+  deficit: number;
+}
+
+export interface ExecutiveHRPendingAlert extends ExecutiveAlertBase {
+  category: 'hr_pending';
+  count: number;
+  month_key: string;
+  missing_punches_count?: number;
+  pending_absences_count?: number;
+  rows_count?: number;
+}
+
+export type ExecutiveAlertItem =
+  | ExecutiveShortageAlert
+  | ExecutiveDelayedAlert
+  | ExecutiveLowStockAlert
+  | ExecutiveHRPendingAlert;
+
+export interface ExecutiveDashboardPayload {
+  summary: {
+    shortages_count: number;
+    total_shortage_pieces: number;
+    delayed_production_count: number;
+    low_stock_count: number;
+    hr_pending_count: number;
+    woken_up_count: number;
+    snoozed_count: number;
+    dismissed_count: number;
+    resolved_count: number;
+    can_view_hr: boolean;
+  };
+  shortages: ExecutiveShortageAlert[];
+  delayed_production: ExecutiveDelayedAlert[];
+  low_stock: ExecutiveLowStockAlert[];
+  hr_pending: ExecutiveHRPendingAlert[];
+  snoozed_items: ExecutiveAlertItem[];
+  dismissed_items: ExecutiveAlertItem[];
+  resolved_items: ExecutiveAlertItem[];
+  generated_at: string;
+}
+
+// =========================================================================
+// تقرير التكلفة والربحية لكل موديل (صلاحية عليا)
+// =========================================================================
+export interface ModelCostingBreakdownItem {
+  label?: string;
+  workshop?: string;
+  print_type?: string;
+  piece_label?: string;
+  qty: number;
+  unit?: string;
+  unit_price: number;
+  total: number;
+  operation?: string;
+  is_issued?: boolean;
+}
+
+export interface ModelCostingRow {
+  model_id: string;
+  model_pk: number;
+  model_code: string;
+  model_type: string;
+  model_image: string;
+  status: string;
+  factory_id?: string | null;
+  factory_name: string;
+  actual_pieces: number;
+  pieces_source: string;
+  fabric_cost: number;
+  accessories_cost: number;
+  printing_cost: number;
+  sewing_cost: number;
+  packaging_cost: number;
+  total_cost: number;
+  cost_per_piece: number;
+  selling_price: number;
+  is_priced: boolean;
+  profit_per_piece: number | null;
+  profit_margin_percent: number | null;
+  total_expected_profit: number | null;
+  profit_status: 'healthy' | 'low_margin' | 'loss' | 'unpriced';
+  missing_cost_warnings: string[];
+  cost_breakdown_pct: {
+    fabric: number;
+    accessories: number;
+    printing: number;
+    sewing: number;
+    packaging: number;
+  };
+  breakdown: {
+    fabric: ModelCostingBreakdownItem[];
+    accessories: ModelCostingBreakdownItem[];
+    printing: ModelCostingBreakdownItem[];
+    sewing: ModelCostingBreakdownItem[];
+    packaging: ModelCostingBreakdownItem[];
+  };
+  created_at: string;
+}
+
+export interface ModelCostingReportPayload {
+  summary: {
+    models_count: number;
+    priced_models_count: number;
+    unpriced_models_count: number;
+    avg_cost_per_piece: number;
+    avg_profit_margin_percent: number;
+    top_profit_model: {
+      model_id: string;
+      model_code: string;
+      factory_name: string;
+      profit_per_piece: number | null;
+      profit_margin_percent: number | null;
+      total_expected_profit: number | null;
+    } | null;
+    loss_models_count: number;
+    loss_or_low_margin_count: number;
+    low_margin_threshold_percent: number;
+    total_cost_all_models: number;
+    total_expected_profit_all_models: number;
+  };
+  factories: Array<{ id: string; name: string }>;
+  models: ModelCostingRow[];
+  generated_at: string;
 }

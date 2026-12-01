@@ -14,8 +14,9 @@ from .views import (
     CuttingRecordViewSet, QCRecordViewSet, PrintDispatchViewSet,
     SewingDispatchViewSet, DozenProductionViewSet, FinishedGoodsStockViewSet,
     CustomerViewSet, InvoiceViewSet,
+    CustomerPaymentViewSet, SalesReturnInvoiceViewSet,
     NotificationViewSet, InternalMessageViewSet,
-    AuditLogViewSet, ReportsViewSet,
+    AuditLogViewSet, ReportsViewSet, ExecutiveDashboardViewSet,
     HRJobTitleViewSet, HREmployeeViewSet, HRAttendanceSettingsViewSet,
     HRAttendanceRecordViewSet, HRPenaltyViewSet, HRLoanViewSet,
     HRBonusPlanViewSet, HRDirectBonusViewSet,
@@ -57,11 +58,14 @@ router.register(r'sewing-dispatches', SewingDispatchViewSet)
 router.register(r'dozens', DozenProductionViewSet, basename='dozens')
 router.register(r'finished-goods', FinishedGoodsStockViewSet, basename='finished-goods')
 router.register(r'accounting/customers', CustomerViewSet, basename='accounting-customers')
+router.register(r'accounting/payments', CustomerPaymentViewSet, basename='accounting-payments')
 router.register(r'accounting/invoices', InvoiceViewSet, basename='accounting-invoices')
+router.register(r'accounting/returns', SalesReturnInvoiceViewSet, basename='accounting-returns')
 router.register(r'notifications', NotificationViewSet, basename='notifications')
 router.register(r'internal-messages', InternalMessageViewSet, basename='internal-messages')
 router.register(r'audit-logs', AuditLogViewSet)
 router.register(r'reports', ReportsViewSet, basename='reports')
+router.register(r'executive-dashboard', ExecutiveDashboardViewSet, basename='executive-dashboard')
 router.register(r'hr-job-titles', HRJobTitleViewSet, basename='hr-job-titles')
 router.register(r'hr-employees', HREmployeeViewSet, basename='hr-employees')
 router.register(r'hr-attendance-settings', HRAttendanceSettingsViewSet, basename='hr-attendance-settings')

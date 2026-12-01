@@ -1,7 +1,8 @@
 import re
 from collections import defaultdict
 from datetime import datetime, date, timedelta
-from django.db.models import Sum
+from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
+from django.db.models import Sum, Q
 from django.db.models.functions import TruncDate, TruncWeek, TruncMonth
 from django.utils import timezone
 from .models import (
@@ -11,6 +12,14 @@ from .models import (
     SewingDispatch,
     ModelItem,
     ModelTimeline,
+    ModelRequirement,
+    ModelAccessory,
+    FabricTransaction,
+    Accessory,
+    AccessoryTransaction,
+    PackagingMaterialTransaction,
+    FinishedGoodsStock,
+    FactoryBrand,
     SizeDef,
     FinishingRecord,
     AssemblyStageRecord,
@@ -1909,4 +1918,589 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
         },
         'workshops': items,
         'generated_at': datetime.now().strftime('%Y-%m-%d %H:%M'),
+    }
+
+
+# ---------------------------------------------------------------------------
+# تقرير التكلفة والربحية لكل موديل (صلاحية عليا: view_model_costing_profitability)
+# ---------------------------------------------------------------------------
+_DEC_ZERO = Decimal('0')
+_DEC_TWO = Decimal('0.01')
+_DEC_HUNDRED = Decimal('100')
+LOW_MARGIN_THRESHOLD_PCT = Decimal('15.00')
+
+
+def _to_dec(value) -> Decimal:
+    if value is None or value == '':
+        return _DEC_ZERO
+    if isinstance(value, Decimal):
+        return value
+    try:
+        return Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError):
+        return _DEC_ZERO
+
+
+def _q2(value: Decimal) -> Decimal:
+    return _to_dec(value).quantize(_DEC_TWO, rounding=ROUND_HALF_UP)
+
+
+def _pct(part: Decimal, whole: Decimal) -> float:
+    if whole <= _DEC_ZERO:
+        return 0.0
+    return float(_q2((part / whole) * _DEC_HUNDRED))
+
+
+def get_model_costing_profitability_report(
+    *,
+    factory_id=None,
+    search=None,
+    pricing_status='all',
+    sort='profit_desc',
+):
+    """
+    يحسب التكلفة والربحية الفعلية لكل موديل بدقة Decimal (ROUND_HALF_UP):
+    - القماش + الإكسسوارات + الطباعة والتطريز + المكن والخياطة + التغليف.
+    - العدد الفعلي للقطع (مخزن الإنتاج التام ← العد بعد المكن ← القص).
+    - تكلفة القطعة، سعر البيع (من FinishedGoodsStock.unit_price)، صافي الربح، هامش الربح %،
+      وإجمالي الربح المتوقع + تنبيهات missing_cost_warnings للبنود غير المسعّرة.
+    """
+    from .serializers import get_ext_id, compute_after_sewing_actual_pieces
+
+    models_qs = (
+        ModelItem.objects.filter(is_deleted=False)
+        .select_related('factory', 'finished_goods_stock')
+        .prefetch_related(
+            'requirements__color__fabric',
+            'accessories',
+            'dispatches',
+            'sewing_dispatches',
+            'cutting_records',
+        )
+        .order_by('-created_at', '-id')
+    )
+
+    clean_factory = str(factory_id or '').strip()
+    if clean_factory and clean_factory.lower() != 'all':
+        if clean_factory.lower() == 'none':
+            models_qs = models_qs.filter(factory__isnull=True)
+        elif clean_factory.isdigit():
+            models_qs = models_qs.filter(
+                Q(factory_id=int(clean_factory)) | Q(factory__client_id=clean_factory)
+            )
+        else:
+            models_qs = models_qs.filter(factory__client_id=clean_factory)
+
+    clean_search = str(search or '').strip()
+    if clean_search:
+        models_qs = models_qs.filter(
+            Q(model_code__icontains=clean_search)
+            | Q(model_type__icontains=clean_search)
+            | Q(factory__name__icontains=clean_search)
+        )
+
+    models_list = list(models_qs)
+    model_ids = [m.id for m in models_list]
+    code_to_model_id = {
+        str(m.model_code or '').strip().lower(): m.id
+        for m in models_list
+        if m.model_code
+    }
+
+    # خريطة أسعار الإكسسوارات الحالية كاحتياطي إذا كان unit_price_snapshot = 0
+    acc_by_ext = {}
+    acc_by_pk = {}
+    acc_by_code = {}
+    for acc in Accessory.objects.all().only('id', 'client_id', 'code', 'price_per_unit'):
+        acc_by_pk[str(acc.id)] = acc
+        if acc.client_id:
+            acc_by_ext[str(acc.client_id)] = acc
+        if acc.code:
+            acc_by_code[str(acc.code).strip().lower()] = acc
+
+    # تجميع حركات القماش والإكسسوارات وخامات التغليف المرتبطة بالموديلات في استعلامات مجمّعة
+    fabric_tx_by_model = defaultdict(list)
+    acc_tx_by_model = defaultdict(list)
+    pack_tx_by_model = defaultdict(list)
+
+    if model_ids:
+        for tx in (
+            FabricTransaction.objects.select_related('color', 'fabric')
+            .filter(
+                Q(model_id__in=model_ids)
+                | (Q(model__isnull=True) & ~Q(model_code_ref=''))
+            )
+            .order_by('id')
+        ):
+            mid = tx.model_id
+            if mid is None:
+                mid = code_to_model_id.get(str(tx.model_code_ref or '').strip().lower())
+            if mid in code_to_model_id.values() or mid in model_ids:
+                fabric_tx_by_model[mid].append(tx)
+
+        for tx in (
+            AccessoryTransaction.objects.select_related('accessory')
+            .filter(
+                Q(model_id__in=model_ids)
+                | (Q(model__isnull=True) & ~Q(model_code_ref=''))
+            )
+            .order_by('id')
+        ):
+            mid = tx.model_id
+            if mid is None:
+                mid = code_to_model_id.get(str(tx.model_code_ref or '').strip().lower())
+            if mid in code_to_model_id.values() or mid in model_ids:
+                acc_tx_by_model[mid].append(tx)
+
+        for tx in (
+            PackagingMaterialTransaction.objects.select_related('size_rule__rule')
+            .filter(operation='deduct')
+            .filter(
+                Q(model_id__in=model_ids)
+                | (Q(model__isnull=True) & ~Q(model_code_ref=''))
+            )
+            .order_by('id')
+        ):
+            mid = tx.model_id
+            if mid is None:
+                mid = code_to_model_id.get(str(tx.model_code_ref or '').strip().lower())
+            if mid in code_to_model_id.values() or mid in model_ids:
+                pack_tx_by_model[mid].append(tx)
+
+    rows = []
+    for m in models_list:
+        warnings = []
+
+        # --------------------------------------------------------------
+        # 1. تكلفة القماش (صافي المنصرف من حركات القص، أو المخطط احتياطياً)
+        # --------------------------------------------------------------
+        fabric_cost_raw = _DEC_ZERO
+        fabric_items = []
+        ftxs = fabric_tx_by_model.get(m.id, [])
+        if ftxs:
+            for tx in ftxs:
+                op = str(tx.operation or '').strip().lower()
+                amt = _to_dec(tx.amount)
+                if amt <= _DEC_ZERO:
+                    continue
+                unit_price = _to_dec(tx.unit_price_snapshot)
+                if unit_price <= _DEC_ZERO and tx.color_id:
+                    unit_price = _to_dec(tx.color.price_per_unit)
+                label = (
+                    f"{tx.fabric.name if tx.fabric_id else 'قماش'} — "
+                    f"{(tx.color.color_name or tx.color.color_code) if tx.color_id else ''}"
+                ).strip(' —')
+                if op == 'deduct':
+                    line_val = amt * unit_price
+                    fabric_cost_raw += line_val
+                    if unit_price <= _DEC_ZERO:
+                        warnings.append(f"سعر القماش غير محدد ({label})")
+                    fabric_items.append({
+                        'label': label,
+                        'qty': float(_q2(amt)),
+                        'unit_price': float(_q2(unit_price)),
+                        'total': float(_q2(line_val)),
+                        'operation': 'deduct',
+                    })
+                elif op == 'add':
+                    line_val = amt * unit_price
+                    fabric_cost_raw -= line_val
+                    fabric_items.append({
+                        'label': f"{label} (مرتجع فائض)",
+                        'qty': float(_q2(-amt)),
+                        'unit_price': float(_q2(unit_price)),
+                        'total': float(_q2(-line_val)),
+                        'operation': 'return',
+                    })
+            if fabric_cost_raw < _DEC_ZERO:
+                fabric_cost_raw = _DEC_ZERO
+        else:
+            for req in m.requirements.all():
+                qty = _to_dec(req.planned_quantity)
+                if qty <= _DEC_ZERO:
+                    continue
+                unit_price = _to_dec(req.unit_price_snapshot)
+                if unit_price <= _DEC_ZERO and req.color_id:
+                    unit_price = _to_dec(req.color.price_per_unit)
+                line_val = qty * unit_price
+                fabric_cost_raw += line_val
+                label = (
+                    f"{req.color.fabric.name if (req.color_id and req.color.fabric_id) else 'قماش'} — "
+                    f"{(req.color.color_name or req.color.color_code) if req.color_id else req.part_name}"
+                ).strip(' —')
+                if unit_price <= _DEC_ZERO:
+                    warnings.append(f"سعر القماش غير محدد ({label})")
+                fabric_items.append({
+                    'label': label,
+                    'qty': float(_q2(qty)),
+                    'unit_price': float(_q2(unit_price)),
+                    'total': float(_q2(line_val)),
+                    'operation': 'planned',
+                })
+
+        fabric_cost = _q2(fabric_cost_raw)
+        if fabric_cost <= _DEC_ZERO:
+            warnings.append('تكلفة القماش = 0 (لم يُسجّل استهلاك أو سعر قماش)')
+
+        # --------------------------------------------------------------
+        # 2. تكلفة الإكسسوارات (المصروفة أو المخططة × سعر الوحدة)
+        # --------------------------------------------------------------
+        accessories_cost_raw = _DEC_ZERO
+        accessory_items = []
+        m_accs = list(m.accessories.all())
+        if m_accs:
+            for m_acc in m_accs:
+                issued_q = _to_dec(m_acc.issued_quantity)
+                planned_q = _to_dec(m_acc.planned_quantity)
+                qty = issued_q if (m_acc.is_issued and issued_q > _DEC_ZERO) else planned_q
+                if qty <= _DEC_ZERO:
+                    continue
+                unit_price = _to_dec(m_acc.unit_price_snapshot)
+                if unit_price <= _DEC_ZERO:
+                    ref_str = str(m_acc.accessory_id_ref or '').strip()
+                    acc_obj = (
+                        acc_by_ext.get(ref_str)
+                        or acc_by_pk.get(ref_str)
+                        or acc_by_code.get(str(m_acc.accessory_code or '').strip().lower())
+                    )
+                    if acc_obj is not None:
+                        unit_price = _to_dec(acc_obj.price_per_unit)
+                line_val = qty * unit_price
+                accessories_cost_raw += line_val
+                if unit_price <= _DEC_ZERO:
+                    warnings.append(f"سعر الإكسسوار غير محدد ({m_acc.accessory_name})")
+                accessory_items.append({
+                    'label': m_acc.accessory_name,
+                    'qty': float(qty.quantize(Decimal('0.001'), rounding=ROUND_HALF_UP)),
+                    'unit': m_acc.unit or 'قطعة',
+                    'unit_price': float(_q2(unit_price)),
+                    'total': float(_q2(line_val)),
+                    'is_issued': bool(m_acc.is_issued),
+                })
+        else:
+            for tx in acc_tx_by_model.get(m.id, []):
+                op = str(tx.operation or '').strip().lower()
+                amt = _to_dec(tx.amount)
+                if amt <= _DEC_ZERO:
+                    continue
+                unit_price = _to_dec(tx.unit_price_snapshot)
+                if unit_price <= _DEC_ZERO and tx.accessory_id:
+                    unit_price = _to_dec(tx.accessory.price_per_unit)
+                if op == 'deduct':
+                    line_val = amt * unit_price
+                    accessories_cost_raw += line_val
+                    if unit_price <= _DEC_ZERO:
+                        warnings.append(f"سعر الإكسسوار غير محدد ({tx.accessory_name or 'إكسسوار'})")
+                    accessory_items.append({
+                        'label': tx.accessory_name or (tx.accessory.name if tx.accessory_id else 'إكسسوار'),
+                        'qty': float(amt.quantize(Decimal('0.001'), rounding=ROUND_HALF_UP)),
+                        'unit': tx.accessory.unit if tx.accessory_id else 'قطعة',
+                        'unit_price': float(_q2(unit_price)),
+                        'total': float(_q2(line_val)),
+                        'is_issued': True,
+                    })
+                elif op == 'add':
+                    accessories_cost_raw -= amt * unit_price
+            if accessories_cost_raw < _DEC_ZERO:
+                accessories_cost_raw = _DEC_ZERO
+
+        accessories_cost = _q2(accessories_cost_raw)
+
+        # --------------------------------------------------------------
+        # 3. تكلفة الطباعة والتطريز
+        # --------------------------------------------------------------
+        printing_cost_raw = _DEC_ZERO
+        print_items = []
+        for disp in m.dispatches.all():
+            is_received = str(disp.status or '') in RECEIVED_DISPATCH_STATUSES
+            qty_int = int(disp.received_pieces or 0) if (is_received and int(disp.received_pieces or 0) > 0) else int(disp.pieces_count or 0)
+            if qty_int <= 0:
+                continue
+            unit_price = _to_dec(disp.cost_per_piece)
+            if unit_price <= _DEC_ZERO:
+                unit_price = _to_dec(m.print_cost_per_piece)
+            line_val = Decimal(qty_int) * unit_price
+            printing_cost_raw += line_val
+            if unit_price <= _DEC_ZERO:
+                warnings.append(f"تكلفة الطباعة/التطريز غير محددة ({disp.print_house})")
+            print_items.append({
+                'workshop': disp.print_house,
+                'print_type': disp.print_type or '',
+                'qty': qty_int,
+                'unit_price': float(_q2(unit_price)),
+                'total': float(_q2(line_val)),
+            })
+        printing_cost = _q2(printing_cost_raw)
+
+        # --------------------------------------------------------------
+        # 4. تكلفة المكن والخياطة
+        # --------------------------------------------------------------
+        sewing_cost_raw = _DEC_ZERO
+        sewing_items = []
+        for sdisp in m.sewing_dispatches.all():
+            is_received = str(sdisp.status or '') in RECEIVED_DISPATCH_STATUSES
+            qty_int = int(sdisp.received_pieces or 0) if (is_received and int(sdisp.received_pieces or 0) > 0) else int(sdisp.pieces_count or 0)
+            explicit_total = _to_dec(sdisp.total_cost)
+            unit_price = _to_dec(sdisp.cost_per_piece)
+            if explicit_total > _DEC_ZERO:
+                line_val = explicit_total
+                eff_unit = _q2(explicit_total / Decimal(qty_int)) if qty_int > 0 else unit_price
+            else:
+                line_val = Decimal(qty_int) * unit_price
+                eff_unit = unit_price
+            sewing_cost_raw += line_val
+            if qty_int > 0 and line_val <= _DEC_ZERO:
+                warnings.append(f"تكلفة ورشة المكن غير محددة ({sdisp.workshop_name})")
+            sewing_items.append({
+                'workshop': sdisp.workshop_name,
+                'piece_label': sdisp.piece_label or sdisp.get_piece_type_display(),
+                'qty': qty_int,
+                'unit_price': float(_q2(eff_unit)),
+                'total': float(_q2(line_val)),
+            })
+        sewing_cost = _q2(sewing_cost_raw)
+
+        # --------------------------------------------------------------
+        # 5. تكلفة التغليف (خامات التشغيل والتغليف المسعّرة)
+        # --------------------------------------------------------------
+        packaging_cost_raw = _DEC_ZERO
+        packaging_items = []
+        for ptx in pack_tx_by_model.get(m.id, []):
+            amt = _to_dec(ptx.amount)
+            if amt <= _DEC_ZERO:
+                continue
+            unit_price = _to_dec(ptx.price_per_unit)
+            if unit_price <= _DEC_ZERO and ptx.size_rule_id:
+                unit_price = _to_dec(ptx.size_rule.price_per_unit)
+            line_val = amt * unit_price
+            packaging_cost_raw += line_val
+            mat_label = (
+                ptx.size_rule.rule.label
+                if (ptx.size_rule_id and ptx.size_rule.rule_id)
+                else 'خامة تغليف'
+            )
+            if unit_price <= _DEC_ZERO:
+                warnings.append(f"سعر خامة التغليف غير محدد ({mat_label})")
+            packaging_items.append({
+                'label': mat_label,
+                'qty': float(_q2(amt)),
+                'unit_price': float(_q2(unit_price)),
+                'total': float(_q2(line_val)),
+            })
+        packaging_cost = _q2(packaging_cost_raw)
+
+        # --------------------------------------------------------------
+        # الإجمالي والعدد الفعلي للقطع وتكلفة القطعة والربحية
+        # --------------------------------------------------------------
+        total_cost = _q2(
+            fabric_cost + accessories_cost + printing_cost + sewing_cost + packaging_cost
+        )
+
+        fgs = getattr(m, 'finished_goods_stock', None)
+        actual_pieces = 0
+        pieces_source = 'غير محدد'
+        if fgs is not None and int(fgs.total_received_pieces or 0) > 0:
+            actual_pieces = int(fgs.total_received_pieces)
+            pieces_source = 'مخزن الإنتاج التام'
+        else:
+            after_sew = compute_after_sewing_actual_pieces(m)
+            if after_sew > 0:
+                actual_pieces = int(after_sew)
+                pieces_source = 'العد بعد المكن'
+            else:
+                cut_total = int(m.total_cut_pieces or 0)
+                if cut_total <= 0:
+                    cut_total = sum(
+                        int(cr.pieces_count or 0)
+                        for cr in m.cutting_records.all()
+                        if not cr.is_sub_cut
+                    )
+                if cut_total <= 0:
+                    cut_total = int(m.target_cut_quantity or 0)
+                if cut_total > 0:
+                    actual_pieces = cut_total
+                    pieces_source = 'القص'
+                else:
+                    warnings.append('العدد الفعلي للقطع غير مسجل (0 قطعة)')
+
+        if actual_pieces > 0:
+            cost_per_piece = _q2(total_cost / Decimal(actual_pieces))
+        else:
+            cost_per_piece = _DEC_ZERO.quantize(_DEC_TWO)
+
+        selling_price = _q2(_to_dec(fgs.unit_price)) if fgs is not None else _DEC_ZERO.quantize(_DEC_TWO)
+        is_priced = selling_price > _DEC_ZERO
+
+        if is_priced:
+            profit_per_piece = _q2(selling_price - cost_per_piece)
+            profit_margin_percent = _q2((profit_per_piece / selling_price) * _DEC_HUNDRED)
+            total_expected_profit = _q2(profit_per_piece * Decimal(actual_pieces))
+            if profit_per_piece < _DEC_ZERO:
+                profit_status = 'loss'
+            elif profit_margin_percent < LOW_MARGIN_THRESHOLD_PCT:
+                profit_status = 'low_margin'
+            else:
+                profit_status = 'healthy'
+        else:
+            profit_per_piece = None
+            profit_margin_percent = None
+            total_expected_profit = None
+            profit_status = 'unpriced'
+            warnings.append('سعر بيع القطعة لم يُحدد بعد في مخزن الإنتاج التام')
+
+        # إزالة التكرار في التنبيهات مع الحفاظ على الترتيب
+        dedup_warnings = list(dict.fromkeys(warnings))
+
+        factory_obj = getattr(m, 'factory', None)
+        row_data = {
+            'model_id': get_ext_id(m),
+            'model_pk': m.id,
+            'model_code': m.model_code,
+            'model_type': m.model_type or '',
+            'model_image': m.image or '',
+            'status': m.status or '',
+            'factory_id': get_ext_id(factory_obj) if factory_obj else None,
+            'factory_name': factory_obj.name if factory_obj else '',
+            'actual_pieces': actual_pieces,
+            'pieces_source': pieces_source,
+            'fabric_cost': float(fabric_cost),
+            'accessories_cost': float(accessories_cost),
+            'printing_cost': float(printing_cost),
+            'sewing_cost': float(sewing_cost),
+            'packaging_cost': float(packaging_cost),
+            'total_cost': float(total_cost),
+            'cost_per_piece': float(cost_per_piece),
+            'selling_price': float(selling_price),
+            'is_priced': is_priced,
+            'profit_per_piece': float(profit_per_piece) if profit_per_piece is not None else None,
+            'profit_margin_percent': float(profit_margin_percent) if profit_margin_percent is not None else None,
+            'total_expected_profit': float(total_expected_profit) if total_expected_profit is not None else None,
+            'profit_status': profit_status,
+            'missing_cost_warnings': dedup_warnings,
+            'cost_breakdown_pct': {
+                'fabric': _pct(fabric_cost, total_cost),
+                'accessories': _pct(accessories_cost, total_cost),
+                'printing': _pct(printing_cost, total_cost),
+                'sewing': _pct(sewing_cost, total_cost),
+                'packaging': _pct(packaging_cost, total_cost),
+            },
+            'breakdown': {
+                'fabric': fabric_items,
+                'accessories': accessory_items,
+                'printing': print_items,
+                'sewing': sewing_items,
+                'packaging': packaging_items,
+            },
+            'created_at': m.created_at.isoformat() if m.created_at else '',
+        }
+        rows.append(row_data)
+
+    # فلترة حسب حالة التسعير
+    clean_pricing = str(pricing_status or 'all').strip().lower()
+    if clean_pricing == 'priced':
+        rows = [r for r in rows if r['is_priced']]
+    elif clean_pricing == 'unpriced':
+        rows = [r for r in rows if not r['is_priced']]
+    elif clean_pricing == 'loss_or_low':
+        rows = [r for r in rows if r['profit_status'] in ('loss', 'low_margin')]
+    elif clean_pricing == 'loss':
+        rows = [r for r in rows if r['profit_status'] == 'loss']
+
+    # الترتيب
+    clean_sort = str(sort or 'profit_desc').strip().lower()
+    if clean_sort == 'profit_desc':
+        rows.sort(
+            key=lambda r: (
+                0 if r['is_priced'] else 1,
+                -(r['total_expected_profit'] if r['total_expected_profit'] is not None else -10**12),
+                -r['total_cost'],
+            )
+        )
+    elif clean_sort == 'profit_asc':
+        rows.sort(
+            key=lambda r: (
+                0 if r['is_priced'] else 1,
+                (r['profit_per_piece'] if r['profit_per_piece'] is not None else 10**12),
+                -r['cost_per_piece'],
+            )
+        )
+    elif clean_sort == 'cost_desc':
+        rows.sort(key=lambda r: (-r['cost_per_piece'], -r['total_cost']))
+    elif clean_sort == 'margin_desc':
+        rows.sort(
+            key=lambda r: (
+                0 if r['is_priced'] else 1,
+                -(r['profit_margin_percent'] if r['profit_margin_percent'] is not None else -10**9),
+            )
+        )
+    elif clean_sort == 'margin_asc':
+        rows.sort(
+            key=lambda r: (
+                0 if r['is_priced'] else 1,
+                (r['profit_margin_percent'] if r['profit_margin_percent'] is not None else 10**9),
+            )
+        )
+
+    # بطاقات الملخص العلوية بدقة Decimal
+    priced_rows = [r for r in rows if r['is_priced']]
+    with_pieces_rows = [r for r in rows if r['actual_pieces'] > 0]
+
+    avg_cost_per_piece = _DEC_ZERO.quantize(_DEC_TWO)
+    if with_pieces_rows:
+        sum_cpp = sum((_to_dec(r['cost_per_piece']) for r in with_pieces_rows), _DEC_ZERO)
+        avg_cost_per_piece = _q2(sum_cpp / Decimal(len(with_pieces_rows)))
+
+    avg_profit_margin = _DEC_ZERO.quantize(_DEC_TWO)
+    if priced_rows:
+        sum_margin = sum((_to_dec(r['profit_margin_percent']) for r in priced_rows), _DEC_ZERO)
+        avg_profit_margin = _q2(sum_margin / Decimal(len(priced_rows)))
+
+    top_profit_row = None
+    if priced_rows:
+        top_profit_row = max(
+            priced_rows,
+            key=lambda r: (
+                _to_dec(r['total_expected_profit']),
+                _to_dec(r['profit_per_piece']),
+            ),
+        )
+
+    loss_rows = [r for r in priced_rows if r['profit_status'] == 'loss']
+    loss_or_low_rows = [r for r in priced_rows if r['profit_status'] in ('loss', 'low_margin')]
+    total_cost_all = _q2(sum((_to_dec(r['total_cost']) for r in rows), _DEC_ZERO))
+    total_profit_all = _q2(sum((_to_dec(r['total_expected_profit']) for r in priced_rows), _DEC_ZERO))
+
+    factories_list = [
+        {'id': get_ext_id(fb), 'name': fb.name}
+        for fb in FactoryBrand.objects.filter(is_active=True).order_by('name', 'id')
+    ]
+
+    return {
+        'summary': {
+            'models_count': len(rows),
+            'priced_models_count': len(priced_rows),
+            'unpriced_models_count': len(rows) - len(priced_rows),
+            'avg_cost_per_piece': float(avg_cost_per_piece),
+            'avg_profit_margin_percent': float(avg_profit_margin),
+            'top_profit_model': (
+                {
+                    'model_id': top_profit_row['model_id'],
+                    'model_code': top_profit_row['model_code'],
+                    'factory_name': top_profit_row['factory_name'],
+                    'profit_per_piece': top_profit_row['profit_per_piece'],
+                    'profit_margin_percent': top_profit_row['profit_margin_percent'],
+                    'total_expected_profit': top_profit_row['total_expected_profit'],
+                }
+                if top_profit_row
+                else None
+            ),
+            'loss_models_count': len(loss_rows),
+            'loss_or_low_margin_count': len(loss_or_low_rows),
+            'low_margin_threshold_percent': float(LOW_MARGIN_THRESHOLD_PCT),
+            'total_cost_all_models': float(total_cost_all),
+            'total_expected_profit_all_models': float(total_profit_all),
+        },
+        'factories': factories_list,
+        'models': rows,
+        'generated_at': timezone.now().strftime('%Y-%m-%d %H:%M'),
     }

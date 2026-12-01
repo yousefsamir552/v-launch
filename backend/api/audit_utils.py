@@ -71,6 +71,34 @@ def is_accounting_audit_log(instance) -> bool:
         return True
     return False
 
+
+# ثوابت تقرير التكلفة والربحية في سجل التدقيق والتشويش الإجباري لغير المخوّلين
+COSTING_AUDIT_SECTION = 'costing_profitability'
+COSTING_AUDIT_MASKED_MESSAGE = (
+    'عملية في تقرير التكلفة والربحية للموديلات — التفاصيل والأرقام محجوبة لعدم وجود الصلاحية العليا'
+)
+COSTING_SECTION_KEYWORDS = (
+    'costing_profitability',
+    'التكلفة والربحية',
+    'تكلفة وربحية',
+    'model_costing',
+)
+
+
+def is_costing_audit_log(instance) -> bool:
+    """تحديد ما إذا كان سجل AuditLog ينتمي لتقرير التكلفة والربحية الحساس."""
+    if instance is None:
+        return False
+    section_val = str(getattr(instance, 'section', '') or '').strip().lower()
+    if section_val == COSTING_AUDIT_SECTION:
+        return True
+    if any(kw in section_val for kw in COSTING_SECTION_KEYWORDS):
+        return True
+    action_type_val = str(getattr(instance, 'action_type', '') or '').strip().lower()
+    if action_type_val.startswith('costing'):
+        return True
+    return False
+
 # قيم الحالات التي تعني أن السجل/القطعة قد انتهى فعلياً من مرحلته.
 COMPLETED_MODEL_STATUSES = {
     'تم الاستلام بالمصنع',
@@ -130,6 +158,10 @@ SECTION_BY_MODEL = {
     'Customer': ACCOUNTING_AUDIT_SECTION,
     'Invoice': ACCOUNTING_AUDIT_SECTION,
     'InvoiceItem': ACCOUNTING_AUDIT_SECTION,
+    'CustomerPayment': ACCOUNTING_AUDIT_SECTION,
+    'SalesReturnInvoice': ACCOUNTING_AUDIT_SECTION,
+    'SalesReturnItem': ACCOUNTING_AUDIT_SECTION,
+    'DashboardAlertState': 'لوحة المتابعة الصباحية',
 }
 
 # اسم العنصر العربي المستخدم في صياغة التفاصيل
@@ -177,6 +209,10 @@ NOUN_BY_MODEL = {
     'Customer': 'عميل',
     'Invoice': 'فاتورة',
     'InvoiceItem': 'بند فاتورة',
+    'CustomerPayment': 'دفعة عميل',
+    'SalesReturnInvoice': 'فاتورة مرتجع مبيعات',
+    'SalesReturnItem': 'بند فاتورة مرتجع',
+    'DashboardAlertState': 'تنبيه لوحة المتابعة الصباحية',
 }
 
 # اسم الدالة (action method) -> (نوع الإجراء، صيغة عربية للتفاصيل)
@@ -305,6 +341,8 @@ PERMISSION_LABELS = {
     'accounting_customers': 'إدارة حسابات العملاء',
     'accounting_invoices': 'إنشاء وعرض وطباعة الفواتير',
     'accounting_cancel_invoice': 'إلغاء الفواتير وإرجاع المخزون التام',
+    'executive_dashboard': 'لوحة المتابعة الصباحية',
+    'view_model_costing_profitability': 'تقرير التكلفة والربحية للموديلات (صلاحية عليا)',
     'can_reports': 'التقارير',
     'can_settings': 'الإعدادات',
 }
@@ -318,6 +356,15 @@ FIELD_LABELS = {
     'address': 'العنوان',
     'invoice_number': 'رقم الفاتورة',
     'invoice_date': 'تاريخ الفاتورة',
+    'return_number': 'رقم فاتورة المرتجع',
+    'return_date': 'تاريخ المرتجع',
+    'payment_number': 'رقم الدفعة',
+    'payment_date': 'تاريخ الدفعة',
+    'payment_method': 'طريقة الدفع',
+    'reference_number': 'رقم الشيك / التحويل',
+    'cheque_due_date': 'تاريخ استحقاق الشيك',
+    'amount': 'المبلغ',
+    'reason': 'السبب',
     'subtotal': 'إجمالي السعر قبل الخصم',
     'discount_amount': 'قيمة الخصم',
     'total_amount': 'الإجمالي الصافي',

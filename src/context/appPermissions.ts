@@ -157,7 +157,9 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
         manage_finished_goods_prices: true,
         accounting_customers: true,
         accounting_invoices: true,
-        accounting_cancel_invoice: true
+        accounting_cancel_invoice: true,
+        executive_dashboard: true,
+        view_model_costing_profitability: true
       };
     }
 
@@ -444,6 +446,20 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
     canAccessAccountingInvoices() ||
     canCancelAccountingInvoice();
 
+  // لوحة المتابعة الصباحية للإدارة (مفعّلة افتراضياً للـ sudo وقابلة للتخصيص من شاشة الأدوار)
+  const canAccessExecutiveDashboard = (): boolean => {
+    if (!currentUser) return false;
+    if (currentUser.username?.toLowerCase() === 'sudo' || currentUser.is_sudo) return true;
+    return hasSpecificPermission('executive_dashboard');
+  };
+
+  // تقرير التكلفة والربحية لكل موديل — صلاحية عليا مفعّلة افتراضياً لحساب sudo فقط
+  const canViewModelCostingProfitability = (): boolean => {
+    if (!currentUser) return false;
+    if (currentUser.username?.toLowerCase() === 'sudo' || currentUser.is_sudo) return true;
+    return hasSpecificPermission('view_model_costing_profitability');
+  };
+
   const canAccessSettings = (): boolean => {
     if (!currentUser) return false;
     if (currentUser.username?.toLowerCase() === 'sudo' || currentUser.is_sudo) return true;
@@ -710,6 +726,8 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
     canAccessAccountingInvoices,
     canCancelAccountingInvoice,
     canAccessAccounting,
+    canAccessExecutiveDashboard,
+    canViewModelCostingProfitability,
     currentUserRank,
     visibleRankLevels,
     visibleRankOptions,

@@ -445,6 +445,18 @@ export const ADMIN_AND_SETTINGS_PERMISSIONS_LIST: {
     label: 'إلغاء الفواتير وإرجاع المخزون التام (الحسابات)',
     description: 'إلغاء الفواتير الفعّالة مع توثيق السبب وإرجاع الكميات تلقائياً إلى مخزن الإنتاج التام (مفعّلة افتراضياً للـ sudo فقط)',
     badge: 'قسم الحسابات'
+  },
+  {
+    key: 'executive_dashboard',
+    label: 'لوحة المتابعة الصباحية للإدارة',
+    description: 'عرض العجوزات النشطة والمتأخرات ونواقص الخامات ومعلّقات الموارد البشرية مع إدارة التجاهل والتذكير والاستكمال',
+    badge: 'إدارة عليا'
+  },
+  {
+    key: 'view_model_costing_profitability',
+    label: 'تقرير التكلفة والربحية للموديلات (صلاحية عليا)',
+    description: 'الاطلاع على التكلفة التفصيلية لكل موديل (قماش، إكسسوار، طباعة، مكن، تغليف) وصافي الربح وهامش الربح % — مفعّلة افتراضياً لحساب Sudo فقط',
+    badge: 'صلاحية عليا جداً'
   }
 ];
 
@@ -631,7 +643,9 @@ export const DEFAULT_PERMISSIONS: RolePermissions = {
   manage_finished_goods_prices: false,
   accounting_customers: false,
   accounting_invoices: false,
-  accounting_cancel_invoice: false
+  accounting_cancel_invoice: false,
+  executive_dashboard: false,
+  view_model_costing_profitability: false
 };
 
 export const RoleManagementSection: React.FC = () => {
@@ -872,6 +886,8 @@ export const RoleManagementSection: React.FC = () => {
         next.accounting_customers = false;
         next.accounting_invoices = false;
         next.accounting_cancel_invoice = false;
+        next.executive_dashboard = false;
+        next.view_model_costing_profitability = false;
       } else if (preset === 'all_view') {
         SYSTEM_SECTIONS.forEach((s) => {
           (next as any)[`${s.key}_view`] = true;

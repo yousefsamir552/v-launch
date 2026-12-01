@@ -41,7 +41,9 @@ import {
   RotateCcw,
   Camera,
   UserCheck,
-  Receipt
+  Receipt,
+  Sunrise,
+  TrendingUp
 } from 'lucide-react';
 import { InternalMessagingModal } from './InternalMessagingModal';
 import { MyProfileModal } from './MyProfileModal';
@@ -67,6 +69,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
     canAccessFinishedGoodsWarehouse,
     canAccessAccountingCustomers,
     canAccessAccountingInvoices,
+    canAccessExecutiveDashboard,
+    canViewModelCostingProfitability,
     canManageHR,
     canAccessHRSection,
     canAccessReadinessStage,
@@ -513,7 +517,9 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
       currentTab === 'assembly_packaging';
     const isReadinessTab = currentTab.startsWith('readiness_');
     const isAccountingTabCurrent =
-      currentTab === 'accounting_customers' || currentTab === 'accounting_invoices';
+      currentTab === 'accounting_customers' ||
+      currentTab === 'accounting_invoices' ||
+      currentTab === 'model_costing';
     const isHrTabCurrent = currentTab.startsWith('hr_');
 
     if (isWarehouseTab) {
@@ -579,7 +585,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
     }
   }, [currentTab, accordionMode]);
 
-  // قسم الحسابات (مجموعة مستقلة: حسابات العملاء + الفواتير)
+  // قسم الحسابات (مجموعة مستقلة: حسابات العملاء + الفواتير + تقرير التكلفة والربحية الحساس)
   const accountingSubItems = [
     {
       id: 'accounting_customers',
@@ -594,6 +600,13 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
       icon: Receipt,
       color: 'text-emerald-700',
       isVisible: canAccessAccountingInvoices()
+    },
+    {
+      id: 'model_costing',
+      label: 'تقرير التكلفة والربحية',
+      icon: TrendingUp,
+      color: 'text-amber-600',
+      isVisible: canViewModelCostingProfitability()
     }
   ].filter((item) => item.isVisible);
 
@@ -706,6 +719,21 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
       accent?: 'blue' | 'emerald' | 'purple' | 'slate';
     }> = [];
 
+    if (canAccessExecutiveDashboard()) {
+      groups.push({
+        id: 'exec',
+        items: [
+          {
+            id: 'executive_dashboard',
+            label: 'لوحة المتابعة الصباحية',
+            icon: Sunrise,
+            color: 'text-amber-600',
+            accent: 'slate'
+          }
+        ]
+      });
+    }
+
     productionNavEntries.forEach((entry) => {
       if (entry.kind === 'item') {
         mainItems.push({
@@ -793,7 +821,15 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
     }
 
     return groups;
-  }, [productionNavEntries, accountingSubItems, hrSubItems, canManageHR, canAccessSettings, canRollbackModelStage]);
+  }, [
+    productionNavEntries,
+    accountingSubItems,
+    hrSubItems,
+    canManageHR,
+    canAccessSettings,
+    canRollbackModelStage,
+    canAccessExecutiveDashboard
+  ]);
 
   const userInitial = (currentUser?.real_name || currentUser?.username || 'U')
     .trim()
@@ -1415,6 +1451,37 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
 
         {/* Middle Navigation Items */}
         <div className="flex-1 overflow-y-auto p-3 space-y-2">
+          {/* 1. Executive Morning Dashboard (لوحة المتابعة الصباحية للإدارة) - Prominent at Top */}
+          {canAccessExecutiveDashboard() && (
+            <button
+              type="button"
+              onClick={() => handleNavClick('executive_dashboard')}
+              className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-black transition cursor-pointer border ${
+                isTabActive('executive_dashboard')
+                  ? 'bg-gradient-to-l from-amber-500 to-orange-500 text-white border-amber-500 shadow-sm'
+                  : 'bg-amber-50/80 text-amber-950 border-amber-200/80 hover:bg-amber-100/80'
+              }`}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <Sunrise
+                  className={`w-4 h-4 shrink-0 ${
+                    isTabActive('executive_dashboard') ? 'text-white' : 'text-amber-600'
+                  }`}
+                />
+                <span className="truncate">لوحة المتابعة الصباحية</span>
+              </span>
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[9px] font-black shrink-0 ${
+                  isTabActive('executive_dashboard')
+                    ? 'bg-white/20 text-white'
+                    : 'bg-amber-200/80 text-amber-900'
+                }`}
+              >
+                إدارة
+              </span>
+            </button>
+          )}
+
           {/* 2. Production Button (Accordion / Dropdown) */}
           <div className="space-y-1">
             <button

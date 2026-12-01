@@ -13,7 +13,79 @@ from .models import (
     ACCOUNTING_INVOICES_PERM_KEY,
     ACCOUNTING_CANCEL_INVOICE_PERM_KEY,
     ACCOUNTING_PERM_KEYS,
+    EXECUTIVE_DASHBOARD_PERM_KEY,
+    VIEW_MODEL_COSTING_PROFITABILITY_PERM_KEY,
 )
+
+
+def can_access_executive_dashboard(profile) -> bool:
+    """صلاحية لوحة المتابعة الصباحية (executive_dashboard) — مفعّلة افتراضياً للـ sudo وقابلة للتخصيص."""
+    if profile is None:
+        return False
+    if hasattr(profile, 'user_profile'):
+        profile = getattr(profile, 'user_profile', None)
+        if profile is None:
+            return False
+    if getattr(profile, 'is_sudo', False) or str(getattr(profile, 'username', '') or '').lower() == 'sudo':
+        return True
+    has_perm = getattr(profile, 'has_perm', None)
+    if not callable(has_perm):
+        return False
+    return bool(has_perm(EXECUTIVE_DASHBOARD_PERM_KEY))
+
+
+def can_view_model_costing_profitability(profile) -> bool:
+    """صلاحية عليا مستقلة لتقرير التكلفة والربحية للموديلات — مفعّلة افتراضياً للـ sudo فقط."""
+    if profile is None:
+        return False
+    if hasattr(profile, 'user_profile'):
+        profile = getattr(profile, 'user_profile', None)
+        if profile is None:
+            return False
+    if getattr(profile, 'is_sudo', False) or str(getattr(profile, 'username', '') or '').lower() == 'sudo':
+        return True
+    has_perm = getattr(profile, 'has_perm', None)
+    if not callable(has_perm):
+        return False
+    return bool(has_perm(VIEW_MODEL_COSTING_PROFITABILITY_PERM_KEY))
+
+
+def user_has_hr_access(profile) -> bool:
+    """هل يملك المستخدم صلاحية الموارد البشرية (أو sudo) لعرض معلّقات الـ HR؟"""
+    if profile is None:
+        return False
+    if getattr(profile, 'is_sudo', False) or str(getattr(profile, 'username', '') or '').lower() == 'sudo':
+        return True
+    has_perm = getattr(profile, 'has_perm', None)
+    if not callable(has_perm):
+        return False
+    if has_perm('can_manage_hr') or has_perm('manage_permissions'):
+        return True
+    return any(bool(has_perm(key)) for key in HR_PERM_KEYS)
+
+
+class CanAccessExecutiveDashboard(permissions.BasePermission):
+    """يتحقق من صلاحية لوحة المتابعة الصباحية (executive_dashboard)."""
+    message = 'ليس لديك صلاحية الوصول إلى لوحة المتابعة الصباحية.'
+
+    def has_permission(self, request, view):
+        profile = resolve_profile_from_request(request)
+        if profile is None:
+            return False
+        request.user_profile = profile
+        return can_access_executive_dashboard(profile)
+
+
+class CanViewModelCostingProfitability(permissions.BasePermission):
+    """يتحقق من الصلاحية العليا لتقرير التكلفة والربحية للموديلات (view_model_costing_profitability)."""
+    message = 'ليس لديك الصلاحية العليا للاطلاع على تقرير التكلفة والربحية للموديلات.'
+
+    def has_permission(self, request, view):
+        profile = resolve_profile_from_request(request)
+        if profile is None:
+            return False
+        request.user_profile = profile
+        return can_view_model_costing_profitability(profile)
 
 
 def user_has_accounting_access(user) -> bool:

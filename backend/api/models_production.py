@@ -1329,6 +1329,88 @@ class PackagingMaterialTransaction(models.Model):
 
 
 # ---------------------------------------------------------------------------
+# لوحة المتابعة الصباحية للإدارة — حفظ قرارات التجاهل والتذكير والاستكمال
+# ---------------------------------------------------------------------------
+DASHBOARD_ALERT_CATEGORY_CHOICES = [
+    ('shortage', 'عجوزات'),
+    ('delayed_production', 'متأخرات الإنتاج'),
+    ('low_stock', 'خامات تحت حد الأمان'),
+    ('hr_pending', 'معلّقات الموارد البشرية'),
+]
+DASHBOARD_ALERT_CATEGORY_KEYS = [key for key, _label in DASHBOARD_ALERT_CATEGORY_CHOICES]
+DASHBOARD_ALERT_CATEGORY_LABELS = dict(DASHBOARD_ALERT_CATEGORY_CHOICES)
+
+DASHBOARD_ALERT_STATUS_CHOICES = [
+    ('active', 'نشط'),
+    ('snoozed', 'مؤجل للتذكير'),
+    ('dismissed', 'متجاهل نهائياً'),
+    ('resolved', 'تم اتخاذ إجراء'),
+]
+DASHBOARD_ALERT_STATUS_KEYS = [key for key, _label in DASHBOARD_ALERT_STATUS_CHOICES]
+DASHBOARD_ALERT_STATUS_LABELS = dict(DASHBOARD_ALERT_STATUS_CHOICES)
+
+
+class DashboardAlertState(models.Model):
+    """
+    حالة وقرار الإدارة على كل بند في لوحة المتابعة الصباحية (تجاهل / تذكير / اتخاذ إجراء).
+    """
+    alert_key = models.CharField(
+        max_length=180,
+        unique=True,
+        db_index=True,
+        verbose_name="مفتاح التنبيه الحتمي",
+    )
+    category = models.CharField(
+        max_length=40,
+        choices=DASHBOARD_ALERT_CATEGORY_CHOICES,
+        db_index=True,
+        verbose_name="القسم",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=DASHBOARD_ALERT_STATUS_CHOICES,
+        default='active',
+        db_index=True,
+        verbose_name="الحالة",
+    )
+    snooze_until = models.DateTimeField(
+        null=True,
+        blank=True,
+        db_index=True,
+        verbose_name="موعد التذكير القادم",
+    )
+    action_note = models.TextField(
+        blank=True,
+        default='',
+        verbose_name="ملاحظة القرار",
+    )
+    updated_by = models.ForeignKey(
+        UserProfile,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='dashboard_alert_states',
+        verbose_name="تم التحديث بواسطة",
+    )
+    updated_by_name = models.CharField(
+        max_length=150,
+        blank=True,
+        default='',
+        verbose_name="اسم القائم بالتحديث",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-updated_at', '-id']
+        verbose_name = "حالة تنبيه لوحة المتابعة"
+        verbose_name_plural = "حالات تنبيهات لوحة المتابعة"
+
+    def __str__(self):
+        return f"{self.alert_key} [{self.status}]"
+
+
+# ---------------------------------------------------------------------------
 # Human Resources (HR) - الموارد البشرية
 # ---------------------------------------------------------------------------
 

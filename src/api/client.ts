@@ -14,9 +14,18 @@ import type {
   FinishedGoodsStockItem,
   AccountingCustomer,
   AccountingCustomerOption,
+  AccountingCustomerPayment,
+  AccountingCustomerStatement,
   AccountingInvoice,
   AccountingModelLookupResult,
-  HRUnmatchedCodesResponse
+  AccountingReturnModelLookupResult,
+  AccountingSalesReturn,
+  CustomerPaymentMethod,
+  HRUnmatchedCodesResponse,
+  ExecutiveDashboardPayload,
+  DashboardAlertActionType,
+  DashboardAlertCategory,
+  ModelCostingReportPayload
 } from '../types';
 
 /**
@@ -1237,5 +1246,139 @@ export const api = {
     request<AccountingInvoice>(`/accounting/invoices/${encodeURIComponent(id)}/cancel/`, {
       method: 'POST',
       body: JSON.stringify({ cancel_reason: cancel_reason || '' })
-    })
+    }),
+
+  // قسم الحسابات: كشف حساب العميل والدفعات والتحصيلات
+  getAccountingCustomerStatement: (customerId: string) =>
+    request<AccountingCustomerStatement>(
+      `/accounting/customers/${encodeURIComponent(customerId)}/statement/`
+    ),
+  getAccountingPayments: (params?: {
+    customer_id?: string;
+    status?: string;
+    payment_method?: string;
+    date_from?: string;
+    date_to?: string;
+    search?: string;
+  }) =>
+    request<AccountingCustomerPayment[]>(
+      `/accounting/payments/${buildQuery({
+        customer_id: params?.customer_id,
+        status: params?.status,
+        payment_method: params?.payment_method,
+        date_from: params?.date_from,
+        date_to: params?.date_to,
+        search: params?.search
+      })}`
+    ),
+  createAccountingPayment: (data: {
+    customer_id: string;
+    amount: number;
+    payment_date?: string;
+    payment_method: CustomerPaymentMethod;
+    reference_number?: string;
+    cheque_due_date?: string | null;
+    notes?: string;
+  }) =>
+    request<AccountingCustomerPayment>('/accounting/payments/', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  cancelAccountingPayment: (id: string, cancel_reason?: string) =>
+    request<AccountingCustomerPayment>(
+      `/accounting/payments/${encodeURIComponent(id)}/cancel/`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ cancel_reason: cancel_reason || '' })
+      }
+    ),
+
+  // قسم الحسابات: فواتير مرتجع المبيعات (Accounting Sales Returns)
+  getAccountingReturns: (params?: {
+    search?: string;
+    status?: string;
+    customer?: string;
+    date_from?: string;
+    date_to?: string;
+    sort?: string;
+  }) =>
+    request<AccountingSalesReturn[]>(
+      `/accounting/returns/${buildQuery({
+        search: params?.search,
+        status: params?.status,
+        customer: params?.customer,
+        date_from: params?.date_from,
+        date_to: params?.date_to,
+        sort: params?.sort
+      })}`
+    ),
+  getAccountingReturn: (id: string) =>
+    request<AccountingSalesReturn>(`/accounting/returns/${encodeURIComponent(id)}/`),
+  getNextSalesReturnNumber: () =>
+    request<{ next_return_number: number }>('/accounting/returns/next-number/'),
+  lookupReturnCustomerModel: (customerId: string, code: string) =>
+    request<AccountingReturnModelLookupResult>(
+      `/accounting/returns/lookup-customer-model/${buildQuery({
+        customer_id: customerId,
+        code
+      })}`
+    ),
+  createAccountingReturn: (data: {
+    customer_id: string;
+    factory_id?: string | null;
+    return_date?: string;
+    discount_percentage?: number;
+    reason?: string;
+    notes?: string;
+    items: Array<{
+      model_id?: string;
+      model_code: string;
+      quantity_pieces: number;
+      description?: string;
+    }>;
+  }) =>
+    request<AccountingSalesReturn>('/accounting/returns/', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  cancelAccountingReturn: (id: string, cancel_reason?: string) =>
+    request<AccountingSalesReturn>(
+      `/accounting/returns/${encodeURIComponent(id)}/cancel/`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ cancel_reason: cancel_reason || '' })
+      }
+    ),
+
+  // لوحة المتابعة الصباحية للإدارة (Executive Dashboard + Dismiss / Snooze)
+  getExecutiveDashboard: () =>
+    request<ExecutiveDashboardPayload>('/executive-dashboard/'),
+  executiveDashboardAlertAction: (data: {
+    alert_key: string;
+    category?: DashboardAlertCategory;
+    action: DashboardAlertActionType;
+    snooze_days?: number;
+    snooze_until?: string;
+    note?: string;
+  }) =>
+    request<{ ok: boolean; state: Record<string, any> }>('/executive-dashboard/alert-action/', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+
+  // تقرير التكلفة والربحية لكل موديل (صلاحية عليا: view_model_costing_profitability)
+  getModelCostingReport: (params?: {
+    factory_id?: string;
+    search?: string;
+    pricing_status?: string;
+    sort?: string;
+  }) =>
+    request<ModelCostingReportPayload>(
+      `/reports/model-costing/${buildQuery({
+        factory_id: params?.factory_id,
+        search: params?.search,
+        pricing_status: params?.pricing_status,
+        sort: params?.sort
+      })}`
+    )
 };

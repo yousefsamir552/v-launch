@@ -24,7 +24,9 @@ import {
   RotateCcw,
   Camera,
   UserCheck,
-  Receipt
+  Receipt,
+  Sunrise,
+  TrendingUp
 } from 'lucide-react';
 import {
   CardsLayoutConfig,
@@ -66,6 +68,8 @@ export interface NavPermissionCheckers {
   canAccessFinishedGoodsWarehouse?: () => boolean;
   canAccessAccountingCustomers?: () => boolean;
   canAccessAccountingInvoices?: () => boolean;
+  canAccessExecutiveDashboard?: () => boolean;
+  canViewModelCostingProfitability?: () => boolean;
   purchaseAlertCount?: number;
 }
 
@@ -85,12 +89,27 @@ export function getAuthorizedNavSections(perms: NavPermissionCheckers): NavSecti
     canAccessFinishedGoodsWarehouse,
     canAccessAccountingCustomers,
     canAccessAccountingInvoices,
+    canAccessExecutiveDashboard,
+    canViewModelCostingProfitability,
     purchaseAlertCount = 0
   } = perms;
 
   const hrAllowed = canManageHR();
 
   const all: Array<NavSectionDef & { isVisible: boolean }> = [
+    // لوحة المتابعة الصباحية للإدارة (في أعلى بطاقات التنقل)
+    {
+      id: 'executive_dashboard',
+      label: 'لوحة المتابعة الصباحية',
+      subtitle: 'العجوزات التفاعلية، المتأخرات، نواقص الخامات، والتذكير والتجاهل للإدارة',
+      defaultGroupId: 'grp-core',
+      defaultGroupTitle: 'الرئيسية',
+      icon: Sunrise,
+      iconColor: 'text-amber-600',
+      iconBg: 'bg-amber-50',
+      borderHover: 'hover:border-amber-400',
+      isVisible: Boolean(canAccessExecutiveDashboard?.())
+    },
     // الرئيسية
     {
       id: 'dashboard',
@@ -425,6 +444,18 @@ export function getAuthorizedNavSections(perms: NavPermissionCheckers): NavSecti
       iconBg: 'bg-emerald-50',
       borderHover: 'hover:border-emerald-400',
       isVisible: Boolean(canAccessAccountingInvoices?.())
+    },
+    {
+      id: 'model_costing',
+      label: 'تقرير التكلفة والربحية',
+      subtitle: 'تحليل تكلفة القماش والإكسسوار والطباعة والمكن وهامش الربح لكل موديل (صلاحية عليا)',
+      defaultGroupId: 'grp-accounting',
+      defaultGroupTitle: 'الحسابات',
+      icon: TrendingUp,
+      iconColor: 'text-amber-700',
+      iconBg: 'bg-amber-50',
+      borderHover: 'hover:border-amber-400',
+      isVisible: Boolean(canViewModelCostingProfitability?.())
     },
 
     // الموارد البشرية

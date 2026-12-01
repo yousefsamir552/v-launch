@@ -86,6 +86,12 @@ ACCOUNTING_PERM_KEYS = (
     ACCOUNTING_CANCEL_INVOICE_PERM_KEY,
 )
 
+# صلاحية مستقلة للوحة المتابعة الصباحية للإدارة (مفعّلة افتراضياً للـ sudo وقابلة للتخصيص من شاشة الأدوار).
+EXECUTIVE_DASHBOARD_PERM_KEY = 'executive_dashboard'
+
+# صلاحية عليا مستقلة لتقرير التكلفة والربحية للموديلات (مفعّلة افتراضياً لحساب sudo فقط).
+VIEW_MODEL_COSTING_PROFITABILITY_PERM_KEY = 'view_model_costing_profitability'
+
 # القيم الافتراضية لتفضيلات الواجهة والتنقل المحفوظة على حساب كل مستخدم.
 DEFAULT_UI_PREFERENCES = {
     'nav_mode': 'sidebar',        # 'sidebar' | 'cards'
@@ -491,6 +497,9 @@ class Role(models.Model):
             'accounting_customers': False,
             'accounting_invoices': False,
             'accounting_cancel_invoice': False,
+            # Executive Morning Dashboard & High-Privilege Model Costing/Profitability Report
+            'executive_dashboard': False,
+            'view_model_costing_profitability': False,
         }
         if isinstance(self.permissions_json, dict) and self.permissions_json:
             base.update(self.permissions_json)

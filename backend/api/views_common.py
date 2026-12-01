@@ -33,6 +33,8 @@ from .models import (
     PackagingRequirement, ModelSecondaryRequirement, FinishingRecord, AssemblyStageRecord,
     DozenProductionRun, DozenProductionLog, FinishedGoodsStock,
     Customer, Invoice, InvoiceItem, INVOICE_START_NUMBER,
+    CustomerPayment, CUSTOMER_PAYMENT_START_NUMBER,
+    SalesReturnInvoice, SalesReturnItem, SALES_RETURN_START_NUMBER,
     SECONDARY_REQ_STATUS_KEYS, SECONDARY_REQ_STATUS_LABELS,
     WorkshopEvaluation, WORKSHOP_EVALUATION_STAGE_KEYS,
     PackagingMaterialRule, PackagingMaterialSizeRule, PackagingMaterialTransaction,
@@ -66,6 +68,7 @@ from .serializers import (
     PackagingRequirementSerializer, ModelSecondaryRequirementSerializer, FinishingRecordSerializer, AssemblyStageRecordSerializer,
     DozenProductionLogSerializer, DozenProductionRunSerializer, FinishedGoodsStockSerializer,
     CustomerSerializer, InvoiceItemSerializer, InvoiceSerializer,
+    CustomerPaymentSerializer, SalesReturnItemSerializer, SalesReturnInvoiceSerializer,
     compute_after_sewing_actual_pieces, build_after_sewing_matrix,
     split_dozens_and_pieces, default_model_description,
     WorkshopEvaluationSerializer,
@@ -123,6 +126,7 @@ from .reports import (
     get_workshop_evaluations_report,
     get_department_targets,
     save_department_targets,
+    get_model_costing_profitability_report,
 )
 from .permissions import (
     CanManageCatalog,
@@ -132,6 +136,8 @@ from .permissions import (
     CanAccessAccountingCustomers,
     CanAccessAccountingInvoices,
     CanCancelAccountingInvoice,
+    CanAccessExecutiveDashboard,
+    CanViewModelCostingProfitability,
     CanManageHR,
     CanViewPreviousModels,
     HasDynamicSectionPermission,
@@ -146,6 +152,9 @@ from .permissions import (
     can_access_accounting_customers,
     can_access_accounting_invoices,
     can_cancel_accounting_invoice,
+    can_access_executive_dashboard,
+    can_view_model_costing_profitability,
+    user_has_hr_access,
 )
 from .audit_utils import (
     ACTION_TYPE_LABELS,

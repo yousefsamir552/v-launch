@@ -393,6 +393,8 @@ export interface AppContextType {
   canAccessAccountingInvoices: () => boolean;
   canCancelAccountingInvoice: () => boolean;
   canAccessAccounting: () => boolean;
+  canAccessExecutiveDashboard: () => boolean;
+  canViewModelCostingProfitability: () => boolean;
 
   // User Navigation & UI Preferences (تفضيلات التنقل والواجهة لكل مستخدم)
   uiPreferences: UIPreferences;

@@ -561,6 +561,92 @@ def ensure_schema_columns():
                     );
                 ''')
                 table_names.append('api_invoiceitem')
+
+            # المرحلة 3 (تطوير قسم الحسابات): دفعات العملاء + فواتير مرتجع المبيعات
+            if 'api_customerpayment' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_customerpayment (
+                        id {pk_def},
+                        client_id varchar(100) NULL,
+                        payment_number integer NOT NULL UNIQUE,
+                        customer_id {fk_type} NOT NULL REFERENCES api_customer(id) ON DELETE RESTRICT,
+                        payment_date date NOT NULL,
+                        amount numeric(14,2) NOT NULL DEFAULT 0.00,
+                        payment_method varchar(30) NOT NULL DEFAULT 'cash',
+                        reference_number varchar(100) NOT NULL DEFAULT '',
+                        cheque_due_date date NULL,
+                        notes text NOT NULL DEFAULT '',
+                        status varchar(20) NOT NULL DEFAULT 'active',
+                        cancelled_at {dt_type} NULL,
+                        cancelled_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                        cancel_reason text NOT NULL DEFAULT '',
+                        created_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                ''')
+                table_names.append('api_customerpayment')
+
+            if 'api_salesreturninvoice' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_salesreturninvoice (
+                        id {pk_def},
+                        client_id varchar(100) NULL,
+                        return_number integer NOT NULL UNIQUE,
+                        customer_id {fk_type} NOT NULL REFERENCES api_customer(id) ON DELETE RESTRICT,
+                        factory_id {fk_type} NULL REFERENCES api_factorybrand(id) ON DELETE SET NULL,
+                        return_date date NOT NULL,
+                        subtotal numeric(14,2) NOT NULL DEFAULT 0.00,
+                        discount_percentage numeric(5,2) NOT NULL DEFAULT 0.00,
+                        discount_amount numeric(14,2) NOT NULL DEFAULT 0.00,
+                        total_amount numeric(14,2) NOT NULL DEFAULT 0.00,
+                        total_items_count integer NOT NULL DEFAULT 0,
+                        total_pieces_count integer NOT NULL DEFAULT 0,
+                        status varchar(20) NOT NULL DEFAULT 'active',
+                        reason text NOT NULL DEFAULT '',
+                        notes text NOT NULL DEFAULT '',
+                        cancelled_at {dt_type} NULL,
+                        cancelled_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                        cancel_reason text NOT NULL DEFAULT '',
+                        created_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                ''')
+                table_names.append('api_salesreturninvoice')
+
+            if 'api_salesreturnitem' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_salesreturnitem (
+                        id {pk_def},
+                        client_id varchar(100) NULL,
+                        sales_return_id {fk_type} NOT NULL REFERENCES api_salesreturninvoice(id) ON DELETE CASCADE,
+                        line_number integer NOT NULL DEFAULT 1,
+                        model_item_id {fk_type} NOT NULL REFERENCES api_modelitem(id) ON DELETE RESTRICT,
+                        model_code varchar(100) NOT NULL,
+                        description varchar(255) NOT NULL DEFAULT '',
+                        quantity_pieces integer NOT NULL DEFAULT 1,
+                        unit_price numeric(12,2) NOT NULL DEFAULT 0.00,
+                        line_total numeric(14,2) NOT NULL DEFAULT 0.00
+                    );
+                ''')
+                table_names.append('api_salesreturnitem')
+
+            # لوحة المتابعة الصباحية للإدارة: جدول حالات التنبيهات (تجاهل / تذكير / استكمال)
+            if 'api_dashboardalertstate' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_dashboardalertstate (
+                        id {pk_def},
+                        alert_key varchar(180) NOT NULL UNIQUE,
+                        category varchar(40) NOT NULL DEFAULT 'shortage',
+                        status varchar(20) NOT NULL DEFAULT 'active',
+                        snooze_until {dt_type} NULL,
+                        action_note text NOT NULL DEFAULT '',
+                        updated_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                        updated_by_name varchar(150) NOT NULL DEFAULT '',
+                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                ''')
+                table_names.append('api_dashboardalertstate')
         # Only mark as done after a fully successful pass so transient failures retry.
         _SCHEMA_ENSURED = True
     except Exception:

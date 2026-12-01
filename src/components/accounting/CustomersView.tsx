@@ -12,13 +12,26 @@ import {
   Percent,
   Receipt,
   ArrowUpDown,
-  Filter
+  Filter,
+  Wallet,
+  Printer,
+  Banknote,
+  Building,
+  FileText,
+  XCircle,
+  AlertTriangle
 } from 'lucide-react';
 import { api } from '../../api/client';
 import { useApp } from '../../context/AppContext';
 import { toLatinDigits } from '../../utils/latinDigits';
 import { useModalBackHandler } from '../../utils/mobileBackNav';
-import type { AccountingCustomer } from '../../types';
+import { printCustomerStatement } from '../../utils/printCustomerStatement';
+import type {
+  AccountingCustomer,
+  AccountingCustomerPayment,
+  AccountingCustomerStatement,
+  CustomerPaymentMethod
+} from '../../types';
 
 const formatMoney = (val: number | null | undefined): string =>
   toLatinDigits(
@@ -36,8 +49,18 @@ const formatPercent = (val: number | null | undefined): string =>
     })}%`
   );
 
+const todayIsoDate = (): string => {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
 type DiscountFilter = 'all' | 'with_discount' | 'no_discount';
 type CustomerSortKey =
+  | 'balance_desc'
+  | 'balance_asc'
   | 'total_desc'
   | 'total_asc'
   | 'discount_desc'
@@ -46,8 +69,15 @@ type CustomerSortKey =
   | 'oldest'
   | 'name_asc';
 
+const PAYMENT_METHOD_OPTIONS: Array<{ value: CustomerPaymentMethod; label: string }> = [
+  { value: 'cash', label: 'نقدي' },
+  { value: 'bank_transfer', label: 'تحويل بنكي' },
+  { value: 'cheque', label: 'شيك' },
+  { value: 'other', label: 'أخرى' }
+];
+
 export const CustomersView: React.FC = () => {
-  const { addFlashMessage } = useApp();
+  const { addFlashMessage, globalSettings, canCancelAccountingInvoice } = useApp();
 
   const [customers, setCustomers] = useState<AccountingCustomer[]>([]);
   const [loading, setLoading] = useState(true);
@@ -56,7 +86,7 @@ export const CustomersView: React.FC = () => {
   // Search, filter & sort
   const [searchTerm, setSearchTerm] = useState('');
   const [discountFilter, setDiscountFilter] = useState<DiscountFilter>('all');
-  const [sortBy, setSortBy] = useState<CustomerSortKey>('total_desc');
+  const [sortBy, setSortBy] = useState<CustomerSortKey>('balance_desc');
 
   // Create / Edit modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -68,13 +98,38 @@ export const CustomersView: React.FC = () => {
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
-  useModalBackHandler(modalOpen, () => setModalOpen(false));
+  // Customer Account / Statement modal state
+  const [accountCustomer, setAccountCustomer] = useState<AccountingCustomer | null>(null);
+  const [statement, setStatement] = useState<AccountingCustomerStatement | null>(null);
+  const [statementLoading, setStatementLoading] = useState(false);
+  const [statementError, setStatementError] = useState('');
+
+  // New Payment Form state
+  const [payAmount, setPayAmount] = useState('');
+  const [payDate, setPayDate] = useState(todayIsoDate());
+  const [payMethod, setPayMethod] = useState<CustomerPaymentMethod>('cash');
+  const [payReference, setPayReference] = useState('');
+  const [payChequeDueDate, setPayChequeDueDate] = useState('');
+  const [payNotes, setPayNotes] = useState('');
+  const [payFormError, setPayFormError] = useState('');
+  const [paySaving, setPaySaving] = useState(false);
+
+  // Cancel payment modal state
+  const [cancelPayTarget, setCancelPayTarget] = useState<AccountingCustomerPayment | null>(null);
+  const [cancelPayReason, setCancelPayReason] = useState('');
+  const [cancellingPay, setCancellingPay] = useState(false);
+
+  const allowCancel = canCancelAccountingInvoice();
+
+  useModalBackHandler(modalOpen, () => !saving && setModalOpen(false));
+  useModalBackHandler(Boolean(accountCustomer) && !cancelPayTarget, () => setAccountCustomer(null));
+  useModalBackHandler(Boolean(cancelPayTarget), () => !cancellingPay && setCancelPayTarget(null));
 
   const fetchCustomers = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     setError('');
     try {
-      const data = await api.getAccountingCustomers({ sort: 'total_desc' });
+      const data = await api.getAccountingCustomers({ sort: 'balance_desc' });
       setCustomers(Array.isArray(data) ? data : []);
     } catch (err: any) {
       setError(err?.message || 'تعذر تحميل حسابات العملاء');
@@ -86,6 +141,110 @@ export const CustomersView: React.FC = () => {
   useEffect(() => {
     fetchCustomers();
   }, [fetchCustomers]);
+
+  const loadCustomerStatement = useCallback(
+    async (customerId: string, silent = false) => {
+      if (!silent) setStatementLoading(true);
+      setStatementError('');
+      try {
+        const res = await api.getAccountingCustomerStatement(customerId);
+        setStatement(res);
+        // تحديث بيانات العميل في الجدول الرئيسي فوراً بدقة
+        if (res?.customer) {
+          setAccountCustomer(res.customer);
+          setCustomers((prev) =>
+            prev.map((c) => (c.id === res.customer.id ? res.customer : c))
+          );
+        }
+      } catch (err: any) {
+        setStatementError(err?.message || 'تعذر تحميل كشف حساب العميل');
+      } finally {
+        if (!silent) setStatementLoading(false);
+      }
+    },
+    []
+  );
+
+  const openCustomerAccount = (customer: AccountingCustomer) => {
+    setAccountCustomer(customer);
+    setStatement(null);
+    setStatementError('');
+    setPayAmount('');
+    setPayDate(todayIsoDate());
+    setPayMethod('cash');
+    setPayReference('');
+    setPayChequeDueDate('');
+    setPayNotes('');
+    setPayFormError('');
+    loadCustomerStatement(customer.id);
+  };
+
+  const handleRecordPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!accountCustomer) return;
+    setPayFormError('');
+
+    const cleanAmtStr = toLatinDigits(payAmount).replace(/,/g, '').trim();
+    const parsedAmt = Number(cleanAmtStr);
+    if (!cleanAmtStr || !Number.isFinite(parsedAmt) || parsedAmt <= 0) {
+      setPayFormError('يرجى إدخال مبلغ صحيح أكبر من صفر.');
+      return;
+    }
+
+    setPaySaving(true);
+    try {
+      const created = await api.createAccountingPayment({
+        customer_id: accountCustomer.id,
+        amount: Number(parsedAmt.toFixed(2)),
+        payment_date: payDate || todayIsoDate(),
+        payment_method: payMethod,
+        reference_number:
+          payMethod === 'cheque' || payMethod === 'bank_transfer'
+            ? toLatinDigits(payReference).trim()
+            : '',
+        cheque_due_date:
+          payMethod === 'cheque' && payChequeDueDate ? payChequeDueDate : null,
+        notes: payNotes.trim()
+      });
+
+      setPayAmount('');
+      setPayReference('');
+      setPayChequeDueDate('');
+      setPayNotes('');
+      addFlashMessage(
+        `تم تسجيل الدفعة #${toLatinDigits(String(created.payment_number))} بمبلغ ${formatMoney(created.amount)} بنجاح`,
+        'success'
+      );
+      await loadCustomerStatement(accountCustomer.id, true);
+    } catch (err: any) {
+      setPayFormError(err?.message || 'تعذر تسجيل الدفعة');
+    } finally {
+      setPaySaving(false);
+    }
+  };
+
+  const handleConfirmCancelPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cancelPayTarget || !accountCustomer) return;
+    setCancellingPay(true);
+    try {
+      const updated = await api.cancelAccountingPayment(
+        cancelPayTarget.id,
+        cancelPayReason.trim()
+      );
+      setCancelPayTarget(null);
+      setCancelPayReason('');
+      addFlashMessage(
+        `تم إلغاء الدفعة #${toLatinDigits(String(updated.payment_number))} وتحديث رصيد العميل`,
+        'success'
+      );
+      await loadCustomerStatement(accountCustomer.id, true);
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر إلغاء الدفعة', 'danger');
+    } finally {
+      setCancellingPay(false);
+    }
+  };
 
   const openCreateModal = () => {
     setEditingCustomer(null);
@@ -172,10 +331,14 @@ export const CustomersView: React.FC = () => {
 
     return [...list].sort((a, b) => {
       switch (sortBy) {
+        case 'balance_desc':
+          return (b.current_balance || 0) - (a.current_balance || 0);
+        case 'balance_asc':
+          return (a.current_balance || 0) - (b.current_balance || 0);
         case 'total_desc':
-          return (b.total_invoiced_amount || 0) - (a.total_invoiced_amount || 0);
+          return (b.total_sales ?? b.total_invoiced_amount ?? 0) - (a.total_sales ?? a.total_invoiced_amount ?? 0);
         case 'total_asc':
-          return (a.total_invoiced_amount || 0) - (b.total_invoiced_amount || 0);
+          return (a.total_sales ?? a.total_invoiced_amount ?? 0) - (b.total_sales ?? b.total_invoiced_amount ?? 0);
         case 'discount_desc':
           return (b.discount_percentage || 0) - (a.discount_percentage || 0);
         case 'discount_asc':
@@ -194,24 +357,71 @@ export const CustomersView: React.FC = () => {
 
   const stats = useMemo(() => {
     const totalCustomers = customers.length;
-    const withDiscountCount = customers.filter(
-      (c) => Number(c.discount_percentage || 0) > 0
-    ).length;
-    const totalInvoicesAmount = customers.reduce(
-      (acc, c) => acc + Number(c.total_invoiced_amount || 0),
+    const totalSales = customers.reduce(
+      (acc, c) => acc + Number(c.total_sales ?? c.total_invoiced_amount ?? 0),
       0
     );
-    const totalInvoicesCount = customers.reduce(
-      (acc, c) => acc + Number(c.invoices_count || 0),
+    const totalPayments = customers.reduce(
+      (acc, c) => acc + Number(c.total_payments || 0),
+      0
+    );
+    const totalReceivables = customers.reduce(
+      (acc, c) => acc + Number(c.current_balance || 0),
       0
     );
     return {
       totalCustomers,
-      withDiscountCount,
-      totalInvoicesAmount,
-      totalInvoicesCount
+      totalSales,
+      totalPayments,
+      totalReceivables
     };
   }, [customers]);
+
+  const paymentsById = useMemo(() => {
+    const map: Record<string, AccountingCustomerPayment> = {};
+    (statement?.payments || []).forEach((p) => {
+      map[p.id] = p;
+    });
+    return map;
+  }, [statement]);
+
+  const renderBalanceCell = (balanceVal: number) => {
+    const bal = Number(balanceVal || 0);
+    if (bal > 0) {
+      return (
+        <div className="inline-flex flex-col items-center gap-0.5">
+          <span className="font-mono font-black text-rose-700 text-sm" dir="ltr">
+            {formatMoney(bal)}
+          </span>
+          <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-black">
+            عليه فلوس
+          </span>
+        </div>
+      );
+    }
+    if (bal < 0) {
+      return (
+        <div className="inline-flex flex-col items-center gap-0.5">
+          <span className="font-mono font-black text-blue-700 text-sm" dir="ltr">
+            {formatMoney(bal)}
+          </span>
+          <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-black">
+            دائن (له رصيد)
+          </span>
+        </div>
+      );
+    }
+    return (
+      <div className="inline-flex flex-col items-center gap-0.5">
+        <span className="font-mono font-black text-emerald-700 text-sm" dir="ltr">
+          0.00
+        </span>
+        <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-black">
+          خالص
+        </span>
+      </div>
+    );
+  };
 
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
@@ -226,7 +436,7 @@ export const CustomersView: React.FC = () => {
               حسابات العملاء
             </h1>
             <p className="text-xs font-bold text-slate-500 mt-0.5">
-              إدارة عملاء قسم الحسابات ونسب الخصم الخاصة بكل عميل ومتابعة إجمالي الفواتير الفعّالة
+              إدارة العملاء، نسب الخصم، الأرصدة الحالية، تسجيل الدفعات والتحصيلات، وكشف الحساب التفصيلي
             </p>
           </div>
         </div>
@@ -260,22 +470,22 @@ export const CustomersView: React.FC = () => {
             {toLatinDigits(stats.totalCustomers.toLocaleString('en-US'))}
           </p>
         </div>
-        <div className="bg-white rounded-2xl border border-emerald-200/80 p-4 shadow-2xs">
-          <p className="text-[11px] font-bold text-emerald-700">عملاء بنسبة خصم</p>
-          <p className="text-2xl font-black text-emerald-700 mt-1" dir="ltr">
-            {toLatinDigits(stats.withDiscountCount.toLocaleString('en-US'))}
-          </p>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs">
-          <p className="text-[11px] font-bold text-slate-500">إجمالي الفواتير الفعّالة</p>
-          <p className="text-2xl font-black text-slate-900 mt-1" dir="ltr">
-            {toLatinDigits(stats.totalInvoicesCount.toLocaleString('en-US'))}
-          </p>
-        </div>
         <div className="bg-white rounded-2xl border border-indigo-200/80 p-4 shadow-2xs">
           <p className="text-[11px] font-bold text-indigo-700">إجمالي مبيعات العملاء (صافي)</p>
           <p className="text-2xl font-black text-indigo-700 mt-1" dir="ltr">
-            {formatMoney(stats.totalInvoicesAmount)}
+            {formatMoney(stats.totalSales)}
+          </p>
+        </div>
+        <div className="bg-white rounded-2xl border border-emerald-200/80 p-4 shadow-2xs">
+          <p className="text-[11px] font-bold text-emerald-700">إجمالي التحصيلات والدفعات</p>
+          <p className="text-2xl font-black text-emerald-700 mt-1" dir="ltr">
+            {formatMoney(stats.totalPayments)}
+          </p>
+        </div>
+        <div className="bg-white rounded-2xl border border-rose-200/80 p-4 shadow-2xs">
+          <p className="text-[11px] font-bold text-rose-700">صافي الأرصدة الحالية للعملاء</p>
+          <p className="text-2xl font-black text-rose-700 mt-1" dir="ltr">
+            {formatMoney(stats.totalReceivables)}
           </p>
         </div>
       </div>
@@ -325,8 +535,10 @@ export const CustomersView: React.FC = () => {
               onChange={(e) => setSortBy(e.target.value as CustomerSortKey)}
               className="bg-transparent text-xs font-bold text-slate-700 outline-none cursor-pointer"
             >
-              <option value="total_desc">إجمالي الفواتير: الأعلى للأقل</option>
-              <option value="total_asc">إجمالي الفواتير: الأقل للأعلى</option>
+              <option value="balance_desc">الرصيد الحالي: الأعلى للأقل</option>
+              <option value="balance_asc">الرصيد الحالي: الأقل للأعلى</option>
+              <option value="total_desc">إجمالي المبيعات: الأعلى للأقل</option>
+              <option value="total_asc">إجمالي المبيعات: الأقل للأعلى</option>
               <option value="discount_desc">نسبة الخصم: الأعلى للأقل</option>
               <option value="discount_asc">نسبة الخصم: الأقل للأعلى</option>
               <option value="newest">الأحدث إضافة</option>
@@ -366,22 +578,28 @@ export const CustomersView: React.FC = () => {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-xs text-right min-w-[780px]">
+            <table className="w-full text-xs text-right min-w-[960px]">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-black">
                 <tr>
                   <th className="px-4 py-3.5 text-center w-12">م</th>
                   <th className="px-4 py-3.5">اسم العميل</th>
                   <th className="px-4 py-3.5 text-center">نسبة الخصم %</th>
                   <th className="px-4 py-3.5">رقم التليفون</th>
-                  <th className="px-4 py-3.5">العنوان</th>
-                  <th className="px-4 py-3.5 text-center">عدد الفواتير الفعّالة</th>
-                  <th className="px-4 py-3.5 text-center">إجمالي الفواتير</th>
-                  <th className="px-4 py-3.5 text-center w-28">إجراءات</th>
+                  <th className="px-4 py-3.5 text-center">الفواتير</th>
+                  <th className="px-4 py-3.5 text-center">إجمالي المبيعات</th>
+                  <th className="px-4 py-3.5 text-center">التحصيلات / المرتجعات</th>
+                  <th className="px-4 py-3.5 text-center">الرصيد الحالي</th>
+                  <th className="px-4 py-3.5 text-center w-48">إجراءات</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredAndSorted.map((customer, idx) => {
                   const hasDiscount = Number(customer.discount_percentage || 0) > 0;
+                  const totalSales = Number(
+                    customer.total_sales ?? customer.total_invoiced_amount ?? 0
+                  );
+                  const totalPayments = Number(customer.total_payments || 0);
+                  const totalReturns = Number(customer.total_returns || 0);
                   return (
                     <tr key={customer.id} className="hover:bg-slate-50/70 transition">
                       <td className="px-4 py-3.5 text-center font-mono font-bold text-slate-400" dir="ltr">
@@ -389,6 +607,12 @@ export const CustomersView: React.FC = () => {
                       </td>
                       <td className="px-4 py-3.5">
                         <div className="font-black text-slate-900 text-sm">{customer.name}</div>
+                        {customer.address && (
+                          <div className="inline-flex items-center gap-1 text-[11px] text-slate-400 font-semibold mt-0.5 max-w-[220px] truncate">
+                            <MapPin className="w-3 h-3 shrink-0" />
+                            <span className="truncate">{customer.address}</span>
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3.5 text-center">
                         <span
@@ -412,16 +636,6 @@ export const CustomersView: React.FC = () => {
                           <span className="text-slate-400">—</span>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 max-w-[220px]">
-                        {customer.address ? (
-                          <span className="inline-flex items-center gap-1 text-slate-600 font-semibold line-clamp-2">
-                            <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                            <span>{customer.address}</span>
-                          </span>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
-                      </td>
                       <td className="px-4 py-3.5 text-center">
                         <span
                           dir="ltr"
@@ -432,17 +646,40 @@ export const CustomersView: React.FC = () => {
                         </span>
                       </td>
                       <td className="px-4 py-3.5 text-center font-mono font-black text-indigo-700 text-sm" dir="ltr">
-                        {formatMoney(customer.total_invoiced_amount)}
+                        {formatMoney(totalSales)}
                       </td>
                       <td className="px-4 py-3.5 text-center">
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(customer)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-emerald-600 hover:text-white text-slate-700 font-bold text-[11px] transition cursor-pointer"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                          <span>تعديل</span>
-                        </button>
+                        <div className="font-mono font-bold text-emerald-700 text-xs" dir="ltr">
+                          {formatMoney(totalPayments)}
+                        </div>
+                        {totalReturns > 0 && (
+                          <div className="text-[10px] font-bold text-amber-700" dir="ltr">
+                            مرتجع: {formatMoney(totalReturns)}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3.5 text-center">
+                        {renderBalanceCell(customer.current_balance)}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => openCustomerAccount(customer)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-[11px] shadow-2xs transition cursor-pointer"
+                          >
+                            <Wallet className="w-3.5 h-3.5" />
+                            <span>💰 حساب العميل</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(customer)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-800 hover:text-white text-slate-700 font-bold text-[11px] transition cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>تعديل</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -452,6 +689,505 @@ export const CustomersView: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* ================================================================= */}
+      {/* CUSTOMER ACCOUNT & STATEMENT MODAL                                */}
+      {/* ================================================================= */}
+      {accountCustomer && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto"
+          onClick={() => setAccountCustomer(null)}
+        >
+          <div
+            className="w-full max-w-6xl max-h-[94vh] bg-white rounded-3xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="px-5 sm:px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-11 h-11 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                  <Wallet className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-base sm:text-lg font-black text-slate-900 truncate">
+                    حساب العميل — {accountCustomer.name}
+                  </h2>
+                  <p className="text-[11px] font-bold text-slate-500 flex items-center gap-2 flex-wrap">
+                    <span>نسبة الخصم: <span dir="ltr">{formatPercent(accountCustomer.discount_percentage)}</span></span>
+                    {accountCustomer.phone && (
+                      <>
+                        <span>•</span>
+                        <span dir="ltr">{toLatinDigits(accountCustomer.phone)}</span>
+                      </>
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={!statement || statementLoading}
+                  onClick={() => {
+                    if (statement) {
+                      printCustomerStatement({
+                        statement,
+                        siteName: globalSettings?.site_name,
+                        siteLogo: globalSettings?.logo
+                      });
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black shadow-2xs transition cursor-pointer disabled:opacity-50"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>🖨️ طباعة كشف حساب العميل</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={statementLoading}
+                  onClick={() => loadCustomerStatement(accountCustomer.id)}
+                  className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 flex items-center justify-center text-slate-600 cursor-pointer"
+                  title="تحديث كشف الحساب"
+                >
+                  <RefreshCw className={`w-4 h-4 ${statementLoading ? 'animate-spin' : ''}`} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAccountCustomer(null)}
+                  className="w-9 h-9 rounded-xl hover:bg-slate-200/70 flex items-center justify-center text-slate-500 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Body */}
+            <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
+              {/* 4 Financial Summary Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4">
+                  <p className="text-[11px] font-black text-indigo-700">إجمالي المبيعات (مدين +)</p>
+                  <p className="text-xl font-black font-mono text-indigo-900 mt-1" dir="ltr">
+                    {formatMoney(statement?.summary.total_sales ?? accountCustomer.total_sales)}
+                  </p>
+                  <p className="text-[10px] font-bold text-indigo-600 mt-0.5">
+                    {toLatinDigits(String(statement?.summary.active_invoices_count ?? accountCustomer.invoices_count ?? 0))} فاتورة بيع فعّالة
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-amber-200 bg-amber-50/50 p-4">
+                  <p className="text-[11px] font-black text-amber-800">إجمالي المرتجعات (دائن −)</p>
+                  <p className="text-xl font-black font-mono text-amber-900 mt-1" dir="ltr">
+                    {formatMoney(statement?.summary.total_returns ?? accountCustomer.total_returns)}
+                  </p>
+                  <p className="text-[10px] font-bold text-amber-700 mt-0.5">
+                    {toLatinDigits(String(statement?.summary.active_returns_count ?? 0))} فاتورة مرتجع فعّالة
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4">
+                  <p className="text-[11px] font-black text-emerald-700">إجمالي التحصيلات (دائن −)</p>
+                  <p className="text-xl font-black font-mono text-emerald-900 mt-1" dir="ltr">
+                    {formatMoney(statement?.summary.total_payments ?? accountCustomer.total_payments)}
+                  </p>
+                  <p className="text-[10px] font-bold text-emerald-700 mt-0.5">
+                    {toLatinDigits(String(statement?.summary.active_payments_count ?? 0))} دفعة / تحصيل فعّال
+                  </p>
+                </div>
+
+                {(() => {
+                  const bal = Number(
+                    statement?.summary.current_balance ?? accountCustomer.current_balance ?? 0
+                  );
+                  const cls =
+                    bal > 0
+                      ? 'border-rose-300 bg-rose-50/80 text-rose-900'
+                      : bal < 0
+                      ? 'border-blue-300 bg-blue-50/80 text-blue-900'
+                      : 'border-emerald-300 bg-emerald-50/80 text-emerald-900';
+                  const sub =
+                    bal > 0
+                      ? 'مستحق على العميل'
+                      : bal < 0
+                      ? 'دائن — رصيد لصالح العميل'
+                      : 'الحساب خالص تماماً';
+                  return (
+                    <div className={`rounded-2xl border-2 p-4 ${cls}`}>
+                      <p className="text-[11px] font-black">الرصيد المتبقي الحالي</p>
+                      <p className="text-2xl font-black font-mono mt-1" dir="ltr">
+                        {formatMoney(bal)}
+                      </p>
+                      <p className="text-[10px] font-black mt-0.5">{sub}</p>
+                    </div>
+                  );
+                })()}
+              </div>
+
+              {/* Record New Payment / Collection Form */}
+              <form
+                onSubmit={handleRecordPayment}
+                className="rounded-3xl border border-emerald-200 bg-emerald-50/30 p-4 sm:p-5 space-y-4"
+              >
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center">
+                      <Banknote className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-black text-slate-900">
+                        تسجيل دفعة / تحصيل جديد من العميل
+                      </h3>
+                      <p className="text-[11px] font-bold text-slate-500">
+                        تُخصم الدفعة فوراً من رصيد العميل وتُضاف لكشف الحساب برقم إيصال تسلسلي
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {payFormError && (
+                  <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-black flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <span>{payFormError}</span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-black text-slate-700 mb-1">
+                      المبلغ <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      dir="ltr"
+                      required
+                      value={payAmount}
+                      onChange={(e) => setPayAmount(toLatinDigits(e.target.value))}
+                      placeholder="0.00"
+                      className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 text-xs font-mono font-black text-slate-900 outline-none text-left"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-black text-slate-700 mb-1">
+                      تاريخ الدفعة
+                    </label>
+                    <input
+                      type="date"
+                      dir="ltr"
+                      value={payDate}
+                      onChange={(e) => setPayDate(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 text-xs font-mono font-bold text-slate-900 outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-black text-slate-700 mb-1">
+                      طريقة الدفع <span className="text-rose-600">*</span>
+                    </label>
+                    <select
+                      value={payMethod}
+                      onChange={(e) => setPayMethod(e.target.value as CustomerPaymentMethod)}
+                      className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 text-xs font-bold text-slate-900 outline-none cursor-pointer"
+                    >
+                      {PAYMENT_METHOD_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {(payMethod === 'cheque' || payMethod === 'bank_transfer') && (
+                    <div>
+                      <label className="block text-[11px] font-black text-slate-700 mb-1">
+                        {payMethod === 'cheque' ? 'رقم الشيك' : 'رقم التحويل البنكي'}
+                      </label>
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={payReference}
+                        onChange={(e) => setPayReference(toLatinDigits(e.target.value))}
+                        placeholder={payMethod === 'cheque' ? 'مثال: CHQ-1045' : 'رقم المرجع / التحويل'}
+                        className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 text-xs font-mono font-bold text-slate-900 outline-none text-left"
+                      />
+                    </div>
+                  )}
+
+                  {payMethod === 'cheque' && (
+                    <div>
+                      <label className="block text-[11px] font-black text-slate-700 mb-1">
+                        تاريخ استحقاق الشيك
+                      </label>
+                      <input
+                        type="date"
+                        dir="ltr"
+                        value={payChequeDueDate}
+                        onChange={(e) => setPayChequeDueDate(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 text-xs font-mono font-bold text-slate-900 outline-none"
+                      />
+                    </div>
+                  )}
+
+                  <div className={payMethod === 'cheque' ? 'sm:col-span-2 lg:col-span-3' : payMethod === 'bank_transfer' ? 'sm:col-span-2 lg:col-span-3' : 'sm:col-span-2 lg:col-span-1'}>
+                    <label className="block text-[11px] font-black text-slate-700 mb-1">
+                      ملاحظات <span className="text-slate-400 font-semibold">(اختياري)</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={payNotes}
+                      onChange={(e) => setPayNotes(e.target.value)}
+                      placeholder="ملاحظة عن الدفعة..."
+                      className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 text-xs font-bold text-slate-900 outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={paySaving}
+                    className="inline-flex items-center gap-2 px-6 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-sm transition cursor-pointer disabled:opacity-60"
+                  >
+                    <Check className="w-4 h-4" />
+                    <span>{paySaving ? 'جاري تسجيل الدفعة...' : '✅ حفظ وتسجيل الدفعة'}</span>
+                  </button>
+                </div>
+              </form>
+
+              {/* Chronological Account Statement Table */}
+              <div className="rounded-3xl border border-slate-200 overflow-hidden bg-white">
+                <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <FileText className="w-4 h-4 text-slate-600" />
+                    <h3 className="text-sm font-black text-slate-900">
+                      كشف الحساب الزمني التفصيلي
+                    </h3>
+                    {statement && (
+                      <span className="px-2.5 py-0.5 rounded-full bg-slate-200/80 text-slate-700 font-mono font-black text-[11px]" dir="ltr">
+                        {toLatinDigits(String(statement.entries.length))} حركة
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] font-bold text-slate-500">
+                    مدين (+) = مبيعات • دائن (−) = مرتجعات وتحصيلات
+                  </div>
+                </div>
+
+                {statementError ? (
+                  <div className="p-8 text-center text-rose-600 text-xs font-bold">
+                    {statementError}
+                  </div>
+                ) : statementLoading && !statement ? (
+                  <div className="p-10 text-center text-slate-400 text-xs font-bold">
+                    جاري تحميل كشف حساب العميل...
+                  </div>
+                ) : !statement || statement.entries.length === 0 ? (
+                  <div className="p-10 text-center text-slate-400 text-xs font-bold">
+                    لا توجد حركات فعّالة (فواتير أو مرتجعات أو دفعات) مسجّلة على حساب هذا العميل حتى الآن.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-right min-w-[820px]">
+                      <thead className="bg-slate-100/80 text-slate-700 font-black border-b border-slate-200">
+                        <tr>
+                          <th className="px-3 py-3 text-center">التاريخ</th>
+                          <th className="px-3 py-3 text-center">نوع الحركة</th>
+                          <th className="px-3 py-3 text-center">رقم المستند</th>
+                          <th className="px-3 py-3">التفاصيل / طريقة الدفع</th>
+                          <th className="px-3 py-3 text-center">مدين (+)</th>
+                          <th className="px-3 py-3 text-center">دائن (−)</th>
+                          <th className="px-3 py-3 text-center">الرصيد التراكمي</th>
+                          {allowCancel && <th className="px-3 py-3 text-center w-24">إجراء</th>}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {statement.entries.map((entry) => {
+                          const isInvoice = entry.entry_type === 'invoice';
+                          const isReturn = entry.entry_type === 'sales_return';
+                          const isPayment = entry.entry_type === 'payment';
+                          const paymentObj = isPayment ? paymentsById[entry.id] : undefined;
+
+                          return (
+                            <tr
+                              key={`${entry.entry_type}-${entry.id}`}
+                              className="hover:bg-slate-50/80 transition"
+                            >
+                              <td className="px-3 py-3 text-center font-mono font-bold text-slate-600 whitespace-nowrap" dir="ltr">
+                                {toLatinDigits(entry.date)}
+                              </td>
+                              <td className="px-3 py-3 text-center whitespace-nowrap">
+                                {isInvoice ? (
+                                  <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 font-black text-[11px]">
+                                    فاتورة بيع
+                                  </span>
+                                ) : isReturn ? (
+                                  <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-black text-[11px]">
+                                    مرتجع مبيعات
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-black text-[11px]">
+                                    دفعة / تحصيل
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-3 py-3 text-center font-mono font-black text-slate-800 whitespace-nowrap" dir="ltr">
+                                {toLatinDigits(entry.document_label)}
+                              </td>
+                              <td className="px-3 py-3 text-slate-700 font-semibold">
+                                {toLatinDigits(entry.description || '—')}
+                              </td>
+                              <td className="px-3 py-3 text-center font-mono font-black text-indigo-700 whitespace-nowrap" dir="ltr">
+                                {entry.debit > 0 ? formatMoney(entry.debit) : '—'}
+                              </td>
+                              <td className="px-3 py-3 text-center font-mono font-black text-emerald-700 whitespace-nowrap" dir="ltr">
+                                {entry.credit > 0 ? formatMoney(entry.credit) : '—'}
+                              </td>
+                              <td
+                                className={`px-3 py-3 text-center font-mono font-black whitespace-nowrap ${
+                                  entry.running_balance > 0
+                                    ? 'text-rose-700'
+                                    : entry.running_balance < 0
+                                    ? 'text-blue-700'
+                                    : 'text-emerald-700'
+                                }`}
+                                dir="ltr"
+                              >
+                                {formatMoney(entry.running_balance)}
+                              </td>
+                              {allowCancel && (
+                                <td className="px-3 py-3 text-center">
+                                  {isPayment && paymentObj && paymentObj.status === 'active' ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setCancelPayTarget(paymentObj);
+                                        setCancelPayReason('');
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-700 border border-rose-200 text-[10px] font-black transition cursor-pointer"
+                                    >
+                                      <XCircle className="w-3 h-3" />
+                                      <span>إلغاء</span>
+                                    </button>
+                                  ) : (
+                                    <span className="text-slate-300">—</span>
+                                  )}
+                                </td>
+                              )}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              {/* Cancelled Payments Log (if any) */}
+              {statement && statement.payments.some((p) => p.status === 'cancelled') && (
+                <div className="rounded-2xl border border-rose-200 bg-rose-50/40 p-4 space-y-2">
+                  <div className="flex items-center gap-2 text-xs font-black text-rose-800">
+                    <Building className="w-4 h-4" />
+                    <span>الدفعات الملغاة (لا تدخل في الرصيد)</span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {statement.payments
+                      .filter((p) => p.status === 'cancelled')
+                      .map((p) => (
+                        <div
+                          key={p.id}
+                          className="flex items-center justify-between gap-2 text-[11px] font-bold text-rose-700 bg-white/80 border border-rose-200/70 rounded-xl px-3 py-2 flex-wrap"
+                        >
+                          <div>
+                            <span className="font-mono font-black" dir="ltr">
+                              #{toLatinDigits(String(p.payment_number))}
+                            </span>{' '}
+                            • <span dir="ltr">{toLatinDigits(p.payment_date)}</span> •{' '}
+                            {p.payment_method_label}
+                            {p.cancel_reason ? ` — سبب الإلغاء: ${p.cancel_reason}` : ''}
+                          </div>
+                          <div className="font-mono font-black line-through" dir="ltr">
+                            {formatMoney(p.amount)}
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Cancel Payment Confirmation Modal */}
+      {cancelPayTarget && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => !cancellingPay && setCancelPayTarget(null)}
+        >
+          <div
+            className="w-full max-w-md bg-white rounded-3xl border border-rose-200 shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 bg-rose-50 border-b border-rose-200 flex items-center justify-between">
+              <div className="flex items-center gap-2 text-rose-800">
+                <XCircle className="w-5 h-5" />
+                <h3 className="text-sm font-black">
+                  تأكيد إلغاء الدفعة #{toLatinDigits(String(cancelPayTarget.payment_number))}
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={cancellingPay}
+                onClick={() => setCancelPayTarget(null)}
+                className="w-8 h-8 rounded-xl hover:bg-rose-100 flex items-center justify-center text-rose-600 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleConfirmCancelPayment} className="p-6 space-y-4">
+              <p className="text-xs font-bold text-slate-700 leading-relaxed">
+                سيتم تحويل الدفعة بمبلغ{' '}
+                <strong className="font-mono text-rose-700" dir="ltr">
+                  {formatMoney(cancelPayTarget.amount)}
+                </strong>{' '}
+                إلى حالة <strong>ملغاة</strong> دون حذفها، وسيُعاد احتساب رصيد العميل تلقائياً.
+              </p>
+              <div>
+                <label className="block text-xs font-black text-slate-700 mb-1.5">
+                  سبب الإلغاء
+                </label>
+                <textarea
+                  rows={2}
+                  required
+                  value={cancelPayReason}
+                  onChange={(e) => setCancelPayReason(e.target.value)}
+                  placeholder="اذكر سبب إلغاء الدفعة..."
+                  className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 focus:border-rose-400 focus:ring-2 focus:ring-rose-100 text-xs font-bold text-slate-900 outline-none resize-none"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={cancellingPay}
+                  onClick={() => setCancelPayTarget(null)}
+                  className="px-4 py-2 rounded-2xl border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-bold cursor-pointer"
+                >
+                  تراجع
+                </button>
+                <button
+                  type="submit"
+                  disabled={cancellingPay}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black cursor-pointer disabled:opacity-60"
+                >
+                  <XCircle className="w-4 h-4" />
+                  <span>{cancellingPay ? 'جاري الإلغاء...' : 'تأكيد إلغاء الدفعة'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Create / Edit Customer Modal */}
       {modalOpen && (

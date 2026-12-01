@@ -37,6 +37,8 @@ import { ModelHistoryUndoView } from './components/ModelHistoryUndoView';
 import { ModelSecondaryRequirementsView } from './components/ModelSecondaryRequirementsView';
 import { CustomersView } from './components/accounting/CustomersView';
 import { InvoicesView } from './components/accounting/InvoicesView';
+import { ExecutiveDashboardView } from './components/ExecutiveDashboardView';
+import { ModelCostingProfitabilityView } from './components/ModelCostingProfitabilityView';
 
 export const App: React.FC = () => {
   const {
@@ -53,6 +55,8 @@ export const App: React.FC = () => {
     canAccessFinishedGoodsWarehouse,
     canAccessAccountingCustomers,
     canAccessAccountingInvoices,
+    canAccessExecutiveDashboard,
+    canViewModelCostingProfitability,
     canAccessHRSection,
     canAccessReadinessStage,
     globalSettings,
@@ -183,6 +187,8 @@ export const App: React.FC = () => {
     if (tab === 'dozens') return canAccessDozensPacking();
     if (tab === 'accounting_customers') return canAccessAccountingCustomers();
     if (tab === 'accounting_invoices') return canAccessAccountingInvoices();
+    if (tab === 'executive_dashboard') return canAccessExecutiveDashboard();
+    if (tab === 'model_costing') return canViewModelCostingProfitability();
     if (tab === 'model_secondary_requirements') return canAccessModelSecondaryRequirements();
     if (tab === 'reports') return hasPermission('reports');
     if (tab === 'settings') return canAccessSettings();
@@ -421,14 +427,22 @@ export const App: React.FC = () => {
           <UnifiedModelCardsView onNavigateToStage={handleNavigateToStage} />
         )}
 
+        {/* Executive Morning Dashboard (لوحة المتابعة الصباحية للإدارة) */}
+        {currentTab === 'executive_dashboard' && canAccessExecutiveDashboard() && (
+          <ExecutiveDashboardView onNavigate={(tab, id) => handleNavigate(tab, id)} />
+        )}
+
         {/* Reports & Analytics Section */}
         {currentTab === 'reports' && (
           <ReportsView onNavigateToStage={handleNavigateToStage} />
         )}
 
-        {/* Accounting Section (حسابات العملاء + الفواتير) */}
+        {/* Accounting Section (حسابات العملاء + الفواتير + تقرير التكلفة والربحية) */}
         {currentTab === 'accounting_customers' && <CustomersView />}
         {currentTab === 'accounting_invoices' && <InvoicesView />}
+        {currentTab === 'model_costing' && canViewModelCostingProfitability() && (
+          <ModelCostingProfitabilityView />
+        )}
 
         {/* Human Resources (HR) - الموارد البشرية */}
         {isHrTab(currentTab) &&

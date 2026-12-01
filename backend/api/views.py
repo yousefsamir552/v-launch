@@ -6,3 +6,4 @@ from .views_stages import *
 from .views_system import *
 from .views_hr import *
 from .views_accounting import *
+from .views_executive import *

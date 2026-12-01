@@ -337,7 +337,9 @@ class AuditLogViewSet(BasePermViewSet):
         search = (params.get('search') or params.get('q') or '').strip()
         if search:
             profile = getattr(self.request, 'user_profile', None) or resolve_request_user_profile(self.request)
-            if user_has_accounting_access(profile):
+            can_acc = user_has_accounting_access(profile)
+            can_costing = can_view_model_costing_profitability(profile)
+            if can_acc and can_costing:
                 qs = qs.filter(
                     Q(details__icontains=search)
                     | Q(target_name__icontains=search)
@@ -348,15 +350,24 @@ class AuditLogViewSet(BasePermViewSet):
                     | Q(action__icontains=search)
                 )
             else:
-                # منع تسريب بيانات قسم الحسابات عبر البحث النصي (Search-Oracle Protection)
-                accounting_q = (
-                    Q(section__iexact='accounting')
-                    | Q(section__icontains='الحسابات')
-                    | Q(section__icontains='حسابات العملاء')
-                    | Q(section__icontains='فواتير')
-                    | Q(section__icontains='فاتور')
-                )
-                non_acc_match = ~accounting_q & (
+                # منع تسريب بيانات قسم الحسابات وتقرير التكلفة والربحية عبر البحث النصي (Search-Oracle Protection)
+                restricted_q = Q(pk__isnull=True)
+                if not can_acc:
+                    restricted_q |= (
+                        Q(section__iexact='accounting')
+                        | Q(section__icontains='الحسابات')
+                        | Q(section__icontains='حسابات العملاء')
+                        | Q(section__icontains='فواتير')
+                        | Q(section__icontains='فاتور')
+                    )
+                if not can_costing:
+                    restricted_q |= (
+                        Q(section__iexact='costing_profitability')
+                        | Q(section__icontains='التكلفة والربحية')
+                        | Q(section__icontains='تكلفة وربحية')
+                        | Q(section__icontains='model_costing')
+                    )
+                non_restricted_match = ~restricted_q & (
                     Q(details__icontains=search)
                     | Q(target_name__icontains=search)
                     | Q(user_name__icontains=search)
@@ -365,13 +376,13 @@ class AuditLogViewSet(BasePermViewSet):
                     | Q(section__icontains=search)
                     | Q(action__icontains=search)
                 )
-                acc_safe_match = accounting_q & (
+                restricted_safe_match = restricted_q & (
                     Q(user_name__icontains=search)
                     | Q(user_full_name__icontains=search)
                     | Q(ip_address__icontains=search)
                     | Q(section__icontains=search)
                 )
-                qs = qs.filter(non_acc_match | acc_safe_match)
+                qs = qs.filter(non_restricted_match | restricted_safe_match)
 
         return qs.order_by('-created_at', '-id')
 
@@ -653,6 +664,32 @@ class ReportsViewSet(viewsets.ViewSet):
             'targets': get_department_targets(),
             'can_edit': bool(can_edit),
         })
+
+    @action(detail=False, methods=['get'], url_path='model-costing')
+    def model_costing(self, request):
+        """
+        تقرير التكلفة والربحية لكل موديل — محمي بصلاحية عليا فقط:
+        `view_model_costing_profitability` (أو حساب sudo).
+        يرفض الوصول بـ 403 Forbidden لأي مستخدم لا يملك هذه الصلاحية صراحةً.
+        """
+        ensure_initial_seed()
+        profile = resolve_request_user_profile(request)
+        if profile is None or not can_view_model_costing_profitability(profile):
+            return Response(
+                {
+                    'detail': 'ليس لديك الصلاحية العليا للاطلاع على تقرير التكلفة والربحية للموديلات.',
+                    'error': 'ليس لديك الصلاحية العليا للاطلاع على تقرير التكلفة والربحية للموديلات.',
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        request.user_profile = profile
+        data = get_model_costing_profitability_report(
+            factory_id=request.query_params.get('factory_id') or request.query_params.get('factory'),
+            search=request.query_params.get('search') or request.query_params.get('q'),
+            pricing_status=request.query_params.get('pricing_status', 'all'),
+            sort=request.query_params.get('sort', 'profit_desc'),
+        )
+        return Response(data)
 
 
 # ---------------------------------------------------------------------------

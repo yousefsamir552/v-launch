@@ -14,16 +14,20 @@ import {
   ArrowUpDown,
   Filter,
   Building2,
-  Keyboard
+  Keyboard,
+  RotateCcw
 } from 'lucide-react';
 import { api } from '../../api/client';
 import { useApp } from '../../context/AppContext';
 import { toLatinDigits } from '../../utils/latinDigits';
 import { printInvoice } from '../../utils/printInvoice';
+import { printSalesReturnInvoice } from '../../utils/printSalesReturnInvoice';
 import { useModalBackHandler } from '../../utils/mobileBackNav';
+import { CreateSalesReturnModal, SalesReturnDetailsModal } from './SalesReturnModal';
 import type {
   AccountingCustomerOption,
-  AccountingInvoice
+  AccountingInvoice,
+  AccountingSalesReturn
 } from '../../types';
 
 const formatMoney = (val: number | null | undefined): string =>
@@ -86,7 +90,12 @@ const createEmptyRow = (): DraftInvoiceRow => ({
 });
 
 type StatusFilter = 'all' | 'active' | 'cancelled';
+type DocTypeFilter = 'all' | 'sales' | 'returns';
 type InvoiceSortKey = 'number_desc' | 'number_asc' | 'amount_desc' | 'amount_asc' | 'date_desc' | 'date_asc';
+
+type UnifiedAccountingDoc =
+  | { kind: 'sale'; doc: AccountingInvoice; number: number; date: string; total_amount: number; created_at: string }
+  | { kind: 'return'; doc: AccountingSalesReturn; number: number; date: string; total_amount: number; created_at: string };
 
 export const InvoicesView: React.FC = () => {
   const {
@@ -97,18 +106,21 @@ export const InvoicesView: React.FC = () => {
   } = useApp();
 
   const [invoices, setInvoices] = useState<AccountingInvoice[]>([]);
+  const [salesReturns, setSalesReturns] = useState<AccountingSalesReturn[]>([]);
   const [customers, setCustomers] = useState<AccountingCustomerOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   // Log search, filter, sort
   const [searchTerm, setSearchTerm] = useState('');
+  const [docTypeFilter, setDocTypeFilter] = useState<DocTypeFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [customerFilter, setCustomerFilter] = useState('');
-  const [sortBy, setSortBy] = useState<InvoiceSortKey>('number_desc');
+  const [sortBy, setSortBy] = useState<InvoiceSortKey>('date_desc');
 
   // Create invoice modal state
   const [createOpen, setCreateOpen] = useState(false);
+  const [createReturnOpen, setCreateReturnOpen] = useState(false);
   const [nextInvoiceNumber, setNextInvoiceNumber] = useState<number>(1001);
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [selectedFactoryId, setSelectedFactoryId] = useState<string>('');
@@ -124,9 +136,14 @@ export const InvoicesView: React.FC = () => {
 
   // View details modal state
   const [detailsInvoice, setDetailsInvoice] = useState<AccountingInvoice | null>(null);
+  const [detailsReturn, setDetailsReturn] = useState<AccountingSalesReturn | null>(null);
 
-  // Cancel modal state
-  const [cancelTarget, setCancelTarget] = useState<AccountingInvoice | null>(null);
+  // Cancel modal state (supports both sale invoice & sales return)
+  const [cancelTarget, setCancelTarget] = useState<
+    | { kind: 'sale'; doc: AccountingInvoice }
+    | { kind: 'return'; doc: AccountingSalesReturn }
+    | null
+  >(null);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelling, setCancelling] = useState(false);
 
@@ -138,11 +155,13 @@ export const InvoicesView: React.FC = () => {
     if (!silent) setLoading(true);
     setError('');
     try {
-      const [invList, custList] = await Promise.all([
+      const [invList, retList, custList] = await Promise.all([
         api.getAccountingInvoices(),
+        api.getAccountingReturns().catch(() => [] as AccountingSalesReturn[]),
         api.getAccountingInvoiceCustomers().catch(() => [] as AccountingCustomerOption[])
       ]);
       setInvoices(Array.isArray(invList) ? invList : []);
+      setSalesReturns(Array.isArray(retList) ? retList : []);
       setCustomers(Array.isArray(custList) ? custList : []);
     } catch (err: any) {
       setError(err?.message || 'تعذر تحميل سجل الفواتير');
@@ -625,74 +644,136 @@ export const InvoicesView: React.FC = () => {
     if (!cancelTarget) return;
     setCancelling(true);
     try {
-      const updated = await api.cancelAccountingInvoice(cancelTarget.id, cancelReason.trim());
-      setInvoices((prev) => prev.map((inv) => (inv.id === updated.id ? updated : inv)));
-      if (detailsInvoice?.id === updated.id) {
-        setDetailsInvoice(updated);
+      if (cancelTarget.kind === 'sale') {
+        const updated = await api.cancelAccountingInvoice(
+          cancelTarget.doc.id,
+          cancelReason.trim()
+        );
+        setInvoices((prev) => prev.map((inv) => (inv.id === updated.id ? updated : inv)));
+        if (detailsInvoice?.id === updated.id) {
+          setDetailsInvoice(updated);
+        }
+        setCancelTarget(null);
+        setCancelReason('');
+        addFlashMessage(
+          `تم إلغاء الفاتورة #${toLatinDigits(String(updated.invoice_number))} وإرجاع (${formatInt(updated.total_pieces_count)}) قطعة إلى مخزن الإنتاج التام`,
+          'success'
+        );
+      } else {
+        const updated = await api.cancelAccountingReturn(
+          cancelTarget.doc.id,
+          cancelReason.trim()
+        );
+        setSalesReturns((prev) => prev.map((ret) => (ret.id === updated.id ? updated : ret)));
+        if (detailsReturn?.id === updated.id) {
+          setDetailsReturn(updated);
+        }
+        setCancelTarget(null);
+        setCancelReason('');
+        addFlashMessage(
+          `تم إلغاء فاتورة المرتجع #${toLatinDigits(String(updated.return_number))} وإعادة خصم (${formatInt(updated.total_pieces_count)}) قطعة من مخزن الإنتاج التام`,
+          'success'
+        );
       }
-      setCancelTarget(null);
-      setCancelReason('');
-      addFlashMessage(
-        `تم إلغاء الفاتورة #${toLatinDigits(String(updated.invoice_number))} وإرجاع (${formatInt(updated.total_pieces_count)}) قطعة إلى مخزن الإنتاج التام`,
-        'success'
-      );
     } catch (err: any) {
-      addFlashMessage(err?.message || 'تعذر إلغاء الفاتورة', 'danger');
+      addFlashMessage(err?.message || 'تعذر تنفيذ الإلغاء', 'danger');
     } finally {
       setCancelling(false);
     }
   };
 
-  const filteredInvoices = useMemo(() => {
+  const filteredDocuments = useMemo(() => {
     const q = toLatinDigits(searchTerm).trim().toLowerCase();
-    const list = invoices.filter((inv) => {
-      if (statusFilter !== 'all' && inv.status !== statusFilter) return false;
-      if (customerFilter && inv.customer_id !== customerFilter) return false;
+    const unified: UnifiedAccountingDoc[] = [];
+
+    if (docTypeFilter === 'all' || docTypeFilter === 'sales') {
+      invoices.forEach((inv) => {
+        unified.push({
+          kind: 'sale',
+          doc: inv,
+          number: inv.invoice_number,
+          date: inv.invoice_date || '',
+          total_amount: Number(inv.total_amount || 0),
+          created_at: inv.created_at || ''
+        });
+      });
+    }
+
+    if (docTypeFilter === 'all' || docTypeFilter === 'returns') {
+      salesReturns.forEach((ret) => {
+        unified.push({
+          kind: 'return',
+          doc: ret,
+          number: ret.return_number,
+          date: ret.return_date || '',
+          total_amount: Number(ret.total_amount || 0),
+          created_at: ret.created_at || ''
+        });
+      });
+    }
+
+    const filtered = unified.filter((entry) => {
+      const d = entry.doc;
+      if (statusFilter !== 'all' && d.status !== statusFilter) return false;
+      if (customerFilter && d.customer_id !== customerFilter) return false;
       if (!q) return true;
-      const codes = (inv.items || []).map((i) => i.model_code).join(' ');
-      const haystack = `${inv.invoice_number} ${inv.customer_name} ${codes} ${inv.notes || ''}`.toLowerCase();
+      const codes = (d.items || []).map((i) => i.model_code).join(' ');
+      const extraText = entry.kind === 'return' ? entry.doc.reason || '' : '';
+      const haystack = `${entry.number} ${d.customer_name} ${codes} ${d.notes || ''} ${extraText}`.toLowerCase();
       return haystack.includes(q);
     });
 
-    return [...list].sort((a, b) => {
+    return [...filtered].sort((a, b) => {
       switch (sortBy) {
         case 'number_desc':
-          return b.invoice_number - a.invoice_number;
+          return b.number - a.number;
         case 'number_asc':
-          return a.invoice_number - b.invoice_number;
+          return a.number - b.number;
         case 'amount_desc':
-          return (b.total_amount || 0) - (a.total_amount || 0);
+          return b.total_amount - a.total_amount;
         case 'amount_asc':
-          return (a.total_amount || 0) - (b.total_amount || 0);
+          return a.total_amount - b.total_amount;
         case 'date_desc':
           return (
-            String(b.invoice_date || '').localeCompare(String(a.invoice_date || '')) ||
-            b.invoice_number - a.invoice_number
+            String(b.date).localeCompare(String(a.date)) ||
+            String(b.created_at).localeCompare(String(a.created_at)) ||
+            b.number - a.number
           );
         case 'date_asc':
           return (
-            String(a.invoice_date || '').localeCompare(String(b.invoice_date || '')) ||
-            a.invoice_number - b.invoice_number
+            String(a.date).localeCompare(String(b.date)) ||
+            String(a.created_at).localeCompare(String(b.created_at)) ||
+            a.number - b.number
           );
         default:
           return 0;
       }
     });
-  }, [invoices, searchTerm, statusFilter, customerFilter, sortBy]);
+  }, [invoices, salesReturns, docTypeFilter, searchTerm, statusFilter, customerFilter, sortBy]);
 
   const stats = useMemo(() => {
-    const activeList = invoices.filter((i) => i.status === 'active');
-    const cancelledCount = invoices.length - activeList.length;
-    const totalSales = activeList.reduce((acc, i) => acc + Number(i.total_amount || 0), 0);
-    const totalPieces = activeList.reduce((acc, i) => acc + Number(i.total_pieces_count || 0), 0);
+    const activeSales = invoices.filter((i) => i.status === 'active');
+    const activeReturns = salesReturns.filter((r) => r.status === 'active');
+    const totalSales = activeSales.reduce((acc, i) => acc + Number(i.total_amount || 0), 0);
+    const totalReturns = activeReturns.reduce((acc, r) => acc + Number(r.total_amount || 0), 0);
+    const totalSalesPieces = activeSales.reduce(
+      (acc, i) => acc + Number(i.total_pieces_count || 0),
+      0
+    );
+    const totalReturnPieces = activeReturns.reduce(
+      (acc, r) => acc + Number(r.total_pieces_count || 0),
+      0
+    );
     return {
-      totalCount: invoices.length,
-      activeCount: activeList.length,
-      cancelledCount,
+      activeSalesCount: activeSales.length,
+      activeReturnsCount: activeReturns.length,
       totalSales,
-      totalPieces
+      totalReturns,
+      netSales: Math.round((totalSales - totalReturns) * 100) / 100,
+      totalSalesPieces,
+      totalReturnPieces
     };
-  }, [invoices]);
+  }, [invoices, salesReturns]);
 
   const allowCancel = canCancelAccountingInvoice();
 
@@ -730,58 +811,96 @@ export const InvoicesView: React.FC = () => {
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-sm transition cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>➕ إنشاء فاتورة</span>
+            <span>➕ فاتورة بيع</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setCreateReturnOpen(true)}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black shadow-sm transition cursor-pointer"
+          >
+            <RotateCcw className="w-4 h-4" />
+            <span>↩️ فاتورة مرتجع مبيعات</span>
           </button>
         </div>
       </div>
 
       {/* KPI Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs">
-          <p className="text-[11px] font-bold text-slate-500">الفواتير الفعّالة</p>
+        <div className="bg-white rounded-2xl border border-emerald-200/80 p-4 shadow-2xs">
+          <p className="text-[11px] font-bold text-emerald-700">فواتير البيع الفعّالة</p>
           <p className="text-2xl font-black text-emerald-700 mt-1" dir="ltr">
-            {formatInt(stats.activeCount)}
+            {formatInt(stats.activeSalesCount)}
+          </p>
+          <p className="text-[10px] font-bold text-slate-400 mt-0.5">
+            {formatInt(stats.totalSalesPieces)} قطعة مباعة
           </p>
         </div>
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs">
-          <p className="text-[11px] font-bold text-slate-500">الفواتير الملغاة</p>
-          <p className="text-2xl font-black text-rose-600 mt-1" dir="ltr">
-            {formatInt(stats.cancelledCount)}
+        <div className="bg-white rounded-2xl border border-amber-200/80 p-4 shadow-2xs">
+          <p className="text-[11px] font-bold text-amber-800">فواتير المرتجع الفعّالة</p>
+          <p className="text-2xl font-black text-amber-700 mt-1" dir="ltr">
+            {formatInt(stats.activeReturnsCount)}
           </p>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs">
-          <p className="text-[11px] font-bold text-slate-500">إجمالي القطع المباعة (فعّالة)</p>
-          <p className="text-2xl font-black text-slate-900 mt-1" dir="ltr">
-            {formatInt(stats.totalPieces)}
+          <p className="text-[10px] font-bold text-slate-400 mt-0.5">
+            {formatInt(stats.totalReturnPieces)} قطعة مرتجعة ({formatMoney(stats.totalReturns)})
           </p>
         </div>
         <div className="bg-white rounded-2xl border border-indigo-200/80 p-4 shadow-2xs">
-          <p className="text-[11px] font-bold text-indigo-700">إجمالي صافي المبيعات</p>
+          <p className="text-[11px] font-bold text-indigo-700">إجمالي المبيعات الفعّالة</p>
           <p className="text-2xl font-black text-indigo-700 mt-1" dir="ltr">
             {formatMoney(stats.totalSales)}
+          </p>
+        </div>
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs">
+          <p className="text-[11px] font-bold text-slate-600">صافي المبيعات بعد المرتجعات</p>
+          <p className="text-2xl font-black text-slate-900 mt-1" dir="ltr">
+            {formatMoney(stats.netSales)}
           </p>
         </div>
       </div>
 
       {/* Invoices Log Toolbar */}
-      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-4 flex flex-col xl:flex-row items-stretch xl:items-center gap-3">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="ابحث برقم الفاتورة أو اسم العميل أو كود الموديل..."
-            className="w-full pr-10 pl-4 py-2.5 rounded-2xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100 text-xs font-bold text-slate-800 outline-none transition"
-          />
-        </div>
+      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-4 space-y-3">
+        {/* Quick Document Type Tabs */}
+        <div className="flex items-center justify-between gap-2 flex-wrap border-b border-slate-100 pb-3">
+          <div className="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-2xl">
+            {(
+              [
+                {
+                  key: 'all',
+                  label: `الكل (${formatInt(invoices.length + salesReturns.length)})`
+                },
+                {
+                  key: 'sales',
+                  label: `فواتير البيع (${formatInt(invoices.length)})`
+                },
+                {
+                  key: 'returns',
+                  label: `فواتير المرتجع (${formatInt(salesReturns.length)})`
+                }
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setDocTypeFilter(tab.key)}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition cursor-pointer ${
+                  docTypeFilter === tab.key
+                    ? tab.key === 'returns'
+                      ? 'bg-amber-600 text-white shadow-2xs'
+                      : 'bg-emerald-600 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-2xl">
             <Filter className="w-3.5 h-3.5 text-slate-500 mr-1.5" />
             {(
               [
-                { key: 'all', label: 'الكل' },
+                { key: 'all', label: 'كل الحالات' },
                 { key: 'active', label: 'فعّالة' },
                 { key: 'cancelled', label: 'ملغاة' }
               ] as const
@@ -792,7 +911,7 @@ export const InvoicesView: React.FC = () => {
                 onClick={() => setStatusFilter(opt.key)}
                 className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition cursor-pointer ${
                   statusFilter === opt.key
-                    ? 'bg-emerald-600 text-white shadow-2xs'
+                    ? 'bg-slate-800 text-white shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -800,71 +919,87 @@ export const InvoicesView: React.FC = () => {
               </button>
             ))}
           </div>
+        </div>
 
-          <select
-            value={customerFilter}
-            onChange={(e) => setCustomerFilter(e.target.value)}
-            className="px-3 py-2 rounded-2xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700 outline-none cursor-pointer"
-          >
-            <option value="">كل العملاء</option>
-            {customers.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+        <div className="flex flex-col xl:flex-row items-stretch xl:items-center gap-3">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="ابحث برقم الفاتورة / المرتجع أو اسم العميل أو كود الموديل..."
+              className="w-full pr-10 pl-4 py-2.5 rounded-2xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100 text-xs font-bold text-slate-800 outline-none transition"
+            />
+          </div>
 
-          <div className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-2xl px-3 py-1.5">
-            <ArrowUpDown className="w-3.5 h-3.5 text-slate-500" />
+          <div className="flex flex-wrap items-center gap-2">
             <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as InvoiceSortKey)}
-              className="bg-transparent text-xs font-bold text-slate-700 outline-none cursor-pointer"
+              value={customerFilter}
+              onChange={(e) => setCustomerFilter(e.target.value)}
+              className="px-3 py-2 rounded-2xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700 outline-none cursor-pointer"
             >
-              <option value="number_desc">رقم الفاتورة: الأحدث أولاً</option>
-              <option value="number_asc">رقم الفاتورة: الأقدم أولاً</option>
-              <option value="amount_desc">الإجمالي الصافي: الأعلى للأقل</option>
-              <option value="amount_asc">الإجمالي الصافي: الأقل للأعلى</option>
-              <option value="date_desc">تاريخ الفاتورة: الأحدث</option>
-              <option value="date_asc">تاريخ الفاتورة: الأقدم</option>
+              <option value="">كل العملاء</option>
+              {customers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
             </select>
+
+            <div className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-2xl px-3 py-1.5">
+              <ArrowUpDown className="w-3.5 h-3.5 text-slate-500" />
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as InvoiceSortKey)}
+                className="bg-transparent text-xs font-bold text-slate-700 outline-none cursor-pointer"
+              >
+                <option value="date_desc">التاريخ: الأحدث أولاً</option>
+                <option value="date_asc">التاريخ: الأقدم أولاً</option>
+                <option value="number_desc">رقم المستند: الأعلى للأقل</option>
+                <option value="number_asc">رقم المستند: الأقل للأعلى</option>
+                <option value="amount_desc">الإجمالي الصافي: الأعلى للأقل</option>
+                <option value="amount_asc">الإجمالي الصافي: الأقل للأعلى</option>
+              </select>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Invoices Log Table */}
+      {/* Unified Invoices & Returns Log Table */}
       <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
         {error ? (
           <div className="p-8 text-center text-rose-600 text-xs font-bold">{error}</div>
         ) : loading ? (
           <div className="p-10 text-center text-slate-400 text-xs font-bold">
-            جاري تحميل سجل الفواتير...
+            جاري تحميل سجل الفواتير والمرتجعات...
           </div>
-        ) : filteredInvoices.length === 0 ? (
+        ) : filteredDocuments.length === 0 ? (
           <div className="p-12 text-center space-y-3">
             <Receipt className="w-10 h-10 text-slate-300 mx-auto" />
             <p className="text-sm font-black text-slate-600">
-              {invoices.length === 0
-                ? 'لم يتم إصدار أي فواتير بعد'
-                : 'لا توجد فواتير مطابقة للبحث أو الفلتر'}
+              {invoices.length === 0 && salesReturns.length === 0
+                ? 'لم يتم إصدار أي فواتير أو مرتجعات بعد'
+                : 'لا توجد مستندات مطابقة للبحث أو الفلتر'}
             </p>
-            {invoices.length === 0 && (
+            {invoices.length === 0 && salesReturns.length === 0 && (
               <button
                 type="button"
                 onClick={openCreateModal}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
-                <span>إنشاء أول فاتورة</span>
+                <span>إنشاء أول فاتورة بيع</span>
               </button>
             )}
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-xs text-right min-w-[920px]">
+            <table className="w-full text-xs text-right min-w-[980px]">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-black">
                 <tr>
-                  <th className="px-4 py-3.5 text-center">رقم الفاتورة</th>
+                  <th className="px-4 py-3.5 text-center">النوع</th>
+                  <th className="px-4 py-3.5 text-center">رقم المستند</th>
                   <th className="px-4 py-3.5">اسم العميل</th>
                   <th className="px-4 py-3.5 text-center">التاريخ</th>
                   <th className="px-4 py-3.5 text-center">الأصناف والقطع</th>
@@ -874,55 +1009,81 @@ export const InvoicesView: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredInvoices.map((inv) => {
-                  const isCancelled = inv.status === 'cancelled';
+                {filteredDocuments.map((entry) => {
+                  const isReturn = entry.kind === 'return';
+                  const doc = entry.doc;
+                  const isCancelled = doc.status === 'cancelled';
+
                   return (
                     <tr
-                      key={inv.id}
+                      key={`${entry.kind}-${doc.id}`}
                       className={`hover:bg-slate-50/80 transition ${
-                        isCancelled ? 'bg-rose-50/30' : ''
+                        isCancelled
+                          ? 'bg-rose-50/30'
+                          : isReturn
+                          ? 'bg-amber-50/20'
+                          : ''
                       }`}
                     >
+                      <td className="px-4 py-3.5 text-center whitespace-nowrap">
+                        {isReturn ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-200 font-black text-[11px]">
+                            <RotateCcw className="w-3 h-3" />
+                            <span>مرتجع مبيعات</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-black text-[11px]">
+                            <Receipt className="w-3 h-3" />
+                            <span>فاتورة بيع</span>
+                          </span>
+                        )}
+                      </td>
                       <td className="px-4 py-3.5 text-center">
                         <span
                           dir="ltr"
-                          className="inline-block px-3 py-1 rounded-xl bg-slate-900 text-white font-mono font-black text-xs"
+                          className={`inline-block px-3 py-1 rounded-xl text-white font-mono font-black text-xs ${
+                            isReturn ? 'bg-amber-700' : 'bg-slate-900'
+                          }`}
                         >
-                          #{toLatinDigits(String(inv.invoice_number))}
+                          #{toLatinDigits(String(entry.number))}
                         </span>
                       </td>
                       <td className="px-4 py-3.5">
                         <div className="font-black text-slate-900 text-sm">
-                          {inv.customer_name}
+                          {doc.customer_name}
                         </div>
-                        {inv.factory_name && (
+                        {doc.factory_name && (
                           <div className="text-[11px] font-bold text-slate-400 mt-0.5">
-                            {inv.factory_name}
+                            {doc.factory_name}
                           </div>
                         )}
                       </td>
                       <td className="px-4 py-3.5 text-center font-mono font-bold text-slate-600" dir="ltr">
-                        {toLatinDigits(inv.invoice_date)}
+                        {toLatinDigits(entry.date)}
                       </td>
                       <td className="px-4 py-3.5 text-center">
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-bold text-[11px]">
-                          <span>{formatInt(inv.total_items_count)} صنف</span>
+                          <span>{formatInt(doc.total_items_count)} صنف</span>
                           <span className="text-slate-300">•</span>
-                          <span>{formatInt(inv.total_pieces_count)} قطعة</span>
+                          <span>{formatInt(doc.total_pieces_count)} قطعة</span>
                         </span>
                       </td>
                       <td className="px-4 py-3.5 text-center">
                         <div
                           dir="ltr"
                           className={`font-mono font-black text-sm ${
-                            isCancelled ? 'line-through text-slate-400' : 'text-emerald-700'
+                            isCancelled
+                              ? 'line-through text-slate-400'
+                              : isReturn
+                              ? 'text-amber-800'
+                              : 'text-emerald-700'
                           }`}
                         >
-                          {formatMoney(inv.total_amount)}
+                          {isReturn ? `- ${formatMoney(doc.total_amount)}` : formatMoney(doc.total_amount)}
                         </div>
-                        {Number(inv.discount_percentage || 0) > 0 && (
+                        {Number(doc.discount_percentage || 0) > 0 && (
                           <div className="text-[10px] font-bold text-slate-400" dir="ltr">
-                            خصم {formatPercent(inv.discount_percentage)}
+                            خصم {formatPercent(doc.discount_percentage)}
                           </div>
                         )}
                       </td>
@@ -941,21 +1102,33 @@ export const InvoicesView: React.FC = () => {
                         <div className="flex items-center justify-center gap-1.5 flex-wrap">
                           <button
                             type="button"
-                            onClick={() => setDetailsInvoice(inv)}
+                            onClick={() =>
+                              isReturn
+                                ? setDetailsReturn(entry.doc)
+                                : setDetailsInvoice(entry.doc)
+                            }
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-800 hover:text-white text-slate-700 font-bold text-[11px] transition cursor-pointer"
                           >
                             <Eye className="w-3.5 h-3.5" />
-                            <span>تفاصيل الفاتورة</span>
+                            <span>التفاصيل</span>
                           </button>
                           <button
                             type="button"
-                            onClick={() =>
-                              printInvoice({
-                                invoice: inv,
-                                siteName: globalSettings?.site_name,
-                                siteLogo: globalSettings?.logo
-                              })
-                            }
+                            onClick={() => {
+                              if (isReturn) {
+                                printSalesReturnInvoice({
+                                  salesReturn: entry.doc,
+                                  siteName: globalSettings?.site_name,
+                                  siteLogo: globalSettings?.logo
+                                });
+                              } else {
+                                printInvoice({
+                                  invoice: entry.doc,
+                                  siteName: globalSettings?.site_name,
+                                  siteLogo: globalSettings?.logo
+                                });
+                              }
+                            }}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-600 hover:text-white text-blue-700 border border-blue-200 font-bold text-[11px] transition cursor-pointer"
                           >
                             <Printer className="w-3.5 h-3.5" />
@@ -965,13 +1138,17 @@ export const InvoicesView: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => {
-                                setCancelTarget(inv);
+                                setCancelTarget(
+                                  isReturn
+                                    ? { kind: 'return', doc: entry.doc }
+                                    : { kind: 'sale', doc: entry.doc }
+                                );
                                 setCancelReason('');
                               }}
                               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-700 border border-rose-200 font-bold text-[11px] transition cursor-pointer"
                             >
                               <XCircle className="w-3.5 h-3.5" />
-                              <span>إلغاء الفاتورة</span>
+                              <span>إلغاء</span>
                             </button>
                           )}
                         </div>
@@ -1534,7 +1711,7 @@ export const InvoicesView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
-                      setCancelTarget(detailsInvoice);
+                      setCancelTarget({ kind: 'sale', doc: detailsInvoice });
                       setCancelReason('');
                     }}
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-700 border border-rose-200 text-xs font-black transition cursor-pointer"
@@ -1573,7 +1750,38 @@ export const InvoicesView: React.FC = () => {
       )}
 
       {/* ================================================================= */}
-      {/* CANCEL INVOICE CONFIRMATION MODAL                                 */}
+      {/* CREATE & DETAILS MODALS FOR SALES RETURNS                         */}
+      {/* ================================================================= */}
+      <CreateSalesReturnModal
+        open={createReturnOpen}
+        onClose={() => setCreateReturnOpen(false)}
+        customers={customers}
+        factories={factories || []}
+        siteName={globalSettings?.site_name}
+        siteLogo={globalSettings?.logo}
+        onCreated={(created) => {
+          setSalesReturns((prev) => [created, ...prev]);
+          addFlashMessage(
+            `تم تنفيذ وحفظ فاتورة المرتجع #${toLatinDigits(String(created.return_number))} وإعادة (${formatInt(created.total_pieces_count)}) قطعة إلى مخزن الإنتاج التام`,
+            'success'
+          );
+        }}
+      />
+
+      <SalesReturnDetailsModal
+        salesReturn={detailsReturn}
+        onClose={() => setDetailsReturn(null)}
+        allowCancel={allowCancel}
+        onRequestCancel={(ret) => {
+          setCancelTarget({ kind: 'return', doc: ret });
+          setCancelReason('');
+        }}
+        siteName={globalSettings?.site_name}
+        siteLogo={globalSettings?.logo}
+      />
+
+      {/* ================================================================= */}
+      {/* CANCEL INVOICE / SALES RETURN CONFIRMATION MODAL                  */}
       {/* ================================================================= */}
       {cancelTarget && (
         <div
@@ -1588,7 +1796,9 @@ export const InvoicesView: React.FC = () => {
               <div className="flex items-center gap-2 text-rose-800">
                 <XCircle className="w-5 h-5" />
                 <h3 className="text-sm font-black">
-                  تأكيد إلغاء الفاتورة #{toLatinDigits(String(cancelTarget.invoice_number))}
+                  {cancelTarget.kind === 'sale'
+                    ? `تأكيد إلغاء الفاتورة #${toLatinDigits(String(cancelTarget.doc.invoice_number))}`
+                    : `تأكيد إلغاء فاتورة المرتجع #${toLatinDigits(String(cancelTarget.doc.return_number))}`}
                 </h3>
               </div>
               <button
@@ -1602,15 +1812,27 @@ export const InvoicesView: React.FC = () => {
             </div>
 
             <form onSubmit={handleConfirmCancel} className="p-6 space-y-4">
-              <p className="text-xs font-bold text-slate-700 leading-relaxed">
-                سيتم تحويل الفاتورة الخاصة بالعميل{' '}
-                <strong className="text-slate-900">«{cancelTarget.customer_name}»</strong> إلى حالة{' '}
-                <strong className="text-rose-700">ملغاة</strong> دون حذفها، وسيتم إرجاع{' '}
-                <strong className="text-emerald-700" dir="ltr">
-                  {formatInt(cancelTarget.total_pieces_count)}
-                </strong>{' '}
-                قطعة تلقائياً إلى مخزن الإنتاج التام.
-              </p>
+              {cancelTarget.kind === 'sale' ? (
+                <p className="text-xs font-bold text-slate-700 leading-relaxed">
+                  سيتم تحويل الفاتورة الخاصة بالعميل{' '}
+                  <strong className="text-slate-900">«{cancelTarget.doc.customer_name}»</strong> إلى حالة{' '}
+                  <strong className="text-rose-700">ملغاة</strong> دون حذفها، وسيتم إرجاع{' '}
+                  <strong className="text-emerald-700" dir="ltr">
+                    {formatInt(cancelTarget.doc.total_pieces_count)}
+                  </strong>{' '}
+                  قطعة تلقائياً إلى مخزن الإنتاج التام.
+                </p>
+              ) : (
+                <p className="text-xs font-bold text-slate-700 leading-relaxed">
+                  سيتم تحويل فاتورة المرتجع الخاصة بالعميل{' '}
+                  <strong className="text-slate-900">«{cancelTarget.doc.customer_name}»</strong> إلى حالة{' '}
+                  <strong className="text-rose-700">ملغاة</strong> دون حذفها، وسيتم إعادة خصم{' '}
+                  <strong className="text-amber-800" dir="ltr">
+                    {formatInt(cancelTarget.doc.total_pieces_count)}
+                  </strong>{' '}
+                  قطعة من مخزن الإنتاج التام وإعادة المبلغ لحساب العميل.
+                </p>
+              )}
 
               <div>
                 <label className="block text-xs font-black text-slate-700 mb-1.5">
@@ -1621,7 +1843,7 @@ export const InvoicesView: React.FC = () => {
                   required
                   value={cancelReason}
                   onChange={(e) => setCancelReason(e.target.value)}
-                  placeholder="اذكر سبب إلغاء الفاتورة..."
+                  placeholder="اذكر سبب الإلغاء..."
                   className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 focus:border-rose-400 focus:ring-2 focus:ring-rose-100 text-xs font-bold text-slate-900 outline-none resize-none"
                 />
               </div>
@@ -1641,7 +1863,13 @@ export const InvoicesView: React.FC = () => {
                   className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black shadow-sm transition cursor-pointer disabled:opacity-60"
                 >
                   <XCircle className="w-4 h-4" />
-                  <span>{cancelling ? 'جاري الإلغاء...' : 'تأكيد إلغاء الفاتورة'}</span>
+                  <span>
+                    {cancelling
+                      ? 'جاري الإلغاء...'
+                      : cancelTarget.kind === 'sale'
+                      ? 'تأكيد إلغاء الفاتورة'
+                      : 'تأكيد إلغاء المرتجع'}
+                  </span>
                 </button>
               </div>
             </form>

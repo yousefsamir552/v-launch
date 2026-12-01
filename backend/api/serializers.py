@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from rest_framework import serializers
 from django.utils import timezone
 from .models import (
@@ -14,6 +14,7 @@ from .models import (
     PackagingRequirement, ModelSecondaryRequirement, FinishingRecord, AssemblyStageRecord,
     DozenProductionRun, DozenProductionLog, FinishedGoodsStock,
     Customer, Invoice, InvoiceItem,
+    CustomerPayment, SalesReturnInvoice, SalesReturnItem,
     WorkshopEvaluation, WORKSHOP_EVALUATION_STAGE_LABELS,
     PackagingMaterialRule, PackagingMaterialSizeRule, PackagingMaterialTransaction,
     PART_STAGE_LABELS, PART_STAGE_ORDER, PART_TYPE_CHOICES,
@@ -1202,7 +1203,10 @@ class AuditLogSerializer(serializers.ModelSerializer):
         from .audit_utils import (
             ACCOUNTING_AUDIT_MASKED_MESSAGE,
             ACCOUNTING_AUDIT_SECTION,
+            COSTING_AUDIT_MASKED_MESSAGE,
+            COSTING_AUDIT_SECTION,
             is_accounting_audit_log,
+            is_costing_audit_log,
         )
 
         if is_accounting_audit_log(instance):
@@ -1230,6 +1234,37 @@ class AuditLogSerializer(serializers.ModelSerializer):
                     'action': 'عملية في قسم الحسابات',
                     'targetName': '***',
                     'details': ACCOUNTING_AUDIT_MASKED_MESSAGE,
+                    'changes': masked_changes,
+                    'masked': True,
+                    'ip_address': instance.ip_address or '127.0.0.1',
+                    'timestamp': ts,
+                }
+
+        if is_costing_audit_log(instance):
+            from .permissions import can_view_model_costing_profitability
+
+            viewer_profile = _viewer_profile(self.context)
+            if not can_view_model_costing_profitability(viewer_profile):
+                masked_changes = [
+                    {
+                        'field': '***',
+                        'label': '***',
+                        'old': '***',
+                        'new': '***',
+                    }
+                    for ch in raw_changes
+                    if isinstance(ch, dict)
+                ]
+                return {
+                    'id': get_ext_id(instance),
+                    'userId': instance.user_id_ref or '',
+                    'userName': instance.user_name,
+                    'userFullName': instance.user_full_name or instance.user_name,
+                    'section': section_text or COSTING_AUDIT_SECTION,
+                    'actionType': instance.action_type or '',
+                    'action': 'عملية في تقرير التكلفة والربحية',
+                    'targetName': '***',
+                    'details': COSTING_AUDIT_MASKED_MESSAGE,
                     'changes': masked_changes,
                     'masked': True,
                     'ip_address': instance.ip_address or '127.0.0.1',
@@ -1929,6 +1964,12 @@ class FinishedGoodsStockSerializer(serializers.ModelSerializer):
 # Phase 2: Accounting Section (Customers & Invoices)
 # ---------------------------------------------------------------------------
 
+def _q2(val) -> Decimal:
+    return Decimal(str(val if val is not None else '0.00')).quantize(
+        Decimal('0.01'), rounding=ROUND_HALF_UP
+    )
+
+
 class CustomerSerializer(serializers.ModelSerializer):
     class Meta:
         model = Customer
@@ -1944,24 +1985,48 @@ class CustomerSerializer(serializers.ModelSerializer):
         else:
             invoices_count = instance.invoices.filter(status=Invoice.STATUS_ACTIVE).count()
 
-        if hasattr(instance, 'total_invoiced_amount_ann') and instance.total_invoiced_amount_ann is not None:
-            total_invoiced = Decimal(str(instance.total_invoiced_amount_ann or '0.00'))
+        if hasattr(instance, 'total_sales_ann') and instance.total_sales_ann is not None:
+            total_sales = _q2(instance.total_sales_ann)
+        elif hasattr(instance, 'total_invoiced_amount_ann') and instance.total_invoiced_amount_ann is not None:
+            total_sales = _q2(instance.total_invoiced_amount_ann)
         else:
             agg = instance.invoices.filter(status=Invoice.STATUS_ACTIVE).aggregate(
                 total=Sum('total_amount')
             )
-            total_invoiced = agg.get('total') or Decimal('0.00')
+            total_sales = _q2(agg.get('total') or Decimal('0.00'))
+
+        if hasattr(instance, 'total_returns_ann') and instance.total_returns_ann is not None:
+            total_returns = _q2(instance.total_returns_ann)
+        else:
+            agg_ret = instance.sales_returns.filter(
+                status=SalesReturnInvoice.STATUS_ACTIVE
+            ).aggregate(total=Sum('total_amount'))
+            total_returns = _q2(agg_ret.get('total') or Decimal('0.00'))
+
+        if hasattr(instance, 'total_payments_ann') and instance.total_payments_ann is not None:
+            total_payments = _q2(instance.total_payments_ann)
+        else:
+            agg_pay = instance.payments.filter(
+                status=CustomerPayment.STATUS_ACTIVE
+            ).aggregate(total=Sum('amount'))
+            total_payments = _q2(agg_pay.get('total') or Decimal('0.00'))
+
+        current_balance = _q2(total_sales - total_returns - total_payments)
 
         return {
             'id': get_ext_id(instance),
             'db_id': instance.pk,
             'name': instance.name,
-            'discount_percentage': float(instance.discount_percentage or Decimal('0.00')),
+            'discount_percentage': float(_q2(instance.discount_percentage or Decimal('0.00'))),
             'phone': instance.phone or '',
             'address': instance.address or '',
             'is_active': bool(instance.is_active),
             'invoices_count': invoices_count,
-            'total_invoiced_amount': float(total_invoiced),
+            'total_invoiced_amount': float(total_sales),
+            'total_sales': float(total_sales),
+            'total_returns': float(total_returns),
+            'total_payments': float(total_payments),
+            'current_balance': float(current_balance),
             'created_by_id': get_ext_id(created_by) if created_by else '',
             'created_by_name': (created_by.real_name or created_by.username) if created_by else 'النظام',
             'created_at': instance.created_at.isoformat() if instance.created_at else '',
@@ -2041,4 +2106,127 @@ class InvoiceSerializer(serializers.ModelSerializer):
                 else ''
             ),
             'items': InvoiceItemSerializer(items_qs, many=True, context=self.context).data,
+        }
+
+
+class CustomerPaymentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CustomerPayment
+        fields = '__all__'
+
+    def to_representation(self, instance):
+        customer = getattr(instance, 'customer', None)
+        created_by = getattr(instance, 'created_by', None)
+        cancelled_by = getattr(instance, 'cancelled_by', None)
+
+        return {
+            'id': get_ext_id(instance),
+            'db_id': instance.pk,
+            'payment_number': int(instance.payment_number),
+            'customer_id': get_ext_id(customer) if customer else '',
+            'customer_name': customer.name if customer else '',
+            'payment_date': to_date_str(instance.payment_date),
+            'amount': float(_q2(instance.amount or Decimal('0.00'))),
+            'payment_method': instance.payment_method or CustomerPayment.METHOD_CASH,
+            'payment_method_label': instance.get_payment_method_display(),
+            'reference_number': instance.reference_number or '',
+            'cheque_due_date': to_date_str(instance.cheque_due_date) if instance.cheque_due_date else '',
+            'notes': instance.notes or '',
+            'status': instance.status or CustomerPayment.STATUS_ACTIVE,
+            'status_label': instance.get_status_display(),
+            'cancelled_at': instance.cancelled_at.isoformat() if instance.cancelled_at else None,
+            'cancelled_at_display': (
+                timezone.localtime(instance.cancelled_at).strftime('%Y-%m-%d %H:%M')
+                if instance.cancelled_at
+                else ''
+            ),
+            'cancelled_by_id': get_ext_id(cancelled_by) if cancelled_by else '',
+            'cancelled_by_name': (
+                (cancelled_by.real_name or cancelled_by.username) if cancelled_by else ''
+            ),
+            'cancel_reason': instance.cancel_reason or '',
+            'created_by_id': get_ext_id(created_by) if created_by else '',
+            'created_by_name': (created_by.real_name or created_by.username) if created_by else 'النظام',
+            'created_at': instance.created_at.isoformat() if instance.created_at else '',
+            'created_at_display': (
+                timezone.localtime(instance.created_at).strftime('%Y-%m-%d %H:%M')
+                if instance.created_at
+                else ''
+            ),
+        }
+
+
+class SalesReturnItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SalesReturnItem
+        fields = '__all__'
+
+    def to_representation(self, instance):
+        return {
+            'id': get_ext_id(instance),
+            'db_id': instance.pk,
+            'line_number': int(instance.line_number or 0),
+            'model_id': get_ext_id(instance.model_item) if instance.model_item_id else '',
+            'model_code': instance.model_code or '',
+            'description': instance.description or '',
+            'quantity_pieces': int(instance.quantity_pieces or 0),
+            'unit_price': float(_q2(instance.unit_price or Decimal('0.00'))),
+            'line_total': float(_q2(instance.line_total or Decimal('0.00'))),
+        }
+
+
+class SalesReturnInvoiceSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SalesReturnInvoice
+        fields = '__all__'
+
+    def to_representation(self, instance):
+        customer = getattr(instance, 'customer', None)
+        factory = getattr(instance, 'factory', None)
+        created_by = getattr(instance, 'created_by', None)
+        cancelled_by = getattr(instance, 'cancelled_by', None)
+        items_qs = list(instance.items.select_related('model_item').all())
+
+        return {
+            'id': get_ext_id(instance),
+            'db_id': instance.pk,
+            'return_number': int(instance.return_number),
+            'customer_id': get_ext_id(customer) if customer else '',
+            'customer_name': customer.name if customer else '',
+            'customer_phone': (customer.phone or '') if customer else '',
+            'customer_address': (customer.address or '') if customer else '',
+            'factory_id': get_ext_id(factory) if factory else None,
+            'factory_name': factory.name if factory else '',
+            'factory_logo_url': (factory.logo_url or '') if factory else '',
+            'return_date': to_date_str(instance.return_date),
+            'subtotal': float(_q2(instance.subtotal or Decimal('0.00'))),
+            'discount_percentage': float(_q2(instance.discount_percentage or Decimal('0.00'))),
+            'discount_amount': float(_q2(instance.discount_amount or Decimal('0.00'))),
+            'total_amount': float(_q2(instance.total_amount or Decimal('0.00'))),
+            'total_items_count': int(instance.total_items_count or 0),
+            'total_pieces_count': int(instance.total_pieces_count or 0),
+            'status': instance.status or SalesReturnInvoice.STATUS_ACTIVE,
+            'status_label': instance.get_status_display(),
+            'reason': instance.reason or '',
+            'notes': instance.notes or '',
+            'cancelled_at': instance.cancelled_at.isoformat() if instance.cancelled_at else None,
+            'cancelled_at_display': (
+                timezone.localtime(instance.cancelled_at).strftime('%Y-%m-%d %H:%M')
+                if instance.cancelled_at
+                else ''
+            ),
+            'cancelled_by_id': get_ext_id(cancelled_by) if cancelled_by else '',
+            'cancelled_by_name': (
+                (cancelled_by.real_name or cancelled_by.username) if cancelled_by else ''
+            ),
+            'cancel_reason': instance.cancel_reason or '',
+            'created_by_id': get_ext_id(created_by) if created_by else '',
+            'created_by_name': (created_by.real_name or created_by.username) if created_by else 'النظام',
+            'created_at': instance.created_at.isoformat() if instance.created_at else '',
+            'created_at_display': (
+                timezone.localtime(instance.created_at).strftime('%Y-%m-%d %H:%M')
+                if instance.created_at
+                else ''
+            ),
+            'items': SalesReturnItemSerializer(items_qs, many=True, context=self.context).data,
         }
