@@ -674,13 +674,23 @@ def ensure_schema_columns():
                         user_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE CASCADE,
                         user_key varchar(120) NOT NULL,
                         user_name varchar(150) NOT NULL DEFAULT '',
-                        is_admin boolean NOT NULL DEFAULT false,
+                        is_admin boolean NOT NULL DEFAULT {bool_false},
+                        is_muted boolean NOT NULL DEFAULT {bool_false},
                         joined_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
                         last_read_at {dt_type} NULL,
                         UNIQUE (conversation_id, user_key)
                     );
                 ''')
                 table_names.append('api_chatmembership')
+            else:
+                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_chatmembership')]
+                if 'is_muted' not in cols:
+                    cursor.execute(
+                        f'ALTER TABLE api_chatmembership ADD COLUMN is_muted boolean NOT NULL DEFAULT {bool_false};'
+                    )
+
+            json_col_type = 'jsonb' if is_pg else 'text'
+            json_list_default = "'[]'::jsonb" if is_pg else "'[]'"
 
             if 'api_chatmessage' not in table_names:
                 cursor.execute(f'''
@@ -695,7 +705,19 @@ def ensure_schema_columns():
                         media_url text NOT NULL DEFAULT '',
                         media_storage_key varchar(255) NOT NULL DEFAULT '',
                         audio_duration_seconds integer NULL,
-                        is_deleted boolean NOT NULL DEFAULT false,
+                        attached_model_id varchar(120) NOT NULL DEFAULT '',
+                        attached_model_snapshot {json_col_type} NULL,
+                        reply_to_id {fk_type} NULL REFERENCES api_chatmessage(id) ON DELETE SET NULL,
+                        is_forwarded boolean NOT NULL DEFAULT {bool_false},
+                        mentioned_user_keys {json_col_type} NOT NULL DEFAULT {json_list_default},
+                        mentions_all boolean NOT NULL DEFAULT {bool_false},
+                        is_pinned boolean NOT NULL DEFAULT {bool_false},
+                        pinned_at {dt_type} NULL,
+                        pinned_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                        pinned_by_key varchar(120) NOT NULL DEFAULT '',
+                        pinned_by_name varchar(150) NOT NULL DEFAULT '',
+                        require_ack boolean NOT NULL DEFAULT {bool_false},
+                        is_deleted boolean NOT NULL DEFAULT {bool_false},
                         deleted_at {dt_type} NULL,
                         deleted_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
                         deleted_by_key varchar(120) NOT NULL DEFAULT '',
@@ -705,6 +727,77 @@ def ensure_schema_columns():
                     );
                 ''')
                 table_names.append('api_chatmessage')
+            else:
+                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_chatmessage')]
+                if 'attached_model_id' not in cols:
+                    cursor.execute("ALTER TABLE api_chatmessage ADD COLUMN attached_model_id varchar(120) NOT NULL DEFAULT '';")
+                if 'attached_model_snapshot' not in cols:
+                    cursor.execute(f'ALTER TABLE api_chatmessage ADD COLUMN attached_model_snapshot {json_col_type} NULL;')
+                if 'reply_to_id' not in cols:
+                    cursor.execute(
+                        f'ALTER TABLE api_chatmessage ADD COLUMN reply_to_id {fk_type} NULL REFERENCES api_chatmessage(id) ON DELETE SET NULL;'
+                    )
+                if 'is_forwarded' not in cols:
+                    cursor.execute(f'ALTER TABLE api_chatmessage ADD COLUMN is_forwarded boolean NOT NULL DEFAULT {bool_false};')
+                if 'mentioned_user_keys' not in cols:
+                    cursor.execute(
+                        f'ALTER TABLE api_chatmessage ADD COLUMN mentioned_user_keys {json_col_type} NOT NULL DEFAULT {json_list_default};'
+                    )
+                if 'mentions_all' not in cols:
+                    cursor.execute(f'ALTER TABLE api_chatmessage ADD COLUMN mentions_all boolean NOT NULL DEFAULT {bool_false};')
+                if 'is_pinned' not in cols:
+                    cursor.execute(f'ALTER TABLE api_chatmessage ADD COLUMN is_pinned boolean NOT NULL DEFAULT {bool_false};')
+                if 'pinned_at' not in cols:
+                    cursor.execute(f'ALTER TABLE api_chatmessage ADD COLUMN pinned_at {dt_type} NULL;')
+                if 'pinned_by_id' not in cols:
+                    cursor.execute(
+                        f'ALTER TABLE api_chatmessage ADD COLUMN pinned_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL;'
+                    )
+                if 'pinned_by_key' not in cols:
+                    cursor.execute("ALTER TABLE api_chatmessage ADD COLUMN pinned_by_key varchar(120) NOT NULL DEFAULT '';")
+                if 'pinned_by_name' not in cols:
+                    cursor.execute("ALTER TABLE api_chatmessage ADD COLUMN pinned_by_name varchar(150) NOT NULL DEFAULT '';")
+                if 'require_ack' not in cols:
+                    cursor.execute(f'ALTER TABLE api_chatmessage ADD COLUMN require_ack boolean NOT NULL DEFAULT {bool_false};')
+
+            if 'api_chatmessagereaction' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_chatmessagereaction (
+                        id {pk_def},
+                        message_id {fk_type} NOT NULL REFERENCES api_chatmessage(id) ON DELETE CASCADE,
+                        user_key varchar(120) NOT NULL,
+                        user_name varchar(150) NOT NULL DEFAULT '',
+                        emoji varchar(16) NOT NULL,
+                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        UNIQUE (message_id, user_key, emoji)
+                    );
+                ''')
+                table_names.append('api_chatmessagereaction')
+
+            if 'api_chatmessageack' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_chatmessageack (
+                        id {pk_def},
+                        message_id {fk_type} NOT NULL REFERENCES api_chatmessage(id) ON DELETE CASCADE,
+                        user_key varchar(120) NOT NULL,
+                        user_name varchar(150) NOT NULL DEFAULT '',
+                        acknowledged_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        UNIQUE (message_id, user_key)
+                    );
+                ''')
+                table_names.append('api_chatmessageack')
+
+            if 'api_chatsavedmessage' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_chatsavedmessage (
+                        id {pk_def},
+                        user_key varchar(120) NOT NULL,
+                        message_id {fk_type} NOT NULL REFERENCES api_chatmessage(id) ON DELETE CASCADE,
+                        saved_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        UNIQUE (user_key, message_id)
+                    );
+                ''')
+                table_names.append('api_chatsavedmessage')
 
             if 'api_chatring' not in table_names:
                 cursor.execute(f'''

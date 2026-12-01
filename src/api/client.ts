@@ -28,7 +28,14 @@ import type {
   ModelCostingReportPayload,
   ChatContact,
   ChatConversation,
+  ChatConversationMediaResponse,
   ChatMessage,
+  ChatMessageAckEntry,
+  ChatMessagePendingAckUser,
+  ChatMessageReactionGroup,
+  ChatModelCardSnapshot,
+  ChatReactionEmoji,
+  ChatSavedMessageItem,
   ChatDeletedAuditMessage,
   ChatPulseResponse,
   ChatMediaUploadResponse,
@@ -1397,9 +1404,11 @@ export const api = {
     request<{ contacts: ChatContact[] }>('/chat/contacts/'),
 
   getChatConversations: () =>
-    request<{ conversations: ChatConversation[]; total_unread_count: number }>(
-      '/chat/conversations/'
-    ),
+    request<{
+      conversations: ChatConversation[];
+      total_unread_count: number;
+      unread_mentions_count?: number;
+    }>('/chat/conversations/'),
 
   createDirectConversation: (target_user_id: string) =>
     request<ChatConversation>('/chat/conversations/', {
@@ -1442,13 +1451,20 @@ export const api = {
 
   getChatMessages: (
     conversationId: number,
-    params?: { after_id?: number; before_id?: number; limit?: number }
+    params?: { after_id?: number; before_id?: number; limit?: number; search?: string }
   ) =>
-    request<{ conversation_id: number; messages: ChatMessage[]; has_more: boolean }>(
+    request<{
+      conversation_id: number;
+      messages: ChatMessage[];
+      pinned_messages?: ChatMessage[];
+      has_more: boolean;
+      search?: string;
+    }>(
       `/chat/conversations/${conversationId}/messages/${buildQuery({
         after_id: params?.after_id,
         before_id: params?.before_id,
-        limit: params?.limit
+        limit: params?.limit,
+        search: params?.search
       })}`
     ),
 
@@ -1460,12 +1476,84 @@ export const api = {
       media_url?: string;
       media_storage_key?: string;
       audio_duration_seconds?: number;
+      attached_model_id?: string;
+      attached_model_snapshot?: Partial<ChatModelCardSnapshot>;
+      reply_to_id?: number | null;
+      mentioned_user_keys?: string[];
+      mentions_all?: boolean;
+      require_ack?: boolean;
     }
   ) =>
     request<ChatMessage>(`/chat/conversations/${conversationId}/messages/`, {
       method: 'POST',
       body: JSON.stringify(payload)
     }),
+
+  getChatConversationMedia: (conversationId: number) =>
+    request<ChatConversationMediaResponse>(`/chat/conversations/${conversationId}/media/`),
+
+  toggleChatConversationMute: (conversationId: number, is_muted?: boolean) =>
+    request<{ conversation_id: number; is_muted: boolean }>(
+      `/chat/conversations/${conversationId}/toggle-mute/`,
+      {
+        method: 'POST',
+        body: JSON.stringify(is_muted !== undefined ? { is_muted } : {})
+      }
+    ),
+
+  forwardChatMessage: (messageId: number, target_conversation_ids: number[]) =>
+    request<{
+      source_message_id: number;
+      forwarded_count: number;
+      forwarded_messages: ChatMessage[];
+    }>(`/chat/messages/${messageId}/forward/`, {
+      method: 'POST',
+      body: JSON.stringify({ target_conversation_ids })
+    }),
+
+  togglePinChatMessage: (messageId: number) =>
+    request<ChatMessage>(`/chat/messages/${messageId}/toggle-pin/`, {
+      method: 'POST',
+      body: JSON.stringify({})
+    }),
+
+  reactToChatMessage: (messageId: number, emoji: ChatReactionEmoji) =>
+    request<{
+      message_id: number;
+      emoji: ChatReactionEmoji;
+      action: 'added' | 'removed';
+      reactions: ChatMessageReactionGroup[];
+      message: ChatMessage;
+    }>(`/chat/messages/${messageId}/react/`, {
+      method: 'POST',
+      body: JSON.stringify({ emoji })
+    }),
+
+  acknowledgeChatMessage: (messageId: number) =>
+    request<{
+      message_id: number;
+      require_ack: boolean;
+      ack_count: number;
+      total_recipients: number;
+      has_acked: boolean;
+      acked_by: ChatMessageAckEntry[];
+      acked_names: string[];
+      pending_by: ChatMessagePendingAckUser[];
+      pending_names: string[];
+      message: ChatMessage;
+    }>(`/chat/messages/${messageId}/acknowledge/`, {
+      method: 'POST',
+      body: JSON.stringify({})
+    }),
+
+  toggleSaveChatMessage: (messageId: number) =>
+    request<{ message_id: number; is_saved: boolean }>(`/chat/messages/${messageId}/toggle-save/`, {
+      method: 'POST',
+      body: JSON.stringify({})
+    }),
+
+  getChatSavedMessages: () =>
+    request<{ count: number; saved_messages: ChatSavedMessageItem[] }>('/chat/saved/'),
 
   markChatConversationRead: (conversationId: number) =>
     request<{ conversation_id: number; unread_count: number; total_unread_count: number }>(

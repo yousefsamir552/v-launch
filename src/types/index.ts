@@ -2912,8 +2912,9 @@ export interface ModelCostingReportPayload {
 // نظام الرسائل والشات الداخلي المتكامل للمصنع
 // ---------------------------------------------------------------------------
 export type ChatConversationType = 'direct' | 'group';
-export type ChatMessageType = 'text' | 'image' | 'voice';
+export type ChatMessageType = 'text' | 'image' | 'voice' | 'model_card';
 export type ChatTypingMode = '' | 'typing' | 'recording';
+export type ChatReactionEmoji = '👍' | '✅' | '👀';
 
 export interface ChatContact {
   id: string;
@@ -2936,6 +2937,7 @@ export interface ChatMember {
   is_admin: boolean;
   is_online: boolean;
   last_seen_at?: string | null;
+  last_read_at?: string | null;
   joined_at?: string | null;
 }
 
@@ -2960,11 +2962,53 @@ export interface ChatConversation {
   members_count: number;
   other_member: ChatMember | null;
   unread_count: number;
+  unread_mentions_count?: number;
+  is_muted?: boolean;
   last_message: ChatLastMessagePreview | null;
   last_message_at?: string | null;
   can_manage_members: boolean;
   created_at?: string | null;
   updated_at?: string | null;
+}
+
+export interface ChatModelCardSnapshot {
+  id: string;
+  model_pk?: number | null;
+  model_code: string;
+  image: string;
+  factory_id?: string | null;
+  factory_name: string;
+  status: string;
+  model_type: string;
+  description: string;
+}
+
+export interface ChatReplyPreview {
+  id: number;
+  sender_key: string;
+  sender_name: string;
+  message_type: ChatMessageType;
+  preview: string;
+  is_deleted: boolean;
+}
+
+export interface ChatMessageReactionGroup {
+  emoji: string;
+  count: number;
+  reacted_by_me: boolean;
+  users: Array<{ user_key: string; user_name: string }>;
+  user_names: string[];
+}
+
+export interface ChatMessageAckEntry {
+  user_key: string;
+  user_name: string;
+  acknowledged_at: string | null;
+}
+
+export interface ChatMessagePendingAckUser {
+  user_key: string;
+  user_name: string;
 }
 
 export interface ChatMessage {
@@ -2976,12 +3020,56 @@ export interface ChatMessage {
   content: string;
   media_url: string;
   audio_duration_seconds: number | null;
+  attached_model_id?: string;
+  attached_model_snapshot?: ChatModelCardSnapshot | null;
+  reply_to_id?: number | null;
+  reply_to?: ChatReplyPreview | null;
+  is_forwarded?: boolean;
+  mentioned_user_keys?: string[];
+  mentions_all?: boolean;
+  is_pinned?: boolean;
+  pinned_at?: string | null;
+  pinned_by_name?: string;
+  require_ack?: boolean;
+  ack_count?: number;
+  total_recipients?: number;
+  has_acked?: boolean;
+  acked_by?: ChatMessageAckEntry[];
+  acked_names?: string[];
+  pending_by?: ChatMessagePendingAckUser[];
+  pending_names?: string[];
+  reactions?: ChatMessageReactionGroup[];
+  is_saved?: boolean;
+  read_by_count?: number;
+  read_by_names?: string[];
+  is_read_by_all?: boolean;
   is_deleted: boolean;
   deleted_at?: string | null;
   can_delete: boolean;
   can_hard_delete?: boolean;
   delete_deadline_at?: string | null;
   created_at: string;
+}
+
+export interface ChatSavedMessageItem {
+  id: number;
+  saved_at: string | null;
+  conversation_id: number;
+  conversation_type: ChatConversationType;
+  conversation_title: string;
+  message: ChatMessage;
+}
+
+export interface ChatConversationMediaResponse {
+  conversation_id: number;
+  images: ChatMessage[];
+  voices: ChatMessage[];
+  model_cards: ChatMessage[];
+  counts: {
+    images: number;
+    voices: number;
+    model_cards: number;
+  };
 }
 
 export interface ChatDeletedAuditMessage {
@@ -2997,6 +3085,8 @@ export interface ChatDeletedAuditMessage {
   media_url: string;
   media_storage_key: string;
   audio_duration_seconds: number | null;
+  attached_model_id?: string;
+  attached_model_snapshot?: ChatModelCardSnapshot | null;
   created_at: string | null;
   deleted_at: string | null;
   deleted_by_key: string;
@@ -3021,19 +3111,31 @@ export interface ChatTypingEntry {
   mode: 'typing' | 'recording';
 }
 
+export interface ChatPulseMessageSummary {
+  id: number;
+  conversation_id: number;
+  sender_key: string;
+  sender_name: string;
+  message_type: ChatMessageType;
+  preview: string;
+  is_muted_conversation?: boolean;
+  mentions_me?: boolean;
+  should_play_sound?: boolean;
+  created_at: string | null;
+}
+
 export interface ChatPulseResponse {
   total_unread_count: number;
+  unmuted_unread_count?: number;
+  muted_unread_count?: number;
+  unread_mentions_count?: number;
   per_conversation_unread: Record<string, number>;
+  per_conversation_mentions?: Record<string, number>;
+  muted_conversation_ids?: number[];
   latest_message_id: number | null;
-  latest_message: {
-    id: number;
-    conversation_id: number;
-    sender_key: string;
-    sender_name: string;
-    message_type: ChatMessageType;
-    preview: string;
-    created_at: string | null;
-  } | null;
+  latest_message: ChatPulseMessageSummary | null;
+  latest_alertable_message_id?: number | null;
+  latest_alertable_message?: ChatPulseMessageSummary | null;
   incoming_rings: ChatIncomingRing[];
   online_user_keys: string[];
   last_seen_map: Record<string, string>;

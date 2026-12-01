@@ -56,10 +56,16 @@ import { toLatinDigits } from '../utils/latinDigits';
 interface NavbarProps {
   currentTab: string;
   setCurrentTab: (tab: string) => void;
+  onOpenModel?: (modelId: string) => boolean;
   onLogout: () => void;
 }
 
-export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLogout }) => {
+export const Navbar: React.FC<NavbarProps> = ({
+  currentTab,
+  setCurrentTab,
+  onOpenModel,
+  onLogout
+}) => {
   const {
     currentUser,
     hasPermission,
@@ -1978,6 +1984,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onLog
       <InternalMessagingModal
         isOpen={messagesModalOpen}
         onClose={() => setMessagesModalOpen(false)}
+        onOpenModel={onOpenModel}
       />
 
       <MyProfileModal

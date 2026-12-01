@@ -20,7 +20,10 @@ import {
 
 interface ChatContextValue {
   totalUnreadCount: number;
+  unreadMentionsCount: number;
   perConversationUnread: Record<string, number>;
+  perConversationMentions: Record<string, number>;
+  mutedConversationIds: Set<number>;
   latestMessageId: number | null;
   onlineUserKeys: Set<string>;
   lastSeenMap: Record<string, string>;
@@ -44,7 +47,12 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const { currentUser } = useApp();
 
   const [totalUnreadCount, setTotalUnreadCount] = useState<number>(0);
+  const [unreadMentionsCount, setUnreadMentionsCount] = useState<number>(0);
   const [perConversationUnread, setPerConversationUnread] = useState<Record<string, number>>({});
+  const [perConversationMentions, setPerConversationMentions] = useState<Record<string, number>>(
+    {}
+  );
+  const [mutedConvIdsList, setMutedConvIdsList] = useState<number[]>([]);
   const [latestMessageId, setLatestMessageId] = useState<number | null>(null);
   const [onlineUserKeysList, setOnlineUserKeysList] = useState<string[]>([]);
   const [lastSeenMap, setLastSeenMap] = useState<Record<string, string>>({});
@@ -54,7 +62,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [targetConversationId, setTargetConversationId] = useState<number | null>(null);
 
   const dismissedRingIdsRef = useRef<Set<number>>(new Set());
-  const lastNotifiedMessageIdRef = useRef<number | null>(null);
+  const lastAlertedMessageIdRef = useRef<number | null>(null);
   const initializedPulseRef = useRef<boolean>(false);
   const currentUserIdRef = useRef<string>('');
   currentUserIdRef.current = currentUser?.id || '';
@@ -88,7 +96,12 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const applyPulse = useCallback(
     (data: ChatPulseResponse) => {
       setTotalUnreadCount(Number(data.total_unread_count || 0));
+      setUnreadMentionsCount(Number(data.unread_mentions_count || 0));
       setPerConversationUnread(data.per_conversation_unread || {});
+      setPerConversationMentions(data.per_conversation_mentions || {});
+      setMutedConvIdsList(
+        Array.isArray(data.muted_conversation_ids) ? data.muted_conversation_ids : []
+      );
       setOnlineUserKeysList(Array.isArray(data.online_user_keys) ? data.online_user_keys : []);
       setLastSeenMap(data.last_seen_map || {});
       setTypingMap(data.typing_map || {});
@@ -101,30 +114,41 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const newLatestId = data.latest_message_id ?? null;
       setLatestMessageId(newLatestId);
 
+      // Alertable message respects Mute (unmuted conversation OR @mention breaks mute)
+      const alertableMsg =
+        data.latest_alertable_message ??
+        (data.latest_message && data.latest_message.should_play_sound !== false
+          ? data.latest_message
+          : null);
+      const alertableId = data.latest_alertable_message_id ?? alertableMsg?.id ?? null;
+
       // Alert sound + Desktop Notification only AFTER initial baseline pulse
       if (!initializedPulseRef.current) {
         initializedPulseRef.current = true;
-        lastNotifiedMessageIdRef.current = newLatestId;
+        lastAlertedMessageIdRef.current = alertableId;
         return;
       }
 
       if (
-        newLatestId != null &&
-        (lastNotifiedMessageIdRef.current == null || newLatestId > lastNotifiedMessageIdRef.current)
+        alertableId != null &&
+        alertableMsg &&
+        (lastAlertedMessageIdRef.current == null || alertableId > lastAlertedMessageIdRef.current)
       ) {
-        lastNotifiedMessageIdRef.current = newLatestId;
-        const latest = data.latest_message;
+        lastAlertedMessageIdRef.current = alertableId;
         const isFromOther =
-          latest && latest.sender_key && latest.sender_key !== currentUserIdRef.current;
+          alertableMsg.sender_key && alertableMsg.sender_key !== currentUserIdRef.current;
 
         if (isFromOther) {
           playMessageNotificationSound();
           if (typeof document !== 'undefined' && document.hidden) {
+            const title = alertableMsg.mentions_me
+              ? `🔔 منشن من ${alertableMsg.sender_name || 'زميلك'}`
+              : `💬 رسالة جديدة من ${alertableMsg.sender_name || 'زميلك'}`;
             showDesktopMessageNotification(
-              `💬 رسالة جديدة من ${latest.sender_name || 'زميلك'}`,
-              latest.preview || 'لديك رسالة جديدة في الشات الداخلي',
+              title,
+              alertableMsg.preview || 'لديك رسالة جديدة في الشات الداخلي',
               () => {
-                openChatModal(latest.conversation_id);
+                openChatModal(alertableMsg.conversation_id);
               }
             );
           }
@@ -148,10 +172,13 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     if (!currentUser?.id) {
       initializedPulseRef.current = false;
-      lastNotifiedMessageIdRef.current = null;
+      lastAlertedMessageIdRef.current = null;
       dismissedRingIdsRef.current.clear();
       setTotalUnreadCount(0);
+      setUnreadMentionsCount(0);
       setPerConversationUnread({});
+      setPerConversationMentions({});
+      setMutedConvIdsList([]);
       setLatestMessageId(null);
       setOnlineUserKeysList([]);
       setLastSeenMap({});
@@ -164,7 +191,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     initializedPulseRef.current = false;
-    lastNotifiedMessageIdRef.current = null;
+    lastAlertedMessageIdRef.current = null;
     refreshPulse();
 
     const timer = window.setInterval(() => {
@@ -204,11 +231,15 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const onlineUserKeys = useMemo(() => new Set(onlineUserKeysList), [onlineUserKeysList]);
+  const mutedConversationIds = useMemo(() => new Set(mutedConvIdsList), [mutedConvIdsList]);
 
   const value = useMemo<ChatContextValue>(
     () => ({
       totalUnreadCount,
+      unreadMentionsCount,
       perConversationUnread,
+      perConversationMentions,
+      mutedConversationIds,
       latestMessageId,
       onlineUserKeys,
       lastSeenMap,
@@ -225,7 +256,10 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }),
     [
       totalUnreadCount,
+      unreadMentionsCount,
       perConversationUnread,
+      perConversationMentions,
+      mutedConversationIds,
       latestMessageId,
       onlineUserKeys,
       lastSeenMap,

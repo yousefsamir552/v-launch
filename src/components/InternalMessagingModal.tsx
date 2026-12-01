@@ -2,23 +2,33 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import {
   Bell,
+  BellOff,
   BellRing,
   Check,
+  CheckCheck,
+  CheckCircle2,
+  FolderOpen,
+  Forward,
   Image as ImageIcon,
   LogOut,
   MessageSquare,
   Mic,
+  Pin,
   Plus,
+  Reply,
   Search,
   Send,
   ShieldAlert,
   Sparkles,
   Square,
+  Star,
+  Tag,
   Trash2,
   User,
   UserMinus,
   UserPlus,
   Users,
+  Volume2,
   X,
   ArrowRight,
   RefreshCw,
@@ -30,11 +40,25 @@ import { useChat } from '../context/ChatContext';
 import type {
   ChatContact,
   ChatConversation,
+  ChatConversationMediaResponse,
   ChatDeletedAuditMessage,
   ChatMessage,
-  ChatTypingEntry
+  ChatModelCardSnapshot,
+  ChatReactionEmoji,
+  ChatSavedMessageItem,
+  ChatTypingEntry,
+  DesignModel
 } from '../types';
 import { VoiceMessagePlayer } from './VoiceMessagePlayer';
+import {
+  ChatAckDetailsModal,
+  ChatForwardModal,
+  ChatMediaDrawer,
+  ChatModelCardBubble,
+  ChatModelPickerModal,
+  ChatModelQuickPreviewModal,
+  renderTextWithMentions
+} from './chat/ChatPhase2Widgets';
 import {
   compressChatImage,
   formatDurationMMSS,
@@ -50,12 +74,14 @@ import { formatLatinDateTime, formatLatinTime, toLatinDigits } from '../utils/la
 interface InternalMessagingModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onOpenModel?: (modelId: string) => boolean;
 }
 
 const MAX_VOICE_SECONDS = 120;
 const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
+const REACTION_EMOJIS: ChatReactionEmoji[] = ['👍', '✅', '👀'];
 
-type SidebarTab = 'chats' | 'contacts' | 'deleted_audit';
+type SidebarTab = 'chats' | 'contacts' | 'saved' | 'deleted_audit';
 
 function pickSupportedAudioMime(): string {
   if (typeof MediaRecorder === 'undefined') return '';
@@ -88,12 +114,16 @@ function typingBannerText(entries: ChatTypingEntry[] | undefined, isGroup: boole
 
 export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
   isOpen,
-  onClose
+  onClose,
+  onOpenModel
 }) => {
-  const { currentUser, globalSettings, addFlashMessage } = useApp();
+  const { currentUser, globalSettings, models, addFlashMessage } = useApp();
   const {
     totalUnreadCount,
+    unreadMentionsCount,
     perConversationUnread,
+    perConversationMentions,
+    mutedConversationIds,
     latestMessageId,
     onlineUserKeys,
     lastSeenMap,
@@ -112,9 +142,19 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
   const [contacts, setContacts] = useState<ChatContact[]>([]);
   const [selectedConvId, setSelectedConvId] = useState<number | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [pinnedMessages, setPinnedMessages] = useState<ChatMessage[]>([]);
+  const [activePinIndex, setActivePinIndex] = useState<number>(0);
+  const [highlightedMsgId, setHighlightedMsgId] = useState<number | null>(null);
   const [loadingConvs, setLoadingConvs] = useState(false);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+
+  // In-chat Search & Media Drawer
+  const [showInChatSearch, setShowInChatSearch] = useState(false);
+  const [inChatSearchQuery, setInChatSearchQuery] = useState('');
+  const [showMediaDrawer, setShowMediaDrawer] = useState(false);
+  const [convMedia, setConvMedia] = useState<ChatConversationMediaResponse | null>(null);
+  const [loadingMedia, setLoadingMedia] = useState(false);
 
   // Composer state
   const [messageText, setMessageText] = useState('');
@@ -122,6 +162,24 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
   const [pendingImageFile, setPendingImageFile] = useState<File | null>(null);
   const [pendingImagePreview, setPendingImagePreview] = useState<string>('');
   const [isCompressingImage, setIsCompressingImage] = useState(false);
+
+  // Phase 2 Composer enhancements: Model Card, Reply, @Mentions, Require Ack
+  const [showModelPicker, setShowModelPicker] = useState(false);
+  const [pendingModel, setPendingModel] = useState<DesignModel | null>(null);
+  const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null);
+  const [requireAck, setRequireAck] = useState(false);
+  const [pendingMentionKeys, setPendingMentionKeys] = useState<string[]>([]);
+  const [pendingMentionsAll, setPendingMentionsAll] = useState(false);
+  const [mentionQuery, setMentionQuery] = useState<string | null>(null);
+
+  // Phase 2 Modals: Forward, Ack Details, Quick Model Preview, Saved Messages
+  const [forwardingMsg, setForwardingMsg] = useState<ChatMessage | null>(null);
+  const [isForwarding, setIsForwarding] = useState(false);
+  const [ackDetailsMsg, setAckDetailsMsg] = useState<ChatMessage | null>(null);
+  const [quickPreviewModel, setQuickPreviewModel] = useState<ChatModelCardSnapshot | null>(null);
+  const [savedItems, setSavedItems] = useState<ChatSavedMessageItem[]>([]);
+  const [loadingSaved, setLoadingSaved] = useState(false);
+  const [readReceiptPopoverId, setReadReceiptPopoverId] = useState<number | null>(null);
 
   // Voice recording state (max 120s auto-stop)
   const [isRecording, setIsRecording] = useState(false);
@@ -195,17 +253,28 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
   }, [currentUser?.id, addFlashMessage]);
 
   const loadMessages = useCallback(
-    async (convId: number, silent = false) => {
+    async (convId: number, silent = false, searchQuery = '') => {
       if (!convId) return;
       if (!silent) setLoadingMsgs(true);
       try {
-        const res = await api.getChatMessages(convId);
-        setMessages(res.messages || []);
-        await api.markChatConversationRead(convId).catch(() => {});
-        setConversations((prev) =>
-          prev.map((c) => (c.id === convId ? { ...c, unread_count: 0 } : c))
+        const res = await api.getChatMessages(
+          convId,
+          searchQuery.trim() ? { search: searchQuery.trim() } : undefined
         );
-        refreshPulse();
+        setMessages(res.messages || []);
+        if (Array.isArray(res.pinned_messages)) {
+          setPinnedMessages(res.pinned_messages);
+          setActivePinIndex(0);
+        }
+        if (!searchQuery.trim()) {
+          await api.markChatConversationRead(convId).catch(() => {});
+          setConversations((prev) =>
+            prev.map((c) =>
+              c.id === convId ? { ...c, unread_count: 0, unread_mentions_count: 0 } : c
+            )
+          );
+          refreshPulse();
+        }
       } catch (err: any) {
         if (!silent) {
           addFlashMessage(err?.message || 'تعذر تحميل رسائل المحادثة', 'danger');
@@ -216,6 +285,35 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
     },
     [addFlashMessage, refreshPulse]
   );
+
+  const loadConversationMedia = useCallback(
+    async (convId: number) => {
+      if (!convId) return;
+      setLoadingMedia(true);
+      try {
+        const res = await api.getChatConversationMedia(convId);
+        setConvMedia(res);
+      } catch (err: any) {
+        addFlashMessage(err?.message || 'تعذر تحميل وسائط المحادثة', 'danger');
+      } finally {
+        setLoadingMedia(false);
+      }
+    },
+    [addFlashMessage]
+  );
+
+  const loadSavedMessages = useCallback(async () => {
+    if (!currentUser?.id) return;
+    setLoadingSaved(true);
+    try {
+      const res = await api.getChatSavedMessages();
+      setSavedItems(res.saved_messages || []);
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر تحميل المحفوظات', 'danger');
+    } finally {
+      setLoadingSaved(false);
+    }
+  }, [currentUser?.id, addFlashMessage]);
 
   const loadDeletedAudit = useCallback(async () => {
     if (!isSudo) return;
@@ -257,17 +355,58 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
   useEffect(() => {
     if (!isOpen || !selectedConvId) return;
     setShowManageMembers(false);
+    setShowInChatSearch(false);
+    setInChatSearchQuery('');
+    setShowMediaDrawer(false);
+    setConvMedia(null);
+    setReplyingTo(null);
+    setPendingModel(null);
+    setRequireAck(false);
+    setPendingMentionKeys([]);
+    setPendingMentionsAll(false);
+    setMentionQuery(null);
+    setReadReceiptPopoverId(null);
     loadMessages(selectedConvId, false);
   }, [isOpen, selectedConvId, loadMessages]);
+
+  // Debounced in-chat search
+  useEffect(() => {
+    if (!isOpen || !selectedConvId || !showInChatSearch) return;
+    const t = window.setTimeout(() => {
+      loadMessages(selectedConvId, false, inChatSearchQuery);
+    }, 280);
+    return () => window.clearTimeout(t);
+  }, [isOpen, selectedConvId, showInChatSearch, inChatSearchQuery, loadMessages]);
+
+  // Load media drawer when toggled open
+  useEffect(() => {
+    if (isOpen && selectedConvId && showMediaDrawer) {
+      loadConversationMedia(selectedConvId);
+    }
+  }, [isOpen, selectedConvId, showMediaDrawer, loadConversationMedia]);
 
   // Live refresh whenever pulse detects a new latestMessageId
   useEffect(() => {
     if (!isOpen || latestMessageId == null) return;
     loadConversationsAndContacts();
-    if (selectedConvId) {
+    if (selectedConvId && !inChatSearchQuery.trim()) {
       loadMessages(selectedConvId, true);
     }
-  }, [isOpen, latestMessageId, selectedConvId, loadConversationsAndContacts, loadMessages]);
+  }, [
+    isOpen,
+    latestMessageId,
+    selectedConvId,
+    inChatSearchQuery,
+    loadConversationsAndContacts,
+    loadMessages
+  ]);
+
+  // Load saved messages when Saved tab is opened
+  useEffect(() => {
+    if (isOpen && sidebarTab === 'saved') {
+      loadSavedMessages();
+    }
+  }, [isOpen, sidebarTab, loadSavedMessages]);
 
   // Load Sudo deleted audit whenever that tab is opened
   useEffect(() => {
@@ -276,20 +415,28 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
     }
   }, [isOpen, sidebarTab, isSudo, loadDeletedAudit]);
 
-  // Scroll to bottom when messages update
+  // Scroll to bottom when messages update (unless searching)
   useEffect(() => {
-    if (isOpen && selectedConvId) {
+    if (isOpen && selectedConvId && !inChatSearchQuery.trim()) {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [isOpen, selectedConvId, messages.length]);
+  }, [isOpen, selectedConvId, messages.length, inChatSearchQuery]);
 
-  // Escape key closes fullscreen image first, then modals, then main chat modal
+  // Escape key closes topmost overlay first, then main chat modal
   useEffect(() => {
     if (!isOpen) return;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (fullscreenImageUrl) {
         setFullscreenImageUrl(null);
+      } else if (quickPreviewModel) {
+        setQuickPreviewModel(null);
+      } else if (ackDetailsMsg) {
+        setAckDetailsMsg(null);
+      } else if (forwardingMsg) {
+        setForwardingMsg(null);
+      } else if (showModelPicker) {
+        setShowModelPicker(false);
       } else if (showNewGroupModal) {
         setShowNewGroupModal(false);
       } else if (showManageMembers) {
@@ -300,7 +447,17 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [isOpen, fullscreenImageUrl, showNewGroupModal, showManageMembers, onClose]);
+  }, [
+    isOpen,
+    fullscreenImageUrl,
+    quickPreviewModel,
+    ackDetailsMsg,
+    forwardingMsg,
+    showModelPicker,
+    showNewGroupModal,
+    showManageMembers,
+    onClose
+  ]);
 
   // Clean up object URLs & active recording when modal closes
   const cleanupRecordingStreams = useCallback(() => {
@@ -368,6 +525,14 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
 
   const handleTextChange = (val: string) => {
     setMessageText(val);
+    // Detect trailing @query for instant @mention popup
+    const atMatch = val.match(/(?:^|\s)@([^\s@]*)$/);
+    if (atMatch) {
+      setMentionQuery(atMatch[1] || '');
+    } else {
+      setMentionQuery(null);
+    }
+
     if (val.trim()) {
       sendTypingHeartbeat('typing');
       if (typingClearTimerRef.current) window.clearTimeout(typingClearTimerRef.current);
@@ -377,6 +542,25 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
     } else {
       sendTypingHeartbeat('', true);
     }
+  };
+
+  const handleInsertMention = (label: string, userKey: string | 'ALL') => {
+    const replaced = messageText.replace(/(^|\s)@([^\s@]*)$/, `$1@${label} `);
+    setMessageText(replaced);
+    setMentionQuery(null);
+    if (userKey === 'ALL') {
+      setPendingMentionsAll(true);
+    } else {
+      setPendingMentionKeys((prev) => (prev.includes(userKey) ? prev : [...prev, userKey]));
+    }
+  };
+
+  const resetComposerMeta = () => {
+    setReplyingTo(null);
+    setRequireAck(false);
+    setPendingMentionKeys([]);
+    setPendingMentionsAll(false);
+    setMentionQuery(null);
   };
 
   // Start direct chat from Contacts list
@@ -613,10 +797,13 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
         message_type: 'voice',
         media_url: uploaded.media_url,
         media_storage_key: uploaded.media_storage_key,
-        audio_duration_seconds: clampedDuration
+        audio_duration_seconds: clampedDuration,
+        reply_to_id: replyingTo?.id ?? null,
+        require_ack: requireAck
       });
       setMessages((prev) => [...prev, sent]);
       cancelVoiceRecording();
+      resetComposerMeta();
       loadConversationsAndContacts();
       refreshPulse();
     } catch (err: any) {
@@ -626,10 +813,51 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
     }
   };
 
-  // Send text or staged image
+  // Send text, staged image, or staged model card
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedConvId || isSending) return;
+
+    const trimmed = messageText.trim();
+    const hasMentionsAll =
+      pendingMentionsAll || trimmed.includes('@الكل') || trimmed.toLowerCase().includes('@all');
+
+    if (pendingModel) {
+      setIsSending(true);
+      try {
+        const sent = await api.sendChatMessage(selectedConvId, {
+          message_type: 'model_card',
+          content: trimmed,
+          attached_model_id: pendingModel.id,
+          attached_model_snapshot: {
+            id: pendingModel.id,
+            model_code: pendingModel.model_code,
+            image: pendingModel.image || '',
+            factory_id: pendingModel.factory_id || null,
+            factory_name: pendingModel.factory_name || '',
+            status: pendingModel.status,
+            model_type: pendingModel.model_type || '',
+            description: pendingModel.design_notes || pendingModel.model_type || ''
+          },
+          reply_to_id: replyingTo?.id ?? null,
+          mentioned_user_keys: pendingMentionKeys,
+          mentions_all: hasMentionsAll,
+          require_ack: requireAck
+        });
+        setMessages((prev) => [...prev, sent]);
+        setMessageText('');
+        setPendingModel(null);
+        resetComposerMeta();
+        sendTypingHeartbeat('', true);
+        loadConversationsAndContacts();
+        refreshPulse();
+      } catch (err: any) {
+        addFlashMessage(err?.message || 'تعذر إرسال كارت الموديل', 'danger');
+      } finally {
+        setIsSending(false);
+      }
+      return;
+    }
 
     if (pendingImageFile) {
       setIsSending(true);
@@ -637,13 +865,18 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
         const uploaded = await api.uploadChatMedia(pendingImageFile, 'image');
         const sent = await api.sendChatMessage(selectedConvId, {
           message_type: 'image',
-          content: messageText.trim(),
+          content: trimmed,
           media_url: uploaded.media_url,
-          media_storage_key: uploaded.media_storage_key
+          media_storage_key: uploaded.media_storage_key,
+          reply_to_id: replyingTo?.id ?? null,
+          mentioned_user_keys: pendingMentionKeys,
+          mentions_all: hasMentionsAll,
+          require_ack: requireAck
         });
         setMessages((prev) => [...prev, sent]);
         setMessageText('');
         clearPendingImage();
+        resetComposerMeta();
         loadConversationsAndContacts();
         refreshPulse();
       } catch (err: any) {
@@ -654,16 +887,20 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
       return;
     }
 
-    const trimmed = messageText.trim();
     if (!trimmed) return;
     setIsSending(true);
     try {
       const sent = await api.sendChatMessage(selectedConvId, {
         message_type: 'text',
-        content: trimmed
+        content: trimmed,
+        reply_to_id: replyingTo?.id ?? null,
+        mentioned_user_keys: pendingMentionKeys,
+        mentions_all: hasMentionsAll,
+        require_ack: requireAck
       });
       setMessages((prev) => [...prev, sent]);
       setMessageText('');
+      resetComposerMeta();
       sendTypingHeartbeat('', true);
       loadConversationsAndContacts();
       refreshPulse();
@@ -671,6 +908,134 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
       addFlashMessage(err?.message || 'تعذر إرسال الرسالة', 'danger');
     } finally {
       setIsSending(false);
+    }
+  };
+
+  // Phase 2 Actions: Mute, Pin, React, Acknowledge, Save, Forward, Open Model, Scroll to Message
+  const handleToggleMute = async () => {
+    if (!selectedConvId) return;
+    try {
+      const res = await api.toggleChatConversationMute(selectedConvId);
+      setConversations((prev) =>
+        prev.map((c) => (c.id === selectedConvId ? { ...c, is_muted: res.is_muted } : c))
+      );
+      refreshPulse();
+      addFlashMessage(
+        res.is_muted
+          ? '🔕 تم كتم صوت المحادثة (سيظل المنشن @ والرنة يصدران صوتاً)'
+          : '🔊 تم إلغاء كتم صوت المحادثة'
+      );
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر تغيير حالة الكتم', 'danger');
+    }
+  };
+
+  const handleTogglePin = async (msg: ChatMessage) => {
+    try {
+      const updated = await api.togglePinChatMessage(msg.id);
+      setMessages((prev) => prev.map((m) => (m.id === updated.id ? { ...m, ...updated } : m)));
+      setPinnedMessages((prev) => {
+        if (updated.is_pinned) {
+          return [updated, ...prev.filter((p) => p.id !== updated.id)];
+        }
+        return prev.filter((p) => p.id !== updated.id);
+      });
+      setActivePinIndex(0);
+      addFlashMessage(updated.is_pinned ? '📌 تم تثبيت الرسالة في المحادثة' : 'تم فك تثبيت الرسالة');
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر تغيير حالة التثبيت', 'danger');
+    }
+  };
+
+  const handleReactMessage = async (msg: ChatMessage, emoji: ChatReactionEmoji) => {
+    try {
+      const res = await api.reactToChatMessage(msg.id, emoji);
+      setMessages((prev) =>
+        prev.map((m) => (m.id === msg.id ? { ...m, reactions: res.reactions } : m))
+      );
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر إضافة التفاعل', 'danger');
+    }
+  };
+
+  const handleAcknowledgeMessage = async (msg: ChatMessage) => {
+    try {
+      const res = await api.acknowledgeChatMessage(msg.id);
+      setMessages((prev) =>
+        prev.map((m) => (m.id === msg.id ? { ...m, ...res.message } : m))
+      );
+      if (ackDetailsMsg && ackDetailsMsg.id === msg.id) {
+        setAckDetailsMsg(res.message);
+      }
+      addFlashMessage('✅ تم تأكيد العلم والتنفيذ بنجاح');
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر تأكيد العلم', 'warning');
+    }
+  };
+
+  const handleToggleSaveMessage = async (msg: ChatMessage) => {
+    try {
+      const res = await api.toggleSaveChatMessage(msg.id);
+      setMessages((prev) =>
+        prev.map((m) => (m.id === msg.id ? { ...m, is_saved: res.is_saved } : m))
+      );
+      if (!res.is_saved) {
+        setSavedItems((prev) => prev.filter((item) => item.message.id !== msg.id));
+      }
+      addFlashMessage(res.is_saved ? '⭐ تم حفظ الرسالة في المحفوظات' : 'تمت إزالة الرسالة من المحفوظات');
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر حفظ الرسالة', 'danger');
+    }
+  };
+
+  const handleForwardConfirm = async (targetIds: number[]) => {
+    if (!forwardingMsg || targetIds.length === 0) return;
+    setIsForwarding(true);
+    try {
+      const res = await api.forwardChatMessage(forwardingMsg.id, targetIds);
+      setForwardingMsg(null);
+      addFlashMessage(
+        `↗️ تم تحويل الرسالة إلى ${toLatinDigits(res.forwarded_count)} محادثة بنجاح`
+      );
+      loadConversationsAndContacts();
+      if (selectedConvId && targetIds.includes(selectedConvId)) {
+        loadMessages(selectedConvId, true);
+      }
+      refreshPulse();
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر تحويل الرسالة', 'danger');
+    } finally {
+      setIsForwarding(false);
+    }
+  };
+
+  const handleOpenModelCard = (snapshot: ChatModelCardSnapshot) => {
+    const matched = (models || []).find(
+      (m) =>
+        m.id === snapshot.id ||
+        (snapshot.model_code && m.model_code.toLowerCase() === snapshot.model_code.toLowerCase())
+    );
+    const targetId = matched?.id || snapshot.id;
+    if (onOpenModel && targetId) {
+      const navigated = onOpenModel(targetId);
+      if (navigated) {
+        onClose();
+        return;
+      }
+    }
+    setQuickPreviewModel(snapshot);
+  };
+
+  const scrollToMessage = (messageId: number) => {
+    const el = document.getElementById(`chat-msg-${messageId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setHighlightedMsgId(messageId);
+      window.setTimeout(() => {
+        setHighlightedMsgId((cur) => (cur === messageId ? null : cur));
+      }, 2200);
+    } else {
+      addFlashMessage('هذه الرسالة أقدم من الرسائل المعروضة حالياً', 'info');
     }
   };
 
@@ -685,6 +1050,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
         setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, ...res } : m)));
         addFlashMessage('تم حذف الرسالة');
       }
+      setPinnedMessages((prev) => prev.filter((p) => p.id !== msg.id));
       loadConversationsAndContacts();
       refreshPulse();
     } catch (err: any) {
@@ -766,6 +1132,51 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
     return Math.max(0, Math.ceil((until - nowTick) / 1000));
   }, [selectedConvId, ringCooldownMap, nowTick]);
 
+  const mentionCandidates = useMemo(() => {
+    if (mentionQuery === null || !selectedConv) return [];
+    const q = mentionQuery.trim().toLowerCase();
+    const list: Array<{ key: string | 'ALL'; label: string; subtitle: string; isOnline?: boolean }> =
+      [];
+    if (
+      selectedConv.conversation_type === 'group' &&
+      (!q || 'الكل'.includes(q) || 'all'.includes(q))
+    ) {
+      list.push({
+        key: 'ALL',
+        label: 'الكل',
+        subtitle: `إشعار جميع أعضاء الجروب (${toLatinDigits(selectedConv.members_count)})`
+      });
+    }
+    for (const m of selectedConv.members) {
+      if (m.user_key === myKey) continue;
+      if (
+        !q ||
+        m.real_name.toLowerCase().includes(q) ||
+        m.username.toLowerCase().includes(q)
+      ) {
+        list.push({
+          key: m.user_key,
+          label: m.real_name,
+          subtitle: m.role,
+          isOnline: onlineUserKeys.has(m.user_key) || m.is_online
+        });
+      }
+    }
+    return list;
+  }, [mentionQuery, selectedConv, myKey, onlineUserKeys]);
+
+  const selectedConvMemberNames = useMemo(
+    () => (selectedConv ? selectedConv.members.map((m) => m.real_name) : []),
+    [selectedConv]
+  );
+
+  const selectedConvIsMuted = Boolean(
+    selectedConv && (mutedConversationIds.has(selectedConv.id) || selectedConv.is_muted)
+  );
+
+  const activePinnedMsg =
+    pinnedMessages.length > 0 ? pinnedMessages[activePinIndex % pinnedMessages.length] : null;
+
   const canDeleteMessageNow = (msg: ChatMessage): boolean => {
     if (msg.is_deleted) return false;
     if (isSudo) return true;
@@ -816,9 +1227,14 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                     {toLatinDigits(totalUnreadCount)} غير مقروءة
                   </span>
                 )}
+                {unreadMentionsCount > 0 && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-white tabular-nums">
+                    @ {toLatinDigits(unreadMentionsCount)} منشن
+                  </span>
+                )}
               </h3>
               <p className="text-[11px] text-slate-500 truncate">
-                محادثات مباشرة، جروبات الأقسام، صور، ريكوردات صوتية، وتنبيهات الرنة الفورية
+                محادثات مباشرة، جروبات، كروت موديلات، منشن @، تأكيد علم، محفوظات، ورنة فورية
               </p>
             </div>
           </div>
@@ -881,12 +1297,12 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                 </button>
               </div>
 
-              {/* Navigation Pills including Sudo-only Deleted Audit */}
-              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+              {/* Navigation Pills: Chats, Contacts, Saved, and Sudo Deleted Audit */}
+              <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl">
                 <button
                   type="button"
                   onClick={() => setSidebarTab('chats')}
-                  className={`flex-1 py-1.5 rounded-lg text-[11px] font-black transition cursor-pointer ${
+                  className={`flex-1 py-1.5 px-1.5 rounded-lg text-[10px] sm:text-[11px] font-black transition cursor-pointer whitespace-nowrap ${
                     sidebarTab === 'chats'
                       ? 'bg-white text-indigo-700 shadow-2xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -897,13 +1313,27 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setSidebarTab('contacts')}
-                  className={`flex-1 py-1.5 rounded-lg text-[11px] font-black transition cursor-pointer ${
+                  className={`flex-1 py-1.5 px-1.5 rounded-lg text-[10px] sm:text-[11px] font-black transition cursor-pointer whitespace-nowrap ${
                     sidebarTab === 'contacts'
                       ? 'bg-white text-indigo-700 shadow-2xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   المستخدمون ({toLatinDigits(contacts.length)})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidebarTab('saved');
+                    setMobileShowChat(true);
+                  }}
+                  className={`flex-1 py-1.5 px-1.5 rounded-lg text-[10px] sm:text-[11px] font-black transition cursor-pointer whitespace-nowrap ${
+                    sidebarTab === 'saved'
+                      ? 'bg-amber-500 text-white shadow-2xs'
+                      : 'text-amber-700 hover:bg-amber-50'
+                  }`}
+                >
+                  ⭐ المحفوظات
                 </button>
                 {isSudo && (
                   <button
@@ -912,7 +1342,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                       setSidebarTab('deleted_audit');
                       setMobileShowChat(true);
                     }}
-                    className={`flex-1 py-1.5 rounded-lg text-[11px] font-black transition cursor-pointer ${
+                    className={`flex-1 py-1.5 px-1.5 rounded-lg text-[10px] sm:text-[11px] font-black transition cursor-pointer whitespace-nowrap ${
                       sidebarTab === 'deleted_audit'
                         ? 'bg-rose-600 text-white shadow-2xs'
                         : 'text-rose-700 hover:bg-rose-50'
@@ -923,7 +1353,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                 )}
               </div>
 
-              {sidebarTab !== 'deleted_audit' && (
+              {sidebarTab !== 'deleted_audit' && sidebarTab !== 'saved' && (
                 <div className="relative">
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
                   <input
@@ -991,6 +1421,9 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                   const isSelected = conv.id === selectedConvId && sidebarTab === 'chats';
                   const isGroup = conv.conversation_type === 'group';
                   const unread = perConversationUnread[String(conv.id)] ?? conv.unread_count ?? 0;
+                  const unreadMentions =
+                    perConversationMentions[String(conv.id)] ?? conv.unread_mentions_count ?? 0;
+                  const isMutedConv = mutedConversationIds.has(conv.id) || Boolean(conv.is_muted);
                   const liveTyping = typingBannerText(typingMap[String(conv.id)], isGroup);
                   const peerStatus = !isGroup ? getDirectPeerStatus(conv) : null;
 
@@ -1038,7 +1471,17 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
 
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-1">
-                            <h4 className="font-extrabold text-xs truncate">{conv.display_name}</h4>
+                            <h4 className="font-extrabold text-xs truncate flex items-center gap-1">
+                              <span className="truncate">{conv.display_name}</span>
+                              {isMutedConv && (
+                                <BellOff
+                                  className={`w-3 h-3 shrink-0 ${
+                                    isSelected ? 'text-indigo-200' : 'text-slate-400'
+                                  }`}
+                                  aria-label="محادثة مكتومة"
+                                />
+                              )}
+                            </h4>
                             {conv.last_message?.created_at && (
                               <span
                                 className={`text-[9px] font-bold tabular-nums shrink-0 ${
@@ -1079,11 +1522,27 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                         </div>
                       </div>
 
-                      {unread > 0 && (
-                        <span className="min-w-[20px] h-[20px] px-1.5 bg-rose-600 text-white rounded-full text-[10px] font-black flex items-center justify-center shadow-xs tabular-nums shrink-0">
-                          {toLatinDigits(unread)}
-                        </span>
-                      )}
+                      <div className="flex items-center gap-1 shrink-0">
+                        {unreadMentions > 0 && (
+                          <span
+                            title={`لديك ${toLatinDigits(unreadMentions)} منشن جديد`}
+                            className="min-w-[20px] h-[20px] px-1.5 bg-amber-500 text-white rounded-full text-[10px] font-black flex items-center justify-center shadow-xs tabular-nums"
+                          >
+                            @
+                          </span>
+                        )}
+                        {unread > 0 && (
+                          <span
+                            className={`min-w-[20px] h-[20px] px-1.5 rounded-full text-[10px] font-black flex items-center justify-center shadow-xs tabular-nums ${
+                              isMutedConv
+                                ? 'bg-slate-400 text-white'
+                                : 'bg-rose-600 text-white'
+                            }`}
+                          >
+                            {toLatinDigits(unread)}
+                          </span>
+                        )}
+                      </div>
                     </button>
                   );
                 })
@@ -1109,7 +1568,141 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
               mobileShowChat ? 'flex' : 'hidden md:flex'
             } flex-1 flex-col bg-white overflow-hidden min-h-0`}
           >
-            {sidebarTab === 'deleted_audit' && isSudo ? (
+            {sidebarTab === 'saved' ? (
+              /* ----------------- SAVED MESSAGES PANEL (⭐ المحفوظات) ----------------- */
+              <div className="flex-1 flex flex-col min-h-0">
+                <div className="p-3.5 sm:px-5 border-b border-amber-200 bg-amber-50/70 flex items-center justify-between gap-2 shrink-0">
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSidebarTab('chats');
+                        setMobileShowChat(false);
+                      }}
+                      className="md:hidden p-1.5 rounded-lg bg-white border border-amber-200 text-amber-700"
+                    >
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                    <Star className="w-5 h-5 text-amber-500 fill-amber-400 shrink-0" />
+                    <div>
+                      <h4 className="font-black text-amber-950 text-sm">
+                        ⭐ الرسائل المحفوظة ({toLatinDigits(savedItems.length)})
+                      </h4>
+                      <p className="text-[11px] text-amber-800">
+                        جميع الرسائل والقرارات وكروت الموديلات التي حفظتها بنجمة من كل المحادثات.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={loadSavedMessages}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${loadingSaved ? 'animate-spin' : ''}`} />
+                    <span>تحديث</span>
+                  </button>
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/60 min-h-0">
+                  {loadingSaved ? (
+                    <p className="text-center text-xs text-slate-500 py-10">
+                      جاري تحميل المحفوظات...
+                    </p>
+                  ) : savedItems.length === 0 ? (
+                    <div className="h-full flex flex-col items-center justify-center text-center py-12 text-slate-400">
+                      <Star className="w-12 h-12 text-slate-300 mb-2 stroke-1" />
+                      <p className="text-xs font-bold text-slate-600">
+                        لا توجد رسائل محفوظة بعد.
+                      </p>
+                      <p className="text-[11px] text-slate-400 mt-1">
+                        مرّر الماوس على أي رسالة واضغط على أيقونة النجمة ⭐ لحفظها هنا.
+                      </p>
+                    </div>
+                  ) : (
+                    savedItems.map((entry) => {
+                      const sm = entry.message;
+                      return (
+                        <div
+                          key={entry.id}
+                          className="bg-white rounded-2xl border border-amber-200/80 p-3.5 shadow-2xs space-y-2.5"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] border-b border-slate-100 pb-2">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-black">
+                                {entry.conversation_title}
+                              </span>
+                              <span className="font-bold text-slate-800">{sm.sender_name}</span>
+                              <span className="text-slate-400 tabular-nums">
+                                {sm.created_at ? formatLatinDateTime(sm.created_at) : '—'}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSidebarTab('chats');
+                                  setSelectedConvId(entry.conversation_id);
+                                  setMobileShowChat(true);
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white text-[10px] font-black transition cursor-pointer"
+                              >
+                                فتح المحادثة
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleToggleSaveMessage(sm)}
+                                className="px-2 py-1 rounded-lg bg-amber-50 hover:bg-rose-50 text-amber-700 hover:text-rose-700 text-[10px] font-bold transition cursor-pointer"
+                                title="إزالة من المحفوظات"
+                              >
+                                إزالة ⭐
+                              </button>
+                            </div>
+                          </div>
+
+                          {sm.message_type === 'model_card' && sm.attached_model_snapshot && (
+                            <ChatModelCardBubble
+                              snapshot={sm.attached_model_snapshot}
+                              isMine={false}
+                              onOpenModel={handleOpenModelCard}
+                            />
+                          )}
+
+                          {sm.message_type === 'image' && sm.media_url && (
+                            <button
+                              type="button"
+                              onClick={() => setFullscreenImageUrl(resolveChatMediaUrl(sm.media_url))}
+                              className="inline-block rounded-xl overflow-hidden border border-slate-200 cursor-pointer"
+                            >
+                              <img
+                                src={resolveChatMediaUrl(sm.media_url)}
+                                alt="صورة محفوظة"
+                                className="max-h-48 object-contain"
+                              />
+                            </button>
+                          )}
+
+                          {sm.message_type === 'voice' && sm.media_url && (
+                            <div className="max-w-xs bg-slate-100 rounded-xl p-2">
+                              <VoiceMessagePlayer
+                                src={sm.media_url}
+                                durationSeconds={sm.audio_duration_seconds}
+                                isMine={false}
+                              />
+                            </div>
+                          )}
+
+                          {sm.content && (
+                            <p className="text-xs font-semibold text-slate-800 whitespace-pre-wrap">
+                              {sm.content}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            ) : sidebarTab === 'deleted_audit' && isSudo ? (
               /* ----------------- SUDO DELETED AUDIT PANEL (48H) ----------------- */
               <div className="flex-1 flex flex-col min-h-0">
                 <div className="p-3.5 sm:px-5 border-b border-rose-200 bg-rose-50/70 flex items-center justify-between gap-2 shrink-0">
@@ -1183,6 +1776,14 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                           <p className="text-xs font-semibold text-slate-800 whitespace-pre-wrap bg-slate-50 p-2.5 rounded-xl">
                             {item.original_content}
                           </p>
+                        )}
+
+                        {item.message_type === 'model_card' && item.attached_model_snapshot && (
+                          <ChatModelCardBubble
+                            snapshot={item.attached_model_snapshot}
+                            isMine={false}
+                            onOpenModel={handleOpenModelCard}
+                          />
                         )}
 
                         {item.message_type === 'image' && item.media_url && (
@@ -1276,8 +1877,69 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Header Right Controls: Ring button (direct) OR Manage Members (group) */}
-                  <div className="flex items-center gap-2 shrink-0">
+                  {/* Header Right Controls: Search + Media Drawer + Mute + Ring/Manage Members */}
+                  <div className="flex items-center gap-1.5 flex-wrap justify-end shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowInChatSearch((v) => {
+                          const next = !v;
+                          if (!next && inChatSearchQuery.trim() && selectedConvId) {
+                            setInChatSearchQuery('');
+                            loadMessages(selectedConvId, false, '');
+                          }
+                          return next;
+                        });
+                      }}
+                      title="بحث في رسائل المحادثة"
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-bold border transition cursor-pointer ${
+                        showInChatSearch
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                      }`}
+                    >
+                      <Search className="w-3.5 h-3.5" />
+                      <span className="hidden lg:inline">بحث</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowMediaDrawer((v) => !v)}
+                      title="درج الوسائط والموديلات (صور / ريكوردات / موديلات)"
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-bold border transition cursor-pointer ${
+                        showMediaDrawer
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                      }`}
+                    >
+                      <FolderOpen className="w-3.5 h-3.5" />
+                      <span className="hidden lg:inline">الوسائط</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleToggleMute}
+                      title={
+                        selectedConvIsMuted
+                          ? 'إلغاء كتم صوت المحادثة'
+                          : 'كتم صوت المحادثة (يبقى المنشن @ والرنة مفعّلين)'
+                      }
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-bold border transition cursor-pointer ${
+                        selectedConvIsMuted
+                          ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'
+                          : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                      }`}
+                    >
+                      {selectedConvIsMuted ? (
+                        <BellOff className="w-3.5 h-3.5" />
+                      ) : (
+                        <Volume2 className="w-3.5 h-3.5" />
+                      )}
+                      <span className="hidden xl:inline">
+                        {selectedConvIsMuted ? 'إلغاء الكتم' : 'كتم'}
+                      </span>
+                    </button>
+
                     {selectedConv.conversation_type === 'direct' ? (
                       <button
                         type="button"
@@ -1304,11 +1966,109 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-violet-50 hover:bg-violet-100 text-violet-800 border border-violet-200 text-xs font-black transition cursor-pointer"
                       >
                         <Users className="w-3.5 h-3.5" />
-                        <span>إدارة الأعضاء</span>
+                        <span className="hidden sm:inline">إدارة الأعضاء</span>
                       </button>
                     )}
                   </div>
                 </div>
+
+                {/* Inline In-Chat Search Bar */}
+                {showInChatSearch && (
+                  <div className="px-3.5 py-2 bg-indigo-50/70 border-b border-indigo-200 flex items-center gap-2 shrink-0">
+                    <Search className="w-4 h-4 text-indigo-600 shrink-0" />
+                    <input
+                      type="text"
+                      autoFocus
+                      value={inChatSearchQuery}
+                      onChange={(e) => setInChatSearchQuery(e.target.value)}
+                      placeholder="ابحث داخل رسائل هذه المحادثة أو كود الموديل..."
+                      className="flex-1 bg-white px-3 py-1.5 rounded-xl border border-indigo-200 text-xs font-semibold focus:outline-hidden"
+                    />
+                    {inChatSearchQuery.trim() && (
+                      <span className="text-[10px] font-black text-indigo-700 tabular-nums shrink-0">
+                        {toLatinDigits(messages.length)} نتيجة
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowInChatSearch(false);
+                        setInChatSearchQuery('');
+                        if (selectedConvId) loadMessages(selectedConvId, false, '');
+                      }}
+                      className="p-1 rounded-lg hover:bg-indigo-100 text-indigo-700 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+
+                {/* Media & Models Drawer */}
+                {showMediaDrawer && (
+                  <ChatMediaDrawer
+                    media={convMedia}
+                    loading={loadingMedia}
+                    onOpenImage={(url) => setFullscreenImageUrl(url)}
+                    onOpenModel={handleOpenModelCard}
+                    onClose={() => setShowMediaDrawer(false)}
+                  />
+                )}
+
+                {/* Pinned Messages Bar (📌) */}
+                {activePinnedMsg && (
+                  <div className="px-3.5 py-2 bg-amber-50/90 border-b border-amber-200 flex items-center justify-between gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => scrollToMessage(activePinnedMsg.id)}
+                      className="flex items-center gap-2 min-w-0 flex-1 text-start cursor-pointer group"
+                    >
+                      <Pin className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 text-[10px] font-black text-amber-800">
+                          <span>رسالة مثبتة</span>
+                          {pinnedMessages.length > 1 && (
+                            <span className="tabular-nums text-amber-600">
+                              ({toLatinDigits((activePinIndex % pinnedMessages.length) + 1)} /{' '}
+                              {toLatinDigits(pinnedMessages.length)})
+                            </span>
+                          )}
+                          {activePinnedMsg.pinned_by_name && (
+                            <span className="text-amber-600 font-semibold truncate">
+                              • بواسطة {activePinnedMsg.pinned_by_name}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs font-bold text-slate-800 truncate group-hover:text-indigo-700 transition">
+                          {activePinnedMsg.message_type === 'model_card'
+                            ? `🏷️ موديل ${toLatinDigits(activePinnedMsg.attached_model_snapshot?.model_code || '')}`
+                            : activePinnedMsg.content ||
+                              (activePinnedMsg.message_type === 'image' ? '🖼️ صورة' : '🎤 رسالة صوتية')}
+                        </p>
+                      </div>
+                    </button>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      {pinnedMessages.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setActivePinIndex((i) => (i + 1) % pinnedMessages.length)}
+                          className="px-2 py-1 rounded-lg bg-white hover:bg-amber-100 border border-amber-200 text-[10px] font-black text-amber-800 cursor-pointer"
+                          title="الرسالة المثبتة التالية"
+                        >
+                          التالي
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleTogglePin(activePinnedMsg)}
+                        title="فك التثبيت"
+                        className="p-1 rounded-lg hover:bg-amber-200/60 text-amber-700 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Inline Group Members Manager Drawer */}
                 {showManageMembers && selectedConv.conversation_type === 'group' && (
@@ -1411,44 +2171,165 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                     messages.map((msg) => {
                       const isMe = msg.sender_key === myKey;
                       const showDelete = canDeleteMessageNow(msg);
+                      const isHighlighted = highlightedMsgId === msg.id;
+                      const readByNames = msg.read_by_names || [];
+                      const readByCount = msg.read_by_count || 0;
+                      const isReadByAll = Boolean(msg.is_read_by_all);
+                      const isGroupConv = selectedConv.conversation_type === 'group';
+                      const reactions = msg.reactions || [];
 
                       return (
                         <div
                           key={msg.id}
-                          className={`flex flex-col ${isMe ? 'items-start' : 'items-end'}`}
+                          id={`chat-msg-${msg.id}`}
+                          className={`group/msg flex flex-col rounded-2xl transition-colors duration-500 ${
+                            isMe ? 'items-start' : 'items-end'
+                          } ${isHighlighted ? 'bg-amber-100/80 p-1.5 -m-1.5' : ''}`}
                         >
-                          <div className="flex items-center gap-2 text-[10px] font-bold text-slate-400 mb-0.5 px-1">
-                            <span>{isMe ? 'أنت' : msg.sender_name}</span>
+                          {/* Sender + Time + Hover Action Bar */}
+                          <div className="flex items-center gap-1.5 flex-wrap text-[10px] font-bold text-slate-400 mb-0.5 px-1">
+                            <span className="text-slate-600">{isMe ? 'أنت' : msg.sender_name}</span>
                             <span className="tabular-nums">
                               {formatLatinTime(msg.created_at, {
                                 hour: '2-digit',
                                 minute: '2-digit'
                               })}
                             </span>
-                            {showDelete && (
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteMessage(msg, false)}
-                                title={
-                                  isSudo
-                                    ? 'حذف الرسالة (Soft Delete لمدة 48 ساعة)'
-                                    : 'حذف الرسالة (متاح خلال ساعتين فقط)'
-                                }
-                                className="inline-flex items-center gap-0.5 text-rose-500 hover:text-rose-700 transition cursor-pointer"
-                              >
-                                <Trash2 className="w-3 h-3" />
-                                <span>حذف</span>
-                              </button>
+
+                            {/* Read receipts (✓ / ✓✓) for my own sent messages */}
+                            {isMe && !msg.is_deleted && (
+                              <span className="relative inline-flex items-center">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (readByNames.length > 0) {
+                                      setReadReceiptPopoverId((cur) =>
+                                        cur === msg.id ? null : msg.id
+                                      );
+                                    }
+                                  }}
+                                  title={
+                                    readByNames.length > 0
+                                      ? `قرأها: ${readByNames.join('، ')}`
+                                      : 'تم الإرسال'
+                                  }
+                                  className={`inline-flex items-center gap-0.5 cursor-pointer ${
+                                    isReadByAll || readByCount > 0
+                                      ? 'text-sky-600'
+                                      : 'text-slate-400'
+                                  }`}
+                                >
+                                  {isReadByAll || readByCount > 0 ? (
+                                    <CheckCheck className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <Check className="w-3.5 h-3.5" />
+                                  )}
+                                  {isGroupConv && readByCount > 0 && (
+                                    <span className="text-[9px] font-black tabular-nums">
+                                      {toLatinDigits(readByCount)}
+                                    </span>
+                                  )}
+                                </button>
+
+                                {readReceiptPopoverId === msg.id && readByNames.length > 0 && (
+                                  <div
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="absolute bottom-full start-0 mb-1 z-30 min-w-[160px] max-w-[230px] bg-slate-900 text-white rounded-xl p-2 shadow-lg text-[10px]"
+                                  >
+                                    <p className="font-black text-sky-300 mb-1">
+                                      قرأها ({toLatinDigits(readByNames.length)}):
+                                    </p>
+                                    <p className="leading-relaxed text-slate-100">
+                                      {readByNames.join('، ')}
+                                    </p>
+                                  </div>
+                                )}
+                              </span>
                             )}
-                            {isSudo && !msg.is_deleted && (
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteMessage(msg, true)}
-                                title="مسح نهائي فوري (Sudo)"
-                                className="text-[9px] text-rose-700 hover:underline cursor-pointer"
-                              >
-                                مسح فوري
-                              </button>
+
+                            {/* Clean Hover Action Toolbar */}
+                            {!msg.is_deleted && (
+                              <div className="inline-flex items-center gap-0.5 bg-white/95 border border-slate-200 rounded-full px-1.5 py-0.5 shadow-2xs opacity-100 sm:opacity-0 sm:group-hover/msg:opacity-100 focus-within:opacity-100 transition">
+                                <button
+                                  type="button"
+                                  onClick={() => setReplyingTo(msg)}
+                                  title="رد على الرسالة"
+                                  className="p-0.5 rounded-full hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 cursor-pointer"
+                                >
+                                  <Reply className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setForwardingMsg(msg)}
+                                  title="تحويل الرسالة"
+                                  className="p-0.5 rounded-full hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 cursor-pointer"
+                                >
+                                  <Forward className="w-3 h-3" />
+                                </button>
+                                <span className="w-px h-3 bg-slate-200 mx-0.5" />
+                                {REACTION_EMOJIS.map((em) => (
+                                  <button
+                                    key={em}
+                                    type="button"
+                                    onClick={() => handleReactMessage(msg, em)}
+                                    title={`تفاعل ${em}`}
+                                    className="px-0.5 text-[11px] hover:scale-125 transition cursor-pointer leading-none"
+                                  >
+                                    {em}
+                                  </button>
+                                ))}
+                                <span className="w-px h-3 bg-slate-200 mx-0.5" />
+                                <button
+                                  type="button"
+                                  onClick={() => handleTogglePin(msg)}
+                                  title={msg.is_pinned ? 'فك تثبيت الرسالة' : 'تثبيت الرسالة'}
+                                  className={`p-0.5 rounded-full hover:bg-amber-50 cursor-pointer ${
+                                    msg.is_pinned
+                                      ? 'text-amber-600'
+                                      : 'text-slate-500 hover:text-amber-600'
+                                  }`}
+                                >
+                                  <Pin className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleSaveMessage(msg)}
+                                  title={msg.is_saved ? 'إزالة من المحفوظات' : 'حفظ بنجمة ⭐'}
+                                  className={`p-0.5 rounded-full hover:bg-amber-50 cursor-pointer ${
+                                    msg.is_saved
+                                      ? 'text-amber-500'
+                                      : 'text-slate-500 hover:text-amber-500'
+                                  }`}
+                                >
+                                  <Star
+                                    className={`w-3 h-3 ${msg.is_saved ? 'fill-amber-400' : ''}`}
+                                  />
+                                </button>
+                                {showDelete && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteMessage(msg, false)}
+                                    title={
+                                      isSudo
+                                        ? 'حذف الرسالة (Soft Delete لمدة 48 ساعة)'
+                                        : 'حذف الرسالة (متاح خلال ساعتين فقط)'
+                                    }
+                                    className="p-0.5 rounded-full hover:bg-rose-50 text-rose-500 hover:text-rose-700 cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
+                                )}
+                                {isSudo && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteMessage(msg, true)}
+                                    title="مسح نهائي فوري (Sudo)"
+                                    className="px-1 text-[9px] text-rose-700 hover:underline cursor-pointer"
+                                  >
+                                    فوري
+                                  </button>
+                                )}
+                              </div>
                             )}
                           </div>
 
@@ -1458,12 +2339,81 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                             </div>
                           ) : (
                             <div
-                              className={`max-w-[82%] sm:max-w-[74%] px-3.5 py-2.5 rounded-2xl text-xs font-semibold leading-relaxed shadow-xs space-y-2 ${
+                              className={`max-w-[85%] sm:max-w-[76%] px-3.5 py-2.5 rounded-2xl text-xs font-semibold leading-relaxed shadow-xs space-y-2 ${
                                 isMe
                                   ? 'bg-indigo-600 text-white rounded-br-xs'
                                   : 'bg-white text-slate-800 border border-slate-200 rounded-bl-xs'
-                              }`}
+                              } ${msg.is_pinned ? 'ring-2 ring-amber-400/70' : ''}`}
                             >
+                              {/* Forwarded / Pinned / Require Ack badges */}
+                              {(msg.is_forwarded || msg.is_pinned || msg.require_ack) && (
+                                <div className="flex items-center gap-1.5 flex-wrap text-[9px] font-black">
+                                  {msg.is_forwarded && (
+                                    <span
+                                      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full ${
+                                        isMe
+                                          ? 'bg-white/15 text-indigo-100'
+                                          : 'bg-slate-100 text-slate-500'
+                                      }`}
+                                    >
+                                      <Forward className="w-2.5 h-2.5" />
+                                      <span>رسالة محوّلة</span>
+                                    </span>
+                                  )}
+                                  {msg.is_pinned && (
+                                    <span
+                                      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full ${
+                                        isMe
+                                          ? 'bg-amber-300/25 text-amber-200'
+                                          : 'bg-amber-100 text-amber-800'
+                                      }`}
+                                    >
+                                      <Pin className="w-2.5 h-2.5" />
+                                      <span>مثبتة</span>
+                                    </span>
+                                  )}
+                                  {msg.require_ack && (
+                                    <span
+                                      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full ${
+                                        isMe
+                                          ? 'bg-emerald-300/25 text-emerald-100'
+                                          : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                                      }`}
+                                    >
+                                      <CheckCircle2 className="w-2.5 h-2.5" />
+                                      <span>تعليمات تتطلب تأكيد علم</span>
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+
+                              {/* Reply-to Quoted Preview */}
+                              {msg.reply_to && (
+                                <button
+                                  type="button"
+                                  onClick={() => scrollToMessage(msg.reply_to!.id)}
+                                  className={`w-full text-start px-2.5 py-1.5 rounded-xl border-s-4 text-[11px] transition cursor-pointer ${
+                                    isMe
+                                      ? 'bg-black/15 hover:bg-black/25 border-amber-300 text-indigo-50'
+                                      : 'bg-slate-100 hover:bg-indigo-50 border-indigo-500 text-slate-700'
+                                  }`}
+                                >
+                                  <div className="font-black text-[10px] opacity-85 truncate">
+                                    ↩️ {msg.reply_to.sender_name}
+                                  </div>
+                                  <div className="truncate opacity-90">{msg.reply_to.preview}</div>
+                                </button>
+                              )}
+
+                              {/* Model Card Bubble */}
+                              {msg.message_type === 'model_card' && msg.attached_model_snapshot && (
+                                <ChatModelCardBubble
+                                  snapshot={msg.attached_model_snapshot}
+                                  isMine={isMe}
+                                  onOpenModel={handleOpenModelCard}
+                                />
+                              )}
+
                               {msg.message_type === 'image' && msg.media_url && (
                                 <div className="relative group">
                                   <button
@@ -1501,8 +2451,80 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                               )}
 
                               {msg.content && (
-                                <div className="whitespace-pre-wrap break-words">{msg.content}</div>
+                                <div className="whitespace-pre-wrap break-words">
+                                  {renderTextWithMentions(
+                                    msg.content,
+                                    isMe,
+                                    selectedConvMemberNames
+                                  )}
+                                </div>
                               )}
+
+                              {/* Acknowledge Bar (تأكيد العلم والتنفيذ) */}
+                              {msg.require_ack && (
+                                <div
+                                  className={`pt-2 mt-1 border-t flex flex-wrap items-center justify-between gap-2 ${
+                                    isMe ? 'border-white/20' : 'border-slate-200'
+                                  }`}
+                                >
+                                  {!isMe &&
+                                    (msg.has_acked ? (
+                                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-black">
+                                        <CheckCircle2 className="w-3.5 h-3.5" />
+                                        <span>تم تأكيد العلم والتنفيذ</span>
+                                      </span>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleAcknowledgeMessage(msg)}
+                                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black shadow-xs transition cursor-pointer"
+                                      >
+                                        <CheckCircle2 className="w-3.5 h-3.5" />
+                                        <span>✅ تم العلم والتنفيذ</span>
+                                      </button>
+                                    ))}
+
+                                  <button
+                                    type="button"
+                                    onClick={() => setAckDetailsMsg(msg)}
+                                    title="اضغط لعرض أسماء من أكّد ومن لم يؤكد بعد"
+                                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black tabular-nums transition cursor-pointer ${
+                                      isMe
+                                        ? 'bg-white/20 hover:bg-white/30 text-white'
+                                        : 'bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200'
+                                    }`}
+                                  >
+                                    <span>
+                                      أكّده: {toLatinDigits(msg.ack_count || 0)} /{' '}
+                                      {toLatinDigits(msg.total_recipients || 0)}
+                                    </span>
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Reaction Chips under the bubble */}
+                          {!msg.is_deleted && reactions.length > 0 && (
+                            <div className="flex items-center gap-1 flex-wrap mt-1 px-1">
+                              {reactions.map((rg) => (
+                                <button
+                                  key={rg.emoji}
+                                  type="button"
+                                  onClick={() =>
+                                    handleReactMessage(msg, rg.emoji as ChatReactionEmoji)
+                                  }
+                                  title={rg.user_names.join('، ')}
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-black border transition cursor-pointer tabular-nums ${
+                                    rg.reacted_by_me
+                                      ? 'bg-indigo-50 border-indigo-300 text-indigo-800'
+                                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                                  }`}
+                                >
+                                  <span>{rg.emoji}</span>
+                                  <span>{toLatinDigits(rg.count)}</span>
+                                </button>
+                              ))}
                             </div>
                           )}
                         </div>
@@ -1542,6 +2564,70 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                   </div>
                 )}
 
+                {/* Reply-to Preview Bar */}
+                {replyingTo && (
+                  <div className="px-3.5 py-2 bg-slate-100 border-t border-slate-200 flex items-center justify-between gap-2 shrink-0">
+                    <div className="flex items-center gap-2 min-w-0 border-s-4 border-indigo-600 ps-2.5">
+                      <Reply className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-black text-indigo-800 truncate">
+                          الرد على {replyingTo.sender_name}
+                        </p>
+                        <p className="text-xs font-semibold text-slate-600 truncate">
+                          {replyingTo.message_type === 'model_card'
+                            ? `🏷️ موديل ${toLatinDigits(replyingTo.attached_model_snapshot?.model_code || '')}`
+                            : replyingTo.content ||
+                              (replyingTo.message_type === 'image' ? '🖼️ صورة' : '🎤 رسالة صوتية')}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setReplyingTo(null)}
+                      className="p-1 rounded-full hover:bg-slate-200 text-slate-500 cursor-pointer shrink-0"
+                      title="إلغاء الرد"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+
+                {/* Staged Model Card Preview Bar */}
+                {pendingModel && (
+                  <div className="px-3.5 py-2 bg-violet-50/80 border-t border-violet-200 flex items-center justify-between gap-3 shrink-0">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-11 h-11 rounded-xl overflow-hidden bg-white border border-violet-200 shrink-0 flex items-center justify-center">
+                        {pendingModel.image ? (
+                          <img
+                            src={resolveChatMediaUrl(pendingModel.image)}
+                            alt={pendingModel.model_code}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <Tag className="w-5 h-5 text-violet-500" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-black text-violet-950 truncate tabular-nums">
+                          🏷️ كارت موديل: {toLatinDigits(pendingModel.model_code)}
+                        </p>
+                        <p className="text-[10px] font-bold text-violet-700 truncate">
+                          {pendingModel.factory_name ? `🏭 ${pendingModel.factory_name} • ` : ''}
+                          {pendingModel.status}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPendingModel(null)}
+                      className="p-1.5 rounded-full bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 cursor-pointer shrink-0"
+                      title="إلغاء كارت الموديل"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+
                 {/* Staged Image Preview Bar (from picker or Ctrl+V paste) */}
                 {(pendingImagePreview || isCompressingImage) && (
                   <div className="px-3.5 py-2 bg-indigo-50/70 border-t border-indigo-200 flex items-center justify-between gap-3 shrink-0">
@@ -1578,7 +2664,44 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                 )}
 
                 {/* Bottom Composer Bar */}
-                <div className="p-3 border-t border-slate-200 bg-white shrink-0">
+                <div className="relative p-3 border-t border-slate-200 bg-white shrink-0 space-y-2">
+                  {/* @Mention Autocomplete Popup */}
+                  {mentionQuery !== null && mentionCandidates.length > 0 && !isRecording && (
+                    <div className="absolute bottom-full start-3 end-3 mb-1.5 z-40 bg-white rounded-2xl border border-indigo-200 shadow-xl max-h-48 overflow-y-auto p-1.5 space-y-0.5">
+                      <div className="px-2.5 py-1 text-[10px] font-black text-indigo-600 border-b border-slate-100">
+                        منشن عضو في المحادثة (@)
+                      </div>
+                      {mentionCandidates.map((cand) => (
+                        <button
+                          key={cand.key}
+                          type="button"
+                          onClick={() => handleInsertMention(cand.label, cand.key)}
+                          className="w-full text-start px-2.5 py-1.5 rounded-xl hover:bg-indigo-50 flex items-center justify-between gap-2 transition cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            {cand.key === 'ALL' ? (
+                              <span className="w-6 h-6 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center font-black text-xs shrink-0">
+                                @
+                              </span>
+                            ) : (
+                              <span
+                                className={`w-2 h-2 rounded-full shrink-0 ${
+                                  cand.isOnline ? 'bg-emerald-500' : 'bg-slate-300'
+                                }`}
+                              />
+                            )}
+                            <span className="text-xs font-black text-slate-900 truncate">
+                              @{cand.label}
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-semibold text-slate-400 truncate">
+                            {cand.subtitle}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
                   {isRecording ? (
                     /* Active Voice Recording UI (Live Timer + Auto-stop at 02:00) */
                     <div className="flex items-center justify-between gap-2 bg-rose-50 border border-rose-200 rounded-2xl px-3.5 py-2">
@@ -1639,59 +2762,106 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                       </div>
                     </div>
                   ) : (
-                    /* Standard Text + Image (Picker + Ctrl+V) + Voice Button */
-                    <form onSubmit={handleSend} className="flex items-center gap-2">
-                      <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept="image/*"
-                        onChange={handleFileInputChange}
-                        className="hidden"
-                      />
+                    /* Standard Text + Image + Voice + Model Card + Require Ack */
+                    <>
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() => setRequireAck((v) => !v)}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black border transition cursor-pointer ${
+                            requireAck
+                              ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                              : 'bg-slate-50 hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 border-slate-200'
+                          }`}
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>☑️ يتطلب تأكيد علم</span>
+                        </button>
 
-                      <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        title="إرسال صورة (أو الصق سكرين شوت بـ Ctrl+V)"
-                        className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-2.5 rounded-full bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 text-xs font-bold transition cursor-pointer shrink-0"
-                      >
-                        <ImageIcon className="w-4 h-4" />
-                        <span className="hidden sm:inline">صورة</span>
-                      </button>
+                        {selectedConv.conversation_type === 'group' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const sep =
+                                messageText && !messageText.endsWith(' ') ? ' ' : '';
+                              handleTextChange(`${messageText}${sep}@`);
+                            }}
+                            className="text-[10px] font-bold text-indigo-600 hover:text-indigo-800 cursor-pointer"
+                          >
+                            اكتب @ لمنشن عضو أو @الكل
+                          </button>
+                        )}
+                      </div>
 
-                      <button
-                        type="button"
-                        onClick={startVoiceRecording}
-                        title="تسجيل ريكورد صوتي (بحد أقصى دقيقتين 02:00)"
-                        className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-2.5 rounded-full bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-200 text-xs font-bold transition cursor-pointer shrink-0"
-                      >
-                        <Mic className="w-4 h-4" />
-                        <span className="hidden sm:inline">ريكورد</span>
-                      </button>
+                      <form onSubmit={handleSend} className="flex items-center gap-1.5 sm:gap-2">
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          accept="image/*"
+                          onChange={handleFileInputChange}
+                          className="hidden"
+                        />
 
-                      <input
-                        type="text"
-                        placeholder={
-                          pendingImageFile
-                            ? 'أضف تعليقاً اختيارياً للصورة ثم اضغط إرسال...'
-                            : `اكتب رسالتك أو الصق سكرين شوت (Ctrl+V)...`
-                        }
-                        value={messageText}
-                        onChange={(e) => handleTextChange(e.target.value)}
-                        onPaste={handlePaste}
-                        onBlur={() => sendTypingHeartbeat('', true)}
-                        className="flex-1 min-w-0 px-3.5 sm:px-4 py-2.5 bg-slate-100 border border-slate-200 rounded-full text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:bg-white transition"
-                      />
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          title="إرسال صورة (أو الصق سكرين شوت بـ Ctrl+V)"
+                          className="inline-flex items-center gap-1 px-2.5 py-2.5 rounded-full bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 text-xs font-bold transition cursor-pointer shrink-0"
+                        >
+                          <ImageIcon className="w-4 h-4" />
+                          <span className="hidden lg:inline">صورة</span>
+                        </button>
 
-                      <button
-                        type="submit"
-                        disabled={isSending || isCompressingImage || (!messageText.trim() && !pendingImageFile)}
-                        className="px-4 sm:px-5 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-black text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer shrink-0"
-                      >
-                        <Send className="w-3.5 h-3.5 rtl:-scale-x-100" />
-                        <span>{isSending ? '...' : 'إرسال'}</span>
-                      </button>
-                    </form>
+                        <button
+                          type="button"
+                          onClick={startVoiceRecording}
+                          title="تسجيل ريكورد صوتي (بحد أقصى دقيقتين 02:00)"
+                          className="inline-flex items-center gap-1 px-2.5 py-2.5 rounded-full bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-200 text-xs font-bold transition cursor-pointer shrink-0"
+                        >
+                          <Mic className="w-4 h-4" />
+                          <span className="hidden lg:inline">ريكورد</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setShowModelPicker(true)}
+                          title="إرفاق كارت موديل في المحادثة"
+                          className="inline-flex items-center gap-1 px-2.5 py-2.5 rounded-full bg-violet-50 hover:bg-violet-600 text-violet-800 hover:text-white border border-violet-200 text-xs font-black transition cursor-pointer shrink-0"
+                        >
+                          <Tag className="w-4 h-4" />
+                          <span className="hidden sm:inline">🏷️ موديل</span>
+                        </button>
+
+                        <input
+                          type="text"
+                          placeholder={
+                            pendingModel
+                              ? `أضف ملاحظة اختيارية على موديل ${toLatinDigits(pendingModel.model_code)} ثم اضغط إرسال...`
+                              : pendingImageFile
+                                ? 'أضف تعليقاً اختيارياً للصورة ثم اضغط إرسال...'
+                                : 'اكتب رسالتك، استخدم @ للمنشن، أو الصق صورة بـ Ctrl+V...'
+                          }
+                          value={messageText}
+                          onChange={(e) => handleTextChange(e.target.value)}
+                          onPaste={handlePaste}
+                          onBlur={() => sendTypingHeartbeat('', true)}
+                          className="flex-1 min-w-0 px-3.5 sm:px-4 py-2.5 bg-slate-100 border border-slate-200 rounded-full text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:bg-white transition"
+                        />
+
+                        <button
+                          type="submit"
+                          disabled={
+                            isSending ||
+                            isCompressingImage ||
+                            (!messageText.trim() && !pendingImageFile && !pendingModel)
+                          }
+                          className="px-4 sm:px-5 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-black text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer shrink-0"
+                        >
+                          <Send className="w-3.5 h-3.5 rtl:-scale-x-100" />
+                          <span>{isSending ? '...' : 'إرسال'}</span>
+                        </button>
+                      </form>
+                    </>
                   )}
                 </div>
               </>
@@ -1825,6 +2995,40 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
             </div>
           </form>
         </div>
+      )}
+
+      {/* Phase 2 Modals: Model Picker, Forward, Ack Details, Quick Model Preview */}
+      {showModelPicker && (
+        <ChatModelPickerModal
+          models={models || []}
+          onSelect={(model) => {
+            clearPendingImage();
+            setPendingModel(model);
+            setShowModelPicker(false);
+          }}
+          onClose={() => setShowModelPicker(false)}
+        />
+      )}
+
+      {forwardingMsg && (
+        <ChatForwardModal
+          message={forwardingMsg}
+          conversations={conversations}
+          submitting={isForwarding}
+          onConfirm={handleForwardConfirm}
+          onClose={() => setForwardingMsg(null)}
+        />
+      )}
+
+      {ackDetailsMsg && (
+        <ChatAckDetailsModal message={ackDetailsMsg} onClose={() => setAckDetailsMsg(null)} />
+      )}
+
+      {quickPreviewModel && (
+        <ChatModelQuickPreviewModal
+          snapshot={quickPreviewModel}
+          onClose={() => setQuickPreviewModel(null)}
+        />
       )}
 
       {/* Fullscreen Image Lightbox */}

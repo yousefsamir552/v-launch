@@ -320,6 +320,23 @@ export const App: React.FC = () => {
     stepBackOrNavigate(() => handleNavigate(fallbackTab));
   };
 
+  const handleOpenModelFromChat = (modelId: string): boolean => {
+    if (!modelId) return false;
+    if (canAccessTab('model_details')) {
+      handleNavigate('model_details', modelId);
+      return true;
+    }
+    if (canAccessTab('cutting_details')) {
+      handleNavigate('cutting_details', modelId);
+      return true;
+    }
+    if (canAccessTab('unified_model_cards')) {
+      handleNavigate('unified_model_cards', modelId);
+      return true;
+    }
+    return false;
+  };
+
   const handleLogout = () => {
     logout();
   };
@@ -342,6 +359,7 @@ export const App: React.FC = () => {
       <Navbar
         currentTab={currentTab}
         setCurrentTab={(tab) => handleNavigate(tab)}
+        onOpenModel={handleOpenModelFromChat}
         onLogout={handleLogout}
       />
 

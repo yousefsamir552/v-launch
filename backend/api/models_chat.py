@@ -24,11 +24,15 @@ CHAT_CONVERSATION_TYPE_CHOICES = [
 CHAT_MESSAGE_TYPE_TEXT = 'text'
 CHAT_MESSAGE_TYPE_IMAGE = 'image'
 CHAT_MESSAGE_TYPE_VOICE = 'voice'
+CHAT_MESSAGE_TYPE_MODEL_CARD = 'model_card'
 CHAT_MESSAGE_TYPE_CHOICES = [
     (CHAT_MESSAGE_TYPE_TEXT, 'نص'),
     (CHAT_MESSAGE_TYPE_IMAGE, 'صورة'),
     (CHAT_MESSAGE_TYPE_VOICE, 'رسالة صوتية'),
+    (CHAT_MESSAGE_TYPE_MODEL_CARD, 'كارت موديل'),
 ]
+
+CHAT_ALLOWED_REACTION_EMOJIS = ('👍', '✅', '👀')
 
 CHAT_TYPING_MODE_IDLE = ''
 CHAT_TYPING_MODE_TYPING = 'typing'
@@ -139,6 +143,7 @@ class ChatMembership(models.Model):
     user_key = models.CharField(max_length=120, db_index=True, verbose_name='معرف المستخدم')
     user_name = models.CharField(max_length=150, blank=True, default='', verbose_name='اسم المستخدم')
     is_admin = models.BooleanField(default=False, verbose_name='مشرف الجروب')
+    is_muted = models.BooleanField(default=False, verbose_name='كتم صوت المحادثة')
     joined_at = models.DateTimeField(auto_now_add=True)
     last_read_at = models.DateTimeField(null=True, blank=True, verbose_name='آخر وقت قراءة')
 
@@ -195,6 +200,49 @@ class ChatMessage(models.Model):
         null=True,
         blank=True,
         verbose_name='مدة الريكورد بالثواني',
+    )
+    attached_model_id = models.CharField(
+        max_length=120,
+        blank=True,
+        default='',
+        db_index=True,
+        verbose_name='معرف الموديل المرفق',
+    )
+    attached_model_snapshot = models.JSONField(
+        null=True,
+        blank=True,
+        verbose_name='لقطة بيانات كارت الموديل',
+    )
+    reply_to = models.ForeignKey(
+        'self',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='replies',
+        verbose_name='رد على رسالة',
+    )
+    is_forwarded = models.BooleanField(default=False, verbose_name='رسالة محوّلة')
+    mentioned_user_keys = models.JSONField(
+        default=list,
+        blank=True,
+        verbose_name='معرفات المستخدمين المذكورين',
+    )
+    mentions_all = models.BooleanField(default=False, db_index=True, verbose_name='منشن للكل')
+    is_pinned = models.BooleanField(default=False, db_index=True, verbose_name='رسالة مثبتة')
+    pinned_at = models.DateTimeField(null=True, blank=True, verbose_name='وقت التثبيت')
+    pinned_by = models.ForeignKey(
+        UserProfile,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='pinned_chat_messages',
+        verbose_name='ثُبتت بواسطة',
+    )
+    pinned_by_key = models.CharField(max_length=120, blank=True, default='')
+    pinned_by_name = models.CharField(max_length=150, blank=True, default='')
+    require_ack = models.BooleanField(
+        default=False,
+        verbose_name='تتطلب تأكيد العلم والتنفيذ',
     )
     is_deleted = models.BooleanField(default=False, db_index=True, verbose_name='محذوفة (Soft Delete)')
     deleted_at = models.DateTimeField(null=True, blank=True, db_index=True, verbose_name='تاريخ الحذف')
@@ -330,10 +378,94 @@ class UserPresence(models.Model):
         return f'{self.user_name or self.user_key} ({self.last_seen_at})'
 
 
+class ChatMessageReaction(models.Model):
+    """ريأكشن سريع على رسالة شات (👍 / ✅ / 👀)."""
+
+    message = models.ForeignKey(
+        ChatMessage,
+        on_delete=models.CASCADE,
+        related_name='reactions',
+        verbose_name='الرسالة',
+    )
+    user_key = models.CharField(max_length=120, db_index=True, verbose_name='معرف المستخدم')
+    user_name = models.CharField(max_length=150, blank=True, default='', verbose_name='اسم المستخدم')
+    emoji = models.CharField(max_length=16, verbose_name='الريأكشن')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('message', 'user_key', 'emoji')
+        ordering = ['created_at', 'id']
+        verbose_name = 'تفاعل على رسالة'
+        verbose_name_plural = 'التفاعلات على الرسائل'
+
+    def __str__(self):
+        return f'{self.emoji} by {self.user_name or self.user_key} on #{self.message_id}'
+
+
+class ChatMessageAck(models.Model):
+    """تأكيد العلم والتنفيذ على رسائل التعليمات المهمة (بالاسم والوقت)."""
+
+    message = models.ForeignKey(
+        ChatMessage,
+        on_delete=models.CASCADE,
+        related_name='acks',
+        verbose_name='الرسالة',
+    )
+    user_key = models.CharField(max_length=120, db_index=True, verbose_name='معرف المستخدم')
+    user_name = models.CharField(max_length=150, blank=True, default='', verbose_name='اسم المستخدم')
+    acknowledged_at = models.DateTimeField(auto_now_add=True, verbose_name='وقت التأكيد')
+
+    class Meta:
+        unique_together = ('message', 'user_key')
+        ordering = ['acknowledged_at', 'id']
+        verbose_name = 'تأكيد علم وتنفيذ'
+        verbose_name_plural = 'تأكيدات العلم والتنفيذ'
+
+    def __str__(self):
+        return f'Ack by {self.user_name or self.user_key} on #{self.message_id}'
+
+
+class ChatSavedMessage(models.Model):
+    """الرسائل المحفوظة بنجمة ⭐ للمستخدم عبر جميع المحادثات."""
+
+    user_key = models.CharField(max_length=120, db_index=True, verbose_name='معرف المستخدم')
+    message = models.ForeignKey(
+        ChatMessage,
+        on_delete=models.CASCADE,
+        related_name='saved_entries',
+        verbose_name='الرسالة',
+    )
+    saved_at = models.DateTimeField(auto_now_add=True, db_index=True, verbose_name='وقت الحفظ')
+
+    class Meta:
+        unique_together = ('user_key', 'message')
+        ordering = ['-saved_at', '-id']
+        verbose_name = 'رسالة محفوظة'
+        verbose_name_plural = 'الرسائل المحفوظة'
+
+    def __str__(self):
+        return f'Saved #{self.message_id} by {self.user_key}'
+
+
+def is_media_storage_key_in_use(storage_key: str, exclude_message_id=None) -> bool:
+    """
+    يتحقق مما إذا كانت هناك رسالة أخرى في قاعدة البيانات ما زالت تشير إلى نفس
+    `media_storage_key` (مثلاً بسبب تحويل الرسالة Forward دون إعادة الرفع على R2).
+    """
+    key = (storage_key or '').strip()
+    if not key:
+        return False
+    qs = ChatMessage.objects.filter(media_storage_key=key)
+    if exclude_message_id is not None:
+        qs = qs.exclude(pk=exclude_message_id)
+    return qs.exists()
+
+
 def purge_expired_deleted_chat_messages(now=None) -> dict:
     """
     حذف نهائي لجميع الرسائل المحذوفة (Soft Delete) التي انتهت مهلة الـ 48 ساعة الخاصة بها
-    مع تنظيف ملفات الصور والريكوردات المرتبطة بها من Cloudflare R2 بأمان.
+    مع تنظيف ملفات الصور والريكوردات المرتبطة بها من Cloudflare R2 بأمان
+    ودون حذف أي ملف ما زال مستخدماً في رسالة أخرى (مثلاً بعد التحويل Forward).
     """
     cutoff = now or timezone.now()
     expired_qs = ChatMessage.objects.filter(
@@ -346,7 +478,7 @@ def purge_expired_deleted_chat_messages(now=None) -> dict:
 
     for msg in list(expired_qs):
         storage_key = (msg.media_storage_key or '').strip()
-        if storage_key:
+        if storage_key and not is_media_storage_key_in_use(storage_key, exclude_message_id=msg.pk):
             try:
                 if delete_object_by_key(storage_key):
                     media_deleted_count += 1

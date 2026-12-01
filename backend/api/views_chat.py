@@ -16,12 +16,15 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models_auth import UserProfile
+from .models_production import ModelItem
 from .models_chat import (
+    CHAT_ALLOWED_REACTION_EMOJIS,
     CHAT_CONVERSATION_TYPE_DIRECT,
     CHAT_CONVERSATION_TYPE_GROUP,
     CHAT_DELETED_PLACEHOLDER,
     CHAT_MAX_VOICE_DURATION_SECONDS,
     CHAT_MESSAGE_TYPE_IMAGE,
+    CHAT_MESSAGE_TYPE_MODEL_CARD,
     CHAT_MESSAGE_TYPE_TEXT,
     CHAT_MESSAGE_TYPE_VOICE,
     CHAT_ONLINE_WINDOW_SECONDS,
@@ -36,9 +39,13 @@ from .models_chat import (
     ChatConversation,
     ChatMembership,
     ChatMessage,
+    ChatMessageAck,
+    ChatMessageReaction,
     ChatRing,
+    ChatSavedMessage,
     UserPresence,
     chat_user_key,
+    is_media_storage_key_in_use,
     make_direct_conversation_key,
     maybe_purge_expired_deleted_chat_messages,
     purge_expired_deleted_chat_messages,
@@ -158,21 +165,173 @@ def _build_presence_maps(now, viewer_is_sudo: bool):
     return online_keys, last_seen_map
 
 
-def _compute_unread_counts(memberships, my_key: str):
-    """Computes (per_conversation_unread_dict, total_unread_count) accurately."""
+def _member_display_name(mem: ChatMembership) -> str:
+    prof = getattr(mem, 'user', None)
+    if prof is not None:
+        return (prof.real_name or prof.username or mem.user_name or mem.user_key or 'مستخدم').strip()
+    return (mem.user_name or mem.user_key or 'مستخدم').strip()
+
+
+def _message_mentions_user(msg_mentions_all: bool, msg_mentioned_keys, user_key: str) -> bool:
+    if msg_mentions_all:
+        return True
+    if not user_key or not msg_mentioned_keys:
+        return False
+    return str(user_key) in [str(k) for k in msg_mentioned_keys]
+
+
+def _compute_unread_stats(memberships, my_key: str) -> dict:
+    """
+    Computes unread counts and unread mention counts across conversations,
+    separating muted vs unmuted conversations in a 100% SQLite + PostgreSQL safe way.
+    """
     per_conv = {}
+    per_conv_mentions = {}
+    muted_conv_ids = []
     total = 0
+    unmuted_total = 0
+    muted_total = 0
+    total_mentions = 0
+
     for mem in memberships:
+        if mem.is_muted:
+            muted_conv_ids.append(mem.conversation_id)
         qs = ChatMessage.objects.filter(
             conversation_id=mem.conversation_id,
             is_deleted=False,
         ).exclude(sender_key=my_key)
         if mem.last_read_at is not None:
             qs = qs.filter(created_at__gt=mem.last_read_at)
-        cnt = qs.count()
-        per_conv[str(mem.conversation_id)] = cnt
+
+        rows = list(qs.values_list('mentions_all', 'mentioned_user_keys'))
+        cnt = len(rows)
+        mention_cnt = sum(
+            1 for m_all, m_keys in rows if _message_mentions_user(bool(m_all), m_keys, my_key)
+        )
+        cid_str = str(mem.conversation_id)
+        per_conv[cid_str] = cnt
+        per_conv_mentions[cid_str] = mention_cnt
         total += cnt
-    return per_conv, total
+        total_mentions += mention_cnt
+        if mem.is_muted:
+            muted_total += cnt
+        else:
+            unmuted_total += cnt
+
+    return {
+        'per_conv_unread': per_conv,
+        'per_conv_mentions': per_conv_mentions,
+        'total_unread': total,
+        'unmuted_unread': unmuted_total,
+        'muted_unread': muted_total,
+        'total_unread_mentions': total_mentions,
+        'muted_conv_ids': muted_conv_ids,
+    }
+
+
+def _compute_unread_counts(memberships, my_key: str):
+    """Computes (per_conversation_unread_dict, total_unread_count) accurately."""
+    stats = _compute_unread_stats(memberships, my_key)
+    return stats['per_conv_unread'], stats['total_unread']
+
+
+def _build_model_card_snapshot(model_id_raw, fallback_snapshot=None):
+    """
+    Resolves a ModelItem by client_id, integer pk, or model_code and builds a canonical
+    snapshot dict for `message_type='model_card'`.
+    Returns `(attached_model_id, snapshot_dict)` or `(None, None)` if invalid.
+    """
+    model_obj = None
+    if model_id_raw not in (None, ''):
+        model_obj = resolve_by_id(ModelItem, model_id_raw)
+        if model_obj is not None:
+            model_obj = (
+                ModelItem.objects.select_related('factory')
+                .filter(pk=model_obj.pk, is_deleted=False)
+                .first()
+            )
+        if model_obj is None:
+            model_obj = (
+                ModelItem.objects.select_related('factory')
+                .filter(model_code__iexact=str(model_id_raw).strip(), is_deleted=False)
+                .first()
+            )
+
+    if model_obj is not None:
+        ext_id = get_ext_id(model_obj)
+        factory_name = model_obj.factory.name if model_obj.factory else ''
+        factory_id = get_ext_id(model_obj.factory) if model_obj.factory else None
+        description = (model_obj.design_notes or model_obj.model_type or '').strip()
+        snapshot = {
+            'id': ext_id,
+            'model_pk': model_obj.pk,
+            'model_code': model_obj.model_code or '',
+            'image': model_obj.image or '',
+            'factory_id': factory_id,
+            'factory_name': factory_name,
+            'status': model_obj.status or '',
+            'model_type': model_obj.model_type or '',
+            'description': description[:500],
+        }
+        return ext_id, snapshot
+
+    if isinstance(fallback_snapshot, dict) and str(fallback_snapshot.get('model_code') or '').strip():
+        mid = str(model_id_raw or fallback_snapshot.get('id') or '').strip()
+        snapshot = {
+            'id': mid,
+            'model_pk': fallback_snapshot.get('model_pk'),
+            'model_code': str(fallback_snapshot.get('model_code') or '').strip(),
+            'image': str(fallback_snapshot.get('image') or '').strip(),
+            'factory_id': fallback_snapshot.get('factory_id'),
+            'factory_name': str(fallback_snapshot.get('factory_name') or '').strip(),
+            'status': str(fallback_snapshot.get('status') or '').strip(),
+            'model_type': str(fallback_snapshot.get('model_type') or '').strip(),
+            'description': str(fallback_snapshot.get('description') or '').strip()[:500],
+        }
+        return mid, snapshot
+
+    return None, None
+
+
+def _extract_mentions(content: str, raw_mentioned_keys, raw_mentions_all, conv_memberships, sender_key: str):
+    """Normalizes explicit + text-detected @mentions and @الكل / @all."""
+    text = content or ''
+    text_lower = text.lower()
+    mentions_all = bool(
+        parse_bool_flag(raw_mentions_all, default=False)
+        or '@الكل' in text
+        or '@all' in text_lower
+    )
+
+    valid_member_keys = {m.user_key for m in conv_memberships}
+    keys = []
+    seen = set()
+
+    if isinstance(raw_mentioned_keys, list):
+        for raw_k in raw_mentioned_keys:
+            k = str(raw_k or '').strip()
+            if k and k not in seen and (not valid_member_keys or k in valid_member_keys):
+                seen.add(k)
+                keys.append(k)
+
+    if '@' in text:
+        for mem in conv_memberships:
+            if mem.user_key == sender_key or mem.user_key in seen:
+                continue
+            prof = getattr(mem, 'user', None)
+            candidates = []
+            if prof and prof.username:
+                candidates.append(prof.username)
+            disp = _member_display_name(mem)
+            if disp:
+                candidates.append(disp)
+            for cand in candidates:
+                if cand and f'@{cand.lower()}' in text_lower:
+                    seen.add(mem.user_key)
+                    keys.append(mem.user_key)
+                    break
+
+    return keys, mentions_all
 
 
 def _message_preview_text(msg: ChatMessage) -> str:
@@ -184,14 +343,152 @@ def _message_preview_text(msg: ChatMessage) -> str:
         dur = msg.audio_duration_seconds or 0
         mins, secs = divmod(int(dur), 60)
         return f'🎤 رسالة صوتية ({mins:02d}:{secs:02d})'
+    if msg.message_type == CHAT_MESSAGE_TYPE_MODEL_CARD:
+        snap = msg.attached_model_snapshot if isinstance(msg.attached_model_snapshot, dict) else {}
+        code = str(snap.get('model_code') or msg.attached_model_id or '').strip()
+        caption = (msg.content or '').strip()
+        base = f'🏷️ موديل {code}' if code else '🏷️ كارت موديل'
+        return f'{base} — {caption}' if caption else base
     return (msg.content or '').strip()
 
 
-def _serialize_message(msg: ChatMessage, viewer_key: str, viewer_is_sudo: bool, now=None) -> dict:
+def _serialize_reactions(reactions_list, viewer_key: str) -> list:
+    grouped = {}
+    for r in reactions_list:
+        grouped.setdefault(r.emoji, []).append(r)
+
+    ordered_emojis = [e for e in CHAT_ALLOWED_REACTION_EMOJIS if e in grouped]
+    for e in grouped:
+        if e not in ordered_emojis:
+            ordered_emojis.append(e)
+
+    result = []
+    for emoji in ordered_emojis:
+        entries = grouped[emoji]
+        result.append({
+            'emoji': emoji,
+            'count': len(entries),
+            'reacted_by_me': any(e.user_key == viewer_key for e in entries),
+            'users': [
+                {'user_key': e.user_key, 'user_name': e.user_name or e.user_key}
+                for e in entries
+            ],
+            'user_names': [e.user_name or e.user_key for e in entries],
+        })
+    return result
+
+
+def _serialize_ack_info(msg: ChatMessage, conv_memberships, acks_list, viewer_key: str) -> dict:
+    if not msg.require_ack or msg.is_deleted:
+        return {
+            'require_ack': False,
+            'ack_count': 0,
+            'total_recipients': 0,
+            'has_acked': False,
+            'acked_by': [],
+            'acked_names': [],
+            'pending_by': [],
+            'pending_names': [],
+        }
+
+    recipients = [m for m in conv_memberships if m.user_key != msg.sender_key]
+    acked_by = [
+        {
+            'user_key': a.user_key,
+            'user_name': a.user_name or a.user_key,
+            'acknowledged_at': a.acknowledged_at.isoformat() if a.acknowledged_at else None,
+        }
+        for a in acks_list
+    ]
+    acked_keys = {a.user_key for a in acks_list}
+    pending_by = [
+        {
+            'user_key': m.user_key,
+            'user_name': _member_display_name(m),
+        }
+        for m in recipients
+        if m.user_key not in acked_keys
+    ]
+    return {
+        'require_ack': True,
+        'ack_count': len(acked_by),
+        'total_recipients': len(recipients),
+        'has_acked': viewer_key in acked_keys,
+        'acked_by': acked_by,
+        'acked_names': [item['user_name'] for item in acked_by],
+        'pending_by': pending_by,
+        'pending_names': [item['user_name'] for item in pending_by],
+    }
+
+
+def _serialize_read_receipts(msg: ChatMessage, conv_memberships) -> dict:
+    if msg.is_deleted:
+        return {
+            'read_by_count': 0,
+            'read_by_names': [],
+            'is_read_by_all': False,
+        }
+    other_members = [m for m in conv_memberships if m.user_key != msg.sender_key]
+    read_by_names = [
+        _member_display_name(m)
+        for m in other_members
+        if m.last_read_at is not None and msg.created_at is not None and m.last_read_at >= msg.created_at
+    ]
+    read_by_count = len(read_by_names)
+    total_other = len(other_members)
+    return {
+        'read_by_count': read_by_count,
+        'read_by_names': read_by_names,
+        'is_read_by_all': bool(total_other > 0 and read_by_count >= total_other),
+    }
+
+
+def _build_bulk_message_context(messages_list, viewer_key: str, preloaded_memberships=None):
+    """Bulk-loads memberships, reactions, acks, and saved flags to avoid N+1 queries."""
+    msg_ids = [m.id for m in messages_list if m.id]
+    conv_ids = list({m.conversation_id for m in messages_list if m.conversation_id})
+
+    memberships_by_conv = {}
+    if preloaded_memberships is not None:
+        for mem in preloaded_memberships:
+            memberships_by_conv.setdefault(mem.conversation_id, []).append(mem)
+    elif conv_ids:
+        for mem in ChatMembership.objects.select_related('user').filter(conversation_id__in=conv_ids):
+            memberships_by_conv.setdefault(mem.conversation_id, []).append(mem)
+
+    reactions_by_msg = {}
+    acks_by_msg = {}
+    saved_ids = set()
+
+    if msg_ids:
+        for r in ChatMessageReaction.objects.filter(message_id__in=msg_ids).order_by('created_at', 'id'):
+            reactions_by_msg.setdefault(r.message_id, []).append(r)
+        for a in ChatMessageAck.objects.filter(message_id__in=msg_ids).order_by('acknowledged_at', 'id'):
+            acks_by_msg.setdefault(a.message_id, []).append(a)
+        saved_ids = set(
+            ChatSavedMessage.objects.filter(
+                user_key=viewer_key,
+                message_id__in=msg_ids,
+            ).values_list('message_id', flat=True)
+        )
+
+    return memberships_by_conv, reactions_by_msg, acks_by_msg, saved_ids
+
+
+def _serialize_message(
+    msg: ChatMessage,
+    viewer_key: str,
+    viewer_is_sudo: bool,
+    now=None,
+    conv_memberships=None,
+    reactions_list=None,
+    acks_list=None,
+    is_saved=None,
+) -> dict:
     """
     Serializes a ChatMessage for standard chat views.
-    CRITICAL PRIVACY RULE: When `is_deleted=True`, NEVER expose `content` or `media_url`
-    (or `media_storage_key`) in the JSON payload.
+    CRITICAL PRIVACY RULE: When `is_deleted=True`, NEVER expose `content`, `media_url`,
+    `media_storage_key`, `attached_model_id`, or `attached_model_snapshot` in the JSON payload.
     """
     ts = now or timezone.now()
     if msg.is_deleted:
@@ -204,6 +501,29 @@ def _serialize_message(msg: ChatMessage, viewer_key: str, viewer_is_sudo: bool, 
             'content': CHAT_DELETED_PLACEHOLDER,
             'media_url': '',
             'audio_duration_seconds': None,
+            'attached_model_id': '',
+            'attached_model_snapshot': None,
+            'reply_to_id': None,
+            'reply_to': None,
+            'is_forwarded': False,
+            'mentioned_user_keys': [],
+            'mentions_all': False,
+            'is_pinned': False,
+            'pinned_at': None,
+            'pinned_by_name': '',
+            'require_ack': False,
+            'ack_count': 0,
+            'total_recipients': 0,
+            'has_acked': False,
+            'acked_by': [],
+            'acked_names': [],
+            'pending_by': [],
+            'pending_names': [],
+            'reactions': [],
+            'is_saved': False,
+            'read_by_count': 0,
+            'read_by_names': [],
+            'is_read_by_all': False,
             'is_deleted': True,
             'deleted_at': msg.deleted_at.isoformat() if msg.deleted_at else None,
             'can_delete': False,
@@ -211,9 +531,37 @@ def _serialize_message(msg: ChatMessage, viewer_key: str, viewer_is_sudo: bool, 
             'created_at': msg.created_at.isoformat() if msg.created_at else None,
         }
 
+    if conv_memberships is None:
+        conv_memberships = list(
+            ChatMembership.objects.select_related('user').filter(conversation_id=msg.conversation_id)
+        )
+    if reactions_list is None:
+        reactions_list = list(msg.reactions.all().order_by('created_at', 'id'))
+    if acks_list is None:
+        acks_list = list(msg.acks.all().order_by('acknowledged_at', 'id')) if msg.require_ack else []
+    if is_saved is None:
+        is_saved = ChatSavedMessage.objects.filter(user_key=viewer_key, message_id=msg.id).exists()
+
     deadline = msg.created_at + timedelta(hours=CHAT_SENDER_DELETE_WINDOW_HOURS) if msg.created_at else ts
     within_window = bool(msg.created_at and (ts - msg.created_at) <= timedelta(hours=CHAT_SENDER_DELETE_WINDOW_HOURS))
     can_delete = bool(viewer_is_sudo or (msg.sender_key == viewer_key and within_window))
+
+    reply_payload = None
+    if msg.reply_to_id:
+        parent = getattr(msg, 'reply_to', None)
+        if parent is not None:
+            reply_payload = {
+                'id': parent.id,
+                'sender_key': parent.sender_key,
+                'sender_name': parent.sender_name or 'مستخدم',
+                'message_type': parent.message_type,
+                'preview': _message_preview_text(parent),
+                'is_deleted': bool(parent.is_deleted),
+            }
+
+    read_info = _serialize_read_receipts(msg, conv_memberships)
+    ack_info = _serialize_ack_info(msg, conv_memberships, acks_list, viewer_key)
+    reactions_payload = _serialize_reactions(reactions_list, viewer_key)
 
     return {
         'id': msg.id,
@@ -224,6 +572,20 @@ def _serialize_message(msg: ChatMessage, viewer_key: str, viewer_is_sudo: bool, 
         'content': msg.content or '',
         'media_url': msg.media_url or '',
         'audio_duration_seconds': msg.audio_duration_seconds,
+        'attached_model_id': msg.attached_model_id or '',
+        'attached_model_snapshot': msg.attached_model_snapshot if msg.message_type == CHAT_MESSAGE_TYPE_MODEL_CARD else None,
+        'reply_to_id': msg.reply_to_id,
+        'reply_to': reply_payload,
+        'is_forwarded': bool(msg.is_forwarded),
+        'mentioned_user_keys': list(msg.mentioned_user_keys or []),
+        'mentions_all': bool(msg.mentions_all),
+        'is_pinned': bool(msg.is_pinned),
+        'pinned_at': msg.pinned_at.isoformat() if msg.pinned_at else None,
+        'pinned_by_name': msg.pinned_by_name or '',
+        **ack_info,
+        'reactions': reactions_payload,
+        'is_saved': bool(is_saved),
+        **read_info,
         'is_deleted': False,
         'deleted_at': None,
         'can_delete': can_delete,
@@ -231,6 +593,27 @@ def _serialize_message(msg: ChatMessage, viewer_key: str, viewer_is_sudo: bool, 
         'delete_deadline_at': deadline.isoformat() if deadline else None,
         'created_at': msg.created_at.isoformat() if msg.created_at else None,
     }
+
+
+def _serialize_messages_bulk(messages_list, viewer_key: str, viewer_is_sudo: bool, now=None, preloaded_memberships=None) -> list:
+    memberships_by_conv, reactions_by_msg, acks_by_msg, saved_ids = _build_bulk_message_context(
+        messages_list,
+        viewer_key=viewer_key,
+        preloaded_memberships=preloaded_memberships,
+    )
+    return [
+        _serialize_message(
+            m,
+            viewer_key=viewer_key,
+            viewer_is_sudo=viewer_is_sudo,
+            now=now,
+            conv_memberships=memberships_by_conv.get(m.conversation_id, []),
+            reactions_list=reactions_by_msg.get(m.id, []),
+            acks_list=acks_by_msg.get(m.id, []),
+            is_saved=(m.id in saved_ids),
+        )
+        for m in messages_list
+    ]
 
 
 def _serialize_deleted_audit_message(msg: ChatMessage, now=None) -> dict:
@@ -254,6 +637,8 @@ def _serialize_deleted_audit_message(msg: ChatMessage, now=None) -> dict:
         'media_url': msg.media_url or '',
         'media_storage_key': msg.media_storage_key or '',
         'audio_duration_seconds': msg.audio_duration_seconds,
+        'attached_model_id': msg.attached_model_id or '',
+        'attached_model_snapshot': msg.attached_model_snapshot,
         'created_at': msg.created_at.isoformat() if msg.created_at else None,
         'deleted_at': msg.deleted_at.isoformat() if msg.deleted_at else None,
         'deleted_by_key': msg.deleted_by_key or '',
@@ -271,6 +656,7 @@ def _serialize_conversation(
     online_keys: set,
     last_seen_map: dict,
     unread_count: int = 0,
+    unread_mentions_count: int = 0,
     last_msg: ChatMessage = None,
     now=None,
 ) -> dict:
@@ -294,6 +680,7 @@ def _serialize_conversation(
             'is_admin': bool(mem.is_admin),
             'is_online': mem.user_key in online_keys,
             'last_seen_at': last_seen_map.get(mem.user_key),
+            'last_read_at': mem.last_read_at.isoformat() if mem.last_read_at else None,
             'joined_at': mem.joined_at.isoformat() if mem.joined_at else None,
         }
         members_payload.append(m_item)
@@ -338,6 +725,8 @@ def _serialize_conversation(
         'members_count': len(members_payload),
         'other_member': other_member if conv.conversation_type == CHAT_CONVERSATION_TYPE_DIRECT else None,
         'unread_count': int(unread_count),
+        'unread_mentions_count': int(unread_mentions_count),
+        'is_muted': bool(viewer_membership.is_muted) if viewer_membership else False,
         'last_message': last_message_payload,
         'last_message_at': conv.last_message_at.isoformat() if conv.last_message_at else None,
         'can_manage_members': can_manage_members,
@@ -462,7 +851,10 @@ class ChatConversationListCreateView(BaseChatAPIView):
             ChatMembership.objects.select_related('conversation')
             .filter(user_key=my_key)
         )
-        per_conv_unread, total_unread = _compute_unread_counts(memberships, my_key)
+        unread_stats = _compute_unread_stats(memberships, my_key)
+        per_conv_unread = unread_stats['per_conv_unread']
+        per_conv_mentions = unread_stats['per_conv_mentions']
+        total_unread = unread_stats['total_unread']
 
         conv_ids = [m.conversation_id for m in memberships]
         conversations = list(
@@ -486,6 +878,7 @@ class ChatConversationListCreateView(BaseChatAPIView):
                 online_keys=online_keys,
                 last_seen_map=last_seen_map,
                 unread_count=per_conv_unread.get(str(conv.id), 0),
+                unread_mentions_count=per_conv_mentions.get(str(conv.id), 0),
                 last_msg=last_msg_map.get(conv.id),
                 now=now,
             )
@@ -495,6 +888,7 @@ class ChatConversationListCreateView(BaseChatAPIView):
         return Response({
             'conversations': results,
             'total_unread_count': total_unread,
+            'unread_mentions_count': unread_stats['total_unread_mentions'],
         })
 
     def post(self, request):
@@ -830,8 +1224,8 @@ class ChatConversationLeaveView(BaseChatAPIView):
 # ---------------------------------------------------------------------------
 class ChatConversationMessagesView(BaseChatAPIView):
     """
-    GET  /api/chat/conversations/<pk>/messages/ — استرجاع رسائل المحادثة (مع إخفاء محتوى وروابط المحذوفات).
-    POST /api/chat/conversations/<pk>/messages/ — إرسال رسالة (نص / صورة / ريكورد بحد أقصى 120 ثانية).
+    GET  /api/chat/conversations/<pk>/messages/ — استرجاع رسائل المحادثة (مع البحث ?search= وعلامات القراءة والريأكشن والرسائل المثبتة).
+    POST /api/chat/conversations/<pk>/messages/ — إرسال رسالة (نص / صورة / ريكورد / كارت موديل + رد + منشن + تأكيد علم).
     """
 
     def get(self, request, pk):
@@ -847,7 +1241,36 @@ class ChatConversationMessagesView(BaseChatAPIView):
         now = timezone.now()
         _touch_presence(profile, now=now)
 
-        qs = ChatMessage.objects.filter(conversation=conv).order_by('created_at', 'id')
+        qs = (
+            ChatMessage.objects.filter(conversation=conv)
+            .select_related('reply_to', 'pinned_by')
+            .order_by('created_at', 'id')
+        )
+
+        search_q = str(request.query_params.get('search') or '').strip()
+        if search_q:
+            # NEVER search inside soft-deleted messages
+            qs = qs.filter(is_deleted=False)
+            q_lower = search_q.lower()
+            matched_ids = set(
+                qs.filter(
+                    Q(content__icontains=search_q)
+                    | Q(sender_name__icontains=search_q)
+                    | Q(attached_model_id__icontains=search_q)
+                ).values_list('id', flat=True)
+            )
+            for mc_id, snap in qs.filter(message_type=CHAT_MESSAGE_TYPE_MODEL_CARD).values_list(
+                'id', 'attached_model_snapshot'
+            ):
+                if isinstance(snap, dict):
+                    blob = ' '.join(
+                        str(snap.get(k) or '')
+                        for k in ('model_code', 'factory_name', 'status', 'model_type', 'description')
+                    ).lower()
+                    if q_lower in blob:
+                        matched_ids.add(mc_id)
+            qs = qs.filter(id__in=matched_ids)
+
         after_id = request.query_params.get('after_id')
         if after_id and str(after_id).isdigit():
             qs = qs.filter(id__gt=int(after_id))
@@ -867,14 +1290,37 @@ class ChatConversationMessagesView(BaseChatAPIView):
         if total_count > limit and not after_id:
             qs = qs[total_count - limit:]
 
-        messages = [
-            _serialize_message(m, viewer_key=my_key, viewer_is_sudo=viewer_is_sudo, now=now)
-            for m in qs
-        ]
+        msg_list = list(qs)
+        conv_memberships = list(
+            ChatMembership.objects.select_related('user').filter(conversation=conv)
+        )
+        messages = _serialize_messages_bulk(
+            msg_list,
+            viewer_key=my_key,
+            viewer_is_sudo=viewer_is_sudo,
+            now=now,
+            preloaded_memberships=conv_memberships,
+        )
+
+        pinned_qs = list(
+            ChatMessage.objects.filter(conversation=conv, is_deleted=False, is_pinned=True)
+            .select_related('reply_to', 'pinned_by')
+            .order_by('-pinned_at', '-id')
+        )
+        pinned_messages = _serialize_messages_bulk(
+            pinned_qs,
+            viewer_key=my_key,
+            viewer_is_sudo=viewer_is_sudo,
+            now=now,
+            preloaded_memberships=conv_memberships,
+        )
+
         return Response({
             'conversation_id': conv.id,
             'messages': messages,
+            'pinned_messages': pinned_messages,
             'has_more': total_count > limit and not after_id,
+            'search': search_q,
         })
 
     def post(self, request, pk):
@@ -900,9 +1346,15 @@ class ChatConversationMessagesView(BaseChatAPIView):
 
         data = request.data or {}
         message_type = str(data.get('message_type') or CHAT_MESSAGE_TYPE_TEXT).strip().lower()
-        if message_type not in (CHAT_MESSAGE_TYPE_TEXT, CHAT_MESSAGE_TYPE_IMAGE, CHAT_MESSAGE_TYPE_VOICE):
+        allowed_types = (
+            CHAT_MESSAGE_TYPE_TEXT,
+            CHAT_MESSAGE_TYPE_IMAGE,
+            CHAT_MESSAGE_TYPE_VOICE,
+            CHAT_MESSAGE_TYPE_MODEL_CARD,
+        )
+        if message_type not in allowed_types:
             return Response(
-                {'detail': 'نوع الرسالة غير صالح. المسموح: text أو image أو voice.'},
+                {'detail': 'نوع الرسالة غير صالح. المسموح: text أو image أو voice أو model_card.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -931,6 +1383,9 @@ class ChatConversationMessagesView(BaseChatAPIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
+        attached_model_id = ''
+        attached_model_snapshot = None
+
         if message_type == CHAT_MESSAGE_TYPE_TEXT:
             if not content:
                 return Response({'detail': 'لا يمكن إرسال رسالة نصية فارغة.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -942,6 +1397,44 @@ class ChatConversationMessagesView(BaseChatAPIView):
                 return Response({'detail': 'يجب رفع ملف الريكورد الصوتي أولاً.'}, status=status.HTTP_400_BAD_REQUEST)
             if duration_val is None or duration_val <= 0:
                 duration_val = 1
+        elif message_type == CHAT_MESSAGE_TYPE_MODEL_CARD:
+            raw_mid = data.get('attached_model_id') or data.get('model_id') or data.get('model_code')
+            raw_snap = data.get('attached_model_snapshot')
+            resolved_mid, resolved_snap = _build_model_card_snapshot(raw_mid, raw_snap)
+            if not resolved_snap:
+                return Response(
+                    {'detail': 'يرجى تحديد موديل صالح لإرفاق كارت الموديل.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            attached_model_id = str(resolved_mid or '')[:120]
+            attached_model_snapshot = resolved_snap
+
+        # Optional reply_to
+        reply_to_obj = None
+        raw_reply_id = data.get('reply_to_id') or data.get('reply_to')
+        if raw_reply_id not in (None, ''):
+            try:
+                reply_pk = int(raw_reply_id)
+            except (TypeError, ValueError):
+                return Response({'detail': 'معرف الرسالة المردود عليها غير صالح.'}, status=status.HTTP_400_BAD_REQUEST)
+            reply_to_obj = ChatMessage.objects.filter(pk=reply_pk, conversation=conv).first()
+            if reply_to_obj is None:
+                return Response(
+                    {'detail': 'الرسالة المردود عليها غير موجودة في هذه المحادثة.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        conv_memberships = list(
+            ChatMembership.objects.select_related('user').filter(conversation=conv)
+        )
+        mentioned_user_keys, mentions_all = _extract_mentions(
+            content,
+            data.get('mentioned_user_keys'),
+            data.get('mentions_all'),
+            conv_memberships,
+            my_key,
+        )
+        require_ack = parse_bool_flag(data.get('require_ack'), default=False)
 
         now = timezone.now()
         try:
@@ -956,6 +1449,12 @@ class ChatConversationMessagesView(BaseChatAPIView):
                     media_url=media_url,
                     media_storage_key=media_storage_key[:255],
                     audio_duration_seconds=duration_val if message_type == CHAT_MESSAGE_TYPE_VOICE else None,
+                    attached_model_id=attached_model_id,
+                    attached_model_snapshot=attached_model_snapshot,
+                    reply_to=reply_to_obj,
+                    mentioned_user_keys=mentioned_user_keys,
+                    mentions_all=mentions_all,
+                    require_ack=require_ack,
                 )
                 ChatConversation.objects.filter(pk=conv.pk).update(
                     last_message_at=msg.created_at,
@@ -968,9 +1467,23 @@ class ChatConversationMessagesView(BaseChatAPIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # Refresh memberships list with updated sender last_read_at
+        for m in conv_memberships:
+            if m.pk == mem.pk:
+                m.last_read_at = msg.created_at
+
         _touch_presence(profile, clear_typing=True, now=now)
         return Response(
-            _serialize_message(msg, viewer_key=my_key, viewer_is_sudo=viewer_is_sudo, now=now),
+            _serialize_message(
+                msg,
+                viewer_key=my_key,
+                viewer_is_sudo=viewer_is_sudo,
+                now=now,
+                conv_memberships=conv_memberships,
+                reactions_list=[],
+                acks_list=[],
+                is_saved=False,
+            ),
             status=status.HTTP_201_CREATED,
         )
 
@@ -1038,7 +1551,7 @@ class ChatMessageDetailView(BaseChatAPIView):
                     status=status.HTTP_403_FORBIDDEN,
                 )
             storage_key = (msg.media_storage_key or '').strip()
-            if storage_key:
+            if storage_key and not is_media_storage_key_in_use(storage_key, exclude_message_id=msg.pk):
                 delete_object_by_key(storage_key)
             msg_id = msg.id
             msg.delete()
@@ -1050,6 +1563,11 @@ class ChatMessageDetailView(BaseChatAPIView):
         # Soft Delete (48-hour retention for Sudo audit before permanent R2 + DB purge)
         if not msg.is_deleted:
             msg.is_deleted = True
+            msg.is_pinned = False
+            msg.pinned_at = None
+            msg.pinned_by = None
+            msg.pinned_by_key = ''
+            msg.pinned_by_name = ''
             msg.deleted_at = now
             msg.deleted_by = safe_actor_profile(request)
             msg.deleted_by_key = my_key
@@ -1058,6 +1576,11 @@ class ChatMessageDetailView(BaseChatAPIView):
             msg.save(
                 update_fields=[
                     'is_deleted',
+                    'is_pinned',
+                    'pinned_at',
+                    'pinned_by',
+                    'pinned_by_key',
+                    'pinned_by_name',
                     'deleted_at',
                     'deleted_by',
                     'deleted_by_key',
@@ -1358,29 +1881,62 @@ class ChatPulseView(BaseChatAPIView):
 
         memberships = list(ChatMembership.objects.filter(user_key=my_key))
         conv_ids = [m.conversation_id for m in memberships]
-        per_conv_unread, total_unread = _compute_unread_counts(memberships, my_key)
+        muted_set = {m.conversation_id for m in memberships if m.is_muted}
+        unread_stats = _compute_unread_stats(memberships, my_key)
+        per_conv_unread = unread_stats['per_conv_unread']
+        per_conv_mentions = unread_stats['per_conv_mentions']
+        total_unread = unread_stats['total_unread']
 
         latest_msg = None
+        latest_alertable_msg = None
         if conv_ids:
             latest_msg = (
                 ChatMessage.objects.filter(conversation_id__in=conv_ids, is_deleted=False)
                 .order_by('-id')
                 .first()
             )
+            # Find latest message from another user that should play a sound (unmuted conv OR mentions me)
+            recent_other_msgs = list(
+                ChatMessage.objects.filter(conversation_id__in=conv_ids, is_deleted=False)
+                .exclude(sender_key=my_key)
+                .order_by('-id')[:40]
+            )
+            for cand in recent_other_msgs:
+                is_muted_conv = cand.conversation_id in muted_set
+                mentions_me = _message_mentions_user(
+                    bool(cand.mentions_all),
+                    cand.mentioned_user_keys,
+                    my_key,
+                )
+                if (not is_muted_conv) or mentions_me:
+                    latest_alertable_msg = cand
+                    break
 
-        latest_message_payload = None
-        if latest_msg is not None:
-            latest_message_payload = {
-                'id': latest_msg.id,
-                'conversation_id': latest_msg.conversation_id,
-                'sender_key': latest_msg.sender_key,
-                'sender_name': latest_msg.sender_name or 'مستخدم',
-                'message_type': latest_msg.message_type,
-                'preview': _message_preview_text(latest_msg),
-                'created_at': latest_msg.created_at.isoformat() if latest_msg.created_at else None,
+        def _serialize_pulse_msg(m):
+            if m is None:
+                return None
+            is_muted_conv = m.conversation_id in muted_set
+            mentions_me = (
+                m.sender_key != my_key
+                and _message_mentions_user(bool(m.mentions_all), m.mentioned_user_keys, my_key)
+            )
+            return {
+                'id': m.id,
+                'conversation_id': m.conversation_id,
+                'sender_key': m.sender_key,
+                'sender_name': m.sender_name or 'مستخدم',
+                'message_type': m.message_type,
+                'preview': _message_preview_text(m),
+                'is_muted_conversation': is_muted_conv,
+                'mentions_me': mentions_me,
+                'should_play_sound': bool(m.sender_key != my_key and ((not is_muted_conv) or mentions_me)),
+                'created_at': m.created_at.isoformat() if m.created_at else None,
             }
 
-        # Incoming active rings for current user
+        latest_message_payload = _serialize_pulse_msg(latest_msg)
+        latest_alertable_payload = _serialize_pulse_msg(latest_alertable_msg)
+
+        # Incoming active rings for current user (rings ALWAYS bypass mute!)
         rings_qs = ChatRing.objects.filter(
             target_key=my_key,
             is_dismissed=False,
@@ -1420,12 +1976,496 @@ class ChatPulseView(BaseChatAPIView):
 
         return Response({
             'total_unread_count': total_unread,
+            'unmuted_unread_count': unread_stats['unmuted_unread'],
+            'muted_unread_count': unread_stats['muted_unread'],
+            'unread_mentions_count': unread_stats['total_unread_mentions'],
             'per_conversation_unread': per_conv_unread,
+            'per_conversation_mentions': per_conv_mentions,
+            'muted_conversation_ids': unread_stats['muted_conv_ids'],
             'latest_message_id': latest_msg.id if latest_msg else None,
             'latest_message': latest_message_payload,
+            'latest_alertable_message_id': latest_alertable_msg.id if latest_alertable_msg else None,
+            'latest_alertable_message': latest_alertable_payload,
             'incoming_rings': incoming_rings,
             'online_user_keys': sorted(online_keys),
             'last_seen_map': last_seen_map,
             'typing_map': typing_map,
             'server_time': now.isoformat(),
+        })
+
+
+# ---------------------------------------------------------------------------
+# Phase 2 Endpoints: Media Drawer, Mute, Forward, Pin, React, Ack, Saved
+# ---------------------------------------------------------------------------
+class ChatConversationMediaView(BaseChatAPIView):
+    """GET /api/chat/conversations/<pk>/media/ — درج الوسائط والموديلات (صور / ريكوردات / كروت موديلات)."""
+
+    def get(self, request, pk):
+        profile, my_key, viewer_is_sudo = self._actor(request)
+        conv = get_object_or_404(ChatConversation, pk=pk)
+        mem = ChatMembership.objects.filter(conversation=conv, user_key=my_key).first()
+        if mem is None and not viewer_is_sudo:
+            return Response(
+                {'detail': 'ليس لديك صلاحية الاطلاع على وسائط هذه المحادثة.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        now = timezone.now()
+        conv_memberships = list(
+            ChatMembership.objects.select_related('user').filter(conversation=conv)
+        )
+        media_msgs = list(
+            ChatMessage.objects.filter(
+                conversation=conv,
+                is_deleted=False,
+                message_type__in=[
+                    CHAT_MESSAGE_TYPE_IMAGE,
+                    CHAT_MESSAGE_TYPE_VOICE,
+                    CHAT_MESSAGE_TYPE_MODEL_CARD,
+                ],
+            )
+            .select_related('reply_to', 'pinned_by')
+            .order_by('-created_at', '-id')[:300]
+        )
+        serialized = _serialize_messages_bulk(
+            media_msgs,
+            viewer_key=my_key,
+            viewer_is_sudo=viewer_is_sudo,
+            now=now,
+            preloaded_memberships=conv_memberships,
+        )
+        images = [m for m in serialized if m['message_type'] == CHAT_MESSAGE_TYPE_IMAGE and m['media_url']]
+        voices = [m for m in serialized if m['message_type'] == CHAT_MESSAGE_TYPE_VOICE and m['media_url']]
+        model_cards = [m for m in serialized if m['message_type'] == CHAT_MESSAGE_TYPE_MODEL_CARD]
+
+        return Response({
+            'conversation_id': conv.id,
+            'images': images,
+            'voices': voices,
+            'model_cards': model_cards,
+            'counts': {
+                'images': len(images),
+                'voices': len(voices),
+                'model_cards': len(model_cards),
+            },
+        })
+
+
+class ChatConversationToggleMuteView(BaseChatAPIView):
+    """POST /api/chat/conversations/<pk>/toggle-mute/ — كتم/إلغاء كتم صوت المحادثة مع إبقاء المنشن والرنة."""
+
+    def post(self, request, pk):
+        profile, my_key, viewer_is_sudo = self._actor(request)
+        conv = get_object_or_404(ChatConversation, pk=pk)
+        mem = ChatMembership.objects.filter(conversation=conv, user_key=my_key).first()
+        if mem is None:
+            if viewer_is_sudo:
+                mem, _ = ChatMembership.objects.get_or_create(
+                    conversation=conv,
+                    user_key=my_key,
+                    defaults={
+                        'user': safe_actor_profile(request),
+                        'user_name': safe_actor_name(profile),
+                        'is_admin': True,
+                    },
+                )
+            else:
+                return Response(
+                    {'detail': 'لست عضواً في هذه المحادثة.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+        data = request.data or {}
+        if 'is_muted' in data and data.get('is_muted') is not None:
+            mem.is_muted = parse_bool_flag(data.get('is_muted'), default=False)
+        else:
+            mem.is_muted = not bool(mem.is_muted)
+        mem.save(update_fields=['is_muted'])
+        return Response({
+            'conversation_id': conv.id,
+            'is_muted': bool(mem.is_muted),
+        })
+
+
+class ChatMessageForwardView(BaseChatAPIView):
+    """
+    POST /api/chat/messages/<pk>/forward/ — تحويل رسالة (نص/صورة/ريكورد/موديل) لمحادثة أو أكثر
+    مع مشاركة نفس media_url و media_storage_key دون إعادة رفع على R2.
+    """
+
+    def post(self, request, pk):
+        profile, my_key, viewer_is_sudo = self._actor(request)
+        src_msg = get_object_or_404(ChatMessage.objects.select_related('conversation'), pk=pk)
+
+        if src_msg.is_deleted:
+            return Response(
+                {'detail': 'لا يمكن تحويل رسالة محذوفة.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        src_mem = ChatMembership.objects.filter(conversation=src_msg.conversation, user_key=my_key).first()
+        if src_mem is None and not viewer_is_sudo:
+            return Response(
+                {'detail': 'ليس لديك صلاحية الوصول إلى الرسالة الأصلية.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        data = request.data or {}
+        raw_ids = data.get('target_conversation_ids')
+        if raw_ids is None and data.get('target_conversation_id') is not None:
+            raw_ids = [data.get('target_conversation_id')]
+        if not isinstance(raw_ids, list) or len(raw_ids) == 0:
+            return Response(
+                {'detail': 'يرجى تحديد محادثة واحدة على الأقل للتحويل إليها.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        target_ids = []
+        seen = set()
+        for tid in raw_ids:
+            try:
+                int_id = int(tid)
+            except (TypeError, ValueError):
+                return Response({'detail': 'معرف محادثة الهدف غير صالح.'}, status=status.HTTP_400_BAD_REQUEST)
+            if int_id not in seen:
+                seen.add(int_id)
+                target_ids.append(int_id)
+
+        target_convs = {c.id: c for c in ChatConversation.objects.filter(id__in=target_ids)}
+        if len(target_convs) != len(target_ids):
+            return Response({'detail': 'إحدى محادثات الهدف غير موجودة.'}, status=status.HTTP_404_NOT_FOUND)
+
+        target_mems = {
+            m.conversation_id: m
+            for m in ChatMembership.objects.filter(conversation_id__in=target_ids, user_key=my_key)
+        }
+        if not viewer_is_sudo:
+            for tid in target_ids:
+                if tid not in target_mems:
+                    return Response(
+                        {'detail': 'لا يمكنك التحويل إلى محادثة لست عضواً بها.'},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+
+        now = timezone.now()
+        actor_fk = safe_actor_profile(request)
+        actor_name = safe_actor_name(profile)
+        created_msgs = []
+
+        with transaction.atomic():
+            for tid in target_ids:
+                t_conv = target_convs[tid]
+                t_mem = target_mems.get(tid)
+                if t_mem is None and viewer_is_sudo:
+                    t_mem, _ = ChatMembership.objects.get_or_create(
+                        conversation=t_conv,
+                        user_key=my_key,
+                        defaults={
+                            'user': actor_fk,
+                            'user_name': actor_name,
+                            'is_admin': True,
+                        },
+                    )
+                fwd_msg = ChatMessage.objects.create(
+                    conversation=t_conv,
+                    sender=actor_fk,
+                    sender_key=my_key,
+                    sender_name=actor_name,
+                    message_type=src_msg.message_type,
+                    content=src_msg.content,
+                    media_url=src_msg.media_url,
+                    media_storage_key=src_msg.media_storage_key,
+                    audio_duration_seconds=src_msg.audio_duration_seconds,
+                    attached_model_id=src_msg.attached_model_id,
+                    attached_model_snapshot=src_msg.attached_model_snapshot,
+                    is_forwarded=True,
+                )
+                ChatConversation.objects.filter(pk=t_conv.pk).update(
+                    last_message_at=fwd_msg.created_at,
+                    updated_at=fwd_msg.created_at,
+                )
+                if t_mem is not None:
+                    ChatMembership.objects.filter(pk=t_mem.pk).update(last_read_at=fwd_msg.created_at)
+                created_msgs.append(fwd_msg)
+
+        _touch_presence(profile, now=now)
+        serialized = _serialize_messages_bulk(
+            created_msgs,
+            viewer_key=my_key,
+            viewer_is_sudo=viewer_is_sudo,
+            now=now,
+        )
+        return Response(
+            {
+                'source_message_id': src_msg.id,
+                'forwarded_count': len(serialized),
+                'forwarded_messages': serialized,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class ChatMessageTogglePinView(BaseChatAPIView):
+    """POST /api/chat/messages/<pk>/toggle-pin/ — تثبيت أو فك تثبيت رسالة في المحادثة."""
+
+    def post(self, request, pk):
+        profile, my_key, viewer_is_sudo = self._actor(request)
+        msg = get_object_or_404(ChatMessage.objects.select_related('conversation', 'reply_to'), pk=pk)
+
+        if not ChatMembership.objects.filter(conversation=msg.conversation, user_key=my_key).exists() and not viewer_is_sudo:
+            return Response(
+                {'detail': 'ليس لديك صلاحية التثبيت في هذه المحادثة.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if msg.is_deleted:
+            return Response(
+                {'detail': 'لا يمكن تثبيت رسالة محذوفة.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        now = timezone.now()
+        if msg.is_pinned:
+            msg.is_pinned = False
+            msg.pinned_at = None
+            msg.pinned_by = None
+            msg.pinned_by_key = ''
+            msg.pinned_by_name = ''
+        else:
+            msg.is_pinned = True
+            msg.pinned_at = now
+            msg.pinned_by = safe_actor_profile(request)
+            msg.pinned_by_key = my_key
+            msg.pinned_by_name = safe_actor_name(profile)
+
+        msg.save(
+            update_fields=[
+                'is_pinned',
+                'pinned_at',
+                'pinned_by',
+                'pinned_by_key',
+                'pinned_by_name',
+            ]
+        )
+        return Response(
+            _serialize_message(msg, viewer_key=my_key, viewer_is_sudo=viewer_is_sudo, now=now)
+        )
+
+
+class ChatMessageReactView(BaseChatAPIView):
+    """POST /api/chat/messages/<pk>/react/ — إضافة أو إزالة ريأكشن (👍 / ✅ / 👀)."""
+
+    def post(self, request, pk):
+        profile, my_key, viewer_is_sudo = self._actor(request)
+        msg = get_object_or_404(ChatMessage.objects.select_related('conversation', 'reply_to'), pk=pk)
+
+        if not ChatMembership.objects.filter(conversation=msg.conversation, user_key=my_key).exists() and not viewer_is_sudo:
+            return Response(
+                {'detail': 'ليس لديك صلاحية التفاعل في هذه المحادثة.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if msg.is_deleted:
+            return Response(
+                {'detail': 'لا يمكن التفاعل على رسالة محذوفة.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        emoji = str((request.data or {}).get('emoji') or '').strip()
+        if emoji not in CHAT_ALLOWED_REACTION_EMOJIS:
+            return Response(
+                {'detail': f'الريأكشن غير مدعوم. المسموح: {" ".join(CHAT_ALLOWED_REACTION_EMOJIS)}'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        existing = ChatMessageReaction.objects.filter(
+            message=msg,
+            user_key=my_key,
+            emoji=emoji,
+        ).first()
+        if existing is not None:
+            existing.delete()
+            action = 'removed'
+        else:
+            ChatMessageReaction.objects.create(
+                message=msg,
+                user_key=my_key,
+                user_name=safe_actor_name(profile),
+                emoji=emoji,
+            )
+            action = 'added'
+
+        now = timezone.now()
+        reactions_list = list(msg.reactions.all().order_by('created_at', 'id'))
+        serialized_msg = _serialize_message(
+            msg,
+            viewer_key=my_key,
+            viewer_is_sudo=viewer_is_sudo,
+            now=now,
+            reactions_list=reactions_list,
+        )
+        return Response({
+            'message_id': msg.id,
+            'emoji': emoji,
+            'action': action,
+            'reactions': serialized_msg['reactions'],
+            'message': serialized_msg,
+        })
+
+
+class ChatMessageAcknowledgeView(BaseChatAPIView):
+    """POST /api/chat/messages/<pk>/acknowledge/ — تأكيد العلم والتنفيذ مع إرجاع العداد والأسماء."""
+
+    def post(self, request, pk):
+        profile, my_key, viewer_is_sudo = self._actor(request)
+        msg = get_object_or_404(ChatMessage.objects.select_related('conversation', 'reply_to'), pk=pk)
+
+        if not ChatMembership.objects.filter(conversation=msg.conversation, user_key=my_key).exists() and not viewer_is_sudo:
+            return Response(
+                {'detail': 'ليس لديك صلاحية تأكيد العلم في هذه المحادثة.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if msg.is_deleted:
+            return Response(
+                {'detail': 'لا يمكن تأكيد العلم على رسالة محذوفة.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not msg.require_ack:
+            return Response(
+                {'detail': 'هذه الرسالة لا تتطلب تأكيد العلم والتنفيذ.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if msg.sender_key == my_key:
+            return Response(
+                {'detail': 'أنت مرسل هذه الرسالة ولا تحتاج لتأكيد العلم.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        ChatMessageAck.objects.get_or_create(
+            message=msg,
+            user_key=my_key,
+            defaults={'user_name': safe_actor_name(profile)},
+        )
+
+        now = timezone.now()
+        conv_memberships = list(
+            ChatMembership.objects.select_related('user').filter(conversation=msg.conversation)
+        )
+        acks_list = list(msg.acks.all().order_by('acknowledged_at', 'id'))
+        serialized_msg = _serialize_message(
+            msg,
+            viewer_key=my_key,
+            viewer_is_sudo=viewer_is_sudo,
+            now=now,
+            conv_memberships=conv_memberships,
+            acks_list=acks_list,
+        )
+        return Response({
+            'message_id': msg.id,
+            'require_ack': True,
+            'ack_count': serialized_msg['ack_count'],
+            'total_recipients': serialized_msg['total_recipients'],
+            'has_acked': serialized_msg['has_acked'],
+            'acked_by': serialized_msg['acked_by'],
+            'acked_names': serialized_msg['acked_names'],
+            'pending_by': serialized_msg['pending_by'],
+            'pending_names': serialized_msg['pending_names'],
+            'message': serialized_msg,
+        })
+
+
+class ChatMessageToggleSaveView(BaseChatAPIView):
+    """POST /api/chat/messages/<pk>/toggle-save/ — حفظ أو إلغاء حفظ رسالة بنجمة ⭐."""
+
+    def post(self, request, pk):
+        profile, my_key, viewer_is_sudo = self._actor(request)
+        msg = get_object_or_404(ChatMessage.objects.select_related('conversation'), pk=pk)
+
+        existing = ChatSavedMessage.objects.filter(user_key=my_key, message=msg).first()
+        if existing is not None:
+            existing.delete()
+            return Response({'message_id': msg.id, 'is_saved': False})
+
+        if not ChatMembership.objects.filter(conversation=msg.conversation, user_key=my_key).exists() and not viewer_is_sudo:
+            return Response(
+                {'detail': 'ليس لديك صلاحية حفظ رسائل من هذه المحادثة.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if msg.is_deleted:
+            return Response(
+                {'detail': 'لا يمكن حفظ رسالة محذوفة.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        ChatSavedMessage.objects.create(user_key=my_key, message=msg)
+        return Response({'message_id': msg.id, 'is_saved': True})
+
+
+class ChatSavedMessagesView(BaseChatAPIView):
+    """GET /api/chat/saved/ — قائمة جميع الرسائل المحفوظة بنجمة ⭐ للمستخدم."""
+
+    def get(self, request):
+        profile, my_key, viewer_is_sudo = self._actor(request)
+        now = timezone.now()
+
+        saved_entries = list(
+            ChatSavedMessage.objects.select_related(
+                'message',
+                'message__conversation',
+                'message__reply_to',
+                'message__pinned_by',
+            )
+            .filter(user_key=my_key, message__is_deleted=False)
+            .order_by('-saved_at', '-id')[:200]
+        )
+
+        # Restrict to conversations the user is currently a member of (unless Sudo)
+        if not viewer_is_sudo:
+            my_conv_ids = set(
+                ChatMembership.objects.filter(user_key=my_key).values_list('conversation_id', flat=True)
+            )
+            saved_entries = [e for e in saved_entries if e.message.conversation_id in my_conv_ids]
+
+        msgs = [e.message for e in saved_entries]
+        serialized_msgs = _serialize_messages_bulk(
+            msgs,
+            viewer_key=my_key,
+            viewer_is_sudo=viewer_is_sudo,
+            now=now,
+        )
+        serialized_by_id = {m['id']: m for m in serialized_msgs}
+
+        # Build human-readable conversation titles (including peer names for direct chats)
+        conv_ids = list({e.message.conversation_id for e in saved_entries})
+        conv_title_map = {}
+        if conv_ids:
+            mems_by_conv = {}
+            for mem in ChatMembership.objects.select_related('user').filter(conversation_id__in=conv_ids):
+                mems_by_conv.setdefault(mem.conversation_id, []).append(mem)
+            for e in saved_entries:
+                conv = e.message.conversation
+                if conv.id in conv_title_map:
+                    continue
+                if conv.conversation_type == CHAT_CONVERSATION_TYPE_GROUP:
+                    conv_title_map[conv.id] = conv.title or f'جروب #{conv.id}'
+                else:
+                    other = next((m for m in mems_by_conv.get(conv.id, []) if m.user_key != my_key), None)
+                    conv_title_map[conv.id] = _member_display_name(other) if other else f'محادثة #{conv.id}'
+
+        items = []
+        for entry in saved_entries:
+            msg_dict = serialized_by_id.get(entry.message_id)
+            if msg_dict is None:
+                continue
+            conv = entry.message.conversation
+            items.append({
+                'id': entry.id,
+                'saved_at': entry.saved_at.isoformat() if entry.saved_at else None,
+                'conversation_id': conv.id,
+                'conversation_type': conv.conversation_type,
+                'conversation_title': conv_title_map.get(conv.id, f'محادثة #{conv.id}'),
+                'message': msg_dict,
+            })
+
+        return Response({
+            'count': len(items),
+            'saved_messages': items,
         })
