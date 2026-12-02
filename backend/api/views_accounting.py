@@ -56,8 +56,10 @@ from .views_common import (
     _safe_actor_user,
     default_model_description,
     get_ext_id,
+    is_sudo_profile,
     parse_bool_flag,
     resolve_by_id,
+    resolve_request_user_profile,
     safe_actor_profile,
     set_audit_meta,
 )
@@ -1714,14 +1716,30 @@ class SalesReturnInvoiceViewSet(BasePermViewSet):
                     })
 
                 subtotal = _quantize_money(subtotal)
+                server_discount_pct = (
+                    inferred_discount_pct
+                    if inferred_discount_pct is not None
+                    else _quantize_money(Decimal(str(customer.discount_percentage or Decimal('0.00'))))
+                )
                 if discount_override is not None:
-                    discount_pct = discount_override
-                elif inferred_discount_pct is not None:
-                    discount_pct = inferred_discount_pct
-                else:
-                    discount_pct = _quantize_money(
-                        Decimal(str(customer.discount_percentage or Decimal('0.00')))
+                    req_profile = resolve_request_user_profile(request)
+                    can_lower_discount = bool(
+                        is_sudo_profile(req_profile)
+                        or (req_profile is not None and req_profile.has_perm('manage_permissions'))
                     )
+                    if discount_override < server_discount_pct and not can_lower_discount:
+                        return Response(
+                            {
+                                'detail': (
+                                    f'لا يمكن تقليل نسبة خصم المرتجع ({discount_override}%) عن نسبة خصم '
+                                    f'الفاتورة الأصلية ({server_discount_pct}%) بدون صلاحية الإدارة العليا.'
+                                )
+                            },
+                            status=status.HTTP_403_FORBIDDEN,
+                        )
+                    discount_pct = discount_override
+                else:
+                    discount_pct = server_discount_pct
 
                 discount_amount = _quantize_money(subtotal * discount_pct / Decimal('100'))
                 total_amount = _quantize_money(subtotal - discount_amount)

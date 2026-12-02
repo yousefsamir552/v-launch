@@ -18,9 +18,11 @@ class LoginRateThrottle(SimpleRateThrottle):
     scope = 'login'
 
     def get_cache_key(self, request, view):
+        from .audit_utils import get_client_ip
+        ident = get_client_ip(request) or self.get_ident(request)
         return self.cache_format % {
             'scope': self.scope,
-            'ident': self.get_ident(request),
+            'ident': ident,
         }
 
 
@@ -29,10 +31,12 @@ class ProfileRateThrottle(SimpleRateThrottle):
     scope = 'user'
 
     def get_cache_key(self, request, view):
+        from .audit_utils import get_client_ip
         profile = getattr(request, 'user_profile', None)
         ident = (
             getattr(profile, 'pk', None)
             or _request_token(request)
+            or get_client_ip(request)
             or self.get_ident(request)
         )
         return self.cache_format % {'scope': self.scope, 'ident': ident}
@@ -41,3 +45,23 @@ class ProfileRateThrottle(SimpleRateThrottle):
 class SyncRateThrottle(ProfileRateThrottle):
     """Limits the heavyweight ``/state/`` full-database sync per user."""
     scope = 'sync'
+
+
+class ProfileUpdateRateThrottle(ProfileRateThrottle):
+    """Limits profile & password updates to prevent current_password brute-force."""
+    scope = 'profile_update'
+
+
+class ChatRingRateThrottle(ProfileRateThrottle):
+    """Limits urgent chat rings per user to prevent ring spamming."""
+    scope = 'chat_ring'
+
+
+class ChatUploadRateThrottle(ProfileRateThrottle):
+    """Limits chat media uploads per user."""
+    scope = 'chat_upload'
+
+
+class ClientActionRateThrottle(ProfileRateThrottle):
+    """Limits client-side print/export audit log entries per user."""
+    scope = 'client_action'

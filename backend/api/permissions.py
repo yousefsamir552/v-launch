@@ -618,6 +618,9 @@ class CanManageHR(permissions.BasePermission):
             # حتى تعمل شاشات السلف/الجزاءات/المرتبات بشكل صحيح، لكن بيانات
             # السلف/الجزاءات المالية نفسها لا تُقرأ إلا من التبويبات المخوّلة بها.
             if request.method in permissions.SAFE_METHODS:
+                if perm_key == 'hr_payroll':
+                    # بيانات المرتبات والمكافآت الفورية سرية بالكامل ولا تُقرأ إلا بصلاحية hr_payroll صراحةً.
+                    return False
                 if perm_key == 'hr_loans':
                     return any(profile.has_perm(k) for k in ('hr_loans', 'hr_payroll', 'hr_reports'))
                 if perm_key == 'hr_penalties':

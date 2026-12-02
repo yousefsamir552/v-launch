@@ -12,6 +12,7 @@ import csv
 import io
 import math
 import re
+import zipfile
 from datetime import date, datetime, timedelta
 
 from openpyxl import Workbook, load_workbook
@@ -198,6 +199,15 @@ def allowed_import_rank_levels(viewer_rank: int) -> list:
     return []
 
 
+def _sanitize_excel_cell(value):
+    """يحمي خلايا إكسيل من حقن المعادلات (Excel Formula Injection)."""
+    if not isinstance(value, str):
+        return value
+    if value and value[0] in ('=', '+', '-', '@', '\t', '\r'):
+        return f"'{value}"
+    return value
+
+
 def build_employee_import_template_xlsx(
     jobs,
     viewer_rank: int = RANK_LEVEL_THREE,
@@ -240,17 +250,17 @@ def build_employee_import_template_xlsx(
     # تعبئة ورقة Lists بدءاً من الصف 2 (الصف 1 عناوين إنجليزية بسيطة)
     ws_lists.cell(row=1, column=1, value='Jobs')
     for idx, label in enumerate(job_labels, start=2):
-        ws_lists.cell(row=idx, column=1, value=label)
+        ws_lists.cell(row=idx, column=1, value=_sanitize_excel_cell(label))
 
     ws_lists.cell(row=1, column=2, value='RuleModes')
     for idx, label in enumerate(_RULE_MODE_LABELS, start=2):
-        ws_lists.cell(row=idx, column=2, value=label)
+        ws_lists.cell(row=idx, column=2, value=_sanitize_excel_cell(label))
 
     # عمود المستويات يُكتب في Lists فقط إذا كان المستخدم مخوّلاً برؤية المستويات (ممنوع للمستوى الثالث)
     if show_rank_column:
         ws_lists.cell(row=1, column=3, value='Ranks')
         for idx, label in enumerate(rank_labels, start=2):
-            ws_lists.cell(row=idx, column=3, value=label)
+            ws_lists.cell(row=idx, column=3, value=_sanitize_excel_cell(label))
 
     # تحديد الأعمدة الفعلية لورقة «الموظفين» حسب الصلاحيات ومستوى الرؤية
     active_col_keys = ['name', 'biometric_code', 'job']
@@ -282,7 +292,7 @@ def build_employee_import_template_xlsx(
         ws.column_dimensions[get_column_letter(col_idx)].width = col_width
 
     # صف المثال الإرشادي في السطر الثاني (يتم تجاهله تلقائياً عند الرفع)
-    example_job = job_labels[0] if job_labels else 'عامل خياطة - الخياطة'
+    example_job = _sanitize_excel_cell(job_labels[0] if job_labels else 'عامل خياطة - الخياطة')
     example_map = {
         'name': EXAMPLE_ROW_NAME,
         'biometric_code': '1001',
@@ -594,15 +604,38 @@ def _read_csv_rows(content: bytes) -> list:
     return [list(row) for row in reader]
 
 
+MAX_XLSX_UNCOMPRESSED_BYTES = 25 * 1024 * 1024
+MAX_XLSX_IMPORT_ROWS = 10000
+
+
 def _read_xlsx_rows(content: bytes) -> list:
-    wb = load_workbook(io.BytesIO(content), data_only=True, read_only=True)
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(content))
+    except zipfile.BadZipFile:
+        raise ValueError('ملف الإكسيل غير صالح أو تالف')
+
+    with archive:
+        # حماية ضد هجمات قنابل الضغط (ZIP Bomb): الحد الأقصى للحجم غير المضغوط 25 ميجابايت.
+        total_uncompressed = sum(info.file_size for info in archive.infolist())
+        if total_uncompressed > MAX_XLSX_UNCOMPRESSED_BYTES:
+            raise ValueError('حجم محتوى ملف الإكسيل بعد فك الضغط يتجاوز الحد الآمن المسموح (25 ميجابايت)')
+
+    try:
+        wb = load_workbook(io.BytesIO(content), data_only=True, read_only=True)
+    except Exception:
+        raise ValueError('تعذر قراءة محتوى ملف الإكسيل')
+
     try:
         if EMPLOYEE_SHEET_NAME in wb.sheetnames:
             ws = wb[EMPLOYEE_SHEET_NAME]
         else:
             ws = wb.active
+        if ws is None:
+            raise ValueError('الملف لا يحتوي على ورقة عمل صالحة')
         rows = []
-        for row in ws.iter_rows(values_only=True):
+        for idx, row in enumerate(ws.iter_rows(values_only=True), start=1):
+            if idx > MAX_XLSX_IMPORT_ROWS:
+                raise ValueError(f'عدد صفوف الملف يتجاوز الحد الأقصى المسموح ({MAX_XLSX_IMPORT_ROWS} صف)')
             rows.append(list(row))
         return rows
     finally:

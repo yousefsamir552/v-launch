@@ -9,6 +9,7 @@ from .models import (
     PurchaseRequest,
     FactoryBrand,
     ModelItem, ModelRequirement, ModelAccessory, ModelTimeline,
+    ModelRoutingGroup, ModelRoutingPiece, ModelRoutingStep,
     CuttingRecord, CuttingSpreadLayer, QCRecord, PrintDispatch,
     SewingDispatch, AppNotification, InternalMessage, AuditLog, ModelStageRollbackLog,
     PackagingRequirement, ModelSecondaryRequirement, FinishingRecord, AssemblyStageRecord,
@@ -550,6 +551,27 @@ class ModelAccessorySerializer(serializers.ModelSerializer):
         }
 
 
+def sanitize_timeline_details(raw_details, context) -> dict:
+    """ينقّي تفاصيل تايم لاين الموديل من التكاليف المالية لمن لا يملك صلاحية القسم."""
+    details = dict(raw_details) if isinstance(raw_details, dict) else {}
+    can_view_printing = viewer_can_view(context, 'view_printing_prices', 'view_printing_costs')
+    can_view_sewing = viewer_can_view(context, 'view_sewing_prices')
+    can_view_assembly = viewer_can_view(context, 'view_assembly_prices')
+    phase = str(details.get('phase_type') or '')
+    if 'print' in phase:
+        cost_allowed = can_view_printing
+    elif 'sewing' in phase:
+        cost_allowed = can_view_sewing
+    elif any(key in phase for key in ('finishing', 'ironing', 'assembly', 'packaging', 'dest', 'material')):
+        cost_allowed = can_view_assembly
+    else:
+        cost_allowed = can_view_printing or can_view_sewing or can_view_assembly
+    if not cost_allowed:
+        for sensitive_key in ('cost_per_piece', 'total_cost', 'price_per_unit', 'print_cost'):
+            details.pop(sensitive_key, None)
+    return details
+
+
 class ModelTimelineSerializer(serializers.ModelSerializer):
     class Meta:
         model = ModelTimeline
@@ -557,23 +579,7 @@ class ModelTimelineSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         ts = instance.timestamp_str or (instance.timestamp.strftime('%Y-%m-%d %H:%M') if instance.timestamp else '')
-        details = dict(instance.details) if isinstance(instance.details, dict) else {}
-        # التكاليف بيانات مالية: لا تُكشف في تايم لاين الموديل إلا لمن يملك صلاحية القسم.
-        can_view_printing = viewer_can_view(self.context, 'view_printing_prices', 'view_printing_costs')
-        can_view_sewing = viewer_can_view(self.context, 'view_sewing_prices')
-        can_view_assembly = viewer_can_view(self.context, 'view_assembly_prices')
-        phase = str(details.get('phase_type') or '')
-        if 'print' in phase:
-            cost_allowed = can_view_printing
-        elif 'sewing' in phase:
-            cost_allowed = can_view_sewing
-        elif any(key in phase for key in ('finishing', 'ironing', 'assembly', 'packaging', 'dest', 'material')):
-            cost_allowed = can_view_assembly
-        else:
-            cost_allowed = can_view_printing or can_view_sewing or can_view_assembly
-        if not cost_allowed:
-            for sensitive_key in ('cost_per_piece', 'total_cost', 'price_per_unit', 'print_cost'):
-                details.pop(sensitive_key, None)
+        details = sanitize_timeline_details(instance.details, self.context)
         return {
             'id': get_ext_id(instance),
             'stage': instance.stage,
@@ -633,6 +639,9 @@ class CuttingRecordSerializer(serializers.ModelSerializer):
             colors_summary = instance.fabric_color or ''
             total_layers = int(instance.layers_count or 0)
 
+        grp_obj = getattr(instance, 'routing_group', None) if instance.routing_group_id else None
+        piece_obj = getattr(instance, 'routing_piece', None) if instance.routing_piece_id else None
+
         return {
             'id': get_ext_id(instance),
             'model_id': get_ext_id(instance.model),
@@ -640,6 +649,12 @@ class CuttingRecordSerializer(serializers.ModelSerializer):
             'spreadNumber': int(instance.spread_number or 1),
             'part_type': instance.part_type or 'shirt',
             'partType': instance.part_type or 'shirt',
+            'routing_group_id': instance.routing_group_id,
+            'routingGroupId': instance.routing_group_id,
+            'routing_group_name': grp_obj.name if grp_obj else '',
+            'routing_piece_id': instance.routing_piece_id,
+            'routingPieceId': instance.routing_piece_id,
+            'routing_piece_name': piece_obj.name if piece_obj else '',
             'is_sub_cut': bool(instance.is_sub_cut),
             'isSubCut': bool(instance.is_sub_cut),
             'sub_cut_label': instance.sub_cut_label or '',
@@ -674,12 +689,24 @@ class QCRecordSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         ts = instance.created_at_str or (instance.created_at.strftime('%Y-%m-%d %H:%M') if instance.created_at else '')
+        rp_obj = getattr(instance, 'routing_piece', None) if instance.routing_piece_id else None
+        rp_group = getattr(rp_obj, 'group', None) if (rp_obj and rp_obj.group_id) else None
         return {
             'id': get_ext_id(instance),
             'model_id': get_ext_id(instance.model),
             'stage': instance.stage,
             'part_type': instance.part_type or 'shirt',
             'partType': instance.part_type or 'shirt',
+            'routing_piece_id': instance.routing_piece_id,
+            'routingPieceId': instance.routing_piece_id,
+            'routing_piece_name': rp_obj.name if rp_obj else '',
+            'routing_group_id': rp_obj.group_id if rp_obj else None,
+            'routingGroupId': rp_obj.group_id if rp_obj else None,
+            'routing_group_name': rp_group.name if rp_group else '',
+            'routing_step_index': instance.routing_step_index,
+            'routingStepIndex': instance.routing_step_index,
+            'cycle_number': int(instance.cycle_number or 1),
+            'cycleNumber': int(instance.cycle_number or 1),
             'color_name': instance.color_name or '',
             'size': instance.size or '',
             'pieces_cut': int(instance.pieces_cut or 0),
@@ -709,13 +736,25 @@ class PrintDispatchSerializer(serializers.ModelSerializer):
         can_view_costs = viewer_can_view(self.context, 'view_printing_prices', 'view_printing_costs')
         disp_at = instance.dispatched_at_str or (instance.dispatch_date.isoformat() if instance.dispatch_date else '')
         rec_at = instance.received_at_str or (instance.received_date.isoformat() if instance.received_date else None)
+        rp_obj = getattr(instance, 'routing_piece', None) if instance.routing_piece_id else None
+        rp_group = getattr(rp_obj, 'group', None) if (rp_obj and rp_obj.group_id) else None
         return {
             'id': get_ext_id(instance),
             'model_id': get_ext_id(instance.model),
             'shop_name': instance.print_house,
             'workshop_id': workshop_ext_id(instance),
             'piece_type': instance.piece_type or 'shirt',
-            'piece_label': instance.piece_label or instance.get_piece_type_display(),
+            'piece_label': instance.piece_label or (rp_obj.name if rp_obj else instance.get_piece_type_display()),
+            'routing_piece_id': instance.routing_piece_id,
+            'routingPieceId': instance.routing_piece_id,
+            'routing_piece_name': rp_obj.name if rp_obj else '',
+            'routing_group_id': rp_obj.group_id if rp_obj else None,
+            'routingGroupId': rp_obj.group_id if rp_obj else None,
+            'routing_group_name': rp_group.name if rp_group else '',
+            'routing_step_index': instance.routing_step_index,
+            'routingStepIndex': instance.routing_step_index,
+            'cycle_number': int(instance.cycle_number or 1),
+            'cycleNumber': int(instance.cycle_number or 1),
             'print_location': instance.print_location or '',
             'print_details': instance.print_details or '',
             'dispatched_at': disp_at,
@@ -752,6 +791,8 @@ class SewingDispatchSerializer(serializers.ModelSerializer):
         cost = float(instance.cost_per_piece or 0)
         # القاعدة المحاسبية المؤكدة: تكلفة المكن تُحسب دائماً على القطع المستلمة فعلياً.
         total = round(cost * effective_received, 2)
+        rg_obj = getattr(instance, 'routing_group', None) if instance.routing_group_id else None
+        rp_obj = getattr(instance, 'routing_piece', None) if instance.routing_piece_id else None
         return {
             'id': get_ext_id(instance),
             'model_id': get_ext_id(instance.model),
@@ -765,7 +806,18 @@ class SewingDispatchSerializer(serializers.ModelSerializer):
             'expected_delivery_date': to_date_str(instance.expected_delivery_date),
             'status': instance.status,
             'piece_type': instance.piece_type or 'shirt',
-            'piece_label': instance.piece_label or instance.get_piece_type_display(),
+            'piece_label': (
+                instance.piece_label
+                or (rg_obj.name if rg_obj else '')
+                or (rp_obj.name if rp_obj else '')
+                or instance.get_piece_type_display()
+            ),
+            'routing_group_id': instance.routing_group_id,
+            'routingGroupId': instance.routing_group_id,
+            'routing_group_name': rg_obj.name if rg_obj else '',
+            'routing_piece_id': instance.routing_piece_id,
+            'routingPieceId': instance.routing_piece_id,
+            'routing_piece_name': rp_obj.name if rp_obj else '',
             'received_at': rec_at,
             'notes': instance.notes or '',
             'is_overdue': instance.is_overdue,
@@ -781,6 +833,33 @@ class AppNotificationSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
 
+class ModelRoutingStepSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ModelRoutingStep
+        fields = ['id', 'step_index', 'stage_key', 'cycle_number', 'source_node_id', 'label']
+
+
+class ModelRoutingPieceSerializer(serializers.ModelSerializer):
+    steps = ModelRoutingStepSerializer(many=True, read_only=True)
+    group_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ModelRoutingPiece
+        fields = [
+            'id', 'group_id', 'group_name', 'name', 'sort_order',
+            'current_step_index', 'canvas_layout', 'steps',
+        ]
+
+    def get_group_name(self, obj):
+        return obj.group.name if obj.group_id and obj.group else ''
+
+
+class ModelRoutingGroupSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ModelRoutingGroup
+        fields = ['id', 'name', 'garment_type', 'sort_order']
+
+
 class ModelItemSerializer(serializers.ModelSerializer):
     accessories = ModelAccessorySerializer(many=True, read_only=True)
     timeline = ModelTimelineSerializer(many=True, read_only=True)
@@ -794,7 +873,19 @@ class ModelItemSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         from .services import model_part_summary
+        from .services_routing import build_model_routing_summary
         parts_info = model_part_summary(instance)
+        cuts_by_model = self.context.get('routing_cuts_by_model')
+        qcs_by_model = self.context.get('routing_qcs_by_model')
+        prints_by_model = self.context.get('routing_prints_by_model')
+        sewings_by_model = self.context.get('routing_sewings_by_model')
+        routing_summary = build_model_routing_summary(
+            instance,
+            prefetched_cuts=cuts_by_model.get(instance.pk, []) if cuts_by_model is not None else None,
+            prefetched_qc=qcs_by_model.get(instance.pk, []) if qcs_by_model is not None else None,
+            prefetched_prints=prints_by_model.get(instance.pk, []) if prints_by_model is not None else None,
+            prefetched_sewings=sewings_by_model.get(instance.pk, []) if sewings_by_model is not None else None,
+        )
         # Raw per-part stages: parts without an explicit stage are omitted on
         # purpose so the client can keep its own legacy fallback instead of
         # being told that every part is still in cutting.
@@ -878,6 +969,13 @@ class ModelItemSerializer(serializers.ModelSerializer):
             'cut_at': instance.cut_at or None,
             'created_at': instance.created_at.isoformat() if instance.created_at else '',
             'is_deleted': bool(instance.is_deleted),
+            'routing_mode': routing_summary['routing_mode'],
+            'routing_groups': routing_summary['routing_groups'],
+            'routing_pieces': routing_summary['routing_pieces'],
+            'routing_pieces_summary': routing_summary['routing_pieces_summary'],
+            'routing_cutting_units': routing_summary['routing_cutting_units'],
+            'routing_sewing_units': routing_summary['routing_sewing_units'],
+            'routing_live_tracker': routing_summary['routing_live_tracker'],
             'timeline': ModelTimelineSerializer(instance.timeline.all(), many=True, context=self.context).data,
             'accessories': ModelAccessorySerializer(instance.accessories.all(), many=True, context=self.context).data,
         }
@@ -1282,12 +1380,17 @@ class AuditLogSerializer(serializers.ModelSerializer):
         def _can_see_change(field_name: str) -> bool:
             if field_name in {'monthly_salary', 'net_pay', 'total_net_pay'}:
                 return viewer_can_view(self.context, *SALARY_PERMISSION_KEYS)
-            if field_name == 'amount' and any(k in section_text for k in ('موارد', 'رواتب', 'سلف', 'سُلف')):
+            if field_name in {'amount', 'total_amount', 'value'} and any(
+                k in section_text for k in ('موارد', 'رواتب', 'سلف', 'سُلف', 'مكاف')
+            ):
+                target_and_details = f"{instance.target_name or ''} {details_text}"
+                if field_name == 'value' or 'مكاف' in target_and_details:
+                    return viewer_can_view(self.context, *SALARY_PERMISSION_KEYS)
                 return viewer_can_view(self.context, 'hr_loans', 'hr_payroll', 'can_manage_hr')
             if field_name == 'unit_price' and 'الإنتاج التام' in section_text:
                 from .permissions import can_view_finished_goods_prices
                 vp = _viewer_profile(self.context)
-                return True if vp is None else can_view_finished_goods_prices(vp)
+                return False if vp is None else can_view_finished_goods_prices(vp)
             if field_name in {
                 'price', 'price_per_unit', 'unit_price', 'unit_price_snapshot', 'purchased_price',
                 'cost_per_piece', 'print_cost_per_piece', 'total_cost',
@@ -1623,6 +1726,37 @@ class HRPayrollSnapshotSerializer(serializers.ModelSerializer):
         }
 
 
+def sanitize_rollback_snapshot(raw_snapshot, context) -> dict:
+    """يزيل الحقول المالية (cost_per_piece / total_cost) من لقطة التراجع لغير المخوّلين."""
+    if not isinstance(raw_snapshot, dict):
+        return {}
+    snapshot = dict(raw_snapshot)
+    section_rules = (
+        ('print_dispatches', ('view_printing_prices', 'view_printing_costs')),
+        ('sewing_dispatches', ('view_sewing_prices',)),
+        ('finishing_records', ('view_assembly_prices',)),
+        ('assembly_stage_records', ('view_assembly_prices',)),
+    )
+    for key, perm_keys in section_rules:
+        items = snapshot.get(key)
+        if not isinstance(items, list):
+            continue
+        if viewer_can_view(context, *perm_keys):
+            continue
+        cleaned = []
+        for item in items:
+            if isinstance(item, dict):
+                copy_item = dict(item)
+                copy_item.pop('cost_per_piece', None)
+                copy_item.pop('total_cost', None)
+                copy_item.pop('price_per_unit', None)
+                cleaned.append(copy_item)
+            else:
+                cleaned.append(item)
+        snapshot[key] = cleaned
+    return snapshot
+
+
 class ModelStageRollbackLogSerializer(serializers.ModelSerializer):
     class Meta:
         model = ModelStageRollbackLog
@@ -1640,10 +1774,9 @@ class ModelStageRollbackLogSerializer(serializers.ModelSerializer):
             'to_stage_label': ROLLBACK_STAGE_LABELS.get(instance.to_stage, instance.to_stage),
             'reason': instance.reason or '',
             'performed_by': instance.performed_by or '',
-            'deleted_records_snapshot': (
-                instance.deleted_records_snapshot
-                if isinstance(instance.deleted_records_snapshot, dict)
-                else {}
+            'deleted_records_snapshot': sanitize_rollback_snapshot(
+                instance.deleted_records_snapshot,
+                self.context,
             ),
             'created_at': (
                 timezone.localtime(instance.created_at).strftime('%Y-%m-%d %H:%M:%S')
@@ -1673,8 +1806,35 @@ def compute_after_sewing_actual_pieces(model: ModelItem) -> int:
     """
     from .services import get_model_parts, normalize_part_key, model_part_summary
 
-    qc_rows = list(QCRecord.objects.filter(model=model, stage='after_sewing'))
+    qc_rows = list(
+        QCRecord.objects.select_related('routing_piece').filter(model=model, stage='after_sewing')
+    )
     if qc_rows:
+        if (getattr(model, 'routing_mode', None) or 'legacy') == 'custom':
+            # لموديلات خط السير الديناميكي: نجمع السجلات على مستوى كل مجموعة أو قطعة منفردة
+            # وإذا سُجل أكثر من قطعة داخل نفس المجموعة نأخذ الحد الأدنى أو المرجع دون جمع مزدوج.
+            by_unit_piece = {}
+            for rec in qc_rows:
+                rp = getattr(rec, 'routing_piece', None) if rec.routing_piece_id else None
+                if rp is not None and rp.group_id:
+                    unit_key = f'group:{rp.group_id}'
+                    sub_key = f'piece:{rp.pk}'
+                elif rp is not None:
+                    unit_key = f'piece:{rp.pk}'
+                    sub_key = unit_key
+                else:
+                    unit_key = normalize_part_key(getattr(rec, 'part_type', '') or 'shirt')
+                    sub_key = unit_key
+                sub_map = by_unit_piece.setdefault(unit_key, {})
+                sub_map[sub_key] = sub_map.get(sub_key, 0) + max(0, int(rec.counted_pieces or 0))
+            unit_totals = []
+            for sub_map in by_unit_piece.values():
+                pos_vals = [v for v in sub_map.values() if v > 0]
+                if pos_vals:
+                    unit_totals.append(min(pos_vals))
+            if unit_totals:
+                return min(unit_totals)
+
         parts = get_model_parts(model)
         by_part = {}
         for rec in qc_rows:
@@ -1931,8 +2091,8 @@ class FinishedGoodsStockSerializer(serializers.ModelSerializer):
 
         request = self.context.get('request') if isinstance(self.context, dict) else None
         profile = getattr(request, 'user_profile', None) if request is not None else None
-        can_view_prices = True if profile is None else can_view_finished_goods_prices(profile)
-        can_manage_prices = True if profile is None else can_manage_finished_goods_prices(profile)
+        can_view_prices = False if profile is None else can_view_finished_goods_prices(profile)
+        can_manage_prices = False if profile is None else can_manage_finished_goods_prices(profile)
 
         model = instance.model
         factory_obj = getattr(model, 'factory', None)

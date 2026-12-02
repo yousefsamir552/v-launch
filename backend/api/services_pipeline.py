@@ -132,7 +132,8 @@ def recompute_model_part_totals(model):
 
     cut_by_part = {key: 0 for key in part_keys}
     total_cut_all = 0
-    for rec in CuttingRecord.objects.filter(model=model):
+    all_cut_records = list(CuttingRecord.objects.filter(model=model))
+    for rec in all_cut_records:
         # فرشات "القصة / الجزء الفرعي" تُستهلك قماشها وتُحسب أوزانها فقط،
         # ولا تدخل في عدّاد القطع المقصوصة للقطعة الأساسية.
         if getattr(rec, 'is_sub_cut', False):
@@ -166,19 +167,30 @@ def recompute_model_part_totals(model):
     model.qc_pants_pieces = qc_by_part.get('pants', 0)
     model.qc_jacket_pieces = qc_by_part.get('jacket', 0)
 
-    is_legacy = not (getattr(model, 'garment_parts', None) or [])
-    active_cut = [cut_by_part.get(k, 0) for k in parts if k in REAL_PARTS]
-    if is_legacy:
-        # Safe legacy behaviour: keep the old aggregate (sum) so old data is never lost.
-        model.total_cut_pieces = total_cut_all
-    elif 'single' in parts:
-        # Single-piece models have no per-part columns: use their own total.
-        model.total_cut_pieces = cut_by_part.get('single', 0) or total_cut_all
-    elif active_cut:
-        # Completed sets = the smaller of the active parts (never a misleading sum).
-        model.total_cut_pieces = min(active_cut) if len(active_cut) > 1 else active_cut[0]
+    if (getattr(model, 'routing_mode', None) or 'legacy') == 'custom':
+        # في وضع خط السير الديناميكي: تُحسب كل وحدة قص (مجموعة أو قطعة منفردة) مرة واحدة فقط
+        # دون مضاعفة عدّاد القص عند وجود عدة قطع فرعية داخل مجموعة واحدة (مثل صدر + كم داخل تيشرت).
+        from .services_routing import get_model_cutting_units
+        units = get_model_cutting_units(model, prefetched_cuts=all_cut_records)
+        non_zero_units = [int(u['cut_pieces'] or 0) for u in units if int(u['cut_pieces'] or 0) > 0]
+        if non_zero_units:
+            model.total_cut_pieces = min(non_zero_units)
+        else:
+            model.total_cut_pieces = total_cut_all
     else:
-        model.total_cut_pieces = 0
+        is_legacy = not (getattr(model, 'garment_parts', None) or [])
+        active_cut = [cut_by_part.get(k, 0) for k in parts if k in REAL_PARTS]
+        if is_legacy:
+            # Safe legacy behaviour: keep the old aggregate (sum) so old data is never lost.
+            model.total_cut_pieces = total_cut_all
+        elif 'single' in parts:
+            # Single-piece models have no per-part columns: use their own total.
+            model.total_cut_pieces = cut_by_part.get('single', 0) or total_cut_all
+        elif active_cut:
+            # Completed sets = the smaller of the active parts (never a misleading sum).
+            model.total_cut_pieces = min(active_cut) if len(active_cut) > 1 else active_cut[0]
+        else:
+            model.total_cut_pieces = 0
 
     # Legacy aggregate good counts (sum across parts) kept for backward-compatible views.
     model.count_before_print = aggregate_by_stage.get('before_print', 0)

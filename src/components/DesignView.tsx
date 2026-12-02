@@ -19,6 +19,7 @@ import {
 import { ZoomableImage } from './ZoomableImage';
 import { EditModelModal } from './EditModelModal';
 import { DuplicateModelModal } from './DuplicateModelModal';
+import { ModelRoutingBuilderModal } from './ModelRoutingBuilderModal';
 import { SortBySelect, compareNatural, toTimestamp } from './SortBySelect';
 import { useModalBackHandler } from '../utils/mobileBackNav';
 import { toLatinDigits } from '../utils/latinDigits';
@@ -28,7 +29,8 @@ import {
   GarmentComposition,
   GARMENT_COMPOSITION_ORDER,
   GARMENT_COMPOSITION_LABELS,
-  DEFAULT_GARMENT_COMPOSITION
+  DEFAULT_GARMENT_COMPOSITION,
+  ModelRoutingPayload
 } from '../types';
 import { CompletedModelsToggle, EndedModelBadge } from './CompletedModelsToggle';
 import { currentStageLabel } from '../utils/completedModels';
@@ -90,6 +92,8 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
   const [garmentComposition, setGarmentComposition] = useState<GarmentComposition>(
     DEFAULT_GARMENT_COMPOSITION
   );
+  const [draftRoutingPayload, setDraftRoutingPayload] = useState<ModelRoutingPayload | null>(null);
+  const [showDraftRoutingBuilder, setShowDraftRoutingBuilder] = useState(false);
 
   // Clone Model Modal State
   const [cloneSourceId, setCloneSourceId] = useState('');
@@ -231,7 +235,8 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
       imageUrl: imageUrl || undefined,
       targetCutQuantity: Number(targetCutQuantity) || 500,
       designNotes: canWriteNotes ? designNotes.trim() : '',
-      garmentComposition
+      garmentComposition,
+      routingPayload: draftRoutingPayload
     });
 
     if (res.success) {
@@ -244,6 +249,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
       setImagePreview(null);
       setDesignNotes('');
       setGarmentComposition(DEFAULT_GARMENT_COMPOSITION);
+      setDraftRoutingPayload(null);
       if (res.modelId) {
         onOpenModelDetails(res.modelId);
       }
@@ -917,6 +923,40 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                 />
               </div>
 
+              {/* خط سير الموديل الديناميكي (اختياري أثناء الإنشاء) */}
+              <div className="rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="text-xs font-extrabold text-indigo-950 dark:text-indigo-200 block">
+                      🔀 خط سير الموديل الديناميكي
+                    </span>
+                    <span className="text-[10px] text-indigo-700/85 dark:text-indigo-300/80">
+                      {draftRoutingPayload
+                        ? `تم رسم مسار مخصص: ${draftRoutingPayload.pieces.length} قطعة، ${draftRoutingPayload.groups.length} مجموعة`
+                        : 'اختياري — بدون رسم يعمل الموديل بالنظام التقليدي (Legacy)'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {draftRoutingPayload && (
+                      <button
+                        type="button"
+                        onClick={() => setDraftRoutingPayload(null)}
+                        className="px-2.5 py-1.5 rounded-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                      >
+                        مسح
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowDraftRoutingBuilder(true)}
+                      className="px-3.5 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-xs transition cursor-pointer"
+                    >
+                      🔀 خط سير الموديل
+                    </button>
+                  </div>
+                </div>
+              </div>
+
               <div className="pt-2">
                 <button
                   type="submit"
@@ -929,6 +969,15 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
             </form>
           </div>
         </div>
+      )}
+
+      {showDraftRoutingBuilder && (
+        <ModelRoutingBuilderModal
+          modelCode={modelCode.trim().toUpperCase() || 'موديل جديد'}
+          initialPayload={draftRoutingPayload}
+          onSaveDraft={(payload) => setDraftRoutingPayload(payload)}
+          onClose={() => setShowDraftRoutingBuilder(false)}
+        />
       )}
     </div>
   );

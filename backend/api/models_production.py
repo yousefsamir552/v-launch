@@ -141,6 +141,12 @@ class ModelItem(models.Model):
     cut_at = models.CharField(max_length=100, blank=True, null=True, verbose_name="تاريخ القص")
 
     image = models.TextField(blank=True, null=True, verbose_name="صورة الموديل (رابط أو Base64)")
+    routing_mode = models.CharField(
+        max_length=20,
+        default='legacy',
+        db_index=True,
+        verbose_name="وضع خط السير",
+    )
     is_deleted = models.BooleanField(default=False, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -153,6 +159,81 @@ class ModelItem(models.Model):
 
     def __str__(self):
         return f"{self.model_code} - {self.status}"
+
+
+class ModelRoutingGroup(models.Model):
+    """مجموعة القطع التي تُقص في فرشة واحدة وتتجّمع مجدداً ككارت واحد في قسم المكن."""
+    model_item = models.ForeignKey(
+        ModelItem,
+        on_delete=models.CASCADE,
+        related_name='routing_groups',
+        verbose_name="الموديل",
+    )
+    name = models.CharField(max_length=100, verbose_name="اسم المجموعة")
+    garment_type = models.CharField(max_length=40, default='custom', verbose_name="نوع القطعة")
+    sort_order = models.PositiveIntegerField(default=0, verbose_name="ترتيب العرض")
+
+    class Meta:
+        ordering = ['sort_order', 'id']
+        verbose_name = "مجموعة خط سير موديل"
+        verbose_name_plural = "مجموعات خط سير الموديلات"
+
+    def __str__(self):
+        return f"{self.model_item.model_code} — {self.name}"
+
+
+class ModelRoutingPiece(models.Model):
+    """القطعة / الخط المستقل الذي يتحرك بكارته الخاص باسمه قبل التجميع في المكن."""
+    model_item = models.ForeignKey(
+        ModelItem,
+        on_delete=models.CASCADE,
+        related_name='routing_pieces',
+        verbose_name="الموديل",
+    )
+    group = models.ForeignKey(
+        ModelRoutingGroup,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='pieces',
+        verbose_name="المجموعة",
+    )
+    name = models.CharField(max_length=100, verbose_name="اسم القطعة")
+    sort_order = models.PositiveIntegerField(default=0, verbose_name="ترتيب العرض")
+    current_step_index = models.PositiveIntegerField(default=1, verbose_name="رقم الخطوة الحالية")
+    canvas_layout = models.JSONField(default=dict, blank=True, verbose_name="مخطط اللوحة البصرية")
+
+    class Meta:
+        ordering = ['sort_order', 'id']
+        verbose_name = "قطعة خط سير موديل"
+        verbose_name_plural = "قطع خط سير الموديلات"
+
+    def __str__(self):
+        return f"{self.model_item.model_code} — {self.name}"
+
+
+class ModelRoutingStep(models.Model):
+    """الخطوات الخطية المترجمة والمرقّمة من الرسمة البصرية لكل قطعة."""
+    piece = models.ForeignKey(
+        ModelRoutingPiece,
+        on_delete=models.CASCADE,
+        related_name='steps',
+        verbose_name="القطعة",
+    )
+    step_index = models.PositiveIntegerField(verbose_name="رقم الخطوة")
+    stage_key = models.CharField(max_length=40, verbose_name="مفتاح المرحلة")
+    cycle_number = models.PositiveIntegerField(default=1, verbose_name="رقم الدورة")
+    source_node_id = models.CharField(max_length=64, blank=True, default='', verbose_name="معرف العقدة المصدر")
+    label = models.CharField(max_length=120, blank=True, default='', verbose_name="التسمية")
+
+    class Meta:
+        ordering = ['step_index']
+        unique_together = ('piece', 'step_index')
+        verbose_name = "خطوة خط سير قطعة"
+        verbose_name_plural = "خطوات خط سير القطع"
+
+    def __str__(self):
+        return f"{self.piece.name} #{self.step_index}: {self.stage_key} (دورة {self.cycle_number})"
 
 
 class ModelRequirement(models.Model):
@@ -283,7 +364,23 @@ class CuttingRecord(models.Model):
     client_id = models.CharField(max_length=100, blank=True, null=True, db_index=True, verbose_name="المعرف")
     model = models.ForeignKey(ModelItem, on_delete=models.CASCADE, related_name="cutting_records", verbose_name="الموديل")
     spread_number = models.IntegerField(default=1, verbose_name="رقم الفرشة")
-    part_type = models.CharField(max_length=20, choices=PART_TYPE_CHOICES, default='shirt', verbose_name="نوع القطعة")
+    part_type = models.CharField(max_length=100, default='shirt', verbose_name="نوع القطعة")
+    routing_group = models.ForeignKey(
+        ModelRoutingGroup,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='cutting_records',
+        verbose_name="مجموعة خط السير",
+    )
+    routing_piece = models.ForeignKey(
+        ModelRoutingPiece,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='cutting_records',
+        verbose_name="قطعة خط السير المنفردة",
+    )
     # فرشة "قصة / جزء فرعي" (مثل قصة الأورنج أو الكم): تُستهلك قماشها وتُحسب أوزانها،
     # لكنها لا تُجمع على عدد القطع المقصوصة للقطعة الأساسية.
     is_sub_cut = models.BooleanField(default=False, verbose_name="قصة / جزء فرعي (لا تُجمع على عدد القطع)")
@@ -353,6 +450,16 @@ class QCRecord(models.Model):
     model = models.ForeignKey(ModelItem, on_delete=models.CASCADE, related_name="qc_records")
     stage = models.CharField(max_length=30, choices=STAGE_TYPES, default='before_print', verbose_name="مرحلة العد والفرز")
     part_type = models.CharField(max_length=20, choices=PART_TYPE_CHOICES, default='shirt', verbose_name="نوع القطعة")
+    routing_piece = models.ForeignKey(
+        ModelRoutingPiece,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='qc_records',
+        verbose_name="قطعة خط السير",
+    )
+    routing_step_index = models.PositiveIntegerField(null=True, blank=True, verbose_name="رقم خطوة خط السير")
+    cycle_number = models.PositiveIntegerField(default=1, verbose_name="رقم الدورة")
     color_name = models.CharField(max_length=150, blank=True, default='', verbose_name="اللون")
     size = models.CharField(max_length=50, blank=True, default='', verbose_name="المقاس")
     pieces_cut = models.IntegerField(default=0, verbose_name="القطع المقصوصة")
@@ -368,7 +475,13 @@ class QCRecord(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=['model', 'stage', 'part_type', 'color_name', 'size'],
+                condition=models.Q(routing_piece__isnull=True),
                 name='uniq_qc_record_cell',
+            ),
+            models.UniqueConstraint(
+                fields=['model', 'stage', 'routing_piece', 'routing_step_index', 'cycle_number', 'color_name', 'size'],
+                condition=models.Q(routing_piece__isnull=False),
+                name='uniq_qc_record_cell_routing',
             ),
         ]
 
@@ -393,7 +506,17 @@ class PrintDispatch(models.Model):
     workshop = models.ForeignKey(Workshop, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="الورشة المسجلة")
     # نوع القطعة المرسلة للمطبعة (تيشرت / بنطلون / جاكيت / قطعة واحدة) لمطابقة تقسيم الموديل
     piece_type = models.CharField(max_length=20, choices=PART_TYPE_CHOICES, default='shirt', verbose_name="نوع القطعة")
-    piece_label = models.CharField(max_length=50, blank=True, null=True, verbose_name="مسمى القطعة")
+    piece_label = models.CharField(max_length=100, blank=True, null=True, verbose_name="مسمى القطعة")
+    routing_piece = models.ForeignKey(
+        ModelRoutingPiece,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='print_dispatches',
+        verbose_name="قطعة خط السير",
+    )
+    routing_step_index = models.PositiveIntegerField(null=True, blank=True, verbose_name="رقم خطوة خط السير")
+    cycle_number = models.PositiveIntegerField(default=1, verbose_name="رقم الدورة")
     pieces_count = models.IntegerField(default=0, verbose_name="عدد القطع المرسلة")
     # الاستلام الجزئي على دفعات: الكمية المستلمة فعلياً وسجل كل دفعة.
     received_pieces = models.IntegerField(default=0, verbose_name="عدد القطع المستلمة فعلياً")
@@ -435,8 +558,24 @@ class SewingDispatch(models.Model):
     ]
     client_id = models.CharField(max_length=100, blank=True, null=True, db_index=True, verbose_name="المعرف")
     model = models.ForeignKey(ModelItem, on_delete=models.CASCADE, related_name="sewing_dispatches")
-    piece_type = models.CharField(max_length=20, choices=PIECE_CHOICES, default='shirt', verbose_name="نوع القطعة")
-    piece_label = models.CharField(max_length=50, blank=True, null=True, verbose_name="مسمى القطعة")
+    piece_type = models.CharField(max_length=100, default='shirt', verbose_name="نوع القطعة")
+    piece_label = models.CharField(max_length=100, blank=True, null=True, verbose_name="مسمى القطعة")
+    routing_group = models.ForeignKey(
+        ModelRoutingGroup,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='sewing_dispatches',
+        verbose_name="مجموعة خط السير",
+    )
+    routing_piece = models.ForeignKey(
+        ModelRoutingPiece,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='sewing_dispatches',
+        verbose_name="قطعة خط السير المنفردة",
+    )
     workshop_name = models.CharField(max_length=200, verbose_name="اسم ورشة المكن / الخياطة")
     # الربط الاختياري بسجل الورشة المسجل (يُبقى الاسم النصي أعلاه كما هو للتوافقية).
     workshop = models.ForeignKey(Workshop, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="الورشة المسجلة")
@@ -468,6 +607,9 @@ class SewingDispatch(models.Model):
         if self.status != 'تم الاستلام' and self.expected_delivery_date:
             return self.expected_delivery_date < date.today()
         return False
+
+    def get_piece_type_display(self):
+        return dict(self.PIECE_CHOICES).get(self.piece_type, self.piece_type or '')
 
     def save(self, *args, **kwargs):
         if not self.client_id:

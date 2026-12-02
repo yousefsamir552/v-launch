@@ -1,5 +1,6 @@
 from .views_common import *
 from .views_common import _truthy_permission_keys, _accessory_price_snapshot
+from .throttles import ClientActionRateThrottle
 
 class NotificationViewSet(viewsets.ViewSet):
     """
@@ -263,8 +264,58 @@ class AuditLogViewSet(BasePermViewSet):
         ):
             raise PermissionDenied('ليس لديك صلاحية عرض سجل المراقبة')
 
+    CLIENT_ACTION_ALLOWED_SECTIONS = {
+        'عام',
+        'التصميم',
+        'القص',
+        'الفرز',
+        'العد والجودة',
+        'المطابع',
+        'المطابع والتطريز',
+        'المكن',
+        'قسم المكن',
+        'المكن والخياطة',
+        'الأسمبلي والأمبالاج',
+        'قسم الدست',
+        'المخزن',
+        'مخزن القماش',
+        'مخزن الإكسسوارات',
+        'الإنتاج',
+        'مخزن الإنتاج',
+        'مخزن الإنتاج التام',
+        'خامات التشغيل',
+        'طلبات الشراء',
+        'جاهزية الموديلات',
+        'حركة الموديلات',
+        'التقارير',
+        'التقارير والإحصائيات',
+        'الموارد البشرية',
+        'الحسابات',
+        'accounting',
+        'costing_profitability',
+        'تقرير التكلفة والربحية',
+        'لوحة المتابعة الصباحية',
+        'المصانع والبراندات',
+        'الورش',
+        'تقييم الورش',
+        'الموردين',
+        'الإعدادات',
+        'الموظفين والصلاحيات',
+        'إدارة الحسابات',
+        'المراسلات الداخلية',
+        'الرسائل والشات',
+        'سجل المراقبة',
+        'سجل المراحل والتراجع',
+    }
+
     def _base_queryset(self):
-        return AuditLog.objects.exclude(user_id_ref='user-sudo').exclude(user_name__icontains='sudo')
+        profile = getattr(self.request, 'user_profile', None) or resolve_request_user_profile(self.request)
+        sudo_filter = Q(user_id_ref='user-sudo') | Q(user_name__icontains='sudo')
+        if is_sudo_account(profile):
+            # M-05: إظهار العمليات الحرجة (تصفير / تراجع / مسح نهائي / فشل دخول) التي نفّذها أو استهدفت Sudo لـ Sudo نفسه.
+            critical_sudo_actions = Q(action_type__in=['reset', 'rollback', 'chat_hard_delete', 'login_failed'])
+            return AuditLog.objects.filter(~sudo_filter | critical_sudo_actions)
+        return AuditLog.objects.exclude(sudo_filter)
 
     def _parse_hour(self, name):
         raw = (self.request.query_params.get(name) or '').strip()
@@ -334,12 +385,53 @@ class AuditLogViewSet(BasePermViewSet):
         if ip_address:
             qs = qs.filter(ip_address__icontains=ip_address)
 
+        profile = getattr(self.request, 'user_profile', None) or resolve_request_user_profile(self.request)
+
+        # H-02: عزل الرتب على سجلات الموارد البشرية في AuditLog (لا يرى مستوى 2/3 حركات موظفي مستوى 1).
+        if not is_sudo_account(profile):
+            viewer_rank = get_viewer_rank(self.request)
+            if viewer_rank > RANK_LEVEL_ONE:
+                visible_ranks = visible_rank_levels(viewer_rank)
+                hidden_emps = list(
+                    HREmployee.objects.exclude(rank_level__in=visible_ranks).values_list('name', 'employee_code')
+                )
+                if hidden_emps:
+                    hr_sec_q = (
+                        Q(section='الموارد البشرية')
+                        | Q(section__icontains='موارد')
+                        | Q(section__icontains='رواتب')
+                        | Q(section__icontains='سلف')
+                        | Q(section__icontains='سُلف')
+                    )
+                    hidden_match_q = Q(pk__isnull=True)
+                    for emp_name, emp_code in hidden_emps:
+                        clean_name = (emp_name or '').strip()
+                        if len(clean_name) >= 2:
+                            hidden_match_q |= Q(target_name__icontains=clean_name) | Q(details__icontains=clean_name)
+                        clean_code = (emp_code or '').strip()
+                        if clean_code:
+                            hidden_match_q |= Q(target_name__icontains=clean_code) | Q(details__icontains=clean_code)
+                    qs = qs.exclude(hr_sec_q & hidden_match_q)
+
         search = (params.get('search') or params.get('q') or '').strip()
         if search:
-            profile = getattr(self.request, 'user_profile', None) or resolve_request_user_profile(self.request)
             can_acc = user_has_accounting_access(profile)
             can_costing = can_view_model_costing_profitability(profile)
-            if can_acc and can_costing:
+            can_salary = is_sudo_account(profile) or (
+                profile is not None and any(profile.has_perm(k) for k in SALARY_PERMISSION_KEYS)
+            )
+            can_fg_prices = can_view_finished_goods_prices(profile)
+            can_fabric_prices = can_view_department_prices(profile, 'view_fabric_prices')
+            can_acc_prices = can_view_department_prices(profile, 'view_accessory_prices')
+            can_print_prices = can_view_department_prices(profile, 'view_printing_prices', 'view_printing_costs')
+            can_sew_prices = can_view_department_prices(profile, 'view_sewing_prices')
+            can_asm_prices = can_view_department_prices(profile, 'view_assembly_prices')
+
+            if (
+                can_acc and can_costing and can_salary and can_fg_prices
+                and can_fabric_prices and can_acc_prices and can_print_prices
+                and can_sew_prices and can_asm_prices
+            ):
                 qs = qs.filter(
                     Q(details__icontains=search)
                     | Q(target_name__icontains=search)
@@ -350,7 +442,7 @@ class AuditLogViewSet(BasePermViewSet):
                     | Q(action__icontains=search)
                 )
             else:
-                # منع تسريب بيانات قسم الحسابات وتقرير التكلفة والربحية عبر البحث النصي (Search-Oracle Protection)
+                # H-02: منع التسريب عبر البحث النصي (Search-Oracle Protection) لجميع الأقسام المالية والمحجوبة.
                 restricted_q = Q(pk__isnull=True)
                 if not can_acc:
                     restricted_q |= (
@@ -359,6 +451,7 @@ class AuditLogViewSet(BasePermViewSet):
                         | Q(section__icontains='حسابات العملاء')
                         | Q(section__icontains='فواتير')
                         | Q(section__icontains='فاتور')
+                        | Q(action_type__istartswith='accounting')
                     )
                 if not can_costing:
                     restricted_q |= (
@@ -366,7 +459,36 @@ class AuditLogViewSet(BasePermViewSet):
                         | Q(section__icontains='التكلفة والربحية')
                         | Q(section__icontains='تكلفة وربحية')
                         | Q(section__icontains='model_costing')
+                        | Q(action_type__istartswith='costing')
                     )
+                if not can_salary:
+                    restricted_q |= (
+                        Q(section='الموارد البشرية')
+                        | Q(section__icontains='موارد')
+                        | Q(section__icontains='رواتب')
+                        | Q(section__icontains='سلف')
+                        | Q(section__icontains='سُلف')
+                        | Q(section__icontains='مكاف')
+                    )
+                if not can_fg_prices:
+                    restricted_q |= Q(section__icontains='الإنتاج التام')
+                if not can_fabric_prices:
+                    restricted_q |= Q(section__icontains='قماش') | Q(section__icontains='أقمشة')
+                if not can_acc_prices:
+                    restricted_q |= Q(section__icontains='إكسسوار')
+                if not can_print_prices:
+                    restricted_q |= Q(section__icontains='مطابع') | Q(section__icontains='طباع')
+                if not can_sew_prices:
+                    restricted_q |= Q(section__icontains='مكن') | Q(section__icontains='خياط')
+                if not can_asm_prices:
+                    restricted_q |= (
+                        Q(section__icontains='تشطيب')
+                        | Q(section__icontains='مكوا')
+                        | Q(section__icontains='أسمبلي')
+                        | Q(section__icontains='تعبئ')
+                        | Q(section__icontains='خامات التشغيل')
+                    )
+
                 non_restricted_match = ~restricted_q & (
                     Q(details__icontains=search)
                     | Q(target_name__icontains=search)
@@ -438,7 +560,12 @@ class AuditLogViewSet(BasePermViewSet):
             'ipAddresses': ip_addresses,
         })
 
-    @action(detail=False, methods=['post'], url_path='client-action')
+    @action(
+        detail=False,
+        methods=['post'],
+        url_path='client-action',
+        throttle_classes=[ClientActionRateThrottle],
+    )
     def client_action(self, request):
         """
         تسجيل إجراءات المتصفح الدائمة (تصدير ملفات Excel/CSV/ZIP، طباعة أوراق وأذونات رسمية)
@@ -451,11 +578,22 @@ class AuditLogViewSet(BasePermViewSet):
         if is_sudo_account(profile):
             return Response({'status': 'ignored_for_sudo'}, status=status.HTTP_200_OK)
 
-        raw_type = str(data.get('action_type') or data.get('actionType') or 'custom').strip().lower()
-        allowed_client_types = {'export', 'print', 'custom'}
-        action_type = raw_type if raw_type in allowed_client_types else 'custom'
+        raw_type = str(data.get('action_type') or data.get('actionType') or '').strip().lower()
+        allowed_client_types = {'export', 'print'}
+        if raw_type not in allowed_client_types:
+            return Response(
+                {'detail': 'نوع إجراء المتصفح غير مسموح (المسموح فقط: export أو print).'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        action_type = raw_type
 
-        section = str(data.get('section') or 'عام').strip()[:100] or 'عام'
+        raw_section = str(data.get('section') or 'عام').strip()[:100] or 'عام'
+        if raw_section not in self.CLIENT_ACTION_ALLOWED_SECTIONS:
+            return Response(
+                {'detail': 'القسم المرسل غير معتمد لتسجيل إجراءات المتصفح.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        section = raw_section
         target_name = str(data.get('target_name') or data.get('targetName') or '').strip()[:255]
         details = str(data.get('details') or '').strip()[:1500]
         if not details:
@@ -472,11 +610,6 @@ class AuditLogViewSet(BasePermViewSet):
         )
         if log is None:
             return Response({'status': 'ignored_for_sudo'}, status=status.HTTP_200_OK)
-
-        custom_action = str(data.get('action') or '').strip()[:150]
-        if custom_action:
-            log.action = custom_action
-            log.save(update_fields=['action'])
 
         return Response(AuditLogSerializer(log, context={'request': request}).data, status=status.HTTP_201_CREATED)
 
@@ -524,7 +657,12 @@ class ReportsViewSet(viewsets.ViewSet):
     def _reports_guard(self, request, require_edit=False):
         ensure_initial_seed()
         profile = resolve_request_user_profile(request)
-        if profile is None or getattr(profile, 'is_sudo', False):
+        if profile is None:
+            return None, Response(
+                {'error': 'مطلوب تسجيل الدخول للوصول إلى التقارير والإحصائيات.'},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+        if is_sudo_account(profile):
             return profile, None
         can_view = profile.has_perm('can_reports') or profile.has_perm('reports_view')
         if not can_view:
@@ -870,20 +1008,19 @@ class FactoryResetViewSet(viewsets.ViewSet):
 
         # سجل تدقيق دائم لعملية التصفير نفسها (حتى لو مُسح السجل القديم).
         summary_parts = [f'{label}: {count}' for label, count in summary.items() if count]
-        forwarded_for = (request.META.get('HTTP_X_FORWARDED_FOR', '') or '').split(',')[0].strip()
         try:
             AuditLog.objects.create(
-                user_id_ref=str(getattr(profile, 'client_id', '') or getattr(profile, 'id', '') or ''),
+                user_id_ref=str(getattr(profile, 'client_id', '') or getattr(profile, 'id', '') or 'user-sudo'),
                 user_name='sudo',
                 user_full_name=str(getattr(profile, 'real_name', '') or 'sudo'),
                 section='سجل المراقبة',
-                action_type='custom',
+                action_type='reset',
                 action='تصفير بيانات المصنع (Factory Reset)',
                 target_name='Factory Reset',
                 details='تصفير انتقائي للأقسام: ' + ('، '.join(summary_parts) or 'لا يوجد'),
                 changes=[],
-                ip_address=forwarded_for or request.META.get('REMOTE_ADDR', '127.0.0.1'),
-                timestamp=timezone.now().strftime('%Y-%m-%d %H:%M:%S'),
+                ip_address=get_client_ip(request),
+                timestamp=timezone.localtime().strftime('%Y-%m-%d %H:%M:%S'),
             )
         except Exception:
             # لا نُفشل العملية بسبب تعذّر كتابة سجل التدقيق.

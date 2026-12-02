@@ -161,6 +161,7 @@ from .audit_utils import (
     ACTION_TYPE_LABELS,
     AuditedModelViewSetMixin,
     build_field_changes,
+    get_client_ip,
     is_sudo_account,
     log_action,
     set_audit_meta,
@@ -478,14 +479,14 @@ def can_edit_department_prices(profile, perm_key: str) -> bool:
     """
     هل يحق للناظر تعديل/إدخال الأسعار المالية لقسم معيّن؟
 
-    * بلا ملف مستخدم (نداءات داخلية/إدارة) → مسموح (توافقية مع الخدمات القديمة).
+    * Fail-Closed: بلا ملف مستخدم (profile is None) → ممنوع (False).
     * sudo أو صلاحية ``manage_permissions`` → مسموح.
     * غير ذلك: يشترط امتلاك صلاحية التعديل المستقلة للقسم
       (view_/edit_fabric_prices, edit_printing_prices, edit_sewing_prices,
        edit_assembly_prices, edit_accessory_prices).
     """
     if profile is None:
-        return True
+        return False
     if is_sudo_account(profile):
         return True
     return bool(profile.has_perm(perm_key) or profile.has_perm('manage_permissions'))
@@ -524,9 +525,9 @@ def log_price_change(request, section: str, target_name: str, label: str, new_va
 
 
 def can_view_department_prices(profile, *perm_keys: str) -> bool:
-    """نظير ``can_edit_department_prices`` لصلاحيات العرض."""
+    """نظير ``can_edit_department_prices`` لصلاحيات العرض (Fail-Closed)."""
     if profile is None:
-        return True
+        return False
     if is_sudo_account(profile):
         return True
     return any(profile.has_perm(key) for key in perm_keys)
@@ -613,17 +614,10 @@ class BasePermViewSet(AuditedModelViewSetMixin, viewsets.ModelViewSet):
 
     def get_audit_section(self):
         """
-        يفضّل القسم المرسل من الواجهة عبر ترويسة X-Audit-Section حتى يظهر
-        تعديل الموديل المنتهي في القسم الذي جرت منه العملية (تصميم/قص/مطابع/...).
+        يحدّد قسم سجل التدقيق حصراً من السيرفر (SECTION_BY_MODEL أو audit_section)
+        مع تجاهل ترويسة X-Audit-Section القادمة من المتصفح لمنع تزوير القسم أو كسر التشويش.
         """
-        try:
-            header_section = (self.request.headers.get('X-Audit-Section') or '').strip()
-            # الواجهة ترسل القسم مُرمَّزاً بـ encodeURIComponent لتجنّب رفض fetch
-            # للأحرف العربية داخل الترويسات، لذا نفك الترميز قبل حفظه في سجل التدقيق.
-            header_section = urllib.parse.unquote(header_section)
-        except Exception:
-            header_section = ''
-        return header_section or super().get_audit_section()
+        return super().get_audit_section()
 
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)

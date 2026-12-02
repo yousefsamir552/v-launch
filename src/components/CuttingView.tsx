@@ -42,6 +42,34 @@ export const CuttingView: React.FC<CuttingViewProps> = ({ onOpenCuttingDetails }
       return toTimestamp(b.created_at) - toTimestamp(a.created_at);
     });
 
+  const isModelInCutting = (m: DesignModel): boolean => {
+    if (m.routing_mode === 'custom') {
+      const pieces = m.routing_pieces || m.routing_pieces_summary || [];
+      if (pieces.length > 0) {
+        return pieces.some(
+          (p) => (p.current_stage_key || 'design') === 'cutting' || (p.current_stage_key || 'design') === 'design'
+        );
+      }
+    }
+    return getModelParts(m.id).some(
+      (part) => (getPartStages(m.id)[part] || 'cutting') === 'cutting'
+    );
+  };
+
+  const isModelPastCutting = (m: DesignModel): boolean => {
+    if (m.routing_mode === 'custom') {
+      const pieces = m.routing_pieces || m.routing_pieces_summary || [];
+      if (pieces.length > 0) {
+        return pieces.every(
+          (p) => (p.current_stage_key || 'design') !== 'cutting' && (p.current_stage_key || 'design') !== 'design'
+        );
+      }
+    }
+    return getModelParts(m.id).every((part) =>
+      stageBeyond(getPartStages(m.id)[part], 'cutting')
+    );
+  };
+
   // تظهر في قسم القص فقط الموديلات التي لديها قطعة واحدة على الأقل ما زالت في القص.
   const cuttingModels = useMemo(() => {
     const q = toLatinDigits(searchTerm).trim().toLowerCase();
@@ -49,9 +77,7 @@ export const CuttingView: React.FC<CuttingViewProps> = ({ onOpenCuttingDetails }
       (m) =>
         !m.is_deleted &&
         !DESIGN_STATUSES.includes(m.status) &&
-        getModelParts(m.id).some(
-          (part) => (getPartStages(m.id)[part] || 'cutting') === 'cutting'
-        ) &&
+        isModelInCutting(m) &&
         (!q ||
           (m.model_code || '').toLowerCase().includes(q) ||
           (m.model_type || '').toLowerCase().includes(q))
@@ -66,9 +92,7 @@ export const CuttingView: React.FC<CuttingViewProps> = ({ onOpenCuttingDetails }
       (m) =>
         !m.is_deleted &&
         !DESIGN_STATUSES.includes(m.status) &&
-        getModelParts(m.id).every((part) =>
-          stageBeyond(getPartStages(m.id)[part], 'cutting')
-        ) &&
+        isModelPastCutting(m) &&
         (!q ||
           (m.model_code || '').toLowerCase().includes(q) ||
           (m.model_type || '').toLowerCase().includes(q))

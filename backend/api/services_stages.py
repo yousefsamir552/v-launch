@@ -77,10 +77,42 @@ QC_STAGE_ARABIC_LABELS = {
 }
 
 
-def validate_qc_stage_progression(model, stage, parts):
+def validate_qc_stage_progression(model, stage, parts, *, routing_piece=None, routing_step_index=None):
     """يتحقق من أن القطع وصلت فعلياً إلى مرحلة الفرز المطلوبة (يمنع القفز من القص للتشطيب/المكن)."""
     if stage not in QC_STAGE_TO_REQUIRED_PART_STAGE:
         raise ValueError('مرحلة الفرز غير معروفة')
+    if (getattr(model, 'routing_mode', None) or 'legacy') == 'custom' and routing_piece is not None:
+        from .services_routing import get_piece_ordered_steps
+        required_key = QC_STAGE_TO_REQUIRED_PART_STAGE[stage]
+        stage_label = QC_STAGE_ARABIC_LABELS.get(stage, stage)
+        steps = get_piece_ordered_steps(routing_piece)
+        cur_idx = int(routing_piece.current_step_index or 1)
+        if routing_step_index is not None:
+            target_idx = int(routing_step_index)
+            matched_step = next(
+                (s for s in steps if int(s.step_index) == target_idx and s.stage_key == required_key),
+                None,
+            )
+            if matched_step is None:
+                raise ValueError(
+                    f"الخطوة رقم {target_idx} للقطعة «{routing_piece.name}» لا تطابق مرحلة ({stage_label})."
+                )
+            if cur_idx < target_idx:
+                raise ValueError(
+                    f"القطعة «{routing_piece.name}» لم تصل بعد إلى مرحلة ({stage_label}) في الخطوة #{target_idx}."
+                )
+        else:
+            matching_steps = [s for s in steps if s.stage_key == required_key]
+            if not matching_steps:
+                raise ValueError(
+                    f"القطعة «{routing_piece.name}» لا تحتوي على مرحلة ({stage_label}) في خط سيرها."
+                )
+            if cur_idx < min(int(s.step_index) for s in matching_steps):
+                raise ValueError(
+                    f"القطعة «{routing_piece.name}» لم تصل بعد إلى مرحلة ({stage_label})."
+                )
+        return
+
     if (model.status or '') in DESIGN_STAGES:
         raise ValueError('لا يمكن تسجيل الفرز لموديل ما زال في مرحلة التصميم')
     seed_part_stages_from_status(model)
@@ -137,8 +169,11 @@ def upsert_qc_record(
     checked_by='مراقب الجودة',
     created_at_str='',
     client_id=None,
+    routing_piece=None,
+    routing_step_index=None,
+    cycle_number=1,
 ):
-    """حفظ/تحديث ذرّي آمن لخلية QCRecord يحترم قيد التفرد uniq_qc_record_cell ويزيل أي تكرار قديم."""
+    """حفظ/تحديث ذرّي آمن لخلية QCRecord يحترم قيود التفرد (التقليدي وخط السير الديناميكي) دون الكتابة فوق الدورات السابقة."""
     clean_stage = str(stage or 'before_print').strip()
     if clean_stage not in QC_STAGE_TO_REQUIRED_PART_STAGE:
         raise ValueError('مرحلة الفرز غير معروفة')
@@ -152,14 +187,33 @@ def upsert_qc_record(
     clean_cut = max(0, int(pieces_cut or 0))
     clean_good = max(0, int(good_qty or 0))
     clean_defect = max(0, int(defect_qty or 0))
+    clean_cycle = max(1, int(cycle_number or 1))
 
-    lookup = {
-        'model': model,
-        'stage': clean_stage,
-        'part_type': clean_part,
-        'color_name': clean_color,
-        'size': clean_size,
-    }
+    if routing_piece is not None:
+        resolved_step_idx = (
+            int(routing_step_index)
+            if routing_step_index is not None
+            else int(getattr(routing_piece, 'current_step_index', 1) or 1)
+        )
+        lookup = {
+            'model': model,
+            'stage': clean_stage,
+            'routing_piece': routing_piece,
+            'routing_step_index': resolved_step_idx,
+            'cycle_number': clean_cycle,
+            'color_name': clean_color,
+            'size': clean_size,
+        }
+    else:
+        resolved_step_idx = None
+        lookup = {
+            'model': model,
+            'stage': clean_stage,
+            'part_type': clean_part,
+            'routing_piece__isnull': True,
+            'color_name': clean_color,
+            'size': clean_size,
+        }
 
     matches = list(QCRecord.objects.select_for_update().filter(**lookup).order_by('id'))
     if matches:
@@ -188,6 +242,9 @@ def upsert_qc_record(
                 model=model,
                 stage=clean_stage,
                 part_type=clean_part,
+                routing_piece=routing_piece,
+                routing_step_index=resolved_step_idx,
+                cycle_number=clean_cycle,
                 color_name=clean_color,
                 size=clean_size,
                 pieces_cut=clean_cut,
@@ -230,72 +287,251 @@ def dispatch_model_to_sewing_service(
     model_id, workshop_name, pieces_count, expected_delivery_date,
     notes=None, user_name='مدير الإنتاج', piece_type='shirt', piece_label=None, client_id=None,
     cost_per_piece=0.0, total_cost=None, workshop=None, allow_over_limit=False,
+    routing_group_id=None, routing_piece_id=None,
 ):
     """
     Records sewing dispatch and moves model into sewing stage with independent piece tracking.
+    Supports both legacy models and dynamic routing (routing_mode == 'custom') with strict
+    group convergence before sewing.
     """
     model = resolve_by_id(ModelItem, model_id)
     if not model:
         raise ValueError("الموديل غير موجود")
-    resolved_label = piece_label or PART_LABELS.get(piece_type, 'قطعة')
+    resolved_label = piece_label or PART_LABELS.get(piece_type, piece_type or 'قطعة')
     unit_cost, _ = resolve_cost_values(cost_per_piece, None, pieces_count=0)
     # القاعدة المحاسبية المؤكدة: تكلفة تشغيل المكن تُحسب دائماً على القطع المستلمة فعلياً
     # (وعند الإرسال يكون المستلم 0، وتُحدَّث تلقائياً عند كل دفعة استلام).
     total_work_cost = 0.0
     over_limit_meta = None
+    routing_group = None
+    routing_piece = None
 
     with transaction.atomic():
         model = ModelItem.objects.select_for_update().get(pk=model.pk)
-        if (model.status or '').strip() in ('مرحلة التصميم', 'تصميم'):
-            raise ValueError(
-                'لا يمكن إرسال الموديل لورشة المكن وهو لا يزال في مرحلة التصميم؛ يجب صرف القماش والقص أولاً.'
-            )
-        part_cut = 0
-        if piece_type in ('shirt', 'pants', 'jacket'):
-            part_cut = int(getattr(model, f'cut_{piece_type}_pieces', 0) or 0)
-        if part_cut <= 0:
-            part_cut = int(model.total_cut_pieces or 0)
-        if part_cut <= 0:
-            raise ValueError('لا يمكن إرسال الموديل لورشة المكن قبل تسجيل كميات القص الفعلية.')
-        from django.db.models import Sum as _Sum
-        already_sent = int(
-            SewingDispatch.objects.filter(model=model, piece_type=piece_type)
-            .aggregate(total=_Sum('pieces_count'))['total'] or 0
-        )
-        remaining_allowed = max(0, part_cut - already_sent)
-        if already_sent + int(pieces_count) > part_cut:
-            if not allow_over_limit:
-                raise ValueError(
-                    f'إجمالي القطع المرسلة للمكن ({already_sent + int(pieces_count)}) يتجاوز الكمية المقصوصة ({part_cut})؛ '
-                    f'المتاح للإرسال حالياً: {remaining_allowed} قطعة.'
-                )
-            over_limit_meta = {
-                'part_cut': part_cut,
-                'already_sent': already_sent,
-                'remaining_allowed': remaining_allowed,
-                'requested_pieces': int(pieces_count),
-                'new_total_sent': already_sent + int(pieces_count),
-                'over_by': (already_sent + int(pieces_count)) - part_cut,
-            }
-        if piece_type == 'shirt':
-            model.sewing_shirt_workshop = workshop_name
-            model.sewing_shirt_expected_date = expected_delivery_date
-            model.sewing_shirt_status = 'في ورشة المكن'
-            model.sewing_shirt_pieces = pieces_count
-        elif piece_type == 'pants':
-            model.sewing_pants_workshop = workshop_name
-            model.sewing_pants_expected_date = expected_delivery_date
-            model.sewing_pants_status = 'في ورشة المكن'
-            model.sewing_pants_pieces = pieces_count
+        is_custom = (getattr(model, 'routing_mode', None) or 'legacy') == 'custom'
 
-        model.sewing_workshop = workshop_name
-        model.sewing_expected_date = expected_delivery_date
-        model.sewing_pieces_count = pieces_count
-        # Only this part moves to sewing; the coarse status follows the slowest part.
-        advance_parts_to_stage(model, 'sewing', [piece_type])
-        derive_pipeline_status(model)
-        model._skip_timeline_signal = True
-        model.save()
+        if is_custom:
+            from django.db.models import Sum as _Sum
+            from .models_production import ModelRoutingGroup, ModelRoutingPiece
+            from .services_routing import (
+                ROUTING_STAGE_LABELS,
+                get_piece_current_step,
+                get_piece_ordered_steps,
+                get_routing_group_expected_quantity,
+                get_routing_piece_expected_quantity,
+                get_sewing_ready_units,
+                sync_custom_model_status,
+            )
+
+            if routing_group_id is not None:
+                routing_group = ModelRoutingGroup.objects.filter(
+                    pk=int(routing_group_id), model_item=model
+                ).first()
+                if not routing_group:
+                    raise ValueError('مجموعة خط السير المحددة غير موجودة لهذا الموديل.')
+            elif routing_piece_id is not None:
+                routing_piece = ModelRoutingPiece.objects.select_for_update().filter(
+                    pk=int(routing_piece_id), model_item=model
+                ).first()
+                if not routing_piece:
+                    raise ValueError('قطعة خط السير المحددة غير موجودة لهذا الموديل.')
+                if routing_piece.group_id is not None:
+                    parent_grp = ModelRoutingGroup.objects.filter(pk=routing_piece.group_id).only('name').first()
+                    grp_label = parent_grp.name if parent_grp else 'المجموعة'
+                    raise ValueError(
+                        f'القطعة «{routing_piece.name}» تنتمي للمجموعة «{grp_label}» ولا يمكن إرسالها منفردة للمكن؛ '
+                        f'يُرسل كارت المجموعة «{grp_label}» كاملاً بعد وصول جميع أجزائها.'
+                    )
+            else:
+                # ربط تلقائي بالوحدة الجاهزة المطابقة بالاسم أو الوحدة الوحيدة الجاهزة
+                units_info = get_sewing_ready_units(model)
+                ready_units = units_info.get('ready_units') or []
+                waiting_groups = units_info.get('waiting_groups') or []
+                norm_target = str(piece_label or piece_type or '').strip().lower()
+                matched_unit = next(
+                    (
+                        u for u in ready_units
+                        if norm_target and (
+                            (u.get('name') or '').strip().lower() == norm_target
+                            or (u.get('garment_type') or '').strip().lower() == norm_target
+                        )
+                    ),
+                    ready_units[0] if len(ready_units) == 1 else None,
+                )
+                if matched_unit is not None:
+                    if matched_unit.get('routing_group_id'):
+                        routing_group = ModelRoutingGroup.objects.filter(
+                            pk=matched_unit['routing_group_id'], model_item=model
+                        ).first()
+                    elif matched_unit.get('routing_piece_id'):
+                        routing_piece = ModelRoutingPiece.objects.select_for_update().filter(
+                            pk=matched_unit['routing_piece_id'], model_item=model
+                        ).first()
+                else:
+                    matched_wait = next(
+                        (
+                            wg for wg in waiting_groups
+                            if norm_target and (
+                                (wg.get('name') or '').strip().lower() == norm_target
+                                or (wg.get('garment_type') or '').strip().lower() == norm_target
+                            )
+                        ),
+                        waiting_groups[0] if waiting_groups else None,
+                    )
+                    if matched_wait is not None:
+                        pending_desc = '، '.join(
+                            f"{pp['name']} ({pp['current_step_label']})"
+                            for pp in (matched_wait.get('pending_pieces') or [])
+                        )
+                        raise ValueError(
+                            f"المجموعة «{matched_wait['name']}» غير جاهزة للمكن بعد؛ بانتظار اكتمال: {pending_desc}"
+                        )
+                    raise ValueError('لا توجد مجموعات أو قطع جاهزة للمكن حالياً لهذا الموديل.')
+
+            if routing_group is not None:
+                locked_grp_pieces = list(
+                    ModelRoutingPiece.objects.select_for_update()
+                    .filter(model_item=model, group_id=routing_group.pk)
+                    .order_by('sort_order', 'id')
+                )
+                if not locked_grp_pieces:
+                    raise ValueError(f'المجموعة «{routing_group.name}» لا تحتوي على قطع معرفة في خط السير.')
+                not_ready_desc = []
+                for gp in locked_grp_pieces:
+                    steps = get_piece_ordered_steps(gp)
+                    cur_step = get_piece_current_step(gp, steps=steps)
+                    if cur_step is None or cur_step.stage_key != 'sewing':
+                        lbl = (
+                            cur_step.label or ROUTING_STAGE_LABELS.get(cur_step.stage_key, cur_step.stage_key)
+                            if cur_step is not None
+                            else 'مكتمل'
+                        )
+                        not_ready_desc.append(f'{gp.name} ({lbl})')
+                if not_ready_desc:
+                    raise ValueError(
+                        f"لا يمكن إرسال المجموعة «{routing_group.name}» للمكن قبل وصول جميع أجزائها؛ "
+                        f"بانتظار: {'، '.join(not_ready_desc)}"
+                    )
+                part_cut = get_routing_group_expected_quantity(
+                    routing_group, 'sewing', pieces=locked_grp_pieces
+                )
+                if part_cut <= 0:
+                    part_cut = int(model.total_cut_pieces or 0)
+                if part_cut <= 0:
+                    raise ValueError('لا يمكن إرسال الموديل لورشة المكن قبل تسجيل كميات القص الفعلية.')
+                already_sent = int(
+                    SewingDispatch.objects.filter(model=model, routing_group_id=routing_group.pk)
+                    .aggregate(total=_Sum('pieces_count'))['total'] or 0
+                )
+                resolved_label = (piece_label or '').strip() or routing_group.name[:100]
+                piece_type = (
+                    (piece_type or '').strip()[:100]
+                    if (piece_type and piece_type not in ('shirt', 'pants', 'jacket', 'single'))
+                    else (routing_group.name or piece_type or 'shirt')[:100]
+                )
+            else:
+                steps = get_piece_ordered_steps(routing_piece)
+                cur_step = get_piece_current_step(routing_piece, steps=steps)
+                if cur_step is None or cur_step.stage_key != 'sewing':
+                    lbl = (
+                        cur_step.label or ROUTING_STAGE_LABELS.get(cur_step.stage_key, cur_step.stage_key)
+                        if cur_step is not None
+                        else 'مكتمل'
+                    )
+                    raise ValueError(
+                        f'القطعة «{routing_piece.name}» ليست في مرحلة المكن حالياً (الموقع الحالي: {lbl}).'
+                    )
+                part_cut = get_routing_piece_expected_quantity(
+                    routing_piece, int(cur_step.step_index)
+                )
+                if part_cut <= 0:
+                    part_cut = int(model.total_cut_pieces or 0)
+                if part_cut <= 0:
+                    raise ValueError('لا يمكن إرسال الموديل لورشة المكن قبل تسجيل كميات القص الفعلية.')
+                already_sent = int(
+                    SewingDispatch.objects.filter(
+                        model=model,
+                        routing_piece_id=routing_piece.pk,
+                        routing_group__isnull=True,
+                    ).aggregate(total=_Sum('pieces_count'))['total'] or 0
+                )
+                resolved_label = (piece_label or '').strip() or routing_piece.name[:100]
+                piece_type = (
+                    (piece_type or '').strip()[:100]
+                    if (piece_type and piece_type not in ('shirt', 'pants', 'jacket', 'single'))
+                    else (routing_piece.name or piece_type or 'shirt')[:100]
+                )
+
+            remaining_allowed = max(0, part_cut - already_sent)
+            if already_sent + int(pieces_count) > part_cut:
+                if not allow_over_limit:
+                    raise ValueError(
+                        f'إجمالي القطع المرسلة للمكن ({already_sent + int(pieces_count)}) يتجاوز الكمية الجاهزة ({part_cut})؛ '
+                        f'المتاح للإرسال حالياً: {remaining_allowed} قطعة.'
+                    )
+                over_limit_meta = {
+                    'part_cut': part_cut,
+                    'already_sent': already_sent,
+                    'remaining_allowed': remaining_allowed,
+                    'requested_pieces': int(pieces_count),
+                    'new_total_sent': already_sent + int(pieces_count),
+                    'over_by': (already_sent + int(pieces_count)) - part_cut,
+                }
+
+            model.sewing_workshop = workshop_name
+            model.sewing_expected_date = expected_delivery_date
+            model.sewing_pieces_count = pieces_count
+        else:
+            if (model.status or '').strip() in ('مرحلة التصميم', 'تصميم'):
+                raise ValueError(
+                    'لا يمكن إرسال الموديل لورشة المكن وهو لا يزال في مرحلة التصميم؛ يجب صرف القماش والقص أولاً.'
+                )
+            part_cut = 0
+            if piece_type in ('shirt', 'pants', 'jacket'):
+                part_cut = int(getattr(model, f'cut_{piece_type}_pieces', 0) or 0)
+            if part_cut <= 0:
+                part_cut = int(model.total_cut_pieces or 0)
+            if part_cut <= 0:
+                raise ValueError('لا يمكن إرسال الموديل لورشة المكن قبل تسجيل كميات القص الفعلية.')
+            from django.db.models import Sum as _Sum
+            already_sent = int(
+                SewingDispatch.objects.filter(model=model, piece_type=piece_type)
+                .aggregate(total=_Sum('pieces_count'))['total'] or 0
+            )
+            remaining_allowed = max(0, part_cut - already_sent)
+            if already_sent + int(pieces_count) > part_cut:
+                if not allow_over_limit:
+                    raise ValueError(
+                        f'إجمالي القطع المرسلة للمكن ({already_sent + int(pieces_count)}) يتجاوز الكمية المقصوصة ({part_cut})؛ '
+                        f'المتاح للإرسال حالياً: {remaining_allowed} قطعة.'
+                    )
+                over_limit_meta = {
+                    'part_cut': part_cut,
+                    'already_sent': already_sent,
+                    'remaining_allowed': remaining_allowed,
+                    'requested_pieces': int(pieces_count),
+                    'new_total_sent': already_sent + int(pieces_count),
+                    'over_by': (already_sent + int(pieces_count)) - part_cut,
+                }
+            if piece_type == 'shirt':
+                model.sewing_shirt_workshop = workshop_name
+                model.sewing_shirt_expected_date = expected_delivery_date
+                model.sewing_shirt_status = 'في ورشة المكن'
+                model.sewing_shirt_pieces = pieces_count
+            elif piece_type == 'pants':
+                model.sewing_pants_workshop = workshop_name
+                model.sewing_pants_expected_date = expected_delivery_date
+                model.sewing_pants_status = 'في ورشة المكن'
+                model.sewing_pants_pieces = pieces_count
+
+            model.sewing_workshop = workshop_name
+            model.sewing_expected_date = expected_delivery_date
+            model.sewing_pieces_count = pieces_count
+            # Only this part moves to sewing; the coarse status follows the slowest part.
+            advance_parts_to_stage(model, 'sewing', [piece_type])
+            derive_pipeline_status(model)
+            model._skip_timeline_signal = True
+            model.save()
 
         now_str = timezone.now().strftime('%Y-%m-%d %H:%M')
         clean_notes = (notes or '').strip()
@@ -305,8 +541,10 @@ def dispatch_model_to_sewing_service(
         dispatch = SewingDispatch.objects.create(
             client_id=client_id,
             model=model,
-            piece_type=piece_type,
-            piece_label=resolved_label,
+            piece_type=(piece_type or 'shirt')[:100],
+            piece_label=(resolved_label or '')[:100],
+            routing_group=routing_group,
+            routing_piece=routing_piece,
             workshop_name=workshop_name,
             workshop=workshop,
             pieces_count=pieces_count,
@@ -317,6 +555,12 @@ def dispatch_model_to_sewing_service(
             cost_per_piece=unit_cost,
             total_cost=total_work_cost,
         )
+
+        if is_custom:
+            from .services_routing import sync_custom_model_status
+            sync_custom_model_status(model, save=False)
+            model._skip_timeline_signal = True
+            model.save()
 
         tl_notes = f"تم إرسال {pieces_count} قطعة [{resolved_label}] للخياطة إلى ورشة ({workshop_name})، تاريخ الاستلام المتوقع: {expected_delivery_date}"
         if over_limit_meta:
@@ -336,8 +580,10 @@ def dispatch_model_to_sewing_service(
             details={
                 'phase_type': 'sewing_dispatch',
                 'record_id': dispatch.client_id or str(dispatch.id),
-                'piece_type': piece_type,
+                'piece_type': dispatch.piece_type,
                 'piece_label': resolved_label,
+                'routing_group_id': dispatch.routing_group_id,
+                'routing_piece_id': dispatch.routing_piece_id,
                 'workshop_name': workshop_name,
                 'pieces_count': pieces_count,
                 'expected_delivery_date': str(expected_delivery_date),
@@ -436,18 +682,43 @@ def receive_model_from_sewing_service(
         dispatch.save()
 
         if is_complete:
-            other_pending_same_part = SewingDispatch.objects.filter(
-                model=model,
-                piece_type=dispatch.piece_type or 'shirt',
-            ).exclude(id=dispatch.id).exclude(status='تم الاستلام').exists()
-            if not other_pending_same_part:
-                if dispatch.piece_type == 'shirt':
-                    model.sewing_shirt_status = 'تم الاستلام'
-                elif dispatch.piece_type == 'pants':
-                    model.sewing_pants_status = 'تم الاستلام'
-                # لا نُرقّي القطعة إلى «العد بعد المكن» إلا عند اكتمال استلام كل إرساليات هذه القطعة.
-                advance_parts_to_stage(model, 'qc_after_sewing', [dispatch.piece_type or 'shirt'])
-                derive_pipeline_status(model)
+            is_custom = (getattr(model, 'routing_mode', None) or 'legacy') == 'custom'
+            if is_custom and (dispatch.routing_group_id or dispatch.routing_piece_id):
+                from .services_routing import (
+                    advance_routing_group_stage,
+                    advance_routing_piece,
+                    sync_custom_model_status,
+                )
+                if dispatch.routing_group_id:
+                    other_pending_same_group = SewingDispatch.objects.filter(
+                        model=model,
+                        routing_group_id=dispatch.routing_group_id,
+                    ).exclude(id=dispatch.id).exclude(status='تم الاستلام').exists()
+                    if not other_pending_same_group:
+                        advance_routing_group_stage(model, dispatch.routing_group_id, 'sewing')
+                        sync_custom_model_status(model, save=False)
+                elif dispatch.routing_piece_id:
+                    other_pending_same_piece = SewingDispatch.objects.filter(
+                        model=model,
+                        routing_piece_id=dispatch.routing_piece_id,
+                        routing_group__isnull=True,
+                    ).exclude(id=dispatch.id).exclude(status='تم الاستلام').exists()
+                    if not other_pending_same_piece:
+                        advance_routing_piece(dispatch.routing_piece_id, 'sewing')
+                        sync_custom_model_status(model, save=False)
+            else:
+                other_pending_same_part = SewingDispatch.objects.filter(
+                    model=model,
+                    piece_type=dispatch.piece_type or 'shirt',
+                ).exclude(id=dispatch.id).exclude(status='تم الاستلام').exists()
+                if not other_pending_same_part:
+                    if dispatch.piece_type == 'shirt':
+                        model.sewing_shirt_status = 'تم الاستلام'
+                    elif dispatch.piece_type == 'pants':
+                        model.sewing_pants_status = 'تم الاستلام'
+                    # لا نُرقّي القطعة إلى «العد بعد المكن» إلا عند اكتمال استلام كل إرساليات هذه القطعة.
+                    advance_parts_to_stage(model, 'qc_after_sewing', [dispatch.piece_type or 'shirt'])
+                    derive_pipeline_status(model)
 
         other_pending = SewingDispatch.objects.filter(model=model).exclude(id=dispatch.id).exclude(status='تم الاستلام').exists()
         all_done = not other_pending and is_complete
@@ -758,22 +1029,35 @@ def start_finishing_service(model, parts=None, entry_date=None, expected_exit_da
             part_keys = ['shirt']
 
         # Never pull a part back: parts that already left finishing keep their stage.
-        current_stages = get_part_stages(model)
-        not_ready_for_finishing = [
-            part for part in part_keys
-            if _stage_index(current_stages.get(part, 'cutting')) < _stage_index('qc_after_sewing')
-        ]
-        if not_ready_for_finishing:
-            labels = ' / '.join(PART_LABELS.get(part, part) for part in not_ready_for_finishing)
-            raise ValueError(
-                f"لا يمكن بدء التشطيب قبل وصول القطع ({labels}) إلى مرحلة ما بعد المكن"
+        is_custom = (getattr(model, 'routing_mode', None) or 'legacy') == 'custom'
+        if is_custom:
+            from .models_production import ModelRoutingPiece
+            from .services_routing import get_piece_current_step
+            custom_pieces = list(ModelRoutingPiece.objects.filter(model_item=model).prefetch_related('steps'))
+            has_finishing_ready = any(
+                (st := get_piece_current_step(p)) is not None
+                and st.stage_key in ('qc_after_sewing', 'finishing')
+                for p in custom_pieces
             )
-        part_keys = [
-            part for part in part_keys
-            if _stage_index(current_stages.get(part, 'cutting')) <= _stage_index('finishing')
-        ]
-        if not part_keys:
-            raise ValueError('القطع المحددة تجاوزت مرحلة التشطيب بالفعل')
+            if not has_finishing_ready:
+                raise ValueError('لا توجد قطع وصلت إلى مرحلة التشطيب في خط سير الموديل حالياً.')
+        else:
+            current_stages = get_part_stages(model)
+            not_ready_for_finishing = [
+                part for part in part_keys
+                if _stage_index(current_stages.get(part, 'cutting')) < _stage_index('qc_after_sewing')
+            ]
+            if not_ready_for_finishing:
+                labels = ' / '.join(PART_LABELS.get(part, part) for part in not_ready_for_finishing)
+                raise ValueError(
+                    f"لا يمكن بدء التشطيب قبل وصول القطع ({labels}) إلى مرحلة ما بعد المكن"
+                )
+            part_keys = [
+                part for part in part_keys
+                if _stage_index(current_stages.get(part, 'cutting')) <= _stage_index('finishing')
+            ]
+            if not part_keys:
+                raise ValueError('القطع المحددة تجاوزت مرحلة التشطيب بالفعل')
 
         records = []
         part_totals = []
@@ -828,7 +1112,11 @@ def start_finishing_service(model, parts=None, entry_date=None, expected_exit_da
         model.part_stages = stages
         model._skip_timeline_signal = True
         model.save()
-        sync_model_status_from_part_stages(model)
+        if is_custom:
+            from .services_routing import sync_custom_model_status
+            sync_custom_model_status(model, save=True)
+        else:
+            sync_model_status_from_part_stages(model)
 
         labels = ' / '.join(record.piece_label or record.part_type for record in records)
         tl_notes = f"تم تسجيل دخول [{labels}] إلى قسم التشطيب بتاريخ {entry.isoformat()}"
@@ -886,10 +1174,17 @@ def receive_finishing_service(record_id, actual_exit_date=None, notes=None,
 
         # Move only this part to ironing; the model status follows the least advanced part.
         ensure_part_stages(model)
-        sync_model_status_from_part_stages(model)
         all_received = not FinishingRecord.objects.filter(
             model=model, actual_exit_date__isnull=True
         ).exists()
+        if (getattr(model, 'routing_mode', None) or 'legacy') == 'custom':
+            from .services_routing import advance_custom_model_pieces_at_stage, sync_custom_model_status
+            advance_custom_model_pieces_at_stage(model, 'finishing', part_type=record.part_type)
+            if all_received:
+                advance_custom_model_pieces_at_stage(model, 'finishing')
+            sync_custom_model_status(model, save=True)
+        else:
+            sync_model_status_from_part_stages(model)
 
         now_str = timezone.now().strftime('%Y-%m-%d %H:%M')
         label = record.piece_label or PART_LABELS.get(record.part_type, 'قطعة')
@@ -963,27 +1258,42 @@ def start_ironing_service(model, part_type=None, parts=None, entry_date=None,
         ensure_part_stages(model)
         stages = get_part_stages(model)
 
+        is_custom = (getattr(model, 'routing_mode', None) or 'legacy') == 'custom'
         requested = []
         for value in (parts or ([part_type] if part_type else [])):
             key = normalize_part_key(value)
             if key in ('shirt', 'pants', 'jacket') and key not in requested:
                 requested.append(key)
-        if not requested:
-            requested = [part for part, stage in stages.items() if stage == 'ironing']
-        if not requested:
-            raise ValueError('لا توجد قطعة في مرحلة المكواة لتسجيل دخولها')
+        if is_custom:
+            from .models_production import ModelRoutingPiece
+            from .services_routing import get_piece_current_step
+            custom_pieces = list(ModelRoutingPiece.objects.filter(model_item=model).prefetch_related('steps'))
+            has_ironing_ready = any(
+                (st := get_piece_current_step(p)) is not None and st.stage_key == 'ironing'
+                for p in custom_pieces
+            )
+            if not has_ironing_ready:
+                raise ValueError('لا توجد قطع وصلت إلى مرحلة المكواة في خط سير الموديل حالياً.')
+            if not requested:
+                requested = get_model_parts(model) or ['shirt']
+                requested = [p for p in requested if p in ('shirt', 'pants', 'jacket')] or ['shirt']
+        else:
+            if not requested:
+                requested = [part for part, stage in stages.items() if stage == 'ironing']
+            if not requested:
+                raise ValueError('لا توجد قطعة في مرحلة المكواة لتسجيل دخولها')
 
-        # Never pull a part back: parts already sent to packaging keep their stage.
-        requested = [
-            part for part in requested
-            if _stage_index(stages.get(part, 'cutting')) <= _stage_index('ironing')
-        ]
-        if not requested:
-            raise ValueError('القطع المحددة تجاوزت مرحلة المكواة بالفعل')
-        not_ready = [part for part in requested if stages.get(part) != 'ironing']
-        if not_ready:
-            labels = ' / '.join(PART_LABELS.get(part, part) for part in not_ready)
-            raise ValueError(f"لا يمكن بدء المكواة قبل استلام ({labels}) من التشطيب")
+            # Never pull a part back: parts already sent to packaging keep their stage.
+            requested = [
+                part for part in requested
+                if _stage_index(stages.get(part, 'cutting')) <= _stage_index('ironing')
+            ]
+            if not requested:
+                raise ValueError('القطع المحددة تجاوزت مرحلة المكواة بالفعل')
+            not_ready = [part for part in requested if stages.get(part) != 'ironing']
+            if not_ready:
+                labels = ' / '.join(PART_LABELS.get(part, part) for part in not_ready)
+                raise ValueError(f"لا يمكن بدء المكواة قبل استلام ({labels}) من التشطيب")
 
         records = []
         part_totals = []
@@ -1036,7 +1346,11 @@ def start_ironing_service(model, part_type=None, parts=None, entry_date=None,
         model.part_stages = stages
         model._skip_timeline_signal = True
         model.save()
-        sync_model_status_from_part_stages(model)
+        if is_custom:
+            from .services_routing import sync_custom_model_status
+            sync_custom_model_status(model, save=True)
+        else:
+            sync_model_status_from_part_stages(model)
 
         labels = ' / '.join(record.stage_label for record in records)
         tl_notes = f"تم تسجيل دخول [{labels}] إلى قسم المكواة بتاريخ {entry.isoformat()}"
@@ -1092,7 +1406,17 @@ def receive_ironing_service(record_id, actual_exit_date=None, notes=None,
         # ensure_part_stages promotes this part to packaging (the record is now
         # completed); sync then derives status from the least advanced part.
         ensure_part_stages(model)
-        sync_model_status_from_part_stages(model)
+        if (getattr(model, 'routing_mode', None) or 'legacy') == 'custom':
+            from .services_routing import advance_custom_model_pieces_at_stage, sync_custom_model_status
+            advance_custom_model_pieces_at_stage(model, 'ironing', part_type=record.part_type)
+            all_ironing_done = not AssemblyStageRecord.objects.filter(
+                model=model, stage='ironing', actual_exit_date__isnull=True
+            ).exists()
+            if all_ironing_done:
+                advance_custom_model_pieces_at_stage(model, 'ironing')
+            sync_custom_model_status(model, save=True)
+        else:
+            sync_model_status_from_part_stages(model)
 
         now_str = timezone.now().strftime('%Y-%m-%d %H:%M')
         label = record.stage_label
@@ -1352,26 +1676,57 @@ def start_assembly_stage_service(model, stage, entry_date=None, expected_exit_da
             workshop=workshop,
         )
 
+    is_custom = (getattr(model, 'routing_mode', None) or 'legacy') == 'custom'
     if stage == 'packaging':
-        readiness = packaging_readiness(model)
-        if not readiness['all_ready']:
-            waiting = ' / '.join(item['label'] for item in readiness['waiting_parts'])
-            raise ValueError(
-                f"لا يمكن بدء التعبئة والتغليف قبل وصول كل القطع. في الانتظار: {waiting}"
-            )
+        if is_custom:
+            from .models_production import ModelRoutingPiece
+            from .services_routing import ROUTING_STAGE_LABELS, ROUTING_STAGE_ORDER_MAP, get_piece_current_step
+            custom_pieces = list(ModelRoutingPiece.objects.filter(model_item=model).prefetch_related('steps'))
+            pack_ord = ROUTING_STAGE_ORDER_MAP.get('packaging', 9)
+            not_ready_names = []
+            for p in custom_pieces:
+                st = get_piece_current_step(p)
+                if st is not None and ROUTING_STAGE_ORDER_MAP.get(st.stage_key, 0) < pack_ord:
+                    not_ready_names.append(f"{p.name} ({st.label or ROUTING_STAGE_LABELS.get(st.stage_key, st.stage_key)})")
+            if not_ready_names:
+                raise ValueError(
+                    f"لا يمكن بدء التعبئة والتغليف قبل وصول كل القطع. في الانتظار: {' / '.join(not_ready_names)}"
+                )
+        else:
+            readiness = packaging_readiness(model)
+            if not readiness['all_ready']:
+                waiting = ' / '.join(item['label'] for item in readiness['waiting_parts'])
+                raise ValueError(
+                    f"لا يمكن بدء التعبئة والتغليف قبل وصول كل القطع. في الانتظار: {waiting}"
+                )
 
     if stage == 'dest':
-        ensure_part_stages(model)
-        current_stages = get_part_stages(model)
-        waiting_dest = [
-            PART_LABELS.get(part, part)
-            for part, st in current_stages.items()
-            if _stage_index(st) < _stage_index('dest')
-        ]
-        if waiting_dest:
-            raise ValueError(
-                f"لا يمكن بدء الدَست قبل اكتمال التعبئة والتغليف لجميع القطع. في الانتظار: {' / '.join(waiting_dest)}"
-            )
+        if is_custom:
+            from .models_production import ModelRoutingPiece
+            from .services_routing import ROUTING_STAGE_LABELS, ROUTING_STAGE_ORDER_MAP, get_piece_current_step
+            custom_pieces = list(ModelRoutingPiece.objects.filter(model_item=model).prefetch_related('steps'))
+            doz_ord = ROUTING_STAGE_ORDER_MAP.get('dozens', 10)
+            not_ready_names = []
+            for p in custom_pieces:
+                st = get_piece_current_step(p)
+                if st is not None and ROUTING_STAGE_ORDER_MAP.get(st.stage_key, 0) < doz_ord:
+                    not_ready_names.append(f"{p.name} ({st.label or ROUTING_STAGE_LABELS.get(st.stage_key, st.stage_key)})")
+            if not_ready_names:
+                raise ValueError(
+                    f"لا يمكن بدء الدَست قبل اكتمال التعبئة والتغليف لجميع القطع. في الانتظار: {' / '.join(not_ready_names)}"
+                )
+        else:
+            ensure_part_stages(model)
+            current_stages = get_part_stages(model)
+            waiting_dest = [
+                PART_LABELS.get(part, part)
+                for part, st in current_stages.items()
+                if _stage_index(st) < _stage_index('dest')
+            ]
+            if waiting_dest:
+                raise ValueError(
+                    f"لا يمكن بدء الدَست قبل اكتمال التعبئة والتغليف لجميع القطع. في الانتظار: {' / '.join(waiting_dest)}"
+                )
         summary = packaging_requirement_summary(model)
         if not summary['is_complete']:
             missing = ' / '.join(summary['missing_steps'])
@@ -1472,7 +1827,11 @@ def start_assembly_stage_service(model, stage, entry_date=None, expected_exit_da
             record.save()
 
         ensure_part_stages(model)
-        sync_model_status_from_part_stages(model)
+        if is_custom:
+            from .services_routing import sync_custom_model_status
+            sync_custom_model_status(model, save=True)
+        else:
+            sync_model_status_from_part_stages(model)
 
         label = ASSEMBLY_STAGE_LABELS.get(stage, stage)
         tl_notes = f"تم تسجيل دخول الموديل إلى {label} بتاريخ {entry.isoformat()}"
@@ -1568,13 +1927,25 @@ def receive_assembly_stage_service(record_id, actual_exit_date=None, notes=None,
 
         # Advance the per-part stages: ironing → that part to packaging,
         # packaging → all parts to dest, dest → all parts completed.
-        if record.stage == 'packaging':
-            set_all_part_stages(model, 'dest')
-        elif record.stage == 'dest':
-            set_all_part_stages(model, 'completed')
+        if (getattr(model, 'routing_mode', None) or 'legacy') == 'custom':
+            from .services_routing import advance_custom_model_pieces_at_stage, sync_custom_model_status
+            if record.stage == 'packaging':
+                set_all_part_stages(model, 'dest')
+                advance_custom_model_pieces_at_stage(model, 'packaging')
+            elif record.stage == 'dest':
+                set_all_part_stages(model, 'completed')
+                advance_custom_model_pieces_at_stage(model, 'dozens')
+            else:
+                ensure_part_stages(model)
+            next_status = sync_custom_model_status(model, save=True)
         else:
-            ensure_part_stages(model)
-        next_status = sync_model_status_from_part_stages(model)
+            if record.stage == 'packaging':
+                set_all_part_stages(model, 'dest')
+            elif record.stage == 'dest':
+                set_all_part_stages(model, 'completed')
+            else:
+                ensure_part_stages(model)
+            next_status = sync_model_status_from_part_stages(model)
 
         now_str = timezone.now().strftime('%Y-%m-%d %H:%M')
         label = record.stage_label

@@ -317,6 +317,21 @@ class HREmployeeViewSet(BasePermViewSet):
                 pass
         obj.save()
         _sync_employee_bonus_plans(obj, data.get('recurring_bonus_plan_ids'))
+        plan_names = list(obj.recurring_bonus_plans.values_list('name', flat=True))
+        if plan_names:
+            set_audit_meta(
+                request,
+                section='الموارد البشرية',
+                action_type='create',
+                target_name=obj.name,
+                details=f'أضاف الموظف {obj.name} وربطه بخطط مكافآت دورية ({", ".join(plan_names)})',
+                changes=[{
+                    'field': 'recurring_bonus_plan_ids',
+                    'label': 'خطط المكافآت الدورية',
+                    'old': '—',
+                    'new': '، '.join(plan_names),
+                }],
+            )
         return Response(
             HREmployeeSerializer(obj, context={'request': request}).data,
             status=status.HTTP_201_CREATED,
@@ -422,9 +437,25 @@ class HREmployeeViewSet(BasePermViewSet):
             if rank_error:
                 return rank_error
             obj.rank_level = new_rank
+        old_plan_names = list(obj.recurring_bonus_plans.order_by('id').values_list('name', flat=True))
         obj.save()
         if 'recurring_bonus_plan_ids' in data:
             _sync_employee_bonus_plans(obj, data.get('recurring_bonus_plan_ids'))
+            new_plan_names = list(obj.recurring_bonus_plans.order_by('id').values_list('name', flat=True))
+            if old_plan_names != new_plan_names:
+                set_audit_meta(
+                    request,
+                    section='الموارد البشرية',
+                    action_type='update',
+                    target_name=obj.name,
+                    details=f'حدّث خطط المكافآت الدورية للموظف {obj.name}',
+                    changes=[{
+                        'field': 'recurring_bonus_plan_ids',
+                        'label': 'خطط المكافآت الدورية',
+                        'old': '، '.join(old_plan_names) or 'بدون',
+                        'new': '، '.join(new_plan_names) or 'بدون',
+                    }],
+                )
         return Response(HREmployeeSerializer(obj, context={'request': request}).data)
 
     def destroy(self, request, *args, **kwargs):
@@ -2149,8 +2180,13 @@ class HRPenaltyViewSet(BasePermViewSet):
             return locked_err
         req_client_id = data.get('id') or data.get('client_id') or None
         if req_client_id:
-            existing = HRPenalty.objects.filter(client_id=str(req_client_id)).first()
+            existing = HRPenalty.objects.select_related('employee').filter(client_id=str(req_client_id)).first()
             if existing:
+                if existing.employee and not can_manage_target(request, existing.employee.rank_level):
+                    return Response(
+                        {'detail': 'ليس لديك صلاحية الوصول إلى هذا المعرّف.'},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
                 return Response(HRPenaltySerializer(existing).data, status=status.HTTP_200_OK)
         obj = HRPenalty.objects.create(
             client_id=req_client_id,
@@ -2263,8 +2299,13 @@ class HRLoanViewSet(BasePermViewSet):
 
         req_client_id = data.get('id') or data.get('client_id') or None
         if req_client_id:
-            existing = HRLoan.objects.filter(client_id=str(req_client_id)).first()
+            existing = HRLoan.objects.select_related('employee').filter(client_id=str(req_client_id)).first()
             if existing:
+                if existing.employee and not can_manage_target(request, existing.employee.rank_level):
+                    return Response(
+                        {'detail': 'ليس لديك صلاحية الوصول إلى هذا المعرّف.'},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
                 return Response(HRLoanSerializer(existing).data, status=status.HTTP_200_OK)
 
         base_notes = str(data.get('notes') or '').strip()
@@ -2314,6 +2355,17 @@ class HRLoanViewSet(BasePermViewSet):
                 )
                 created.append(child)
 
+        set_audit_meta(
+            request,
+            section='الموارد البشرية',
+            action_type='create',
+            target_name=employee.name,
+            details=f'سجّل سلفة مقسّطة للموظف {employee.name} على {installments_count} أقساط شهرية',
+            changes=[
+                {'field': 'total_amount', 'label': 'إجمالي السلفة', 'old': '—', 'new': f'{amount:g}'},
+                {'field': 'installments_count', 'label': 'عدد الأقساط', 'old': '—', 'new': str(installments_count)},
+            ],
+        )
         payload = HRLoanSerializer(first_obj).data
         payload['installments'] = [HRLoanSerializer(item).data for item in created]
         return Response(payload, status=status.HTTP_201_CREATED)
@@ -2375,6 +2427,18 @@ class HRLoanViewSet(BasePermViewSet):
                 )
                 created.append(child)
 
+        set_audit_meta(
+            request,
+            section='الموارد البشرية',
+            action_type='update',
+            target_name=obj.employee.name if obj.employee else f'سلفة #{obj.id}',
+            details=f'قسّط السلفة / المديونية للموظف {obj.employee.name if obj.employee else ""} على {count} أقساط شهرية',
+            changes=[
+                {'field': 'installments_count', 'label': 'عدد الأقساط', 'old': '1', 'new': str(count)},
+                {'field': 'total_amount', 'label': 'إجمالي المبلغ المقسّط', 'old': f'{orig_amount:g}', 'new': f'{orig_amount:g}'},
+                {'field': 'amount', 'label': 'قيمة القسط الأول', 'old': f'{orig_amount:g}', 'new': f'{float(parts[0]):g}'},
+            ],
+        )
         return Response({
             'id': get_ext_id(obj),
             'installments_count': count,
@@ -2876,6 +2940,12 @@ class HRPayrollSnapshotViewSet(BasePermViewSet):
 
     @action(detail=False, methods=['post'])
     def lock(self, request):
+        profile = resolve_request_user_profile(request)
+        if not is_sudo_profile(profile) and get_viewer_rank(request) > RANK_LEVEL_ONE:
+            return Response(
+                {'detail': 'اعتماد وإغلاق كشف المرتبات الشهري مقتصر على الإدارة العليا (المستوى الأول) أو Sudo فقط.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         month_raw = str(request.data.get('month') or '').strip()
         if not re.match(r'^\d{4}-\d{2}$', month_raw):
             return Response({'detail': 'صيغة الشهر غير صحيحة (YYYY-MM)'}, status=status.HTTP_400_BAD_REQUEST)
@@ -2946,6 +3016,11 @@ class HRPayrollSnapshotViewSet(BasePermViewSet):
     @action(detail=False, methods=['post'])
     def unlock(self, request):
         profile = resolve_request_user_profile(request)
+        if not is_sudo_profile(profile) and get_viewer_rank(request) > RANK_LEVEL_ONE:
+            return Response(
+                {'detail': 'إعادة فتح كشف المرتبات الشهري مقتصر على الإدارة العليا (المستوى الأول) أو Sudo فقط.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         month_raw = str(request.data.get('month') or '').strip()
         if not re.match(r'^\d{4}-\d{2}$', month_raw):
             return Response({'detail': 'صيغة الشهر غير صحيحة (YYYY-MM)'}, status=status.HTTP_400_BAD_REQUEST)

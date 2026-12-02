@@ -261,7 +261,7 @@ const formatPartsQty = (map: Partial<Record<GarmentPart, number>>): string => {
     .join(' • ');
 };
 
-const partOf = (rec: { part_type?: GarmentPart; partType?: GarmentPart; part?: string }): GarmentPart =>
+const partOf = (rec: { part_type?: GarmentPart | string; partType?: GarmentPart | string; part?: string }): GarmentPart =>
   (rec.part_type || rec.partType || (rec.part as GarmentPart) || 'shirt') as GarmentPart;
 
 interface QcMatrix {

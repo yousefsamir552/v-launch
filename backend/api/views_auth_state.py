@@ -1,6 +1,7 @@
 from .views_common import *
 from .views_common import _truthy_permission_keys, _accessory_price_snapshot
 from .models_auth import normalize_ui_preferences, CUSTOMIZE_NAVIGATION_PERM_KEY
+from .throttles import ProfileUpdateRateThrottle
 
 import logging
 
@@ -24,22 +25,44 @@ class AuthViewSet(viewsets.ViewSet):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        def _log_failed_login(reason_label: str, target_user=None):
+            try:
+                attempted = username[:150]
+                AuditLog.objects.create(
+                    user_id_ref=str(getattr(target_user, 'client_id', '') or ''),
+                    user_name=attempted,
+                    user_full_name=str(getattr(target_user, 'real_name', '') or attempted),
+                    section='تسجيل الدخول والخروج',
+                    action_type='login_failed',
+                    action='محاولة دخول فاشلة',
+                    target_name=attempted,
+                    details=f'محاولة تسجيل دخول فاشلة باسم المستخدم @{attempted} ({reason_label})',
+                    changes=[],
+                    ip_address=get_client_ip(request),
+                    timestamp=timezone.localtime().strftime('%Y-%m-%d %H:%M:%S'),
+                )
+            except Exception:
+                pass
+
         user = UserProfile.objects.select_related('role', 'created_by').filter(username__iexact=username).first()
         if not user:
+            _log_failed_login('بيانات غير مطابقة')
             return Response(
-                {'detail': 'اسم المستخدم أو كلمة المرور غير صحيحة'},
+                {'detail': 'بيانات الدخول غير صحيحة'},
                 status=status.HTTP_401_UNAUTHORIZED
             )
 
         if not user.is_active and not (user.is_sudo or user.username.lower() == 'sudo'):
+            _log_failed_login('حساب موقوف', target_user=user)
             return Response(
                 {'detail': 'هذا الحساب موقوف حالياً، يرجى مراجعة إدارة المصنع'},
                 status=status.HTTP_403_FORBIDDEN
             )
 
         if not user.check_password(password):
+            _log_failed_login('بيانات غير مطابقة', target_user=user)
             return Response(
-                {'detail': 'كلمة المرور غير صحيحة'},
+                {'detail': 'بيانات الدخول غير صحيحة'},
                 status=status.HTTP_401_UNAUTHORIZED
             )
 
@@ -125,7 +148,12 @@ class AuthViewSet(viewsets.ViewSet):
             UserProfile.objects.filter(pk=user.pk).update(auth_token=None, last_seen=None)
         return Response({'status': 'logged_out'})
 
-    @action(detail=False, methods=['post'], permission_classes=[IsAuthenticatedProfile])
+    @action(
+        detail=False,
+        methods=['post'],
+        permission_classes=[IsAuthenticatedProfile],
+        throttle_classes=[ProfileUpdateRateThrottle],
+    )
     def update_profile(self, request):
         """تعديل الملف الشخصي للمستخدم الحالي فقط (الاسم، الهاتف، الصورة الشخصية، كلمة المرور).
 
@@ -270,6 +298,7 @@ class AuthViewSet(viewsets.ViewSet):
 
         new_password = data.get('new_password')
         current_password = data.get('current_password')
+        password_rotated = False
         if new_password is not None and str(new_password) != '':
             if not current_password:
                 return Response(
@@ -287,6 +316,9 @@ class AuthViewSet(viewsets.ViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             profile.set_password(str(new_password))
+            # H-09: تدوير وإبطال التوكن القديم فوراً عند تغيير كلمة المرور لحماية الحساب.
+            profile.auth_token = secrets.token_hex(32)
+            password_rotated = True
             changes.append({
                 'field': 'password',
                 'label': 'كلمة المرور',
@@ -311,9 +343,12 @@ class AuthViewSet(viewsets.ViewSet):
                 user=profile,
             )
 
-        return Response({
+        resp_payload = {
             'user': UserProfileSerializer(profile, context={'request': request}).data
-        })
+        }
+        if password_rotated:
+            resp_payload['token'] = profile.auth_token
+        return Response(resp_payload)
 
 
 # ---------------------------------------------------------------------------
@@ -502,6 +537,45 @@ class StateViewSet(viewsets.ViewSet):
                 reserved_val = round(reserved_val + live_acc_reserved.get(pk_key, 0.0), 3)
             acc.reserved_quantity = reserved_val
 
+        cutting_records_list = list(
+            CuttingRecord.objects.select_related('model', 'routing_group', 'routing_piece')
+            .prefetch_related('color_layers')
+            .filter(model__is_deleted=False)
+        )
+        qc_records_list = list(
+            QCRecord.objects.select_related('model', 'routing_piece', 'routing_piece__group')
+            .filter(model__is_deleted=False)
+        )
+        print_dispatches_list = list(
+            PrintDispatch.objects.select_related('model', 'routing_piece', 'routing_piece__group')
+            .filter(model__is_deleted=False)
+        )
+        sewing_dispatches_list = list(
+            SewingDispatch.objects.select_related('model', 'routing_group', 'routing_piece')
+            .filter(model__is_deleted=False)
+        )
+
+        routing_cuts_by_model = {}
+        for rec in cutting_records_list:
+            routing_cuts_by_model.setdefault(rec.model_id, []).append(rec)
+        routing_qcs_by_model = {}
+        for rec in qc_records_list:
+            routing_qcs_by_model.setdefault(rec.model_id, []).append(rec)
+        routing_prints_by_model = {}
+        for rec in print_dispatches_list:
+            routing_prints_by_model.setdefault(rec.model_id, []).append(rec)
+        routing_sewings_by_model = {}
+        for rec in sewing_dispatches_list:
+            routing_sewings_by_model.setdefault(rec.model_id, []).append(rec)
+
+        models_ctx = {
+            **req_ctx,
+            'routing_cuts_by_model': routing_cuts_by_model,
+            'routing_qcs_by_model': routing_qcs_by_model,
+            'routing_prints_by_model': routing_prints_by_model,
+            'routing_sewings_by_model': routing_sewings_by_model,
+        }
+
         payload = {
             'globalSettings': GlobalSettingsSerializer(GlobalSettings.get_solo()).data,
             'notificationStates': {
@@ -527,16 +601,17 @@ class StateViewSet(viewsets.ViewSet):
             ).data,
             'models': ModelItemSerializer(
                 ModelItem.objects.filter(is_deleted=False).select_related('factory').prefetch_related(
-                    'timeline', 'accessories', 'requirements', 'requirements__color'
+                    'timeline', 'accessories', 'requirements', 'requirements__color',
+                    'routing_groups', 'routing_pieces', 'routing_pieces__steps',
                 ),
-                many=True, context=req_ctx
+                many=True, context=models_ctx
             ).data,
             'requirements': ModelRequirementSerializer(ModelRequirement.objects.select_related('model', 'color').filter(model__is_deleted=False), many=True, context=req_ctx).data,
             'accessories': ModelAccessorySerializer(ModelAccessory.objects.select_related('model').filter(model__is_deleted=False), many=True, context=req_ctx).data,
-            'cuttingRecords': CuttingRecordSerializer(CuttingRecord.objects.select_related('model').prefetch_related('color_layers').filter(model__is_deleted=False), many=True).data,
-            'qcRecords': QCRecordSerializer(QCRecord.objects.select_related('model').filter(model__is_deleted=False), many=True).data,
-            'printDispatches': PrintDispatchSerializer(PrintDispatch.objects.select_related('model').filter(model__is_deleted=False), many=True, context=req_ctx).data,
-            'sewingDispatches': SewingDispatchSerializer(SewingDispatch.objects.select_related('model').filter(model__is_deleted=False), many=True, context=req_ctx).data,
+            'cuttingRecords': CuttingRecordSerializer(cutting_records_list, many=True).data,
+            'qcRecords': QCRecordSerializer(qc_records_list, many=True).data,
+            'printDispatches': PrintDispatchSerializer(print_dispatches_list, many=True, context=req_ctx).data,
+            'sewingDispatches': SewingDispatchSerializer(sewing_dispatches_list, many=True, context=req_ctx).data,
             'packagingRequirements': PackagingRequirementSerializer(PackagingRequirement.objects.select_related('model').filter(model__is_deleted=False), many=True).data,
             'modelSecondaryRequirements': ModelSecondaryRequirementSerializer(ModelSecondaryRequirement.objects.select_related('model').filter(model__is_deleted=False), many=True).data,
             'finishingRecords': FinishingRecordSerializer(FinishingRecord.objects.select_related('model').filter(model__is_deleted=False), many=True, context=req_ctx).data,

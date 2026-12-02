@@ -11,12 +11,12 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.parsers import FormParser, MultiPartParser
-from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .audit_utils import get_client_ip, log_action
 from .models_auth import UserProfile
-from .models_production import ModelItem
+from .models_production import AuditLog, ModelItem
 from .models_chat import (
     CHAT_ALLOWED_REACTION_EMOJIS,
     CHAT_BOT_ALERT_TOPIC_LABELS,
@@ -60,10 +60,13 @@ from .models_chat import (
 from .permissions import IsAuthenticatedProfile
 from .serializers import get_ext_id, resolve_by_id
 from .storage_r2 import (
-    delete_object_by_key,
+    delete_chat_media_object,
+    is_valid_chat_media_url,
+    is_valid_chat_storage_key,
     resolve_local_chat_media_path,
     upload_chat_media_file,
 )
+from .throttles import ChatRingRateThrottle, ChatUploadRateThrottle
 from .views_common import (
     format_validation_error,
     is_sudo_profile,
@@ -74,6 +77,88 @@ from .views_common import (
 )
 
 logger = logging.getLogger(__name__)
+
+CHAT_AUDIT_SECTION = 'الرسائل والشات'
+
+MODEL_VIEW_PERM_KEYS = (
+    'design_view',
+    'design_edit',
+    'cutting_view',
+    'cutting_edit',
+    'qc_view',
+    'qc_edit',
+    'printing_view',
+    'printing_edit',
+    'sewing_view',
+    'sewing_edit',
+    'assembly_packaging_view',
+    'assembly_packaging_edit',
+    'production_warehouse_view',
+    'production_warehouse_edit',
+    'models_tracking_view',
+    'models_tracking_edit',
+    'dozens_packing',
+    'finished_goods_warehouse',
+    'readiness_print',
+    'readiness_sewing',
+    'readiness_finishing',
+    'readiness_ironing',
+    'readiness_packaging',
+    'readiness_dest',
+    'previous_models_view',
+    'model_stage_rollback',
+    'model_secondary_requirements',
+    'executive_dashboard',
+    'reports_view',
+    'manage_permissions',
+)
+
+LOW_STOCK_ALERT_PERM_KEYS = (
+    'fabric_warehouse_view',
+    'fabric_warehouse_edit',
+    'accessories_warehouse_view',
+    'accessories_warehouse_edit',
+    'assembly_packaging_view',
+    'assembly_packaging_edit',
+    'purchase_requests_view',
+    'purchase_requests_edit',
+    'executive_dashboard',
+    'reports_view',
+    'manage_permissions',
+)
+
+
+def _profile_can_view_models(profile) -> bool:
+    """هل يملك المستخدم صلاحية الاطلاع على بيانات الموديلات لإرفاق كارت موديل في الشات؟"""
+    if profile is None:
+        return False
+    if is_sudo_profile(profile):
+        return True
+    return any(profile.has_perm(k) for k in MODEL_VIEW_PERM_KEYS)
+
+
+def _profile_can_subscribe_bot_topic(profile, topic: str) -> bool:
+    """التحقق من صلاحية القسم المقابل قبل الاشتراك في تنبيهات بوت المصنع."""
+    if profile is None:
+        return False
+    if is_sudo_profile(profile):
+        return True
+    if profile.has_perm('manage_permissions') or profile.has_perm('executive_dashboard'):
+        return True
+    if topic == CHAT_BOT_TOPIC_LOW_STOCK:
+        return any(profile.has_perm(k) for k in LOW_STOCK_ALERT_PERM_KEYS)
+    if topic in (CHAT_BOT_TOPIC_SHORTAGES, CHAT_BOT_TOPIC_STAGE_READY):
+        return _profile_can_view_models(profile)
+    return False
+
+
+def _is_active_group_admin(conv, mem, my_key: str, viewer_is_sudo: bool) -> bool:
+    """يشترط عضوية فعلية في الجروب (mem is not None) لغير Sudo لمنع استيلاء المنشئ السابق."""
+    if viewer_is_sudo:
+        return True
+    if mem is None:
+        return False
+    return bool(mem.is_admin or conv.created_by_key == my_key)
 
 
 # ---------------------------------------------------------------------------
@@ -1051,6 +1136,12 @@ class ChatConversationListCreateView(BaseChatAPIView):
 
         actor_fk = safe_actor_profile(request)
         auto_alert_topics = _normalize_bot_alert_topics(data.get('auto_alert_topics'))
+        for topic in auto_alert_topics:
+            if not _profile_can_subscribe_bot_topic(profile, topic):
+                return Response(
+                    {'detail': f'ليس لديك صلاحية تفعيل تنبيهات القسم ({CHAT_BOT_ALERT_TOPIC_LABELS.get(topic, topic)}).'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
         with transaction.atomic():
             conv = ChatConversation.objects.create(
                 conversation_type=CHAT_CONVERSATION_TYPE_GROUP,
@@ -1079,6 +1170,15 @@ class ChatConversationListCreateView(BaseChatAPIView):
                     is_admin=False,
                     last_read_at=None,
                 )
+
+        log_action(
+            request,
+            section=CHAT_AUDIT_SECTION,
+            action_type='create',
+            target_name=conv.title,
+            details=f'أنشأ جروب عمل "{conv.title}" بعدد {len(resolved_members) + 1} أعضاء',
+            user=profile,
+        )
 
         payload = _serialize_conversation(
             conv,
@@ -1138,14 +1238,26 @@ class ChatConversationDetailView(BaseChatAPIView):
             return err
         if conv.conversation_type != CHAT_CONVERSATION_TYPE_GROUP:
             return Response({'detail': 'يمكن تعديل الاسم للجروبات فقط.'}, status=status.HTTP_400_BAD_REQUEST)
-        if not (viewer_is_sudo or conv.created_by_key == my_key or (mem and mem.is_admin)):
+        if not _is_active_group_admin(conv, mem, my_key, viewer_is_sudo):
             return Response({'detail': 'تعديل بيانات الجروب متاح لمنشئ الجروب أو المشرف فقط.'}, status=status.HTTP_403_FORBIDDEN)
 
         title = str((request.data or {}).get('title') or '').strip()
         if not title:
             return Response({'detail': 'اسم الجروب لا يمكن أن يكون فارغاً.'}, status=status.HTTP_400_BAD_REQUEST)
+        old_title = conv.title
         conv.title = title[:150]
         conv.save(update_fields=['title', 'updated_at'])
+
+        if old_title != conv.title:
+            log_action(
+                request,
+                section=CHAT_AUDIT_SECTION,
+                action_type='update',
+                target_name=conv.title,
+                details=f'عدّل اسم جروب العمل من "{old_title}" إلى "{conv.title}"',
+                changes=[{'field': 'title', 'label': 'اسم الجروب', 'old': old_title, 'new': conv.title}],
+                user=profile,
+            )
 
         now = timezone.now()
         online_keys, last_seen_map = _build_presence_maps(now, viewer_is_sudo)
@@ -1174,7 +1286,7 @@ class ChatConversationMembersView(BaseChatAPIView):
             return Response({'detail': 'إضافة الأعضاء متاحة للجروبات فقط.'}, status=status.HTTP_400_BAD_REQUEST)
 
         mem = ChatMembership.objects.filter(conversation=conv, user_key=my_key).first()
-        if not (viewer_is_sudo or conv.created_by_key == my_key or (mem and mem.is_admin)):
+        if not _is_active_group_admin(conv, mem, my_key, viewer_is_sudo):
             return Response({'detail': 'إضافة الأعضاء متاحة لمنشئ الجروب أو المشرف فقط.'}, status=status.HTTP_403_FORBIDDEN)
 
         data = request.data or {}
@@ -1190,6 +1302,7 @@ class ChatConversationMembersView(BaseChatAPIView):
             return Response({'detail': 'يرجى تحديد عضو واحد على الأقل للإضافة.'}, status=status.HTTP_400_BAD_REQUEST)
 
         added = 0
+        added_names = []
         for uid in ids:
             target = _resolve_chat_user(uid)
             if target is None or (not target.is_active and not is_sudo_profile(target)):
@@ -1209,6 +1322,17 @@ class ChatConversationMembersView(BaseChatAPIView):
             )
             if created:
                 added += 1
+                added_names.append(safe_actor_name(target))
+
+        if added > 0:
+            log_action(
+                request,
+                section=CHAT_AUDIT_SECTION,
+                action_type='update',
+                target_name=conv.title or f'جروب #{conv.id}',
+                details=f'أضاف {added} عضو إلى الجروب ({", ".join(added_names[:10])})',
+                user=profile,
+            )
 
         now = timezone.now()
         online_keys, last_seen_map = _build_presence_maps(now, viewer_is_sudo)
@@ -1241,12 +1365,10 @@ def _remove_member_from_group(request, conv, target_identifier):
         return Response({'detail': 'يرجى تحديد العضو المراد إزالته.'}, status=status.HTTP_400_BAD_REQUEST)
 
     actor_mem = ChatMembership.objects.filter(conversation=conv, user_key=my_key).first()
-    is_self = target_key == my_key
+    is_self = (target_key == my_key) and (actor_mem is not None)
     can_remove = bool(
         is_self
-        or viewer_is_sudo
-        or conv.created_by_key == my_key
-        or (actor_mem and actor_mem.is_admin)
+        or _is_active_group_admin(conv, actor_mem, my_key, viewer_is_sudo)
     )
     if not can_remove:
         return Response({'detail': 'ليس لديك صلاحية إزالة هذا العضو من الجروب.'}, status=status.HTTP_403_FORBIDDEN)
@@ -1255,6 +1377,7 @@ def _remove_member_from_group(request, conv, target_identifier):
     if target_mem is None:
         return Response({'detail': 'العضو غير موجود في هذا الجروب.'}, status=status.HTTP_404_NOT_FOUND)
 
+    removed_name = target_mem.user_name or target_key
     target_mem.delete()
 
     # Ensure at least one admin remains if the group still has members
@@ -1263,6 +1386,19 @@ def _remove_member_from_group(request, conv, target_identifier):
         if first_remaining is not None:
             first_remaining.is_admin = True
             first_remaining.save(update_fields=['is_admin'])
+
+    log_action(
+        request,
+        section=CHAT_AUDIT_SECTION,
+        action_type='delete',
+        target_name=conv.title or f'جروب #{conv.id}',
+        details=(
+            f'غادر الجروب "{conv.title}"'
+            if is_self
+            else f'أزال العضو "{removed_name}" من الجروب "{conv.title}"'
+        ),
+        user=profile,
+    )
 
     now = timezone.now()
     online_keys, last_seen_map = _build_presence_maps(now, viewer_is_sudo)
@@ -1453,6 +1589,18 @@ class ChatConversationMessagesView(BaseChatAPIView):
         raw_duration = data.get('audio_duration_seconds')
         duration_val = None
 
+        # C-03: فحص صارم لمفتاح ورابط الوسائط لمنع حذف ملفات خارج الشات أو حقن روابط خارجية.
+        if media_storage_key and not is_valid_chat_storage_key(media_storage_key):
+            return Response(
+                {'detail': 'مفتاح تخزين الوسائط غير صالح؛ يُسمح فقط بمفاتيح chat_images/ أو chat_voice/.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if media_url and not is_valid_chat_media_url(media_url):
+            return Response(
+                {'detail': 'رابط الوسائط غير صالح أو خارج نطاق التخزين المعتمد.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         if raw_duration not in (None, ''):
             try:
                 duration_val = int(round(float(raw_duration)))
@@ -1487,6 +1635,11 @@ class ChatConversationMessagesView(BaseChatAPIView):
             if duration_val is None or duration_val <= 0:
                 duration_val = 1
         elif message_type == CHAT_MESSAGE_TYPE_MODEL_CARD:
+            if not _profile_can_view_models(profile):
+                return Response(
+                    {'detail': 'ليس لديك صلاحية الاطلاع على الموديلات لإرفاق كارت موديل.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
             raw_mid = data.get('attached_model_id') or data.get('model_id') or data.get('model_code')
             raw_snap = data.get('attached_model_snapshot')
             resolved_mid, resolved_snap = _build_model_card_snapshot(raw_mid, raw_snap)
@@ -1641,9 +1794,24 @@ class ChatMessageDetailView(BaseChatAPIView):
                 )
             storage_key = (msg.media_storage_key or '').strip()
             if storage_key and not is_media_storage_key_in_use(storage_key, exclude_message_id=msg.pk):
-                delete_object_by_key(storage_key)
+                delete_chat_media_object(storage_key)
             msg_id = msg.id
+            msg_type = msg.message_type
+            conv_label = msg.conversation.title or f'محادثة #{msg.conversation_id}'
             msg.delete()
+            AuditLog.objects.create(
+                user_id_ref=getattr(profile, 'client_id', '') or 'user-sudo',
+                user_name=getattr(profile, 'username', '') or 'sudo',
+                user_full_name=safe_actor_name(profile),
+                section=CHAT_AUDIT_SECTION,
+                action_type='chat_hard_delete',
+                action='مسح نهائي لرسالة شات (Sudo)',
+                target_name=f'{conv_label} — رسالة #{msg_id}',
+                details=f'نفّذ مسحاً فورياً نهائياً لرسالة شات ({msg_type}) رقم #{msg_id} في {conv_label}',
+                changes=[],
+                ip_address=get_client_ip(request),
+                timestamp=timezone.localtime().strftime('%Y-%m-%d %H:%M:%S'),
+            )
             return Response(
                 {'id': msg_id, 'deleted': True, 'hard_deleted': True},
                 status=status.HTTP_200_OK,
@@ -1676,6 +1844,15 @@ class ChatMessageDetailView(BaseChatAPIView):
                     'deleted_by_name',
                     'purge_after',
                 ]
+            )
+            conv_label = msg.conversation.title or f'محادثة #{msg.conversation_id}'
+            log_action(
+                request,
+                section=CHAT_AUDIT_SECTION,
+                action_type='delete',
+                target_name=f'{conv_label} — رسالة #{msg.id}',
+                details=f'حذف رسالة شات ({msg.message_type}) رقم #{msg.id} في {conv_label} (حذف ناعم مع احتفاظ 48 ساعة)',
+                user=profile,
             )
 
         payload = _serialize_message(msg, viewer_key=my_key, viewer_is_sudo=viewer_is_sudo, now=now)
@@ -1719,6 +1896,7 @@ class ChatUploadMediaView(BaseChatAPIView):
     """POST /api/chat/upload-media/ — رفع صورة (<=5MB) أو ريكورد صوتي (<=5MB و <=120 ثانية)."""
 
     parser_classes = [MultiPartParser, FormParser]
+    throttle_classes = [ChatUploadRateThrottle]
 
     def post(self, request):
         profile, _, _ = self._actor(request)
@@ -1784,13 +1962,35 @@ class ChatUploadMediaView(BaseChatAPIView):
         )
 
 
-class ChatLocalMediaServeView(APIView):
-    """GET /api/chat/local-media/<key> — تقديم وسائط الشات في بيئة التطوير المحلية بدون R2."""
+class ChatLocalMediaServeView(BaseChatAPIView):
+    """GET /api/chat/local-media/<key> — تقديم وسائط الشات المحلية بمصادقة وفحص عضوية المحادثة."""
 
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticatedProfile]
 
     def get(self, request, key):
-        local_path = resolve_local_chat_media_path(key)
+        profile, my_key, viewer_is_sudo = self._actor(request)
+        clean_key = str(key or '').strip().lstrip('/')
+        if not is_valid_chat_storage_key(clean_key):
+            raise Http404
+
+        msgs_qs = ChatMessage.objects.filter(media_storage_key=clean_key)
+        if not viewer_is_sudo:
+            user_conv_ids = ChatMembership.objects.filter(user_key=my_key).values_list('conversation_id', flat=True)
+            allowed = msgs_qs.filter(
+                is_deleted=False,
+                conversation_id__in=user_conv_ids,
+            ).exists()
+            if not allowed:
+                return Response(
+                    {'detail': 'ليس لديك صلاحية الوصول إلى هذا الملف.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+        else:
+            # Sudo يمكنه استعراض الملف إذا كان مرتبطاً برسالة (بما فيها المحذوفة خلال مهلة 48 ساعة).
+            if not msgs_qs.exists():
+                raise Http404
+
+        local_path = resolve_local_chat_media_path(clean_key)
         if local_path is None or not local_path.is_file():
             raise Http404
         content_type, _ = mimetypes.guess_type(str(local_path))
@@ -1802,6 +2002,8 @@ class ChatLocalMediaServeView(APIView):
 # ---------------------------------------------------------------------------
 class ChatRingCreateView(BaseChatAPIView):
     """POST /api/chat/ring/ — إرسال رنة فورية لمستخدم مع Cooldown 30 ثانية."""
+
+    throttle_classes = [ChatRingRateThrottle]
 
     def post(self, request):
         profile, my_key, viewer_is_sudo = self._actor(request)
@@ -1884,6 +2086,15 @@ class ChatRingCreateView(BaseChatAPIView):
             expires_at=now + timedelta(seconds=CHAT_RING_EXPIRY_SECONDS),
         )
 
+        log_action(
+            request,
+            section=CHAT_AUDIT_SECTION,
+            action_type='custom',
+            target_name=target_name,
+            details=f'أرسل رنة تنبيه فورية إلى {target_name}',
+            user=profile,
+        )
+
         return Response(
             {
                 'id': ring.id,
@@ -1930,7 +2141,7 @@ class ChatTypingView(BaseChatAPIView):
     """POST /api/chat/typing/ — تحديث حالة (يكتب الآن / يسجّل ريكورد) بخفة فائقة."""
 
     def post(self, request):
-        profile, my_key, _ = self._actor(request)
+        profile, my_key, viewer_is_sudo = self._actor(request)
         data = request.data or {}
         mode = str(data.get('mode') or data.get('typing_mode') or '').strip().lower()
         if mode not in (CHAT_TYPING_MODE_IDLE, CHAT_TYPING_MODE_TYPING, CHAT_TYPING_MODE_RECORDING):
@@ -1944,6 +2155,14 @@ class ChatTypingView(BaseChatAPIView):
                 conv_id = int(conv_id)
             except (TypeError, ValueError):
                 return Response({'detail': 'معرف المحادثة غير صالح.'}, status=status.HTTP_400_BAD_REQUEST)
+            if not viewer_is_sudo and not ChatMembership.objects.filter(
+                conversation_id=conv_id,
+                user_key=my_key,
+            ).exists():
+                return Response(
+                    {'detail': 'لست عضواً في هذه المحادثة.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
         else:
             conv_id = None
 
@@ -2191,7 +2410,7 @@ class ChatConversationBotAlertsView(BaseChatAPIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         mem = ChatMembership.objects.filter(conversation=conv, user_key=my_key).first()
-        if not (viewer_is_sudo or conv.created_by_key == my_key or (mem and mem.is_admin)):
+        if not _is_active_group_admin(conv, mem, my_key, viewer_is_sudo):
             return Response(
                 {'detail': 'تعديل إعدادات بوت التنبيهات متاح لمنشئ الجروب أو المشرف فقط.'},
                 status=status.HTTP_403_FORBIDDEN,
@@ -2208,8 +2427,30 @@ class ChatConversationBotAlertsView(BaseChatAPIView):
             )
 
         cleaned = _normalize_bot_alert_topics(raw_topics)
+        for topic in cleaned:
+            if not _profile_can_subscribe_bot_topic(profile, topic):
+                return Response(
+                    {'detail': f'ليس لديك صلاحية تفعيل تنبيهات القسم ({CHAT_BOT_ALERT_TOPIC_LABELS.get(topic, topic)}).'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+        old_topics = list(conv.auto_alert_topics or [])
         conv.auto_alert_topics = cleaned
         conv.save(update_fields=['auto_alert_topics', 'updated_at'])
+
+        log_action(
+            request,
+            section=CHAT_AUDIT_SECTION,
+            action_type='settings',
+            target_name=conv.title or f'جروب #{conv.id}',
+            details=f'عدّل مواضيع تنبيهات بوت المصنع للجروب "{conv.title}"',
+            changes=[{
+                'field': 'auto_alert_topics',
+                'label': 'مواضيع تنبيهات البوت',
+                'old': ', '.join(old_topics) or 'بدون',
+                'new': ', '.join(cleaned) or 'بدون',
+            }],
+            user=profile,
+        )
 
         now = timezone.now()
         online_keys, last_seen_map = _build_presence_maps(now, viewer_is_sudo)
@@ -2334,6 +2575,14 @@ class ChatMessageForwardView(BaseChatAPIView):
                 created_msgs.append(fwd_msg)
 
         _touch_presence(profile, now=now)
+        log_action(
+            request,
+            section=CHAT_AUDIT_SECTION,
+            action_type='create',
+            target_name=f'رسالة #{src_msg.id}',
+            details=f'حوّل رسالة ({src_msg.message_type}) رقم #{src_msg.id} إلى {len(created_msgs)} محادثة',
+            user=profile,
+        )
         serialized = _serialize_messages_bulk(
             created_msgs,
             viewer_key=my_key,
@@ -2484,11 +2733,21 @@ class ChatMessageAcknowledgeView(BaseChatAPIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        ChatMessageAck.objects.get_or_create(
+        _, ack_created = ChatMessageAck.objects.get_or_create(
             message=msg,
             user_key=my_key,
             defaults={'user_name': safe_actor_name(profile)},
         )
+        if ack_created:
+            conv_label = msg.conversation.title or f'محادثة #{msg.conversation_id}'
+            log_action(
+                request,
+                section=CHAT_AUDIT_SECTION,
+                action_type='status_change',
+                target_name=f'{conv_label} — رسالة #{msg.id}',
+                details=f'أقرّ بالعلم والتنفيذ لرسالة رسمية رقم #{msg.id} في {conv_label}',
+                user=profile,
+            )
 
         now = timezone.now()
         conv_memberships = list(

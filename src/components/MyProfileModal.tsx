@@ -137,6 +137,13 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({ isOpen, onClose 
       }
 
       const res = await api.updateMyProfile(payload);
+      if (res?.token) {
+        try {
+          localStorage.setItem('factory_erp_auth_token', res.token);
+        } catch {
+          // ignore storage errors
+        }
+      }
       if (res?.user) {
         setCurrentUser(res.user);
       }

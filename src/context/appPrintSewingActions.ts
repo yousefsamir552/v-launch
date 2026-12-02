@@ -83,6 +83,9 @@ export const buildPrintSewingActions = (ctx: AppInternalContext) => {
     printType: string;
     pieceType?: GarmentPart;
     pieceLabel?: string;
+    routingPieceId?: number | null;
+    routingStepIndex?: number | null;
+    cycleNumber?: number;
     printLocation?: string;
     printDetails?: string;
     expectedDeliveryDate?: string;
@@ -113,6 +116,12 @@ export const buildPrintSewingActions = (ctx: AppInternalContext) => {
       shop_name: data.shopName.trim(),
       piece_type: pieceType,
       piece_label: pieceLabel,
+      routing_piece_id: data.routingPieceId ?? null,
+      routingPieceId: data.routingPieceId ?? null,
+      routing_step_index: data.routingStepIndex ?? null,
+      routingStepIndex: data.routingStepIndex ?? null,
+      cycle_number: data.cycleNumber ?? 1,
+      cycleNumber: data.cycleNumber ?? 1,
       print_location: printLocation,
       print_details: printDetails,
       dispatched_at: dispatchedAt,
@@ -148,6 +157,9 @@ export const buildPrintSewingActions = (ctx: AppInternalContext) => {
         shop_name: data.shopName.trim(),
         piece_type: pieceType,
         piece_label: pieceLabel,
+        ...(data.routingPieceId ? { routing_piece_id: data.routingPieceId } : {}),
+        ...(data.routingStepIndex ? { routing_step_index: data.routingStepIndex } : {}),
+        ...(data.cycleNumber ? { cycle_number: data.cycleNumber } : {}),
         print_location: printLocation,
         print_details: printDetails,
         pieces_count: Math.max(0, data.piecesCount),
@@ -301,19 +313,21 @@ export const buildPrintSewingActions = (ctx: AppInternalContext) => {
       });
   };
 
-  /** Skips printing for one part and sends it straight to sewing. */
-  const skipPrintToSewing = (modelId: string, part: GarmentPart) => {
+  /** Skips printing for one part (or routing piece) and sends it to the next stage. */
+  const skipPrintToSewing = (modelId: string, part: GarmentPart, routingPieceId?: number | null) => {
     const targetModel = models.find((m) => m.id === modelId);
     const resolvedPart = normalizePartKey(part);
 
-    setModels((prev) =>
-      prev.map((m) =>
-        m.id === modelId ? patchModelPartStage(m, resolvedPart, 'sewing') : m
-      )
-    );
+    if (!routingPieceId) {
+      setModels((prev) =>
+        prev.map((m) =>
+          m.id === modelId ? patchModelPartStage(m, resolvedPart, 'sewing') : m
+        )
+      );
+    }
 
     api
-      .skipPrintToSewing(modelId, resolvedPart, currentUser?.real_name || 'مسؤول المطابع')
+      .skipPrintToSewing(modelId, resolvedPart, currentUser?.real_name || 'مسؤول المطابع', routingPieceId)
       .then((saved) => {
         if (saved) {
           setModels((prev) => prev.map((m) => (m.id === modelId ? saved : m)));
@@ -321,10 +335,10 @@ export const buildPrintSewingActions = (ctx: AppInternalContext) => {
         refreshState();
         logAction(
           'المطابع والتطريز',
-          `تخطي المطابع للقطعة [${getPartLabel(resolvedPart)}] من موديل ${targetModel?.model_code} وتحويلها لقسم المكن`
+          `تخطي المطابع للقطعة [${getPartLabel(resolvedPart)}] من موديل ${targetModel?.model_code} وتحويلها للمرحلة التالية`
         );
         addFlashMessage(
-          `تم تخطي المطابع وتحويل [${getPartLabel(resolvedPart)}] إلى قسم المكن بنجاح`
+          `تم تخطي المطابع وتحويل القطعة للمرحلة التالية بنجاح`
         );
       })
       .catch((err) => {
@@ -341,6 +355,8 @@ export const buildPrintSewingActions = (ctx: AppInternalContext) => {
     expectedDeliveryDate: string;
     pieceType?: GarmentPart;
     pieceLabel?: string;
+    routingGroupId?: number | null;
+    routingPieceId?: number | null;
     costPerPiece?: number;
     totalCost?: number;
     notes?: string;
@@ -367,6 +383,10 @@ export const buildPrintSewingActions = (ctx: AppInternalContext) => {
       model_id: data.modelId,
       piece_type: resolvedType,
       piece_label: resolvedLabel,
+      routing_group_id: data.routingGroupId ?? null,
+      routingGroupId: data.routingGroupId ?? null,
+      routing_piece_id: data.routingPieceId ?? null,
+      routingPieceId: data.routingPieceId ?? null,
       workshop_name: data.workshopName.trim(),
       pieces_count: Math.max(0, data.piecesCount),
       dispatched_at: new Date().toLocaleString('ar-EG-u-nu-latn', { hour12: false }),
@@ -410,6 +430,8 @@ export const buildPrintSewingActions = (ctx: AppInternalContext) => {
         expected_delivery_date: data.expectedDeliveryDate,
         piece_type: resolvedType,
         piece_label: resolvedLabel,
+        ...(data.routingGroupId ? { routing_group_id: data.routingGroupId } : {}),
+        ...(data.routingPieceId ? { routing_piece_id: data.routingPieceId } : {}),
         notes: cleanNotes,
         user_name: currentUser?.real_name || 'مسؤول خطوط الخياطة',
         // حقول السعر تُرسل فقط عند امتلاك edit_sewing_prices (الباك إند يرفض غير المصرح).

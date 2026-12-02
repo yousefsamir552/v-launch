@@ -50,7 +50,7 @@ class ChatPhase2Tests(TestCase):
         self.role_mgr = Role.objects.create(
             name='مشرف شات مرحلة 2',
             rank_level=RANK_LEVEL_TWO,
-            permissions_json={'send_internal_messages': True},
+            permissions_json={'send_internal_messages': True, 'design_view': True},
         )
         self.role_staff = Role.objects.create(
             name='موظف شات مرحلة 2',
@@ -365,6 +365,7 @@ class ChatPhase2Tests(TestCase):
         unmute_res = bob_client.post(f'/api/chat/conversations/{grp_id}/toggle-mute/', format='json')
         self.assertFalse(unmute_res.data['is_muted'])
 
+    @override_settings(**R2_TEST_SETTINGS)
     def test_pin_reactions_acknowledge_saved_search_and_media_drawer(self):
         alice_client = self._client_for(self.alice)
         bob_client = self._client_for(self.bob)

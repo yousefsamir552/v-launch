@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { api } from '../api/client';
 import { useModalBackHandler } from '../utils/mobileBackNav';
+import { ModelRoutingBuilderModal } from './ModelRoutingBuilderModal';
 import { X, Upload, Layers, FileText, Lock, Image as ImageIcon, Building2 } from 'lucide-react';
 import {
   DesignModel,
@@ -43,6 +44,7 @@ export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }
   );
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
+  const [showRoutingBuilder, setShowRoutingBuilder] = useState(false);
 
   const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -339,6 +341,28 @@ export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }
             />
           </div>
 
+          {/* 6.5) خط سير الموديل الديناميكي */}
+          <div className="rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 p-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="text-xs font-extrabold text-indigo-950 dark:text-indigo-200 block">
+                🔀 خط سير الموديل الديناميكي
+              </span>
+              <span className="text-[10px] text-indigo-700/85 dark:text-indigo-300/80">
+                {model.routing_mode === 'custom'
+                  ? `مسار مخصص: ${(model.routing_pieces_summary || []).length} قطعة، ${(model.routing_groups || []).length} مجموعة`
+                  : 'يعمل حالياً بالنظام التقليدي (Legacy) — يمكنك رسم خط سير مخصص في أي وقت'}
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => setShowRoutingBuilder(true)}
+              className="px-3.5 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-xs transition cursor-pointer disabled:opacity-50"
+            >
+              🔀 خط سير الموديل
+            </button>
+          </div>
+
           {formError && (
             <p className="text-[11px] font-bold text-rose-600 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded-xl px-3 py-2">
               {formError}
@@ -364,6 +388,14 @@ export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }
           </div>
         </form>
       </div>
+
+      {showRoutingBuilder && (
+        <ModelRoutingBuilderModal
+          modelId={model.id}
+          modelCode={model.model_code}
+          onClose={() => setShowRoutingBuilder(false)}
+        />
+      )}
     </div>
   );
 };

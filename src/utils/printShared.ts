@@ -120,7 +120,8 @@ export const escapeHtml = (value: unknown): string =>
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 
 /** هل قيمة الشعار تُعرض كصورة؟ (رابط خارجي، Base64، أو مسار داخلي). */
 export const isImageLogo = (logo?: string | null): boolean => {
@@ -151,13 +152,13 @@ export const safeHttpUrl = (value: unknown): string => {
 };
 
 /**
- * يُرجع قيمة صالحة لـ src الصور: http/https أو data:image أو مسار داخلي يبدأ بـ "/".
- * يمنع injection عبر data:text/html أو javascript: داخل أوراق الطباعة.
+ * يُرجع قيمة صالحة لـ src الصور: http/https أو data:image النقطية أو مسار داخلي يبدأ بـ "/".
+ * يمنع injection عبر data:text/html أو data:image/svg+xml أو javascript: داخل أوراق الطباعة.
  */
 export const safeImageSrc = (value: unknown): string => {
   const raw = String(value ?? '').trim();
   if (!raw) return '';
-  if (raw.startsWith('data:image/')) return raw;
+  if (/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(raw)) return raw;
   if (raw.startsWith('/') && !raw.startsWith('//')) return raw;
   return safeHttpUrl(raw);
 };

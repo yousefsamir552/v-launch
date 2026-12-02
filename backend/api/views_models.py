@@ -9,6 +9,25 @@ from .permissions import (
     CanAccessModelSecondaryRequirements,
 )
 from .services_rollback import build_rollback_preview, execute_model_stage_rollback
+from .models_production import ModelRoutingGroup, ModelRoutingPiece, ModelRoutingStep
+from .services_routing import (
+    QC_STAGE_TO_ROUTING_KEY,
+    RoutingValidationError,
+    advance_custom_model_pieces_at_stage,
+    advance_pieces_after_cutting,
+    advance_routing_group_stage,
+    advance_routing_piece,
+    get_model_cutting_units,
+    get_piece_current_step,
+    get_piece_ordered_steps,
+    get_routing_group_expected_quantity,
+    get_routing_piece_expected_quantity,
+    get_sewing_ready_units,
+    save_model_routing,
+    serialize_model_routing,
+    sync_custom_model_status,
+    validate_and_compile_routing_payload,
+)
 
 DESIGN_STAGES = ('مرحلة التصميم', 'تصميم')
 
@@ -404,7 +423,9 @@ class FactoryBrandViewSet(BasePermViewSet):
 
 class ModelItemViewSet(BasePermViewSet):
     queryset = ModelItem.objects.filter(is_deleted=False).select_related('factory').prefetch_related(
-        'timeline', 'accessories', 'requirements', 'requirements__color'
+        'timeline', 'accessories', 'requirements', 'requirements__color',
+        'routing_groups', 'routing_pieces', 'routing_pieces__steps',
+        'cutting_records', 'qc_records', 'dispatches', 'sewing_dispatches',
     )
     serializer_class = ModelItemSerializer
 
@@ -435,6 +456,7 @@ class ModelItemViewSet(BasePermViewSet):
         'receive_assembly_stage': 'assembly_packaging',
         'part_stages': 'assembly_packaging',
         'duplicate': 'design',
+        'routing': 'design',
         'create': 'design',
         'destroy': 'design',
     }
@@ -555,53 +577,83 @@ class ModelItemViewSet(BasePermViewSet):
             if factory_obj is None:
                 return Response({'detail': 'المصنع / البراند المحدد غير موجود'}, status=status.HTTP_400_BAD_REQUEST)
 
-        model = ModelItem(
-            client_id=data.get('id') or data.get('client_id'),
-            model_code=clean_code,
-            model_type=data.get('model_type') or data.get('modelType') or 'أولادي',
-            factory=factory_obj,
-            size_category_id=data.get('size_category_id') or data.get('sizeCategoryId') or '',
-            image=clean_image_value(
-                data.get('image') or data.get('imageUrl')
-                or 'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?w=500&auto=format&fit=crop&q=60',
-                'models',
-                'صورة الموديل',
-            ),
-            status=data.get('status') or 'مرحلة التصميم',
-            target_cut_quantity=target_qty,
-            design_notes=design_notes,
-            notes_shirt=notes_shirt,
-            notes_pants=notes_pants,
-            notes_jacket=notes_jacket,
-            garment_composition=garment_composition,
-            garment_parts=garment_parts,
-        )
-        model._skip_timeline_signal = True
-        model.save()
+        raw_routing_payload = data.get('routing_payload')
+        if raw_routing_payload is None:
+            raw_routing_payload = data.get('routingPayload')
+        has_routing_payload = raw_routing_payload not in (None, '', {})
+        if has_routing_payload:
+            try:
+                validate_and_compile_routing_payload(raw_routing_payload)
+            except RoutingValidationError as exc:
+                return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
-        tl_notes = f"تم إنشاء الموديل بالعدد المستهدف للقص: {target_qty} قطعة"
-        if design_notes:
-            tl_notes += f" | ملاحظات التصميم: {design_notes}"
+        with transaction.atomic():
+            model = ModelItem(
+                client_id=data.get('id') or data.get('client_id'),
+                model_code=clean_code,
+                model_type=data.get('model_type') or data.get('modelType') or 'أولادي',
+                factory=factory_obj,
+                size_category_id=data.get('size_category_id') or data.get('sizeCategoryId') or '',
+                image=clean_image_value(
+                    data.get('image') or data.get('imageUrl')
+                    or 'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?w=500&auto=format&fit=crop&q=60',
+                    'models',
+                    'صورة الموديل',
+                ),
+                status=data.get('status') or 'مرحلة التصميم',
+                target_cut_quantity=target_qty,
+                design_notes=design_notes,
+                notes_shirt=notes_shirt,
+                notes_pants=notes_pants,
+                notes_jacket=notes_jacket,
+                garment_composition=garment_composition,
+                garment_parts=garment_parts,
+            )
+            model._skip_timeline_signal = True
+            model.save()
 
-        ModelTimeline.objects.create(
-            model=model,
-            stage='مرحلة التصميم',
-            title='إنشاء الموديل الجديد',
-            notes=tl_notes,
-            user=user_name,
-            timestamp_str=timezone.now().strftime('%Y-%m-%d %H:%M'),
-            details={
-                'phase_type': 'design',
-                'model_code': clean_code,
-                'model_type': model.model_type,
-                'target_cut_quantity': target_qty,
-                'design_notes': design_notes,
-                'notes_shirt': notes_shirt,
-                'notes_pants': notes_pants,
-                'notes_jacket': notes_jacket,
-                'operator_name': user_name,
-                'worker_notes': design_notes or notes_shirt or notes_pants or notes_jacket,
-            }
+            routing_summary_meta = None
+            if has_routing_payload:
+                routing_summary_meta = save_model_routing(model, raw_routing_payload)
+
+            tl_notes = f"تم إنشاء الموديل بالعدد المستهدف للقص: {target_qty} قطعة"
+            if routing_summary_meta:
+                tl_notes += (
+                    f" | خط سير مخصص ({routing_summary_meta['pieces_count']} قطعة، "
+                    f"{routing_summary_meta['groups_count']} مجموعة، {routing_summary_meta['total_steps']} خطوة)"
+                )
+            if design_notes:
+                tl_notes += f" | ملاحظات التصميم: {design_notes}"
+
+            ModelTimeline.objects.create(
+                model=model,
+                stage='مرحلة التصميم',
+                title='إنشاء الموديل الجديد',
+                notes=tl_notes,
+                user=user_name,
+                timestamp_str=timezone.now().strftime('%Y-%m-%d %H:%M'),
+                details={
+                    'phase_type': 'design',
+                    'model_code': clean_code,
+                    'model_type': model.model_type,
+                    'target_cut_quantity': target_qty,
+                    'routing_mode': model.routing_mode,
+                    'design_notes': design_notes,
+                    'notes_shirt': notes_shirt,
+                    'notes_pants': notes_pants,
+                    'notes_jacket': notes_jacket,
+                    'operator_name': user_name,
+                    'worker_notes': design_notes or notes_shirt or notes_pants or notes_jacket,
+                }
+            )
+        self._audit_created_instance = model
+        model = (
+            ModelItem.objects.select_related('factory')
+            .prefetch_related(
+                'timeline', 'accessories', 'requirements', 'requirements__color',
+                'routing_groups', 'routing_pieces', 'routing_pieces__steps',
+            )
+            .get(pk=model.pk)
         )
         return Response(ModelItemSerializer(model, context={'request': request}).data, status=status.HTTP_201_CREATED)
 
@@ -1163,6 +1215,9 @@ class ModelItemViewSet(BasePermViewSet):
             model.cut_at = timezone.now().isoformat()
             # مزامنة مراحل كل القطع مع الحالة العامة حتى لا يظهر الموديل في قسم آخر.
             set_all_part_stages(model, 'cutting', save=False)
+            if (model.routing_mode or 'legacy') == 'custom':
+                for rp in ModelRoutingPiece.objects.select_for_update().filter(model_item=model):
+                    advance_routing_piece(rp, 'design')
             model._skip_timeline_signal = True
             model.save()
 
@@ -1217,6 +1272,13 @@ class ModelItemViewSet(BasePermViewSet):
                 }
             )
 
+        set_audit_meta(
+            request,
+            section='مخزن القماش',
+            action_type='transaction',
+            target_name=model.model_code,
+            details=f"صرف خامات القماش للموديل {model.model_code} وتحويله إلى قسم القص ({len(issued_fabrics)} خامة)",
+        )
         return Response(ModelItemSerializer(model, context={'request': request}).data)
 
     @action(detail=True, methods=['post'])
@@ -1690,6 +1752,7 @@ class ModelItemViewSet(BasePermViewSet):
             })
         set_audit_meta(
             request,
+            section='مخزن القماش',
             action_type='transaction',
             target_name=f'{model.model_code} - {color_code or color_name}',
             details=f"{message} — الموديل {model.model_code} ({req.part_name})",
@@ -1717,6 +1780,9 @@ class ModelItemViewSet(BasePermViewSet):
         user_name = request.data.get('user_name') or 'مسؤول القص'
         notes = (request.data.get('notes') or '').strip()
 
+        raw_rg_id = request.data.get('routing_group_id') if 'routing_group_id' in request.data else request.data.get('routingGroupId')
+        raw_rp_id = request.data.get('routing_piece_id') if 'routing_piece_id' in request.data else request.data.get('routingPieceId')
+
         # Optional per-part granularity: a single part key, a list of parts, or
         # nothing (finish cutting for every part of the model).
         requested_parts = request.data.get('parts') or request.data.get('part_types')
@@ -1728,82 +1794,186 @@ class ModelItemViewSet(BasePermViewSet):
 
         with transaction.atomic():
             model = ModelItem.objects.select_for_update().get(pk=target_model.pk)
-            seed_part_stages_from_status(model)
-            current_stages = get_part_stages(model)
-            target_keys = (
-                [normalize_part_key(p) for p in requested_parts]
-                if requested_parts
-                else list(current_stages.keys())
-            )
-            target_keys = [key for key in target_keys if key in current_stages]
-            # فقط القطع التي ما زالت فعلياً في قسم القص يمكن ترحيلها.
-            cutting_keys = [key for key in target_keys if current_stages.get(key) == 'cutting']
-            if not cutting_keys:
-                return Response(
-                    {'error': 'تم إنهاء قص هذه القطع وتحويلها للمرحلة التالية مسبقاً ولا يمكن إعادة تحويلها.'},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
+            if (model.routing_mode or 'legacy') == 'custom':
+                target_group = None
+                target_piece = None
+                if raw_rg_id not in (None, ''):
+                    try:
+                        rg_id = int(raw_rg_id)
+                    except (TypeError, ValueError):
+                        return Response({'error': 'معرف مجموعة خط السير غير صالح.'}, status=status.HTTP_400_BAD_REQUEST)
+                    target_group = ModelRoutingGroup.objects.filter(pk=rg_id, model_item=model).first()
+                    if not target_group:
+                        return Response({'error': 'مجموعة خط السير غير موجودة لهذا الموديل.'}, status=status.HTTP_400_BAD_REQUEST)
+                elif raw_rp_id not in (None, ''):
+                    try:
+                        rp_id = int(raw_rp_id)
+                    except (TypeError, ValueError):
+                        return Response({'error': 'معرف قطعة خط السير غير صالح.'}, status=status.HTTP_400_BAD_REQUEST)
+                    target_piece = ModelRoutingPiece.objects.filter(pk=rp_id, model_item=model).first()
+                    if not target_piece:
+                        return Response({'error': 'قطعة خط السير غير موجودة لهذا الموديل.'}, status=status.HTTP_400_BAD_REQUEST)
 
-            # منع ترحيل أي قطعة بـ 0 قطع مقصوصة عند وجود فرشات مسجلة على الموديل.
-            if model.cutting_records.exists():
-                zero_parts = []
-                for key in cutting_keys:
-                    part_cut_total = (
-                        model.cutting_records.filter(part_type=key, is_sub_cut=False)
-                        .aggregate(total=models.Sum('pieces_count'))['total']
-                        or 0
-                    )
-                    if int(part_cut_total) <= 0:
-                        zero_parts.append(dict(PART_TYPE_CHOICES).get(key, key))
-                if zero_parts:
+                units = get_model_cutting_units(model)
+                if model.cutting_records.exists():
+                    zero_units = []
+                    if target_group is not None:
+                        u = next((item for item in units if item['routing_group_id'] == target_group.pk), None)
+                        if u and int(u['cut_pieces'] or 0) <= 0:
+                            zero_units.append(u['name'])
+                    elif target_piece is not None:
+                        u = next(
+                            (
+                                item for item in units
+                                if item['routing_piece_id'] == target_piece.pk
+                                or (target_piece.group_id and item['routing_group_id'] == target_piece.group_id)
+                            ),
+                            None,
+                        )
+                        if u and int(u['cut_pieces'] or 0) <= 0:
+                            zero_units.append(u['name'])
+                    else:
+                        for u in units:
+                            if not u['is_cutting_completed'] and int(u['cut_pieces'] or 0) <= 0:
+                                zero_units.append(u['name'])
+                    if zero_units:
+                        return Response(
+                            {
+                                'error': (
+                                    f"لا يمكن إنهاء قص ({' / '.join(zero_units)}) لأن عدد القطع المقصوصة يساوي صفر."
+                                )
+                            },
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+
+                transitions = advance_pieces_after_cutting(model, group=target_group, piece=target_piece)
+                if not transitions:
                     return Response(
-                        {
-                            'error': (
-                                f"لا يمكن إنهاء قص ({' / '.join(zero_parts)}) لأن عدد القطع المقصوصة يساوي صفر."
-                            )
-                        },
+                        {'error': 'تم إنهاء قص هذه القطع وتحويلها للمرحلة التالية مسبقاً ولا يمكن إعادة تحويلها.'},
                         status=status.HTTP_400_BAD_REQUEST,
                     )
 
-            moved_parts = list(cutting_keys)
-            advance_parts_to_stage(model, 'qc_before_print', cutting_keys)
-            parts_label = ' / '.join(
-                dict(PART_TYPE_CHOICES).get(key, key) for key in moved_parts
-            )
-            derive_pipeline_status(model)
-            model._skip_timeline_signal = True
-            model.save()
+                parts_label = ' / '.join(t['piece_name'] for t in transitions)
+                moved_parts = [t['piece_name'] for t in transitions]
+                model._skip_timeline_signal = True
+                model.save()
+                recompute_model_part_totals(model)
 
-            spreads_qs = model.cutting_records.prefetch_related('color_layers').all()
-            cut_records = CuttingRecordSerializer(spreads_qs, many=True).data
-            total_layers = sum(int(r.get('layers_count') or 0) for r in cut_records)
+                spreads_qs = model.cutting_records.select_related('routing_group', 'routing_piece').prefetch_related('color_layers').all()
+                cut_records = CuttingRecordSerializer(spreads_qs, many=True).data
+                total_layers = sum(int(r.get('layers_count') or 0) for r in cut_records)
 
-            tl_notes = f"إجمالي الفرشات: {len(cut_records)} | إجمالي القطع المقصوصة: {model.total_cut_pieces or 0} قطعة | إجمالي الراقات: {total_layers} | القطع المحولة: {parts_label}"
-            if notes:
-                tl_notes += f" | ملاحظات: {notes}"
+                tl_notes = f"إجمالي الفرشات: {len(cut_records)} | إجمالي القطع المقصوصة: {model.total_cut_pieces or 0} قطعة | إجمالي الراقات: {total_layers} | القطع المحولة: {parts_label}"
+                if notes:
+                    tl_notes += f" | ملاحظات: {notes}"
 
-            ModelTimeline.objects.create(
-                model=model,
-                stage='العد قبل الطباعة',
-                title='إنهاء القص والتحويل للعد قبل الطباعة',
-                notes=tl_notes,
-                user=user_name,
-                timestamp_str=now_str,
-                details={
-                    'phase_type': 'cutting_finished',
-                    'total_cut_pieces': model.total_cut_pieces or 0,
-                    'target_cut_quantity': model.target_cut_quantity or 0,
-                    'total_layers': total_layers,
-                    'spreads_count': len(cut_records),
-                    'parts_moved': moved_parts or 'all',
-                    'cutter_name': model.cutter_name or user_name,
-                    'spreader_name': model.spreader_name or '',
-                    'cutting_records': cut_records,
-                    'operator_name': user_name,
-                    'worker_notes': notes,
-                }
-            )
-        return Response(ModelItemSerializer(model, context={'request': request}).data)
+                ModelTimeline.objects.create(
+                    model=model,
+                    stage=model.status,
+                    title='إنهاء القص وتحويل القطع حسب خط السير',
+                    notes=tl_notes,
+                    user=user_name,
+                    timestamp_str=now_str,
+                    details={
+                        'phase_type': 'cutting_finished',
+                        'total_cut_pieces': model.total_cut_pieces or 0,
+                        'target_cut_quantity': model.target_cut_quantity or 0,
+                        'total_layers': total_layers,
+                        'spreads_count': len(cut_records),
+                        'parts_moved': moved_parts,
+                        'routing_transitions': transitions,
+                        'cutter_name': model.cutter_name or user_name,
+                        'spreader_name': model.spreader_name or '',
+                        'cutting_records': cut_records,
+                        'operator_name': user_name,
+                        'worker_notes': notes,
+                    }
+                )
+            else:
+                seed_part_stages_from_status(model)
+                current_stages = get_part_stages(model)
+                target_keys = (
+                    [normalize_part_key(p) for p in requested_parts]
+                    if requested_parts
+                    else list(current_stages.keys())
+                )
+                target_keys = [key for key in target_keys if key in current_stages]
+                # فقط القطع التي ما زالت فعلياً في قسم القص يمكن ترحيلها.
+                cutting_keys = [key for key in target_keys if current_stages.get(key) == 'cutting']
+                if not cutting_keys:
+                    return Response(
+                        {'error': 'تم إنهاء قص هذه القطع وتحويلها للمرحلة التالية مسبقاً ولا يمكن إعادة تحويلها.'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                # منع ترحيل أي قطعة بـ 0 قطع مقصوصة عند وجود فرشات مسجلة على الموديل.
+                if model.cutting_records.exists():
+                    zero_parts = []
+                    for key in cutting_keys:
+                        part_cut_total = (
+                            model.cutting_records.filter(part_type=key, is_sub_cut=False)
+                            .aggregate(total=models.Sum('pieces_count'))['total']
+                            or 0
+                        )
+                        if int(part_cut_total) <= 0:
+                            zero_parts.append(dict(PART_TYPE_CHOICES).get(key, key))
+                    if zero_parts:
+                        return Response(
+                            {
+                                'error': (
+                                    f"لا يمكن إنهاء قص ({' / '.join(zero_parts)}) لأن عدد القطع المقصوصة يساوي صفر."
+                                )
+                            },
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+
+                moved_parts = list(cutting_keys)
+                advance_parts_to_stage(model, 'qc_before_print', cutting_keys)
+                parts_label = ' / '.join(
+                    dict(PART_TYPE_CHOICES).get(key, key) for key in moved_parts
+                )
+                derive_pipeline_status(model)
+                model._skip_timeline_signal = True
+                model.save()
+
+                spreads_qs = model.cutting_records.prefetch_related('color_layers').all()
+                cut_records = CuttingRecordSerializer(spreads_qs, many=True).data
+                total_layers = sum(int(r.get('layers_count') or 0) for r in cut_records)
+
+                tl_notes = f"إجمالي الفرشات: {len(cut_records)} | إجمالي القطع المقصوصة: {model.total_cut_pieces or 0} قطعة | إجمالي الراقات: {total_layers} | القطع المحولة: {parts_label}"
+                if notes:
+                    tl_notes += f" | ملاحظات: {notes}"
+
+                ModelTimeline.objects.create(
+                    model=model,
+                    stage='العد قبل الطباعة',
+                    title='إنهاء القص والتحويل للعد قبل الطباعة',
+                    notes=tl_notes,
+                    user=user_name,
+                    timestamp_str=now_str,
+                    details={
+                        'phase_type': 'cutting_finished',
+                        'total_cut_pieces': model.total_cut_pieces or 0,
+                        'target_cut_quantity': model.target_cut_quantity or 0,
+                        'total_layers': total_layers,
+                        'spreads_count': len(cut_records),
+                        'parts_moved': moved_parts or 'all',
+                        'cutter_name': model.cutter_name or user_name,
+                        'spreader_name': model.spreader_name or '',
+                        'cutting_records': cut_records,
+                        'operator_name': user_name,
+                        'worker_notes': notes,
+                    }
+                )
+        set_audit_meta(
+            request,
+            section='القص',
+            action_type='status_change',
+            target_name=model.model_code,
+            details=f"إنهاء قص ({parts_label}) للموديل {model.model_code} وتحويلها للمرحلة التالية",
+        )
+        refreshed = self.get_queryset().get(pk=model.pk)
+        return Response(ModelItemSerializer(refreshed, context={'request': request}).data)
 
     @action(detail=True, methods=['post'])
     def dispatch_to_sewing(self, request, pk=None):
@@ -1827,6 +1997,21 @@ class ModelItemViewSet(BasePermViewSet):
         user = request.data.get('user') or request.data.get('user_name') or 'مدير الإنتاج'
         piece_type = request.data.get('piece_type') or request.data.get('pieceType') or 'shirt'
         piece_label = request.data.get('piece_label') or request.data.get('pieceLabel')
+        raw_rg_id = request.data.get('routing_group_id') if 'routing_group_id' in request.data else request.data.get('routingGroupId')
+        raw_rp_id = request.data.get('routing_piece_id') if 'routing_piece_id' in request.data else request.data.get('routingPieceId')
+        routing_group_id = None
+        routing_piece_id = None
+        try:
+            if raw_rg_id not in (None, ''):
+                routing_group_id = int(raw_rg_id)
+                if routing_group_id <= 0:
+                    raise ValueError('معرف مجموعة خط السير غير صالح.')
+            if raw_rp_id not in (None, ''):
+                routing_piece_id = int(raw_rp_id)
+                if routing_piece_id <= 0:
+                    raise ValueError('معرف قطعة خط السير غير صالح.')
+        except (TypeError, ValueError) as exc:
+            return Response({'detail': str(exc), 'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         client_id = request.data.get('id') or request.data.get('client_id') or request.data.get('request_id')
         allow_over_limit = parse_bool_flag(
             request.data.get('allow_over_limit')
@@ -1858,7 +2043,7 @@ class ModelItemViewSet(BasePermViewSet):
             )
 
         if client_id:
-            existing_disp = SewingDispatch.objects.filter(client_id=str(client_id)).first()
+            existing_disp = SewingDispatch.objects.select_related('model', 'routing_group', 'routing_piece').filter(client_id=str(client_id)).first()
             if existing_disp:
                 return Response(
                     SewingDispatchSerializer(existing_disp, context={'request': request}).data,
@@ -1871,6 +2056,8 @@ class ModelItemViewSet(BasePermViewSet):
                 piece_label, client_id=client_id, cost_per_piece=cost_per_piece, total_cost=total_cost,
                 workshop=resolve_workshop_link(request.data, workshop_name),
                 allow_over_limit=allow_over_limit,
+                routing_group_id=routing_group_id,
+                routing_piece_id=routing_piece_id,
             )
         except ValueError as exc:
             return Response({'detail': str(exc), 'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
@@ -1892,6 +2079,17 @@ class ModelItemViewSet(BasePermViewSet):
                     {'field': 'allow_over_limit', 'label': 'تجاوز الحد المقصوص', 'old': str(over_meta['part_cut']), 'new': f"+{over_meta['over_by']} قطعة (إجمالي {over_meta['new_total_sent']})"},
                 ],
             )
+        else:
+            set_audit_meta(
+                request,
+                section='المكن',
+                action_type='create',
+                target_name=f'{model.model_code} - {disp.workshop_name}',
+                details=(
+                    f"إرسال تشغيلة مكن [{disp.piece_label or disp.piece_type}] لموديل {model.model_code} "
+                    f"إلى ورشة {disp.workshop_name} بعدد {pieces_count} قطعة"
+                ),
+            )
         log_price_change(
             request, 'قسم المكن والخياطة',
             f'{model.model_code} - {disp.workshop_name}',
@@ -1906,6 +2104,7 @@ class ModelItemViewSet(BasePermViewSet):
             )
         except Exception:
             pass
+        disp = SewingDispatch.objects.select_related('model', 'routing_group', 'routing_piece').get(pk=disp.pk)
         return Response(SewingDispatchSerializer(disp, context={'request': request}).data)
 
     @action(detail=True, methods=['post'])
@@ -1932,9 +2131,86 @@ class ModelItemViewSet(BasePermViewSet):
         advance_stage = parse_bool_flag(advance_raw, default=True)
         user = str(data.get('user') or data.get('user_name') or 'مراقب الجودة').strip() or 'مراقب الجودة'
         now_str = timezone.now().strftime('%Y-%m-%d %H:%M')
-        pieces_cut_ref = int(model.total_cut_pieces or model.target_cut_quantity or 0)
-        model_default_part = (get_model_parts(model) or ['shirt'])[0]
-        default_part_type = normalize_part_key(data.get('part_type') or data.get('partType') or model_default_part)
+
+        raw_rg_id = data.get('routing_group_id') if 'routing_group_id' in data else data.get('routingGroupId')
+        raw_rp_id = data.get('routing_piece_id') if 'routing_piece_id' in data else data.get('routingPieceId')
+        raw_step_idx = data.get('routing_step_index') if 'routing_step_index' in data else data.get('routingStepIndex')
+        raw_cycle = data.get('cycle_number') if 'cycle_number' in data else data.get('cycleNumber')
+
+        routing_group = None
+        routing_piece = None
+        routing_step_index = None
+        cycle_number = 1
+        if raw_rg_id not in (None, '') or raw_rp_id not in (None, ''):
+            try:
+                rg_id = int(raw_rg_id) if raw_rg_id not in (None, '') else None
+                rp_id = int(raw_rp_id) if raw_rp_id not in (None, '') else None
+                step_idx = int(raw_step_idx) if raw_step_idx not in (None, '') else None
+                cycle_val = int(raw_cycle) if raw_cycle not in (None, '') else None
+            except (TypeError, ValueError):
+                return Response({'detail': 'معاملات قطعة خط السير غير صالحة.'}, status=status.HTTP_400_BAD_REQUEST)
+            req_stage_key = QC_STAGE_TO_ROUTING_KEY.get(stage, stage)
+            if rg_id is not None:
+                routing_group = ModelRoutingGroup.objects.filter(pk=rg_id, model_item=model).first()
+                if not routing_group:
+                    return Response({'detail': 'مجموعة خط السير المحددة غير موجودة لهذا الموديل.'}, status=status.HTTP_400_BAD_REQUEST)
+                grp_pieces = list(
+                    ModelRoutingPiece.objects.filter(model_item=model, group_id=routing_group.pk)
+                    .prefetch_related('steps')
+                    .order_by('sort_order', 'id')
+                )
+                if not grp_pieces:
+                    return Response({'detail': 'المجموعة المحددة لا تحتوي على قطع في خط السير.'}, status=status.HTTP_400_BAD_REQUEST)
+                if rp_id is not None:
+                    routing_piece = next((p for p in grp_pieces if p.pk == rp_id), None)
+                if routing_piece is None:
+                    routing_piece = next(
+                        (
+                            p for p in grp_pieces
+                            if (st := get_piece_current_step(p)) is not None and st.stage_key == req_stage_key
+                        ),
+                        grp_pieces[0],
+                    )
+            else:
+                routing_piece = ModelRoutingPiece.objects.filter(pk=rp_id, model_item=model).first()
+                if not routing_piece:
+                    return Response({'detail': 'قطعة خط السير المحددة غير موجودة لهذا الموديل.'}, status=status.HTTP_400_BAD_REQUEST)
+                if stage == 'after_sewing' and routing_piece.group_id:
+                    routing_group = ModelRoutingGroup.objects.filter(
+                        pk=routing_piece.group_id, model_item=model
+                    ).first()
+            steps = get_piece_ordered_steps(routing_piece)
+            matched_step = None
+            if step_idx is not None:
+                matched_step = next((s for s in steps if int(s.step_index) == step_idx), None)
+            else:
+                cur_step = get_piece_current_step(routing_piece, steps=steps)
+                if cur_step is not None and cur_step.stage_key == req_stage_key:
+                    matched_step = cur_step
+                else:
+                    cur_idx = int(routing_piece.current_step_index or 1)
+                    cands = [s for s in steps if s.stage_key == req_stage_key and int(s.step_index) <= cur_idx]
+                    matched_step = cands[-1] if cands else next((s for s in steps if s.stage_key == req_stage_key), None)
+            routing_step_index = int(matched_step.step_index) if matched_step is not None else (step_idx or int(routing_piece.current_step_index or 1))
+            cycle_number = max(1, int(cycle_val if cycle_val is not None else (matched_step.cycle_number if matched_step is not None else 1)))
+
+        if routing_piece is not None:
+            if stage == 'after_sewing' and routing_group is not None:
+                pieces_cut_ref = get_routing_group_expected_quantity(routing_group, 'qc_after_sewing')
+            else:
+                pieces_cut_ref = get_routing_piece_expected_quantity(routing_piece, routing_step_index)
+            if routing_piece.group_id:
+                grp = ModelRoutingGroup.objects.filter(pk=routing_piece.group_id).only('garment_type', 'name').first()
+                if grp and grp.garment_type in PART_TYPE_KEYS:
+                    default_part_type = grp.garment_type
+                else:
+                    default_part_type = normalize_part_key(grp.name if grp else routing_piece.name)
+            else:
+                default_part_type = normalize_part_key(routing_piece.name)
+        else:
+            pieces_cut_ref = int(model.total_cut_pieces or model.target_cut_quantity or 0)
+            model_default_part = (get_model_parts(model) or ['shirt'])[0]
+            default_part_type = normalize_part_key(data.get('part_type') or data.get('partType') or model_default_part)
 
         matrix_entries = data.get('matrix_entries')
         if matrix_entries is None:
@@ -2019,16 +2295,25 @@ class ModelItemViewSet(BasePermViewSet):
         try:
             with transaction.atomic():
                 model = ModelItem.objects.select_for_update().get(pk=model.pk)
-                # Legacy models keep working: seed per-part stages before validation.
-                seed_part_stages_from_status(model)
-                validate_qc_stage_progression(model, stage, touched_parts)
+                if routing_piece is not None and (model.routing_mode or 'legacy') == 'custom':
+                    validate_qc_stage_progression(
+                        model,
+                        stage,
+                        touched_parts,
+                        routing_piece=routing_piece,
+                        routing_step_index=routing_step_index,
+                    )
+                else:
+                    # Legacy models keep working: seed per-part stages before validation.
+                    seed_part_stages_from_status(model)
+                    validate_qc_stage_progression(model, stage, touched_parts)
 
                 if parsed_matrix:
                     for item in parsed_matrix:
                         rec = upsert_qc_record(
                             model,
                             stage=stage,
-                            part_type=item['part_type'],
+                            part_type=default_part_type if routing_piece is not None else item['part_type'],
                             color_name=item['color_name'],
                             size=item['size'],
                             pieces_cut=pieces_cut_ref,
@@ -2039,10 +2324,22 @@ class ModelItemViewSet(BasePermViewSet):
                             checked_by=user,
                             created_at_str=now_str,
                             client_id=item['client_id'],
+                            routing_piece=routing_piece,
+                            routing_step_index=routing_step_index,
+                            cycle_number=cycle_number,
                         )
                         saved_by_id[rec.pk] = rec
 
-                    stage_qs = QCRecord.objects.filter(model=model, stage=stage)
+                    if routing_piece is not None:
+                        stage_qs = QCRecord.objects.filter(
+                            model=model,
+                            stage=stage,
+                            routing_piece=routing_piece,
+                            routing_step_index=routing_step_index,
+                            cycle_number=cycle_number,
+                        )
+                    else:
+                        stage_qs = QCRecord.objects.filter(model=model, stage=stage, routing_piece__isnull=True)
                     counted = sum(int(r.counted_pieces or 0) for r in stage_qs)
                     defects = sum(int(r.defect_pieces or 0) for r in stage_qs)
                 elif fallback_payload is not None:
@@ -2060,12 +2357,24 @@ class ModelItemViewSet(BasePermViewSet):
                         checked_by=user,
                         created_at_str=now_str,
                         client_id=fallback_payload['client_id'],
+                        routing_piece=routing_piece,
+                        routing_step_index=routing_step_index,
+                        cycle_number=cycle_number,
                     )
                     saved_by_id[qc_rec.pk] = qc_rec
                     counted = fallback_payload['good_qty']
                     defects = fallback_payload['defect_qty']
                 else:
-                    stage_qs = QCRecord.objects.filter(model=model, stage=stage)
+                    if routing_piece is not None:
+                        stage_qs = QCRecord.objects.filter(
+                            model=model,
+                            stage=stage,
+                            routing_piece=routing_piece,
+                            routing_step_index=routing_step_index,
+                            cycle_number=cycle_number,
+                        )
+                    else:
+                        stage_qs = QCRecord.objects.filter(model=model, stage=stage, routing_piece__isnull=True)
                     counted = sum(int(r.counted_pieces or 0) for r in stage_qs)
                     defects = sum(int(r.defect_pieces or 0) for r in stage_qs)
 
@@ -2082,23 +2391,30 @@ class ModelItemViewSet(BasePermViewSet):
                     for r in saved_records
                 ]
 
-                # Each QC stage advances only the part(s) actually counted. The coarse
-                # model status is then derived from the least advanced part.
-                advanced_parts = sorted({r.part_type for r in saved_records if r.part_type}) or [default_part_type]
-                stage_part_cut_total = 0
-                for pkey in sorted({r.part_type for r in QCRecord.objects.filter(model=model, stage=stage) if r.part_type}) or advanced_parts:
-                    part_cut_attr = {
-                        'shirt': int(model.cut_shirt_pieces or 0),
-                        'pants': int(model.cut_pants_pieces or 0),
-                        'jacket': int(model.cut_jacket_pieces or 0),
-                    }.get(pkey, 0)
-                    stage_part_cut_total += part_cut_attr
-                effective_cut_ref = stage_part_cut_total if stage_part_cut_total > 0 else pieces_cut_ref
+                if routing_piece is not None and (model.routing_mode or 'legacy') == 'custom':
+                    effective_cut_ref = pieces_cut_ref
+                else:
+                    # Each QC stage advances only the part(s) actually counted. The coarse
+                    # model status is then derived from the least advanced part.
+                    advanced_parts = sorted({r.part_type for r in saved_records if r.part_type}) or [default_part_type]
+                    stage_part_cut_total = 0
+                    for pkey in sorted({r.part_type for r in QCRecord.objects.filter(model=model, stage=stage) if r.part_type}) or advanced_parts:
+                        part_cut_attr = {
+                            'shirt': int(model.cut_shirt_pieces or 0),
+                            'pants': int(model.cut_pants_pieces or 0),
+                            'jacket': int(model.cut_jacket_pieces or 0),
+                        }.get(pkey, 0)
+                        stage_part_cut_total += part_cut_attr
+                    effective_cut_ref = stage_part_cut_total if stage_part_cut_total > 0 else pieces_cut_ref
 
                 qc_details = {
                     'phase_type': f'qc_{stage}',
                     'record_id': get_ext_id(saved_records[0]) if saved_records else '',
                     'qc_stage': stage,
+                    'routing_piece_id': routing_piece.pk if routing_piece is not None else None,
+                    'routing_piece_name': routing_piece.name if routing_piece is not None else '',
+                    'routing_step_index': routing_step_index,
+                    'cycle_number': cycle_number,
                     'pieces_cut': effective_cut_ref,
                     'counted_pieces': int(counted),
                     'defect_pieces': int(defects),
@@ -2109,15 +2425,26 @@ class ModelItemViewSet(BasePermViewSet):
                     'worker_notes': notes,
                 }
                 if advance_stage:
-                    next_stage = {
-                        'before_print': 'printing',
-                        'after_print': 'sewing',
-                        'after_sewing': 'finishing',
-                    }.get(stage)
-                    if next_stage:
-                        for part in advanced_parts:
-                            advance_parts_to_stage(model, next_stage, [part])
-                        derive_pipeline_status(model)
+                    if routing_piece is not None and (model.routing_mode or 'legacy') == 'custom':
+                        if stage == 'after_sewing' and routing_group is not None:
+                            advance_routing_group_stage(model, routing_group.pk, 'qc_after_sewing')
+                        else:
+                            advance_routing_piece(
+                                routing_piece,
+                                QC_STAGE_TO_ROUTING_KEY.get(stage, stage),
+                                completed_step_index=routing_step_index,
+                            )
+                        sync_custom_model_status(model, save=False)
+                    else:
+                        next_stage = {
+                            'before_print': 'printing',
+                            'after_print': 'sewing',
+                            'after_sewing': 'finishing',
+                        }.get(stage)
+                        if next_stage:
+                            for part in advanced_parts:
+                                advance_parts_to_stage(model, next_stage, [part])
+                            derive_pipeline_status(model)
 
                 if stage == 'before_print':
                     model.count_before_print = counted
@@ -2205,13 +2532,29 @@ class ModelItemViewSet(BasePermViewSet):
                 )
             except Exception:
                 pass
-        affected_parts = {r.part_type for r in saved_records if r.part_type} or {default_part_type}
-        all_model_qc = QCRecord.objects.filter(
-            model=model, stage=stage, part_type__in=affected_parts
+        if routing_piece is not None:
+            all_model_qc = QCRecord.objects.select_related('model', 'routing_piece', 'routing_piece__group').filter(
+                model=model,
+                stage=stage,
+                routing_piece=routing_piece,
+                routing_step_index=routing_step_index,
+                cycle_number=cycle_number,
+            )
+        else:
+            affected_parts = {r.part_type for r in saved_records if r.part_type} or {default_part_type}
+            all_model_qc = QCRecord.objects.select_related('model', 'routing_piece', 'routing_piece__group').filter(
+                model=model, stage=stage, part_type__in=affected_parts, routing_piece__isnull=True
+            )
+        refreshed_model = self.get_queryset().get(pk=model.pk)
+        first_saved = (
+            QCRecord.objects.select_related('model', 'routing_piece', 'routing_piece__group')
+            .filter(pk=saved_records[0].pk)
+            .first()
+            if saved_records else None
         )
         return Response({
-            'model': ModelItemSerializer(model, context={'request': request}).data,
-            'qcRecord': QCRecordSerializer(saved_records[0]).data if saved_records else None,
+            'model': ModelItemSerializer(refreshed_model, context={'request': request}).data,
+            'qcRecord': QCRecordSerializer(first_saved).data if first_saved else None,
             'qcRecords': QCRecordSerializer(all_model_qc, many=True).data,
         })
 
@@ -2271,20 +2614,48 @@ class ModelItemViewSet(BasePermViewSet):
         now_str = timezone.now().strftime('%Y-%m-%d %H:%M')
         notes = request.data.get('notes') or ''
         user_name = request.data.get('user') or request.data.get('user_name') or 'مسؤول قسم المكن'
+        raw_rg_id = request.data.get('routing_group_id') if 'routing_group_id' in request.data else request.data.get('routingGroupId')
+        raw_rp_id = request.data.get('routing_piece_id') if 'routing_piece_id' in request.data else request.data.get('routingPieceId')
         with transaction.atomic():
             model = ModelItem.objects.select_for_update().get(pk=target_model.pk)
-            seed_part_stages_from_status(model)
-            stages = get_part_stages(model)
-            sewing_parts = [k for k, v in stages.items() if v == 'sewing']
-            if not sewing_parts:
-                return Response(
-                    {'detail': 'لا توجد قطع في مرحلة المكن حالياً لإنهاء خياطتها.'},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            advance_parts_to_stage(model, 'qc_after_sewing', sewing_parts)
-            derive_pipeline_status(model)
-            model._skip_timeline_signal = True
-            model.save()
+            if (model.routing_mode or 'legacy') == 'custom':
+                advanced_any = False
+                if raw_rg_id not in (None, ''):
+                    transitions = advance_routing_group_stage(model, int(raw_rg_id), 'sewing')
+                    advanced_any = bool(transitions)
+                elif raw_rp_id not in (None, ''):
+                    res = advance_routing_piece(int(raw_rp_id), 'sewing')
+                    advanced_any = bool(res.get('advanced'))
+                else:
+                    units_info = get_sewing_ready_units(model)
+                    for u in (units_info.get('ready_units') or []) + (units_info.get('in_sewing_units') or []):
+                        if u.get('routing_group_id'):
+                            if advance_routing_group_stage(model, u['routing_group_id'], 'sewing'):
+                                advanced_any = True
+                        elif u.get('routing_piece_id'):
+                            if advance_routing_piece(u['routing_piece_id'], 'sewing').get('advanced'):
+                                advanced_any = True
+                if not advanced_any:
+                    return Response(
+                        {'detail': 'لا توجد مجموعات أو قطع مكتملة في مرحلة المكن حالياً لإنهاء خياطتها.'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                sync_custom_model_status(model, save=False)
+                model._skip_timeline_signal = True
+                model.save()
+            else:
+                seed_part_stages_from_status(model)
+                stages = get_part_stages(model)
+                sewing_parts = [k for k, v in stages.items() if v == 'sewing']
+                if not sewing_parts:
+                    return Response(
+                        {'detail': 'لا توجد قطع في مرحلة المكن حالياً لإنهاء خياطتها.'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                advance_parts_to_stage(model, 'qc_after_sewing', sewing_parts)
+                derive_pipeline_status(model)
+                model._skip_timeline_signal = True
+                model.save()
             ModelTimeline.objects.create(
                 model=model,
                 stage="العد بعد المكن",
@@ -2307,7 +2678,8 @@ class ModelItemViewSet(BasePermViewSet):
             target_name=model.model_code,
             details=f"إنهاء مرحلة الخياطة والمكن للموديل {model.model_code} وتحويله للعد بعد المكن",
         )
-        return Response(ModelItemSerializer(model, context={'request': request}).data)
+        refreshed = self.get_queryset().get(pk=model.pk)
+        return Response(ModelItemSerializer(refreshed, context={'request': request}).data)
 
     @action(detail=True, methods=['post'])
     def finish_qc_to_production(self, request, pk=None):
@@ -2357,20 +2729,42 @@ class ModelItemViewSet(BasePermViewSet):
         target_model = self.get_object()
         now_str = timezone.now().strftime('%Y-%m-%d %H:%M')
         user_name = request.data.get('user') or 'أمين المخزن'
+        raw_rp_id = request.data.get('routing_piece_id') if 'routing_piece_id' in request.data else request.data.get('routingPieceId')
         with transaction.atomic():
             model = ModelItem.objects.select_for_update().get(pk=target_model.pk)
-            seed_part_stages_from_status(model)
-            stages = get_part_stages(model)
-            printing_parts = [k for k, v in stages.items() if v == 'printing']
-            if not printing_parts:
-                return Response(
-                    {'detail': 'لا توجد قطع في مرحلة المطابع والتطريز حالياً لاستلامها.'},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            advance_parts_to_stage(model, 'qc_after_print', printing_parts)
-            derive_pipeline_status(model)
-            model._skip_timeline_signal = True
-            model.save()
+            if (model.routing_mode or 'legacy') == 'custom':
+                pieces_qs = ModelRoutingPiece.objects.select_for_update().filter(model_item=model)
+                if raw_rp_id not in (None, ''):
+                    try:
+                        pieces_qs = pieces_qs.filter(pk=int(raw_rp_id))
+                    except (TypeError, ValueError):
+                        return Response({'detail': 'معرف قطعة خط السير غير صالح.'}, status=status.HTTP_400_BAD_REQUEST)
+                advanced_any = False
+                for rp in list(pieces_qs):
+                    res = advance_routing_piece(rp, 'printing')
+                    if res.get('advanced'):
+                        advanced_any = True
+                if not advanced_any:
+                    return Response(
+                        {'detail': 'لا توجد قطع في مرحلة المطابع والتطريز حالياً لاستلامها.'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                sync_custom_model_status(model, save=False)
+                model._skip_timeline_signal = True
+                model.save()
+            else:
+                seed_part_stages_from_status(model)
+                stages = get_part_stages(model)
+                printing_parts = [k for k, v in stages.items() if v == 'printing']
+                if not printing_parts:
+                    return Response(
+                        {'detail': 'لا توجد قطع في مرحلة المطابع والتطريز حالياً لاستلامها.'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                advance_parts_to_stage(model, 'qc_after_print', printing_parts)
+                derive_pipeline_status(model)
+                model._skip_timeline_signal = True
+                model.save()
             ModelTimeline.objects.create(
                 model=model,
                 stage="استلام من المطبعة",
@@ -2391,7 +2785,8 @@ class ModelItemViewSet(BasePermViewSet):
             target_name=model.model_code,
             details=f"استلام الموديل {model.model_code} من المطبعة وتوجيهه للعد بعد الطباعة",
         )
-        return Response(ModelItemSerializer(model, context={'request': request}).data)
+        refreshed = self.get_queryset().get(pk=model.pk)
+        return Response(ModelItemSerializer(refreshed, context={'request': request}).data)
 
     @action(detail=True, methods=['post'])
     def add_timeline(self, request, pk=None):
@@ -2411,6 +2806,13 @@ class ModelItemViewSet(BasePermViewSet):
             user=actor_name,
             timestamp_str=data.get('timestamp') or timezone.now().strftime('%Y-%m-%d %H:%M'),
             details=data.get('details') if isinstance(data.get('details'), dict) else {},
+        )
+        set_audit_meta(
+            request,
+            section='التصميم',
+            action_type='create',
+            target_name=model.model_code,
+            details=f"أضاف ملاحظة زمنية للموديل {model.model_code} ({tl.stage or model.status})",
         )
         return Response(
             ModelTimelineSerializer(tl, context={'request': request}).data,
@@ -2511,14 +2913,22 @@ class ModelItemViewSet(BasePermViewSet):
         except ValueError as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         model.refresh_from_db()
+        set_audit_meta(
+            request,
+            section='الأسمبلي والأمبالاج',
+            action_type='status_change',
+            target_name=model.model_code,
+            details=f"بدء مرحلة التشطيب للموديل {model.model_code}",
+        )
         log_price_change(
             request, 'الأسمبلي والأمبالاج', model.model_code,
             'سعر التشطيب للقطعة', finishing_cost,
         )
+        refreshed_model = self.get_queryset().get(pk=model.pk)
         return Response({
-            'model': ModelItemSerializer(model, context={'request': request}).data,
+            'model': ModelItemSerializer(refreshed_model, context={'request': request}).data,
             'finishingRecords': FinishingRecordSerializer(records, many=True, context={'request': request}).data,
-            'partStages': part_stages_payload(model),
+            'partStages': part_stages_payload(refreshed_model),
         }, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['post'])
@@ -2542,15 +2952,23 @@ class ModelItemViewSet(BasePermViewSet):
         except ValueError as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         model.refresh_from_db()
+        set_audit_meta(
+            request,
+            section='الأسمبلي والأمبالاج',
+            action_type='status_change',
+            target_name=model.model_code,
+            details=f"استلام مرحلة التشطيب للموديل {model.model_code}",
+        )
+        refreshed_model = self.get_queryset().get(pk=model.pk)
         return Response({
-            'model': ModelItemSerializer(model, context={'request': request}).data,
+            'model': ModelItemSerializer(refreshed_model, context={'request': request}).data,
             'finishingRecord': FinishingRecordSerializer(record, context={'request': request}).data,
             'finishingRecords': FinishingRecordSerializer(
-                FinishingRecord.objects.filter(model=model).order_by('part_type'), many=True,
+                FinishingRecord.objects.filter(model=refreshed_model).order_by('part_type'), many=True,
                 context={'request': request}
             ).data,
-            'partStages': part_stages_payload(model),
-            'packagingReadiness': packaging_readiness(model),
+            'partStages': part_stages_payload(refreshed_model),
+            'packagingReadiness': packaging_readiness(refreshed_model),
         })
 
     @action(detail=True, methods=['post'])
@@ -2586,17 +3004,25 @@ class ModelItemViewSet(BasePermViewSet):
         except ValueError as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         model.refresh_from_db()
+        set_audit_meta(
+            request,
+            section='الأسمبلي والأمبالاج',
+            action_type='status_change',
+            target_name=model.model_code,
+            details=f"بدء مرحلة المكواة للموديل {model.model_code}",
+        )
         log_price_change(
             request, 'الأسمبلي والأمبالاج', model.model_code,
             'سعر المكواة للقطعة', ironing_cost,
         )
+        refreshed_model = self.get_queryset().get(pk=model.pk)
         return Response({
-            'model': ModelItemSerializer(model, context={'request': request}).data,
+            'model': ModelItemSerializer(refreshed_model, context={'request': request}).data,
             'assemblyStageRecords': AssemblyStageRecordSerializer(
                 records, many=True, context={'request': request}
             ).data,
-            'partStages': part_stages_payload(model),
-            'packagingReadiness': packaging_readiness(model),
+            'partStages': part_stages_payload(refreshed_model),
+            'packagingReadiness': packaging_readiness(refreshed_model),
         }, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['post'])
@@ -2620,17 +3046,25 @@ class ModelItemViewSet(BasePermViewSet):
         except ValueError as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         model.refresh_from_db()
+        set_audit_meta(
+            request,
+            section='الأسمبلي والأمبالاج',
+            action_type='status_change',
+            target_name=model.model_code,
+            details=f"استلام مرحلة المكواة للموديل {model.model_code}",
+        )
+        refreshed_model = self.get_queryset().get(pk=model.pk)
         return Response({
-            'model': ModelItemSerializer(model, context={'request': request}).data,
+            'model': ModelItemSerializer(refreshed_model, context={'request': request}).data,
             'assemblyStageRecord': AssemblyStageRecordSerializer(
                 record, context={'request': request}
             ).data,
             'assemblyStageRecords': AssemblyStageRecordSerializer(
-                AssemblyStageRecord.objects.filter(model=model).order_by('stage', 'part_type'),
+                AssemblyStageRecord.objects.filter(model=refreshed_model).order_by('stage', 'part_type'),
                 many=True, context={'request': request}
             ).data,
-            'partStages': part_stages_payload(model),
-            'packagingReadiness': packaging_readiness(model),
+            'partStages': part_stages_payload(refreshed_model),
+            'packagingReadiness': packaging_readiness(refreshed_model),
         })
 
 
@@ -2739,14 +3173,23 @@ class ModelItemViewSet(BasePermViewSet):
                     )
                 except Exception:
                     pass
+        else:
+            set_audit_meta(
+                request,
+                section='الأسمبلي والأمبالاج',
+                action_type='status_change',
+                target_name=model.model_code,
+                details=f"بدء مرحلة ({stage}) في الأسمبلي والأمبالاج للموديل {model.model_code}",
+            )
+        refreshed_model = self.get_queryset().get(pk=model.pk)
         return Response({
-            'model': ModelItemSerializer(model, context={'request': request}).data,
+            'model': ModelItemSerializer(refreshed_model, context={'request': request}).data,
             'assemblyStageRecord': AssemblyStageRecordSerializer(
                 record, context={'request': request}
             ).data,
-            'partStages': part_stages_payload(model),
-            'readiness': packaging_requirement_summary(model),
-            'packagingReadiness': packaging_readiness(model),
+            'partStages': part_stages_payload(refreshed_model),
+            'readiness': packaging_requirement_summary(refreshed_model),
+            'packagingReadiness': packaging_readiness(refreshed_model),
             'deductedMaterials': deducted_now,
         }, status=status.HTTP_201_CREATED)
 
@@ -2801,17 +3244,26 @@ class ModelItemViewSet(BasePermViewSet):
                     )
                 except Exception:
                     pass
+        else:
+            set_audit_meta(
+                request,
+                section='الأسمبلي والأمبالاج',
+                action_type='status_change',
+                target_name=model.model_code,
+                details=f"استلام مرحلة ({record.stage}) في الأسمبلي والأمبالاج للموديل {model.model_code}",
+            )
+        refreshed_model = self.get_queryset().get(pk=model.pk)
         return Response({
-            'model': ModelItemSerializer(model, context={'request': request}).data,
+            'model': ModelItemSerializer(refreshed_model, context={'request': request}).data,
             'assemblyStageRecord': AssemblyStageRecordSerializer(
                 record, context={'request': request}
             ).data,
             'assemblyStageRecords': AssemblyStageRecordSerializer(
-                AssemblyStageRecord.objects.filter(model=model).order_by('stage', 'part_type'),
+                AssemblyStageRecord.objects.filter(model=refreshed_model).order_by('stage', 'part_type'),
                 many=True, context={'request': request}
             ).data,
-            'partStages': part_stages_payload(model),
-            'packagingReadiness': packaging_readiness(model),
+            'partStages': part_stages_payload(refreshed_model),
+            'packagingReadiness': packaging_readiness(refreshed_model),
         })
 
     @action(detail=True, methods=['get'])
@@ -2847,11 +3299,12 @@ class ModelItemViewSet(BasePermViewSet):
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
         sync_reserved_quantities()
+        refreshed_model = self.get_queryset().get(pk=updated_model.pk)
         return Response({
             'status': 'rolled_back',
-            'rollback_log': ModelStageRollbackLogSerializer(rollback_log).data,
-            'model': ModelItemSerializer(updated_model, context={'request': request}).data,
-            'preview': build_rollback_preview(updated_model),
+            'rollback_log': ModelStageRollbackLogSerializer(rollback_log, context={'request': request}).data,
+            'model': ModelItemSerializer(refreshed_model, context={'request': request}).data,
+            'preview': build_rollback_preview(refreshed_model),
         })
 
     @action(detail=True, methods=['get', 'post'], url_path='chatter')
@@ -2872,6 +3325,7 @@ class ModelItemViewSet(BasePermViewSet):
             timeline_qs = ModelTimeline.objects.filter(model=model).order_by('-timestamp', '-id')
             notes_qs = ModelChatterNote.objects.filter(model_item=model).select_related('author').order_by('-created_at', '-id')
 
+            from .serializers import sanitize_timeline_details
             system_entries = []
             for tl in timeline_qs:
                 iso_ts = tl.timestamp.isoformat() if tl.timestamp else ''
@@ -2886,7 +3340,7 @@ class ModelItemViewSet(BasePermViewSet):
                     'author_key': '',
                     'mentioned_user_keys': [],
                     'attachment_url': '',
-                    'details': tl.details if isinstance(tl.details, dict) else {},
+                    'details': sanitize_timeline_details(tl.details, {'request': request}),
                     'timestamp_str': tl.timestamp_str or (tl.timestamp.strftime('%Y-%m-%d %H:%M') if tl.timestamp else ''),
                     'created_at': iso_ts,
                 })
@@ -3147,6 +3601,52 @@ class ModelItemViewSet(BasePermViewSet):
         payload['copied_accessories_count'] = copied_accessories_count
         payload['source_model_code'] = source.model_code
         return Response(payload, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['get', 'put'], url_path='routing')
+    def routing(self, request, pk=None):
+        """
+        GET  /api/models/<id>/routing/  — استرجاع خط السير الديناميكي الكامل للموديل (المجموعات + القطع + الرسمة + الخطوات المترجمة).
+        PUT  /api/models/<id>/routing/  — التحقق من الرسمة البصرية وترجمتها وحفظها ذرياً وضبط routing_mode='custom'
+                                          مع تسجيل العملية في AuditLog بقسم 'التصميم' سيرفرياً.
+        """
+        model = self.get_object()
+        if request.method == 'GET':
+            return Response(serialize_model_routing(model))
+
+        profile = getattr(request, 'user_profile', None)
+        if not is_sudo_account(profile):
+            if profile is None or not profile.has_perm('design_edit'):
+                raise PermissionDenied('ليس لديك صلاحية تعديل خط سير الموديل في قسم التصميم')
+
+        old_mode = model.routing_mode or 'legacy'
+        old_pieces_count = model.routing_pieces.count()
+        old_groups_count = model.routing_groups.count()
+
+        try:
+            summary = save_model_routing(model, request.data)
+        except RoutingValidationError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        # تحديد قسم سجل التدقيق حصراً من السيرفر ('التصميم') بدون الاعتماد على X-Audit-Section.
+        set_audit_meta(
+            request,
+            section='التصميم',
+            action_type='update',
+            target_name=model.model_code,
+            details=(
+                f"حفظ خط سير الموديل الديناميكي ({model.model_code}): "
+                f"{summary['pieces_count']} قطعة، {summary['groups_count']} مجموعة، {summary['total_steps']} خطوة مترجمة"
+            ),
+            changes=[
+                {'field': 'routing_mode', 'label': 'وضع خط السير', 'old': old_mode, 'new': 'custom'},
+                {'field': 'routing_groups', 'label': 'عدد المجموعات', 'old': str(old_groups_count), 'new': str(summary['groups_count'])},
+                {'field': 'routing_pieces', 'label': 'عدد القطع', 'old': str(old_pieces_count), 'new': str(summary['pieces_count'])},
+                {'field': 'routing_steps', 'label': 'إجمالي الخطوات المترجمة', 'old': '—', 'new': str(summary['total_steps'])},
+            ],
+        )
+
+        refreshed = ModelItem.objects.get(pk=model.pk)
+        return Response(serialize_model_routing(refreshed))
 
 
 class ModelRequirementViewSet(BasePermViewSet):

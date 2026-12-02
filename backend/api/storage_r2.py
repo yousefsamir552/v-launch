@@ -451,7 +451,26 @@ def normalize_image_field(value, folder='general', field_label='الصورة'):
             )
         return upload_embedded_image(text, folder)['url']
 
-    if len(text) > 2048 and not text.lower().startswith(('http://', 'https://', '/')):
+    # السماح برمز/إيموجي قصير لشعار الموقع في الإعدادات (مثل 🏭) للتوافقية.
+    if (
+        folder == 'settings'
+        and len(text) <= 16
+        and ':' not in text
+        and '/' not in text
+        and '\\' not in text
+        and '<' not in text
+        and '>' not in text
+    ):
+        return text
+
+    lower = text.lower()
+    is_http = lower.startswith(('http://', 'https://'))
+    is_safe_relative = text.startswith('/') and not text.startswith('//') and '..' not in text and '\\' not in text
+    if not (is_http or is_safe_relative):
+        raise ValidationError(
+            '{}: الرابط غير صالح؛ يُسمح فقط بروابط http/https أو مسار نسبي آمن.'.format(field_label)
+        )
+    if len(text) > 2048:
         raise ValidationError(
             '{}: القيمة طويلة جداً وغير صالحة. يرجى رفع الصورة ثم حفظ رابطها.'.format(field_label)
         )
@@ -548,28 +567,87 @@ def resolve_local_chat_media_path(key: str):
     return candidate
 
 
+CHAT_ALLOWED_STORAGE_PREFIXES = ('chat_images/', 'chat_voice/')
+
+
+def is_valid_chat_storage_key(key) -> bool:
+    """يتحقق من أن مفتاح وسائط الشات يبدأ بـ chat_images/ أو chat_voice/ وبلا اجتياز مسارات."""
+    raw = str(key or '').strip()
+    if not raw or raw.startswith('/') or '\\' in raw or '..' in raw:
+        return False
+    for prefix in CHAT_ALLOWED_STORAGE_PREFIXES:
+        if raw.startswith(prefix) and len(raw) > len(prefix):
+            return True
+    return False
+
+
+def is_valid_chat_media_url(url) -> bool:
+    """يتحقق من أن رابط وسائط الشات يقع حصراً ضمن مسار التخزين المحلي أو نطاق R2 المعتمد."""
+    raw = str(url or '').strip()
+    if not raw or len(raw) > 2048 or '\\' in raw or '..' in raw:
+        return False
+    if raw.startswith('/api/chat/local-media/'):
+        key_part = raw[len('/api/chat/local-media/'):]
+        return is_valid_chat_storage_key(key_part)
+    base_url = (_setting('R2_PUBLIC_BASE_URL', '') or '').strip().rstrip('/')
+    if base_url and raw.startswith(f'{base_url}/'):
+        rest = raw[len(base_url) + 1:]
+        return bool(rest) and not rest.startswith('/') and '..' not in rest
+    return False
+
+
+def _has_valid_audio_magic(raw_bytes: bytes) -> bool:
+    """فحص البصمة الثنائية (Magic Bytes) للصيغ الصوتية المسموحة في الشات."""
+    if not raw_bytes or len(raw_bytes) < 4:
+        return False
+    # WebM / Matroska (EBML header)
+    if raw_bytes.startswith(b'\x1a\x45\xdf\xa3'):
+        return True
+    # Ogg (Opus / Vorbis)
+    if raw_bytes.startswith(b'OggS'):
+        return True
+    # MP3 with ID3 tag or MPEG frame sync
+    if raw_bytes.startswith(b'ID3') or (raw_bytes[0] == 0xFF and (raw_bytes[1] & 0xE0) == 0xE0):
+        return True
+    # MP4 / M4A (ISO BMFF ftyp box at offset 4)
+    if len(raw_bytes) >= 12 and raw_bytes[4:8] == b'ftyp':
+        return True
+    # WAV (RIFF....WAVE)
+    if len(raw_bytes) >= 12 and raw_bytes[:4] == b'RIFF' and raw_bytes[8:12] == b'WAVE':
+        return True
+    return False
+
+
 def process_chat_audio(raw_bytes, filename='', content_type=''):
-    """Validates an uploaded chat voice recording (<=5MB, webm/mp4/ogg/mpeg/wav)."""
+    """Validates an uploaded chat voice recording (<=5MB, webm/mp4/ogg/mpeg/wav + Magic Bytes)."""
     if not raw_bytes:
         raise ValidationError('ملف التسجيل الصوتي فارغ.')
     if len(raw_bytes) > CHAT_MEDIA_MAX_BYTES:
         raise ValidationError('حجم التسجيل الصوتي أكبر من الحد المسموح (5 ميجابايت).')
 
     base_ct = str(content_type or '').split(';')[0].strip().lower()
+    resolved = None
     if base_ct in CHAT_AUDIO_CONTENT_TYPES:
-        norm_ct, ext = CHAT_AUDIO_CONTENT_TYPES[base_ct]
-        return raw_bytes, norm_ct, ext
+        resolved = CHAT_AUDIO_CONTENT_TYPES[base_ct]
+    else:
+        ext_part = ''
+        if filename and '.' in str(filename):
+            ext_part = str(filename).rsplit('.', 1)[-1].strip().lower()
+        if ext_part in CHAT_AUDIO_EXTENSIONS:
+            resolved = CHAT_AUDIO_EXTENSIONS[ext_part]
 
-    ext_part = ''
-    if filename and '.' in str(filename):
-        ext_part = str(filename).rsplit('.', 1)[-1].strip().lower()
-    if ext_part in CHAT_AUDIO_EXTENSIONS:
-        norm_ct, ext = CHAT_AUDIO_EXTENSIONS[ext_part]
-        return raw_bytes, norm_ct, ext
+    if resolved is None:
+        raise ValidationError(
+            'صيغة الملف الصوتي غير مدعومة. الصيغ المسموحة: webm, mp4, ogg, mpeg/mp3, wav.'
+        )
 
-    raise ValidationError(
-        'صيغة الملف الصوتي غير مدعومة. الصيغ المسموحة: webm, mp4, ogg, mpeg/mp3, wav.'
-    )
+    if not _has_valid_audio_magic(raw_bytes):
+        raise ValidationError(
+            'محتوى الملف الصوتي غير صالح أو لا يطابق الصيغ الصوتية المدعومة.'
+        )
+
+    norm_ct, ext = resolved
+    return raw_bytes, norm_ct, ext
 
 
 def upload_chat_media_file(uploaded_file, media_kind='image'):
@@ -626,11 +704,19 @@ def upload_chat_media_file(uploaded_file, media_kind='image'):
     }
 
 
-def delete_object_by_key(key):
-    """Deletes an object from Cloudflare R2 (and local fallback if present). Never raises."""
+def delete_object_by_key(key, allowed_prefixes=CHAT_ALLOWED_STORAGE_PREFIXES):
+    """Deletes an object from Cloudflare R2 (and local fallback if present). Never raises.
+
+    Enforces ``allowed_prefixes`` (default: ``chat_images/``, ``chat_voice/``) so chat
+    cleanup can NEVER delete model photos, avatars, factory logos, or site settings.
+    """
     clean_key = str(key or '').strip().lstrip('/')
-    if not clean_key:
+    if not clean_key or '..' in clean_key or '\\' in clean_key:
         return False
+    if allowed_prefixes:
+        if not any(clean_key.startswith(p) and len(clean_key) > len(p) for p in allowed_prefixes):
+            logger.warning('Refused to delete non-allowed storage key: %s', clean_key)
+            return False
 
     deleted = False
     if r2_is_configured():
@@ -652,3 +738,8 @@ def delete_object_by_key(key):
             logger.warning('Failed to delete local chat media file (key=%s): %s', clean_key, exc)
 
     return deleted
+
+
+def delete_chat_media_object(key):
+    """Deletes a chat media object strictly within chat_images/ or chat_voice/."""
+    return delete_object_by_key(key, allowed_prefixes=CHAT_ALLOWED_STORAGE_PREFIXES)

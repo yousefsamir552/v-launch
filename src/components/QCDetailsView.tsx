@@ -18,6 +18,7 @@ import {
   QCStageType,
   QCMatrixCellInput,
   GarmentPart,
+  ModelRoutingPieceSummary,
   PART_EMOJI,
   PART_STAGE_LABELS,
   PartStage,
@@ -78,8 +79,19 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
   const canEdit = hasPermission('qc', true);
   const model = models.find((m) => m.id === modelId);
   const modelParts = getModelParts(modelId);
+  const isCustomRouting = model?.routing_mode === 'custom';
+  const routingPieces: ModelRoutingPieceSummary[] = useMemo(
+    () => (isCustomRouting && model ? model.routing_pieces || model.routing_pieces_summary || [] : []),
+    [isCustomRouting, model]
+  );
 
   const [selectedStage, setSelectedStage] = useState<QCStageType>(() => {
+    if (model?.routing_mode === 'custom') {
+      const pcs = model.routing_pieces || model.routing_pieces_summary || [];
+      if (pcs.some((p) => p.current_stage_key === 'qc_after_sewing')) return 'after_sewing';
+      if (pcs.some((p) => p.current_stage_key === 'qc_after_print')) return 'after_print';
+      if (pcs.some((p) => p.current_stage_key === 'qc_before_print')) return 'before_print';
+    }
     // Prefer the stage implied by the per-part tracking so the right tab opens.
     const stages = Object.values(getPartStages(modelId));
     if (stages.includes('qc_after_sewing')) return 'after_sewing';
@@ -100,6 +112,82 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
     const stages = getPartStages(modelId);
     return modelParts.find((part) => stages[part] === targetStage) || modelParts[0] || 'shirt';
   });
+
+  const [selectedRoutingPieceId, setSelectedRoutingPieceId] = useState<number | null>(() => {
+    if (model?.routing_mode !== 'custom') return null;
+    const pcs = model.routing_pieces || model.routing_pieces_summary || [];
+    const targetStage =
+      selectedStage === 'before_print'
+        ? 'qc_before_print'
+        : selectedStage === 'after_print'
+        ? 'qc_after_print'
+        : 'qc_after_sewing';
+    const matching = pcs.find((p) => p.current_stage_key === targetStage);
+    return matching?.id ?? pcs[0]?.id ?? null;
+  });
+
+  const activeRoutingPiece = useMemo(() => {
+    if (!isCustomRouting || routingPieces.length === 0) return null;
+    return routingPieces.find((p) => p.id === selectedRoutingPieceId) || routingPieces[0] || null;
+  }, [isCustomRouting, routingPieces, selectedRoutingPieceId]);
+
+  const activeRoutingStageKey =
+    selectedStage === 'before_print'
+      ? 'qc_before_print'
+      : selectedStage === 'after_print'
+      ? 'qc_after_print'
+      : 'qc_after_sewing';
+
+  const activeRoutingStepInfo = useMemo(() => {
+    if (!activeRoutingPiece) return null;
+    const steps = activeRoutingPiece.steps || [];
+    const curIdx = Number(activeRoutingPiece.current_step_index || 1);
+    const curStep = steps.find(
+      (s) => Number(s.step_index) === curIdx && s.stage_key === activeRoutingStageKey
+    );
+    if (curStep) {
+      return {
+        stepIndex: curStep.step_index,
+        cycleNumber: Number(curStep.cycle_number || 1),
+        isEnded: false,
+        expectedQuantity: Number(activeRoutingPiece.expected_quantity || 0)
+      };
+    }
+    const pastSteps = steps.filter(
+      (s) => s.stage_key === activeRoutingStageKey && Number(s.step_index) < curIdx
+    );
+    if (pastSteps.length > 0) {
+      const last = pastSteps[pastSteps.length - 1];
+      return {
+        stepIndex: last.step_index,
+        cycleNumber: Number(last.cycle_number || 1),
+        isEnded: true,
+        expectedQuantity: Number(activeRoutingPiece.expected_quantity || 0)
+      };
+    }
+    const futureStep = steps.find((s) => s.stage_key === activeRoutingStageKey);
+    return {
+      stepIndex: futureStep ? futureStep.step_index : curIdx,
+      cycleNumber: futureStep ? Number(futureStep.cycle_number || 1) : 1,
+      isEnded: !futureStep,
+      expectedQuantity: Number(activeRoutingPiece.expected_quantity || 0)
+    };
+  }, [activeRoutingPiece, activeRoutingStageKey]);
+
+  const effectiveSelectedPart: GarmentPart = useMemo(() => {
+    if (isCustomRouting && activeRoutingPiece) {
+      if (
+        activeRoutingPiece.group_garment_type === 'shirt' ||
+        activeRoutingPiece.group_garment_type === 'pants' ||
+        activeRoutingPiece.group_garment_type === 'jacket' ||
+        activeRoutingPiece.group_garment_type === 'single'
+      ) {
+        return activeRoutingPiece.group_garment_type;
+      }
+      return normalizePartKey(activeRoutingPiece.group_name || activeRoutingPiece.name);
+    }
+    return selectedPart;
+  }, [isCustomRouting, activeRoutingPiece, selectedPart, normalizePartKey]);
 
   const [qcPrintPreview, setQcPrintPreview] = useState<QCPrintPreviewConfig | null>(null);
   const [evalTarget, setEvalTarget] = useState<WorkshopEvaluationTarget | null>(null);
@@ -162,17 +250,22 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
       : 'qc_after_sewing'
   ) as PartStage;
   // قطعة غادرت مرحلة الفرز المختارة بالفعل لا يمكن ترحيلها مرة أخرى.
-  const isSelectedPartEnded = stageBeyond(
-    selectedPartStages[selectedPart],
-    selectedStageKey
-  );
+  const isSelectedPartEnded = isCustomRouting && activeRoutingStepInfo
+    ? activeRoutingStepInfo.isEnded
+    : stageBeyond(selectedPartStages[selectedPart], selectedStageKey);
 
   const canWriteNotes =
     selectedStage === 'before_print'
       ? canAddQCBeforePrintNotes()
       : canAddQCAfterPrintNotes();
 
-  const colorList = getModelColorList(modelId, selectedPart);
+  const rawColorList = getModelColorList(modelId, effectiveSelectedPart);
+  const colorList =
+    rawColorList.length > 0
+      ? rawColorList
+      : isCustomRouting
+      ? getModelColorList(modelId)
+      : rawColorList;
   const sizeList = getModelSizeList(modelId);
 
   const makeCellKey = (color: string, size: string) => `${color}___${size}`;
@@ -208,16 +301,31 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
     );
 
   useEffect(() => {
-    const stageRecs = qcRecords.filter(
-      (r) =>
-        r.model_id === modelId &&
-        r.stage === selectedStage &&
+    const stageRecs = qcRecords.filter((r) => {
+      if (r.model_id !== modelId || r.stage !== selectedStage) return false;
+      if (isCustomRouting && activeRoutingPiece && activeRoutingStepInfo) {
+        return (
+          Number(r.routing_piece_id ?? r.routingPieceId ?? 0) === activeRoutingPiece.id &&
+          Number(r.routing_step_index ?? r.routingStepIndex ?? 0) === activeRoutingStepInfo.stepIndex &&
+          Number(r.cycle_number ?? r.cycleNumber ?? 1) === activeRoutingStepInfo.cycleNumber
+        );
+      }
+      return (
+        !(r.routing_piece_id ?? r.routingPieceId) &&
         normalizePartKey(r.part_type || r.partType) === selectedPart
-    );
+      );
+    });
     // الخلايا المحفوظة تظهر بقيمها المحفوظة، والخلايا التي لم تُعدّ بعد تُملأ تلقائياً
-    // بالعدد المقصوص (لون × مقاس) حتى يراجع المستخدم ويعتمد مباشرة.
+    // بالعدد المتوقع للخطوة أو العدد المقصوص (لون × مقاس) حتى يراجع المستخدم ويعتمد مباشرة.
     const nextMatrix: Record<string, { good: number; defect: number }> = {};
     let existingNote = '';
+
+    const totalCells = Math.max(1, colorList.length * sizeList.length);
+    const routingExpected =
+      isCustomRouting && activeRoutingStepInfo
+        ? Math.max(0, Number(activeRoutingStepInfo.expectedQuantity || 0))
+        : 0;
+    let cellIdx = 0;
 
     colorList.forEach((col) => {
       sizeList.forEach((sz) => {
@@ -228,11 +336,18 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
             good: Number(match.good_qty ?? match.counted_pieces ?? 0),
             defect: Number(match.defect_qty ?? match.defect_pieces ?? 0)
           };
+        } else if (isCustomRouting && activeRoutingPiece && routingExpected > 0) {
+          const base = Math.floor(routingExpected / totalCells);
+          const rem = routingExpected % totalCells;
+          nextMatrix[makeCellKey(col, sz)] = {
+            good: base + (cellIdx < rem ? 1 : 0),
+            defect: 0
+          };
         } else {
           nextMatrix[makeCellKey(col, sz)] = {
             good: getDefaultGoodQtyForCell(
               modelId,
-              selectedPart,
+              effectiveSelectedPart,
               selectedStage,
               col,
               sz,
@@ -245,6 +360,7 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
         if (match?.notes && !existingNote) {
           existingNote = match.notes;
         }
+        cellIdx += 1;
       });
     });
 
@@ -255,6 +371,9 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
     modelId,
     selectedStage,
     selectedPart,
+    activeRoutingPiece?.id,
+    activeRoutingStepInfo?.stepIndex,
+    activeRoutingStepInfo?.cycleNumber,
     qcRecords,
     cuttingRecords,
     colorList.join('|'),
@@ -420,7 +539,14 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
     saveQCMatrix({
       modelId,
       stage: selectedStage,
-      partType: selectedPart,
+      partType: effectiveSelectedPart,
+      ...(isCustomRouting && activeRoutingPiece && activeRoutingStepInfo
+        ? {
+            routingPieceId: activeRoutingPiece.id,
+            routingStepIndex: activeRoutingStepInfo.stepIndex,
+            cycleNumber: activeRoutingStepInfo.cycleNumber
+          }
+        : {}),
       matrixEntries: entries,
       notes: canWriteNotes ? defectNotes.trim() : ''
     });
@@ -445,13 +571,20 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
     }
     if (
       window.confirm(
-        'هل أنت متأكد من اعتماد مصفوفة الفرز وتحويل الموديل للمرحلة التالية؟'
+        'هل أنت متأكد من اعتماد مصفوفة الفرز وتحويل القطعة للمرحلة التالية؟'
       )
     ) {
       recordQCStageCount({
         modelId,
         stage: selectedStage,
-        partType: selectedPart,
+        partType: effectiveSelectedPart,
+        ...(isCustomRouting && activeRoutingPiece && activeRoutingStepInfo
+          ? {
+              routingPieceId: activeRoutingPiece.id,
+              routingStepIndex: activeRoutingStepInfo.stepIndex,
+              cycleNumber: activeRoutingStepInfo.cycleNumber
+            }
+          : {}),
         piecesCounted: sumGood,
         defectQty: sumDefect,
         matrixEntries: entries,
@@ -459,6 +592,16 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
         advanceStage: true
       });
       await submitWorkshopEvalIfEnabled();
+
+      if (isCustomRouting && activeRoutingPiece) {
+        const remainingPieces = routingPieces.filter(
+          (p) => p.id !== activeRoutingPiece.id && p.current_stage_key === activeRoutingStageKey
+        );
+        if (remainingPieces.length === 0) {
+          onFinishedApproval();
+        }
+        return;
+      }
 
       // Stay on the screen while another part is still waiting in this stage.
       const stageKey =
@@ -702,42 +845,78 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
         </div>
       )}
 
-      {/* Garment part selector — each part is counted independently */}
+      {/* Garment part / Routing piece selector — each piece is counted independently */}
       <div className="no-print flex items-center gap-2 flex-wrap bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-4 py-3 shadow-sm">
         <span className="text-xs font-extrabold text-slate-600 dark:text-slate-400">القطعة:</span>
-        {modelParts.map((part) => {
-          const partStage = selectedPartStages[part] || 'cutting';
-          return (
-            <button
-              key={part}
-              type="button"
-              onClick={() => setSelectedPart(part)}
-              title={`المرحلة الحالية: ${PART_STAGE_LABELS[partStage]}`}
-              className={`px-4 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                selectedPart === part
-                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500/60'
-              }`}
-            >
-              <span>
-                {PART_EMOJI[part]} {getPartLabel(part)}
-              </span>
-              <span
-                className={`ms-1 text-[10px] font-semibold ${
-                  selectedPart === part ? 'text-indigo-100' : 'text-slate-400 dark:text-slate-400'
-                }`}
-              >
-                — {PART_STAGE_LABELS[partStage]}
-              </span>
-            </button>
-          );
-        })}
+        {isCustomRouting && routingPieces.length > 0
+          ? routingPieces.map((piece) => {
+              const active = activeRoutingPiece?.id === piece.id;
+              const cycle = Number(piece.current_cycle_number || 1);
+              return (
+                <button
+                  key={piece.id}
+                  type="button"
+                  onClick={() => setSelectedRoutingPieceId(piece.id)}
+                  title={piece.current_step_label || ''}
+                  className={`px-4 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer inline-flex items-center gap-1.5 ${
+                    active
+                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500/60'
+                  }`}
+                >
+                  <span>{piece.name}</span>
+                  {piece.group_name && (
+                    <span
+                      className={`text-[10px] font-semibold ${
+                        active ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      (ضمن: {piece.group_name})
+                    </span>
+                  )}
+                  {cycle > 1 && (
+                    <span className="px-1.5 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-black">
+                      🔄 دورة {cycle}
+                    </span>
+                  )}
+                </button>
+              );
+            })
+          : modelParts.map((part) => {
+              const partStage = selectedPartStages[part] || 'cutting';
+              return (
+                <button
+                  key={part}
+                  type="button"
+                  onClick={() => setSelectedPart(part)}
+                  title={`المرحلة الحالية: ${PART_STAGE_LABELS[partStage]}`}
+                  className={`px-4 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                    selectedPart === part
+                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500/60'
+                  }`}
+                >
+                  <span>
+                    {PART_EMOJI[part]} {getPartLabel(part)}
+                  </span>
+                  <span
+                    className={`ms-1 text-[10px] font-semibold ${
+                      selectedPart === part ? 'text-indigo-100' : 'text-slate-400 dark:text-slate-400'
+                    }`}
+                  >
+                    — {PART_STAGE_LABELS[partStage]}
+                  </span>
+                </button>
+              );
+            })}
         <span className="ms-auto text-[11px] font-bold text-indigo-700 dark:text-indigo-400">
-          المتاح للخياطة: {Number(
-            model.sewing_available?.[selectedPart] ??
-              model.cut_summary?.[selectedPart] ??
-              0
-          ).toLocaleString('en-US')} قطعة
+          {isCustomRouting && activeRoutingStepInfo
+            ? `المتوقع لهذه الخطوة: ${Number(activeRoutingStepInfo.expectedQuantity || 0).toLocaleString('en-US')} قطعة`
+            : `المتاح للخياطة: ${Number(
+                model.sewing_available?.[selectedPart] ??
+                  model.cut_summary?.[selectedPart] ??
+                  0
+              ).toLocaleString('en-US')} قطعة`}
         </span>
       </div>
 

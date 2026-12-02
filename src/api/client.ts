@@ -43,6 +43,8 @@ import type {
   ChatTypingMode,
   ChatBotAlertTopic,
   GlobalSearchResponse,
+  ModelRoutingPayload,
+  ModelRoutingResponse,
   ModelChatterItem,
   ModelChatterResponse,
   DuplicateModelResponse
@@ -323,7 +325,7 @@ export const api = {
       body: JSON.stringify({ username, password })
     }),
   getMe: () => request<{ user: any }>('/auth/me/'),
-  updateMyProfile: (data: {
+  updateMyProfile: async (data: {
     real_name?: string;
     phone?: string;
     avatar?: string;
@@ -335,11 +337,20 @@ export const api = {
       accordion_mode?: boolean;
       cards_layout?: any;
     };
-  }) =>
-    request<{ user: any }>('/auth/update_profile/', {
+  }) => {
+    const res = await request<{ user: any; token?: string }>('/auth/update_profile/', {
       method: 'POST',
       body: JSON.stringify(data)
-    }),
+    });
+    if (res?.token && typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('factory_erp_auth_token', res.token);
+      } catch {
+        // ignore storage errors
+      }
+    }
+    return res;
+  },
   heartbeat: () => request<{ onlineUsers: any[] }>('/auth/heartbeat/'),
   logout: () => request<{ status: string }>('/auth/logout/', { method: 'POST' }),
 
@@ -590,10 +601,22 @@ export const api = {
         headers: { 'X-Audit-Section': 'القص' }
       }
     ),
-  finishCuttingToQC: (modelId: string, userName?: string, notes?: string, parts?: string[]) =>
+  finishCuttingToQC: (
+    modelId: string,
+    userName?: string,
+    notes?: string,
+    parts?: string[],
+    routingTarget?: { routingGroupId?: number | null; routingPieceId?: number | null }
+  ) =>
     request<any>(`/models/${encodeURIComponent(modelId)}/finish_cutting/`, {
       method: 'POST',
-      body: JSON.stringify({ user_name: userName, notes, parts })
+      body: JSON.stringify({
+        user_name: userName,
+        notes,
+        parts,
+        ...(routingTarget?.routingGroupId ? { routing_group_id: routingTarget.routingGroupId } : {}),
+        ...(routingTarget?.routingPieceId ? { routing_piece_id: routingTarget.routingPieceId } : {})
+      })
     }),
   recordQCStageCount: (modelId: string, data: any) =>
     request<{ model: any; qcRecord?: any; qcRecords?: any[] }>(`/models/${encodeURIComponent(modelId)}/record_qc_count/`, {
@@ -764,10 +787,20 @@ export const api = {
       }),
       ...(auditHeaders ? { headers: auditHeaders } : {})
     }),
-  skipPrintToSewing: (modelId: string, pieceType: string, userName?: string) =>
+  skipPrintToSewing: (
+    modelId: string,
+    pieceType: string,
+    userName?: string,
+    routingPieceId?: number | null
+  ) =>
     request<any>('/dispatches/skip_print/', {
       method: 'POST',
-      body: JSON.stringify({ model_id: modelId, piece_type: pieceType, user_name: userName })
+      body: JSON.stringify({
+        model_id: modelId,
+        piece_type: pieceType,
+        user_name: userName,
+        ...(routingPieceId ? { routing_piece_id: routingPieceId } : {})
+      })
     }),
   getSewingDispatches: () => request<any[]>('/sewing-dispatches/'),
   receiveFromSewing: (
@@ -1548,6 +1581,15 @@ export const api = {
   ) =>
     request<DuplicateModelResponse>(`/models/${encodeURIComponent(modelId)}/duplicate/`, {
       method: 'POST',
+      body: JSON.stringify(payload)
+    }),
+
+  // خط سير الموديل الديناميكي (Visual Node-Based Production Routing)
+  getModelRouting: (modelId: string) =>
+    request<ModelRoutingResponse>(`/models/${encodeURIComponent(modelId)}/routing/`),
+  saveModelRouting: (modelId: string, payload: ModelRoutingPayload) =>
+    request<ModelRoutingResponse>(`/models/${encodeURIComponent(modelId)}/routing/`, {
+      method: 'PUT',
       body: JSON.stringify(payload)
     }),
 

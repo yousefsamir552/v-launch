@@ -154,6 +154,8 @@ SECTION_BY_MODEL = {
     'HRUnmatchedAttendancePunch': 'الموارد البشرية',
     'HRPenalty': 'الموارد البشرية',
     'HRLoan': 'الموارد البشرية',
+    'HRBonusPlan': 'الموارد البشرية',
+    'HRDirectBonus': 'الموارد البشرية',
     'HRPayrollSnapshot': 'الموارد البشرية',
     'Customer': ACCOUNTING_AUDIT_SECTION,
     'Invoice': ACCOUNTING_AUDIT_SECTION,
@@ -205,6 +207,8 @@ NOUN_BY_MODEL = {
     'HRUnmatchedAttendancePunch': 'بصمة بكود غير معروف',
     'HRPenalty': 'جزاء',
     'HRLoan': 'سلفة',
+    'HRBonusPlan': 'خطة مكافأة',
+    'HRDirectBonus': 'مكافأة فورية',
     'HRPayrollSnapshot': 'اعتماد كشف رواتب شهري',
     'Customer': 'عميل',
     'Invoice': 'فاتورة',
@@ -253,6 +257,7 @@ ACTION_METHOD_LABELS = {
     'unmatched_resolve': ('import', 'ربط كود بصمة غير معروف بموظف واستيراد بصماته'),
     'unmatched_dismiss': ('delete', 'تجاهل/حذف أكواد بصمة غير معروفة'),
     'reapply_rules': ('settings', 'أعاد تطبيق قواعد الحضور'),
+    'split_installments': ('update', 'قسّط السلفة على عدة دفعات'),
     'lock': ('status_change', 'اعتمد وأغلق كشف الرواتب الشهري'),
     'unlock': ('status_change', 'أعاد فتح كشف الرواتب الشهري'),
     'refund_deleted_inventory': ('transaction', 'فحص واسترداد خامات الموديلات المحذوفة'),
@@ -419,15 +424,23 @@ PERMISSION_FIELDS = {'permissions_json', 'custom_permissions', 'delegatable_perm
 # أدوات مساعدة عامة
 # ---------------------------------------------------------------------------
 def get_client_ip(request):
-    """يعيد IP الحقيقي للعميل (خلف بروكسي Render) مع تجاهل القيم الفارغة."""
+    """يعيد IP الحقيقي للعميل مع حماية ضد تزوير X-Forwarded-For عبر NUM_PROXIES."""
     if request is None:
         return '127.0.0.1'
     try:
+        from django.conf import settings as django_settings
+        rf_cfg = getattr(django_settings, 'REST_FRAMEWORK', {}) or {}
+        try:
+            num_proxies = int(rf_cfg.get('NUM_PROXIES', 1) or 0)
+        except (TypeError, ValueError):
+            num_proxies = 1
         forwarded = request.META.get('HTTP_X_FORWARDED_FOR', '')
-        if forwarded:
-            first = str(forwarded).split(',')[0].strip()
-            if first:
-                return first
+        if forwarded and num_proxies > 0:
+            parts = [p.strip() for p in str(forwarded).split(',') if p.strip()]
+            if parts:
+                # نأخذ آخر IP موثوق قبل البروكسيات المعتمدة (وليس الأول القابل للتزوير من العميل).
+                idx = max(0, len(parts) - num_proxies)
+                return parts[idx]
         return request.META.get('REMOTE_ADDR') or '127.0.0.1'
     except Exception:
         return '127.0.0.1'
@@ -1009,7 +1022,8 @@ def _completed_model_marker(request, action_type, before_obj, after_obj, target,
     explicit = _header_value(request, 'X-Audit-Context').lower() == 'completed_model'
     if not explicit and not _detect_completed_model_edit(action_type, before_obj, after_obj):
         return ''
-    marker_section = _header_value(request, 'X-Audit-Section') or str(section or '').strip()
+    # نعتمد القسم المحدّد سيرفرياً فقط (نتجاهل X-Audit-Section لمنع تزوير القسم).
+    marker_section = str(section or '').strip()
     code = str(target or '').strip()
     parts = [COMPLETED_MODEL_MARKER]
     if marker_section:

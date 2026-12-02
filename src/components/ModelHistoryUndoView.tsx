@@ -64,11 +64,25 @@ interface RollbackTargetOption {
   };
 }
 
+interface RollbackPreviewRoutingPiece {
+  piece_id: number;
+  piece_name: string;
+  group_id: number | null;
+  group_name: string;
+  current_step_index: number;
+  current_stage_key: string;
+  current_cycle_number: number;
+  current_step_label: string;
+  steps_count: number;
+}
+
 interface RollbackPreviewData {
   model_id: string;
   model_code: string;
   model_type: string;
   image?: string;
+  routing_mode?: 'legacy' | 'custom';
+  routing_pieces?: RollbackPreviewRoutingPiece[];
   current_status: string;
   current_stage: string;
   current_stage_label: string;
@@ -111,12 +125,10 @@ const STAGE_ORDER = Object.keys(ALL_STAGE_LABELS);
 const resolveClientStageKey = (model: Model, partStages: Record<string, PartStage>): string => {
   const status = (model.status || '').trim();
   const stageValues = Object.values(partStages || {});
-  if (
-    (status === 'مرحلة التصميم' || status === 'تصميم') &&
-    stageValues.length === 0
-  ) {
-    return 'design';
-  }
+  const routingPieces = model.routing_mode === 'custom'
+    ? model.routing_pieces || model.routing_pieces_summary || []
+    : [];
+
   const statusMap: Record<string, string> = {
     'مرحلة التصميم': 'design',
     'تصميم': 'design',
@@ -126,10 +138,12 @@ const resolveClientStageKey = (model: Model, partStages: Record<string, PartStag
     'فرز قبل الطباعة': 'qc_before_print',
     'فرز وكنترول': 'qc_before_print',
     'جاهز للطباعة / التجميع': 'printing',
+    'في الطباعة والتطريز': 'printing',
     'جاهز للمطبعة': 'printing',
     'مرسل للمطبعة': 'printing',
     'في المطبعة': 'printing',
     'العد بعد الطباعة': 'qc_after_print',
+    'جاهز للمكن': 'sewing',
     'في قسم المكن': 'sewing',
     'في قسم المكن (الخياطة)': 'sewing',
     'العد بعد المكن': 'qc_after_sewing',
@@ -146,6 +160,17 @@ const resolveClientStageKey = (model: Model, partStages: Record<string, PartStag
   stageValues.forEach((st) => {
     if (st && STAGE_ORDER.includes(st)) candidates.push(st);
   });
+  routingPieces.forEach((rp) => {
+    const raw = rp.current_stage_key === 'dozens' ? 'dest' : rp.current_stage_key;
+    if (raw && STAGE_ORDER.includes(raw)) candidates.push(raw);
+  });
+  if (
+    (status === 'مرحلة التصميم' || status === 'تصميم') &&
+    stageValues.length === 0 &&
+    (candidates.length === 0 || candidates.every((c) => c === 'design'))
+  ) {
+    return 'design';
+  }
   if (candidates.length === 0) return 'design';
   return candidates.reduce((best, cur) =>
     STAGE_ORDER.indexOf(cur) > STAGE_ORDER.indexOf(best) ? cur : best
@@ -305,6 +330,9 @@ export const ModelHistoryUndoView: React.FC = () => {
         'success'
       );
       await refreshState();
+      if (res?.model) {
+        setSelectedModel(res.model);
+      }
       if (res?.preview) {
         setPreview(res.preview);
         setSelectedTargetStage(res.preview.available_targets?.[0]?.stage || '');
@@ -748,6 +776,39 @@ export const ModelHistoryUndoView: React.FC = () => {
                     </div>
                   </div>
 
+                  {/* Custom Dynamic Routing Pieces Positions */}
+                  {preview.routing_mode === 'custom' &&
+                    Array.isArray(preview.routing_pieces) &&
+                    preview.routing_pieces.length > 0 && (
+                      <div className="p-3.5 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-black text-indigo-900 dark:text-indigo-200">
+                            🔀 موقف قطع خط السير الديناميكي حالياً ({preview.routing_pieces.length} قطعة)
+                          </span>
+                          <span className="text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
+                            يتم الاحتفاظ بمخطط خط السير وإعادة ضبط خطوة كل قطعة بدقة
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {preview.routing_pieces.map((rp) => (
+                            <span
+                              key={rp.piece_id}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/60 text-[11px] font-bold text-slate-800 dark:text-slate-200"
+                            >
+                              <span className="font-black text-indigo-700 dark:text-indigo-300">
+                                {rp.group_name ? `${rp.group_name} / ` : ''}
+                                {rp.piece_name}
+                              </span>
+                              <span>• {rp.current_step_label}</span>
+                              <span className="font-mono text-[10px] text-slate-500">
+                                ({Math.min(rp.current_step_index, rp.steps_count)}/{rp.steps_count})
+                              </span>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                   {/* Available Target Stages */}
                   {preview.available_targets.length === 0 ? (
                     <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-center space-y-1">
@@ -1010,6 +1071,34 @@ export const ModelHistoryUndoView: React.FC = () => {
                       )}
                     </div>
                   )}
+
+                  {/* Custom Routing Step Resets Snapshot */}
+                  {Array.isArray(snapshotLog.deleted_records_snapshot?.routing_pieces_rollback) &&
+                    snapshotLog.deleted_records_snapshot.routing_pieces_rollback.length > 0 && (
+                      <div className="p-3.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/35 border border-indigo-200 dark:border-indigo-800/60 space-y-1.5">
+                        <h4 className="font-black text-indigo-900 dark:text-indigo-200">
+                          🔀 إعادة ضبط خطوات قطع خط السير الديناميكي:
+                        </h4>
+                        <div className="flex flex-wrap gap-1.5">
+                          {snapshotLog.deleted_records_snapshot.routing_pieces_rollback.map(
+                            (entry: any, idx: number) => (
+                              <span
+                                key={idx}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/60 text-[11px] font-bold text-slate-800 dark:text-slate-200"
+                              >
+                                <span className="font-black text-indigo-700 dark:text-indigo-300">
+                                  {entry.piece_name}
+                                </span>
+                                <span className="font-mono">
+                                  خطوة {entry.previous_step_index} ⬅️ {entry.new_step_index}
+                                </span>
+                                <span className="text-slate-500">({entry.new_step_label})</span>
+                              </span>
+                            )
+                          )}
+                        </div>
+                      </div>
+                    )}
 
                   {/* Fabric Refunds */}
                   {Array.isArray(snapshotLog.deleted_records_snapshot?.fabric_refunds) &&

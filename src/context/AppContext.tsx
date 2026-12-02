@@ -716,7 +716,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     if (cleanPhone) {
       const url = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(messageText)}`;
-      window.open(url, '_blank');
+      window.open(url, '_blank', 'noopener,noreferrer');
       return;
     }
 

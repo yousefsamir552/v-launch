@@ -12,6 +12,7 @@ import {
   FabricColor,
   FabricTransaction,
   DesignModel,
+  ModelRoutingPayload,
   ModelRequirement,
   ModelAccessory,
   CuttingRecord,
@@ -563,6 +564,7 @@ export interface AppContextType {
     notesPants?: string;
     notesJacket?: string;
     garmentComposition?: GarmentComposition;
+    routingPayload?: ModelRoutingPayload | null;
   }) => { success: boolean; message: string; modelId?: string };
   cloneDesignModel: (
     sourceModelId: string,
@@ -656,6 +658,9 @@ export interface AppContextType {
     shadeDegree?: string;
     notes?: string;
     partType?: GarmentPart;
+    routingGroupId?: number | null;
+    routingPieceId?: number | null;
+    partLabel?: string;
     isSubCut?: boolean;
     subCutLabel?: string;
     clientId?: string;
@@ -664,7 +669,12 @@ export interface AppContextType {
   updateCuttingRecord: (recordId: string, updates: CuttingRecordUpdate) => void;
   /** حذف فرشة قص نهائياً مع إعادة حساب أعداد القطع وفائض القماش. */
   deleteCuttingRecord: (recordId: string) => void;
-  finishCuttingToQC: (modelId: string, notes?: string, parts?: GarmentPart[]) => void;
+  finishCuttingToQC: (
+    modelId: string,
+    notes?: string,
+    parts?: GarmentPart[],
+    routingTarget?: { routingGroupId?: number | null; routingPieceId?: number | null; label?: string }
+  ) => void;
   exportCuttingCsv: (modelId: string) => void;
 
   // QC Actions & Multi-stage Matrix counting (Color x Size)
@@ -688,6 +698,10 @@ export interface AppContextType {
     matrixEntries: QCMatrixCellInput[];
     notes?: string;
     partType?: GarmentPart;
+    routingGroupId?: number | null;
+    routingPieceId?: number | null;
+    routingStepIndex?: number | null;
+    cycleNumber?: number;
   }) => void;
   recordQCStageCount: (data: {
     modelId: string;
@@ -698,6 +712,10 @@ export interface AppContextType {
     defectNotes?: string;
     advanceStage?: boolean;
     partType?: GarmentPart;
+    routingGroupId?: number | null;
+    routingPieceId?: number | null;
+    routingStepIndex?: number | null;
+    cycleNumber?: number;
   }) => void;
   finishQCApproval: (modelId: string) => void;
   exportQcCsv: (modelId: string) => void;
@@ -727,6 +745,9 @@ export interface AppContextType {
     printType: string;
     pieceType?: GarmentPart;
     pieceLabel?: string;
+    routingPieceId?: number | null;
+    routingStepIndex?: number | null;
+    cycleNumber?: number;
     printLocation?: string;
     printDetails?: string;
     expectedDeliveryDate?: string;
@@ -743,7 +764,7 @@ export interface AppContextType {
     notes?: string,
     quickReceive?: boolean
   ) => void;
-  skipPrintToSewing: (modelId: string, part: GarmentPart) => void;
+  skipPrintToSewing: (modelId: string, part: GarmentPart, routingPieceId?: number | null) => void;
 
   // Sewing Actions
   dispatchModelToSewing: (data: {
@@ -753,6 +774,8 @@ export interface AppContextType {
     expectedDeliveryDate: string;
     pieceType?: GarmentPart;
     pieceLabel?: string;
+    routingGroupId?: number | null;
+    routingPieceId?: number | null;
     /** سعر تشغيل القطعة (يُرسل فقط لمن يملك edit_sewing_prices). */
     costPerPiece?: number;
     totalCost?: number;

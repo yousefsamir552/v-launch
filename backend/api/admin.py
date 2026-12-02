@@ -4,6 +4,7 @@ from .models import (
     Fabric, FabricColor, FabricTransaction,
     AccessoryType, Accessory, AccessoryTransaction, PurchaseRequest,
     ModelItem, ModelRequirement, ModelAccessory, ModelTimeline, ModelChatterNote,
+    ModelRoutingGroup, ModelRoutingPiece, ModelRoutingStep,
     CuttingRecord, CuttingSpreadLayer, QCRecord, PrintDispatch,
     SewingDispatch, AppNotification, InternalMessage, AuditLog,
     WorkshopEvaluation,
@@ -334,3 +335,23 @@ class UserPresenceAdmin(admin.ModelAdmin):
     list_display = ('user_key', 'user_name', 'last_seen_at', 'typing_conversation_id', 'typing_mode', 'typing_updated_at')
     list_filter = ('typing_mode',)
     search_fields = ('user_key', 'user_name')
+
+
+@admin.register(ModelRoutingGroup)
+class ModelRoutingGroupAdmin(admin.ModelAdmin):
+    list_display = ('id', 'model_item', 'name', 'garment_type', 'sort_order')
+    list_filter = ('garment_type',)
+    search_fields = ('name', 'model_item__model_code')
+
+
+@admin.register(ModelRoutingPiece)
+class ModelRoutingPieceAdmin(admin.ModelAdmin):
+    list_display = ('id', 'model_item', 'group', 'name', 'sort_order', 'current_step_index')
+    search_fields = ('name', 'model_item__model_code', 'group__name')
+
+
+@admin.register(ModelRoutingStep)
+class ModelRoutingStepAdmin(admin.ModelAdmin):
+    list_display = ('id', 'piece', 'step_index', 'stage_key', 'cycle_number', 'label')
+    list_filter = ('stage_key',)
+    search_fields = ('piece__name', 'piece__model_item__model_code', 'label')

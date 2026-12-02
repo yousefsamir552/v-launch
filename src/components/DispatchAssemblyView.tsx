@@ -16,7 +16,7 @@ import {
   AlertTriangle,
   Calendar
 } from 'lucide-react';
-import { DispatchStatus, GarmentPart, PART_EMOJI, getPartLabel, PrintDispatch, PART_STAGE_LABELS, PartStage } from '../types';
+import { DesignModel, DispatchStatus, GarmentPart, ModelRoutingPieceSummary, PART_EMOJI, getPartLabel, PrintDispatch, PART_STAGE_LABELS, PartStage } from '../types';
 import { PrintShopOrderModal } from './PrintShopOrderModal';
 import { CompletedModelsToggle, EndedModelBadge } from './CompletedModelsToggle';
 import { stageBeyond } from '../utils/completedModels';
@@ -49,6 +49,7 @@ export const DispatchAssemblyView: React.FC = () => {
     printDispatches,
     getModelParts,
     getPartStages,
+    normalizePartKey,
     addPrintDispatch,
     updateDispatchStatus,
     skipPrintToSewing,
@@ -73,17 +74,64 @@ export const DispatchAssemblyView: React.FC = () => {
   const [showCompleted, setShowCompleted] = useState(false);
   const effectiveShowCompleted = showCompleted && canSeePrevious;
 
+  type ReadyPrintCard = {
+    model: DesignModel;
+    part: GarmentPart;
+    routingPiece?: ModelRoutingPieceSummary;
+    routingStepIndex?: number;
+    cycleNumber?: number;
+    availableQty?: number;
+  };
+
+  const resolveRoutingPiecePart = (piece: ModelRoutingPieceSummary): GarmentPart => {
+    if (
+      piece.group_garment_type === 'shirt' ||
+      piece.group_garment_type === 'pants' ||
+      piece.group_garment_type === 'jacket' ||
+      piece.group_garment_type === 'single'
+    ) {
+      return piece.group_garment_type;
+    }
+    return normalizePartKey(piece.group_name || piece.name);
+  };
+
   // Parts that already have an open print dispatch are not "ready" any more;
   // they wait in the dispatches table until received.
   const openPrintKeys = new Set(
     printDispatches
-      .filter((d) => d.status !== 'تم الاستلام بالمصنع')
+      .filter((d) => d.status !== 'تم الاستلام بالمصنع' && !(d.routing_piece_id ?? d.routingPieceId))
       .map((d) => `${d.model_id}-${d.piece_type || 'shirt'}`)
   );
+  const openRoutingPrintKeys = new Set(
+    printDispatches
+      .filter((d) => d.status !== 'تم الاستلام بالمصنع' && Boolean(d.routing_piece_id ?? d.routingPieceId))
+      .map(
+        (d) =>
+          `${d.model_id}-rp-${d.routing_piece_id ?? d.routingPieceId}-s${d.routing_step_index ?? d.routingStepIndex ?? 0}-c${d.cycle_number ?? d.cycleNumber ?? 1}`
+      )
+  );
 
-  // Parts currently at the printing stage — every part is its own independent card.
-  const readyPartCards = models.flatMap((m) => {
-    if (m.is_deleted) return [] as { model: typeof m; part: GarmentPart }[];
+  // Parts / Routing Pieces currently at the printing stage — every piece is its own independent card.
+  const readyPartCards: ReadyPrintCard[] = models.flatMap((m) => {
+    if (m.is_deleted) return [] as ReadyPrintCard[];
+    if (m.routing_mode === 'custom') {
+      const pieces = m.routing_pieces || m.routing_pieces_summary || [];
+      return pieces
+        .filter((piece) => {
+          if (piece.current_stage_key !== 'printing') return false;
+          const stepIdx = Number(piece.current_step_index || 1);
+          const cycle = Number(piece.current_cycle_number || 1);
+          return !openRoutingPrintKeys.has(`${m.id}-rp-${piece.id}-s${stepIdx}-c${cycle}`);
+        })
+        .map((piece) => ({
+          model: m,
+          part: resolveRoutingPiecePart(piece),
+          routingPiece: piece,
+          routingStepIndex: Number(piece.current_step_index || 1),
+          cycleNumber: Number(piece.current_cycle_number || 1),
+          availableQty: Number(piece.expected_quantity || 0)
+        }));
+    }
     const stages = getPartStages(m.id);
     return getModelParts(m.id)
       .filter(
@@ -98,15 +146,36 @@ export const DispatchAssemblyView: React.FC = () => {
   );
 
   // الموديلات/القطع التي تجاوزت مرحلة المطابع (منتهية من هذا القسم).
-  const endedPartCards = models.flatMap((m) => {
-    if (m.is_deleted) return [] as { model: typeof m; part: GarmentPart }[];
+  const endedPartCards: ReadyPrintCard[] = models.flatMap((m) => {
+    if (m.is_deleted) return [] as ReadyPrintCard[];
+    if (m.routing_mode === 'custom') {
+      const pieces = m.routing_pieces || m.routing_pieces_summary || [];
+      return pieces
+        .filter((piece) => {
+          if (piece.current_stage_key === 'printing') return false;
+          return (piece.steps || []).some(
+            (s) => s.stage_key === 'printing' && Number(s.step_index) < Number(piece.current_step_index || 1)
+          );
+        })
+        .map((piece) => ({
+          model: m,
+          part: resolveRoutingPiecePart(piece),
+          routingPiece: piece,
+          routingStepIndex: Number(piece.current_step_index || 1),
+          cycleNumber: Number(piece.current_cycle_number || 1),
+          availableQty: Number(piece.expected_quantity || 0)
+        }));
+    }
     const stages = getPartStages(m.id);
     return getModelParts(m.id)
       .filter((part) => stageBeyond(stages[part], 'printing'))
       .map((part) => ({ model: m, part }));
   });
 
-  const getPartGoodQty = (modelIdVal: string, part: GarmentPart) => {
+  const getPartGoodQty = (modelIdVal: string, part: GarmentPart, card?: ReadyPrintCard) => {
+    if (card?.routingPiece) {
+      return Number(card.availableQty ?? card.routingPiece.expected_quantity ?? 0);
+    }
     const m = models.find((mm) => mm.id === modelIdVal);
     const partQcRecords = qcRecords.filter(
       (q) => q.model_id === modelIdVal && (q.part_type || 'shirt') === part
@@ -119,19 +188,21 @@ export const DispatchAssemblyView: React.FC = () => {
 
   const filteredReadyPartCards = useMemo(() => {
     const q = toLatinDigits(searchTerm).trim().toLowerCase();
-    const list = readyPartCards.filter(({ model, part }) => {
+    const list = readyPartCards.filter(({ model, part, routingPiece }) => {
       if (!q) return true;
       return (
         (model.model_code || '').toLowerCase().includes(q) ||
         (model.model_type || '').toLowerCase().includes(q) ||
-        getPartLabel(part).toLowerCase().includes(q)
+        getPartLabel(part).toLowerCase().includes(q) ||
+        (routingPiece?.name || '').toLowerCase().includes(q) ||
+        (routingPiece?.group_name || '').toLowerCase().includes(q)
       );
     });
     return [...list].sort((a, b) => {
       if (sortBy === 'code_asc') return compareNatural(a.model.model_code, b.model.model_code);
       if (sortBy === 'code_desc') return compareNatural(b.model.model_code, a.model.model_code);
-      if (sortBy === 'qty_desc') return getPartGoodQty(b.model.id, b.part) - getPartGoodQty(a.model.id, a.part);
-      if (sortBy === 'qty_asc') return getPartGoodQty(a.model.id, a.part) - getPartGoodQty(b.model.id, b.part);
+      if (sortBy === 'qty_desc') return getPartGoodQty(b.model.id, b.part, b) - getPartGoodQty(a.model.id, a.part, a);
+      if (sortBy === 'qty_asc') return getPartGoodQty(a.model.id, a.part, a) - getPartGoodQty(b.model.id, b.part, b);
       if (sortBy === 'oldest') return toTimestamp(a.model.created_at) - toTimestamp(b.model.created_at);
       return toTimestamp(b.model.created_at) - toTimestamp(a.model.created_at);
     });
@@ -139,19 +210,21 @@ export const DispatchAssemblyView: React.FC = () => {
 
   const filteredEndedPartCards = useMemo(() => {
     const q = toLatinDigits(searchTerm).trim().toLowerCase();
-    const list = endedPartCards.filter(({ model, part }) => {
+    const list = endedPartCards.filter(({ model, part, routingPiece }) => {
       if (!q) return true;
       return (
         (model.model_code || '').toLowerCase().includes(q) ||
         (model.model_type || '').toLowerCase().includes(q) ||
-        getPartLabel(part).toLowerCase().includes(q)
+        getPartLabel(part).toLowerCase().includes(q) ||
+        (routingPiece?.name || '').toLowerCase().includes(q) ||
+        (routingPiece?.group_name || '').toLowerCase().includes(q)
       );
     });
     return [...list].sort((a, b) => {
       if (sortBy === 'code_asc') return compareNatural(a.model.model_code, b.model.model_code);
       if (sortBy === 'code_desc') return compareNatural(b.model.model_code, a.model.model_code);
-      if (sortBy === 'qty_desc') return getPartGoodQty(b.model.id, b.part) - getPartGoodQty(a.model.id, a.part);
-      if (sortBy === 'qty_asc') return getPartGoodQty(a.model.id, a.part) - getPartGoodQty(b.model.id, b.part);
+      if (sortBy === 'qty_desc') return getPartGoodQty(b.model.id, b.part, b) - getPartGoodQty(a.model.id, a.part, a);
+      if (sortBy === 'qty_asc') return getPartGoodQty(a.model.id, a.part, a) - getPartGoodQty(b.model.id, b.part, b);
       if (sortBy === 'oldest') return toTimestamp(a.model.created_at) - toTimestamp(b.model.created_at);
       return toTimestamp(b.model.created_at) - toTimestamp(a.model.created_at);
     });
@@ -167,6 +240,8 @@ export const DispatchAssemblyView: React.FC = () => {
       return (
         (m?.model_code || '').toLowerCase().includes(q) ||
         (disp.shop_name || '').toLowerCase().includes(q) ||
+        (disp.routing_piece_name || '').toLowerCase().includes(q) ||
+        (disp.routing_group_name || '').toLowerCase().includes(q) ||
         (disp.piece_label || getPartLabel(disp.piece_type || 'shirt')).toLowerCase().includes(q) ||
         (disp.print_location || '').toLowerCase().includes(q) ||
         (disp.print_details || '').toLowerCase().includes(q)
@@ -190,18 +265,26 @@ export const DispatchAssemblyView: React.FC = () => {
   const [customShopName, setCustomShopName] = useState('');
   const [piecesCount, setPiecesCount] = useState<number>(100);
   const [pieceType, setPieceType] = useState<GarmentPart>('shirt');
+  const [selectedRoutingPieceId, setSelectedRoutingPieceId] = useState<number | null>(null);
   const [printLocation, setPrintLocation] = useState('صدر');
   const [printDetails, setPrintDetails] = useState('');
 
-  // Garment parts of the selected model that are still awaiting printing.
+  // Garment parts / routing pieces of the selected model that are still awaiting printing.
   const selectedModel = readyModels.find((m) => m.id === modelId) || null;
-  const selectedModelParts = selectedModel
-    ? readyPartCards
-        .filter((card) => card.model.id === selectedModel.id)
-        .map((card) => card.part)
+  const selectedModelReadyCards = selectedModel
+    ? readyPartCards.filter((card) => card.model.id === selectedModel.id)
     : [];
+  const isSelectedModelCustom = selectedModel?.routing_mode === 'custom';
+  const selectedRoutingCard = isSelectedModelCustom
+    ? selectedModelReadyCards.find((c) => c.routingPiece?.id === selectedRoutingPieceId) ||
+      selectedModelReadyCards[0] ||
+      null
+    : null;
+  const selectedModelParts = selectedModelReadyCards.map((card) => card.part);
   // القطعة المختارة يجب أن تكون من قطع الموديل فعلياً، وإلا نرجع لأول قطعة متاحة
-  const effectivePieceType: GarmentPart = selectedModelParts.includes(pieceType)
+  const effectivePieceType: GarmentPart = selectedRoutingCard
+    ? selectedRoutingCard.part
+    : selectedModelParts.includes(pieceType)
     ? pieceType
     : selectedModelParts[0] || 'shirt';
   const [expectedDeliveryDate, setExpectedDeliveryDate] = useState(() => {
@@ -284,44 +367,55 @@ export const DispatchAssemblyView: React.FC = () => {
     if (!modelId || !resolvedShopName || submitLockRef.current || isDispatchSubmitting) return;
 
     const requestedQty = Number(piecesCount) || 0;
-    const partCut =
-      Number(selectedModel?.cut_summary?.[effectivePieceType] ?? 0) ||
-      Number(
-        effectivePieceType === 'shirt'
-          ? selectedModel?.cut_shirt_pieces
-          : effectivePieceType === 'pants'
-          ? selectedModel?.cut_pants_pieces
-          : effectivePieceType === 'jacket'
-          ? selectedModel?.cut_jacket_pieces
-          : selectedModel?.total_cut_pieces
-      ) ||
-      Number(selectedModel?.total_cut_pieces ?? 0);
-    const beforePrintGood = qcRecords
-      .filter(
-        (q) =>
-          q.model_id === modelId &&
-          q.stage === 'before_print' &&
-          (q.part_type || q.partType || 'shirt') === effectivePieceType
-      )
-      .reduce((sum, q) => sum + Number(q.good_qty ?? q.counted_pieces ?? 0), 0);
-
-    const exceedsCut = partCut > 0 && requestedQty > partCut;
-    const exceedsBeforePrint = beforePrintGood > 0 && requestedQty > beforePrintGood;
     let allowOverLimit = false;
+    if (isSelectedModelCustom && selectedRoutingCard?.routingPiece) {
+      const availQty = Number(selectedRoutingCard.availableQty ?? selectedRoutingCard.routingPiece.expected_quantity ?? 0);
+      if (availQty > 0 && requestedQty > availQty) {
+        const confirmMsg = `⚠️ تنبيه: العدد المراد إرساله للمطبعة (${requestedQty}) أكبر من العدد المتاح للقطعة «${selectedRoutingCard.routingPiece.name}» (${availQty}). هل أنت متأكد من المتابعة؟`;
+        if (!window.confirm(confirmMsg)) {
+          return;
+        }
+        allowOverLimit = true;
+      }
+    } else {
+      const partCut =
+        Number(selectedModel?.cut_summary?.[effectivePieceType] ?? 0) ||
+        Number(
+          effectivePieceType === 'shirt'
+            ? selectedModel?.cut_shirt_pieces
+            : effectivePieceType === 'pants'
+            ? selectedModel?.cut_pants_pieces
+            : effectivePieceType === 'jacket'
+            ? selectedModel?.cut_jacket_pieces
+            : selectedModel?.total_cut_pieces
+        ) ||
+        Number(selectedModel?.total_cut_pieces ?? 0);
+      const beforePrintGood = qcRecords
+        .filter(
+          (q) =>
+            q.model_id === modelId &&
+            q.stage === 'before_print' &&
+            (q.part_type || q.partType || 'shirt') === effectivePieceType
+        )
+        .reduce((sum, q) => sum + Number(q.good_qty ?? q.counted_pieces ?? 0), 0);
 
-    if (exceedsCut || exceedsBeforePrint) {
-      let confirmMsg = '';
-      if (exceedsCut && exceedsBeforePrint && beforePrintGood !== partCut) {
-        confirmMsg = `⚠️ تنبيه: العدد المراد إرساله للمطبعة (${requestedQty}) أكبر من العدد المسجل قبل الطباعة (${beforePrintGood}) والعدد المقصوص للقطعة (${partCut}). هل أنت متأكد من المتابعة وإرسال هذه التشغيلة؟`;
-      } else if (exceedsCut) {
-        confirmMsg = `⚠️ تنبيه: العدد المراد إرساله للمطبعة (${requestedQty}) أكبر من العدد المقصوص للقطعة (${partCut}). هل أنت متأكد من المتابعة وإرسال هذه التشغيلة؟`;
-      } else {
-        confirmMsg = `⚠️ تنبيه: العدد المراد إرساله للمطبعة (${requestedQty}) أكبر من العدد المسجل في العد قبل الطباعة (${beforePrintGood}). هل أنت متأكد من المتابعة وإرسال هذه التشغيلة؟`;
+      const exceedsCut = partCut > 0 && requestedQty > partCut;
+      const exceedsBeforePrint = beforePrintGood > 0 && requestedQty > beforePrintGood;
+
+      if (exceedsCut || exceedsBeforePrint) {
+        let confirmMsg = '';
+        if (exceedsCut && exceedsBeforePrint && beforePrintGood !== partCut) {
+          confirmMsg = `⚠️ تنبيه: العدد المراد إرساله للمطبعة (${requestedQty}) أكبر من العدد المسجل قبل الطباعة (${beforePrintGood}) والعدد المقصوص للقطعة (${partCut}). هل أنت متأكد من المتابعة وإرسال هذه التشغيلة؟`;
+        } else if (exceedsCut) {
+          confirmMsg = `⚠️ تنبيه: العدد المراد إرساله للمطبعة (${requestedQty}) أكبر من العدد المقصوص للقطعة (${partCut}). هل أنت متأكد من المتابعة وإرسال هذه التشغيلة؟`;
+        } else {
+          confirmMsg = `⚠️ تنبيه: العدد المراد إرساله للمطبعة (${requestedQty}) أكبر من العدد المسجل في العد قبل الطباعة (${beforePrintGood}). هل أنت متأكد من المتابعة وإرسال هذه التشغيلة؟`;
+        }
+        if (!window.confirm(confirmMsg)) {
+          return;
+        }
+        allowOverLimit = true;
       }
-      if (!window.confirm(confirmMsg)) {
-        return;
-      }
-      allowOverLimit = true;
     }
 
     if (!pendingDispatchReqIdRef.current) {
@@ -339,7 +433,16 @@ export const DispatchAssemblyView: React.FC = () => {
         piecesCount: requestedQty,
         printType: DEFAULT_PRINT_TYPE,
         pieceType: effectivePieceType,
-        pieceLabel: getPartLabel(effectivePieceType),
+        pieceLabel: selectedRoutingCard?.routingPiece
+          ? selectedRoutingCard.routingPiece.name
+          : getPartLabel(effectivePieceType),
+        ...(selectedRoutingCard?.routingPiece
+          ? {
+              routingPieceId: selectedRoutingCard.routingPiece.id,
+              routingStepIndex: selectedRoutingCard.routingStepIndex,
+              cycleNumber: selectedRoutingCard.cycleNumber || 1
+            }
+          : {}),
         printLocation: printLocation.trim(),
         printDetails: printDetails.trim(),
         expectedDeliveryDate,
@@ -459,12 +562,17 @@ export const DispatchAssemblyView: React.FC = () => {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {filteredReadyPartCards.length > 0 ? (
-            filteredReadyPartCards.map(({ model: m, part }) => {
-              const partGoodQty = getPartGoodQty(m.id, part);
+            filteredReadyPartCards.map((card) => {
+              const { model: m, part, routingPiece, routingStepIndex, cycleNumber } = card;
+              const partGoodQty = getPartGoodQty(m.id, part, card);
+              const resolvedCycle = Number(cycleNumber || 1);
+              const cardKey = routingPiece
+                ? `${m.id}-rp-${routingPiece.id}-s${routingStepIndex || routingPiece.current_step_index}-c${resolvedCycle}`
+                : `${m.id}-${part}`;
 
               return (
                 <div
-                  key={`${m.id}-${part}`}
+                  key={cardKey}
                   className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/50 transition flex flex-col justify-between gap-3 shadow-sm hover:shadow-md"
                 >
                   <div className="space-y-3">
@@ -483,8 +591,18 @@ export const DispatchAssemblyView: React.FC = () => {
                         </h4>
                         <div className="flex flex-wrap items-center gap-1">
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/60 text-[10px] font-bold">
-                            {PART_EMOJI[part]} {getPartLabel(part)}
+                            {routingPiece ? routingPiece.name : `${PART_EMOJI[part]} ${getPartLabel(part)}`}
                           </span>
+                          {routingPiece?.group_name && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-[10px] font-bold">
+                              ضمن: {routingPiece.group_name}
+                            </span>
+                          )}
+                          {routingPiece && resolvedCycle > 1 && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[10px] font-black">
+                              🔄 دورة {resolvedCycle}
+                            </span>
+                          )}
                           {(m.factory_name || m.model_type) && (
                             <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold truncate max-w-[120px]">
                               {m.factory_name || m.model_type}
@@ -510,6 +628,10 @@ export const DispatchAssemblyView: React.FC = () => {
                       onClick={() => {
                         setModelId(m.id);
                         setPieceType(part);
+                        setSelectedRoutingPieceId(routingPiece ? routingPiece.id : null);
+                        if (routingPiece) {
+                          setPrintLocation(routingPiece.name);
+                        }
                         if (Number(partGoodQty) > 0) setPiecesCount(Number(partGoodQty));
                         setShowModal(true);
                       }}
@@ -520,9 +642,9 @@ export const DispatchAssemblyView: React.FC = () => {
                       <span>إرسال للمطبعة</span>
                     </button>
                     <button
-                      onClick={() => skipPrintToSewing(m.id, part)}
+                      onClick={() => skipPrintToSewing(m.id, part, routingPiece?.id ?? null)}
                       className="inline-flex items-center justify-center gap-1 py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition font-bold text-[11px] cursor-pointer"
-                      title="تخطي المطابع وتحويل هذه القطعة مباشرة إلى قسم المكن"
+                      title="تخطي المطابع وتحويل هذه القطعة للمرحلة التالية"
                     >
                       تخطي → المكن
                     </button>
@@ -554,11 +676,14 @@ export const DispatchAssemblyView: React.FC = () => {
 
           {filteredEndedPartCards.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-              {filteredEndedPartCards.map(({ model: m, part }) => {
+              {filteredEndedPartCards.map(({ model: m, part, routingPiece }) => {
                 const stage = getPartStages(m.id)[part] || 'cutting';
+                const stageLabel = routingPiece
+                  ? routingPiece.current_step_label || m.status
+                  : PART_STAGE_LABELS[stage as PartStage];
                 return (
                   <div
-                    key={`${m.id}-${part}`}
+                    key={routingPiece ? `${m.id}-ended-rp-${routingPiece.id}` : `${m.id}-${part}`}
                     className="p-4 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white/80 dark:bg-slate-900 flex flex-col gap-3 shadow-sm"
                   >
                     <div className="flex items-center gap-3">
@@ -573,18 +698,23 @@ export const DispatchAssemblyView: React.FC = () => {
                           {m.model_code}
                         </h4>
                         <span className="inline-flex items-center gap-1 mt-0.5 px-2 py-0.5 rounded-md bg-slate-500 dark:bg-slate-700 text-white text-[10px] font-bold">
-                          {PART_EMOJI[part]} {getPartLabel(part)}
+                          {routingPiece ? routingPiece.name : `${PART_EMOJI[part]} ${getPartLabel(part)}`}
                         </span>
+                        {routingPiece?.group_name && (
+                          <span className="inline-flex items-center ms-1 mt-0.5 px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-bold">
+                            ضمن: {routingPiece.group_name}
+                          </span>
+                        )}
                         <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
                           المرحلة الحالية:{' '}
                           <strong className="text-slate-700 dark:text-slate-200">
-                            {PART_STAGE_LABELS[stage as PartStage]}
+                            {stageLabel}
                           </strong>
                         </p>
                       </div>
                     </div>
 
-                    <EndedModelBadge currentStage={PART_STAGE_LABELS[stage as PartStage]} />
+                    <EndedModelBadge currentStage={stageLabel} />
 
                     <div className="w-full py-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 font-bold text-[11px] text-center cursor-not-allowed">
                       <span>🔒 تم الانتهاء وخرج بالفعل من هذه المرحلة</span>
@@ -740,19 +870,35 @@ export const DispatchAssemblyView: React.FC = () => {
 
                       {/* 2) القطعة المستهدفة */}
                       <td className="px-6 py-4 text-center">
-                        <span
-                          className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-black ${
-                            isShirt
-                              ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60'
-                              : disp.piece_type === 'jacket'
-                              ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60'
-                              : disp.piece_type === 'single'
-                              ? 'bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-800/60'
-                              : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60'
-                          }`}
-                        >
-                          {disp.piece_label || getPartLabel(disp.piece_type || 'shirt')}
-                        </span>
+                        <div className="flex flex-col items-center gap-1">
+                          <span
+                            className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-black ${
+                              isShirt
+                                ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60'
+                                : disp.piece_type === 'jacket'
+                                ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60'
+                                : disp.piece_type === 'single'
+                                ? 'bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-800/60'
+                                : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60'
+                            }`}
+                          >
+                            {disp.routing_piece_name || disp.piece_label || getPartLabel(disp.piece_type || 'shirt')}
+                          </span>
+                          {(disp.routing_group_name || Number(disp.cycle_number ?? disp.cycleNumber ?? 1) > 1) && (
+                            <div className="flex flex-wrap items-center justify-center gap-1">
+                              {disp.routing_group_name && (
+                                <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[10px] font-bold">
+                                  ضمن: {disp.routing_group_name}
+                                </span>
+                              )}
+                              {Number(disp.cycle_number ?? disp.cycleNumber ?? 1) > 1 && (
+                                <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[10px] font-black">
+                                  🔄 دورة {Number(disp.cycle_number ?? disp.cycleNumber ?? 1)}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </td>
 
                       {/* 3) اسم المطبعة / ورشة التطريز + تفاصيل الطباعة والملاحظات */}
@@ -970,11 +1116,21 @@ export const DispatchAssemblyView: React.FC = () => {
                   onChange={(e) => {
                     const nextId = e.target.value;
                     setModelId(nextId);
-                    const nextParts = readyPartCards
-                      .filter((card) => card.model.id === nextId)
-                      .map((card) => card.part);
-                    if (nextParts.length && !nextParts.includes(pieceType)) {
-                      setPieceType(nextParts[0]);
+                    const nextCards = readyPartCards.filter((card) => card.model.id === nextId);
+                    const firstCard = nextCards[0];
+                    if (firstCard?.routingPiece) {
+                      setSelectedRoutingPieceId(firstCard.routingPiece.id);
+                      setPieceType(firstCard.part);
+                      setPrintLocation(firstCard.routingPiece.name);
+                      if (Number(firstCard.availableQty || 0) > 0) {
+                        setPiecesCount(Number(firstCard.availableQty));
+                      }
+                    } else {
+                      setSelectedRoutingPieceId(null);
+                      const nextParts = nextCards.map((card) => card.part);
+                      if (nextParts.length && !nextParts.includes(pieceType)) {
+                        setPieceType(nextParts[0]);
+                      }
                     }
                   }}
                   className="w-full px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:outline-hidden"
@@ -1045,30 +1201,72 @@ export const DispatchAssemblyView: React.FC = () => {
                 )}
               </div>
 
-              {/* نوع القطعة المرسلة (مقسمة حسب قطع الموديل) */}
+              {/* نوع القطعة المرسلة (مقسمة حسب قطع الموديل أو قطع خط السير) */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   نوع القطعة المرسلة *
                 </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {selectedModelParts.map((part) => {
-                    const active = effectivePieceType === part;
-                    return (
-                      <button
-                        key={part}
-                        type="button"
-                        onClick={() => setPieceType(part)}
-                        className={`py-2 px-2 text-xs font-bold rounded-xl border transition cursor-pointer ${
-                          active
-                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                            : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500/60'
-                        }`}
-                      >
-                        {getPartLabel(part)}
-                      </button>
-                    );
-                  })}
-                </div>
+                {isSelectedModelCustom ? (
+                  <div className="flex flex-wrap gap-2">
+                    {selectedModelReadyCards.map((card) => {
+                      const rp = card.routingPiece;
+                      if (!rp) return null;
+                      const active = selectedRoutingCard?.routingPiece?.id === rp.id;
+                      const cycle = Number(card.cycleNumber || 1);
+                      return (
+                        <button
+                          key={`${rp.id}-s${card.routingStepIndex}`}
+                          type="button"
+                          onClick={() => {
+                            setSelectedRoutingPieceId(rp.id);
+                            setPieceType(card.part);
+                            setPrintLocation(rp.name);
+                            if (Number(card.availableQty || 0) > 0) {
+                              setPiecesCount(Number(card.availableQty));
+                            }
+                          }}
+                          className={`py-2 px-3 text-xs font-bold rounded-xl border transition cursor-pointer inline-flex items-center gap-1.5 ${
+                            active
+                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500/60'
+                          }`}
+                        >
+                          <span>{rp.name}</span>
+                          {rp.group_name && (
+                            <span className={`text-[10px] ${active ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'}`}>
+                              (ضمن: {rp.group_name})
+                            </span>
+                          )}
+                          {cycle > 1 && (
+                            <span className="px-1.5 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-black">
+                              🔄 دورة {cycle}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-3 gap-2">
+                    {selectedModelParts.map((part) => {
+                      const active = effectivePieceType === part;
+                      return (
+                        <button
+                          key={part}
+                          type="button"
+                          onClick={() => setPieceType(part)}
+                          className={`py-2 px-2 text-xs font-bold rounded-xl border transition cursor-pointer ${
+                            active
+                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500/60'
+                          }`}
+                        >
+                          {getPartLabel(part)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">

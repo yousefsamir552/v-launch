@@ -19,7 +19,9 @@ import {
 import { ZoomableImage } from './ZoomableImage';
 import { EditModelModal } from './EditModelModal';
 import { DuplicateModelModal } from './DuplicateModelModal';
+import { ModelRoutingBuilderModal } from './ModelRoutingBuilderModal';
 import { ModelChatterPanel } from './ModelChatterPanel';
+import { ROUTING_STAGE_MAP } from '../utils/routingCompiler';
 import { useModalBackHandler } from '../utils/mobileBackNav';
 import {
   AccessoryGroup,
@@ -134,6 +136,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
   const model = models.find((m) => m.id === modelId && !m.is_deleted);
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [duplicateModalOpen, setDuplicateModalOpen] = useState(false);
+  const [routingModalOpen, setRoutingModalOpen] = useState(false);
   const [accessoryManagerOpen, setAccessoryManagerOpen] = useState(false);
 
   useModalBackHandler(accessoryManagerOpen, () => setAccessoryManagerOpen(false));
@@ -820,6 +823,20 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
 
             <button
               type="button"
+              onClick={() => setRoutingModalOpen(true)}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm transition cursor-pointer"
+              title="فتح لوحة خط سير الموديل الديناميكي"
+            >
+              <span>🔀 خط سير الموديل</span>
+              {model.routing_mode === 'custom' && (
+                <span className="px-1.5 py-0.5 rounded-full bg-white/20 text-[10px] font-black tabular-nums">
+                  {(model.routing_pieces_summary || []).length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={handlePrintAccessoryPermit}
               disabled={modelAccs.length === 0}
               className="flex items-center gap-2 px-4 py-2.5 rounded-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 font-bold text-xs shadow-xs transition cursor-pointer"
@@ -1391,6 +1408,105 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                   );
                 })}
               </div>
+            </div>
+
+            {/* ملخص خط سير الموديل الديناميكي */}
+            <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-extrabold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                    <span>🔀 خط سير الموديل الديناميكي</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${
+                        model.routing_mode === 'custom'
+                          ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {model.routing_mode === 'custom' ? 'مسار مخصص' : 'النظام التقليدي (Legacy)'}
+                    </span>
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    {model.routing_mode === 'custom'
+                      ? `${(model.routing_pieces_summary || []).length} قطعة مرسومة • ${(model.routing_groups || []).length} مجموعة قص وتجميع`
+                      : 'هذا الموديل يعمل بالنظام التقليدي الافتراضي دون تغيير. يمكنك تخصيص خط السير في أي وقت.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRoutingModalOpen(true)}
+                  className="px-3.5 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+                >
+                  {canEdit
+                    ? model.routing_mode === 'custom'
+                      ? '✏️ تعديل خط السير'
+                      : '🔀 رسم خط سير مخصص'
+                    : '👁️ معاينة خط السير'}
+                </button>
+              </div>
+
+              {model.routing_mode === 'custom' && (model.routing_pieces_summary || []).length > 0 && (
+                <div className="space-y-2.5 pt-1">
+                  {(model.routing_groups || []).length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                        المجموعات:
+                      </span>
+                      {(model.routing_groups || []).map((grp) => {
+                        const members = (model.routing_pieces_summary || []).filter(
+                          (p) => p.group_id === grp.id
+                        );
+                        return (
+                          <span
+                            key={grp.id}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 text-[11px] font-extrabold text-indigo-800 dark:text-indigo-200"
+                          >
+                            <span>📁 {grp.name}</span>
+                            {members.length > 0 && (
+                              <span className="text-[10px] font-bold opacity-80">
+                                ({members.map((m) => m.name).join(' + ')})
+                              </span>
+                            )}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {(model.routing_pieces_summary || []).map((pc) => (
+                      <div
+                        key={pc.id}
+                        className="rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-2.5 space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-black text-slate-900 dark:text-slate-100">
+                            {pc.name}
+                            {pc.group_name && (
+                              <span className="ms-1.5 text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
+                                ({pc.group_name})
+                              </span>
+                            )}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-black text-slate-700 dark:text-slate-200 tabular-nums">
+                            {pc.steps_count} خطوة
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1">
+                          {pc.stage_keys.map((sk, idx) => (
+                            <span
+                              key={`${pc.id}-${idx}-${sk}`}
+                              className="px-1.5 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-700 dark:text-slate-300"
+                            >
+                              {idx + 1}. {ROUTING_STAGE_MAP[sk]?.shortLabel || sk}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Fabric Requirements Table */}
@@ -2092,6 +2208,15 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
           key={model.id}
           model={model}
           onClose={() => setEditModalOpen(false)}
+        />
+      )}
+
+      {routingModalOpen && model && (
+        <ModelRoutingBuilderModal
+          modelId={model.id}
+          modelCode={model.model_code}
+          readOnly={!canEdit}
+          onClose={() => setRoutingModalOpen(false)}
         />
       )}
 

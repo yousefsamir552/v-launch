@@ -647,11 +647,235 @@ export interface DesignModel {
   cut_at?: string;
   created_at: string;
   is_deleted: boolean;
+  routing_mode?: ModelRoutingMode;
+  routing_groups?: ModelRoutingGroup[];
+  routing_pieces?: ModelRoutingPieceSummary[];
+  routing_pieces_summary?: ModelRoutingPieceSummary[];
+  routing_cutting_units?: ModelRoutingCuttingUnit[];
+  routing_sewing_units?: ModelRoutingSewingUnits;
+  routing_live_tracker?: ModelRoutingLiveTracker;
   timeline?: ModelTimelineEvent[];
   accessories?: ModelAccessory[];
 }
 
 export type Model = DesignModel;
+
+// --- Dynamic Visual Production Routing (خط سير الموديل الديناميكي) ---
+export type ModelRoutingMode = 'legacy' | 'custom';
+
+export type RoutingStageKey =
+  | 'design'
+  | 'cutting'
+  | 'qc_before_print'
+  | 'printing'
+  | 'qc_after_print'
+  | 'sewing'
+  | 'qc_after_sewing'
+  | 'finishing'
+  | 'ironing'
+  | 'packaging'
+  | 'dozens';
+
+export interface RoutingCanvasNode {
+  id: string;
+  stage_key: RoutingStageKey;
+  x: number;
+  y: number;
+}
+
+export interface RoutingCanvasEdge {
+  id: string;
+  from: string;
+  to: string;
+  is_loop: boolean;
+  loop_count: number;
+}
+
+export interface RoutingCanvasLayout {
+  nodes: RoutingCanvasNode[];
+  edges: RoutingCanvasEdge[];
+}
+
+export interface ModelRoutingStep {
+  id?: number;
+  step_index: number;
+  stage_key: RoutingStageKey;
+  cycle_number: number;
+  source_node_id: string;
+  label: string;
+}
+
+export interface ModelRoutingGroup {
+  id: number | string;
+  temp_id?: string;
+  name: string;
+  garment_type: string;
+  sort_order: number;
+  piece_ids?: number[];
+  piece_names?: string[];
+  cut_pieces?: number;
+  spreads_count?: number;
+  is_cutting_completed?: boolean;
+}
+
+export interface ModelRoutingPiece {
+  id?: number | string;
+  group_id: number | string | null;
+  group_name?: string;
+  name: string;
+  sort_order: number;
+  current_step_index?: number;
+  canvas_layout: RoutingCanvasLayout;
+  steps?: ModelRoutingStep[];
+}
+
+export interface ModelRoutingPieceSummary {
+  id: number;
+  name: string;
+  group_id: number | null;
+  group_name: string;
+  group_garment_type?: string;
+  sort_order: number;
+  current_step_index: number;
+  current_stage_key?: RoutingStageKey | 'completed';
+  current_cycle_number?: number;
+  current_step_label?: string;
+  is_completed?: boolean;
+  expected_quantity?: number;
+  steps_count: number;
+  stage_keys: RoutingStageKey[];
+  steps?: ModelRoutingStep[];
+}
+
+export interface ModelRoutingCuttingUnit {
+  unit_type: 'group' | 'piece';
+  unit_key: string;
+  id: number;
+  routing_group_id: number | null;
+  routing_piece_id: number | null;
+  name: string;
+  garment_type: string;
+  sort_order: number;
+  piece_ids: number[];
+  piece_names: string[];
+  cut_pieces: number;
+  spreads_count: number;
+  is_cutting_completed: boolean;
+}
+
+export interface ModelRoutingSewingReadyUnit {
+  unit_type: 'group' | 'piece';
+  unit_key: string;
+  id: number;
+  routing_group_id: number | null;
+  routing_piece_id: number | null;
+  name: string;
+  garment_type: string;
+  sort_order: number;
+  piece_ids: number[];
+  piece_names: string[];
+  piece_quantities?: Array<{
+    piece_id: number;
+    piece_name: string;
+    quantity: number;
+  }>;
+  available_quantity: number;
+  already_sent: number;
+  remaining_quantity: number;
+  has_open_dispatch: boolean;
+  is_converged: boolean;
+}
+
+export interface ModelRoutingSewingWaitingPiece {
+  piece_id: number;
+  name: string;
+  current_stage_key: RoutingStageKey | 'completed';
+  current_stage_label?: string;
+  current_step_label: string;
+  current_cycle_number: number;
+  current_step_index?: number;
+  steps_count?: number;
+  expected_quantity: number;
+}
+
+export interface ModelRoutingSewingWaitingGroup {
+  routing_group_id: number;
+  name: string;
+  garment_type: string;
+  sort_order: number;
+  total_pieces_count: number;
+  ready_pieces_count: number;
+  ready_pieces: ModelRoutingSewingWaitingPiece[];
+  pending_pieces: ModelRoutingSewingWaitingPiece[];
+}
+
+export interface ModelRoutingSewingUnits {
+  ready_units: ModelRoutingSewingReadyUnit[];
+  waiting_groups: ModelRoutingSewingWaitingGroup[];
+  in_sewing_units?: ModelRoutingSewingReadyUnit[];
+}
+
+export interface ModelRoutingLivePiece {
+  piece_id: number;
+  piece_name: string;
+  group_id: number | null;
+  group_name: string;
+  current_step_index: number;
+  raw_step_index?: number;
+  total_steps: number;
+  progress_pct: number;
+  current_stage_key: RoutingStageKey | 'completed';
+  current_stage_label: string;
+  current_step_label: string;
+  cycle_number: number;
+  is_completed: boolean;
+  status: 'completed' | 'in_progress' | 'ready';
+  status_label: string;
+  expected_quantity: number;
+}
+
+export interface ModelRoutingLiveGroup {
+  group_id: number;
+  group_name: string;
+  garment_type: string;
+  is_converged_for_sewing: boolean;
+  is_completed: boolean;
+  progress_pct: number;
+  pieces: ModelRoutingLivePiece[];
+}
+
+export interface ModelRoutingLiveTracker {
+  total_pieces: number;
+  completed_pieces: number;
+  overall_progress_pct: number;
+  groups: ModelRoutingLiveGroup[];
+  standalone_pieces: ModelRoutingLivePiece[];
+  pieces: ModelRoutingLivePiece[];
+}
+
+export interface ModelRoutingPayload {
+  groups: Array<{
+    temp_id?: string;
+    id?: number | string;
+    name: string;
+    garment_type: string;
+    sort_order: number;
+  }>;
+  pieces: Array<{
+    name: string;
+    group_id: number | string | null;
+    sort_order: number;
+    canvas_layout: RoutingCanvasLayout;
+  }>;
+}
+
+export interface ModelRoutingResponse {
+  model_id: string;
+  model_code: string;
+  routing_mode: ModelRoutingMode;
+  groups: ModelRoutingGroup[];
+  pieces: ModelRoutingPiece[];
+}
 
 export interface ModelRequirement {
   id: string;
@@ -717,8 +941,14 @@ export interface CuttingRecord {
   color_code?: string;
   fabric_name?: string;
   part?: 'shirt' | 'pants' | string;
-  part_type?: GarmentPart;
-  partType?: GarmentPart;
+  part_type?: GarmentPart | string;
+  partType?: GarmentPart | string;
+  routing_group_id?: number | null;
+  routingGroupId?: number | null;
+  routing_group_name?: string;
+  routing_piece_id?: number | null;
+  routingPieceId?: number | null;
+  routing_piece_name?: string;
   is_sub_cut?: boolean;
   isSubCut?: boolean;
   sub_cut_label?: string;
@@ -803,6 +1033,16 @@ export interface QCRecord {
   stage: QCStageType;
   part_type?: GarmentPart;
   partType?: GarmentPart;
+  routing_piece_id?: number | null;
+  routingPieceId?: number | null;
+  routing_piece_name?: string;
+  routing_group_id?: number | null;
+  routingGroupId?: number | null;
+  routing_group_name?: string;
+  routing_step_index?: number | null;
+  routingStepIndex?: number | null;
+  cycle_number?: number;
+  cycleNumber?: number;
   color_name?: string;
   size?: string;
   pieces_cut?: number;
@@ -841,6 +1081,16 @@ export interface PrintDispatch {
   workshop_id?: string;
   piece_type?: GarmentPart;
   piece_label?: string; // "تيشرت" / "بنطلون" / "جاكيت"
+  routing_piece_id?: number | null;
+  routingPieceId?: number | null;
+  routing_piece_name?: string;
+  routing_group_id?: number | null;
+  routingGroupId?: number | null;
+  routing_group_name?: string;
+  routing_step_index?: number | null;
+  routingStepIndex?: number | null;
+  cycle_number?: number;
+  cycleNumber?: number;
   print_location?: string; // مكان الطباعة: صدر / ظهر / كم / تطريز
   print_details?: string; // تفاصيل الطباعة الحرة
   dispatched_at: string;
@@ -884,6 +1134,12 @@ export interface SewingDispatch {
   status: SewingDispatchStatus;
   piece_type?: GarmentPart;
   piece_label?: string; // "تيشرت" / "بنطلون" / "جاكيت"
+  routing_group_id?: number | null;
+  routingGroupId?: number | null;
+  routing_group_name?: string;
+  routing_piece_id?: number | null;
+  routingPieceId?: number | null;
+  routing_piece_name?: string;
   received_at?: string;
   notes?: string;
   /** يُعاد null لمن لا يملك صلاحية عرض أسعار المكن. */

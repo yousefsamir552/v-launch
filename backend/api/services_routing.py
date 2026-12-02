@@ -1,0 +1,1720 @@
+from django.db import transaction
+
+from .models_production import (
+    CuttingRecord,
+    ModelItem,
+    ModelRoutingGroup,
+    ModelRoutingPiece,
+    ModelRoutingStep,
+    PrintDispatch,
+    QCRecord,
+    SewingDispatch,
+)
+
+ROUTING_STAGE_KEYS = (
+    'design',
+    'cutting',
+    'qc_before_print',
+    'printing',
+    'qc_after_print',
+    'sewing',
+    'qc_after_sewing',
+    'finishing',
+    'ironing',
+    'packaging',
+    'dozens',
+)
+
+ROUTING_STAGE_SET = set(ROUTING_STAGE_KEYS)
+
+ROUTING_STAGE_LABELS = {
+    'design': 'التصميم',
+    'cutting': 'القص',
+    'qc_before_print': 'عد قبل الطباعة',
+    'printing': 'المطابع / التطريز',
+    'qc_after_print': 'عد بعد الطباعة',
+    'sewing': 'المكن والخياطة',
+    'qc_after_sewing': 'عد بعد المكن',
+    'finishing': 'التشطيب',
+    'ironing': 'المكواة',
+    'packaging': 'التعبئة والتغليف',
+    'dozens': 'الدست',
+}
+
+ROUTING_STAGE_ORDER_MAP = {key: idx for idx, key in enumerate(ROUTING_STAGE_KEYS)}
+
+QC_STAGE_TO_ROUTING_KEY = {
+    'before_print': 'qc_before_print',
+    'after_print': 'qc_after_print',
+    'after_sewing': 'qc_after_sewing',
+}
+
+ROUTING_KEY_TO_QC_STAGE = {v: k for k, v in QC_STAGE_TO_ROUTING_KEY.items()}
+
+ROUTING_STAGE_TO_MODEL_STATUS = {
+    'design': 'مرحلة التصميم',
+    'cutting': 'في القص',
+    'qc_before_print': 'العد قبل الطباعة',
+    'printing': 'جاهز للطباعة / التجميع',
+    'qc_after_print': 'العد بعد الطباعة',
+    'sewing': 'جاهز للمكن',
+    'qc_after_sewing': 'العد بعد المكن',
+    'finishing': 'في التشطيب',
+    'ironing': 'في المكواة',
+    'packaging': 'في التعبئة والتغليف',
+    'dozens': 'جاهز للدَست',
+    'completed': 'مكتمل الإنتاج',
+}
+
+PRINT_RECEIVED_STATUSES = ('تم الاستلام', 'تم الاستلام بالمصنع')
+
+MAX_COMPILED_STEPS = 40
+MIN_LOOP_COUNT = 1
+MAX_LOOP_COUNT = 5
+
+
+class RoutingValidationError(ValueError):
+    """خطأ تحقق من صحة مخطط خط السير الديناميكي للموديل."""
+
+
+def _parse_number(val, default=0.0):
+    try:
+        num = float(val)
+        if num != num or num in (float('inf'), float('-inf')):
+            return default
+        return round(num, 2)
+    except (TypeError, ValueError):
+        return default
+
+
+def _parse_strict_loop_count(raw_val, piece_prefix=''):
+    if isinstance(raw_val, bool) or raw_val is None or raw_val == '':
+        raise RoutingValidationError(
+            f'{piece_prefix}سهم الرجوع / التكرار يتطلب تحديد عدد مرات التكرار (loop_count) بين 1 و 5.'
+        )
+    try:
+        if isinstance(raw_val, float) and not raw_val.is_integer():
+            raise ValueError()
+        val = int(raw_val)
+    except (TypeError, ValueError):
+        raise RoutingValidationError(
+            f'{piece_prefix}قيمة عدد التكرار (loop_count) على سهم الرجوع غير صالحة؛ يجب أن تكون رقماً صحيحاً بين 1 و 5.'
+        )
+    if val < MIN_LOOP_COUNT or val > MAX_LOOP_COUNT:
+        raise RoutingValidationError(
+            f'{piece_prefix}عدد مرات التكرار (loop_count) على سهم الرجوع يجب أن يكون بين {MIN_LOOP_COUNT} و {MAX_LOOP_COUNT}.'
+        )
+    return val
+
+
+def normalize_canvas_layout(canvas_layout, piece_name=''):
+    """ينظّف ويتحقق من بنية nodes و edges داخل canvas_layout."""
+    piece_prefix = f'القطعة «{piece_name}»: ' if piece_name else ''
+    if not isinstance(canvas_layout, dict):
+        raise RoutingValidationError(f'{piece_prefix}بيانات اللوحة البصرية (canvas_layout) غير صالحة.')
+
+    raw_nodes = canvas_layout.get('nodes')
+    raw_edges = canvas_layout.get('edges', [])
+
+    if not isinstance(raw_nodes, list) or len(raw_nodes) == 0:
+        raise RoutingValidationError(f'{piece_prefix}يجب إضافة مرحلة واحدة على الأقل داخل اللوحة البصرية.')
+
+    if raw_edges is None:
+        raw_edges = []
+    if not isinstance(raw_edges, list):
+        raise RoutingValidationError(f'{piece_prefix}قائمة الأسهم (edges) غير صالحة.')
+
+    nodes = []
+    seen_node_ids = set()
+    for idx, raw_node in enumerate(raw_nodes):
+        if not isinstance(raw_node, dict):
+            raise RoutingValidationError(f'{piece_prefix}بيانات المرحلة رقم {idx + 1} غير صالحة.')
+        node_id = str(raw_node.get('id') or '').strip()
+        if not node_id:
+            raise RoutingValidationError(f'{piece_prefix}كل مرحلة يجب أن تحمل معرفاً (id) غير فارغ.')
+        if len(node_id) > 64:
+            raise RoutingValidationError(f'{piece_prefix}معرف المرحلة ({node_id}) أطول من الحد المسموح (64 حرفاً).')
+        if node_id in seen_node_ids:
+            raise RoutingValidationError(f'{piece_prefix}يوجد تكرار في معرف المرحلة ({node_id}).')
+        seen_node_ids.add(node_id)
+
+        stage_key = str(raw_node.get('stage_key') or '').strip()
+        if stage_key not in ROUTING_STAGE_SET:
+            raise RoutingValidationError(
+                f'{piece_prefix}المرحلة «{stage_key or "غير محددة"}» غير معتمدة في نظام خط السير.'
+            )
+
+        nodes.append({
+            'id': node_id,
+            'stage_key': stage_key,
+            'x': _parse_number(raw_node.get('x'), 0.0),
+            'y': _parse_number(raw_node.get('y'), 0.0),
+        })
+
+    edges = []
+    seen_edge_ids = set()
+    for idx, raw_edge in enumerate(raw_edges):
+        if not isinstance(raw_edge, dict):
+            raise RoutingValidationError(f'{piece_prefix}بيانات السهم رقم {idx + 1} غير صالحة.')
+        src = str(raw_edge.get('from') if raw_edge.get('from') is not None else (raw_edge.get('source') or '')).strip()
+        dst = str(raw_edge.get('to') if raw_edge.get('to') is not None else (raw_edge.get('target') or '')).strip()
+        if src not in seen_node_ids or dst not in seen_node_ids:
+            raise RoutingValidationError(
+                f'{piece_prefix}أحد الأسهم يشير إلى مرحلة غير موجودة في اللوحة.'
+            )
+        edge_id = str(raw_edge.get('id') or f'e-{idx + 1}').strip()
+        while edge_id in seen_edge_ids:
+            edge_id = f'{edge_id}-{idx + 1}'
+        seen_edge_ids.add(edge_id)
+
+        is_loop = bool(raw_edge.get('is_loop', False))
+        if is_loop:
+            loop_count = _parse_strict_loop_count(raw_edge.get('loop_count'), piece_prefix=piece_prefix)
+        else:
+            loop_count = 0
+
+        edges.append({
+            'id': edge_id,
+            'from': src,
+            'to': dst,
+            'is_loop': is_loop,
+            'loop_count': loop_count,
+        })
+
+    return {'nodes': nodes, 'edges': edges}
+
+
+def compile_piece_routing_graph(canvas_layout, piece_name=''):
+    """
+    يترجم مخطط اللوحة البصرية (nodes + edges) إلى قائمة خطوات خطية مرقّمة.
+
+    - يتحقق من وجود عقدة واحدة على الأقل ومن صحة stage_key.
+    - يرفض أي حلقة لا نهائية غير محددة بـ loop_count (بين 1 و 5) أو أي مسار ينتج > 40 خطوة.
+    - يكتشف عقدة البداية (أول عقدة لا يدخلها سهم غير راجع، مع أولوية لـ design إن وُجدت).
+    - يفرد أسهم الرجوع (is_loop=True) بعدد loop_count دورات إضافية مع زيادة cycle_number،
+      ثم يكمل المسار العادي بعد العقدة اللاحقة.
+    """
+    piece_prefix = f'القطعة «{piece_name}»: ' if piece_name else ''
+    normalized = normalize_canvas_layout(canvas_layout, piece_name=piece_name)
+    nodes = normalized['nodes']
+    edges = normalized['edges']
+
+    node_by_id = {n['id']: n for n in nodes}
+    forward_edges = [e for e in edges if not e['is_loop']]
+    loop_edges = [e for e in edges if e['is_loop']]
+
+    # 1) فحص عدم وجود حلقات لا نهائية في الأسهم غير الراجعة (بما فيها السهم الذاتي بدون is_loop)
+    fwd_adj = {n['id']: [] for n in nodes}
+    fwd_in_deg = {n['id']: 0 for n in nodes}
+    seen_fwd_pairs = set()
+    for e in forward_edges:
+        src, dst = e['from'], e['to']
+        if src == dst:
+            raise RoutingValidationError(
+                f'{piece_prefix}توجد حلقة ذاتية غير محددة بعدد تكرار (loop_count) على المرحلة «{ROUTING_STAGE_LABELS[node_by_id[src]["stage_key"]]}».'
+            )
+        pair = (src, dst)
+        if pair in seen_fwd_pairs:
+            continue
+        seen_fwd_pairs.add(pair)
+        fwd_adj[src].append(dst)
+        fwd_in_deg[dst] += 1
+
+    # كشف الحلقات عبر DFS ثلاثي الألوان (0=غير مزار، 1=قيد الزيارة، 2=مكتمل)
+    color = {n['id']: 0 for n in nodes}
+
+    def _has_cycle(u):
+        color[u] = 1
+        for v in fwd_adj[u]:
+            if color[v] == 1:
+                return True
+            if color[v] == 0 and _has_cycle(v):
+                return True
+        color[u] = 2
+        return False
+
+    for n in nodes:
+        if color[n['id']] == 0 and _has_cycle(n['id']):
+            raise RoutingValidationError(
+                f'{piece_prefix}توجد حلقة لا نهائية غير محددة بعدد تكرار (loop_count) في خط السير. '
+                f'يرجى تحويل سهم الرجوع إلى سهم تكرار وتحديد عدد مرات التكرار (1 إلى 5).'
+            )
+
+    # 2) منع التفرع العادي المتعدد من نفس المرحلة داخل نفس القطعة (لضمان تسلسل خطي واضح)
+    for nid, targets in fwd_adj.items():
+        if len(targets) > 1:
+            stage_label = ROUTING_STAGE_LABELS[node_by_id[nid]['stage_key']]
+            raise RoutingValidationError(
+                f'{piece_prefix}لا يمكن خروج أكثر من سهم عادي من مرحلة «{stage_label}» داخل قطعة واحدة؛ '
+                f'أنشئ قطعة مستقلة للمسار الموازي.'
+            )
+
+    # 3) اكتشاف عقدة البداية: أول عقدة لا يدخلها سهم غير راجع، مع أولوية لـ design إن وُجدت
+    start_candidates = [n for n in nodes if fwd_in_deg[n['id']] == 0]
+    if not start_candidates:
+        raise RoutingValidationError(
+            f'{piece_prefix}تعذّر تحديد نقطة بداية لمخطط خط السير بسبب وجود حلقة مغلقة غير محددة.'
+        )
+    design_starts = [n for n in start_candidates if n['stage_key'] == 'design']
+    start_node = design_starts[0] if design_starts else start_candidates[0]
+
+    # 4) بناء المسار الخطي الأساسي من عقدة البداية
+    main_path = []
+    visited_main = set()
+    curr_id = start_node['id']
+    while curr_id is not None:
+        if curr_id in visited_main:
+            raise RoutingValidationError(
+                f'{piece_prefix}توجد حلقة لا نهائية غير محددة بعدد تكرار (loop_count) في خط السير.'
+            )
+        visited_main.add(curr_id)
+        main_path.append(node_by_id[curr_id])
+        next_list = fwd_adj[curr_id]
+        curr_id = next_list[0] if next_list else None
+
+    if len(main_path) != len(nodes):
+        raise RoutingValidationError(
+            f'{piece_prefix}توجد مراحل غير موصولة بالمسار الرئيسي داخل اللوحة؛ يرجى وصل جميع المراحل بالأسهم.'
+        )
+
+    pos = {node['id']: idx for idx, node in enumerate(main_path)}
+
+    # 5) التحقق من صحة أسهم الرجوع / التكرار (يجب أن تعود لمرحلة سابقة أو لنفس المرحلة)
+    validated_loops = []
+    for idx, e in enumerate(loop_edges):
+        src_pos = pos[e['from']]
+        dst_pos = pos[e['to']]
+        if dst_pos > src_pos:
+            raise RoutingValidationError(
+                f'{piece_prefix}سهم التكرار يجب أن يعود من مرحلة لاحقة إلى مرحلة سابقة أو لنفس المرحلة.'
+            )
+        validated_loops.append({
+            'idx': idx,
+            'from_pos': src_pos,
+            'to_pos': dst_pos,
+            'loop_count': e['loop_count'],
+        })
+
+    # تنظيم أسهم الرجوع حسب نقطة الانطلاق (الأقصر مدى أولاً عند وجود أكثر من سهم)
+    loops_by_from = {}
+    for lp in validated_loops:
+        loops_by_from.setdefault(lp['from_pos'], []).append(lp)
+    for from_pos in loops_by_from:
+        loops_by_from[from_pos].sort(key=lambda item: -item['to_pos'])
+
+    # 6) تنفيذ المسار وفرد أسهم الرجوع بعدد loop_count دورات إضافية
+    remaining = {lp['idx']: lp['loop_count'] for lp in validated_loops}
+    stage_visits = {}
+    compiled = []
+
+    cursor = 0
+    while cursor < len(main_path):
+        node = main_path[cursor]
+        stage_key = node['stage_key']
+        cycle_number = stage_visits.get(stage_key, 0) + 1
+        stage_visits[stage_key] = cycle_number
+
+        compiled.append({
+            'step_index': len(compiled) + 1,
+            'stage_key': stage_key,
+            'cycle_number': cycle_number,
+            'source_node_id': node['id'],
+            'label': ROUTING_STAGE_LABELS.get(stage_key, stage_key),
+        })
+
+        if len(compiled) > MAX_COMPILED_STEPS:
+            raise RoutingValidationError(
+                f'{piece_prefix}عدد الخطوات الناتجة تجاوز الحد الأقصى المسموح به ({MAX_COMPILED_STEPS} خطوة للقطعة). '
+                f'يرجى تقليل عدد المراحل أو مرات التكرار.'
+            )
+
+        jumped = False
+        for lp in loops_by_from.get(cursor, ()):
+            if remaining[lp['idx']] > 0:
+                remaining[lp['idx']] -= 1
+                # إعادة تصفير عدادات الحلقات الداخلية المحصورة تماماً داخل هذه الحلقة
+                for other in validated_loops:
+                    if other['idx'] != lp['idx'] and lp['to_pos'] <= other['to_pos'] and other['from_pos'] <= lp['from_pos']:
+                        remaining[other['idx']] = other['loop_count']
+                cursor = lp['to_pos']
+                jumped = True
+                break
+
+        if not jumped:
+            cursor += 1
+
+    # إضافة رقم الدورة للتسمية عند تكرار نفس المرحلة أكثر من مرة
+    for step in compiled:
+        sk = step['stage_key']
+        base_label = ROUTING_STAGE_LABELS.get(sk, sk)
+        if stage_visits.get(sk, 1) > 1:
+            step['label'] = f'{base_label} (دورة {step["cycle_number"]})'
+        else:
+            step['label'] = base_label
+
+    return compiled
+
+
+def validate_and_compile_routing_payload(payload):
+    """
+    يتحقق من كامل حمولة خط سير الموديل (groups + pieces) ويترجم جميع القطع
+    قبل كتابة أي بيانات في قاعدة البيانات.
+    """
+    if not isinstance(payload, dict):
+        raise RoutingValidationError('بيانات خط سير الموديل غير صالحة.')
+
+    raw_groups = payload.get('groups', [])
+    raw_pieces = payload.get('pieces', [])
+
+    if raw_groups is None:
+        raw_groups = []
+    if not isinstance(raw_groups, list):
+        raise RoutingValidationError('قائمة المجموعات (groups) غير صالحة.')
+    if not isinstance(raw_pieces, list) or len(raw_pieces) == 0:
+        raise RoutingValidationError('يجب إضافة قطعة واحدة على الأقل داخل خط سير الموديل.')
+
+    groups_spec = []
+    group_key_to_idx = {}
+    group_name_to_idx = {}
+
+    for idx, raw_grp in enumerate(raw_groups):
+        if not isinstance(raw_grp, dict):
+            raise RoutingValidationError(f'بيانات المجموعة رقم {idx + 1} غير صالحة.')
+        name = str(raw_grp.get('name') or '').strip()
+        if not name:
+            raise RoutingValidationError(f'اسم المجموعة رقم {idx + 1} مطلوب ولا يمكن أن يكون فارغاً.')
+        garment_type = str(raw_grp.get('garment_type') or 'custom').strip()[:40] or 'custom'
+        try:
+            sort_order = max(0, int(raw_grp.get('sort_order', idx)))
+        except (TypeError, ValueError):
+            sort_order = idx
+
+        groups_spec.append({
+            'name': name[:100],
+            'garment_type': garment_type,
+            'sort_order': sort_order,
+        })
+
+        for key_field in ('temp_id', 'id', 'client_id', 'key'):
+            raw_k = raw_grp.get(key_field)
+            if raw_k not in (None, ''):
+                group_key_to_idx[str(raw_k).strip()] = idx
+        group_name_to_idx[name.lower()] = idx
+
+    pieces_spec = []
+    for idx, raw_piece in enumerate(raw_pieces):
+        if not isinstance(raw_piece, dict):
+            raise RoutingValidationError(f'بيانات القطعة رقم {idx + 1} غير صالحة.')
+        name = str(raw_piece.get('name') or '').strip()
+        if not name:
+            raise RoutingValidationError(f'اسم القطعة رقم {idx + 1} مطلوب ولا يمكن أن يكون فارغاً.')
+
+        try:
+            sort_order = max(0, int(raw_piece.get('sort_order', idx)))
+        except (TypeError, ValueError):
+            sort_order = idx
+
+        raw_group_ref = None
+        for gfield in ('group_id', 'group_temp_id', 'group_key', 'group'):
+            if raw_piece.get(gfield) not in (None, ''):
+                raw_group_ref = str(raw_piece.get(gfield)).strip()
+                break
+
+        group_idx = None
+        if raw_group_ref is not None:
+            if raw_group_ref in group_key_to_idx:
+                group_idx = group_key_to_idx[raw_group_ref]
+            elif raw_group_ref.lower() in group_name_to_idx:
+                group_idx = group_name_to_idx[raw_group_ref.lower()]
+            else:
+                raise RoutingValidationError(
+                    f'القطعة «{name}» مرتبطة بمجموعة غير موجودة ({raw_group_ref}).'
+                )
+
+        raw_layout = raw_piece.get('canvas_layout')
+        normalized_layout = normalize_canvas_layout(raw_layout, piece_name=name)
+        compiled_steps = compile_piece_routing_graph(normalized_layout, piece_name=name)
+
+        pieces_spec.append({
+            'name': name[:100],
+            'group_idx': group_idx,
+            'sort_order': sort_order,
+            'canvas_layout': normalized_layout,
+            'steps': compiled_steps,
+        })
+
+    return {
+        'groups': groups_spec,
+        'pieces': pieces_spec,
+    }
+
+
+def save_model_routing(model_item: ModelItem, payload: dict):
+    """
+    يحفظ مجموعات وقطع وخطوات خط السير الديناميكي للموديل داخل معاملة ذرية
+    ويضبط model_item.routing_mode = 'custom'.
+    """
+    compiled = validate_and_compile_routing_payload(payload)
+
+    with transaction.atomic():
+        # الحفاظ على موضع التقدم الحالي لكل قطعة تحمل نفس الاسم (مقيّداً بعدد الخطوات الجديد)
+        existing_progress_by_name = {
+            (p.name or '').strip().lower(): int(p.current_step_index or 1)
+            for p in ModelRoutingPiece.objects.filter(model_item=model_item)
+        }
+
+        ModelRoutingPiece.objects.filter(model_item=model_item).delete()
+        ModelRoutingGroup.objects.filter(model_item=model_item).delete()
+
+        created_groups = []
+        for gspec in compiled['groups']:
+            grp = ModelRoutingGroup.objects.create(
+                model_item=model_item,
+                name=gspec['name'],
+                garment_type=gspec['garment_type'],
+                sort_order=gspec['sort_order'],
+            )
+            created_groups.append(grp)
+
+        total_steps = 0
+        for pspec in compiled['pieces']:
+            grp_obj = created_groups[pspec['group_idx']] if pspec['group_idx'] is not None else None
+            steps_list = pspec['steps']
+            prev_step = existing_progress_by_name.get(pspec['name'].strip().lower(), 1)
+            clamped_step = max(1, min(prev_step, len(steps_list)))
+
+            piece_obj = ModelRoutingPiece.objects.create(
+                model_item=model_item,
+                group=grp_obj,
+                name=pspec['name'],
+                sort_order=pspec['sort_order'],
+                current_step_index=clamped_step,
+                canvas_layout=pspec['canvas_layout'],
+            )
+            ModelRoutingStep.objects.bulk_create([
+                ModelRoutingStep(
+                    piece=piece_obj,
+                    step_index=st['step_index'],
+                    stage_key=st['stage_key'],
+                    cycle_number=st['cycle_number'],
+                    source_node_id=st['source_node_id'],
+                    label=st['label'],
+                )
+                for st in steps_list
+            ])
+            total_steps += len(steps_list)
+
+        if model_item.routing_mode != 'custom':
+            model_item.routing_mode = 'custom'
+            model_item._skip_timeline_signal = True
+            model_item.save(update_fields=['routing_mode'])
+
+    return {
+        'groups_count': len(created_groups),
+        'pieces_count': len(compiled['pieces']),
+        'total_steps': total_steps,
+    }
+
+
+def serialize_model_routing(model_item: ModelItem):
+    """يُرجع التمثيل الكامل لخط سير الموديل (للـ GET والـ PUT)."""
+    groups = list(model_item.routing_groups.all().order_by('sort_order', 'id'))
+    pieces = list(
+        model_item.routing_pieces.select_related('group')
+        .prefetch_related('steps')
+        .all()
+        .order_by('sort_order', 'id')
+    )
+    ext_id = model_item.client_id or str(model_item.pk)
+
+    return {
+        'model_id': ext_id,
+        'model_code': model_item.model_code,
+        'routing_mode': model_item.routing_mode or 'legacy',
+        'groups': [
+            {
+                'id': grp.pk,
+                'name': grp.name,
+                'garment_type': grp.garment_type or 'custom',
+                'sort_order': int(grp.sort_order or 0),
+            }
+            for grp in groups
+        ],
+        'pieces': [
+            {
+                'id': piece.pk,
+                'group_id': piece.group_id,
+                'group_name': piece.group.name if piece.group_id and piece.group else '',
+                'name': piece.name,
+                'sort_order': int(piece.sort_order or 0),
+                'current_step_index': int(piece.current_step_index or 1),
+                'canvas_layout': piece.canvas_layout if isinstance(piece.canvas_layout, dict) else {'nodes': [], 'edges': []},
+                'steps': [
+                    {
+                        'id': step.pk,
+                        'step_index': int(step.step_index),
+                        'stage_key': step.stage_key,
+                        'cycle_number': int(step.cycle_number or 1),
+                        'source_node_id': step.source_node_id or '',
+                        'label': step.label or ROUTING_STAGE_LABELS.get(step.stage_key, step.stage_key),
+                    }
+                    for step in sorted(piece.steps.all(), key=lambda s: s.step_index)
+                ],
+            }
+            for piece in pieces
+        ],
+    }
+
+
+def normalize_routing_stage_key(stage_key):
+    """يوحّد مفتاح المرحلة بين مسميات الفرز القصيرة ومفاتيح خط السير المعتمدة."""
+    raw = str(stage_key or '').strip()
+    return QC_STAGE_TO_ROUTING_KEY.get(raw, raw)
+
+
+def get_piece_ordered_steps(piece: ModelRoutingPiece):
+    """يرجع خطوات القطعة مرتبة تصاعدياً باستخدام الـ prefetch إن كان محمّلاً."""
+    prefetched = getattr(piece, '_prefetched_objects_cache', None) or {}
+    if 'steps' in prefetched:
+        steps = list(prefetched['steps'])
+    else:
+        steps = list(piece.steps.all())
+    return sorted(steps, key=lambda s: int(s.step_index))
+
+
+def get_piece_current_step(piece: ModelRoutingPiece, steps=None):
+    """يرجع كائن الخطوة الحالية للقطعة، أو None إذا كانت القطعة قد أتمّت جميع خطواتها."""
+    ordered = steps if steps is not None else get_piece_ordered_steps(piece)
+    if not ordered:
+        return None
+    cur_idx = int(piece.current_step_index or 1)
+    for step in ordered:
+        if int(step.step_index) == cur_idx:
+            return step
+    return None
+
+
+def _piece_is_in_design_or_cutting(piece: ModelRoutingPiece, steps=None):
+    cur_step = get_piece_current_step(piece, steps=steps)
+    return cur_step is not None and cur_step.stage_key in ('design', 'cutting')
+
+
+def _load_model_cuts(model_item: ModelItem, prefetched_cuts=None):
+    if prefetched_cuts is not None:
+        return list(prefetched_cuts)
+    prefetched = getattr(model_item, '_prefetched_objects_cache', None) or {}
+    if 'cutting_records' in prefetched:
+        return list(prefetched['cutting_records'])
+    return list(CuttingRecord.objects.filter(model_id=model_item.pk))
+
+
+def _load_model_qcs(model_item: ModelItem, prefetched_qc=None):
+    if prefetched_qc is not None:
+        return list(prefetched_qc)
+    prefetched = getattr(model_item, '_prefetched_objects_cache', None) or {}
+    if 'qc_records' in prefetched:
+        return list(prefetched['qc_records'])
+    return list(QCRecord.objects.filter(model_id=model_item.pk))
+
+
+def _load_model_prints(model_item: ModelItem, prefetched_prints=None):
+    if prefetched_prints is not None:
+        return list(prefetched_prints)
+    prefetched = getattr(model_item, '_prefetched_objects_cache', None) or {}
+    if 'dispatches' in prefetched:
+        return list(prefetched['dispatches'])
+    return list(PrintDispatch.objects.filter(model_id=model_item.pk))
+
+
+def _load_model_sewings(model_item: ModelItem, prefetched_sewings=None):
+    if prefetched_sewings is not None:
+        return list(prefetched_sewings)
+    prefetched = getattr(model_item, '_prefetched_objects_cache', None) or {}
+    if 'sewing_dispatches' in prefetched:
+        return list(prefetched['sewing_dispatches'])
+    return list(SewingDispatch.objects.filter(model_id=model_item.pk))
+
+
+def _cutting_total_for_group(cuts, group_id: int, group_name: str = ''):
+    """يحسب إجمالي القص الفعلي لمجموعة قص معينة مرة واحدة فقط مع استبعاد القصات الفرعية."""
+    total = 0
+    spreads = 0
+    norm_name = (group_name or '').strip().lower()
+    for rec in cuts:
+        if getattr(rec, 'is_sub_cut', False):
+            continue
+        if rec.routing_group_id == group_id:
+            total += int(rec.pieces_count or 0)
+            spreads += 1
+        elif (
+            rec.routing_group_id is None
+            and rec.routing_piece_id is None
+            and norm_name
+            and (rec.part_type or '').strip().lower() == norm_name
+        ):
+            total += int(rec.pieces_count or 0)
+            spreads += 1
+    return total, spreads
+
+
+def _cutting_total_for_piece(cuts, piece_id: int, piece_name: str = ''):
+    """يحسب إجمالي القص الفعلي لقطعة منفردة غير تابعة لمجموعة مع استبعاد القصات الفرعية."""
+    total = 0
+    spreads = 0
+    norm_name = (piece_name or '').strip().lower()
+    for rec in cuts:
+        if getattr(rec, 'is_sub_cut', False):
+            continue
+        if rec.routing_piece_id == piece_id:
+            total += int(rec.pieces_count or 0)
+            spreads += 1
+        elif (
+            rec.routing_group_id is None
+            and rec.routing_piece_id is None
+            and norm_name
+            and (rec.part_type or '').strip().lower() == norm_name
+        ):
+            total += int(rec.pieces_count or 0)
+            spreads += 1
+    return total, spreads
+
+
+def get_model_cutting_units(model: ModelItem, *, prefetched_cuts=None):
+    """
+    يرجع وحدات القص الفعلية للموديل ذي routing_mode == 'custom':
+    - كل ModelRoutingGroup كوحدة قص واحدة (تضم أسماء القطع الفرعية بداخلها).
+    - كل ModelRoutingPiece غير مرتبطة بمجموعة كوحدة قص مستقلة.
+    الموديلات ذات routing_mode == 'legacy' ترجع قائمة فارغة دون تغيير سلوكها.
+    """
+    if (getattr(model, 'routing_mode', None) or 'legacy') != 'custom':
+        return []
+
+    groups = sorted(list(model.routing_groups.all()), key=lambda g: (int(g.sort_order or 0), g.pk))
+    pieces = sorted(list(model.routing_pieces.all()), key=lambda p: (int(p.sort_order or 0), p.pk))
+    cuts = _load_model_cuts(model, prefetched_cuts=prefetched_cuts)
+
+    pieces_by_group = {}
+    standalone_pieces = []
+    for piece in pieces:
+        if piece.group_id:
+            pieces_by_group.setdefault(piece.group_id, []).append(piece)
+        else:
+            standalone_pieces.append(piece)
+
+    units = []
+    for grp in groups:
+        grp_pieces = pieces_by_group.get(grp.pk, [])
+        cut_total, spreads_count = _cutting_total_for_group(cuts, grp.pk, grp.name)
+        is_completed = bool(grp_pieces) and all(
+            not _piece_is_in_design_or_cutting(p) for p in grp_pieces
+        )
+        units.append({
+            'unit_type': 'group',
+            'unit_key': f'group:{grp.pk}',
+            'id': grp.pk,
+            'routing_group_id': grp.pk,
+            'routing_piece_id': None,
+            'name': grp.name,
+            'garment_type': grp.garment_type or 'custom',
+            'sort_order': int(grp.sort_order or 0),
+            'piece_ids': [p.pk for p in grp_pieces],
+            'piece_names': [p.name for p in grp_pieces],
+            'cut_pieces': cut_total,
+            'spreads_count': spreads_count,
+            'is_cutting_completed': is_completed,
+        })
+
+    for piece in standalone_pieces:
+        cut_total, spreads_count = _cutting_total_for_piece(cuts, piece.pk, piece.name)
+        is_completed = not _piece_is_in_design_or_cutting(piece)
+        units.append({
+            'unit_type': 'piece',
+            'unit_key': f'piece:{piece.pk}',
+            'id': piece.pk,
+            'routing_group_id': None,
+            'routing_piece_id': piece.pk,
+            'name': piece.name,
+            'garment_type': 'custom',
+            'sort_order': int(piece.sort_order or 0),
+            'piece_ids': [piece.pk],
+            'piece_names': [piece.name],
+            'cut_pieces': cut_total,
+            'spreads_count': spreads_count,
+            'is_cutting_completed': is_completed,
+        })
+
+    return units
+
+
+def get_routing_piece_expected_quantity(
+    piece: ModelRoutingPiece,
+    step_index=None,
+    *,
+    prefetched_qc=None,
+    prefetched_prints=None,
+    prefetched_cuts=None,
+    group_name: str = '',
+):
+    """
+    يحسب الكمية المتاحة/المتوقعة بدقة لقطعة خط سير عند خطوة معينة:
+    1. يبحث عن آخر خطوة سابقة (routing_step_index < step_index) مكتملة في QCRecord أو PrintDispatch لنفس القطعة.
+    2. إن لم توجد خطوة سابقة مكتملة، يرجع إلى إجمالي قص المجموعة (routing_group) أو القص المباشر للقطعة
+       مع استبعاد الفرشات الفرعية (is_sub_cut=True).
+    """
+    target_step = int(step_index if step_index is not None else (piece.current_step_index or 1))
+
+    if prefetched_qc is not None:
+        piece_qcs = [
+            r for r in prefetched_qc
+            if r.routing_piece_id == piece.pk
+            and r.routing_step_index is not None
+            and int(r.routing_step_index) < target_step
+        ]
+    else:
+        piece_qcs = list(
+            QCRecord.objects.filter(
+                routing_piece_id=piece.pk,
+                routing_step_index__isnull=False,
+                routing_step_index__lt=target_step,
+            )
+        )
+
+    qc_totals_by_step = {}
+    for rec in piece_qcs:
+        s_idx = int(rec.routing_step_index)
+        qc_totals_by_step[s_idx] = qc_totals_by_step.get(s_idx, 0) + int(rec.counted_pieces or 0)
+
+    if prefetched_prints is not None:
+        piece_prints = [
+            d for d in prefetched_prints
+            if d.routing_piece_id == piece.pk
+            and d.routing_step_index is not None
+            and int(d.routing_step_index) < target_step
+        ]
+    else:
+        piece_prints = list(
+            PrintDispatch.objects.filter(
+                routing_piece_id=piece.pk,
+                routing_step_index__isnull=False,
+                routing_step_index__lt=target_step,
+            )
+        )
+
+    print_totals_by_step = {}
+    for disp in piece_prints:
+        is_received = disp.status in PRINT_RECEIVED_STATUSES
+        rec_qty = int(disp.received_pieces or 0)
+        pcs_qty = int(disp.pieces_count or 0)
+        eff_qty = rec_qty if rec_qty > 0 else (pcs_qty if is_received else 0)
+        if eff_qty > 0:
+            s_idx = int(disp.routing_step_index)
+            print_totals_by_step[s_idx] = print_totals_by_step.get(s_idx, 0) + eff_qty
+
+    best_step = None
+    best_qty = 0
+    for s_idx, qty in qc_totals_by_step.items():
+        if qty > 0 and (best_step is None or s_idx > best_step):
+            best_step = s_idx
+            best_qty = qty
+    for s_idx, qty in print_totals_by_step.items():
+        if qty > 0 and (best_step is None or s_idx > best_step):
+            best_step = s_idx
+            best_qty = qty
+
+    if best_step is not None and best_qty > 0:
+        return int(best_qty)
+
+    # لا توجد خطوة سابقة مكتملة في الفرز أو المطابع -> نرجع لإجمالي قص المجموعة أو القطعة (بدون is_sub_cut)
+    if prefetched_cuts is not None:
+        cuts = prefetched_cuts
+    else:
+        cuts = list(CuttingRecord.objects.filter(model_id=piece.model_item_id, is_sub_cut=False))
+
+    if piece.group_id:
+        resolved_group_name = group_name
+        if not resolved_group_name:
+            grp_obj = ModelRoutingGroup.objects.filter(pk=piece.group_id).only('name').first()
+            resolved_group_name = grp_obj.name if grp_obj else ''
+        cut_total, _ = _cutting_total_for_group(cuts, piece.group_id, resolved_group_name)
+        return int(cut_total)
+
+    cut_total, _ = _cutting_total_for_piece(cuts, piece.pk, piece.name)
+    return int(cut_total)
+
+
+def sync_custom_model_status(model: ModelItem, save: bool = False):
+    """
+    يحدّث الحقل التلخيصي model.status للموديلات ذات routing_mode == 'custom'
+    بناءً على أقل مرحلة نشطة بين قطع خط السير (للعرض فقط، بدون التأثير على legacy).
+    """
+    if (getattr(model, 'routing_mode', None) or 'legacy') != 'custom':
+        return model.status
+
+    pieces = list(
+        ModelRoutingPiece.objects.filter(model_item=model)
+        .prefetch_related('steps')
+        .order_by('sort_order', 'id')
+    )
+    if not pieces:
+        return model.status
+
+    active_stage_keys = []
+    for piece in pieces:
+        steps = get_piece_ordered_steps(piece)
+        cur_step = get_piece_current_step(piece, steps=steps)
+        if cur_step is not None:
+            active_stage_keys.append(cur_step.stage_key)
+
+    if not active_stage_keys:
+        new_status = ROUTING_STAGE_TO_MODEL_STATUS['completed']
+    else:
+        earliest_key = min(
+            active_stage_keys,
+            key=lambda sk: ROUTING_STAGE_ORDER_MAP.get(sk, 99),
+        )
+        if earliest_key == 'printing':
+            has_open_print = PrintDispatch.objects.filter(
+                model=model,
+                routing_piece__isnull=False,
+            ).exclude(status__in=PRINT_RECEIVED_STATUSES).exists()
+            new_status = 'في الطباعة والتطريز' if has_open_print else 'جاهز للطباعة / التجميع'
+        elif earliest_key == 'sewing':
+            has_open_sewing = SewingDispatch.objects.filter(
+                model=model,
+            ).exclude(status='تم الاستلام').exists()
+            new_status = 'في قسم المكن' if has_open_sewing else 'جاهز للمكن'
+        else:
+            new_status = ROUTING_STAGE_TO_MODEL_STATUS.get(earliest_key, model.status)
+
+    model.status = new_status
+    if save:
+        model._skip_timeline_signal = True
+        model.save(update_fields=['status', 'updated_at'])
+    return new_status
+
+
+def advance_pieces_after_cutting(model: ModelItem, group=None, piece=None):
+    """
+    عند إتمام القص لوحدة (routing_group أو routing_piece منفردة أو إنهاء قص الموديل بالكامل):
+    تنتقل جميع القطع التابعة لتلك الوحدة التي لا تزال عند خطوة design أو cutting
+    تلقائياً إلى الخطوة التالية بعد القص في جدول ModelRoutingStep الخاص بكل قطعة.
+    آمن تماماً لـ PostgreSQL (select_for_update بدون outer-join على علاقات nullable).
+    """
+    if (getattr(model, 'routing_mode', None) or 'legacy') != 'custom':
+        return []
+
+    qs = ModelRoutingPiece.objects.select_for_update().filter(model_item=model)
+    if group is not None:
+        grp_id = group.pk if hasattr(group, 'pk') else int(group)
+        qs = qs.filter(group_id=grp_id)
+    elif piece is not None:
+        piece_id = piece.pk if hasattr(piece, 'pk') else int(piece)
+        qs = qs.filter(pk=piece_id)
+
+    locked_pieces = list(qs.order_by('sort_order', 'id'))
+    transitions = []
+
+    for p in locked_pieces:
+        steps = list(ModelRoutingStep.objects.filter(piece_id=p.pk).order_by('step_index'))
+        if not steps:
+            continue
+        cur_idx = int(p.current_step_index or 1)
+        cur_step = next((s for s in steps if int(s.step_index) == cur_idx), None)
+        if cur_step is None or cur_step.stage_key not in ('design', 'cutting'):
+            continue
+
+        # البحث عن أول خطوة تالية بعد التصميم والقص
+        next_step = next(
+            (
+                s for s in steps
+                if int(s.step_index) > cur_idx and s.stage_key not in ('design', 'cutting')
+            ),
+            None,
+        )
+        new_idx = int(next_step.step_index) if next_step is not None else int(steps[-1].step_index) + 1
+        p.current_step_index = new_idx
+        p.save(update_fields=['current_step_index'])
+
+        transitions.append({
+            'piece_id': p.pk,
+            'piece_name': p.name,
+            'group_id': p.group_id,
+            'old_step_index': cur_idx,
+            'new_step_index': new_idx,
+            'new_stage_key': next_step.stage_key if next_step is not None else 'completed',
+            'new_cycle_number': int(next_step.cycle_number or 1) if next_step is not None else 1,
+            'new_stage_label': (
+                next_step.label or ROUTING_STAGE_LABELS.get(next_step.stage_key, next_step.stage_key)
+                if next_step is not None
+                else 'مكتمل'
+            ),
+        })
+
+    if transitions:
+        sync_custom_model_status(model, save=False)
+
+    return transitions
+
+
+def advance_routing_piece(piece, completed_stage_key: str, completed_step_index=None):
+    """
+    تتحقق أن القطعة تقف حالياً على الخطوة المطابقة لـ completed_stage_key (و completed_step_index إن أُرسل)
+    ثم تقدّم piece.current_step_index إلى الخطوة التالية (أو تعلّمها كمكتملة إن وصلت لآخر خطوة).
+    آمن تماماً لـ PostgreSQL (select_for_update على صف القطعة فقط بدون outer-join).
+    """
+    piece_id = piece.pk if hasattr(piece, 'pk') else int(piece)
+    locked_piece = ModelRoutingPiece.objects.select_for_update().get(pk=piece_id)
+    steps = list(ModelRoutingStep.objects.filter(piece_id=locked_piece.pk).order_by('step_index'))
+    if not steps:
+        return {'advanced': False, 'completed': False, 'reason': 'no_steps', 'piece': locked_piece}
+
+    cur_idx = int(locked_piece.current_step_index or 1)
+    cur_step = next((s for s in steps if int(s.step_index) == cur_idx), None)
+    if cur_step is None:
+        return {
+            'advanced': False,
+            'completed': True,
+            'reason': 'already_completed',
+            'piece': locked_piece,
+            'current_step_index': cur_idx,
+        }
+
+    canonical_stage = normalize_routing_stage_key(completed_stage_key)
+    if cur_step.stage_key != canonical_stage:
+        return {
+            'advanced': False,
+            'completed': False,
+            'reason': 'stage_mismatch',
+            'piece': locked_piece,
+            'current_step_index': cur_idx,
+            'current_stage_key': cur_step.stage_key,
+        }
+
+    if completed_step_index is not None and int(completed_step_index) != cur_idx:
+        return {
+            'advanced': False,
+            'completed': False,
+            'reason': 'step_mismatch',
+            'piece': locked_piece,
+            'current_step_index': cur_idx,
+            'current_stage_key': cur_step.stage_key,
+        }
+
+    next_step = next((s for s in steps if int(s.step_index) > cur_idx), None)
+    if next_step is not None:
+        locked_piece.current_step_index = int(next_step.step_index)
+    else:
+        locked_piece.current_step_index = int(steps[-1].step_index) + 1
+    locked_piece.save(update_fields=['current_step_index'])
+
+    return {
+        'advanced': True,
+        'completed': next_step is None,
+        'piece': locked_piece,
+        'old_step_index': cur_idx,
+        'new_step_index': int(locked_piece.current_step_index),
+        'next_stage_key': next_step.stage_key if next_step is not None else 'completed',
+        'next_cycle_number': int(next_step.cycle_number or 1) if next_step is not None else 1,
+        'next_stage_label': (
+            next_step.label or ROUTING_STAGE_LABELS.get(next_step.stage_key, next_step.stage_key)
+            if next_step is not None
+            else 'مكتمل'
+        ),
+    }
+
+
+def _sewing_received_total_for_dispatches(dispatches) -> int:
+    total = 0
+    for disp in dispatches:
+        rec = int(getattr(disp, 'received_pieces', 0) or 0)
+        pcs = int(getattr(disp, 'pieces_count', 0) or 0)
+        if rec > 0:
+            total += rec
+        elif (getattr(disp, 'status', '') or '') == 'تم الاستلام' and pcs > 0:
+            total += pcs
+    return total
+
+
+def get_routing_group_expected_quantity(
+    group: ModelRoutingGroup,
+    stage_key: str = 'sewing',
+    *,
+    pieces=None,
+    prefetched_cuts=None,
+    prefetched_qc=None,
+    prefetched_prints=None,
+    prefetched_sewings=None,
+) -> int:
+    """
+    يحسب الكمية المتوقعة/الجاهزة لمجموعة خط سير (مثل تيشرت = صدر + كم):
+    - عند مرحلة المكن (sewing): الحد الأدنى (min) للكميات الجاهزة بين جميع قطع المجموعة.
+    - بعد المكن (qc_after_sewing وما بعدها): إجمالي المستلم من ورش المكن للمجموعة إن وُجد،
+      وإلا الحد الأدنى للكميات المتوقعة بين قطع المجموعة.
+    """
+    canonical = normalize_routing_stage_key(stage_key)
+    model_item = group.model_item
+
+    if canonical in ('qc_after_sewing', 'finishing', 'ironing', 'packaging', 'dozens'):
+        sewings = _load_model_sewings(model_item, prefetched_sewings=prefetched_sewings)
+        grp_sewings = [d for d in sewings if d.routing_group_id == group.pk]
+        rec_total = _sewing_received_total_for_dispatches(grp_sewings)
+        if rec_total > 0:
+            return int(rec_total)
+
+    if pieces is None:
+        grp_pieces = list(
+            ModelRoutingPiece.objects.filter(model_item_id=group.model_item_id, group_id=group.pk)
+            .prefetch_related('steps')
+            .order_by('sort_order', 'id')
+        )
+    else:
+        grp_pieces = list(pieces)
+
+    if not grp_pieces:
+        cuts = _load_model_cuts(model_item, prefetched_cuts=prefetched_cuts)
+        cut_total, _ = _cutting_total_for_group(cuts, group.pk, group.name)
+        return int(cut_total)
+
+    cuts = _load_model_cuts(model_item, prefetched_cuts=prefetched_cuts)
+    qcs = _load_model_qcs(model_item, prefetched_qc=prefetched_qc)
+    prints = _load_model_prints(model_item, prefetched_prints=prefetched_prints)
+
+    piece_qtys = []
+    for p in grp_pieces:
+        qty = get_routing_piece_expected_quantity(
+            p,
+            int(p.current_step_index or 1),
+            prefetched_qc=qcs,
+            prefetched_prints=prints,
+            prefetched_cuts=cuts,
+            group_name=group.name,
+        )
+        piece_qtys.append(max(0, int(qty)))
+
+    return int(min(piece_qtys)) if piece_qtys else 0
+
+
+def get_sewing_ready_units(
+    model: ModelItem,
+    *,
+    prefetched_cuts=None,
+    prefetched_qc=None,
+    prefetched_prints=None,
+    prefetched_sewings=None,
+):
+    """
+    قاعدة «تجميع الجروب عند المكن» لموديلات routing_mode == 'custom':
+    - المجموعات (ModelRoutingGroup):
+      * ممنوع ظهور القطع الفرعية (صدر، كم) ككروت منفصلة في قسم المكن.
+      * يظهر كارت المجموعة الواحدة (تيشرت) في ready_units فقط عندما تصل جميع القطع
+        الفرعية داخل المجموعة إلى مرحلة sewing (current_stage_key == 'sewing') ولا توجد
+        تشغيلة مكن مفتوحة لها بعد.
+      * إذا وصلت قطعة واحدة فقط بينما قطعة أخرى لا تزال في مرحلة سابقة (مثل طباعة دورة 2)،
+        تُرجع المجموعة في waiting_groups مع توضيح القطع الجاهزة والقطع قيد التنفيذ وموقع كل منها.
+      * الكمية الجاهزة للمجموعة = الحد الأدنى (min) للكميات الجاهزة بين القطع المتجمعة.
+    - القطع المنفردة (بدون مجموعة): تظهر بكارتها الخاص في ready_units بمجرد وصولها إلى sewing.
+    """
+    if (getattr(model, 'routing_mode', None) or 'legacy') != 'custom':
+        return {
+            'ready_units': [],
+            'waiting_groups': [],
+            'in_sewing_units': [],
+        }
+
+    groups = sorted(list(model.routing_groups.all()), key=lambda g: (int(g.sort_order or 0), g.pk))
+    pieces = sorted(list(model.routing_pieces.all()), key=lambda p: (int(p.sort_order or 0), p.pk))
+
+    cuts = _load_model_cuts(model, prefetched_cuts=prefetched_cuts)
+    qcs = _load_model_qcs(model, prefetched_qc=prefetched_qc)
+    prints = _load_model_prints(model, prefetched_prints=prefetched_prints)
+    sewings = _load_model_sewings(model, prefetched_sewings=prefetched_sewings)
+
+    pieces_by_group = {}
+    standalone_pieces = []
+    for piece in pieces:
+        if piece.group_id:
+            pieces_by_group.setdefault(piece.group_id, []).append(piece)
+        else:
+            standalone_pieces.append(piece)
+
+    ready_units = []
+    waiting_groups = []
+    in_sewing_units = []
+
+    for grp in groups:
+        grp_pieces = pieces_by_group.get(grp.pk, [])
+        if not grp_pieces:
+            continue
+
+        piece_states = []
+        for p in grp_pieces:
+            steps = get_piece_ordered_steps(p)
+            cur_idx = int(p.current_step_index or 1)
+            cur_step = get_piece_current_step(p, steps=steps)
+            cur_stage = cur_step.stage_key if cur_step is not None else 'completed'
+            cur_cycle = int(cur_step.cycle_number or 1) if cur_step is not None else 1
+            cur_label = (
+                cur_step.label or ROUTING_STAGE_LABELS.get(cur_step.stage_key, cur_step.stage_key)
+                if cur_step is not None
+                else 'مكتمل'
+            )
+            exp_qty = get_routing_piece_expected_quantity(
+                p,
+                cur_idx,
+                prefetched_qc=qcs,
+                prefetched_prints=prints,
+                prefetched_cuts=cuts,
+                group_name=grp.name,
+            )
+            piece_states.append({
+                'piece': p,
+                'piece_id': p.pk,
+                'name': p.name,
+                'current_step_index': cur_idx,
+                'steps_count': len(steps),
+                'current_stage_key': cur_stage,
+                'current_stage_label': ROUTING_STAGE_LABELS.get(cur_stage, 'مكتمل' if cur_stage == 'completed' else cur_stage),
+                'current_step_label': cur_label,
+                'current_cycle_number': cur_cycle,
+                'expected_quantity': int(exp_qty),
+            })
+
+        at_sewing = [ps for ps in piece_states if ps['current_stage_key'] == 'sewing']
+        not_at_sewing = [ps for ps in piece_states if ps['current_stage_key'] != 'sewing']
+
+        if len(at_sewing) == len(piece_states):
+            # جميع قطع المجموعة وصلت لمرحلة المكن -> كارت مجموعة واحدة فقط
+            avail_qty = min(ps['expected_quantity'] for ps in piece_states) if piece_states else 0
+            grp_sewings = [d for d in sewings if d.routing_group_id == grp.pk]
+            open_dispatches = [d for d in grp_sewings if (d.status or '') != 'تم الاستلام']
+            already_sent = sum(int(d.pieces_count or 0) for d in grp_sewings)
+            remaining_qty = max(0, int(avail_qty) - already_sent)
+
+            unit_dict = {
+                'unit_type': 'group',
+                'unit_key': f'group:{grp.pk}',
+                'id': grp.pk,
+                'routing_group_id': grp.pk,
+                'routing_piece_id': None,
+                'name': grp.name,
+                'garment_type': grp.garment_type or 'custom',
+                'sort_order': int(grp.sort_order or 0),
+                'piece_ids': [ps['piece_id'] for ps in piece_states],
+                'piece_names': [ps['name'] for ps in piece_states],
+                'piece_quantities': [
+                    {
+                        'piece_id': ps['piece_id'],
+                        'piece_name': ps['name'],
+                        'quantity': ps['expected_quantity'],
+                    }
+                    for ps in piece_states
+                ],
+                'available_quantity': int(avail_qty),
+                'already_sent': int(already_sent),
+                'remaining_quantity': int(remaining_qty),
+                'has_open_dispatch': bool(open_dispatches),
+                'is_converged': True,
+            }
+            if open_dispatches:
+                in_sewing_units.append(unit_dict)
+            elif remaining_qty > 0 or already_sent == 0:
+                ready_units.append(unit_dict)
+        elif len(at_sewing) > 0:
+            # بعض قطع المجموعة وصلت للمكن بينما أجزاء أخرى لا تزال قيد التنفيذ
+            waiting_groups.append({
+                'routing_group_id': grp.pk,
+                'name': grp.name,
+                'garment_type': grp.garment_type or 'custom',
+                'sort_order': int(grp.sort_order or 0),
+                'total_pieces_count': len(piece_states),
+                'ready_pieces_count': len(at_sewing),
+                'ready_pieces': [
+                    {
+                        'piece_id': ps['piece_id'],
+                        'name': ps['name'],
+                        'current_stage_key': ps['current_stage_key'],
+                        'current_step_label': ps['current_step_label'],
+                        'current_cycle_number': ps['current_cycle_number'],
+                        'expected_quantity': ps['expected_quantity'],
+                    }
+                    for ps in at_sewing
+                ],
+                'pending_pieces': [
+                    {
+                        'piece_id': ps['piece_id'],
+                        'name': ps['name'],
+                        'current_stage_key': ps['current_stage_key'],
+                        'current_stage_label': ps['current_stage_label'],
+                        'current_step_label': ps['current_step_label'],
+                        'current_cycle_number': ps['current_cycle_number'],
+                        'current_step_index': ps['current_step_index'],
+                        'steps_count': ps['steps_count'],
+                        'expected_quantity': ps['expected_quantity'],
+                    }
+                    for ps in not_at_sewing
+                ],
+            })
+
+    # القطع المنفردة غير المرتبطة بمجموعة
+    for p in standalone_pieces:
+        steps = get_piece_ordered_steps(p)
+        cur_idx = int(p.current_step_index or 1)
+        cur_step = get_piece_current_step(p, steps=steps)
+        if cur_step is None or cur_step.stage_key != 'sewing':
+            continue
+
+        exp_qty = get_routing_piece_expected_quantity(
+            p,
+            cur_idx,
+            prefetched_qc=qcs,
+            prefetched_prints=prints,
+            prefetched_cuts=cuts,
+            group_name='',
+        )
+        pc_sewings = [
+            d for d in sewings
+            if d.routing_piece_id == p.pk and d.routing_group_id is None
+        ]
+        open_dispatches = [d for d in pc_sewings if (d.status or '') != 'تم الاستلام']
+        already_sent = sum(int(d.pieces_count or 0) for d in pc_sewings)
+        remaining_qty = max(0, int(exp_qty) - already_sent)
+
+        unit_dict = {
+            'unit_type': 'piece',
+            'unit_key': f'piece:{p.pk}',
+            'id': p.pk,
+            'routing_group_id': None,
+            'routing_piece_id': p.pk,
+            'name': p.name,
+            'garment_type': 'custom',
+            'sort_order': int(p.sort_order or 0),
+            'piece_ids': [p.pk],
+            'piece_names': [p.name],
+            'piece_quantities': [
+                {
+                    'piece_id': p.pk,
+                    'piece_name': p.name,
+                    'quantity': int(exp_qty),
+                }
+            ],
+            'available_quantity': int(exp_qty),
+            'already_sent': int(already_sent),
+            'remaining_quantity': int(remaining_qty),
+            'has_open_dispatch': bool(open_dispatches),
+            'is_converged': True,
+        }
+        if open_dispatches:
+            in_sewing_units.append(unit_dict)
+        elif remaining_qty > 0 or already_sent == 0:
+            ready_units.append(unit_dict)
+
+    return {
+        'ready_units': ready_units,
+        'waiting_groups': waiting_groups,
+        'in_sewing_units': in_sewing_units,
+    }
+
+
+def advance_routing_group_stage(model: ModelItem, group_id: int, completed_stage_key: str):
+    """
+    تقدّم جميع القطع التابعة لمجموعة محددة والواقفة حالياً على completed_stage_key
+    إلى خطوتها التالية معاً داخل معاملة ذرية آمنة لـ PostgreSQL.
+    """
+    if (getattr(model, 'routing_mode', None) or 'legacy') != 'custom':
+        return []
+
+    canonical_stage = normalize_routing_stage_key(completed_stage_key)
+    locked_pieces = list(
+        ModelRoutingPiece.objects.select_for_update()
+        .filter(model_item=model, group_id=group_id)
+        .order_by('sort_order', 'id')
+    )
+    transitions = []
+    for p in locked_pieces:
+        res = advance_routing_piece(p, canonical_stage)
+        if res.get('advanced'):
+            transitions.append({
+                'piece_id': p.pk,
+                'piece_name': p.name,
+                'group_id': p.group_id,
+                'old_step_index': res.get('old_step_index'),
+                'new_step_index': res.get('new_step_index'),
+                'next_stage_key': res.get('next_stage_key'),
+                'next_stage_label': res.get('next_stage_label'),
+            })
+    if transitions:
+        sync_custom_model_status(model, save=False)
+    return transitions
+
+
+def advance_custom_model_pieces_at_stage(
+    model: ModelItem,
+    stage_key: str,
+    *,
+    group_id=None,
+    piece_id=None,
+    part_type=None,
+):
+    """
+    تقدّم قطع الموديل ذي routing_mode == 'custom' الواقفة على stage_key إلى خطوتها التالية.
+    آمنة لـ PostgreSQL (select_for_update على صفوف ModelRoutingPiece بدون outer-join).
+    """
+    if (getattr(model, 'routing_mode', None) or 'legacy') != 'custom':
+        return []
+
+    canonical_stage = normalize_routing_stage_key(stage_key)
+    if canonical_stage == 'dest':
+        canonical_stage = 'dozens'
+
+    qs = ModelRoutingPiece.objects.select_for_update().filter(model_item=model)
+    if group_id is not None:
+        qs = qs.filter(group_id=int(group_id))
+    elif piece_id is not None:
+        qs = qs.filter(pk=int(piece_id))
+
+    locked_pieces = list(qs.order_by('sort_order', 'id'))
+    if not locked_pieces:
+        return []
+
+    target_pieces = locked_pieces
+    if group_id is None and piece_id is None and part_type:
+        from .services_pipeline import normalize_part_key
+        norm_part = normalize_part_key(part_type)
+        group_map = {
+            g.pk: g
+            for g in ModelRoutingGroup.objects.filter(model_item=model)
+        }
+        matched = []
+        for p in locked_pieces:
+            cur_step = get_piece_current_step(p)
+            if cur_step is None or cur_step.stage_key != canonical_stage:
+                continue
+            grp = group_map.get(p.group_id) if p.group_id else None
+            grp_type = (grp.garment_type or '').strip().lower() if grp else ''
+            grp_norm = normalize_part_key(grp.name) if grp else ''
+            pc_norm = normalize_part_key(p.name)
+            if norm_part in (grp_type, grp_norm, pc_norm):
+                matched.append(p)
+        if matched:
+            target_pieces = matched
+
+    transitions = []
+    for p in target_pieces:
+        res = advance_routing_piece(p, canonical_stage)
+        if res.get('advanced'):
+            transitions.append({
+                'piece_id': p.pk,
+                'piece_name': p.name,
+                'group_id': p.group_id,
+                'old_step_index': res.get('old_step_index'),
+                'new_step_index': res.get('new_step_index'),
+                'next_stage_key': res.get('next_stage_key'),
+                'next_stage_label': res.get('next_stage_label'),
+            })
+
+    if transitions:
+        sync_custom_model_status(model, save=False)
+    return transitions
+
+
+def build_routing_live_tracker(
+    model_item: ModelItem,
+    *,
+    groups_out=None,
+    pieces_out=None,
+    prefetched_prints=None,
+    prefetched_sewings=None,
+):
+    """
+    يبني التتبع الحي المنظّم لكل مجموعة وكل قطعة فرعية بداخلها + القطع المنفردة،
+    مع المرحلة الحالية ورقم الدورة ونسبة التقدم step_index / total_steps والحالة الحية.
+    """
+    if (getattr(model_item, 'routing_mode', None) or 'legacy') != 'custom':
+        return {
+            'total_pieces': 0,
+            'completed_pieces': 0,
+            'overall_progress_pct': 0,
+            'groups': [],
+            'standalone_pieces': [],
+            'pieces': [],
+        }
+
+    prints = _load_model_prints(model_item, prefetched_prints=prefetched_prints)
+    sewings = _load_model_sewings(model_item, prefetched_sewings=prefetched_sewings)
+
+    open_print_piece_ids = {
+        d.routing_piece_id
+        for d in prints
+        if d.routing_piece_id and (d.status or '') not in PRINT_RECEIVED_STATUSES
+    }
+    open_sewing_group_ids = {
+        d.routing_group_id
+        for d in sewings
+        if d.routing_group_id and (d.status or '') != 'تم الاستلام'
+    }
+    open_sewing_piece_ids = {
+        d.routing_piece_id
+        for d in sewings
+        if d.routing_piece_id and d.routing_group_id is None and (d.status or '') != 'تم الاستلام'
+    }
+
+    tracker_pieces = []
+    tracker_pieces_by_group = {}
+    standalone_tracker_pieces = []
+
+    for p in (pieces_out or []):
+        total_steps = int(p.get('steps_count') or 0)
+        cur_idx = int(p.get('current_step_index') or 1)
+        is_completed = bool(p.get('is_completed'))
+        cur_stage_key = p.get('current_stage_key') or ('completed' if is_completed else 'design')
+        cycle_num = int(p.get('current_cycle_number') or 1)
+        displayed_step = total_steps if is_completed else (min(cur_idx, total_steps) if total_steps > 0 else 0)
+        progress_pct = (
+            100
+            if is_completed
+            else (int(round((displayed_step / float(total_steps)) * 100)) if total_steps > 0 else 0)
+        )
+
+        if is_completed:
+            status_key = 'completed'
+            status_label = 'مكتملة'
+        elif (
+            (cur_stage_key == 'printing' and p['id'] in open_print_piece_ids)
+            or (
+                cur_stage_key == 'sewing'
+                and (
+                    (p.get('group_id') and p['group_id'] in open_sewing_group_ids)
+                    or p['id'] in open_sewing_piece_ids
+                )
+            )
+            or cur_stage_key in ('cutting', 'finishing', 'ironing', 'packaging', 'dozens')
+        ):
+            status_key = 'in_progress'
+            status_label = 'قيد التنفيذ'
+        else:
+            status_key = 'ready'
+            status_label = 'جاهزة'
+
+        item = {
+            'piece_id': p['id'],
+            'piece_name': p['name'],
+            'group_id': p.get('group_id'),
+            'group_name': p.get('group_name') or '',
+            'current_step_index': displayed_step,
+            'raw_step_index': cur_idx,
+            'total_steps': total_steps,
+            'progress_pct': progress_pct,
+            'current_stage_key': cur_stage_key,
+            'current_stage_label': (
+                'مكتمل الإنتاج'
+                if is_completed
+                else ROUTING_STAGE_LABELS.get(cur_stage_key, cur_stage_key)
+            ),
+            'current_step_label': p.get('current_step_label') or 'مكتمل',
+            'cycle_number': cycle_num,
+            'is_completed': is_completed,
+            'status': status_key,
+            'status_label': status_label,
+            'expected_quantity': int(p.get('expected_quantity') or 0),
+        }
+        tracker_pieces.append(item)
+        if p.get('group_id'):
+            tracker_pieces_by_group.setdefault(p['group_id'], []).append(item)
+        else:
+            standalone_tracker_pieces.append(item)
+
+    tracker_groups = []
+    for g in (groups_out or []):
+        gp = tracker_pieces_by_group.get(g['id'], [])
+        all_at_sewing = bool(gp) and all(item['current_stage_key'] == 'sewing' for item in gp)
+        all_completed = bool(gp) and all(item['is_completed'] for item in gp)
+        avg_pct = (
+            int(round(sum(item['progress_pct'] for item in gp) / float(len(gp))))
+            if gp
+            else 0
+        )
+        tracker_groups.append({
+            'group_id': g['id'],
+            'group_name': g['name'],
+            'garment_type': g.get('garment_type') or 'custom',
+            'is_converged_for_sewing': all_at_sewing,
+            'is_completed': all_completed,
+            'progress_pct': avg_pct,
+            'pieces': gp,
+        })
+
+    completed_count = sum(1 for item in tracker_pieces if item['is_completed'])
+    overall_pct = (
+        int(round(sum(item['progress_pct'] for item in tracker_pieces) / float(len(tracker_pieces))))
+        if tracker_pieces
+        else 0
+    )
+
+    return {
+        'total_pieces': len(tracker_pieces),
+        'completed_pieces': completed_count,
+        'overall_progress_pct': overall_pct,
+        'groups': tracker_groups,
+        'standalone_pieces': standalone_tracker_pieces,
+        'pieces': tracker_pieces,
+    }
+
+
+def build_model_routing_summary(
+    model_item: ModelItem,
+    *,
+    prefetched_cuts=None,
+    prefetched_qc=None,
+    prefetched_prints=None,
+    prefetched_sewings=None,
+):
+    """
+    ملخص خط سير الموديل يُدمج في ModelItemSerializer و StateViewSet بدون N+1 queries.
+    يرجع routing_groups و routing_pieces كاملة (مع الخطوة الحالية والكمية المتوقعة)
+    بالإضافة إلى routing_pieces_summary و routing_cutting_units و routing_sewing_units و routing_live_tracker.
+    """
+    routing_mode = getattr(model_item, 'routing_mode', None) or 'legacy'
+    if routing_mode != 'custom':
+        # الموديلات التقليدية لا تحتاج تحميل أي تفاصيل إضافية
+        return {
+            'routing_mode': routing_mode,
+            'routing_groups': [],
+            'routing_pieces': [],
+            'routing_pieces_summary': [],
+            'routing_cutting_units': [],
+            'routing_sewing_units': {
+                'ready_units': [],
+                'waiting_groups': [],
+                'in_sewing_units': [],
+            },
+            'routing_live_tracker': {
+                'total_pieces': 0,
+                'completed_pieces': 0,
+                'overall_progress_pct': 0,
+                'groups': [],
+                'standalone_pieces': [],
+                'pieces': [],
+            },
+        }
+
+    groups = sorted(list(model_item.routing_groups.all()), key=lambda g: (int(g.sort_order or 0), g.pk))
+    group_name_by_id = {g.pk: g.name for g in groups}
+    group_garment_by_id = {g.pk: (g.garment_type or 'custom') for g in groups}
+    pieces = sorted(list(model_item.routing_pieces.all()), key=lambda p: (int(p.sort_order or 0), p.pk))
+
+    cuts = _load_model_cuts(model_item, prefetched_cuts=prefetched_cuts)
+    qcs = _load_model_qcs(model_item, prefetched_qc=prefetched_qc)
+    prints = _load_model_prints(model_item, prefetched_prints=prefetched_prints)
+    sewings = _load_model_sewings(model_item, prefetched_sewings=prefetched_sewings)
+
+    pieces_by_group = {}
+    for p in pieces:
+        if p.group_id:
+            pieces_by_group.setdefault(p.group_id, []).append(p)
+
+    groups_out = []
+    for g in groups:
+        grp_pieces = pieces_by_group.get(g.pk, [])
+        cut_total, spreads_count = _cutting_total_for_group(cuts, g.pk, g.name)
+        is_cut_done = bool(grp_pieces) and all(
+            not _piece_is_in_design_or_cutting(p) for p in grp_pieces
+        )
+        groups_out.append({
+            'id': g.pk,
+            'name': g.name,
+            'garment_type': g.garment_type or 'custom',
+            'sort_order': int(g.sort_order or 0),
+            'piece_ids': [p.pk for p in grp_pieces],
+            'piece_names': [p.name for p in grp_pieces],
+            'cut_pieces': cut_total,
+            'spreads_count': spreads_count,
+            'is_cutting_completed': is_cut_done,
+        })
+
+    pieces_out = []
+    for p in pieces:
+        steps = get_piece_ordered_steps(p)
+        cur_idx = int(p.current_step_index or 1)
+        cur_step = get_piece_current_step(p, steps=steps)
+        grp_name = group_name_by_id.get(p.group_id, '') if p.group_id else ''
+        expected_qty = get_routing_piece_expected_quantity(
+            p,
+            cur_idx,
+            prefetched_qc=qcs,
+            prefetched_prints=prints,
+            prefetched_cuts=cuts,
+            group_name=grp_name,
+        )
+        # عند مرحلة العد بعد المكن، نعتمد كمية المكن المستلمة للمجموعة/القطعة إن وُجدت
+        if cur_step is not None and cur_step.stage_key == 'qc_after_sewing':
+            if p.group_id:
+                grp_sew_rec = _sewing_received_total_for_dispatches(
+                    [d for d in sewings if d.routing_group_id == p.group_id]
+                )
+                if grp_sew_rec > 0:
+                    expected_qty = grp_sew_rec
+            else:
+                pc_sew_rec = _sewing_received_total_for_dispatches(
+                    [d for d in sewings if d.routing_piece_id == p.pk and d.routing_group_id is None]
+                )
+                if pc_sew_rec > 0:
+                    expected_qty = pc_sew_rec
+
+        is_completed = cur_step is None and len(steps) > 0
+        pieces_out.append({
+            'id': p.pk,
+            'name': p.name,
+            'group_id': p.group_id,
+            'group_name': grp_name,
+            'group_garment_type': group_garment_by_id.get(p.group_id, 'custom') if p.group_id else 'custom',
+            'sort_order': int(p.sort_order or 0),
+            'current_step_index': cur_idx,
+            'current_stage_key': cur_step.stage_key if cur_step is not None else 'completed',
+            'current_cycle_number': int(cur_step.cycle_number or 1) if cur_step is not None else 1,
+            'current_step_label': (
+                cur_step.label or ROUTING_STAGE_LABELS.get(cur_step.stage_key, cur_step.stage_key)
+                if cur_step is not None
+                else 'مكتمل'
+            ),
+            'is_completed': is_completed,
+            'expected_quantity': int(expected_qty),
+            'steps_count': len(steps),
+            'stage_keys': [s.stage_key for s in steps],
+            'steps': [
+                {
+                    'id': s.pk,
+                    'step_index': int(s.step_index),
+                    'stage_key': s.stage_key,
+                    'cycle_number': int(s.cycle_number or 1),
+                    'source_node_id': s.source_node_id or '',
+                    'label': s.label or ROUTING_STAGE_LABELS.get(s.stage_key, s.stage_key),
+                }
+                for s in steps
+            ],
+        })
+
+    cutting_units = get_model_cutting_units(model_item, prefetched_cuts=cuts)
+    sewing_units = get_sewing_ready_units(
+        model_item,
+        prefetched_cuts=cuts,
+        prefetched_qc=qcs,
+        prefetched_prints=prints,
+        prefetched_sewings=sewings,
+    )
+    live_tracker = build_routing_live_tracker(
+        model_item,
+        groups_out=groups_out,
+        pieces_out=pieces_out,
+        prefetched_prints=prints,
+        prefetched_sewings=sewings,
+    )
+
+    return {
+        'routing_mode': routing_mode,
+        'routing_groups': groups_out,
+        'routing_pieces': pieces_out,
+        'routing_pieces_summary': pieces_out,
+        'routing_cutting_units': cutting_units,
+        'routing_sewing_units': sewing_units,
+        'routing_live_tracker': live_tracker,
+    }

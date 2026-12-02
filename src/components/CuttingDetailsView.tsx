@@ -20,7 +20,7 @@ import {
   RotateCcw,
   Pencil
 } from 'lucide-react';
-import { CuttingRecord, CuttingSpreadLayer, GarmentPart, ModelRequirement, PART_EMOJI, getPartLabel, PART_STAGE_LABELS, PartStage } from '../types';
+import { CuttingRecord, CuttingSpreadLayer, GarmentPart, ModelRequirement, ModelRoutingCuttingUnit, PART_EMOJI, getPartLabel, PART_STAGE_LABELS, PartStage } from '../types';
 import { EditSpreadModal } from './EditSpreadModal';
 import { printCuttingOrder } from '../utils/printCuttingOrder';
 import { EndedModelBadge } from './CompletedModelsToggle';
@@ -90,18 +90,104 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
   const sizeCategoryName =
     (model && sizeDefs.find((s) => s.id === model.size_category_id)?.name) || '';
 
+  // Dynamic routing units (المجموعات + القطع المنفردة) for custom-routing models
+  const isCustomRouting = model?.routing_mode === 'custom';
+  const customCuttingUnits: ModelRoutingCuttingUnit[] = React.useMemo(() => {
+    if (!isCustomRouting || !model) return [];
+    if (Array.isArray(model.routing_cutting_units) && model.routing_cutting_units.length > 0) {
+      return model.routing_cutting_units;
+    }
+    const groups = model.routing_groups || [];
+    const pieces = model.routing_pieces || model.routing_pieces_summary || [];
+    const units: ModelRoutingCuttingUnit[] = groups.map((g) => {
+      const grpPieces = pieces.filter((p) => Number(p.group_id) === Number(g.id));
+      return {
+        unit_type: 'group',
+        unit_key: `group:${g.id}`,
+        id: Number(g.id),
+        routing_group_id: Number(g.id),
+        routing_piece_id: null,
+        name: g.name,
+        garment_type: g.garment_type || 'custom',
+        sort_order: Number(g.sort_order || 0),
+        piece_ids: grpPieces.map((p) => p.id),
+        piece_names: g.piece_names || grpPieces.map((p) => p.name),
+        cut_pieces: Number(g.cut_pieces || 0),
+        spreads_count: Number(g.spreads_count || 0),
+        is_cutting_completed: Boolean(g.is_cutting_completed)
+      };
+    });
+    pieces
+      .filter((p) => !p.group_id)
+      .forEach((p) => {
+        const curStage = p.current_stage_key || 'design';
+        units.push({
+          unit_type: 'piece',
+          unit_key: `piece:${p.id}`,
+          id: p.id,
+          routing_group_id: null,
+          routing_piece_id: p.id,
+          name: p.name,
+          garment_type: 'custom',
+          sort_order: Number(p.sort_order || 0),
+          piece_ids: [p.id],
+          piece_names: [p.name],
+          cut_pieces: 0,
+          spreads_count: 0,
+          is_cutting_completed: curStage !== 'design' && curStage !== 'cutting'
+        });
+      });
+    return units;
+  }, [isCustomRouting, model]);
+
+  const [selectedUnitKey, setSelectedUnitKey] = useState<string>(
+    () => customCuttingUnits[0]?.unit_key || ''
+  );
+  const selectedCuttingUnit =
+    isCustomRouting
+      ? customCuttingUnits.find((u) => u.unit_key === selectedUnitKey) || customCuttingUnits[0] || null
+      : null;
+
+  const recordMatchesCustomUnit = (
+    rec: (typeof modelCuttingRecords)[number],
+    unit: ModelRoutingCuttingUnit
+  ): boolean => {
+    const recGroupId = rec.routing_group_id ?? rec.routingGroupId ?? null;
+    const recPieceId = rec.routing_piece_id ?? rec.routingPieceId ?? null;
+    if (unit.routing_group_id && recGroupId) {
+      return Number(recGroupId) === Number(unit.routing_group_id);
+    }
+    if (unit.routing_piece_id && recPieceId) {
+      return Number(recPieceId) === Number(unit.routing_piece_id);
+    }
+    if (!recGroupId && !recPieceId) {
+      const recPart = String(rec.part_type || rec.partType || '').trim().toLowerCase();
+      return recPart === unit.name.trim().toLowerCase();
+    }
+    return false;
+  };
+
   // Garment parts for this model — each part is cut & counted independently.
   const modelParts = getModelParts(modelId);
   // Per-part stages: a part that already left cutting can never be finished again.
   const partStages = getPartStages(modelId);
   const isPartCuttingCompleted = (part: GarmentPart) => stageBeyond(partStages[part], 'cutting');
-  const isAllCuttingCompleted = modelParts.every((part) => isPartCuttingCompleted(part));
+  const isAllCuttingCompleted = isCustomRouting
+    ? customCuttingUnits.length > 0 && customCuttingUnits.every((u) => u.is_cutting_completed)
+    : modelParts.every((part) => isPartCuttingCompleted(part));
   const [selectedPart, setSelectedPart] = useState<GarmentPart>(
     () => modelParts[0] || 'shirt'
   );
-  const partRecords = modelCuttingRecords.filter(
-    (r) => normalizePartKey(r.part_type || r.partType || 'shirt') === selectedPart
-  );
+  const activeSelectionLabel =
+    isCustomRouting && selectedCuttingUnit
+      ? selectedCuttingUnit.name
+      : getPartLabel(selectedPart);
+
+  const partRecords = isCustomRouting && selectedCuttingUnit
+    ? modelCuttingRecords.filter((r) => recordMatchesCustomUnit(r, selectedCuttingUnit))
+    : modelCuttingRecords.filter(
+        (r) => normalizePartKey(r.part_type || r.partType || 'shirt') === selectedPart
+      );
   const isSubCutRecord = (rec: (typeof modelCuttingRecords)[number]) =>
     Boolean(rec.is_sub_cut ?? rec.isSubCut ?? false);
   // الفرشات الأساسية وحدها تُجمع على عدد القطع؛ القصّات/الأجزاء الفرعية للقماش فقط.
@@ -109,13 +195,43 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
   const subCutPartRecords = partRecords.filter((rec) => isSubCutRecord(rec));
 
   // ألوان هذه القطعة وحدها (لا تُخلط مطلقاً مع ألوان قطعة أخرى في نفس الموديل).
-  const partColors = getModelColorList(modelId, selectedPart);
+  const resolvedPartForColors: GarmentPart =
+    isCustomRouting && selectedCuttingUnit
+      ? normalizePartKey(selectedCuttingUnit.garment_type !== 'custom' ? selectedCuttingUnit.garment_type : selectedCuttingUnit.name)
+      : selectedPart;
+  const rawPartColors = getModelColorList(modelId, resolvedPartForColors);
+  const partColors =
+    rawPartColors.length > 0
+      ? rawPartColors
+      : isCustomRouting
+      ? getModelColorList(modelId)
+      : rawPartColors;
   const hasRegisteredColors = partColors.length > 0;
   const availableColors: string[] = hasRegisteredColors
     ? partColors
     : model
       ? [`اللون الأساسي (${model.model_code})`]
       : [];
+
+  const handleSelectCustomUnit = (unit: ModelRoutingCuttingUnit) => {
+    setSelectedUnitKey(unit.unit_key);
+    setSubCutLabel('');
+    const partHint = normalizePartKey(
+      unit.garment_type !== 'custom' ? unit.garment_type : unit.name
+    );
+    const colors = getModelColorList(modelId, partHint);
+    const fallbackColors = colors.length > 0 ? colors : getModelColorList(modelId);
+    const firstColor = fallbackColors[0] || (model ? `اللون الأساسي (${model.model_code})` : '');
+    setSpreadLayers([
+      {
+        color_name: firstColor,
+        layers_count: 50,
+        layer_weight: 0,
+        shade_degree: '',
+        isCustomColor: false
+      }
+    ]);
+  };
 
   const handleSelectPart = (part: GarmentPart) => {
     setSelectedPart(part);
@@ -160,11 +276,15 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
   // إبقاء القطعة المختارة ضمن قطع الموديل الفعلية (بعد أي تعديل في التصميم)
   // وإعادة ضبط ألوان الفرشة على ألوان هذه القطعة فقط.
   useEffect(() => {
-    if (modelParts.length > 0 && !modelParts.includes(selectedPart)) {
+    if (isCustomRouting && customCuttingUnits.length > 0) {
+      if (!customCuttingUnits.some((u) => u.unit_key === selectedUnitKey)) {
+        handleSelectCustomUnit(customCuttingUnits[0]);
+      }
+    } else if (modelParts.length > 0 && !modelParts.includes(selectedPart)) {
       handleSelectPart(modelParts[0]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modelParts.join('|'), selectedPart]);
+  }, [isCustomRouting, customCuttingUnits.map((u) => u.unit_key).join('|'), selectedUnitKey, modelParts.join('|'), selectedPart]);
 
   // حالة إرجاع فائض القماش إلى المخزن (إدخال مباشر داخل بطاقة كل بند)
   const [surplusDrafts, setSurplusDrafts] = useState<Record<string, SurplusDraft>>({});
@@ -437,7 +557,16 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
         clientId: reqId,
         // يتم توليد رقم الفرشة تلقائياً على الباك إند داخل قفل الموديل لمنع أي تكرار.
         spreadNumber: undefined as unknown as number,
-        partType: selectedPart,
+        partType: isCustomRouting && selectedCuttingUnit
+          ? normalizePartKey(selectedCuttingUnit.garment_type !== 'custom' ? selectedCuttingUnit.garment_type : selectedCuttingUnit.name)
+          : selectedPart,
+        ...(isCustomRouting && selectedCuttingUnit
+          ? {
+              routingGroupId: selectedCuttingUnit.routing_group_id,
+              routingPieceId: selectedCuttingUnit.routing_piece_id,
+              partLabel: selectedCuttingUnit.name
+            }
+          : {}),
         isSubCut,
         subCutLabel: subCutLabel.trim(),
         spreaderName: spreaderName.trim(),
@@ -480,7 +609,64 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
     }
   };
 
+  const handleFinishCustomUnit = (unit?: ModelRoutingCuttingUnit) => {
+    const targetUnits = unit
+      ? [unit].filter((u) => !u.is_cutting_completed)
+      : customCuttingUnits.filter((u) => !u.is_cutting_completed);
+    if (targetUnits.length === 0) {
+      alert('تم إنهاء قص هذه الوحدات وتحويلها للمرحلة التالية مسبقاً ولا يمكن إعادة تحويلها.');
+      return;
+    }
+    const emptyUnits = targetUnits.filter((u) => {
+      const unitCut = modelCuttingRecords
+        .filter((r) => !isSubCutRecord(r) && recordMatchesCustomUnit(r, u))
+        .reduce((sum, r) => sum + (Number(r.pieces_count ?? r.piecesCount ?? 0) || 0), 0);
+      return unitCut <= 0;
+    });
+    if (emptyUnits.length > 0) {
+      const emptyNames = emptyUnits.map((u) => u.name).join(' / ');
+      alert(
+        `لا يمكن إنهاء قص (${emptyNames}) لأن عدد القطع المقصوصة يساوي 0! يرجى تسجيل فرشة قص أساسية لكل وحدة أولاً.`
+      );
+      return;
+    }
+    const labelText = targetUnits
+      .map((u) =>
+        u.piece_names.length > 1 ? `${u.name} (${u.piece_names.join(' + ')})` : u.name
+      )
+      .join(' + ');
+    if (
+      !window.confirm(
+        `هل أنت متأكد من إنهاء قص [${labelText}] وترحيل القطع تلقائياً إلى خطوتها التالية في خط السير؟`
+      )
+    ) {
+      return;
+    }
+    finishCuttingToQC(
+      modelId,
+      canWriteNotes ? cuttingNotes.trim() : '',
+      undefined,
+      unit
+        ? {
+            routingGroupId: unit.routing_group_id,
+            routingPieceId: unit.routing_piece_id,
+            label: unit.name
+          }
+        : { label: labelText }
+    );
+    const remainingUnits = customCuttingUnits.filter(
+      (u) => !u.is_cutting_completed && !targetUnits.some((t) => t.unit_key === u.unit_key)
+    );
+    if (remainingUnits.length === 0) {
+      onFinishedToQC();
+    }
+  };
+
   const handleFinishCutting = (parts?: GarmentPart[]) => {
+    if (isCustomRouting) {
+      handleFinishCustomUnit(undefined);
+      return;
+    }
     const requestedParts = parts && parts.length > 0 ? parts : modelParts;
     // فقط القطع التي ما زالت فعلياً في مرحلة القص قابلة للإنهاء.
     const targetParts = requestedParts.filter((part) => !isPartCuttingCompleted(part));
@@ -594,28 +780,63 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
         </div>
       </div>
 
-      {/* Garment part selector — each part is cut & counted independently */}
+      {/* Garment part / Routing cutting unit selector */}
       <div className="flex items-center gap-2 flex-wrap bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-4 py-3 shadow-sm">
-        <span className="text-xs font-extrabold text-slate-500 dark:text-slate-400">القطعة:</span>
-        {modelParts.map((part) => (
-          <button
-            key={part}
-            type="button"
-            onClick={() => handleSelectPart(part)}
-            className={`px-4 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
-              selectedPart === part
-                ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                : 'bg-white dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500'
-            }`}
-          >
-            {getPartLabel(part)}
-            <span className="ms-1.5 text-[10px] opacity-90">
-              ({Number(model.cut_summary?.[part] ?? 0).toLocaleString('en-US')} من {Number(model.target_cut_quantity || 0).toLocaleString('en-US')})
-            </span>
-          </button>
-        ))}
+        <span className="text-xs font-extrabold text-slate-500 dark:text-slate-400">
+          {isCustomRouting ? 'وحدة القص:' : 'القطعة:'}
+        </span>
+        {isCustomRouting && customCuttingUnits.length > 0
+          ? customCuttingUnits.map((unit) => {
+              const unitCut = modelCuttingRecords
+                .filter((r) => !isSubCutRecord(r) && recordMatchesCustomUnit(r, unit))
+                .reduce((sum, r) => sum + (Number(r.pieces_count ?? r.piecesCount ?? 0) || 0), 0);
+              const active = selectedCuttingUnit?.unit_key === unit.unit_key;
+              return (
+                <button
+                  key={unit.unit_key}
+                  type="button"
+                  onClick={() => handleSelectCustomUnit(unit)}
+                  className={`px-4 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer inline-flex items-center gap-1.5 ${
+                    active
+                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                      : 'bg-white dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500'
+                  }`}
+                >
+                  <span>{unit.name}</span>
+                  {unit.unit_type === 'group' && unit.piece_names.length > 0 && (
+                    <span
+                      className={`text-[10px] font-semibold ${
+                        active ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      • يغذّي: {unit.piece_names.join(' + ')}
+                    </span>
+                  )}
+                  <span className="ms-1 text-[10px] opacity-90">
+                    ({unitCut.toLocaleString('en-US')} من {Number(model.target_cut_quantity || 0).toLocaleString('en-US')})
+                  </span>
+                </button>
+              );
+            })
+          : modelParts.map((part) => (
+              <button
+                key={part}
+                type="button"
+                onClick={() => handleSelectPart(part)}
+                className={`px-4 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
+                  selectedPart === part
+                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                    : 'bg-white dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500'
+                }`}
+              >
+                {getPartLabel(part)}
+                <span className="ms-1.5 text-[10px] opacity-90">
+                  ({Number(model.cut_summary?.[part] ?? 0).toLocaleString('en-US')} من {Number(model.target_cut_quantity || 0).toLocaleString('en-US')})
+                </span>
+              </button>
+            ))}
         <span className="ms-auto text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
-          إجمالي هذه القطعة: {totalPiecesProduced.toLocaleString('en-US')} قطعة
+          إجمالي {activeSelectionLabel}: {totalPiecesProduced.toLocaleString('en-US')} قطعة
         </span>
       </div>
 
@@ -917,7 +1138,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
               <h2 className="text-base font-extrabold text-indigo-700 dark:text-indigo-400 flex items-center gap-2">
                 <Layers className="w-5 h-5" />
                 <span>
-                  📝 تسجيل فرشة قص جديدة — {getPartLabel(selectedPart)} (فرشة #{partRecords.length + 1})
+                  📝 تسجيل فرشة قص جديدة — {activeSelectionLabel} (فرشة #{partRecords.length + 1})
                 </span>
               </h2>
               <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 text-[11px] font-black">
@@ -928,8 +1149,42 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
             {canEdit ? (
               isAddingSpread ? (
                 <form onSubmit={handleSubmitSpread} className="space-y-4">
-                  {/* Step 0: Which garment part this spread belongs to */}
-                  {modelParts.length > 1 && (
+                  {/* Step 0: Which garment part / routing cutting unit this spread belongs to */}
+                  {isCustomRouting && customCuttingUnits.length > 0 ? (
+                    <div className="p-3.5 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 space-y-2">
+                      <label className="block text-xs font-extrabold text-indigo-900 dark:text-indigo-200">
+                        0️⃣ هذه الفرشة خاصة بـ (مجموعة أو قطعة خط السير)
+                      </label>
+                      <div className="flex flex-wrap gap-2">
+                        {customCuttingUnits.map((unit) => {
+                          const active = selectedCuttingUnit?.unit_key === unit.unit_key;
+                          return (
+                            <button
+                              key={unit.unit_key}
+                              type="button"
+                              onClick={() => handleSelectCustomUnit(unit)}
+                              className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer text-right ${
+                                active
+                                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                  : 'bg-white dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500'
+                              }`}
+                            >
+                              <div className="font-extrabold">{unit.name}</div>
+                              {unit.unit_type === 'group' && unit.piece_names.length > 0 && (
+                                <div
+                                  className={`text-[10px] font-semibold mt-0.5 ${
+                                    active ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'
+                                  }`}
+                                >
+                                  يغذّي: {unit.piece_names.join(' + ')}
+                                </div>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : modelParts.length > 1 ? (
                     <div className="p-3.5 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 space-y-2">
                       <label className="block text-xs font-extrabold text-indigo-900 dark:text-indigo-200">
                         0️⃣ هذه الفرشة خاصة بـ
@@ -951,7 +1206,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                         ))}
                       </div>
                     </div>
-                  )}
+                  ) : null}
 
                   {/* Step 0.5: نوع الفرشة — قطعة أساسية أم قصة / جزء فرعي */}
                   <div className="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 space-y-2">
@@ -1328,7 +1583,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
 
           <div className="mt-6 pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
             <span>
-              إجمالي فرشات {getPartLabel(selectedPart)}:{' '}
+              إجمالي فرشات {activeSelectionLabel}:{' '}
               <strong className="text-slate-900 dark:text-slate-100">{partRecords.length}</strong>
               {subCutPartRecords.length > 0 && (
                 <span className="text-amber-700 dark:text-amber-300 font-bold">
@@ -1364,7 +1619,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                   <span className="text-indigo-600 dark:text-indigo-400">{model.model_code}</span>
                 </h2>
                 <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
-                  إجمالي فرشات {getPartLabel(selectedPart)} المسجلة: {partRecords.length} فرشة
+                  إجمالي فرشات {activeSelectionLabel} المسجلة: {partRecords.length} فرشة
                   {subCutPartRecords.length > 0 && (
                     <span className="text-amber-700 dark:text-amber-300 font-black">
                       {' '}
@@ -1581,50 +1836,96 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
               <>
                 <div className="flex items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400">
                   <Scissors className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>إنهاء قص القطع بشكل مستقل (كل قطعة تنتقل للفرز على حدة):</span>
+                  <span>
+                    {isCustomRouting
+                      ? 'إنهاء قص كل وحدة بشكل مستقل (تنتقل القطع تلقائياً لخطوتها التالية في خط السير):'
+                      : 'إنهاء قص القطع بشكل مستقل (كل قطعة تنتقل للفرز على حدة):'}
+                  </span>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {modelParts.map((part) => {
-                    const partSpreadCount = modelCuttingRecords.filter(
-                      (r) =>
-                        !isSubCutRecord(r) &&
-                        normalizePartKey(r.part_type || r.partType || 'shirt') === part
-                    ).length;
-                    const isCompleted = isPartCuttingCompleted(part);
-                    return (
-                      <button
-                        key={part}
-                        type="button"
-                        onClick={() => handleFinishCutting([part])}
-                        disabled={partSpreadCount === 0 || isCompleted}
-                        className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full font-extrabold text-xs border transition ${
-                          isCompleted
-                            ? 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700 cursor-not-allowed'
-                            : partSpreadCount === 0
-                            ? 'bg-slate-100 dark:bg-slate-800/60 text-slate-400 dark:text-slate-500 border-slate-200 dark:border-slate-700 cursor-not-allowed'
-                            : 'bg-white dark:bg-slate-800 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer'
-                        }`}
-                      >
-                        {isCompleted ? (
-                          <>
-                            <Lock className="w-3.5 h-3.5" />
-                            <span>
-                              تم إنهاء قص {getPartLabel(part)} — خرجت إلى (
-                              {PART_STAGE_LABELS[(partStages[part] || 'cutting') as PartStage]})
-                            </span>
-                          </>
-                        ) : (
-                          <>
-                            <span>{PART_EMOJI[part]}</span>
-                            <span>إنهاء قص {getPartLabel(part)}</span>
-                            <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500">
-                              ({partSpreadCount} فرشة)
-                            </span>
-                          </>
-                        )}
-                      </button>
-                    );
-                  })}
+                  {isCustomRouting && customCuttingUnits.length > 0
+                    ? customCuttingUnits.map((unit) => {
+                        const unitSpreadCount = modelCuttingRecords.filter(
+                          (r) => !isSubCutRecord(r) && recordMatchesCustomUnit(r, unit)
+                        ).length;
+                        const isCompleted = unit.is_cutting_completed;
+                        return (
+                          <button
+                            key={unit.unit_key}
+                            type="button"
+                            onClick={() => handleFinishCustomUnit(unit)}
+                            disabled={unitSpreadCount === 0 || isCompleted}
+                            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full font-extrabold text-xs border transition ${
+                              isCompleted
+                                ? 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700 cursor-not-allowed'
+                                : unitSpreadCount === 0
+                                ? 'bg-slate-100 dark:bg-slate-800/60 text-slate-400 dark:text-slate-500 border-slate-200 dark:border-slate-700 cursor-not-allowed'
+                                : 'bg-white dark:bg-slate-800 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer'
+                            }`}
+                          >
+                            {isCompleted ? (
+                              <>
+                                <Lock className="w-3.5 h-3.5" />
+                                <span>تم إنهاء قص {unit.name}</span>
+                              </>
+                            ) : (
+                              <>
+                                <span>✂️</span>
+                                <span>إنهاء قص {unit.name}</span>
+                                {unit.unit_type === 'group' && unit.piece_names.length > 0 && (
+                                  <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
+                                    (يغذّي: {unit.piece_names.join(' + ')})
+                                  </span>
+                                )}
+                                <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500">
+                                  ({unitSpreadCount} فرشة)
+                                </span>
+                              </>
+                            )}
+                          </button>
+                        );
+                      })
+                    : modelParts.map((part) => {
+                        const partSpreadCount = modelCuttingRecords.filter(
+                          (r) =>
+                            !isSubCutRecord(r) &&
+                            normalizePartKey(r.part_type || r.partType || 'shirt') === part
+                        ).length;
+                        const isCompleted = isPartCuttingCompleted(part);
+                        return (
+                          <button
+                            key={part}
+                            type="button"
+                            onClick={() => handleFinishCutting([part])}
+                            disabled={partSpreadCount === 0 || isCompleted}
+                            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full font-extrabold text-xs border transition ${
+                              isCompleted
+                                ? 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700 cursor-not-allowed'
+                                : partSpreadCount === 0
+                                ? 'bg-slate-100 dark:bg-slate-800/60 text-slate-400 dark:text-slate-500 border-slate-200 dark:border-slate-700 cursor-not-allowed'
+                                : 'bg-white dark:bg-slate-800 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer'
+                            }`}
+                          >
+                            {isCompleted ? (
+                              <>
+                                <Lock className="w-3.5 h-3.5" />
+                                <span>
+                                  تم إنهاء قص {getPartLabel(part)} — خرجت إلى (
+                                  {PART_STAGE_LABELS[(partStages[part] || 'cutting') as PartStage]})
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <span>{PART_EMOJI[part]}</span>
+                                <span>إنهاء قص {getPartLabel(part)}</span>
+                                <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500">
+                                  ({partSpreadCount} فرشة)
+                                </span>
+                              </>
+                            )}
+                          </button>
+                        );
+                      })}
                 </div>
                 {isAllCuttingCompleted ? (
                   <button

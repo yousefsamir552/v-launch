@@ -22,6 +22,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { ZoomableImage } from './ZoomableImage';
 import { ModelChatterPanel } from './ModelChatterPanel';
+import { ModelRoutingLiveTrackerPanel } from './ModelRoutingLiveTrackerSection';
 import {
   DesignModel,
   GarmentPart,
@@ -510,14 +511,31 @@ export const UnifiedModelCardsView: React.FC<{
                       {sizeDef ? ` • ${sizeDef.name}` : ''}
                     </p>
                     <div className="flex flex-wrap gap-1 mt-1.5">
-                      {parts.map((part) => (
-                        <span
-                          key={part}
-                          className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-bold"
-                        >
-                          {PART_EMOJI[part]} {getPartLabel(part)}
-                        </span>
-                      ))}
+                      {model.routing_mode === 'custom' && model.routing_live_tracker && model.routing_live_tracker.total_pieces > 0 ? (
+                        <>
+                          <span className="px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 text-[10px] font-black">
+                            🔀 خط سير ({model.routing_live_tracker.overall_progress_pct}%)
+                          </span>
+                          {model.routing_live_tracker.pieces.slice(0, 2).map((pc) => (
+                            <span
+                              key={pc.piece_id}
+                              className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-bold"
+                            >
+                              {pc.piece_name}: {pc.current_stage_label}
+                              {pc.cycle_number > 1 ? ` 🔄${pc.cycle_number}` : ''}
+                            </span>
+                          ))}
+                        </>
+                      ) : (
+                        parts.map((part) => (
+                          <span
+                            key={part}
+                            className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-bold"
+                          >
+                            {PART_EMOJI[part]} {getPartLabel(part)}
+                          </span>
+                        ))
+                      )}
                     </div>
                   </div>
                 </div>
@@ -795,6 +813,11 @@ export const UnifiedModelCardsView: React.FC<{
                   })()}
                 </section>
 
+                {/* Dynamic Routing Live Tracker (موقف كل قطعة / خط سير الموديل حالياً) */}
+                {model.routing_mode === 'custom' && (
+                  <ModelRoutingLiveTrackerPanel model={model} />
+                )}
+
                 {/* 2. Cutting & Fabric */}
                 <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
                   <h3 className="text-sm font-black text-slate-800 dark:text-slate-100 flex items-center gap-2">
@@ -895,7 +918,8 @@ export const UnifiedModelCardsView: React.FC<{
                             return (
                               <tr key={d.id}>
                                 <td className="py-2 font-bold text-slate-800 dark:text-slate-200">
-                                  {d.piece_label || getPartLabel(d.piece_type || 'shirt')}
+                                  {d.routing_piece_name || d.piece_label || getPartLabel(d.piece_type || 'shirt')}
+                                  {Number(d.cycle_number || 1) > 1 ? ` (دورة ${d.cycle_number})` : ''}
                                 </td>
                                 <td className="py-2 font-bold text-teal-800 dark:text-teal-300">{d.shop_name}</td>
                                 <td className="py-2 text-center tabular-nums text-slate-800 dark:text-slate-200">{fmtInt(sent)}</td>
@@ -969,7 +993,7 @@ export const UnifiedModelCardsView: React.FC<{
                             return (
                               <tr key={d.id}>
                                 <td className="py-2 font-bold text-slate-800 dark:text-slate-200">
-                                  {d.piece_label || getPartLabel(d.piece_type || 'shirt')}
+                                  {d.routing_group_name || d.routing_piece_name || d.piece_label || getPartLabel(d.piece_type || 'shirt')}
                                 </td>
                                 <td className="py-2 font-bold text-emerald-800 dark:text-emerald-300">
                                   {d.workshop_name}

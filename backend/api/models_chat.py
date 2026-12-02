@@ -7,7 +7,7 @@ from django.db import models
 from django.utils import timezone
 
 from .models_auth import UserProfile
-from .storage_r2 import delete_object_by_key
+from .storage_r2 import delete_chat_media_object
 
 logger = logging.getLogger(__name__)
 
@@ -507,7 +507,7 @@ def purge_expired_deleted_chat_messages(now=None) -> dict:
         storage_key = (msg.media_storage_key or '').strip()
         if storage_key and not is_media_storage_key_in_use(storage_key, exclude_message_id=msg.pk):
             try:
-                if delete_object_by_key(storage_key):
+                if delete_chat_media_object(storage_key):
                     media_deleted_count += 1
             except Exception as exc:
                 logger.warning('Error deleting expired chat media (key=%s): %s', storage_key, exc)

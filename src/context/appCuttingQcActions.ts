@@ -91,6 +91,9 @@ export const buildCuttingQcActions = (ctx: AppInternalContext) => {
     shadeDegree?: string;
     notes?: string;
     partType?: GarmentPart;
+    routingGroupId?: number | null;
+    routingPieceId?: number | null;
+    partLabel?: string;
     isSubCut?: boolean;
     subCutLabel?: string;
     clientId?: string;
@@ -156,8 +159,12 @@ export const buildCuttingQcActions = (ctx: AppInternalContext) => {
       model_id: data.modelId,
       spread_number: spreadNumber,
       spreadNumber: spreadNumber,
-      part_type: partType,
-      partType: partType,
+      part_type: data.partLabel || partType,
+      partType: data.partLabel || partType,
+      routing_group_id: data.routingGroupId ?? null,
+      routingGroupId: data.routingGroupId ?? null,
+      routing_piece_id: data.routingPieceId ?? null,
+      routingPieceId: data.routingPieceId ?? null,
       is_sub_cut: isSubCut,
       isSubCut: isSubCut,
       sub_cut_label: subCutLabel,
@@ -267,7 +274,9 @@ export const buildCuttingQcActions = (ctx: AppInternalContext) => {
         client_id: recId,
         model_id: data.modelId,
         spread_number: spreadNumber,
-        part_type: partType,
+        part_type: data.partLabel || partType,
+        ...(data.routingGroupId ? { routing_group_id: data.routingGroupId } : {}),
+        ...(data.routingPieceId ? { routing_piece_id: data.routingPieceId } : {}),
         is_sub_cut: isSubCut,
         sub_cut_label: subCutLabel,
         spreader_name: cleanSpreader,
@@ -284,6 +293,9 @@ export const buildCuttingQcActions = (ctx: AppInternalContext) => {
       })
       .then((saved) => {
         setCuttingRecords((prev) => prev.map((r) => (r.id === recId ? saved : r)));
+        if (data.routingGroupId || data.routingPieceId) {
+          refreshState();
+        }
         if (isSubCut) {
           logAction('القص', `تسجيل قصة فرعية #${spreadNumber} (${subCutLabel}) للموديل: ${totalPieces} قطعة — تُحسب قماشاً فقط ولا تُضاف لعدد القطع`);
           addFlashMessage(`تم تسجيل القصة الفرعية #${spreadNumber} (${subCutLabel}) بنجاح — لا تُضاف لعدد القطع المقصوصة`);
@@ -559,32 +571,47 @@ export const buildCuttingQcActions = (ctx: AppInternalContext) => {
       });
   };
 
-  const finishCuttingToQC = (modelId: string, notes?: string, parts?: GarmentPart[]) => {
+  const finishCuttingToQC = (
+    modelId: string,
+    notes?: string,
+    parts?: GarmentPart[],
+    routingTarget?: { routingGroupId?: number | null; routingPieceId?: number | null; label?: string }
+  ) => {
     const model = models.find((m) => m.id === modelId);
     const cleanNotes = canAddCuttingNotes() ? (notes?.trim() || '') : '';
+    const isCustomRouting = model?.routing_mode === 'custom';
     const targetParts =
       parts && parts.length > 0 ? parts.map((part) => normalizePartKey(part)) : undefined;
-    const partsLabel = targetParts
+    const partsLabel = routingTarget?.label
+      ? routingTarget.label
+      : targetParts
       ? targetParts.map((part) => getPartLabel(part)).join(' + ')
       : 'جميع القطع';
 
-    setModels((prev) =>
-      prev.map((m) =>
-        m.id === modelId ? patchModelPartsStage(m, 'qc_before_print', targetParts) : m
-      )
-    );
+    if (!isCustomRouting) {
+      setModels((prev) =>
+        prev.map((m) =>
+          m.id === modelId ? patchModelPartsStage(m, 'qc_before_print', targetParts) : m
+        )
+      );
+    }
 
     api
       .finishCuttingToQC(
         modelId,
         currentUser?.real_name || 'مسؤول القص',
         cleanNotes,
-        targetParts
+        isCustomRouting ? undefined : targetParts,
+        routingTarget
       )
       .then((savedModel) => {
         setModels((prev) => prev.map((m) => (m.id === modelId ? savedModel : m)));
-        logAction('القص', `إنهاء قص [${partsLabel}] من الموديل ${model?.model_code} وتحويلها للعد والفرز قبل الطباعة`);
-        addFlashMessage(`تم إنهاء قص [${partsLabel}] وتحويلها لقسم الفرز (العد قبل الطباعة) بنجاح`);
+        logAction('القص', `إنهاء قص [${partsLabel}] من الموديل ${model?.model_code} وتحويلها للمرحلة التالية`);
+        addFlashMessage(
+          isCustomRouting
+            ? `تم إنهاء قص [${partsLabel}] وترحيل القطع تلقائياً حسب خط السير المخصص بنجاح`
+            : `تم إنهاء قص [${partsLabel}] وتحويلها لقسم الفرز (العد قبل الطباعة) بنجاح`
+        );
       })
       .catch((err) => {
         refreshState();
@@ -743,6 +770,10 @@ export const buildCuttingQcActions = (ctx: AppInternalContext) => {
     matrixEntries: QCMatrixCellInput[];
     notes?: string;
     partType?: GarmentPart;
+    routingGroupId?: number | null;
+    routingPieceId?: number | null;
+    routingStepIndex?: number | null;
+    cycleNumber?: number;
   }) => {
     const allowNotes =
       data.stage === 'before_print' ? canAddQCBeforePrintNotes() : canAddQCAfterPrintNotes();
@@ -760,6 +791,10 @@ export const buildCuttingQcActions = (ctx: AppInternalContext) => {
         model_id: data.modelId,
         stage: data.stage,
         part_type: partType,
+        ...(data.routingGroupId ? { routing_group_id: data.routingGroupId } : {}),
+        ...(data.routingPieceId ? { routing_piece_id: data.routingPieceId } : {}),
+        ...(data.routingStepIndex ? { routing_step_index: data.routingStepIndex } : {}),
+        ...(data.cycleNumber ? { cycle_number: data.cycleNumber } : {}),
         matrix_entries: entries,
         notes: cleanNotes,
         inspector_name: inspector,
@@ -771,15 +806,20 @@ export const buildCuttingQcActions = (ctx: AppInternalContext) => {
         }
         if (Array.isArray(res.qcRecords)) {
           setQcRecords((prev) => {
-            // Only replace this part's cells; keep the other parts' records intact.
-            const otherRecords = prev.filter(
-              (q) =>
-                !(
-                  q.model_id === data.modelId &&
-                  q.stage === data.stage &&
-                  (q.part_type || 'shirt') === partType
-                )
-            );
+            const otherRecords = prev.filter((q) => {
+              if (q.model_id !== data.modelId || q.stage !== data.stage) return true;
+              if (data.routingPieceId) {
+                return !(
+                  Number(q.routing_piece_id ?? q.routingPieceId ?? 0) === Number(data.routingPieceId) &&
+                  Number(q.routing_step_index ?? q.routingStepIndex ?? 0) === Number(data.routingStepIndex ?? 0) &&
+                  Number(q.cycle_number ?? q.cycleNumber ?? 1) === Number(data.cycleNumber ?? 1)
+                );
+              }
+              return !(
+                !(q.routing_piece_id ?? q.routingPieceId) &&
+                (q.part_type || 'shirt') === partType
+              );
+            });
             return [...res.qcRecords, ...otherRecords];
           });
         }
@@ -801,10 +841,15 @@ export const buildCuttingQcActions = (ctx: AppInternalContext) => {
     defectNotes?: string;
     advanceStage?: boolean;
     partType?: GarmentPart;
+    routingGroupId?: number | null;
+    routingPieceId?: number | null;
+    routingStepIndex?: number | null;
+    cycleNumber?: number;
   }) => {
     const model = models.find((m) => m.id === data.modelId);
     if (!model) return;
     const partType: GarmentPart = normalizePartKey(data.partType || 'shirt');
+    const isRoutingPiece = Boolean(data.routingPieceId);
 
     const allowNotes =
       data.stage === 'before_print' ? canAddQCBeforePrintNotes() : canAddQCAfterPrintNotes();
@@ -833,6 +878,12 @@ export const buildCuttingQcActions = (ctx: AppInternalContext) => {
         stage: data.stage,
         part_type: cell.part_type || partType,
         partType: cell.part_type || partType,
+        routing_piece_id: data.routingPieceId ?? null,
+        routingPieceId: data.routingPieceId ?? null,
+        routing_step_index: data.routingStepIndex ?? null,
+        routingStepIndex: data.routingStepIndex ?? null,
+        cycle_number: data.cycleNumber ?? 1,
+        cycleNumber: data.cycleNumber ?? 1,
         color_name: cell.color_name,
         size: cell.size,
         pieces_cut: model.actual_cut_count || model.target_cut_quantity,
@@ -847,14 +898,20 @@ export const buildCuttingQcActions = (ctx: AppInternalContext) => {
       }));
 
       setQcRecords((prev) => {
-        const others = prev.filter(
-          (q) =>
-            !(
-              q.model_id === data.modelId &&
-              q.stage === data.stage &&
-              (q.part_type || 'shirt') === partType
-            )
-        );
+        const others = prev.filter((q) => {
+          if (q.model_id !== data.modelId || q.stage !== data.stage) return true;
+          if (isRoutingPiece) {
+            return !(
+              Number(q.routing_piece_id ?? q.routingPieceId ?? 0) === Number(data.routingPieceId) &&
+              Number(q.routing_step_index ?? q.routingStepIndex ?? 0) === Number(data.routingStepIndex ?? 0) &&
+              Number(q.cycle_number ?? q.cycleNumber ?? 1) === Number(data.cycleNumber ?? 1)
+            );
+          }
+          return !(
+            !(q.routing_piece_id ?? q.routingPieceId) &&
+            (q.part_type || 'shirt') === partType
+          );
+        });
         return [...optimisticRecords, ...others];
       });
     } else {
@@ -864,6 +921,12 @@ export const buildCuttingQcActions = (ctx: AppInternalContext) => {
         stage: data.stage,
         part_type: partType,
         partType: partType,
+        routing_piece_id: data.routingPieceId ?? null,
+        routingPieceId: data.routingPieceId ?? null,
+        routing_step_index: data.routingStepIndex ?? null,
+        routingStepIndex: data.routingStepIndex ?? null,
+        cycle_number: data.cycleNumber ?? 1,
+        cycleNumber: data.cycleNumber ?? 1,
         color_name: model.model_type || 'الأساسي',
         pieces_cut: model.actual_cut_count || model.target_cut_quantity,
         good_qty: totalGoodFromMatrix,
@@ -878,53 +941,59 @@ export const buildCuttingQcActions = (ctx: AppInternalContext) => {
       setQcRecords((prev) => [newQC, ...prev]);
     }
 
-    setModels((prev) =>
-      prev.map((m) => {
-        if (m.id !== data.modelId) return m;
-        const qcSummary = {
-          ...(m.qc_summary || {}),
-          [partType]: totalGoodFromMatrix
-        } as Partial<Record<GarmentPart, number>>;
-        const patched: DesignModel = {
-          ...m,
-          qc_shirt_pieces: partType === 'shirt' ? totalGoodFromMatrix : (m.qc_shirt_pieces || 0),
-          qc_pants_pieces: partType === 'pants' ? totalGoodFromMatrix : (m.qc_pants_pieces || 0),
-          qc_jacket_pieces: partType === 'jacket' ? totalGoodFromMatrix : (m.qc_jacket_pieces || 0),
-          qc_summary: qcSummary
-        };
-        if (data.stage === 'before_print') {
+    if (!isRoutingPiece) {
+      setModels((prev) =>
+        prev.map((m) => {
+          if (m.id !== data.modelId) return m;
+          const qcSummary = {
+            ...(m.qc_summary || {}),
+            [partType]: totalGoodFromMatrix
+          } as Partial<Record<GarmentPart, number>>;
+          const patched: DesignModel = {
+            ...m,
+            qc_shirt_pieces: partType === 'shirt' ? totalGoodFromMatrix : (m.qc_shirt_pieces || 0),
+            qc_pants_pieces: partType === 'pants' ? totalGoodFromMatrix : (m.qc_pants_pieces || 0),
+            qc_jacket_pieces: partType === 'jacket' ? totalGoodFromMatrix : (m.qc_jacket_pieces || 0),
+            qc_summary: qcSummary
+          };
+          if (data.stage === 'before_print') {
+            const withCount: DesignModel = {
+              ...patched,
+              count_before_print: totalGoodFromMatrix
+            };
+            return data.advanceStage
+              ? patchModelPartStage(withCount, partType, 'printing')
+              : withCount;
+          }
+          if (data.stage === 'after_print') {
+            const withCount: DesignModel = {
+              ...patched,
+              count_after_print: totalGoodFromMatrix
+            };
+            return data.advanceStage
+              ? patchModelPartStage(withCount, partType, 'sewing')
+              : withCount;
+          }
           const withCount: DesignModel = {
             ...patched,
-            count_before_print: totalGoodFromMatrix
+            count_after_sewing: totalGoodFromMatrix
           };
           return data.advanceStage
-            ? patchModelPartStage(withCount, partType, 'printing')
+            ? patchModelPartStage(withCount, partType, 'finishing')
             : withCount;
-        }
-        if (data.stage === 'after_print') {
-          const withCount: DesignModel = {
-            ...patched,
-            count_after_print: totalGoodFromMatrix
-          };
-          return data.advanceStage
-            ? patchModelPartStage(withCount, partType, 'sewing')
-            : withCount;
-        }
-        const withCount: DesignModel = {
-          ...patched,
-          count_after_sewing: totalGoodFromMatrix
-        };
-        return data.advanceStage
-          ? patchModelPartStage(withCount, partType, 'finishing')
-          : withCount;
-      })
-    );
+        })
+      );
+    }
 
     api
       .recordQCStageCount(data.modelId, {
         qc_id: qcId,
         stage: data.stage,
         part_type: partType,
+        ...(data.routingGroupId ? { routing_group_id: data.routingGroupId } : {}),
+        ...(data.routingPieceId ? { routing_piece_id: data.routingPieceId } : {}),
+        ...(data.routingStepIndex ? { routing_step_index: data.routingStepIndex } : {}),
+        ...(data.cycleNumber ? { cycle_number: data.cycleNumber } : {}),
         counted_pieces: totalGoodFromMatrix,
         defect_pieces: totalDefectFromMatrix,
         matrix_entries: matrixList,
@@ -938,14 +1007,20 @@ export const buildCuttingQcActions = (ctx: AppInternalContext) => {
         }
         if (Array.isArray(res.qcRecords) && res.qcRecords.length > 0) {
           setQcRecords((prev) => {
-            const others = prev.filter(
-              (q) =>
-                !(
-                  q.model_id === data.modelId &&
-                  q.stage === data.stage &&
-                  (q.part_type || 'shirt') === partType
-                )
-            );
+            const others = prev.filter((q) => {
+              if (q.model_id !== data.modelId || q.stage !== data.stage) return true;
+              if (isRoutingPiece) {
+                return !(
+                  Number(q.routing_piece_id ?? q.routingPieceId ?? 0) === Number(data.routingPieceId) &&
+                  Number(q.routing_step_index ?? q.routingStepIndex ?? 0) === Number(data.routingStepIndex ?? 0) &&
+                  Number(q.cycle_number ?? q.cycleNumber ?? 1) === Number(data.cycleNumber ?? 1)
+                );
+              }
+              return !(
+                !(q.routing_piece_id ?? q.routingPieceId) &&
+                (q.part_type || 'shirt') === partType
+              );
+            });
             return [...res.qcRecords!, ...others];
           });
         } else if (res.qcRecord) {

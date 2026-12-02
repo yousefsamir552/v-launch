@@ -22,7 +22,43 @@ export const VoiceMessagePlayer: React.FC<VoiceMessagePlayerProps> = ({
   const [rateIndex, setRateIndex] = useState(0);
 
   const resolvedUrl = resolveChatMediaUrl(src);
+  const [effectiveAudioUrl, setEffectiveAudioUrl] = useState<string>(() =>
+    resolvedUrl.includes('/api/chat/local-media/') ? '' : resolvedUrl
+  );
   const rate = PLAYBACK_RATES[rateIndex];
+
+  // في بيئة التخزين المحلي (/api/chat/local-media/) نجلب الريكورد بترويسة المصادقة كـ Blob URL،
+  // بينما روابط Cloudflare R2 (https://...) تعمل مباشرة بدون أي تغيير.
+  useEffect(() => {
+    if (!resolvedUrl) {
+      setEffectiveAudioUrl('');
+      return;
+    }
+    if (!resolvedUrl.includes('/api/chat/local-media/')) {
+      setEffectiveAudioUrl(resolvedUrl);
+      return;
+    }
+    let cancelled = false;
+    let blobUrl = '';
+    const token =
+      typeof window !== 'undefined' ? localStorage.getItem('factory_erp_auth_token') || '' : '';
+    fetch(resolvedUrl, {
+      headers: token ? { Authorization: `Bearer ${token}`, 'X-Auth-Token': token } : {}
+    })
+      .then((res) => (res.ok ? res.blob() : null))
+      .then((blob) => {
+        if (cancelled || !blob) return;
+        blobUrl = URL.createObjectURL(blob);
+        setEffectiveAudioUrl(blobUrl);
+      })
+      .catch(() => {
+        if (!cancelled) setEffectiveAudioUrl('');
+      });
+    return () => {
+      cancelled = true;
+      if (blobUrl) URL.revokeObjectURL(blobUrl);
+    };
+  }, [resolvedUrl]);
 
   useEffect(() => {
     if (durationSeconds && durationSeconds > 0) {
@@ -67,7 +103,7 @@ export const VoiceMessagePlayer: React.FC<VoiceMessagePlayerProps> = ({
       audio.removeEventListener('pause', onPause);
       audio.removeEventListener('play', onPlay);
     };
-  }, [resolvedUrl]);
+  }, [effectiveAudioUrl]);
 
   const togglePlay = () => {
     const audio = audioRef.current;
@@ -100,7 +136,7 @@ export const VoiceMessagePlayer: React.FC<VoiceMessagePlayerProps> = ({
 
   return (
     <div className="flex items-center gap-2.5 min-w-[215px] sm:min-w-[245px] py-0.5" dir="ltr">
-      <audio ref={audioRef} src={resolvedUrl} preload="metadata" />
+      <audio ref={audioRef} src={effectiveAudioUrl || undefined} preload="metadata" />
 
       <button
         type="button"

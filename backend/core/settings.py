@@ -114,10 +114,16 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': [
         'api.permissions.IsAuthenticatedProfile',
     ],
+    # عدد البروكسيات الموثوقة أمام Django (Render = 1) لمنع تزوير X-Forwarded-For.
+    'NUM_PROXIES': int(os.environ.get('DRF_NUM_PROXIES', '1')),
     'DEFAULT_THROTTLE_RATES': {
         'login': os.environ.get('THROTTLE_LOGIN_RATE', '5/min'),
         'sync': os.environ.get('THROTTLE_SYNC_RATE', '120/min'),
         'user': os.environ.get('THROTTLE_USER_RATE', '240/min'),
+        'profile_update': os.environ.get('THROTTLE_PROFILE_UPDATE_RATE', '30/min'),
+        'chat_ring': os.environ.get('THROTTLE_CHAT_RING_RATE', '20/min'),
+        'chat_upload': os.environ.get('THROTTLE_CHAT_UPLOAD_RATE', '30/min'),
+        'client_action': os.environ.get('THROTTLE_CLIENT_ACTION_RATE', '60/min'),
     },
 }
 

@@ -42,6 +42,10 @@ import {
   safeImageSrc
 } from '../utils/printShared';
 import { SortBySelect, compareNatural, toTimestamp } from './SortBySelect';
+import {
+  ModelRoutingCompactCardStrip,
+  ModelRoutingTrackerModal
+} from './ModelRoutingLiveTrackerSection';
 
 type ReadinessBucket = 'ready' | 'in_progress' | 'completed';
 type ReadinessSortKey = 'code_asc' | 'code_desc' | 'qty_desc' | 'qty_asc' | 'newest' | 'oldest';
@@ -332,6 +336,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
   const [sizeCategoryFilter, setSizeCategoryFilter] = useState<string>('all');
   const [issuesOnly, setIssuesOnly] = useState<boolean>(false);
   const [photoCardFilter, setPhotoCardFilter] = useState<PhotoCardFilter>('all');
+  const [routingTrackerModel, setRoutingTrackerModel] = useState<DesignModel | null>(null);
 
   useEffect(() => {
     setBucket('ready');
@@ -616,10 +621,151 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
     const inProgress: ReadinessCardItem[] = [];
     const completed: ReadinessCardItem[] = [];
 
+    const customStageRank = (sk?: string): number => {
+      if (!sk) return 0;
+      if (sk === 'completed') return 99;
+      if (sk === 'dozens') return stageRank('dest');
+      return stageRank(sk as PartStage);
+    };
+
     for (const model of activeModels) {
       const parts = getModelParts(model.id);
       const stages = getPartStages(model.id);
       const partStage = (p: GarmentPart): PartStage => (stages[p] || 'cutting') as PartStage;
+
+      if (model.routing_mode === 'custom') {
+        const rPieces = model.routing_pieces || model.routing_pieces_summary || [];
+        if (stage === 'print') {
+          const openDispatches = openPrintByModel.get(model.id) || [];
+          const openPieceIds = new Set(
+            openDispatches
+              .map((d) => Number(d.routing_piece_id ?? d.routingPieceId ?? 0))
+              .filter((id) => id > 0)
+          );
+          const hasReady = rPieces.some(
+            (p) => p.current_stage_key === 'printing' && !openPieceIds.has(p.id)
+          );
+          const allPassed =
+            rPieces.length > 0 &&
+            rPieces.every((p) => customStageRank(p.current_stage_key) > customStageRank('printing'));
+          if (hasReady) ready.push(buildCard(model, parts, parts, [], ''));
+          if (openDispatches.length > 0) {
+            inProgress.push(
+              buildCard(
+                model,
+                parts,
+                parts,
+                openDispatches.map((d) => d.shop_name),
+                openDispatches.map((d) => d.expected_delivery_date || '').filter(Boolean)[0] || ''
+              )
+            );
+          }
+          if (allPassed) completed.push(buildCard(model, parts, parts, [], ''));
+        } else if (stage === 'sewing') {
+          const openDispatches = openSewingByModel.get(model.id) || [];
+          const readyUnits = model.routing_sewing_units?.ready_units || [];
+          const allPassed =
+            rPieces.length > 0 &&
+            rPieces.every((p) => customStageRank(p.current_stage_key) > customStageRank('sewing'));
+          if (readyUnits.length > 0) ready.push(buildCard(model, parts, parts, [], ''));
+          if (openDispatches.length > 0) {
+            inProgress.push(
+              buildCard(
+                model,
+                parts,
+                parts,
+                openDispatches.map((d) => d.workshop_name),
+                openDispatches.map((d) => d.expected_delivery_date || '').filter(Boolean)[0] || ''
+              )
+            );
+          }
+          if (allPassed) completed.push(buildCard(model, parts, parts, [], ''));
+        } else if (stage === 'finishing') {
+          const openRecs = openFinishingByModel.get(model.id) || [];
+          const hasReady = openRecs.length === 0 && rPieces.some((p) => p.current_stage_key === 'finishing');
+          const allPassed =
+            rPieces.length > 0 &&
+            rPieces.every((p) => customStageRank(p.current_stage_key) > customStageRank('finishing'));
+          if (hasReady) ready.push(buildCard(model, parts, parts, [], ''));
+          if (openRecs.length > 0) {
+            inProgress.push(
+              buildCard(
+                model,
+                parts,
+                parts,
+                openRecs.map((r) => r.vendor_name || ''),
+                openRecs.map((r) => r.expected_exit_date || '').filter(Boolean)[0] || ''
+              )
+            );
+          }
+          if (allPassed) completed.push(buildCard(model, parts, parts, [], ''));
+        } else if (stage === 'ironing') {
+          const openRecs = openAssemblyByModelStage.get(`${model.id}__ironing`) || [];
+          const hasReady = openRecs.length === 0 && rPieces.some((p) => p.current_stage_key === 'ironing');
+          const allPassed =
+            rPieces.length > 0 &&
+            rPieces.every((p) => customStageRank(p.current_stage_key) > customStageRank('ironing'));
+          if (hasReady) ready.push(buildCard(model, parts, parts, [], ''));
+          if (openRecs.length > 0) {
+            inProgress.push(
+              buildCard(
+                model,
+                parts,
+                parts,
+                openRecs.map((r) => r.vendor_name || ''),
+                openRecs.map((r) => r.expected_exit_date || '').filter(Boolean)[0] || ''
+              )
+            );
+          }
+          if (allPassed) completed.push(buildCard(model, parts, parts, [], ''));
+        } else if (stage === 'packaging') {
+          const openRecs = openAssemblyByModelStage.get(`${model.id}__packaging`) || [];
+          const allReached =
+            rPieces.length > 0 &&
+            rPieces.every((p) => customStageRank(p.current_stage_key) >= customStageRank('packaging'));
+          const allPassed =
+            rPieces.length > 0 &&
+            rPieces.every((p) => customStageRank(p.current_stage_key) > customStageRank('packaging'));
+          if (openRecs.length > 0) {
+            inProgress.push(
+              buildCard(
+                model,
+                parts,
+                parts,
+                openRecs.map((r) => r.vendor_name || ''),
+                openRecs.map((r) => r.expected_exit_date || '').filter(Boolean)[0] || ''
+              )
+            );
+          } else if (allReached && !allPassed) {
+            ready.push(buildCard(model, parts, parts, [], ''));
+          }
+          if (allPassed) completed.push(buildCard(model, parts, parts, [], ''));
+        } else if (stage === 'dest') {
+          const openRecs = openAssemblyByModelStage.get(`${model.id}__dest`) || [];
+          const allReached =
+            rPieces.length > 0 &&
+            rPieces.every((p) => customStageRank(p.current_stage_key) >= customStageRank('dozens'));
+          const allPassed =
+            (rPieces.length > 0 && rPieces.every((p) => p.is_completed || p.current_stage_key === 'completed')) ||
+            model.status === 'مخزن الإنتاج التام' ||
+            model.status === 'مكتمل الإنتاج';
+          if (openRecs.length > 0) {
+            inProgress.push(
+              buildCard(
+                model,
+                parts,
+                parts,
+                openRecs.map((r) => r.vendor_name || ''),
+                openRecs.map((r) => r.expected_exit_date || '').filter(Boolean)[0] || ''
+              )
+            );
+          } else if (allReached && !allPassed) {
+            ready.push(buildCard(model, parts, parts, [], ''));
+          }
+          if (allPassed) completed.push(buildCard(model, parts, parts, [], ''));
+        }
+        continue;
+      }
 
       if (stage === 'print') {
         const openDispatches = openPrintByModel.get(model.id) || [];
@@ -1736,6 +1882,14 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                   </div>
                 </div>
 
+                {/* Dynamic Routing Live Pieces Summary Strip */}
+                {model.routing_mode === 'custom' && (
+                  <ModelRoutingCompactCardStrip
+                    model={model}
+                    onOpenDetails={(m) => setRoutingTrackerModel(m)}
+                  />
+                )}
+
                 {/* Colors & Sizes */}
                 <div className="space-y-1.5 text-[11px]">
                   {item.colors.length > 0 && (
@@ -1880,6 +2034,11 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
           </p>
         </div>
       )}
+
+      <ModelRoutingTrackerModal
+        model={routingTrackerModel}
+        onClose={() => setRoutingTrackerModel(null)}
+      />
     </div>
   );
 };

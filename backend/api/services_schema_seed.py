@@ -103,6 +103,9 @@ def ensure_schema_columns():
                 # ملاحظات تشغيل القطعة الثالثة (الجاكيت) — ترقية آمنة لقواعد البيانات القائمة.
                 if 'notes_jacket' not in cols:
                     cursor.execute("ALTER TABLE api_modelitem ADD COLUMN notes_jacket text NOT NULL DEFAULT '';")
+                # نظام خط سير الموديل الديناميكي — الموديلات القائمة تبقى على 'legacy' دون أي تأثير.
+                if 'routing_mode' not in cols:
+                    cursor.execute("ALTER TABLE api_modelitem ADD COLUMN routing_mode varchar(20) NOT NULL DEFAULT 'legacy';")
 
             if 'api_cuttingrecord' in table_names:
                 cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_cuttingrecord')]
@@ -864,6 +867,101 @@ def ensure_schema_columns():
                     cursor.execute(
                         f'ALTER TABLE api_workshopevaluation ADD COLUMN criteria_scores {json_col_type} NOT NULL DEFAULT {json_dict_default};'
                     )
+
+            # نظام خط سير الموديل الديناميكي (الجزء 1): المجموعات، القطع، والخطوات المترجمة
+            if 'api_modelroutinggroup' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_modelroutinggroup (
+                        id {pk_def},
+                        model_item_id {fk_type} NOT NULL REFERENCES api_modelitem(id) ON DELETE CASCADE,
+                        name varchar(100) NOT NULL,
+                        garment_type varchar(40) NOT NULL DEFAULT 'custom',
+                        sort_order integer NOT NULL DEFAULT 0
+                    );
+                ''')
+                table_names.append('api_modelroutinggroup')
+
+            if 'api_modelroutingpiece' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_modelroutingpiece (
+                        id {pk_def},
+                        model_item_id {fk_type} NOT NULL REFERENCES api_modelitem(id) ON DELETE CASCADE,
+                        group_id {fk_type} NULL REFERENCES api_modelroutinggroup(id) ON DELETE SET NULL,
+                        name varchar(100) NOT NULL,
+                        sort_order integer NOT NULL DEFAULT 0,
+                        current_step_index integer NOT NULL DEFAULT 1,
+                        canvas_layout {json_col_type} NOT NULL DEFAULT {json_dict_default}
+                    );
+                ''')
+                table_names.append('api_modelroutingpiece')
+
+            if 'api_modelroutingstep' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_modelroutingstep (
+                        id {pk_def},
+                        piece_id {fk_type} NOT NULL REFERENCES api_modelroutingpiece(id) ON DELETE CASCADE,
+                        step_index integer NOT NULL,
+                        stage_key varchar(40) NOT NULL,
+                        cycle_number integer NOT NULL DEFAULT 1,
+                        source_node_id varchar(64) NOT NULL DEFAULT '',
+                        label varchar(120) NOT NULL DEFAULT '',
+                        UNIQUE (piece_id, step_index)
+                    );
+                ''')
+                table_names.append('api_modelroutingstep')
+
+            # نظام خط سير الموديل الديناميكي (الجزء 2): ربط القص والفرز والمطابع بخط السير
+            if 'api_cuttingrecord' in table_names:
+                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_cuttingrecord')]
+                if 'routing_group_id' not in cols:
+                    cursor.execute(
+                        f'ALTER TABLE api_cuttingrecord ADD COLUMN routing_group_id {fk_type} NULL REFERENCES api_modelroutinggroup(id) ON DELETE SET NULL;'
+                    )
+                if 'routing_piece_id' not in cols:
+                    cursor.execute(
+                        f'ALTER TABLE api_cuttingrecord ADD COLUMN routing_piece_id {fk_type} NULL REFERENCES api_modelroutingpiece(id) ON DELETE SET NULL;'
+                    )
+                if connection.vendor == 'postgresql':
+                    cursor.execute('ALTER TABLE api_cuttingrecord ALTER COLUMN part_type TYPE varchar(100);')
+
+            if 'api_qcrecord' in table_names:
+                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_qcrecord')]
+                if 'routing_piece_id' not in cols:
+                    cursor.execute(
+                        f'ALTER TABLE api_qcrecord ADD COLUMN routing_piece_id {fk_type} NULL REFERENCES api_modelroutingpiece(id) ON DELETE SET NULL;'
+                    )
+                if 'routing_step_index' not in cols:
+                    cursor.execute('ALTER TABLE api_qcrecord ADD COLUMN routing_step_index integer NULL;')
+                if 'cycle_number' not in cols:
+                    cursor.execute('ALTER TABLE api_qcrecord ADD COLUMN cycle_number integer NOT NULL DEFAULT 1;')
+
+            if 'api_printdispatch' in table_names:
+                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_printdispatch')]
+                if 'routing_piece_id' not in cols:
+                    cursor.execute(
+                        f'ALTER TABLE api_printdispatch ADD COLUMN routing_piece_id {fk_type} NULL REFERENCES api_modelroutingpiece(id) ON DELETE SET NULL;'
+                    )
+                if 'routing_step_index' not in cols:
+                    cursor.execute('ALTER TABLE api_printdispatch ADD COLUMN routing_step_index integer NULL;')
+                if 'cycle_number' not in cols:
+                    cursor.execute('ALTER TABLE api_printdispatch ADD COLUMN cycle_number integer NOT NULL DEFAULT 1;')
+                if connection.vendor == 'postgresql':
+                    cursor.execute('ALTER TABLE api_printdispatch ALTER COLUMN piece_label TYPE varchar(100);')
+
+            # نظام خط سير الموديل الديناميكي (الجزء 3): ربط قسم المكن بالمجموعات والقطع المنفردة
+            if 'api_sewingdispatch' in table_names:
+                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_sewingdispatch')]
+                if 'routing_group_id' not in cols:
+                    cursor.execute(
+                        f'ALTER TABLE api_sewingdispatch ADD COLUMN routing_group_id {fk_type} NULL REFERENCES api_modelroutinggroup(id) ON DELETE SET NULL;'
+                    )
+                if 'routing_piece_id' not in cols:
+                    cursor.execute(
+                        f'ALTER TABLE api_sewingdispatch ADD COLUMN routing_piece_id {fk_type} NULL REFERENCES api_modelroutingpiece(id) ON DELETE SET NULL;'
+                    )
+                if connection.vendor == 'postgresql':
+                    cursor.execute('ALTER TABLE api_sewingdispatch ALTER COLUMN piece_type TYPE varchar(100);')
+                    cursor.execute('ALTER TABLE api_sewingdispatch ALTER COLUMN piece_label TYPE varchar(100);')
         # Only mark as done after a fully successful pass so transient failures retry.
         _SCHEMA_ENSURED = True
     except Exception:

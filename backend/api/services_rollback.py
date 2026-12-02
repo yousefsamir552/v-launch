@@ -90,10 +90,12 @@ STATUS_TO_ROLLBACK_STAGE = {
     'فرز وكنترول': 'qc_before_print',
     'فرز وكنترول (قبل الطباعة)': 'qc_before_print',
     'جاهز للطباعة / التجميع': 'printing',
+    'في الطباعة والتطريز': 'printing',
     'جاهز للمطبعة': 'printing',
     'مرسل للمطبعة': 'printing',
     'في المطبعة': 'printing',
     'العد بعد الطباعة': 'qc_after_print',
+    'جاهز للمكن': 'sewing',
     'في قسم المكن': 'sewing',
     'في قسم المكن (الخياطة)': 'sewing',
     'العد بعد المكن': 'qc_after_sewing',
@@ -115,10 +117,121 @@ def _stage_idx(stage: str) -> int:
         return 0
 
 
+def _routing_stage_to_rollback_stage(stage_key: str) -> str:
+    raw = str(stage_key or '').strip()
+    if raw == 'dozens':
+        return 'dest'
+    return raw
+
+
+def _rollback_stage_to_routing_stage(stage_key: str) -> str:
+    raw = str(stage_key or '').strip()
+    if raw == 'dest':
+        return 'dozens'
+    return raw
+
+
+def _snapshot_custom_routing_pieces(model: ModelItem) -> list:
+    if (getattr(model, 'routing_mode', None) or 'legacy') != 'custom':
+        return []
+    from .models_production import ModelRoutingPiece
+    from .services_routing import ROUTING_STAGE_LABELS, get_piece_current_step, get_piece_ordered_steps
+
+    pieces = list(
+        ModelRoutingPiece.objects.filter(model_item=model)
+        .select_related('group')
+        .prefetch_related('steps')
+        .order_by('sort_order', 'id')
+    )
+    items = []
+    for p in pieces:
+        steps = get_piece_ordered_steps(p)
+        cur_idx = int(p.current_step_index or 1)
+        cur_step = get_piece_current_step(p, steps=steps)
+        items.append({
+            'piece_id': p.pk,
+            'piece_name': p.name,
+            'group_id': p.group_id,
+            'group_name': p.group.name if p.group_id and p.group else '',
+            'previous_step_index': cur_idx,
+            'current_step_index': cur_idx,
+            'current_stage_key': cur_step.stage_key if cur_step is not None else 'completed',
+            'current_cycle_number': int(cur_step.cycle_number or 1) if cur_step is not None else 1,
+            'current_step_label': (
+                cur_step.label or ROUTING_STAGE_LABELS.get(cur_step.stage_key, cur_step.stage_key)
+                if cur_step is not None
+                else 'مكتمل'
+            ),
+            'steps_count': len(steps),
+        })
+    return items
+
+
+def _reset_custom_routing_pieces_for_rollback(model: ModelItem, target_stage: str) -> list:
+    """
+    يعيد ضبط current_step_index لكل ModelRoutingPiece عند التراجع بدون حذف
+    تعريفات خط السير (ModelRoutingGroup / ModelRoutingPiece / ModelRoutingStep).
+    آمن لـ PostgreSQL (select_for_update بدون outer-join على علاقات nullable).
+    """
+    if (getattr(model, 'routing_mode', None) or 'legacy') != 'custom':
+        return []
+    from .models_production import ModelRoutingPiece, ModelRoutingStep
+    from .services_routing import ROUTING_STAGE_LABELS
+
+    locked_pieces = list(
+        ModelRoutingPiece.objects.select_for_update()
+        .filter(model_item=model)
+        .order_by('sort_order', 'id')
+    )
+    target_order = _stage_idx(target_stage)
+    entries = []
+    for p in locked_pieces:
+        steps = list(ModelRoutingStep.objects.filter(piece_id=p.pk).order_by('step_index'))
+        if not steps:
+            continue
+        prev_idx = int(p.current_step_index or 1)
+
+        # 1) أول خطوة تطابق target_stage داخل مسار القطعة
+        exact_match = next(
+            (s for s in steps if _routing_stage_to_rollback_stage(s.stage_key) == target_stage),
+            None,
+        )
+        if exact_match is not None:
+            chosen_step = exact_match
+        else:
+            # 2) أقرب خطوة سابقة لـ target_stage داخل مسار القطعة
+            preceding = [
+                s for s in steps
+                if _stage_idx(_routing_stage_to_rollback_stage(s.stage_key)) < target_order
+            ]
+            chosen_step = preceding[-1] if preceding else steps[0]
+
+        # لا يجوز أن يقدّم التراجع أي قطعة للأمام أبداً
+        new_idx = min(prev_idx, int(chosen_step.step_index))
+        new_idx = max(int(steps[0].step_index), new_idx)
+
+        p.current_step_index = new_idx
+        p.save(update_fields=['current_step_index'])
+
+        final_step = next((s for s in steps if int(s.step_index) == new_idx), chosen_step)
+        entries.append({
+            'piece_id': p.pk,
+            'piece_name': p.name,
+            'group_id': p.group_id,
+            'previous_step_index': prev_idx,
+            'new_step_index': new_idx,
+            'new_stage_key': final_step.stage_key,
+            'new_cycle_number': int(final_step.cycle_number or 1),
+            'new_step_label': final_step.label or ROUTING_STAGE_LABELS.get(final_step.stage_key, final_step.stage_key),
+        })
+    return entries
+
+
 def resolve_model_current_stage(model: ModelItem) -> str:
-    """تحديد المرحلة الفعلية الحالية للموديل بدقة من حالته وسجلاته وpart_stages."""
+    """تحديد المرحلة الفعلية الحالية للموديل بدقة من حالته وسجلاته وpart_stages وقطع خط السير."""
     raw_status = (model.status or '').strip()
     raw_part_stages = model.part_stages if isinstance(model.part_stages, dict) else {}
+    is_custom = (getattr(model, 'routing_mode', None) or 'legacy') == 'custom'
 
     has_any_prod_record = (
         model.cutting_records.exists()
@@ -128,10 +241,23 @@ def resolve_model_current_stage(model: ModelItem) -> str:
         or model.finishing_records.exists()
         or model.assembly_stage_records.exists()
     )
-    if raw_status in ('مرحلة التصميم', 'تصميم') and not raw_part_stages and not has_any_prod_record:
-        return 'design'
 
     candidates = []
+    if is_custom:
+        custom_pieces = _snapshot_custom_routing_pieces(model)
+        for cp in custom_pieces:
+            rb_st = _routing_stage_to_rollback_stage(cp['current_stage_key'])
+            if rb_st in ROLLBACK_STAGE_ORDER:
+                candidates.append(rb_st)
+
+    if (
+        raw_status in ('مرحلة التصميم', 'تصميم')
+        and not raw_part_stages
+        and not has_any_prod_record
+        and (not candidates or all(c == 'design' for c in candidates))
+    ):
+        return 'design'
+
     status_stage = STATUS_TO_ROLLBACK_STAGE.get(raw_status)
     if status_stage:
         candidates.append(status_stage)
@@ -445,6 +571,8 @@ def build_rollback_preview(model: ModelItem) -> dict:
         'model_code': model.model_code,
         'model_type': model.model_type or '',
         'image': model.image or '',
+        'routing_mode': getattr(model, 'routing_mode', None) or 'legacy',
+        'routing_pieces': _snapshot_custom_routing_pieces(model),
         'current_status': model.status,
         'current_stage': current_stage,
         'current_stage_label': ROLLBACK_STAGE_LABELS.get(current_stage, current_stage),
@@ -604,10 +732,14 @@ def _serialize_model_records_snapshot(model: ModelItem, impact: dict) -> dict:
         for rec in impact['workshop_evaluations']
     ]
 
+    routing_pieces_before = _snapshot_custom_routing_pieces(model)
+
     return {
         'before_model_state': {
             'status': model.status,
+            'routing_mode': getattr(model, 'routing_mode', None) or 'legacy',
             'part_stages': _jsonable(model.part_stages or {}),
+            'routing_pieces': routing_pieces_before,
             'total_cut_pieces': model.total_cut_pieces,
             'cut_shirt_pieces': model.cut_shirt_pieces,
             'cut_pants_pieces': model.cut_pants_pieces,
@@ -621,6 +753,7 @@ def _serialize_model_records_snapshot(model: ModelItem, impact: dict) -> dict:
             'print_house': model.print_house or '',
             'sewing_workshop': model.sewing_workshop or '',
         },
+        'routing_pieces_before': routing_pieces_before,
         'counts_summary': {
             'cutting_records': len(cutting_list),
             'qc_records': len(qc_list),
@@ -853,7 +986,7 @@ def execute_model_stage_rollback(model: ModelItem, target_stage: str, reason: st
         snapshot['fabric_refunds'] = fabric_refunds
         snapshot['packaging_material_refunds'] = packaging_refunds
 
-        # مسح السجلات التشغيلية للمراحل اللاحقة فقط
+        # مسح السجلات التشغيلية للمراحل اللاحقة فقط (مع الاحتفاظ بتعريفات خط السير الديناميكي)
         impact['workshop_evaluations'].delete()
         impact['assembly_stage_records'].delete()
         impact['packaging_requirements'].delete()
@@ -862,6 +995,12 @@ def execute_model_stage_rollback(model: ModelItem, target_stage: str, reason: st
         impact['print_dispatches'].delete()
         impact['qc_records'].delete()
         impact['cutting_records'].delete()
+
+        # إعادة ضبط current_step_index لقطع خط السير الديناميكي بدقة دون حذف التعريفات
+        routing_rollback_entries = []
+        if (getattr(locked_model, 'routing_mode', None) or 'legacy') == 'custom':
+            routing_rollback_entries = _reset_custom_routing_pieces_for_rollback(locked_model, target_stage)
+            snapshot['routing_pieces_rollback'] = routing_rollback_entries
 
         # إعادة حالة الموديل وحقوله بدقة إلى target_stage
         _recompute_model_counters_after_rollback(locked_model, target_stage)
@@ -881,6 +1020,7 @@ def execute_model_stage_rollback(model: ModelItem, target_stage: str, reason: st
                 'from_stage': from_stage,
                 'to_stage': target_stage,
                 'counts_summary': snapshot['counts_summary'],
+                **({'routing_pieces_rollback': routing_rollback_entries} if routing_rollback_entries else {}),
             },
         )
 
@@ -898,11 +1038,19 @@ def execute_model_stage_rollback(model: ModelItem, target_stage: str, reason: st
         # 2) الحفظ الدائم في سجل المراقبة العام AuditLog (حتى لو المنفّذ sudo)
         counts = snapshot['counts_summary']
         total_deleted = sum(counts.values())
+        routing_audit_suffix = ''
+        if routing_rollback_entries:
+            pieces_summary = '، '.join(
+                f"{e['piece_name']}: خطوة {e['previous_step_index']}⬅️{e['new_step_index']}"
+                for e in routing_rollback_entries
+            )
+            routing_audit_suffix = f' | إعادة ضبط خط السير: {pieces_summary}'
         details_text = (
             f'تراجع مرحلة الموديل {locked_model.model_code} من «{from_label}» إلى «{to_label}» '
             f'— السبب: {reason_clean} '
             f'(سجلات متراجع عنها: {total_deleted}'
             f'{f"، قماش مسترد: {len(fabric_refunds)} لون" if fabric_refunds else ""})'
+            f'{routing_audit_suffix}'
         )
         changes_payload = [
             {'field': 'stage', 'label': 'المرحلة', 'old': from_label, 'new': to_label},
@@ -910,6 +1058,13 @@ def execute_model_stage_rollback(model: ModelItem, target_stage: str, reason: st
             {'field': 'deleted_counts', 'label': 'السجلات المتراجع عنها', 'old': str(total_deleted), 'new': '0'},
             {'field': 'rollback_log_id', 'label': 'معرف سجل التراجع', 'old': '—', 'new': get_ext_id(rollback_log)},
         ]
+        for entry in routing_rollback_entries:
+            changes_payload.append({
+                'field': f"routing_piece_{entry['piece_id']}_step_index",
+                'label': f"خطوة القطعة ({entry['piece_name']})",
+                'old': str(entry['previous_step_index']),
+                'new': str(entry['new_step_index']),
+            })
         log_action(
             request,
             section='سجل المراحل والتراجع',

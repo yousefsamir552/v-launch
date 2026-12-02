@@ -11,6 +11,7 @@ import {
   FabricColor,
   FabricTransaction,
   DesignModel,
+  ModelRoutingPayload,
   ModelRequirement,
   ModelAccessory,
   CuttingRecord,
@@ -88,6 +89,7 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
     notesPants?: string;
     notesJacket?: string;
     garmentComposition?: GarmentComposition;
+    routingPayload?: ModelRoutingPayload | null;
   }) => {
     const cleanCode = data.modelCode.trim().toUpperCase();
     const existing = models.find((m) => !m.is_deleted && m.model_code.toUpperCase() === cleanCode);
@@ -135,6 +137,7 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
       notes_jacket: allowedJacketNotes,
       created_at: new Date().toISOString(),
       is_deleted: false,
+      routing_mode: data.routingPayload ? 'custom' : 'legacy',
       timeline: [
         {
           id: 'tl-' + Date.now(),
@@ -175,7 +178,8 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
         notes_shirt: allowedShirtNotes,
         notes_pants: allowedPantsNotes,
         notes_jacket: allowedJacketNotes,
-        user_name: userName
+        user_name: userName,
+        ...(data.routingPayload ? { routing_payload: data.routingPayload } : {})
       })
       .then((saved) => {
         setModels((prev) => prev.map((m) => (m.id === newModelId ? saved : m)));

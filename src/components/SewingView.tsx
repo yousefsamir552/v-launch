@@ -26,6 +26,8 @@ import {
   SewingDispatch,
   GarmentPart,
   ModelAccessory,
+  ModelRoutingSewingReadyUnit,
+  ModelRoutingSewingWaitingGroup,
   PART_EMOJI,
   getPartLabel,
   PART_STAGE_LABELS,
@@ -119,6 +121,7 @@ export const SewingView: React.FC = () => {
   const [selectedModelId, setSelectedModelId] = useState('');
   const [dispatchPieceType, setDispatchPieceType] = useState<GarmentPart>('shirt');
   const [dispatchPieceLabel, setDispatchPieceLabel] = useState<string>('تيشرت');
+  const [dispatchRoutingUnit, setDispatchRoutingUnit] = useState<ModelRoutingSewingReadyUnit | null>(null);
   const [workshopSelection, setWorkshopSelection] = useState('');
   const [customWorkshopName, setCustomWorkshopName] = useState('');
   const [piecesCount, setPiecesCount] = useState<number>(0);
@@ -272,6 +275,17 @@ export const SewingView: React.FC = () => {
       .join('\n');
   };
 
+  const resolveGarmentPartForUnit = (garmentType?: string, name?: string): GarmentPart => {
+    const gt = (garmentType || '').trim().toLowerCase();
+    if (gt === 'shirt' || gt === 'pants' || gt === 'jacket' || gt === 'single') {
+      return gt;
+    }
+    const n = (name || '').trim();
+    if (n.includes('بنطلون') || n.includes('شورت') || n.includes('برمودا')) return 'pants';
+    if (n.includes('جاكيت') || n.includes('سويت')) return 'jacket';
+    return 'shirt';
+  };
+
   // القطع التي لها إرسالية مكن نشطة (أو تم تسليمها بالكامل بالفعل) تختفي فوراً من قائمة «جاهز للمكن»
   // وتُدار بالكامل من جدول «سجلات تشغيل ورش المكن النشطة» بالأسفل — بنفس سلوك قسم المطابع.
   const openSewingKeys = new Set(
@@ -280,9 +294,25 @@ export const SewingView: React.FC = () => {
       .map((d) => `${d.model_id}-${d.piece_type || 'shirt'}`)
   );
 
+  type ReadySewingCard = {
+    model: Model;
+    part: GarmentPart;
+    routingUnit?: ModelRoutingSewingReadyUnit;
+  };
+
   // Parts currently at the sewing stage AND still awaiting dispatch to a sewing workshop.
-  const readyPartCards = models.flatMap((m) => {
-    if (m.is_deleted) return [] as { model: Model; part: GarmentPart }[];
+  const readyPartCards: ReadySewingCard[] = models.flatMap((m) => {
+    if (m.is_deleted) return [] as ReadySewingCard[];
+    if (m.routing_mode === 'custom') {
+      const units = m.routing_sewing_units?.ready_units || [];
+      return units
+        .filter((u) => !u.has_open_dispatch)
+        .map((u) => ({
+          model: m,
+          part: resolveGarmentPartForUnit(u.garment_type, u.name),
+          routingUnit: u
+        }));
+    }
     const stages = getPartStages(m.id);
     return getModelParts(m.id)
       .filter((part) => {
@@ -309,20 +339,82 @@ export const SewingView: React.FC = () => {
       })
       .map((part) => ({ model: m, part }));
   });
+
+  // مجموعات خط السير الديناميكي بانتظار اكتمال أجزائها للمكن
+  const waitingSewingGroups: Array<{ model: Model; group: ModelRoutingSewingWaitingGroup }> = useMemo(() => {
+    const q = toLatinDigits(searchTerm).trim().toLowerCase();
+    const list: Array<{ model: Model; group: ModelRoutingSewingWaitingGroup }> = [];
+    models.forEach((m) => {
+      if (m.is_deleted || m.routing_mode !== 'custom') return;
+      const wgs = m.routing_sewing_units?.waiting_groups || [];
+      wgs.forEach((group) => {
+        const part = resolveGarmentPartForUnit(group.garment_type, group.name);
+        if (pieceFilter !== 'all' && part !== pieceFilter) return;
+        if (q) {
+          const hit =
+            toLatinDigits(m.model_code || '').toLowerCase().includes(q) ||
+            (m.model_type || '').toLowerCase().includes(q) ||
+            (group.name || '').toLowerCase().includes(q) ||
+            group.ready_pieces.some((p) => p.name.toLowerCase().includes(q)) ||
+            group.pending_pieces.some((p) => p.name.toLowerCase().includes(q));
+          if (!hit) return;
+        }
+        list.push({ model: m, group });
+      });
+    });
+    return list;
+  }, [models, searchTerm, pieceFilter]);
+
   const readyModels = models.filter(
     (m) => !m.is_deleted && readyPartCards.some((card) => card.model.id === m.id)
   );
 
+  type EndedSewingCard = {
+    model: Model;
+    part: GarmentPart;
+    customLabel?: string;
+    customStageLabel?: string;
+  };
+
   // القطع التي تجاوزت مرحلة المكن (منتهية من هذا القسم).
-  const endedPartCards = models.flatMap((m) => {
-    if (m.is_deleted) return [] as { model: Model; part: GarmentPart }[];
+  const endedPartCards: EndedSewingCard[] = models.flatMap((m): EndedSewingCard[] => {
+    if (m.is_deleted) return [];
+    if (m.routing_mode === 'custom') {
+      const tracker = m.routing_live_tracker;
+      const postSewingStages = new Set(['qc_after_sewing', 'finishing', 'ironing', 'packaging', 'dozens', 'completed']);
+      const cards: EndedSewingCard[] = [];
+      (tracker?.groups || []).forEach((grp) => {
+        if (grp.pieces.length > 0 && grp.pieces.every((p) => postSewingStages.has(p.current_stage_key))) {
+          cards.push({
+            model: m,
+            part: resolveGarmentPartForUnit(grp.garment_type, grp.group_name),
+            customLabel: grp.group_name,
+            customStageLabel: grp.pieces[0]?.current_stage_label || 'ما بعد المكن'
+          });
+        }
+      });
+      (tracker?.standalone_pieces || []).forEach((pc) => {
+        if (postSewingStages.has(pc.current_stage_key)) {
+          cards.push({
+            model: m,
+            part: resolveGarmentPartForUnit('custom', pc.piece_name),
+            customLabel: pc.piece_name,
+            customStageLabel: pc.current_stage_label
+          });
+        }
+      });
+      return cards;
+    }
     const stages = getPartStages(m.id);
     return getModelParts(m.id)
       .filter((part) => stageBeyond(stages[part], 'sewing'))
       .map((part) => ({ model: m, part }));
   });
 
-  const getCardPiecesCount = (m: Model, part: GarmentPart) => {
+  const getCardPiecesCount = (m: Model, part: GarmentPart, routingUnit?: ModelRoutingSewingReadyUnit) => {
+    if (routingUnit) {
+      return Number(routingUnit.remaining_quantity || routingUnit.available_quantity || 0);
+    }
     const openDisp = sewingDispatches.find(
       (d) => d.model_id === m.id && d.piece_type === part && d.status !== 'تم الاستلام'
     );
@@ -336,7 +428,7 @@ export const SewingView: React.FC = () => {
 
   const filteredReadyPartCards = useMemo(() => {
     const q = toLatinDigits(searchTerm).trim().toLowerCase();
-    const list = readyPartCards.filter(({ model, part }) => {
+    const list = readyPartCards.filter(({ model, part, routingUnit }) => {
       if (pieceFilter !== 'all' && part !== pieceFilter) return false;
       if (!q) return true;
       const openDisp = sewingDispatches.find(
@@ -346,14 +438,16 @@ export const SewingView: React.FC = () => {
         toLatinDigits(model.model_code || '').toLowerCase().includes(q) ||
         (model.model_type || '').toLowerCase().includes(q) ||
         getPartLabel(part).toLowerCase().includes(q) ||
+        (routingUnit?.name || '').toLowerCase().includes(q) ||
+        (routingUnit?.piece_names || []).some((pn) => pn.toLowerCase().includes(q)) ||
         (openDisp?.workshop_name || '').toLowerCase().includes(q)
       );
     });
     return [...list].sort((a, b) => {
       if (sortBy === 'code_asc') return compareNatural(a.model.model_code, b.model.model_code);
       if (sortBy === 'code_desc') return compareNatural(b.model.model_code, a.model.model_code);
-      if (sortBy === 'qty_desc') return getCardPiecesCount(b.model, b.part) - getCardPiecesCount(a.model, a.part);
-      if (sortBy === 'qty_asc') return getCardPiecesCount(a.model, a.part) - getCardPiecesCount(b.model, b.part);
+      if (sortBy === 'qty_desc') return getCardPiecesCount(b.model, b.part, b.routingUnit) - getCardPiecesCount(a.model, a.part, a.routingUnit);
+      if (sortBy === 'qty_asc') return getCardPiecesCount(a.model, a.part, a.routingUnit) - getCardPiecesCount(b.model, b.part, b.routingUnit);
       if (sortBy === 'oldest') return toTimestamp(a.model.created_at) - toTimestamp(b.model.created_at);
       return toTimestamp(b.model.created_at) - toTimestamp(a.model.created_at);
     });
@@ -361,13 +455,14 @@ export const SewingView: React.FC = () => {
 
   const filteredEndedPartCards = useMemo(() => {
     const q = toLatinDigits(searchTerm).trim().toLowerCase();
-    const list = endedPartCards.filter(({ model, part }) => {
+    const list = endedPartCards.filter(({ model, part, customLabel }) => {
       if (pieceFilter !== 'all' && part !== pieceFilter) return false;
       if (!q) return true;
       return (
         toLatinDigits(model.model_code || '').toLowerCase().includes(q) ||
         (model.model_type || '').toLowerCase().includes(q) ||
-        getPartLabel(part).toLowerCase().includes(q)
+        getPartLabel(part).toLowerCase().includes(q) ||
+        (customLabel || '').toLowerCase().includes(q)
       );
     });
     return [...list].sort((a, b) => {
@@ -386,9 +481,17 @@ export const SewingView: React.FC = () => {
       const m = models.find((mod) => mod.id === disp.model_id);
       const code = toLatinDigits(m?.model_code || '');
       const name = disp.workshop_name || '';
-      const label = disp.piece_label || '';
-      const matchesSearch = !q || code.toLowerCase().includes(q) || name.toLowerCase().includes(q) || label.toLowerCase().includes(q);
-      const matchesPiece = pieceFilter === 'all' || disp.piece_type === pieceFilter;
+      const label = disp.routing_group_name || disp.routing_piece_name || disp.piece_label || '';
+      const matchesSearch =
+        !q ||
+        code.toLowerCase().includes(q) ||
+        name.toLowerCase().includes(q) ||
+        label.toLowerCase().includes(q);
+      const resolvedPart =
+        disp.piece_type === 'shirt' || disp.piece_type === 'pants' || disp.piece_type === 'jacket' || disp.piece_type === 'single'
+          ? disp.piece_type
+          : resolveGarmentPartForUnit(undefined, label);
+      const matchesPiece = pieceFilter === 'all' || resolvedPart === pieceFilter;
       return matchesSearch && matchesPiece;
     });
     return [...list].sort((a, b) => {
@@ -408,10 +511,29 @@ export const SewingView: React.FC = () => {
     ? filteredDispatches.filter(d => d.status === 'تم الاستلام')
     : activeDispatches;
 
-  const openDispatchModal = (model: Model, pieceType: GarmentPart = 'shirt') => {
+  const openDispatchModal = (
+    model: Model,
+    pieceType: GarmentPart = 'shirt',
+    routingUnit?: ModelRoutingSewingReadyUnit
+  ) => {
     setSelectedModelId(model.id);
     setDispatchPieceType(pieceType);
-    setDispatchPieceLabel(getPartLabel(pieceType));
+    setDispatchRoutingUnit(routingUnit || null);
+    setDispatchPieceLabel(routingUnit ? routingUnit.name : getPartLabel(pieceType));
+
+    if (routingUnit) {
+      setPiecesCount(
+        Math.max(0, Number(routingUnit.remaining_quantity || routingUnit.available_quantity || 0))
+      );
+      setWorkshopSelection('');
+      setCustomWorkshopName('');
+      const futureDate = new Date();
+      futureDate.setDate(futureDate.getDate() + 5);
+      setExpectedDeliveryDate(futureDate.toISOString().split('T')[0]);
+      setDispatchNotes(allowSewingNotes ? (model.design_notes || '') : '');
+      setShowDispatchModal(true);
+      return;
+    }
 
     // Each part uses ONLY its own available/fallback quantity — never a shared/combined number.
     const partDispatch = sewingDispatches.find(
@@ -489,6 +611,12 @@ export const SewingView: React.FC = () => {
   const selectedDispatchLimits = useMemo(() => {
     const model = models.find((m) => m.id === selectedModelId);
     if (!model) return { partCut: 0, alreadySent: 0, available: 0 };
+    if (dispatchRoutingUnit) {
+      const partCut = Number(dispatchRoutingUnit.available_quantity || 0);
+      const alreadySent = Number(dispatchRoutingUnit.already_sent || 0);
+      const available = Math.max(0, partCut - alreadySent);
+      return { partCut, alreadySent, available };
+    }
     let partCut = 0;
     if (dispatchPieceType === 'shirt') partCut = Number(model.cut_shirt_pieces || 0);
     else if (dispatchPieceType === 'pants') partCut = Number(model.cut_pants_pieces || 0);
@@ -503,7 +631,7 @@ export const SewingView: React.FC = () => {
       .reduce((sum, d) => sum + Number(d.pieces_count || 0), 0);
     const available = Math.max(0, partCut - alreadySent);
     return { partCut, alreadySent, available };
-  }, [models, selectedModelId, dispatchPieceType, sewingDispatches]);
+  }, [models, selectedModelId, dispatchPieceType, dispatchRoutingUnit, sewingDispatches]);
 
   const executeDispatchSubmit = async (allowOverLimit: boolean) => {
     if (submitLockRef.current || isDispatchSubmitting) return;
@@ -523,6 +651,8 @@ export const SewingView: React.FC = () => {
         expectedDeliveryDate: expectedDeliveryDate,
         pieceType: dispatchPieceType,
         pieceLabel: dispatchPieceLabel,
+        routingGroupId: dispatchRoutingUnit?.routing_group_id ?? null,
+        routingPieceId: dispatchRoutingUnit?.routing_piece_id ?? null,
         // يظهر ويُرسل فقط لمن يملك صلاحية تعديل أسعار المكن.
         costPerPiece: canEditSewingPrices() ? Math.max(0, parseFloat(sewingCost) || 0) : undefined,
         notes: allowSewingNotes ? dispatchNotes.trim() : '',
@@ -538,6 +668,7 @@ export const SewingView: React.FC = () => {
       setOverLimitConfirm(null);
       setShowDispatchModal(false);
       setSelectedModelId('');
+      setDispatchRoutingUnit(null);
       setWorkshopSelection('');
       setCustomWorkshopName('');
       setPiecesCount(0);
@@ -863,7 +994,25 @@ export const SewingView: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {filteredReadyPartCards.length > 0 ? (
             filteredReadyPartCards
-              .map(({ model: m, part }) => {
+              .map(({ model: m, part, routingUnit }) => {
+                const style = PART_CARD_STYLES[part] || PART_CARD_STYLES.shirt;
+                if (routingUnit) {
+                  const pieces = Math.max(
+                    0,
+                    Number(routingUnit.remaining_quantity || routingUnit.available_quantity || 0)
+                  );
+                  return {
+                    id: `${m.id}-${routingUnit.unit_key}`,
+                    model: m,
+                    pieceType: part,
+                    pieceLabel: routingUnit.name,
+                    routingUnit,
+                    accentColor: style.accentColor,
+                    badgeColor: routingUnit.unit_type === 'group' ? 'bg-indigo-600 text-white' : style.badgeColor,
+                    button: style.button,
+                    pieces
+                  };
+                }
                 const isShirt = part === 'shirt';
                 const isPants = part === 'pants';
                 const prevPieces = isShirt
@@ -881,13 +1030,13 @@ export const SewingView: React.FC = () => {
                 const basePieces =
                   Number(prevPieces) || resolvePartSewingFallbackCount(m, part, qcRecords);
                 const pieces = alreadySent > 0 ? Math.max(0, basePieces - alreadySent) : basePieces;
-                const style = PART_CARD_STYLES[part] || PART_CARD_STYLES.shirt;
 
                 return {
                   id: `${m.id}-${part}`,
                   model: m,
                   pieceType: part,
                   pieceLabel: getPartLabel(part),
+                  routingUnit: undefined as ModelRoutingSewingReadyUnit | undefined,
                   accentColor: style.accentColor,
                   badgeColor: style.badgeColor,
                   button: style.button,
@@ -903,7 +1052,7 @@ export const SewingView: React.FC = () => {
                   {/* Top Bar with Badge */}
                   <div className="flex items-center justify-between gap-2 mb-3">
                     <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black ${item.badgeColor}`}>
-                      {PART_EMOJI[item.pieceType]} {item.pieceLabel}
+                      {item.routingUnit?.unit_type === 'group' ? '🔗' : PART_EMOJI[item.pieceType]} {item.pieceLabel}
                     </span>
                     <div className="flex items-center gap-1">
                       {accessories.some((a) => a.model_id === item.model.id) && (
@@ -925,6 +1074,16 @@ export const SewingView: React.FC = () => {
                       </button>
                     </div>
                   </div>
+
+                  {/* Converged Group Pieces Badge */}
+                  {item.routingUnit?.unit_type === 'group' && item.routingUnit.piece_names.length > 0 && (
+                    <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[10px] font-black bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
+                        <span>✅ تجمّعت:</span>
+                        <span>{item.routingUnit.piece_names.join(' + ')}</span>
+                      </span>
+                    </div>
+                  )}
 
                   {/* Thumbnail and Info */}
                   <div className="flex items-center gap-3 mb-3">
@@ -958,7 +1117,7 @@ export const SewingView: React.FC = () => {
                   <div className="bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 mb-3 text-xs space-y-1">
                     <div className="text-slate-600 dark:text-slate-300 text-[11px] flex items-center gap-1.5">
                       <Clock className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
-                      <span>بانتظار تحديد ورشة {getPartLabel(item.pieceType)} للتسليم</span>
+                      <span>بانتظار تحديد ورشة {item.pieceLabel} للتسليم</span>
                     </div>
                   </div>
                 </div>
@@ -966,13 +1125,13 @@ export const SewingView: React.FC = () => {
                 {/* Actions: Dispatch ONLY — post-dispatch actions live exclusively in the active dispatches table below */}
                 <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
                   <button
-                    onClick={() => openDispatchModal(item.model, item.pieceType)}
+                    onClick={() => openDispatchModal(item.model, item.pieceType, item.routingUnit)}
                     className={`w-full py-2 px-3 rounded-xl font-black text-xs transition flex items-center justify-center gap-1.5 shadow-xs cursor-pointer ${
                       item.button || 'bg-indigo-600 hover:bg-indigo-700 text-white'
                     }`}
                   >
                     <Scissors className="w-3.5 h-3.5" />
-                    <span>إرسال ورشة {getPartLabel(item.pieceType)}</span>
+                    <span>إرسال ورشة {item.pieceLabel}</span>
                   </button>
                 </div>
               </div>
@@ -985,6 +1144,56 @@ export const SewingView: React.FC = () => {
             </div>
           )}
         </div>
+
+        {/* Compact Waiting Groups Section (Dynamic Routing Convergence) */}
+        {waitingSewingGroups.length > 0 && (
+          <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-xs font-black text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                <Clock className="w-4 h-4 text-amber-500 shrink-0" />
+                <span>مجموعات بانتظار اكتمال أجزائها للمكن ({waitingSewingGroups.length})</span>
+              </h4>
+              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                لا يظهر كارت المجموعة في المكن إلا بعد وصول جميع أجزائها
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {waitingSewingGroups.map(({ model: wm, group }) => (
+                <div
+                  key={`${wm.id}-wait-${group.routing_group_id}`}
+                  className="rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/60 dark:bg-amber-950/25 px-3.5 py-2.5 text-xs flex flex-col gap-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-black text-slate-900 dark:text-slate-100">
+                      موديل {wm.model_code} — <span className="text-indigo-700 dark:text-indigo-300">{group.name}</span>
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-700">
+                      {group.ready_pieces_count} / {group.total_pieces_count} جاهز
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    {group.ready_pieces.map((rp) => (
+                      <span
+                        key={rp.piece_id}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 font-bold"
+                      >
+                        ✅ {rp.name} جاهز
+                      </span>
+                    ))}
+                    {group.pending_pieces.map((pp) => (
+                      <span
+                        key={pp.piece_id}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 font-bold"
+                      >
+                        ⏳ {pp.name} في {pp.current_step_label}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
       )}
 
@@ -1004,16 +1213,17 @@ export const SewingView: React.FC = () => {
           {filteredEndedPartCards.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {filteredEndedPartCards
-                .map(({ model: m, part }) => {
+                .map(({ model: m, part, customLabel, customStageLabel }, idx) => {
                   const stage = getPartStages(m.id)[part] || 'cutting';
+                  const stageTitle = customStageLabel || PART_STAGE_LABELS[stage as PartStage];
                   return (
                     <div
-                      key={`${m.id}-${part}`}
+                      key={`${m.id}-${customLabel || part}-${idx}`}
                       className="bg-white dark:bg-slate-900 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 p-4 flex flex-col gap-3 shadow-xs"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-600 dark:bg-slate-700 text-white">
-                          {PART_EMOJI[part]} {getPartLabel(part)}
+                          {customLabel ? `🔗 ${customLabel}` : `${PART_EMOJI[part]} ${getPartLabel(part)}`}
                         </span>
                         <button
                           onClick={() => setPrintTarget({ modelId: m.id, tab: part })}
@@ -1040,13 +1250,13 @@ export const SewingView: React.FC = () => {
                           <p className="text-[11px] text-slate-500 dark:text-slate-400">
                             المرحلة الحالية:{' '}
                             <strong className="text-slate-700 dark:text-slate-200">
-                              {PART_STAGE_LABELS[stage as PartStage]}
+                              {stageTitle}
                             </strong>
                           </p>
                         </div>
                       </div>
 
-                      <EndedModelBadge currentStage={PART_STAGE_LABELS[stage as PartStage]} />
+                      <EndedModelBadge currentStage={stageTitle} />
 
                       <div className="w-full py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 font-bold text-[11px] text-center cursor-not-allowed">
                         <span>🔒 تم الانتهاء وخرج بالفعل من هذه المرحلة</span>
@@ -1133,19 +1343,29 @@ export const SewingView: React.FC = () => {
                       </td>
 
                       <td className="px-6 py-4 text-center">
-                        <span
-                          className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-black ${
-                            isShirt
-                              ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60'
-                              : disp.piece_type === 'jacket'
-                              ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60'
-                              : disp.piece_type === 'single'
-                              ? 'bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800/60'
-                              : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60'
-                          }`}
-                        >
-                          {disp.piece_label || getPartLabel(disp.piece_type || 'shirt')}
-                        </span>
+                        <div className="inline-flex flex-col items-center gap-1">
+                          <span
+                            className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-black ${
+                              disp.routing_group_id
+                                ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60'
+                                : isShirt
+                                ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60'
+                                : disp.piece_type === 'jacket'
+                                ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60'
+                                : disp.piece_type === 'single'
+                                ? 'bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800/60'
+                                : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60'
+                            }`}
+                          >
+                            {disp.routing_group_id ? '🔗 ' : ''}
+                            {disp.routing_group_name || disp.routing_piece_name || disp.piece_label || getPartLabel(disp.piece_type || 'shirt')}
+                          </span>
+                          {disp.routing_group_id && (
+                            <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
+                              مجموعة خط سير
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       <td className="px-6 py-4 font-extrabold text-slate-800 dark:text-slate-200">
@@ -1345,7 +1565,31 @@ export const SewingView: React.FC = () => {
             <form onSubmit={handleSubmitDispatch} className="space-y-4 mt-4">
               {/* Piece Selection toggle inside modal */}
               <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">القطعة المستهدفة للخياطة *</label>
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                  {dispatchRoutingUnit
+                    ? dispatchRoutingUnit.unit_type === 'group'
+                      ? 'المجموعة المجمّعة المستهدفة للخياطة'
+                      : 'القطعة المستهدفة للخياطة'
+                    : 'القطعة المستهدفة للخياطة *'}
+                </label>
+                {dispatchRoutingUnit ? (
+                  <div className="rounded-xl border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/70 dark:bg-indigo-950/40 p-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-black">
+                        {dispatchRoutingUnit.unit_type === 'group' ? '🔗 ' : ''}
+                        {dispatchRoutingUnit.name}
+                      </span>
+                      {dispatchRoutingUnit.unit_type === 'group' && dispatchRoutingUnit.piece_names.length > 0 && (
+                        <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                          تجمّعت: {dispatchRoutingUnit.piece_names.join(' + ')}
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[11px] font-bold text-indigo-800 dark:text-indigo-200">
+                      المتاح: {dispatchRoutingUnit.remaining_quantity.toLocaleString('en-US')} ق
+                    </span>
+                  </div>
+                ) : (
                 <div className="grid grid-cols-2 gap-2">
                   {(() => {
                     const dm = models.find((m) => m.id === selectedModelId);
@@ -1382,6 +1626,7 @@ export const SewingView: React.FC = () => {
                     ));
                   })()}
                 </div>
+                )}
               </div>
 
               <div>

@@ -18,7 +18,7 @@ import {
   Factory,
   Clock
 } from 'lucide-react';
-import { QCStageType, Model, QCMatrixCellInput, GarmentPart, PartStage, PART_EMOJI, getPartLabel } from '../types';
+import { QCStageType, Model, ModelRoutingPieceSummary, QCMatrixCellInput, GarmentPart, PartStage, PART_EMOJI, getPartLabel } from '../types';
 import {
   QC_STAGE_BANNER_CSS,
   normalizeQcBannerStageLabel,
@@ -48,7 +48,27 @@ import {
   createInitialEvaluationDraft
 } from './WorkshopEvaluationModal';
 
-type QCPartCard = { model: Model; part: GarmentPart };
+type QCPartCard = {
+  model: Model;
+  part: GarmentPart;
+  routingPiece?: ModelRoutingPieceSummary;
+  routingGroupId?: number | null;
+  routingGroupName?: string;
+  routingGroupPieceNames?: string[];
+  routingStepIndex?: number;
+  cycleNumber?: number;
+  expectedQuantity?: number;
+};
+
+type ModalRoutingTarget = {
+  piece: ModelRoutingPieceSummary;
+  groupId?: number | null;
+  groupName?: string;
+  groupPieceNames?: string[];
+  stepIndex: number;
+  cycleNumber: number;
+  expectedQuantity: number;
+};
 type QCSortKey = 'newest' | 'oldest' | 'code_asc' | 'code_desc' | 'qty_desc' | 'qty_asc';
 
 const QC_SORT_OPTIONS: { value: QCSortKey; label: string }[] = [
@@ -102,31 +122,58 @@ export const QCView: React.FC = () => {
   const [qcPrintPreview, setQcPrintPreview] = useState<QCPrintPreviewConfig | null>(null);
   const [countingModel, setCountingModel] = useState<Model | null>(null);
   const [modalPart, setModalPart] = useState<GarmentPart>('shirt');
+  const [modalRoutingTarget, setModalRoutingTarget] = useState<ModalRoutingTarget | null>(null);
   const [evalTarget, setEvalTarget] = useState<WorkshopEvaluationTarget | null>(null);
   const [evalDraft, setEvalDraft] = useState<InlineEvaluationDraft>(() =>
     createInitialEvaluationDraft()
   );
 
-  useModalBackHandler(Boolean(countingModel), () => setCountingModel(null));
+  useModalBackHandler(Boolean(countingModel), () => {
+    setCountingModel(null);
+    setModalRoutingTarget(null);
+  });
   useModalBackHandler(showPrintModal, () => setShowPrintModal(false));
   useModalBackHandler(Boolean(qcPrintPreview), () => setQcPrintPreview(null));
+
+  const resolveRoutingPiecePart = (piece: ModelRoutingPieceSummary): GarmentPart => {
+    if (
+      piece.group_garment_type === 'shirt' ||
+      piece.group_garment_type === 'pants' ||
+      piece.group_garment_type === 'jacket' ||
+      piece.group_garment_type === 'single'
+    ) {
+      return piece.group_garment_type;
+    }
+    return normalizePartKey(piece.group_name || piece.name);
+  };
+
   // Only parts currently waiting in this QC stage can be counted here, plus the
   // specifically selected part (so ended parts can still be reviewed/edited).
-  const modalParts: GarmentPart[] = countingModel
-    ? getModelParts(countingModel.id).filter(
-        (part) =>
-          part === modalPart ||
-          (getPartStages(countingModel.id)[part] || 'cutting') ===
-            QC_STAGE_TO_PART_STAGE[activeTab]
-      )
-    : [];
+  const modalParts: GarmentPart[] =
+    countingModel && !modalRoutingTarget
+      ? getModelParts(countingModel.id).filter(
+          (part) =>
+            part === modalPart ||
+            (getPartStages(countingModel.id)[part] || 'cutting') ===
+              QC_STAGE_TO_PART_STAGE[activeTab]
+        )
+      : [];
 
   // هل تجاوزت القطعة المختارة مرحلة التبويب الحالي (أي خرجت من هذه المرحلة)؟
   const isModalPartEnded = countingModel
-    ? stageBeyond(
-        getPartStages(countingModel.id)[modalPart],
-        QC_STAGE_TO_PART_STAGE[activeTab] as PartStage
-      )
+    ? modalRoutingTarget
+      ? (() => {
+          const liveModel = models.find((m) => m.id === countingModel.id) || countingModel;
+          const livePiece = (liveModel.routing_pieces || liveModel.routing_pieces_summary || []).find(
+            (p) => p.id === modalRoutingTarget.piece.id
+          );
+          if (!livePiece) return false;
+          return Number(livePiece.current_step_index || 1) > Number(modalRoutingTarget.stepIndex);
+        })()
+      : stageBeyond(
+          getPartStages(countingModel.id)[modalPart],
+          QC_STAGE_TO_PART_STAGE[activeTab] as PartStage
+        )
     : false;
 
   // Matrix state: key is `${color}___${size}` -> { good: number, defect: number }
@@ -140,12 +187,68 @@ export const QCView: React.FC = () => {
       ? canAddQCBeforePrintNotes()
       : canAddQCAfterPrintNotes();
 
-  // Filter part cards based on the active tab: every garment part is its own card.
+  // Filter part cards based on the active tab: every garment part (or routing piece) is its own card.
   const getPartCardsForStage = (stage: QCStageType): QCPartCard[] => {
     const targetStage = QC_STAGE_TO_PART_STAGE[stage];
     const cards: QCPartCard[] = [];
     models.forEach((model) => {
       if (model.is_deleted) return;
+      if (model.routing_mode === 'custom') {
+        const pieces = model.routing_pieces || model.routing_pieces_summary || [];
+        if (stage === 'after_sewing') {
+          // بعد المكن: القطع المتجمعة داخل مجموعة واحدة (مثل تيشرت = صدر + كم) تظهر ككارت مجموعة واحدة
+          const groups = model.routing_groups || [];
+          const groupedSeen = new Set<number>();
+          pieces.forEach((piece) => {
+            if (piece.current_stage_key !== targetStage) return;
+            if (piece.group_id) {
+              if (groupedSeen.has(piece.group_id)) return;
+              groupedSeen.add(piece.group_id);
+              const grp = groups.find((g) => Number(g.id) === Number(piece.group_id));
+              const grpPieces = pieces.filter((p) => p.group_id === piece.group_id);
+              const grpQty = Math.min(
+                ...grpPieces.map((p) => Number(p.expected_quantity || 0)).filter((v) => v > 0),
+                Number(piece.expected_quantity || 0) || Infinity
+              );
+              cards.push({
+                model,
+                part: resolveRoutingPiecePart(piece),
+                routingPiece: piece,
+                routingGroupId: piece.group_id,
+                routingGroupName: grp?.name || piece.group_name || piece.name,
+                routingGroupPieceNames: grpPieces.map((p) => p.name),
+                routingStepIndex: piece.current_step_index,
+                cycleNumber: piece.current_cycle_number || 1,
+                expectedQuantity: Number.isFinite(grpQty) ? grpQty : Number(piece.expected_quantity || 0)
+              });
+              return;
+            }
+            cards.push({
+              model,
+              part: resolveRoutingPiecePart(piece),
+              routingPiece: piece,
+              routingGroupId: null,
+              routingStepIndex: piece.current_step_index,
+              cycleNumber: piece.current_cycle_number || 1,
+              expectedQuantity: Number(piece.expected_quantity || 0)
+            });
+          });
+          return;
+        }
+        pieces.forEach((piece) => {
+          if (piece.current_stage_key === targetStage) {
+            cards.push({
+              model,
+              part: resolveRoutingPiecePart(piece),
+              routingPiece: piece,
+              routingStepIndex: piece.current_step_index,
+              cycleNumber: piece.current_cycle_number || 1,
+              expectedQuantity: Number(piece.expected_quantity || 0)
+            });
+          }
+        });
+        return;
+      }
       const stages = getPartStages(model.id);
       getModelParts(model.id).forEach((part) => {
         if ((stages[part] || 'cutting') === targetStage) {
@@ -161,13 +264,13 @@ export const QCView: React.FC = () => {
       if (sortBy === 'code_asc') return compareNatural(a.model.model_code, b.model.model_code);
       if (sortBy === 'code_desc') return compareNatural(b.model.model_code, a.model.model_code);
       if (sortBy === 'qty_desc') {
-        const qa = Number(a.model.cut_summary?.[a.part] ?? a.model.target_cut_quantity ?? 0);
-        const qb = Number(b.model.cut_summary?.[b.part] ?? b.model.target_cut_quantity ?? 0);
+        const qa = Number(a.expectedQuantity ?? a.model.cut_summary?.[a.part] ?? a.model.target_cut_quantity ?? 0);
+        const qb = Number(b.expectedQuantity ?? b.model.cut_summary?.[b.part] ?? b.model.target_cut_quantity ?? 0);
         return qb - qa;
       }
       if (sortBy === 'qty_asc') {
-        const qa = Number(a.model.cut_summary?.[a.part] ?? a.model.target_cut_quantity ?? 0);
-        const qb = Number(b.model.cut_summary?.[b.part] ?? b.model.target_cut_quantity ?? 0);
+        const qa = Number(a.expectedQuantity ?? a.model.cut_summary?.[a.part] ?? a.model.target_cut_quantity ?? 0);
+        const qb = Number(b.expectedQuantity ?? b.model.cut_summary?.[b.part] ?? b.model.target_cut_quantity ?? 0);
         return qa - qb;
       }
       if (sortBy === 'oldest') return toTimestamp(a.model.created_at) - toTimestamp(b.model.created_at);
@@ -176,7 +279,7 @@ export const QCView: React.FC = () => {
 
   const currentTabCards = useMemo(() => {
     const q = toLatinDigits(searchTerm).trim().toLowerCase();
-    const list = getPartCardsForStage(activeTab).filter(({ model, part }) => {
+    const list = getPartCardsForStage(activeTab).filter(({ model, part, routingPiece }) => {
       if (!q) return true;
       const ws = resolveQCStageWorkshopSummary({
         stage: activeTab,
@@ -192,6 +295,8 @@ export const QCView: React.FC = () => {
         model.model_code.toLowerCase().includes(q) ||
         (model.model_type && model.model_type.toLowerCase().includes(q)) ||
         getPartLabel(part).toLowerCase().includes(q) ||
+        (routingPiece?.name || '').toLowerCase().includes(q) ||
+        (routingPiece?.group_name || '').toLowerCase().includes(q) ||
         (ws?.workshopName || '').toLowerCase().includes(q)
       );
     });
@@ -200,10 +305,31 @@ export const QCView: React.FC = () => {
 
   // القطع التي تجاوزت مرحلة هذا التبويب (منتهية من هذا القسم).
   const getEndedPartCards = (stage: QCStageType): QCPartCard[] => {
-    const targetRank = stageRank(QC_STAGE_TO_PART_STAGE[stage]);
+    const targetStageKey = QC_STAGE_TO_PART_STAGE[stage];
+    const targetRank = stageRank(targetStageKey);
     const cards: QCPartCard[] = [];
     models.forEach((model) => {
       if (model.is_deleted) return;
+      if (model.routing_mode === 'custom') {
+        const pieces = model.routing_pieces || model.routing_pieces_summary || [];
+        pieces.forEach((piece) => {
+          const completedSteps = (piece.steps || []).filter(
+            (s) => s.stage_key === targetStageKey && Number(s.step_index) < Number(piece.current_step_index || 1)
+          );
+          if (completedSteps.length > 0) {
+            const latestStep = completedSteps[completedSteps.length - 1];
+            cards.push({
+              model,
+              part: resolveRoutingPiecePart(piece),
+              routingPiece: piece,
+              routingStepIndex: latestStep.step_index,
+              cycleNumber: latestStep.cycle_number || 1,
+              expectedQuantity: Number(piece.expected_quantity || 0)
+            });
+          }
+        });
+        return;
+      }
       const stages = getPartStages(model.id);
       getModelParts(model.id).forEach((part) => {
         if (stageRank(stages[part] || 'cutting') > targetRank) {
@@ -216,7 +342,7 @@ export const QCView: React.FC = () => {
 
   const endedTabCards = useMemo(() => {
     const q = toLatinDigits(searchTerm).trim().toLowerCase();
-    const list = getEndedPartCards(activeTab).filter(({ model, part }) => {
+    const list = getEndedPartCards(activeTab).filter(({ model, part, routingPiece }) => {
       if (!q) return true;
       const ws = resolveQCStageWorkshopSummary({
         stage: activeTab,
@@ -232,6 +358,8 @@ export const QCView: React.FC = () => {
         model.model_code.toLowerCase().includes(q) ||
         (model.model_type && model.model_type.toLowerCase().includes(q)) ||
         getPartLabel(part).toLowerCase().includes(q) ||
+        (routingPiece?.name || '').toLowerCase().includes(q) ||
+        (routingPiece?.group_name || '').toLowerCase().includes(q) ||
         (ws?.workshopName || '').toLowerCase().includes(q)
       );
     });
@@ -315,27 +443,50 @@ export const QCView: React.FC = () => {
       allSizes
     );
 
-  const handleOpenCountModal = (model: Model, part: GarmentPart) => {
+  const handleOpenCountModal = (
+    model: Model,
+    part: GarmentPart,
+    routingTarget?: ModalRoutingTarget | null
+  ) => {
     setModalPart(part);
+    setModalRoutingTarget(routingTarget || null);
     setCountingModel(model);
   };
 
-  // Loads the matrix for the currently selected part (each part counted independently).
+  // Loads the matrix for the currently selected part (or routing piece + step + cycle).
   useEffect(() => {
     if (!countingModel) return;
-    const colors = getModelColorList(countingModel.id, modalPart);
+    const rawColors = getModelColorList(countingModel.id, modalPart);
+    const colors =
+      rawColors.length > 0
+        ? rawColors
+        : modalRoutingTarget
+        ? getModelColorList(countingModel.id)
+        : rawColors;
     const sizes = getModelSizeList(countingModel.id);
-    const existingStageRecs = qcRecords.filter(
-      (r) =>
-        r.model_id === countingModel.id &&
-        r.stage === activeTab &&
+    const existingStageRecs = qcRecords.filter((r) => {
+      if (r.model_id !== countingModel.id || r.stage !== activeTab) return false;
+      if (modalRoutingTarget) {
+        return (
+          Number(r.routing_piece_id ?? r.routingPieceId ?? 0) === modalRoutingTarget.piece.id &&
+          Number(r.routing_step_index ?? r.routingStepIndex ?? 0) === modalRoutingTarget.stepIndex &&
+          Number(r.cycle_number ?? r.cycleNumber ?? 1) === modalRoutingTarget.cycleNumber
+        );
+      }
+      return (
+        !(r.routing_piece_id ?? r.routingPieceId) &&
         normalizePartKey(r.part_type || r.partType) === modalPart
-    );
+      );
+    });
     // الخلايا المحفوظة تظهر بقيمها المحفوظة، والخلايا التي لم تُعدّ بعد تُملأ تلقائياً
-    // بالعدد المقصوص (لون × مقاس) حتى يراجع المستخدم ويعتمد مباشرة.
+    // بالعدد المتوقع للخطوة أو العدد المقصوص (لون × مقاس) حتى يراجع المستخدم ويعتمد مباشرة.
     const initialMatrix: Record<string, { good: number; defect: number }> = {};
     let existingNote = '';
 
+    const totalCells = Math.max(1, colors.length * sizes.length);
+    const routingExpected = modalRoutingTarget ? Math.max(0, Number(modalRoutingTarget.expectedQuantity || 0)) : 0;
+
+    let cellIdx = 0;
     colors.forEach((col) => {
       sizes.forEach((sz) => {
         const match = findSavedQcCell(existingStageRecs, col, sz);
@@ -344,6 +495,13 @@ export const QCView: React.FC = () => {
           initialMatrix[makeCellKey(col, sz)] = {
             good: Number(match.good_qty ?? match.counted_pieces ?? 0),
             defect: Number(match.defect_qty ?? match.defect_pieces ?? 0)
+          };
+        } else if (modalRoutingTarget && routingExpected > 0) {
+          const base = Math.floor(routingExpected / totalCells);
+          const rem = routingExpected % totalCells;
+          initialMatrix[makeCellKey(col, sz)] = {
+            good: base + (cellIdx < rem ? 1 : 0),
+            defect: 0
           };
         } else {
           initialMatrix[makeCellKey(col, sz)] = {
@@ -362,13 +520,14 @@ export const QCView: React.FC = () => {
         if (match?.notes && !existingNote) {
           existingNote = match.notes;
         }
+        cellIdx += 1;
       });
     });
 
     setMatrixState(initialMatrix);
     setQcNotes(existingNote);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [countingModel, modalPart, activeTab, qcRecords, cuttingRecords]);
+  }, [countingModel, modalPart, modalRoutingTarget, activeTab, qcRecords, cuttingRecords]);
 
   // زر "ملء تلقائي من أعداد القص": يعيد ملء خانات السليم بالعدد المقصوص في أي وقت.
   const handleFillGoodFromCutting = () => {
@@ -414,7 +573,9 @@ export const QCView: React.FC = () => {
   };
 
   const buildMatrixEntriesFromState = (model: Model): QCMatrixCellInput[] => {
-    const colors = getModelColorList(model.id, modalPart);
+    const partCols = getModelColorList(model.id, modalPart);
+    const colors =
+      partCols.length > 0 ? partCols : modalRoutingTarget ? getModelColorList(model.id) : partCols;
     const sizes = getModelSizeList(model.id);
     const entries: QCMatrixCellInput[] = [];
 
@@ -453,9 +614,9 @@ export const QCView: React.FC = () => {
 
   const confirmBeforePrintOverCut = (totalGood: number, totalDefect: number): boolean => {
     if (activeTab !== 'before_print' || !countingModel) return true;
-    const cutPieces =
-      modalCounts?.cutPieces ||
-      Number(countingModel.cut_summary?.[modalPart] ?? 0);
+    const cutPieces = modalRoutingTarget
+      ? Number(modalRoutingTarget.expectedQuantity || 0)
+      : modalCounts?.cutPieces || Number(countingModel.cut_summary?.[modalPart] ?? 0);
     if (cutPieces <= 0) return true;
     const totalEntered = totalGood + totalDefect;
     if (totalGood > cutPieces) {
@@ -483,6 +644,14 @@ export const QCView: React.FC = () => {
       modelId: countingModel.id,
       stage: activeTab,
       partType: modalPart,
+      ...(modalRoutingTarget
+        ? {
+            routingGroupId: modalRoutingTarget.groupId ?? null,
+            routingPieceId: modalRoutingTarget.piece.id,
+            routingStepIndex: modalRoutingTarget.stepIndex,
+            cycleNumber: modalRoutingTarget.cycleNumber
+          }
+        : {}),
       matrixEntries: entries,
       notes: canWriteNotesForCurrentStage ? qcNotes.trim() : ''
     });
@@ -519,6 +688,14 @@ export const QCView: React.FC = () => {
       modelId: countingModel.id,
       stage: activeTab,
       partType: modalPart,
+      ...(modalRoutingTarget
+        ? {
+            routingGroupId: modalRoutingTarget.groupId ?? null,
+            routingPieceId: modalRoutingTarget.piece.id,
+            routingStepIndex: modalRoutingTarget.stepIndex,
+            cycleNumber: modalRoutingTarget.cycleNumber
+          }
+        : {}),
       piecesCounted: totalGood,
       defectQty: totalDefect,
       matrixEntries: entries,
@@ -528,6 +705,7 @@ export const QCView: React.FC = () => {
 
     await submitModalWorkshopEvalIfEnabled();
     setCountingModel(null);
+    setModalRoutingTarget(null);
   };
 
   const getStageTitle = (stage: QCStageType) => {
@@ -572,7 +750,12 @@ export const QCView: React.FC = () => {
   };
 
   // Compute active modal matrix dimensions & totals
-  const modalColors = countingModel ? getModelColorList(countingModel.id, modalPart) : [];
+  const modalColors = countingModel
+    ? (() => {
+        const partCols = getModelColorList(countingModel.id, modalPart);
+        return partCols.length > 0 ? partCols : modalRoutingTarget ? getModelColorList(countingModel.id) : partCols;
+      })()
+    : [];
   const modalSizes = countingModel ? getModelSizeList(countingModel.id) : [];
 
   const modalTotalGood = Object.values(matrixState).reduce(
@@ -907,7 +1090,7 @@ export const QCView: React.FC = () => {
       {!effectiveShowCompleted && (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {currentTabCards.length > 0 ? (
-          currentTabCards.map(({ model, part }) => {
+          currentTabCards.map(({ model, part, routingPiece, routingGroupId, routingGroupName, routingGroupPieceNames, routingStepIndex, cycleNumber, expectedQuantity }) => {
             // كل رقم هنا يخص هذه القطعة وحدها (وليس إجمالي الموديل).
             const counts = qcPartStageCounts({
               model,
@@ -927,21 +1110,36 @@ export const QCView: React.FC = () => {
               workshopEvaluations,
               normalizePartKey
             });
-            const mColors = getModelColorList(model.id, part);
+            const rawColors = getModelColorList(model.id, part);
+            const mColors =
+              rawColors.length > 0 ? rawColors : routingPiece ? getModelColorList(model.id) : rawColors;
             const mSizes = getModelSizeList(model.id);
 
-            const stageGood =
-              activeTab === 'before_print'
-                ? counts.beforePrintGood
-                : activeTab === 'after_print'
-                ? counts.afterPrintGood
-                : counts.afterSewingGood;
-            const stageDefect =
-              activeTab === 'before_print'
-                ? counts.beforePrintDefect
-                : activeTab === 'after_print'
-                ? counts.afterPrintDefect
-                : counts.afterSewingDefect;
+            const routingStepRecs = routingPiece
+              ? qcRecords.filter(
+                  (r) =>
+                    r.model_id === model.id &&
+                    r.stage === activeTab &&
+                    Number(r.routing_piece_id ?? r.routingPieceId ?? 0) === routingPiece.id &&
+                    Number(r.routing_step_index ?? r.routingStepIndex ?? 0) === Number(routingStepIndex || routingPiece.current_step_index || 1) &&
+                    Number(r.cycle_number ?? r.cycleNumber ?? 1) === Number(cycleNumber || 1)
+                )
+              : [];
+
+            const stageGood = routingPiece
+              ? routingStepRecs.reduce((s, r) => s + Number(r.good_qty ?? r.counted_pieces ?? 0), 0)
+              : activeTab === 'before_print'
+              ? counts.beforePrintGood
+              : activeTab === 'after_print'
+              ? counts.afterPrintGood
+              : counts.afterSewingGood;
+            const stageDefect = routingPiece
+              ? routingStepRecs.reduce((s, r) => s + Number(r.defect_qty ?? r.defect_pieces ?? 0), 0)
+              : activeTab === 'before_print'
+              ? counts.beforePrintDefect
+              : activeTab === 'after_print'
+              ? counts.afterPrintDefect
+              : counts.afterSewingDefect;
             // العدد الذي دخل هذه المرحلة فعلياً لهذه القطعة (دون عد مزدوج عند المرور بطباعة + تطريز معاً).
             const beforeCap = counts.beforePrintGood || counts.cutPieces;
             const bothPrintAndEmb = counts.printSent > 0 && counts.embroiderySent > 0;
@@ -953,23 +1151,39 @@ export const QCView: React.FC = () => {
                 ? Math.min(counts.printReceived, counts.embroideryReceived)
                 : Math.max(counts.printReceived, counts.embroideryReceived)
               : counts.printReceived + counts.embroideryReceived;
-            const stageEntry =
-              activeTab === 'before_print'
-                ? counts.cutPieces
-                : activeTab === 'after_print'
-                ? effectiveAfterPrintReceived ||
-                  counts.beforePrintGood ||
-                  counts.cutPieces
-                : counts.sewingReceived ||
-                  counts.sewingSent ||
-                  counts.afterPrintGood ||
-                  counts.cutPieces;
+            const stageEntry = routingPiece
+              ? Number(expectedQuantity || 0)
+              : activeTab === 'before_print'
+              ? counts.cutPieces
+              : activeTab === 'after_print'
+              ? effectiveAfterPrintReceived ||
+                counts.beforePrintGood ||
+                counts.cutPieces
+              : counts.sewingReceived ||
+                counts.sewingSent ||
+                counts.afterPrintGood ||
+                counts.cutPieces;
             const stageLoss = Math.max(0, stageEntry - stageGood);
             const hasStageData = stageGood > 0 || stageDefect > 0;
+            const cardKey = routingPiece
+              ? `${model.id}-rp-${routingPiece.id}-s${routingStepIndex || routingPiece.current_step_index}`
+              : `${model.id}-${part}`;
+            const resolvedCycle = Number(cycleNumber || 1);
+            const routingTargetPayload: ModalRoutingTarget | null = routingPiece
+              ? {
+                  piece: routingPiece,
+                  groupId: routingGroupId ?? null,
+                  groupName: routingGroupName,
+                  groupPieceNames: routingGroupPieceNames,
+                  stepIndex: Number(routingStepIndex || routingPiece.current_step_index || 1),
+                  cycleNumber: resolvedCycle,
+                  expectedQuantity: Number(expectedQuantity || 0)
+                }
+              : null;
 
             return (
               <div
-                key={`${model.id}-${part}`}
+                key={cardKey}
                 className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/50 shadow-sm hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col justify-between group"
               >
                 <div className="h-52 w-full overflow-hidden bg-slate-50 dark:bg-slate-800/80 border-b border-slate-100 dark:border-slate-800 relative">
@@ -987,8 +1201,24 @@ export const QCView: React.FC = () => {
                   )}
 
                   <span className="absolute top-3 end-3 px-3 py-1 rounded-full text-[11px] font-bold bg-indigo-600 text-white shadow-xs">
-                    {PART_EMOJI[part]} {getPartLabel(part)}
+                    {routingGroupName
+                      ? `🔗 ${routingGroupName}`
+                      : routingPiece
+                      ? routingPiece.name
+                      : `${PART_EMOJI[part]} ${getPartLabel(part)}`}
                   </span>
+
+                  {routingGroupPieceNames && routingGroupPieceNames.length > 1 && (
+                    <span className="absolute top-11 end-3 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-600/95 text-white shadow-xs">
+                      تجمّعت: {routingGroupPieceNames.join(' + ')}
+                    </span>
+                  )}
+
+                  {routingPiece && resolvedCycle > 1 && (
+                    <span className="absolute top-3 start-3 px-2.5 py-1 rounded-full text-[11px] font-black bg-amber-500 text-white shadow-xs">
+                      🔄 دورة {resolvedCycle}
+                    </span>
+                  )}
 
                   <span className="absolute bottom-3 start-3 px-2.5 py-0.5 rounded-lg text-[10px] font-bold bg-white/90 dark:bg-slate-900/90 text-slate-800 dark:text-slate-100 border border-slate-200/80 dark:border-slate-700 backdrop-blur-xs">
                     {model.status}
@@ -1023,14 +1253,29 @@ export const QCView: React.FC = () => {
                       </div>
                     )}
 
-                    <div className="flex items-center justify-between mb-1">
-                      <h3 className="text-xl font-extrabold text-slate-900 dark:text-slate-100">
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <h3 className="text-xl font-extrabold text-slate-900 dark:text-slate-100 truncate">
                         {model.model_code}
                       </h3>
-                      <span className="text-xs px-2.5 py-0.5 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/60 rounded-lg font-bold">
-                        {PART_EMOJI[part]} {getPartLabel(part)}
+                      <span className="text-xs px-2.5 py-0.5 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/60 rounded-lg font-bold shrink-0">
+                        {routingPiece ? routingPiece.name : `${PART_EMOJI[part]} ${getPartLabel(part)}`}
                       </span>
                     </div>
+
+                    {routingPiece && (routingPiece.group_name || resolvedCycle > 1) && (
+                      <div className="flex items-center gap-1.5 flex-wrap mb-1.5">
+                        {routingPiece.group_name && (
+                          <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-[10px] font-bold">
+                            ضمن: {routingPiece.group_name}
+                          </span>
+                        )}
+                        {resolvedCycle > 1 && (
+                          <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[10px] font-black">
+                            🔄 دورة {resolvedCycle}
+                          </span>
+                        )}
+                      </div>
+                    )}
 
                     <div className="flex items-center gap-1.5 flex-wrap mt-1 text-[10px] font-bold text-slate-500 dark:text-slate-400">
                       <span className="px-2 py-0.5 rounded-md bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-800/60">
@@ -1043,53 +1288,64 @@ export const QCView: React.FC = () => {
 
                     {/* Stats summary table — كل الأرقام لهذه القطعة فقط */}
                     <div className="bg-slate-50 dark:bg-slate-800/80 rounded-xl p-3 border border-slate-200/80 dark:border-slate-700 space-y-1.5 text-xs mt-3">
-                      <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
-                        <span>المقصوص لهذه القطعة:</span>
-                        <strong className="text-indigo-700 dark:text-indigo-300 font-extrabold">
-                          {counts.cutPieces.toLocaleString('en-US')} ق
-                        </strong>
-                      </div>
-
-                      {activeTab === 'before_print' && (
+                      {routingPiece ? (
                         <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
-                          <span>المستهدف (الموديل):</span>
-                          <strong className="text-slate-900 dark:text-slate-100">
-                            {counts.targetPieces.toLocaleString('en-US')} ق
+                          <span>العدد المتوقع لهذه الخطوة:</span>
+                          <strong className="text-indigo-700 dark:text-indigo-300 font-extrabold">
+                            {Number(expectedQuantity || 0).toLocaleString('en-US')} ق
                           </strong>
                         </div>
-                      )}
-
-                      {activeTab === 'after_print' && (
+                      ) : (
                         <>
                           <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
-                            <span>السليم قبل الطباعة:</span>
-                            <strong className="text-blue-700 dark:text-blue-400 font-bold">
-                              {counts.beforePrintGood.toLocaleString('en-US')} ق
+                            <span>المقصوص لهذه القطعة:</span>
+                            <strong className="text-indigo-700 dark:text-indigo-300 font-extrabold">
+                              {counts.cutPieces.toLocaleString('en-US')} ق
                             </strong>
                           </div>
-                          <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
-                            <span>الداخل من الطباعة/التطريز:</span>
-                            <strong className="text-indigo-700 dark:text-indigo-400 font-bold">
-                              {(counts.printReceived + counts.embroideryReceived).toLocaleString('en-US')} ق
-                            </strong>
-                          </div>
-                        </>
-                      )}
 
-                      {activeTab === 'after_sewing' && (
-                        <>
-                          <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
-                            <span>المسلّم للمكن:</span>
-                            <strong className="text-amber-700 dark:text-amber-400 font-bold">
-                              {counts.sewingSent.toLocaleString('en-US')} ق
-                            </strong>
-                          </div>
-                          <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
-                            <span>الداخل من المكن:</span>
-                            <strong className="text-emerald-700 dark:text-emerald-400 font-bold">
-                              {counts.sewingReceived.toLocaleString('en-US')} ق
-                            </strong>
-                          </div>
+                          {activeTab === 'before_print' && (
+                            <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
+                              <span>المستهدف (الموديل):</span>
+                              <strong className="text-slate-900 dark:text-slate-100">
+                                {counts.targetPieces.toLocaleString('en-US')} ق
+                              </strong>
+                            </div>
+                          )}
+
+                          {activeTab === 'after_print' && (
+                            <>
+                              <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
+                                <span>السليم قبل الطباعة:</span>
+                                <strong className="text-blue-700 dark:text-blue-400 font-bold">
+                                  {counts.beforePrintGood.toLocaleString('en-US')} ق
+                                </strong>
+                              </div>
+                              <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
+                                <span>الداخل من الطباعة/التطريز:</span>
+                                <strong className="text-indigo-700 dark:text-indigo-400 font-bold">
+                                  {(counts.printReceived + counts.embroideryReceived).toLocaleString('en-US')} ق
+                                </strong>
+                              </div>
+                            </>
+                          )}
+
+                          {activeTab === 'after_sewing' && (
+                            <>
+                              <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
+                                <span>المسلّم للمكن:</span>
+                                <strong className="text-amber-700 dark:text-amber-400 font-bold">
+                                  {counts.sewingSent.toLocaleString('en-US')} ق
+                                </strong>
+                              </div>
+                              <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
+                                <span>الداخل من المكن:</span>
+                                <strong className="text-emerald-700 dark:text-emerald-400 font-bold">
+                                  {counts.sewingReceived.toLocaleString('en-US')} ق
+                                </strong>
+                              </div>
+                            </>
+                          )}
                         </>
                       )}
 
@@ -1119,7 +1375,7 @@ export const QCView: React.FC = () => {
 
                   <div className="space-y-2">
                     <button
-                      onClick={() => handleOpenCountModal(model, part)}
+                      onClick={() => handleOpenCountModal(model, part, routingTargetPayload)}
                       className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Grid className="w-4 h-4" />
@@ -1195,9 +1451,13 @@ export const QCView: React.FC = () => {
 
           {endedTabCards.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-              {endedTabCards.map(({ model, part }) => (
+              {endedTabCards.map(({ model, part, routingPiece, routingStepIndex, cycleNumber, expectedQuantity }) => (
                 <div
-                  key={`${model.id}-${part}`}
+                  key={
+                    routingPiece
+                      ? `${model.id}-ended-rp-${routingPiece.id}-s${routingStepIndex}`
+                      : `${model.id}-${part}`
+                  }
                   className="bg-slate-50/90 dark:bg-slate-900/70 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 shadow-sm overflow-hidden flex flex-col justify-between"
                 >
                   <div className="h-40 w-full overflow-hidden bg-slate-100 dark:bg-slate-800/80 relative">
@@ -1214,7 +1474,7 @@ export const QCView: React.FC = () => {
                       </div>
                     )}
                     <span className="absolute top-3 end-3 px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-600 text-white">
-                      {PART_EMOJI[part]} {getPartLabel(part)}
+                      {routingPiece ? routingPiece.name : `${PART_EMOJI[part]} ${getPartLabel(part)}`}
                     </span>
                     <span className="absolute bottom-3 start-3 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-white/90 dark:bg-slate-900/90 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700">
                       {model.status}
@@ -1224,12 +1484,39 @@ export const QCView: React.FC = () => {
                   <div className="p-4 space-y-2">
                     <EndedModelBadge currentStage={currentStageLabel(model)} />
                     <h3 className="text-lg font-extrabold text-slate-900 dark:text-slate-100">{model.model_code}</h3>
+                    {routingPiece && (
+                      <div className="flex flex-wrap items-center gap-1">
+                        {routingPiece.group_name && (
+                          <span className="px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-bold">
+                            ضمن: {routingPiece.group_name}
+                          </span>
+                        )}
+                        {Number(cycleNumber || 1) > 1 && (
+                          <span className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 text-[10px] font-bold">
+                            🔄 دورة {cycleNumber}
+                          </span>
+                        )}
+                      </div>
+                    )}
                     <p className="text-[11px] text-slate-600 dark:text-slate-400 font-semibold">
                       تجاوزت هذه القطعة مرحلة {getStageTitle(activeTab)} بالفعل.
                     </p>
                     <div className="space-y-1.5 pt-1">
                       <button
-                        onClick={() => handleOpenCountModal(model, part)}
+                        onClick={() =>
+                          handleOpenCountModal(
+                            model,
+                            part,
+                            routingPiece
+                              ? {
+                                  piece: routingPiece,
+                                  stepIndex: Number(routingStepIndex || routingPiece.current_step_index || 1),
+                                  cycleNumber: Number(cycleNumber || 1),
+                                  expectedQuantity: Number(expectedQuantity || 0)
+                                }
+                              : null
+                          )
+                        }
                         className="w-full py-2 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Grid className="w-4 h-4" />
@@ -1270,16 +1557,35 @@ export const QCView: React.FC = () => {
                   <Grid className="w-6 h-6" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-slate-900 dark:text-slate-100 text-base sm:text-lg">
-                    مصفوفة الفرز والعد للموديل: {countingModel.model_code}
+                  <h3 className="font-extrabold text-slate-900 dark:text-slate-100 text-base sm:text-lg flex flex-wrap items-center gap-2">
+                    <span>مصفوفة الفرز والعد للموديل: {countingModel.model_code}</span>
+                    {modalRoutingTarget && (
+                      <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-indigo-600 text-white">
+                        {modalRoutingTarget.piece.name}
+                      </span>
+                    )}
+                    {modalRoutingTarget?.piece.group_name && (
+                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
+                        ضمن: {modalRoutingTarget.piece.group_name}
+                      </span>
+                    )}
+                    {modalRoutingTarget && modalRoutingTarget.cycleNumber > 1 && (
+                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-500 text-white">
+                        🔄 دورة {modalRoutingTarget.cycleNumber}
+                      </span>
+                    )}
                   </h3>
                   <p className="text-xs text-indigo-600 dark:text-indigo-400 font-bold">
-                    المرحلة: {getStageTitle(activeTab)} — القطعة: {getPartLabel(modalPart)} — إدخال (السليم والتالف) لكل لون ومقاس على حدة
+                    المرحلة: {getStageTitle(activeTab)} — القطعة:{' '}
+                    {modalRoutingTarget ? modalRoutingTarget.piece.name : getPartLabel(modalPart)} — إدخال (السليم والتالف) لكل لون ومقاس على حدة
                   </p>
                 </div>
               </div>
               <button
-                onClick={() => setCountingModel(null)}
+                onClick={() => {
+                  setCountingModel(null);
+                  setModalRoutingTarget(null);
+                }}
                 className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center cursor-pointer transition"
               >
                 <X className="w-4 h-4" />
@@ -1348,10 +1654,12 @@ export const QCView: React.FC = () => {
               <div className="bg-slate-50 dark:bg-slate-800/80 rounded-xl p-3.5 border border-slate-200 dark:border-slate-700 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 text-xs">
                 <div>
                   <span className="text-slate-600 dark:text-slate-400 block">
-                    المقصوص الفعلي ({getPartLabel(modalPart)}):
+                    {modalRoutingTarget
+                      ? `المتوقع لهذه الخطوة (${modalRoutingTarget.piece.name}):`
+                      : `المقصوص الفعلي (${getPartLabel(modalPart)}):`}
                   </span>
                   <strong className="text-slate-900 dark:text-slate-100 text-sm font-black">
-                    {(modalCounts?.cutPieces || 0).toLocaleString('en-US')} قطعة
+                    {(modalRoutingTarget ? modalRoutingTarget.expectedQuantity : modalCounts?.cutPieces || 0).toLocaleString('en-US')} قطعة
                   </strong>
                 </div>
 
@@ -1601,9 +1909,11 @@ export const QCView: React.FC = () => {
                 </table>
               </div>
 
-              {/* Deficit Calculation Preview against Cut Pieces (لهذه القطعة فقط) */}
+              {/* Deficit Calculation Preview against Cut Pieces / Expected Qty */}
               {(() => {
-                const cutCount = modalCounts?.cutPieces || 0;
+                const cutCount = modalRoutingTarget
+                  ? Number(modalRoutingTarget.expectedQuantity || 0)
+                  : modalCounts?.cutPieces || 0;
                 const deficit = cutCount - modalTotalGood;
                 return (
                   <div
