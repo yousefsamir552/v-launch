@@ -140,27 +140,27 @@ export const FactoryBrandsSection: React.FC = () => {
   };
 
   return (
-    <div className="bg-white rounded-3xl p-4 sm:p-6 border border-slate-200/80 shadow-xs space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+    <div className="bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
         <div className="flex items-center gap-3 min-w-0">
           <div className="p-2.5 rounded-2xl bg-indigo-600 text-white shadow-xs shrink-0">
             <Building2 className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <h3 className="text-base sm:text-lg font-black text-slate-900">
+            <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100">
               المصانع / البراندات (Factories &amp; Brands)
             </h3>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               تسجيل المصانع والبراندات المعتمدة وشعاراتها لربطها بالموديلات في التصميم وورقة الدست ومخزن الإنتاج التام والفواتير.
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <span className="px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-black">
+          <span className="px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 text-xs font-black">
             إجمالي: {factories.length}
           </span>
           {!canEdit && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 text-[10px] font-bold">
               <Lock className="w-3 h-3" />
               للعرض فقط
             </span>
@@ -172,11 +172,11 @@ export const FactoryBrandsSection: React.FC = () => {
       {canEdit && (
         <form
           onSubmit={handleCreate}
-          className="bg-slate-50/80 rounded-2xl p-4 border border-slate-200/80 space-y-3"
+          className="bg-slate-50/80 dark:bg-slate-800/50 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 space-y-3"
         >
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
             <div className="md:col-span-5">
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                 اسم المصنع / البراند *
               </label>
               <input
@@ -185,16 +185,16 @@ export const FactoryBrandsSection: React.FC = () => {
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder="مثال: براند جونيور، مصنع النخبة..."
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-hidden text-slate-900 dark:text-slate-100"
               />
             </div>
 
             <div className="md:col-span-5">
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                 شعار المصنع (اختياري — يُرفع تلقائياً إلى R2)
               </label>
               <div className="flex items-center gap-2">
-                <div className="w-10 h-10 rounded-xl bg-white border border-slate-300 flex items-center justify-center shrink-0 overflow-hidden">
+                <div className="w-10 h-10 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 flex items-center justify-center shrink-0 overflow-hidden">
                   {newLogoUrl ? (
                     <img
                       src={newLogoUrl}
@@ -208,8 +208,8 @@ export const FactoryBrandsSection: React.FC = () => {
                 <label
                   className={`flex-1 justify-center px-3 py-2.5 rounded-xl text-xs font-bold cursor-pointer flex items-center gap-1.5 border transition ${
                     uploadingNew
-                      ? 'bg-slate-200 text-slate-500 border-slate-300 cursor-wait'
-                      : 'bg-white hover:bg-indigo-50 text-indigo-700 border-indigo-200'
+                      ? 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700 cursor-wait'
+                      : 'bg-white dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/60'
                   }`}
                 >
                   <Upload className="w-3.5 h-3.5" />
@@ -226,7 +226,7 @@ export const FactoryBrandsSection: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setNewLogoUrl('')}
-                    className="p-2 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-200 cursor-pointer"
+                    className="p-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950/70 border border-rose-200 dark:border-rose-800/60 cursor-pointer"
                     title="إزالة الشعار"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -248,7 +248,7 @@ export const FactoryBrandsSection: React.FC = () => {
           </div>
 
           {newError && (
-            <p className="text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+            <p className="text-xs font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded-xl px-3 py-2">
               {newError}
             </p>
           )}
@@ -257,9 +257,9 @@ export const FactoryBrandsSection: React.FC = () => {
 
       {/* Factories List */}
       {factories.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 p-8 text-center">
-          <Building2 className="w-9 h-9 text-slate-300 mx-auto mb-2" />
-          <p className="text-xs font-bold text-slate-600">
+        <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center">
+          <Building2 className="w-9 h-9 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
+          <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
             لا توجد مصانع أو براندات مسجلة حتى الآن.
           </p>
           <p className="text-[11px] text-slate-400 mt-1">
@@ -267,9 +267,9 @@ export const FactoryBrandsSection: React.FC = () => {
           </p>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-slate-200">
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
           <table className="w-full text-xs text-right">
-            <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+            <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-800">
               <tr>
                 <th className="px-4 py-2.5 w-16 text-center">الشعار</th>
                 <th className="px-4 py-2.5">اسم المصنع / البراند</th>
@@ -277,18 +277,18 @@ export const FactoryBrandsSection: React.FC = () => {
                 {canEdit && <th className="px-4 py-2.5 text-center w-52">إجراءات</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {factories.map((fac) => {
                 const isEditing = editingId === fac.id;
                 return (
                   <tr
                     key={fac.id}
-                    className={`hover:bg-slate-50/70 transition ${
-                      !fac.is_active ? 'bg-slate-50/60 opacity-75' : ''
+                    className={`hover:bg-slate-50/70 dark:hover:bg-slate-800/60 transition ${
+                      !fac.is_active ? 'bg-slate-50/60 dark:bg-slate-800/50 opacity-75' : ''
                     }`}
                   >
                     <td className="px-4 py-2.5 text-center">
-                      <div className="w-10 h-10 mx-auto rounded-xl bg-white border border-slate-200 flex items-center justify-center overflow-hidden">
+                      <div className="w-10 h-10 mx-auto rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center overflow-hidden">
                         {(isEditing ? editLogoUrl : fac.logo_url) ? (
                           <img
                             src={isEditing ? editLogoUrl : fac.logo_url}
@@ -308,10 +308,10 @@ export const FactoryBrandsSection: React.FC = () => {
                             type="text"
                             value={editName}
                             onChange={(e) => setEditName(e.target.value)}
-                            className="w-full px-3 py-1.5 rounded-lg border border-indigo-300 text-xs font-bold focus:ring-2 focus:ring-indigo-400 focus:outline-hidden"
+                            className="w-full px-3 py-1.5 rounded-lg border border-indigo-300 dark:border-indigo-800/60 text-xs font-bold focus:ring-2 focus:ring-indigo-400 focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                           />
                           <div className="flex items-center gap-2 flex-wrap">
-                            <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold cursor-pointer hover:bg-indigo-100">
+                            <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 text-[11px] font-bold cursor-pointer hover:bg-indigo-100 dark:hover:bg-indigo-950/70">
                               <Upload className="w-3 h-3" />
                               <span>{uploadingEdit ? 'جارٍ الرفع...' : 'رفع / تغيير الشعار'}</span>
                               <input
@@ -326,18 +326,18 @@ export const FactoryBrandsSection: React.FC = () => {
                               <button
                                 type="button"
                                 onClick={() => setEditLogoUrl('')}
-                                className="px-2 py-1 rounded-lg bg-rose-50 text-rose-600 text-[10px] font-bold border border-rose-200 cursor-pointer"
+                                className="px-2 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-[10px] font-bold border border-rose-200 dark:border-rose-800/60 cursor-pointer"
                               >
                                 مسح الشعار
                               </button>
                             )}
                           </div>
                           {editError && (
-                            <p className="text-[11px] font-bold text-rose-600">{editError}</p>
+                            <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400">{editError}</p>
                           )}
                         </div>
                       ) : (
-                        <span className="font-extrabold text-slate-900 text-sm">{fac.name}</span>
+                        <span className="font-extrabold text-slate-900 dark:text-slate-100 text-sm">{fac.name}</span>
                       )}
                     </td>
 
@@ -345,8 +345,8 @@ export const FactoryBrandsSection: React.FC = () => {
                       <span
                         className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-black border ${
                           fac.is_active
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : 'bg-slate-100 text-slate-500 border-slate-200'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-800'
                         }`}
                       >
                         {fac.is_active ? 'نشط' : 'معطّل'}
@@ -369,7 +369,7 @@ export const FactoryBrandsSection: React.FC = () => {
                             <button
                               type="button"
                               onClick={cancelEdit}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold cursor-pointer"
                             >
                               <X className="w-3.5 h-3.5" />
                               <span>إلغاء</span>
@@ -380,7 +380,7 @@ export const FactoryBrandsSection: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => startEdit(fac)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-[11px] font-bold cursor-pointer"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                               <span>تعديل</span>
@@ -390,8 +390,8 @@ export const FactoryBrandsSection: React.FC = () => {
                               onClick={() => handleToggleActive(fac)}
                               className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
                                 fac.is_active
-                                  ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
-                                  : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+                                  ? 'bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-950/70 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
+                                  : 'bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
                               }`}
                             >
                               <Power className="w-3.5 h-3.5" />

@@ -60,10 +60,10 @@ const PURCHASE_SORT_OPTIONS: { value: PurchaseSortKey; label: string }[] = [
 const COMMON_UNITS = ['قطعة', 'كيلو', 'متر', 'دستة', 'بكرة', 'لفة', 'كرتونة', 'كيس', 'توب'];
 
 const CATEGORY_BADGE_STYLES: Record<string, string> = {
-  إكسسوارات: 'bg-pink-50 text-pink-700 border-pink-200',
-  قماش: 'bg-blue-50 text-blue-700 border-blue-200',
-  'خامات تغليف': 'bg-orange-50 text-orange-700 border-orange-200',
-  أخرى: 'bg-slate-100 text-slate-700 border-slate-200'
+  إكسسوارات: 'bg-pink-50 dark:bg-pink-950/40 text-pink-700 dark:text-pink-300 border-pink-200 dark:border-pink-800/60',
+  قماش: 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60',
+  'خامات تغليف': 'bg-orange-50 dark:bg-orange-950/40 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800/60',
+  أخرى: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800'
 };
 
 /** مربع أنيق يظهر عند عدم وجود صورة — بدون أي صور عشوائية. */
@@ -76,7 +76,7 @@ const NoImageBadge: React.FC<{ size?: 'sm' | 'md' | 'lg' }> = ({ size = 'md' }) 
       : 'w-16 h-16 rounded-2xl text-[10px]';
   return (
     <div
-      className={`${dims} bg-slate-50 border border-dashed border-slate-300 text-slate-400 flex flex-col items-center justify-center gap-0.5 shrink-0 select-none text-center px-1`}
+      className={`${dims} bg-slate-50 dark:bg-slate-800/70 border border-dashed border-slate-300 dark:border-slate-700 text-slate-400 flex flex-col items-center justify-center gap-0.5 shrink-0 select-none text-center px-1`}
     >
       <ImageOff className={size === 'sm' ? 'w-3.5 h-3.5 text-slate-300' : 'w-4 h-4 text-slate-300'} />
       <span className="font-bold leading-tight">بدون صورة</span>
@@ -517,8 +517,7 @@ export const PurchaseRequestsView: React.FC = () => {
         },
         bodyHtml,
         extraCss: `
-          .pr-thumb { width: 28px; height: 28px; object-fit: contain; border: 1px solid #cbd5e1; border-radius: 4px; background: #fff; display: block; margin: 0 auto; }
-          .no-img-cell { font-size: 8px; color: #64748b; border: 1px dashed #cbd5e1; padding: 2px 4px; border-radius: 4px; display: inline-block; }
+          .pr-thumb { width: 28px; height: 28px; object-fit: contain; border: 1px solid #cbd5e1; border-radius: 4px; background: #fff; display: block; margin: 0 auto; } .no-img-cell { font-size: 8px; color: #64748b; border: 1px dashed #cbd5e1; padding: 2px 4px; border-radius: 4px; display: inline-block; }
         `,
         popupBlockedMessage: 'يرجى السماح بالنوافذ المنبثقة (Pop-ups) لطباعة سجل المشتريات.'
       });
@@ -634,8 +633,7 @@ export const PurchaseRequestsView: React.FC = () => {
       },
       bodyHtml,
       extraCss: `
-        .pr-thumb { width: 28px; height: 28px; object-fit: contain; border: 1px solid #cbd5e1; border-radius: 4px; background: #fff; display: block; margin: 0 auto; }
-        .no-img-cell { font-size: 8px; color: #64748b; border: 1px dashed #cbd5e1; padding: 2px 4px; border-radius: 4px; display: inline-block; }
+        .pr-thumb { width: 28px; height: 28px; object-fit: contain; border: 1px solid #cbd5e1; border-radius: 4px; background: #fff; display: block; margin: 0 auto; } .no-img-cell { font-size: 8px; color: #64748b; border: 1px dashed #cbd5e1; padding: 2px 4px; border-radius: 4px; display: inline-block; }
       `,
       popupBlockedMessage: 'يرجى السماح بالنوافذ المنبثقة (Pop-ups) لطباعة كشف طلبات الشراء.'
     });
@@ -646,30 +644,30 @@ export const PurchaseRequestsView: React.FC = () => {
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* Clean Dedicated Header (No heavy yellow box) */}
-      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/90 shadow-xs space-y-5">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-start gap-3.5 min-w-0">
-            <div className="w-12 h-12 rounded-2xl bg-slate-900 text-white flex items-center justify-center shadow-xs shrink-0">
-              <ShoppingCart className="w-6 h-6 text-amber-400" />
+            <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shadow-xs shrink-0">
+              <ShoppingCart className="w-6 h-6" />
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-lg sm:text-xl font-black text-slate-900">
+                <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-slate-100">
                   {showHistory ? 'طلبات شراء سابقة' : 'طلبات الشراء والمشتريات'}
                 </h1>
                 {!showHistory ? (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-black px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-black px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
                     <span className="w-2 h-2 rounded-full bg-amber-500" />
                     {activeTotalCount} مطلوب للشراء
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-black px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-black px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     {purchasedRequests.length} طلب مكتمل
                   </span>
                 )}
               </div>
-              <p className="text-xs sm:text-sm text-slate-500 mt-1">
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
                 {showHistory
                   ? 'أرشيف المشتريات المنفذة مع الأسعار الفعلية وأسماء الموردين وتواريخ ومنفذي الشراء.'
                   : 'تسجيل طلبات شراء مستقلة ومتابعة نواقص مخزن الإكسسوارات التلقائية في مكان واحد منظّم.'}
@@ -687,7 +685,7 @@ export const PurchaseRequestsView: React.FC = () => {
               className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-black border transition cursor-pointer shadow-xs ${
                 showHistory
                   ? 'bg-emerald-600 text-white border-emerald-700 hover:bg-emerald-700'
-                  : 'bg-slate-50 text-slate-800 border-slate-300 hover:bg-slate-100'
+                  : 'bg-slate-50 dark:bg-slate-800/70 text-slate-800 dark:text-slate-100 border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
               title="التبديل بين الطلبات المطلوبة حالياً وسجل طلبات الشراء السابقة"
             >
@@ -696,8 +694,8 @@ export const PurchaseRequestsView: React.FC = () => {
               <span
                 className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono font-black ${
                   showHistory
-                    ? 'bg-white/20 text-white'
-                    : 'bg-slate-200 text-slate-700'
+                    ? 'bg-white/20 dark:bg-slate-900/20 text-white'
+                    : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
                 }`}
               >
                 {purchasedRequests.length}
@@ -707,7 +705,7 @@ export const PurchaseRequestsView: React.FC = () => {
             <button
               type="button"
               onClick={handlePrint}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-bold transition shadow-xs cursor-pointer"
               title="طباعة الكشف (A4 أفقي)"
             >
               <Printer className="w-4 h-4" />
@@ -717,7 +715,7 @@ export const PurchaseRequestsView: React.FC = () => {
             <button
               type="button"
               onClick={() => exportPurchaseRequestsCsv(showHistory ? 'purchased' : 'pending')}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-bold transition shadow-xs cursor-pointer"
               title="تصدير إلى ملف Excel"
             >
               <FileSpreadsheet className="w-4 h-4" />
@@ -728,7 +726,7 @@ export const PurchaseRequestsView: React.FC = () => {
               <button
                 type="button"
                 onClick={openCreateModal}
-                className="flex items-center gap-1.5 px-5 py-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-black transition shadow-md shadow-blue-500/20 cursor-pointer"
+                className="flex items-center gap-1.5 px-5 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black transition shadow-md shadow-indigo-500/20 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>+ تسجيل طلب شراء</span>
@@ -738,15 +736,15 @@ export const PurchaseRequestsView: React.FC = () => {
         </div>
 
         {/* Search & Category Filter Row */}
-        <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
             <button
               type="button"
               onClick={() => setCategoryFilter('all')}
               className={`px-3 py-1.5 rounded-full text-xs font-bold transition shrink-0 cursor-pointer ${
                 categoryFilter === 'all'
-                  ? 'bg-slate-900 text-white'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
               }`}
             >
               كل التصنيفات
@@ -758,8 +756,8 @@ export const PurchaseRequestsView: React.FC = () => {
                 onClick={() => setCategoryFilter(cat)}
                 className={`px-3 py-1.5 rounded-full text-xs font-bold transition shrink-0 cursor-pointer ${
                   categoryFilter === cat
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    ? 'bg-indigo-600 text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
                 }`}
               >
                 {cat}
@@ -784,7 +782,7 @@ export const PurchaseRequestsView: React.FC = () => {
                     ? 'بحث بالصنف، الموديل، المورد، أو المنفذ...'
                     : 'بحث باسم الصنف، الكود، الموديل، أو المورد...'
                 }
-                className="w-full ps-9 pe-8 py-2 bg-slate-50 border border-slate-200 rounded-full text-xs focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                className="w-full ps-9 pe-8 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-full text-xs focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100"
               />
               {searchQuery && (
                 <button
@@ -808,25 +806,25 @@ export const PurchaseRequestsView: React.FC = () => {
         <div className="space-y-4">
           {/* Summary Strip */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-4 flex items-center justify-between shadow-2xs">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 flex items-center justify-between shadow-2xs">
               <div>
-                <span className="text-[11px] font-bold text-slate-500 block">عدد الطلبات المشتراة</span>
-                <strong className="text-xl font-black text-slate-900 font-mono">
+                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">عدد الطلبات المشتراة</span>
+                <strong className="text-xl font-black text-slate-900 dark:text-slate-100 font-mono">
                   {filteredPurchasedRequests.length.toLocaleString('en-US')}
                 </strong>
               </div>
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
                 <CheckCircle2 className="w-5 h-5" />
               </div>
             </div>
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-4 flex items-center justify-between shadow-2xs">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 flex items-center justify-between shadow-2xs">
               <div>
-                <span className="text-[11px] font-bold text-slate-500 block">إجمالي قيمة المشتريات المعروضة</span>
-                <strong className="text-xl font-black text-emerald-700 font-mono">
+                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">إجمالي قيمة المشتريات المعروضة</span>
+                <strong className="text-xl font-black text-emerald-700 dark:text-emerald-300 font-mono">
                   {totalSpentHistory.toLocaleString('en-US', { maximumFractionDigits: 2 })} ج.م
                 </strong>
               </div>
-              <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center">
                 <Coins className="w-5 h-5" />
               </div>
             </div>
@@ -841,14 +839,14 @@ export const PurchaseRequestsView: React.FC = () => {
                 return (
                   <div
                     key={req.id}
-                    className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-2xs hover:shadow-sm transition flex flex-col justify-between gap-3"
+                    className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-4 shadow-2xs hover:shadow-sm transition flex flex-col justify-between gap-3"
                   >
                     <div className="flex items-start gap-3">
                       {req.image ? (
                         <ZoomableImage
                           src={req.image}
                           alt={req.item_name}
-                          className="w-16 h-16 rounded-2xl object-contain bg-slate-50 border border-slate-200 shrink-0 p-0.5"
+                          className="w-16 h-16 rounded-2xl object-contain bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 shrink-0 p-0.5"
                         />
                       ) : (
                         <NoImageBadge size="md" />
@@ -861,21 +859,21 @@ export const PurchaseRequestsView: React.FC = () => {
                           >
                             {req.category || 'أخرى'}
                           </span>
-                          <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
                             تم الشراء
                           </span>
                         </div>
-                        <h3 className="font-black text-sm text-slate-900 break-words">
+                        <h3 className="font-black text-sm text-slate-900 dark:text-slate-100 break-words">
                           {req.item_name}
                         </h3>
-                        <p className="text-xs font-bold text-slate-600">
+                        <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
                           الكمية:{' '}
-                          <span className="font-mono text-slate-900">
+                          <span className="font-mono text-slate-900 dark:text-slate-100">
                             {Number(req.quantity || 0).toLocaleString('en-US')}
                           </span>{' '}
                           {req.unit || 'قطعة'}
                           {modelDisplay && (
-                            <span className="ms-2 inline-flex items-center gap-1 text-[11px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md">
+                            <span className="ms-2 inline-flex items-center gap-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 rounded-md">
                               <Tag className="w-3 h-3" />
                               {modelDisplay}
                             </span>
@@ -885,56 +883,56 @@ export const PurchaseRequestsView: React.FC = () => {
                     </div>
 
                     {/* Purchase Details Box */}
-                    <div className="rounded-2xl bg-slate-50 border border-slate-200/70 p-3 space-y-1.5 text-xs">
+                    <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-800 p-3 space-y-1.5 text-xs">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-slate-500 flex items-center gap-1 font-bold">
-                          <Coins className="w-3.5 h-3.5 text-emerald-600" />
+                        <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1 font-bold">
+                          <Coins className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                           سعر الشراء:
                         </span>
-                        <strong className="font-mono font-black text-emerald-700 text-sm">
+                        <strong className="font-mono font-black text-emerald-700 dark:text-emerald-300 text-sm">
                           {req.purchased_price !== null && req.purchased_price !== undefined
                             ? `${Number(req.purchased_price).toLocaleString('en-US')} ج.م`
                             : '—'}
                         </strong>
                       </div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-slate-500 flex items-center gap-1 font-bold">
+                        <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1 font-bold">
                           <Store className="w-3.5 h-3.5 text-slate-400" />
                           المورد:
                         </span>
-                        <span className="font-bold text-slate-800 truncate">
+                        <span className="font-bold text-slate-800 dark:text-slate-100 truncate">
                           {req.supplier_name || 'غير محدد'}
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-slate-500 flex items-center gap-1 font-bold">
+                        <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1 font-bold">
                           <Calendar className="w-3.5 h-3.5 text-slate-400" />
                           تاريخ الشراء:
                         </span>
-                        <span className="font-mono font-bold text-slate-700 text-[11px]">
+                        <span className="font-mono font-bold text-slate-700 dark:text-slate-200 text-[11px]">
                           {req.purchased_at || '—'}
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-slate-500 flex items-center gap-1 font-bold">
+                        <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1 font-bold">
                           <UserIcon className="w-3.5 h-3.5 text-slate-400" />
                           بواسطة:
                         </span>
-                        <span className="font-bold text-slate-700">
+                        <span className="font-bold text-slate-700 dark:text-slate-200">
                           {req.purchased_by || '—'}
                         </span>
                       </div>
                       {(req.purchase_notes || req.notes) && (
-                        <div className="pt-1.5 mt-1 border-t border-slate-200/80 text-[11px] text-slate-600 space-y-0.5">
+                        <div className="pt-1.5 mt-1 border-t border-slate-200/80 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-300 space-y-0.5">
                           {req.purchase_notes && (
                             <p>
-                              <strong className="text-slate-800">ملاحظات الشراء:</strong>{' '}
+                              <strong className="text-slate-800 dark:text-slate-100">ملاحظات الشراء:</strong>{' '}
                               {req.purchase_notes}
                             </p>
                           )}
                           {req.notes && (
                             <p>
-                              <strong className="text-slate-800">ملاحظات الطلب:</strong> {req.notes}
+                              <strong className="text-slate-800 dark:text-slate-100">ملاحظات الطلب:</strong> {req.notes}
                             </p>
                           )}
                         </div>
@@ -946,7 +944,7 @@ export const PurchaseRequestsView: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => handleDeleteRequest(req)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition cursor-pointer"
                           title="حذف من السجل"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -959,10 +957,10 @@ export const PurchaseRequestsView: React.FC = () => {
               })}
             </div>
           ) : (
-            <div className="bg-white rounded-3xl border border-slate-200/80 p-12 text-center space-y-2">
+            <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-12 text-center space-y-2">
               <History className="w-10 h-10 mx-auto text-slate-300" />
-              <p className="text-sm font-black text-slate-700">لا توجد طلبات شراء سابقة مطابقة</p>
-              <p className="text-xs text-slate-500">
+              <p className="text-sm font-black text-slate-700 dark:text-slate-200">لا توجد طلبات شراء سابقة مطابقة</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 بمجرد الضغط على «تم الشراء» لأي طلب قيد الانتظار سيظهر هنا بكامل تفاصيل السعر والمورد.
               </p>
             </div>
@@ -974,22 +972,22 @@ export const PurchaseRequestsView: React.FC = () => {
         /* ================================================================= */
         <div className="space-y-6">
           {/* Section 1: Manual Pending Purchase Requests */}
-          <section className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-xs space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <section className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
                   <ShoppingCart className="w-5 h-5" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="text-base font-black text-slate-900">
+                    <h2 className="text-base font-black text-slate-900 dark:text-slate-100">
                       طلبات الشراء المسجلة (قيد الانتظار)
                     </h2>
-                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-blue-50 text-blue-700 border border-blue-200 font-mono">
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60 font-mono">
                       {filteredPendingRequests.length}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     طلبات شراء مستقلة مسجلة مباشرة للمشتريات دون الحاجة لإنشاء صنف بالمخزن أولاً.
                   </p>
                 </div>
@@ -998,7 +996,7 @@ export const PurchaseRequestsView: React.FC = () => {
                 <button
                   type="button"
                   onClick={openCreateModal}
-                  className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-black transition cursor-pointer"
+                  className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black transition cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>طلب جديد</span>
@@ -1015,14 +1013,14 @@ export const PurchaseRequestsView: React.FC = () => {
                   return (
                     <div
                       key={req.id}
-                      className="rounded-2xl border border-slate-200/90 bg-slate-50/40 hover:bg-white hover:shadow-sm transition p-4 flex flex-col justify-between gap-3"
+                      className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-800/50 hover:bg-white dark:hover:bg-slate-800 hover:shadow-sm transition p-4 flex flex-col justify-between gap-3"
                     >
                       <div className="flex items-start gap-3">
                         {req.image ? (
                           <ZoomableImage
                             src={req.image}
                             alt={req.item_name}
-                            className="w-16 h-16 rounded-2xl object-contain bg-white border border-slate-200 shrink-0 p-0.5"
+                            className="w-16 h-16 rounded-2xl object-contain bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shrink-0 p-0.5"
                           />
                         ) : (
                           <NoImageBadge size="md" />
@@ -1036,23 +1034,23 @@ export const PurchaseRequestsView: React.FC = () => {
                               {req.category || 'أخرى'}
                             </span>
                             {modelDisplay && (
-                              <span className="inline-flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              <span className="inline-flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60">
                                 <Tag className="w-2.5 h-2.5" />
                                 موديل {modelDisplay}
                               </span>
                             )}
                           </div>
 
-                          <h3 className="font-black text-sm text-slate-900 break-words">
+                          <h3 className="font-black text-sm text-slate-900 dark:text-slate-100 break-words">
                             {req.item_name}
                           </h3>
 
                           <div className="flex items-baseline gap-1.5">
-                            <span className="text-xs text-slate-500 font-bold">الكمية المطلوبة:</span>
-                            <strong className="font-mono text-sm font-black text-slate-900">
+                            <span className="text-xs text-slate-500 dark:text-slate-400 font-bold">الكمية المطلوبة:</span>
+                            <strong className="font-mono text-sm font-black text-slate-900 dark:text-slate-100">
                               {Number(req.quantity || 0).toLocaleString('en-US')}
                             </strong>
-                            <span className="text-xs font-bold text-slate-600">
+                            <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
                               {req.unit || 'قطعة'}
                             </span>
                           </div>
@@ -1060,7 +1058,7 @@ export const PurchaseRequestsView: React.FC = () => {
                       </div>
 
                       {req.notes && (
-                        <p className="text-xs text-slate-600 bg-white rounded-xl border border-slate-200/70 px-3 py-2 leading-relaxed">
+                        <p className="text-xs text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/70 dark:border-slate-800 px-3 py-2 leading-relaxed">
                           {req.notes}
                         </p>
                       )}
@@ -1073,12 +1071,12 @@ export const PurchaseRequestsView: React.FC = () => {
                       </div>
 
                       {canEdit && (
-                        <div className="pt-2.5 border-t border-slate-200/80 flex items-center justify-between gap-2 flex-wrap">
+                        <div className="pt-2.5 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
                           <div className="flex items-center gap-1">
                             <button
                               type="button"
                               onClick={() => openEditModal(req)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold transition cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold transition cursor-pointer"
                               title="تعديل الطلب"
                             >
                               <Pencil className="w-3.5 h-3.5" />
@@ -1087,7 +1085,7 @@ export const PurchaseRequestsView: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => handleDeleteRequest(req)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 hover:border-rose-200 text-[11px] font-bold transition cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-600 dark:text-rose-400 border border-slate-200 dark:border-slate-800 hover:border-rose-200 dark:hover:border-rose-700 text-[11px] font-bold transition cursor-pointer"
                               title="حذف الطلب"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -1109,13 +1107,13 @@ export const PurchaseRequestsView: React.FC = () => {
                 })}
               </div>
             ) : (
-              <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 py-10 px-4 text-center space-y-2">
+              <div className="rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/50 py-10 px-4 text-center space-y-2">
                 <CheckCircle2 className="w-9 h-9 mx-auto text-emerald-500" />
-                <p className="text-sm font-black text-slate-700">
+                <p className="text-sm font-black text-slate-700 dark:text-slate-200">
                   لا توجد طلبات شراء مسجلة قيد الانتظار حالياً
                 </p>
                 {canEdit && (
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     يمكنك تسجيل أي صنف مطلوب شراؤه بالضغط على «+ تسجيل طلب شراء».
                   </p>
                 )}
@@ -1124,42 +1122,42 @@ export const PurchaseRequestsView: React.FC = () => {
           </section>
 
           {/* Section 2: Automatic Low-Stock Accessory Shortages (Clean Slate Card Layout) */}
-          <section className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-xs space-y-4">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+          <section className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-xs space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-pink-50 text-pink-600 flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-pink-50 dark:bg-pink-950/40 text-pink-600 dark:text-pink-400 flex items-center justify-center shrink-0">
                   <Sparkles className="w-5 h-5" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="text-base font-black text-slate-900">
+                    <h2 className="text-base font-black text-slate-900 dark:text-slate-100">
                       نواقص مخزن الإكسسوارات (تلقائي)
                     </h2>
                     <span
                       className={`px-2.5 py-0.5 rounded-full text-[11px] font-black font-mono border ${
                         accessoryShortages.length > 0
-                          ? 'bg-amber-50 text-amber-800 border-amber-200'
-                          : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
+                          : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
                       }`}
                     >
                       {accessoryShortages.length} صنف
                     </span>
                   </div>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     أصناف الإكسسوارات التي وصلت دون حد التنبيه أو بها عجز توريد لموديل معيّن.
                   </p>
                 </div>
               </div>
 
               {/* Clean Sub-filter pills */}
-              <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl w-full md:w-auto overflow-x-auto">
+              <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl w-full md:w-auto overflow-x-auto">
                 <button
                   type="button"
                   onClick={() => setShortageSubTab('all')}
                   className={`flex-1 md:flex-none px-3 py-1.5 rounded-lg text-[11px] font-black transition cursor-pointer shrink-0 ${
                     shortageSubTab === 'all'
-                      ? 'bg-white text-slate-900 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-indigo-600 text-white shadow-2xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
                   الكل ({accessoryShortages.length})
@@ -1169,8 +1167,8 @@ export const PurchaseRequestsView: React.FC = () => {
                   onClick={() => setShortageSubTab('stock')}
                   className={`flex-1 md:flex-none px-3 py-1.5 rounded-lg text-[11px] font-black transition cursor-pointer shrink-0 ${
                     shortageSubTab === 'stock'
-                      ? 'bg-white text-slate-900 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-indigo-600 text-white shadow-2xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
                   رصيد مستمر ({stockShortages.length})
@@ -1180,8 +1178,8 @@ export const PurchaseRequestsView: React.FC = () => {
                   onClick={() => setShortageSubTab('custom_model')}
                   className={`flex-1 md:flex-none px-3 py-1.5 rounded-lg text-[11px] font-black transition cursor-pointer shrink-0 ${
                     shortageSubTab === 'custom_model'
-                      ? 'bg-white text-slate-900 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-indigo-600 text-white shadow-2xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
                   موديلات مخصصة ({modelShortages.length})
@@ -1199,14 +1197,14 @@ export const PurchaseRequestsView: React.FC = () => {
                   return (
                     <div
                       key={item.id}
-                      className="rounded-2xl border border-slate-200/90 bg-slate-50/40 hover:bg-white hover:shadow-sm transition p-4 flex flex-col justify-between gap-3"
+                      className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-800/50 hover:bg-white dark:hover:bg-slate-800 hover:shadow-sm transition p-4 flex flex-col justify-between gap-3"
                     >
                       <div className="flex items-start gap-3 min-w-0">
                         {hasRealImage ? (
                           <ZoomableImage
                             src={item.image}
                             alt={item.name}
-                            className="w-14 h-14 rounded-2xl object-contain bg-white border border-slate-200 shrink-0 p-0.5"
+                            className="w-14 h-14 rounded-2xl object-contain bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shrink-0 p-0.5"
                           />
                         ) : (
                           <NoImageBadge size="sm" />
@@ -1214,37 +1212,37 @@ export const PurchaseRequestsView: React.FC = () => {
 
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-mono text-[10px] font-black bg-slate-200/80 text-slate-800 px-1.5 py-0.5 rounded">
+                            <span className="font-mono text-[10px] font-black bg-slate-200/80 dark:bg-slate-700 text-slate-800 dark:text-slate-100 px-1.5 py-0.5 rounded">
                               {item.code}
                             </span>
-                            <span className="text-[10px] font-bold text-slate-500">
+                            <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
                               {item.type_name}
                             </span>
                           </div>
 
-                          <h3 className="font-black text-sm text-slate-900 truncate" title={item.name}>
+                          <h3 className="font-black text-sm text-slate-900 dark:text-slate-100 truncate" title={item.name}>
                             {item.name}
                           </h3>
 
                           {isCustom ? (
-                            <p className="text-xs text-pink-700 font-bold">
+                            <p className="text-xs text-pink-700 dark:text-pink-300 font-bold">
                               موديل <span className="underline">{item.custom_model_code || 'خاص'}</span> • عجز:{' '}
-                              <strong className="text-rose-700 font-mono font-black">
+                              <strong className="text-rose-700 dark:text-rose-300 font-mono font-black">
                                 {deficit} {item.unit}
                               </strong>
                             </p>
                           ) : (
-                            <p className="text-xs text-slate-600 font-bold">
+                            <p className="text-xs text-slate-600 dark:text-slate-300 font-bold">
                               المتاح:{' '}
-                              <strong className="text-rose-700 font-mono">{available}</strong> من حد ({threshold}) • عجز:{' '}
-                              <strong className="text-amber-700 font-mono font-black">
+                              <strong className="text-rose-700 dark:text-rose-300 font-mono">{available}</strong> من حد ({threshold}) • عجز:{' '}
+                              <strong className="text-amber-700 dark:text-amber-300 font-mono font-black">
                                 {deficit} {item.unit}
                               </strong>
                             </p>
                           )}
 
                           {supplier && (
-                            <p className="text-[11px] text-slate-500 flex items-center gap-1 truncate">
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1 truncate">
                               <Store className="w-3 h-3 shrink-0" />
                               <span className="truncate">{supplier.name}</span>
                             </p>
@@ -1252,12 +1250,12 @@ export const PurchaseRequestsView: React.FC = () => {
                         </div>
                       </div>
 
-                      <div className="pt-2.5 border-t border-slate-200/80 flex items-center justify-between gap-1.5 flex-wrap">
+                      <div className="pt-2.5 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-1.5 flex-wrap">
                         {isCustom && !item.withdrawn_for_model && canEditAccessories && (
                           <button
                             type="button"
                             onClick={() => markAccessoryWithdrawn(item.id)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold transition cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 text-[11px] font-bold transition cursor-pointer"
                             title="تأكيد اكتمال السحب للموديل وإخفاء التنبيه"
                           >
                             <PackageCheck className="w-3.5 h-3.5" />
@@ -1282,10 +1280,10 @@ export const PurchaseRequestsView: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => openFulfillModal(item, deficit, available, supplier)}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-black transition cursor-pointer"
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black transition cursor-pointer"
                               title="توريد واستلام الكمية في مخزن الإكسسوارات"
                             >
-                              <Layers className="w-3.5 h-3.5 text-amber-400" />
+                              <Layers className="w-3.5 h-3.5" />
                               <span>توريد / استلام</span>
                             </button>
                           )}
@@ -1296,12 +1294,12 @@ export const PurchaseRequestsView: React.FC = () => {
                 })}
               </div>
             ) : (
-              <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 py-8 px-4 text-center space-y-1.5">
+              <div className="rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/50 py-8 px-4 text-center space-y-1.5">
                 <CheckCircle2 className="w-8 h-8 mx-auto text-emerald-500" />
-                <p className="text-sm font-black text-slate-700">
+                <p className="text-sm font-black text-slate-700 dark:text-slate-200">
                   لا توجد نواقص في مخزن الإكسسوارات حالياً
                 </p>
-                <p className="text-xs text-slate-500">جميع أصناف الإكسسوارات ضمن الحدود الآمنة.</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">جميع أصناف الإكسسوارات ضمن الحدود الآمنة.</p>
               </div>
             )}
           </section>
@@ -1317,19 +1315,19 @@ export const PurchaseRequestsView: React.FC = () => {
           onClick={() => setShowRequestModal(false)}
         >
           <div
-            className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-[95vw] sm:w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+            className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 w-[95vw] sm:w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center">
+                <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center">
                   <ShoppingCart className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-black text-sm text-slate-900">
+                  <h3 className="font-black text-sm text-slate-900 dark:text-slate-100">
                     {editingRequest ? 'تعديل طلب الشراء' : 'تسجيل طلب شراء جديد'}
                   </h3>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     تسجيل مباشر بدون الحاجة لإنشاء صنف إكسسوار مسبقاً
                   </p>
                 </div>
@@ -1337,7 +1335,7 @@ export const PurchaseRequestsView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowRequestModal(false)}
-                className="p-1.5 rounded-full hover:bg-slate-200 text-slate-500 cursor-pointer"
+                className="p-1.5 rounded-full hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1346,7 +1344,7 @@ export const PurchaseRequestsView: React.FC = () => {
             <form onSubmit={handleSubmitRequest} className="p-5 overflow-y-auto space-y-4">
               {/* Item Name */}
               <div>
-                <label className="block text-xs font-black text-slate-700 mb-1">
+                <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1">
                   اسم الصنف <span className="text-rose-500">*</span>
                 </label>
                 <input
@@ -1355,14 +1353,14 @@ export const PurchaseRequestsView: React.FC = () => {
                   value={requestForm.item_name}
                   onChange={(e) => setRequestForm((p) => ({ ...p, item_name: e.target.value }))}
                   placeholder="مثال: سوستة معدن 20 سم أو بادج جلد مطبوع..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                 />
               </div>
 
               {/* Quantity & Unit & Category */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-black text-slate-700 mb-1">
+                  <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1">
                     الكمية <span className="text-rose-500">*</span>
                   </label>
                   <input
@@ -1372,19 +1370,19 @@ export const PurchaseRequestsView: React.FC = () => {
                     required
                     value={requestForm.quantity}
                     onChange={(e) => setRequestForm((p) => ({ ...p, quantity: e.target.value }))}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-mono font-bold focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-black text-slate-700 mb-1">الوحدة</label>
+                  <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1">الوحدة</label>
                   <input
                     type="text"
                     list="purchase-request-units"
                     value={requestForm.unit}
                     onChange={(e) => setRequestForm((p) => ({ ...p, unit: e.target.value }))}
                     placeholder="قطعة"
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                   />
                   <datalist id="purchase-request-units">
                     {COMMON_UNITS.map((u) => (
@@ -1394,11 +1392,11 @@ export const PurchaseRequestsView: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-black text-slate-700 mb-1">التصنيف</label>
+                  <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1">التصنيف</label>
                   <select
                     value={requestForm.category}
                     onChange={(e) => setRequestForm((p) => ({ ...p, category: e.target.value }))}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold bg-white dark:bg-slate-800/80 focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100"
                   >
                     {PURCHASE_REQUEST_CATEGORIES.map((cat) => (
                       <option key={cat} value={cat}>
@@ -1412,7 +1410,7 @@ export const PurchaseRequestsView: React.FC = () => {
               {/* Target Model (Select OR free text) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-black text-slate-700 mb-1">
+                  <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1">
                     الموديل المطلوب له (اختياري)
                   </label>
                   <select
@@ -1426,7 +1424,7 @@ export const PurchaseRequestsView: React.FC = () => {
                         model_code_text: matched ? matched.model_code : p.model_code_text
                       }));
                     }}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold bg-white dark:bg-slate-800/80 focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100"
                   >
                     <option value="">— بدون ربط بموديل —</option>
                     {activeModels.map((m) => (
@@ -1438,7 +1436,7 @@ export const PurchaseRequestsView: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-black text-slate-700 mb-1">
+                  <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1">
                     أو كتابة كود الموديل يدوياً
                   </label>
                   <input
@@ -1452,23 +1450,23 @@ export const PurchaseRequestsView: React.FC = () => {
                       }))
                     }
                     placeholder="إن لم يُنشأ الموديل بعد..."
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                   />
                 </div>
               </div>
 
               {/* Optional Image Upload (Shows neat "بدون صورة" box if empty) */}
               <div>
-                <label className="block text-xs font-black text-slate-700 mb-1.5">
+                <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1.5">
                   صورة الصنف (اختياري)
                 </label>
-                <div className="flex items-center gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-200">
+                <div className="flex items-center gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800">
                   {requestForm.image ? (
                     <div className="relative shrink-0">
                       <img
                         src={requestForm.image}
                         alt="معاينة"
-                        className="w-20 h-20 rounded-2xl object-contain bg-white border border-slate-200 p-0.5"
+                        className="w-20 h-20 rounded-2xl object-contain bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-0.5"
                       />
                       <button
                         type="button"
@@ -1484,8 +1482,8 @@ export const PurchaseRequestsView: React.FC = () => {
                   )}
 
                   <div className="flex-1 space-y-1.5">
-                    <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer transition">
-                      <Upload className="w-4 h-4 text-blue-600" />
+                    <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer transition">
+                      <Upload className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                       <span>{imageUploading ? 'جاري الرفع...' : 'رفع صورة من الجهاز'}</span>
                       <input
                         type="file"
@@ -1495,11 +1493,11 @@ export const PurchaseRequestsView: React.FC = () => {
                         className="hidden"
                       />
                     </label>
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
                       اختيارية بالكامل — في حال عدم رفع صورة سيظهر مربع «بدون صورة».
                     </p>
                     {imageUploadError && (
-                      <p className="text-[11px] font-bold text-rose-600">{imageUploadError}</p>
+                      <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400">{imageUploadError}</p>
                     )}
                   </div>
                 </div>
@@ -1507,28 +1505,28 @@ export const PurchaseRequestsView: React.FC = () => {
 
               {/* Notes */}
               <div>
-                <label className="block text-xs font-black text-slate-700 mb-1">ملاحظات</label>
+                <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1">ملاحظات</label>
                 <textarea
                   rows={2}
                   value={requestForm.notes}
                   onChange={(e) => setRequestForm((p) => ({ ...p, notes: e.target.value }))}
                   placeholder="مواصفات اللون أو المقاس أو موعد الاحتياج..."
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                 />
               </div>
 
-              <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
+              <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setShowRequestModal(false)}
-                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer"
                 >
                   إلغاء
                 </button>
                 <button
                   type="submit"
                   disabled={savingRequest || imageUploading}
-                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-black shadow-xs cursor-pointer"
+                  className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-black shadow-xs cursor-pointer"
                 >
                   {savingRequest
                     ? 'جاري الحفظ...'
@@ -1551,17 +1549,17 @@ export const PurchaseRequestsView: React.FC = () => {
           onClick={() => setPurchasingTarget(null)}
         >
           <div
-            className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-[95vw] sm:w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+            className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 w-[95vw] sm:w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-slate-100 bg-emerald-50/70 flex items-center justify-between">
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-emerald-50/70 dark:bg-emerald-950/40 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center">
                   <CheckCircle2 className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-black text-sm text-slate-900">تأكيد إتمام الشراء</h3>
-                  <p className="text-[11px] text-slate-600 truncate max-w-[230px]">
+                  <h3 className="font-black text-sm text-slate-900 dark:text-slate-100">تأكيد إتمام الشراء</h3>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 truncate max-w-[230px]">
                     {purchasingTarget.item_name} ({purchasingTarget.quantity} {purchasingTarget.unit})
                   </p>
                 </div>
@@ -1569,7 +1567,7 @@ export const PurchaseRequestsView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setPurchasingTarget(null)}
-                className="p-1.5 rounded-full hover:bg-emerald-100 text-slate-500 cursor-pointer"
+                className="p-1.5 rounded-full hover:bg-emerald-100 dark:hover:bg-emerald-950/70 text-slate-500 dark:text-slate-400 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1577,7 +1575,7 @@ export const PurchaseRequestsView: React.FC = () => {
 
             <form onSubmit={handleConfirmPurchased} className="p-5 overflow-y-auto space-y-4">
               <div>
-                <label className="block text-xs font-black text-slate-700 mb-1">
+                <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1">
                   سعر الشراء (اشتريتها بكام؟ — ج.م) <span className="text-rose-500">*</span>
                 </label>
                 <input
@@ -1591,12 +1589,12 @@ export const PurchaseRequestsView: React.FC = () => {
                     setPurchaseForm((p) => ({ ...p, purchased_price: e.target.value }))
                   }
                   placeholder="مثال: 1500"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono font-black focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-mono font-black focus:outline-hidden focus:ring-2 focus:ring-emerald-500 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-black text-slate-700 mb-1">
+                <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1">
                   المورد (اختيار من الموردين المسجلين)
                 </label>
                 <select
@@ -1610,7 +1608,7 @@ export const PurchaseRequestsView: React.FC = () => {
                       supplier_name: sup ? sup.name : p.supplier_name
                     }));
                   }}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold bg-white dark:bg-slate-800/80 focus:outline-hidden focus:ring-2 focus:ring-emerald-500 text-slate-900 dark:text-slate-100"
                 >
                   <option value="">— اختيار مورد مسجل أو كتابة يدوية بالأسفل —</option>
                   {suppliers.map((s) => (
@@ -1622,7 +1620,7 @@ export const PurchaseRequestsView: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-black text-slate-700 mb-1">
+                <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1">
                   أو كتابة اسم المورد يدوياً
                 </label>
                 <input
@@ -1637,12 +1635,12 @@ export const PurchaseRequestsView: React.FC = () => {
                     }))
                   }
                   placeholder="اسم المورد أو المحل..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-emerald-500 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-black text-slate-700 mb-1">
+                <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1">
                   ملاحظات الشراء (اختياري)
                 </label>
                 <textarea
@@ -1652,15 +1650,15 @@ export const PurchaseRequestsView: React.FC = () => {
                     setPurchaseForm((p) => ({ ...p, purchase_notes: e.target.value }))
                   }
                   placeholder="تفاصيل الفاتورة أو التسليم..."
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-emerald-500 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                 />
               </div>
 
-              <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
+              <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setPurchasingTarget(null)}
-                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer"
                 >
                   إلغاء
                 </button>
@@ -1686,51 +1684,51 @@ export const PurchaseRequestsView: React.FC = () => {
           onClick={() => setFulfillTarget(null)}
         >
           <div
-            className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-[95vw] sm:w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+            className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 w-[95vw] sm:w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 flex items-center justify-between">
               <div>
-                <h3 className="font-black text-sm text-slate-900">
+                <h3 className="font-black text-sm text-slate-900 dark:text-slate-100">
                   توريد واستلام نقص الإكسسوار
                 </h3>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   {fulfillTarget.item.name} ({fulfillTarget.item.code})
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setFulfillTarget(null)}
-                className="p-1.5 rounded-full hover:bg-slate-200 text-slate-500 cursor-pointer"
+                className="p-1.5 rounded-full hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleConfirmFulfillSupply} className="p-5 space-y-4">
-              <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3 text-xs space-y-1">
+              <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 p-3 text-xs space-y-1">
                 <div className="flex justify-between">
-                  <span className="text-slate-500 font-bold">المتاح حالياً:</span>
-                  <strong className="font-mono text-slate-900">
+                  <span className="text-slate-500 dark:text-slate-400 font-bold">المتاح حالياً:</span>
+                  <strong className="font-mono text-slate-900 dark:text-slate-100">
                     {fulfillTarget.available} {fulfillTarget.item.unit}
                   </strong>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500 font-bold">العجز المطلوب:</span>
-                  <strong className="font-mono text-rose-700">
+                  <span className="text-slate-500 dark:text-slate-400 font-bold">العجز المطلوب:</span>
+                  <strong className="font-mono text-rose-700 dark:text-rose-300">
                     {fulfillTarget.deficit} {fulfillTarget.item.unit}
                   </strong>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500 font-bold">المورد المسجل:</span>
-                  <strong className="text-slate-800">
+                  <span className="text-slate-500 dark:text-slate-400 font-bold">المورد المسجل:</span>
+                  <strong className="text-slate-800 dark:text-slate-100">
                     {fulfillTarget.supplier?.name || 'غير محدد'}
                   </strong>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-black text-slate-700 mb-1">
+                <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1">
                   الكمية المورّدة / المطلوبة ({fulfillTarget.item.unit})
                 </label>
                 <input
@@ -1740,12 +1738,12 @@ export const PurchaseRequestsView: React.FC = () => {
                   required
                   value={fulfillQty}
                   onChange={(e) => setFulfillQty(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono font-bold focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-mono font-bold focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-black text-slate-700 mb-1">
+                <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1">
                   ملاحظات التوريد (اختياري)
                 </label>
                 <input
@@ -1753,16 +1751,16 @@ export const PurchaseRequestsView: React.FC = () => {
                   value={fulfillNotes}
                   onChange={(e) => setFulfillNotes(e.target.value)}
                   placeholder="ملاحظات الاستلام..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                 />
               </div>
 
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 pt-2 border-t border-slate-100">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                 {canSendWhatsApp() && (
                   <button
                     type="button"
                     onClick={handleCopyFulfillWhatsapp}
-                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 text-xs font-bold cursor-pointer"
                   >
                     {copiedWhatsapp ? (
                       <>
@@ -1782,14 +1780,14 @@ export const PurchaseRequestsView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setFulfillTarget(null)}
-                    className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer"
                   >
                     إلغاء
                   </button>
                   {canEditAccessories && (
                     <button
                       type="submit"
-                      className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black cursor-pointer"
+                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black cursor-pointer"
                     >
                       تأكيد الاستلام بالمخزن
                     </button>

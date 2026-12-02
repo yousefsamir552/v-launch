@@ -48,11 +48,11 @@ const ItemThumb: React.FC<{ item?: AccessoryItem; size?: string }> = ({
     <img
       src={item.image}
       alt={item.name}
-      className={`${size} rounded-xl object-cover border border-slate-200 bg-white shrink-0`}
+      className={`${size} rounded-xl object-cover border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0`}
     />
   ) : (
     <span
-      className={`${size} rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0`}
+      className={`${size} rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 flex items-center justify-center shrink-0`}
     >
       <Package className="w-4 h-4 text-slate-400" />
     </span>
@@ -66,8 +66,8 @@ const StockBadges: React.FC<{ item: AccessoryItem }> = ({ item }) => {
       <span
         className={`px-1.5 py-0.5 rounded-full border text-[9px] font-black ${
           available > 0
-            ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-            : 'bg-rose-50 border-rose-300 text-rose-700'
+            ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300'
+            : 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800/60 text-rose-700 dark:text-rose-300'
         }`}
         title="المتاح للتصميم (الرصيد بعد الحجز)"
       >
@@ -293,15 +293,15 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
-      <div className="bg-white rounded-3xl w-[95vw] sm:w-full max-w-5xl max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl w-[95vw] sm:w-full max-w-5xl max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-200 bg-slate-50 flex items-start justify-between gap-3">
+        <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h3 className="font-black text-sm sm:text-base text-slate-900 flex items-center gap-2">
-              <Layers className="w-5 h-5 text-indigo-600 shrink-0" />
+            <h3 className="font-black text-sm sm:text-base text-slate-900 dark:text-slate-100 flex items-center gap-2">
+              <Layers className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
               <span>إدارة الأدوات العامة ومجموعات الإكسسوارات</span>
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               أنشئ مجموعات جاهزة (مثل تيكتات بيبي مقاسات 2-5) تُضاف بضغطة واحدة في شاشة
               التصميم، وحدد الإكسسوارات المفضلة كأزرار فردية سريعة.
             </p>
@@ -309,7 +309,7 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-500 cursor-pointer shrink-0"
+            className="w-8 h-8 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 cursor-pointer shrink-0"
             title="إغلاق"
           >
             <X className="w-4 h-4" />
@@ -324,7 +324,7 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
             className={`px-3.5 py-1.5 rounded-full text-xs font-black border transition cursor-pointer ${
               tab === 'groups'
                 ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/60'
             }`}
           >
             📦 مجموعات الإكسسوارات ({groups.length})
@@ -334,8 +334,8 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
             onClick={() => setTab('favorites')}
             className={`px-3.5 py-1.5 rounded-full text-xs font-black border transition cursor-pointer ${
               tab === 'favorites'
-                ? 'bg-amber-500 text-white border-amber-500 shadow-xs'
-                : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/60'
             }`}
           >
             ⭐ الأدوات الفردية السريعة ({favoriteIds.length})
@@ -348,13 +348,13 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
             editorOpen ? (
               <div className="space-y-4">
                 <div className="flex items-center justify-between gap-2">
-                  <h4 className="font-black text-sm text-slate-900">
+                  <h4 className="font-black text-sm text-slate-900 dark:text-slate-100">
                     {editingId ? '✏️ تعديل المجموعة' : '➕ إنشاء مجموعة جديدة'}
                   </h4>
                   <button
                     type="button"
                     onClick={closeEditor}
-                    className="px-3 py-1.5 rounded-full bg-white border border-slate-300 text-slate-600 text-[11px] font-bold hover:bg-slate-50 cursor-pointer"
+                    className="px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold cursor-pointer"
                   >
                     رجوع للقائمة
                   </button>
@@ -362,7 +362,7 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] font-black text-slate-700 mb-1">
+                    <label className="block text-[11px] font-black text-slate-700 dark:text-slate-200 mb-1">
                       اسم المجموعة *
                     </label>
                     <input
@@ -370,11 +370,11 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
                       value={draftName}
                       onChange={(e) => setDraftName(e.target.value)}
                       placeholder="مثال: تيكتات بيبي (مقاسات 2-5)"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold focus:ring-2 focus:ring-indigo-400 focus:outline-hidden"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-bold focus:ring-2 focus:ring-indigo-400 focus:outline-hidden text-slate-900 dark:text-slate-100"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-black text-slate-700 mb-1">
+                    <label className="block text-[11px] font-black text-slate-700 dark:text-slate-200 mb-1">
                       وصف اختياري
                     </label>
                     <input
@@ -382,14 +382,14 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
                       value={draftDescription}
                       onChange={(e) => setDraftDescription(e.target.value)}
                       placeholder="مثال: طقم تيكتات بأربع مقاسات يُضاف معاً"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold focus:ring-2 focus:ring-indigo-400 focus:outline-hidden"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-bold focus:ring-2 focus:ring-indigo-400 focus:outline-hidden text-slate-900 dark:text-slate-100"
                     />
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-3 space-y-2">
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/50 p-3 space-y-2">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <span className="text-xs font-black text-slate-800">
+                    <span className="text-xs font-black text-slate-800 dark:text-slate-100">
                       العناصر المختارة ({draftItems.length})
                     </span>
                     <div
@@ -402,13 +402,13 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
                         step="0.25"
                         value={splitTotal}
                         onChange={(e) => setSplitTotal(e.target.value)}
-                        className="w-16 px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-center"
+                        className="w-16 px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-bold text-center text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                       />
                       <button
                         type="button"
                         onClick={distributeEvenly}
                         disabled={draftItems.length === 0}
-                        className="px-2.5 py-1.5 rounded-lg bg-indigo-100 text-indigo-800 border border-indigo-300 text-[10px] font-black disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+                        className="px-2.5 py-1.5 rounded-lg bg-indigo-100 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800/60 text-[10px] font-black disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
                       >
                         توزيع متساوٍ
                       </button>
@@ -416,7 +416,7 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
                   </div>
 
                   {draftItems.length === 0 ? (
-                    <p className="text-[11px] text-slate-500 text-center py-2">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center py-2">
                       لم تُضف عناصر بعد. اختر من قائمة الإكسسوارات بالأسفل.
                     </p>
                   ) : (
@@ -426,30 +426,30 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
                         return (
                           <li
                             key={entry.accessory_id}
-                            className="flex flex-col sm:flex-row sm:items-center gap-2 bg-white rounded-xl border border-slate-200 p-2.5"
+                            className="flex flex-col sm:flex-row sm:items-center gap-2 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5"
                           >
                             <div className="flex items-center gap-2 min-w-0 flex-1">
                               <ItemThumb item={item} />
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className="font-mono text-[10px] font-black px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                                  <span className="font-mono text-[10px] font-black px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
                                     {item?.code || '—'}
                                   </span>
-                                  <span className="text-xs font-bold text-slate-900 truncate">
+                                  <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
                                     {item?.name || 'صنف محذوف من المخزن'}
                                   </span>
                                 </div>
                                 <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
-                                  <span className="text-[10px] text-slate-500">
+                                  <span className="text-[10px] text-slate-500 dark:text-slate-400">
                                     {item?.type_name || '—'}
                                   </span>
                                   {item && <StockBadges item={item} />}
                                 </div>
                               </div>
                             </div>
-                            <div className="flex items-center justify-between sm:justify-end gap-2 pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-100 shrink-0">
+                            <div className="flex items-center justify-between sm:justify-end gap-2 pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-100 dark:border-slate-800 shrink-0">
                               <label className="flex items-center gap-1.5 shrink-0">
-                                <span className="text-[10px] font-bold text-slate-500">
+                                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
                                   استهلاك/قطعة
                                 </span>
                                 <input
@@ -460,13 +460,13 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
                                   onChange={(e) =>
                                     updateDraftConsumption(entry.accessory_id, e.target.value)
                                   }
-                                  className="w-16 px-2 py-1 rounded-lg border border-slate-300 text-xs font-bold text-center"
+                                  className="w-16 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-bold text-center text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                                 />
                               </label>
                               <button
                                 type="button"
                                 onClick={() => removeAccessoryFromDraft(entry.accessory_id)}
-                                className="w-8 h-8 rounded-lg bg-rose-50 border border-rose-200 text-rose-600 hover:bg-rose-100 flex items-center justify-center shrink-0 cursor-pointer"
+                                className="w-8 h-8 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950/70 flex items-center justify-center shrink-0 cursor-pointer"
                                 title="إزالة"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -479,7 +479,7 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
                   )}
                 </div>
 
-                <div className="rounded-2xl border border-slate-200 p-3 space-y-2">
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3 space-y-2">
                   <div className="relative">
                     <Search className="w-3.5 h-3.5 text-slate-400 absolute top-1/2 -translate-y-1/2 start-2.5" />
                     <input
@@ -487,10 +487,10 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
                       value={itemSearch}
                       onChange={(e) => setItemSearch(e.target.value)}
                       placeholder="ابحث بكود الإكسسوار أو اسمه أو تصنيفه لإضافته..."
-                      className="w-full ps-8 pe-2 py-2 text-[11px] font-bold rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-indigo-400"
+                      className="w-full ps-8 pe-2 py-2 text-[11px] font-bold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 focus:outline-hidden focus:ring-2 focus:ring-indigo-400 text-slate-900 dark:text-slate-100"
                     />
                   </div>
-                  <div className="max-h-64 overflow-y-auto rounded-xl border border-slate-100 divide-y divide-slate-100">
+                  <div className="max-h-64 overflow-y-auto rounded-xl border border-slate-100 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
                     {pickerItems.length === 0 ? (
                       <p className="text-[11px] text-slate-400 text-center py-4">
                         لا توجد إكسسوارات مطابقة لبحثك.
@@ -504,16 +504,16 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
                           <div
                             key={item.id}
                             className={`flex items-center gap-2 p-2 ${
-                              added ? 'bg-emerald-50/50' : ''
+                              added ? 'bg-emerald-50/50 dark:bg-emerald-950/40' : ''
                             }`}
                           >
                             <ItemThumb item={item} />
                             <div className="min-w-0 flex-grow">
                               <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="font-mono text-[10px] font-black px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                                <span className="font-mono text-[10px] font-black px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
                                   {item.code}
                                 </span>
-                                <span className="text-xs font-bold text-slate-900 truncate">
+                                <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
                                   {item.name}
                                 </span>
                                 <span className="text-[9px] font-bold text-slate-400">
@@ -533,7 +533,7 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
                               }
                               className={`px-2.5 py-1 rounded-full text-[10px] font-black border flex items-center gap-1 shrink-0 cursor-pointer ${
                                 added
-                                  ? 'bg-emerald-100 border-emerald-300 text-emerald-800'
+                                  ? 'bg-emerald-100 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300'
                                   : 'bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700'
                               }`}
                             >
@@ -558,7 +558,7 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
                   <button
                     type="button"
                     onClick={closeEditor}
-                    className="px-4 py-2 rounded-full border border-slate-300 text-slate-700 font-bold text-xs hover:bg-slate-50 cursor-pointer"
+                    className="px-4 py-2 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs cursor-pointer"
                   >
                     إلغاء
                   </button>
@@ -582,7 +582,7 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
                       placeholder="ابحث في المجموعات أو عناصرها..."
-                      className="w-full ps-8 pe-2 py-2 text-[11px] font-bold rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-indigo-400"
+                      className="w-full ps-8 pe-2 py-2 text-[11px] font-bold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 focus:outline-hidden focus:ring-2 focus:ring-indigo-400 text-slate-900 dark:text-slate-100"
                     />
                   </div>
                   <button
@@ -595,9 +595,9 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
                 </div>
 
                 {filteredGroups.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
-                    <p className="text-xs font-bold text-slate-600">لا توجد مجموعات بعد.</p>
-                    <p className="text-[11px] text-slate-500 mt-1">
+                  <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-6 text-center">
+                    <p className="text-xs font-bold text-slate-600 dark:text-slate-300">لا توجد مجموعات بعد.</p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
                       أنشئ أول مجموعة مثل «تيكتات بيبي (مقاسات 2-5)» لتظهر كزر إضافة سريع في
                       شاشة التصميم.
                     </p>
@@ -608,16 +608,16 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
                     {filteredGroups.map((group) => (
                       <div
                         key={group.id}
-                        className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-3 space-y-2"
+                        className="rounded-2xl border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/40 dark:bg-indigo-950/40 p-3 space-y-2"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <h5 className="font-black text-sm text-indigo-950 flex items-center gap-1.5">
-                              <Package className="w-4 h-4 text-indigo-600 shrink-0" />
+                            <h5 className="font-black text-sm text-indigo-950 dark:text-indigo-200 flex items-center gap-1.5">
+                              <Package className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
                               <span className="truncate">{group.name}</span>
                             </h5>
                             {group.description && (
-                              <p className="text-[11px] text-slate-600 mt-0.5">
+                              <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
                                 {group.description}
                               </p>
                             )}
@@ -626,7 +626,7 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
                             <button
                               type="button"
                               onClick={() => openEditEditor(group)}
-                              className="w-7 h-7 rounded-lg bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-100 flex items-center justify-center cursor-pointer"
+                              className="w-7 h-7 rounded-lg bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 flex items-center justify-center cursor-pointer"
                               title="تعديل"
                             >
                               <Pencil className="w-3.5 h-3.5" />
@@ -634,7 +634,7 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
                             <button
                               type="button"
                               onClick={() => removeGroup(group.id)}
-                              className="w-7 h-7 rounded-lg bg-white border border-rose-200 text-rose-600 hover:bg-rose-100 flex items-center justify-center cursor-pointer"
+                              className="w-7 h-7 rounded-lg bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800/60 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950/70 flex items-center justify-center cursor-pointer"
                               title="حذف"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -648,7 +648,7 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
                             return (
                               <span
                                 key={entry.accessory_id}
-                                className="px-1.5 py-0.5 rounded-full bg-white border border-indigo-200 text-[9px] font-bold text-slate-700"
+                                className="px-1.5 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/60 text-[9px] font-bold text-slate-700 dark:text-slate-200"
                               >
                                 {item
                                   ? `${item.code} · ${fmtNum(entry.piece_consumption)}`
@@ -658,7 +658,7 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
                           })}
                         </div>
 
-                        <span className="text-[10px] font-black text-indigo-800">
+                        <span className="text-[10px] font-black text-indigo-800 dark:text-indigo-300">
                           {group.items.length} عنصر
                         </span>
                       </div>
@@ -676,12 +676,12 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
                   value={favoritesSearch}
                   onChange={(e) => setFavoritesSearch(e.target.value)}
                   placeholder="ابحث عن إكسسوار لتحديده كأداة سريعة..."
-                  className="w-full ps-8 pe-2 py-2 text-[11px] font-bold rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-amber-400"
+                  className="w-full ps-8 pe-2 py-2 text-[11px] font-bold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 focus:outline-hidden focus:ring-2 focus:ring-amber-400 text-slate-900 dark:text-slate-100"
                 />
               </div>
 
               {favoriteItems.length === 0 ? (
-                <p className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-2xl p-4 text-center">
+                <p className="text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 text-center">
                   لا توجد إكسسوارات مسجلة في مخزن الإكسسوارات حالياً. أضف أصنافاً في مخزن
                   الإكسسوارات أولاً لتحديد المفضّل منها.
                 </p>
@@ -697,20 +697,20 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
                         className={`flex items-center gap-2 p-2.5 rounded-2xl border text-start transition cursor-pointer ${
                           isFav
                             ? 'bg-amber-500/15 border-amber-500 ring-2 ring-amber-400/30'
-                            : 'bg-white border-slate-200 hover:bg-slate-50'
+                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60'
                         }`}
                       >
                         <ItemThumb item={item} />
                         <div className="min-w-0 flex-grow">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-mono text-[10px] font-black px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                            <span className="font-mono text-[10px] font-black px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
                               {item.code}
                             </span>
-                            <span className="text-xs font-bold text-slate-900 truncate">
+                            <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
                               {item.name}
                             </span>
                           </div>
-                          <span className="text-[10px] text-slate-500 block mt-0.5">
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">
                             {item.type_name}
                           </span>
                           <div className="mt-0.5">
@@ -721,7 +721,7 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
                           className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 border ${
                             isFav
                               ? 'bg-amber-500 border-amber-600 text-white'
-                              : 'bg-slate-100 border-slate-300 text-transparent'
+                              : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-transparent'
                           }`}
                         >
                           <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-white' : ''}`} />
@@ -736,8 +736,8 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-3 sm:p-4 border-t border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <p className="text-[11px] text-slate-500">
+        <div className="p-3 sm:p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
             {canSave
               ? 'سيتم تطبيق المجموعات والأدوات المفضلة على شاشة التصميم فور الحفظ.'
               : 'لا تملك صلاحية تعديل الإعدادات العامة، لذلك لا يمكن الحفظ.'}
@@ -746,7 +746,7 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-full border border-slate-300 text-slate-700 font-bold text-xs hover:bg-white cursor-pointer"
+              className="px-4 py-2 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs cursor-pointer"
             >
               إلغاء
             </button>

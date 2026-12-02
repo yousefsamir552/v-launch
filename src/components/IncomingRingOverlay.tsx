@@ -29,7 +29,7 @@ export const IncomingRingOverlay: React.FC = () => {
       aria-modal="true"
       aria-label="رنة واردة من الشات الداخلي"
     >
-      <div className="bg-white rounded-3xl shadow-2xl border-2 border-amber-400 w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border-2 border-amber-400 dark:border-amber-500/70 w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200">
         <div className="bg-gradient-to-l from-amber-500 via-orange-500 to-rose-500 p-6 text-white text-center relative">
           <div className="w-16 h-16 mx-auto rounded-full bg-white/20 backdrop-blur-xs flex items-center justify-center mb-3 shadow-lg animate-bounce">
             <BellRing className="w-8 h-8 text-white" />
@@ -42,7 +42,7 @@ export const IncomingRingOverlay: React.FC = () => {
           </p>
         </div>
 
-        <div className="p-5 bg-white flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+        <div className="p-5 bg-white dark:bg-slate-900 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
           <button
             type="button"
             onClick={handleOpenChat}
@@ -55,7 +55,7 @@ export const IncomingRingOverlay: React.FC = () => {
           <button
             type="button"
             onClick={handleDismiss}
-            className="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 hover:border-rose-600 font-black text-sm transition cursor-pointer"
+            className="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-600 text-rose-700 dark:text-rose-300 hover:text-white border border-rose-200 dark:border-rose-800/60 hover:border-rose-600 font-black text-sm transition cursor-pointer"
           >
             <BellOff className="w-4 h-4" />
             <span>🔕 كتم / إغلاق</span>

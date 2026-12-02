@@ -95,7 +95,7 @@ const FullscreenImage: React.FC<FullscreenImageProps> = ({
           <button
             type="button"
             onClick={handleDownload}
-            className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-white/20 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-white/25 cursor-pointer"
             title="تحميل الصورة"
           >
             <Download className="h-4 w-4" />
@@ -104,7 +104,7 @@ const FullscreenImage: React.FC<FullscreenImageProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20 cursor-pointer"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25 cursor-pointer"
             title="إغلاق"
             aria-label="إغلاق"
           >
@@ -121,7 +121,7 @@ const FullscreenImage: React.FC<FullscreenImageProps> = ({
         <img
           src={src}
           alt={alt || 'صورة الموديل'}
-          className="max-h-[92vh] max-w-[95vw] rounded-2xl bg-white object-contain shadow-2xl"
+          className="max-h-[92vh] max-w-[95vw] rounded-2xl bg-white dark:bg-slate-900 object-contain shadow-2xl"
         />
       </div>
     </div>

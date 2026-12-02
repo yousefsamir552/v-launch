@@ -128,93 +128,93 @@ const STAGE_META: Record<StageKey, StageMeta> = {
   design: {
     title: 'قسم التصميم',
     subtitle: 'المواصفات، المقاسات المعتمدة، الخامات والإكسسوارات',
-    accent: 'text-amber-700',
+    accent: 'text-amber-700 dark:text-amber-400',
     node: 'bg-amber-500',
-    badge: 'bg-amber-50 text-amber-800 border-amber-200'
+    badge: 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
   },
   cutting: {
     title: 'قسم القص',
     subtitle: 'الفرشات، الراقات، وكميات القص لكل قطعة من الموديل',
-    accent: 'text-blue-700',
+    accent: 'text-blue-700 dark:text-blue-400',
     node: 'bg-blue-600',
-    badge: 'bg-blue-50 text-blue-800 border-blue-200'
+    badge: 'bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300 border-blue-200 dark:border-blue-800/60'
   },
   qc_pre_print: {
     title: 'قسم العد والفرز قبل الطباعة',
     subtitle: 'مصفوفة العد (اللون × المقاس) قبل الطباعة لكل قطعة',
-    accent: 'text-purple-700',
+    accent: 'text-purple-700 dark:text-purple-400',
     node: 'bg-purple-600',
-    badge: 'bg-purple-50 text-purple-800 border-purple-200'
+    badge: 'bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 border-purple-200 dark:border-purple-800/60'
   },
   printing: {
     title: 'قسم المطابع والتطريز',
     subtitle: 'إرساليات الطباعة: نوع القطعة ومكان الطباعة والكميات',
-    accent: 'text-indigo-700',
+    accent: 'text-indigo-700 dark:text-indigo-400',
     node: 'bg-indigo-600',
-    badge: 'bg-indigo-50 text-indigo-800 border-indigo-200'
+    badge: 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/60'
   },
   qc_post_print: {
     title: 'قسم العد والفرز بعد الطباعة',
     subtitle: 'نتائج العد بعد استلام المطبعة لكل قطعة',
-    accent: 'text-fuchsia-700',
+    accent: 'text-fuchsia-700 dark:text-fuchsia-400',
     node: 'bg-fuchsia-600',
-    badge: 'bg-fuchsia-50 text-fuchsia-800 border-fuchsia-200'
+    badge: 'bg-fuchsia-50 dark:bg-fuchsia-950/40 text-fuchsia-800 dark:text-fuchsia-300 border-fuchsia-200 dark:border-fuchsia-800/60'
   },
   sewing: {
     title: 'قسم المكن والخياطة',
     subtitle: 'ورش الخياطة ونوع القطعة المرسلة لكل ورشة',
-    accent: 'text-emerald-700',
+    accent: 'text-emerald-700 dark:text-emerald-400',
     node: 'bg-emerald-600',
-    badge: 'bg-emerald-50 text-emerald-800 border-emerald-200'
+    badge: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
   },
   qc_post_sewing: {
     title: 'قسم العد بعد المكن',
     subtitle: 'الفحص النهائي: السليم والهالك لكل قطعة من الموديل',
-    accent: 'text-teal-700',
+    accent: 'text-teal-700 dark:text-teal-400',
     node: 'bg-teal-600',
-    badge: 'bg-teal-50 text-teal-800 border-teal-200'
+    badge: 'bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-300 border-teal-200 dark:border-teal-800/60'
   },
   packaging_requirements: {
     title: 'متطلبات الأمبالاج',
     subtitle: 'التصوير وكروت/أكياس التعبئة: إرسال العينة، استلام الصور، الطباعة، استلام الورق',
-    accent: 'text-amber-700',
+    accent: 'text-amber-700 dark:text-amber-400',
     node: 'bg-amber-600',
-    badge: 'bg-amber-50 text-amber-800 border-amber-300'
+    badge: 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800/60'
   },
   finishing: {
     title: 'قسم التشطيب',
     subtitle: 'دخول وخروج كل قطعة (تيشرت / بنطلون / جاكيت) من التشطيب',
-    accent: 'text-purple-700',
+    accent: 'text-purple-700 dark:text-purple-400',
     node: 'bg-purple-600',
-    badge: 'bg-purple-50 text-purple-800 border-purple-200'
+    badge: 'bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 border-purple-200 dark:border-purple-800/60'
   },
   ironing: {
     title: 'قسم المكواة',
     subtitle: 'دخول وخروج الموديل من المكواة',
-    accent: 'text-rose-700',
+    accent: 'text-rose-700 dark:text-rose-400',
     node: 'bg-rose-600',
-    badge: 'bg-rose-50 text-rose-800 border-rose-200'
+    badge: 'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
   },
   packaging: {
     title: 'قسم التعبئة والتغليف',
     subtitle: 'دخول وخروج الموديل من التعبئة والتغليف',
-    accent: 'text-emerald-700',
+    accent: 'text-emerald-700 dark:text-emerald-400',
     node: 'bg-emerald-700',
-    badge: 'bg-emerald-50 text-emerald-900 border-emerald-300'
+    badge: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 border-emerald-300 dark:border-emerald-800/60'
   },
   dest: {
     title: 'قسم الدَست',
     subtitle: 'التغليف النهائي والتجهيز للدَست (يشترط اكتمال متطلبات الأمبالاج)',
-    accent: 'text-indigo-700',
+    accent: 'text-indigo-700 dark:text-indigo-400',
     node: 'bg-indigo-700',
-    badge: 'bg-indigo-50 text-indigo-900 border-indigo-300'
+    badge: 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-200 border-indigo-300 dark:border-indigo-800/60'
   },
   production_warehouse: {
     title: 'مخزن الإنتاج التام',
     subtitle: 'الاستلام النهائي للبضاعة الجاهزة بعد اكتمال التشطيب والمكواة والتعبئة والدَست',
-    accent: 'text-slate-700',
-    node: 'bg-slate-800',
-    badge: 'bg-slate-100 text-slate-900 border-slate-300'
+    accent: 'text-teal-700 dark:text-teal-400',
+    node: 'bg-teal-600',
+    badge: 'bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-300 border-teal-200 dark:border-teal-800/60'
   }
 };
 
@@ -313,16 +313,16 @@ const buildQcMatrix = (records: QCRecord[], sizeOrder: string[]): QcMatrix => {
 
 const AccessoriesTable: React.FC<{ accs: ModelAccessory[] }> = ({ accs }) => {
   if (!accs.length) {
-    return <p className="text-xs text-slate-500 font-semibold">لا توجد إكسسوارات مربوطة بهذا الموديل.</p>;
+    return <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold">لا توجد إكسسوارات مربوطة بهذا الموديل.</p>;
   }
   return (
-    <div className="border border-slate-200 rounded-2xl overflow-hidden">
-      <div className="bg-slate-100 px-4 py-2 font-black text-slate-800 text-xs">
+    <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+      <div className="bg-slate-100 dark:bg-slate-800 px-4 py-2 font-black text-slate-800 dark:text-slate-100 text-xs">
         الإكسسوارات المربوطة بالموديل ({accs.length}):
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-right text-xs">
-          <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
+          <thead className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold">
             <tr>
               <th className="py-2 px-3">القطعة</th>
               <th className="py-2 px-3">اسم الإكسسوار</th>
@@ -331,16 +331,16 @@ const AccessoriesTable: React.FC<{ accs: ModelAccessory[] }> = ({ accs }) => {
               <th className="py-2 px-3 text-center">الكمية المخططة</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {accs.map((a) => (
-              <tr key={a.id} className="hover:bg-slate-50">
-                <td className="py-2 px-3 font-bold text-slate-800">
+              <tr key={a.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                <td className="py-2 px-3 font-bold text-slate-800 dark:text-slate-100">
                   {getPartLabel(a.target_type)}
                 </td>
-                <td className="py-2 px-3 font-semibold text-slate-900">{a.accessory_name}</td>
-                <td className="py-2 px-3 font-mono text-slate-600">{a.accessory_code || '-'}</td>
+                <td className="py-2 px-3 font-semibold text-slate-900 dark:text-slate-100">{a.accessory_name}</td>
+                <td className="py-2 px-3 font-mono text-slate-600 dark:text-slate-300">{a.accessory_code || '-'}</td>
                 <td className="py-2 px-3 text-center font-bold">{a.piece_consumption ?? '-'}</td>
-                <td className="py-2 px-3 text-center font-black text-slate-900">
+                <td className="py-2 px-3 text-center font-black text-slate-900 dark:text-slate-100">
                   {(a.planned_quantity || 0).toLocaleString('en-US')} {a.unit || ''}
                 </td>
               </tr>
@@ -358,16 +358,16 @@ const RequirementsTable: React.FC<{
   fabricColors: FabricColor[];
 }> = ({ reqs, fabrics, fabricColors }) => {
   if (!reqs.length) {
-    return <p className="text-xs text-slate-500 font-semibold">لا توجد خامات مخططة لهذا الموديل.</p>;
+    return <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold">لا توجد خامات مخططة لهذا الموديل.</p>;
   }
   return (
-    <div className="border border-slate-200 rounded-2xl overflow-hidden">
-      <div className="bg-slate-100 px-4 py-2 font-black text-slate-800 text-xs">
+    <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+      <div className="bg-slate-100 dark:bg-slate-800 px-4 py-2 font-black text-slate-800 dark:text-slate-100 text-xs">
         الخامات المخططة للموديل ({reqs.length}):
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-right text-xs">
-          <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
+          <thead className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold">
             <tr>
               <th className="py-2 px-3">الخامة</th>
               <th className="py-2 px-3">اللون</th>
@@ -376,22 +376,22 @@ const RequirementsTable: React.FC<{
               <th className="py-2 px-3 text-center">الكمية المطلوبة</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {reqs.map((r) => {
               const color = fabricColors.find((c) => c.id === r.color_id);
               const fabric = color ? fabrics.find((f) => f.id === color.fabric_id) : undefined;
               return (
-                <tr key={r.id} className="hover:bg-slate-50">
-                  <td className="py-2 px-3 font-bold text-slate-900">{fabric?.name || '-'}</td>
-                  <td className="py-2 px-3 font-semibold text-slate-700">
+                <tr key={r.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                  <td className="py-2 px-3 font-bold text-slate-900 dark:text-slate-100">{fabric?.name || '-'}</td>
+                  <td className="py-2 px-3 font-semibold text-slate-700 dark:text-slate-200">
                     {color?.color_name || '-'}
                     {color?.color_code ? ` (${color.color_code})` : ''}
                   </td>
-                  <td className="py-2 px-3 text-slate-600">{r.part_name || '-'}</td>
-                  <td className="py-2 px-3 text-center font-black text-slate-900">
+                  <td className="py-2 px-3 text-slate-600 dark:text-slate-300">{r.part_name || '-'}</td>
+                  <td className="py-2 px-3 text-center font-black text-slate-900 dark:text-slate-100">
                     {(r.planned_quantity || 0).toLocaleString('en-US')}
                   </td>
-                  <td className="py-2 px-3 text-center font-bold text-blue-700">
+                  <td className="py-2 px-3 text-center font-bold text-blue-700 dark:text-blue-300">
                     {r.required_quantity != null ? r.required_quantity.toLocaleString('en-US') : '-'}
                   </td>
                 </tr>
@@ -407,16 +407,16 @@ const RequirementsTable: React.FC<{
 
 const CuttingSpreadsTable: React.FC<{ records: CuttingRecord[] }> = ({ records }) => {
   if (!records.length) {
-    return <p className="text-xs text-slate-500 font-semibold">لا توجد فرشات قص مسجلة لهذا الموديل.</p>;
+    return <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold">لا توجد فرشات قص مسجلة لهذا الموديل.</p>;
   }
   return (
-    <div className="border border-slate-200 rounded-2xl overflow-hidden">
-      <div className="bg-blue-50 px-4 py-2 font-black text-blue-950 text-xs">
+    <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+      <div className="bg-blue-50 dark:bg-blue-950/40 px-4 py-2 font-black text-blue-950 dark:text-blue-200 text-xs">
         جدول فرشات القص التفصيلية ({records.length} فرشة):
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-right text-xs">
-          <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
+          <thead className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold">
             <tr>
               <th className="py-2 px-3">الفرشة</th>
               <th className="py-2 px-3">القطعة</th>
@@ -430,18 +430,18 @@ const CuttingSpreadsTable: React.FC<{ records: CuttingRecord[] }> = ({ records }
               <th className="py-2 px-3">ملاحظات</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {records.map((rec, idx) => (
-              <tr key={rec.id} className="hover:bg-slate-50">
-                <td className="py-2 px-3 font-black text-rose-700">
+              <tr key={rec.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                <td className="py-2 px-3 font-black text-rose-700 dark:text-rose-300">
                   #{rec.spread_number || rec.spreadNumber || records.length - idx}
                 </td>
                 <td className="py-2 px-3">
-                  <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white font-bold text-[10px]">
+                  <span className="px-2 py-0.5 rounded-md bg-indigo-600 text-white font-bold text-[10px]">
                     {getPartLabel(partOf(rec))}
                   </span>
                   {(rec.is_sub_cut ?? rec.isSubCut ?? false) && (
-                    <span className="ms-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 font-bold text-[10px]">
+                    <span className="ms-1 px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-800/60 font-bold text-[10px]">
                       🧩 قصة فرعية
                       {(rec.sub_cut_label || rec.subCutLabel)
                         ? `: ${rec.sub_cut_label || rec.subCutLabel}`
@@ -449,30 +449,30 @@ const CuttingSpreadsTable: React.FC<{ records: CuttingRecord[] }> = ({ records }
                     </span>
                   )}
                 </td>
-                <td className="py-2 px-3 font-semibold text-slate-800">
+                <td className="py-2 px-3 font-semibold text-slate-800 dark:text-slate-100">
                   {rec.spreader_name || rec.spreaderName || '-'}
                 </td>
-                <td className="py-2 px-3 font-bold text-slate-700">
+                <td className="py-2 px-3 font-bold text-slate-700 dark:text-slate-200">
                   {rec.fabric_name ? `${rec.fabric_name} - ` : ''}
                   {rec.color_name || rec.colorName || '-'}
                   {rec.shade_degree ? ` (${rec.shade_degree})` : ''}
                 </td>
-                <td className="py-2 px-3 text-center font-bold text-blue-700">
+                <td className="py-2 px-3 text-center font-bold text-blue-700 dark:text-blue-300">
                   {(rec.layers_count ?? rec.layersCount ?? 0).toLocaleString('en-US')}
                 </td>
-                <td className="py-2 px-3 text-center font-bold text-slate-700">
+                <td className="py-2 px-3 text-center font-bold text-slate-700 dark:text-slate-200">
                   {rec.pieces_per_layer ?? rec.piecesPerLayer ?? '-'}
                 </td>
-                <td className="py-2 px-3 text-center font-bold text-slate-700">
+                <td className="py-2 px-3 text-center font-bold text-slate-700 dark:text-slate-200">
                   {rec.layer_weight ?? rec.layerWeight ?? 0} كجم
                 </td>
-                <td className="py-2 px-3 text-center font-black text-slate-900">
+                <td className="py-2 px-3 text-center font-black text-slate-900 dark:text-slate-100">
                   {(rec.pieces_count ?? rec.piecesCount ?? rec.cut_pieces ?? 0).toLocaleString('en-US')} ق
                 </td>
-                <td className="py-2 px-3 font-semibold text-emerald-800">
+                <td className="py-2 px-3 font-semibold text-emerald-800 dark:text-emerald-300">
                   {rec.cutter_name || rec.cutterName || '-'}
                 </td>
-                <td className="py-2 px-3 text-amber-800 font-medium">{rec.notes || '-'}</td>
+                <td className="py-2 px-3 text-amber-800 dark:text-amber-300 font-medium">{rec.notes || '-'}</td>
               </tr>
             ))}
           </tbody>
@@ -485,16 +485,16 @@ const CuttingSpreadsTable: React.FC<{ records: CuttingRecord[] }> = ({ records }
 
 const PrintDispatchesTable: React.FC<{ records: PrintDispatch[] }> = ({ records }) => {
   if (!records.length) {
-    return <p className="text-xs text-slate-500 font-semibold">لا توجد إرساليات مطابع مسجلة لهذا الموديل.</p>;
+    return <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold">لا توجد إرساليات مطابع مسجلة لهذا الموديل.</p>;
   }
   return (
-    <div className="border border-slate-200 rounded-2xl overflow-hidden">
-      <div className="bg-indigo-50 px-4 py-2 font-black text-indigo-950 text-xs">
+    <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+      <div className="bg-indigo-50 dark:bg-indigo-950/40 px-4 py-2 font-black text-indigo-950 dark:text-indigo-200 text-xs">
         إرساليات المطابع والتطريز ({records.length}):
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-right text-xs">
-          <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
+          <thead className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold">
             <tr>
               <th className="py-2 px-3">المطبعة / الورشة</th>
               <th className="py-2 px-3">نوع القطعة</th>
@@ -508,38 +508,38 @@ const PrintDispatchesTable: React.FC<{ records: PrintDispatch[] }> = ({ records 
               <th className="py-2 px-3">ملاحظات</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {records.map((pr) => (
-              <tr key={pr.id} className="hover:bg-slate-50">
-                <td className="py-2 px-3 font-bold text-slate-900">{pr.shop_name}</td>
+              <tr key={pr.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                <td className="py-2 px-3 font-bold text-slate-900 dark:text-slate-100">{pr.shop_name}</td>
                 <td className="py-2 px-3">
                   <span className="px-2 py-0.5 rounded-md bg-indigo-700 text-white font-bold text-[10px]">
                     {pr.piece_label || getPartLabel(pr.piece_type)}
                   </span>
                 </td>
-                <td className="py-2 px-3 text-slate-700 font-semibold">
+                <td className="py-2 px-3 text-slate-700 dark:text-slate-200 font-semibold">
                   {pr.print_location || '-'}
                   {pr.print_details ? (
-                    <span className="block text-[10px] text-slate-500">{pr.print_details}</span>
+                    <span className="block text-[10px] text-slate-500 dark:text-slate-400">{pr.print_details}</span>
                   ) : null}
                 </td>
-                <td className="py-2 px-3 text-slate-700">{pr.print_type}</td>
-                <td className="py-2 px-3 text-center font-mono text-slate-600">{pr.dispatched_at || '-'}</td>
-                <td className="py-2 px-3 text-center font-mono text-slate-600">
+                <td className="py-2 px-3 text-slate-700 dark:text-slate-200">{pr.print_type}</td>
+                <td className="py-2 px-3 text-center font-mono text-slate-600 dark:text-slate-300">{pr.dispatched_at || '-'}</td>
+                <td className="py-2 px-3 text-center font-mono text-slate-600 dark:text-slate-300">
                   {pr.expected_delivery_date || '-'}
                 </td>
-                <td className="py-2 px-3 text-center font-black text-slate-900">
+                <td className="py-2 px-3 text-center font-black text-slate-900 dark:text-slate-100">
                   {(pr.pieces_count || 0).toLocaleString('en-US')} ق
                 </td>
-                <td className="py-2 px-3 text-center font-bold text-emerald-700">
+                <td className="py-2 px-3 text-center font-bold text-emerald-700 dark:text-emerald-300">
                   {Number(pr.received_pieces ?? 0) > 0
                     ? `${Number(pr.received_pieces).toLocaleString('en-US')} ق`
                     : pr.status === 'تم الاستلام بالمصنع'
                     ? `${(pr.pieces_count || 0).toLocaleString('en-US')} ق`
                     : '-'}
                 </td>
-                <td className="py-2 px-3 text-center font-bold text-indigo-700">{pr.status}</td>
-                <td className="py-2 px-3 text-slate-600">{pr.notes || '-'}</td>
+                <td className="py-2 px-3 text-center font-bold text-indigo-700 dark:text-indigo-300">{pr.status}</td>
+                <td className="py-2 px-3 text-slate-600 dark:text-slate-300">{pr.notes || '-'}</td>
               </tr>
             ))}
           </tbody>
@@ -552,16 +552,16 @@ const PrintDispatchesTable: React.FC<{ records: PrintDispatch[] }> = ({ records 
 
 const SewingDispatchesTable: React.FC<{ records: SewingDispatch[] }> = ({ records }) => {
   if (!records.length) {
-    return <p className="text-xs text-slate-500 font-semibold">لا توجد إرساليات ورش مكن مسجلة لهذا الموديل.</p>;
+    return <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold">لا توجد إرساليات ورش مكن مسجلة لهذا الموديل.</p>;
   }
   return (
-    <div className="border border-slate-200 rounded-2xl overflow-hidden">
-      <div className="bg-emerald-50 px-4 py-2 font-black text-emerald-950 text-xs">
+    <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+      <div className="bg-emerald-50 dark:bg-emerald-950/40 px-4 py-2 font-black text-emerald-950 dark:text-emerald-200 text-xs">
         تشغيلات ورش المكن والخياطة ({records.length}):
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-right text-xs">
-          <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
+          <thead className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold">
             <tr>
               <th className="py-2 px-3">القطعة</th>
               <th className="py-2 px-3">اسم الورشة</th>
@@ -573,25 +573,25 @@ const SewingDispatchesTable: React.FC<{ records: SewingDispatch[] }> = ({ record
               <th className="py-2 px-3">ملاحظات المكن</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {records.map((sd) => (
-              <tr key={sd.id} className="hover:bg-slate-50">
+              <tr key={sd.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60">
                 <td className="py-2 px-3">
                   <span className="px-2 py-0.5 rounded-md bg-emerald-700 text-white font-bold text-[10px]">
                     {sd.piece_label || getPartLabel(sd.piece_type)}
                   </span>
                 </td>
-                <td className="py-2 px-3 font-bold text-slate-900">{sd.workshop_name}</td>
-                <td className="py-2 px-3 text-center font-mono text-slate-600">{sd.dispatched_at || '-'}</td>
-                <td className="py-2 px-3 text-center font-mono text-slate-600">
+                <td className="py-2 px-3 font-bold text-slate-900 dark:text-slate-100">{sd.workshop_name}</td>
+                <td className="py-2 px-3 text-center font-mono text-slate-600 dark:text-slate-300">{sd.dispatched_at || '-'}</td>
+                <td className="py-2 px-3 text-center font-mono text-slate-600 dark:text-slate-300">
                   {sd.expected_delivery_date || '-'}
                 </td>
-                <td className="py-2 px-3 text-center font-mono text-emerald-700">{sd.received_at || '-'}</td>
-                <td className="py-2 px-3 text-center font-black text-slate-900">
+                <td className="py-2 px-3 text-center font-mono text-emerald-700 dark:text-emerald-300">{sd.received_at || '-'}</td>
+                <td className="py-2 px-3 text-center font-black text-slate-900 dark:text-slate-100">
                   {(sd.pieces_count || 0).toLocaleString('en-US')} ق
                 </td>
-                <td className="py-2 px-3 text-center font-bold text-emerald-700">{sd.status}</td>
-                <td className="py-2 px-3 text-slate-600">{sd.notes || '-'}</td>
+                <td className="py-2 px-3 text-center font-bold text-emerald-700 dark:text-emerald-300">{sd.status}</td>
+                <td className="py-2 px-3 text-slate-600 dark:text-slate-300">{sd.notes || '-'}</td>
               </tr>
             ))}
           </tbody>
@@ -614,7 +614,7 @@ const QcMatrixTable: React.FC<{
 }> = ({ records, parts, sizes, stageLabel }) => {
   if (!records.length) {
     return (
-      <p className="text-xs text-slate-500 font-semibold">
+      <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
         لا توجد سجلات عد وفرز مسجلة في مرحلة «{stageLabel}» لهذا الموديل.
       </p>
     );
@@ -635,7 +635,7 @@ const QcMatrixTable: React.FC<{
           return (
             <div
               key={part}
-              className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-500 font-semibold"
+              className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 font-semibold"
             >
               {getPartLabel(part)}: لا يوجد عد مسجل في هذه المرحلة.
             </div>
@@ -643,16 +643,16 @@ const QcMatrixTable: React.FC<{
         }
         const matrix = buildQcMatrix(partRecords, sizes);
         return (
-          <div key={part} className="border border-slate-200 rounded-2xl overflow-hidden">
-            <div className="bg-slate-900 px-4 py-2 font-black text-white text-xs flex items-center justify-between">
+          <div key={part} className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+            <div className="bg-indigo-50 dark:bg-indigo-950/40 border-b border-indigo-200/70 dark:border-indigo-800/60 px-4 py-2 font-black text-indigo-950 dark:text-indigo-200 text-xs flex items-center justify-between">
               <span>مصفوفة العد — قطعة: {getPartLabel(part)}</span>
-              <span className="text-[11px] font-bold text-emerald-300">
+              <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
                 سليم: {matrix.grand.good.toLocaleString('en-US')} • هالك: {matrix.grand.defect.toLocaleString('en-US')}
               </span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-right text-xs">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
+                <thead className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold">
                   <tr>
                     <th className="py-2 px-3">اللون</th>
                     {matrix.sizes.map((s) => (
@@ -660,11 +660,11 @@ const QcMatrixTable: React.FC<{
                         {s}
                       </th>
                     ))}
-                    <th className="py-2 px-3 text-center bg-emerald-50">إجمالي السليم</th>
-                    <th className="py-2 px-3 text-center bg-rose-50">إجمالي الهالك</th>
+                    <th className="py-2 px-3 text-center bg-emerald-50 dark:bg-emerald-950/40">إجمالي السليم</th>
+                    <th className="py-2 px-3 text-center bg-rose-50 dark:bg-rose-950/40">إجمالي الهالك</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {matrix.colors.map((c) => {
                     let rowGood = 0;
                     let rowDefect = 0;
@@ -676,55 +676,55 @@ const QcMatrixTable: React.FC<{
                       }
                     });
                     return (
-                      <tr key={c} className="hover:bg-slate-50">
-                        <td className="py-2 px-3 font-bold text-slate-900">{c}</td>
+                      <tr key={c} className="hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                        <td className="py-2 px-3 font-bold text-slate-900 dark:text-slate-100">{c}</td>
                         {matrix.sizes.map((s) => {
                           const v = matrix.cell.get(`${c}||${s}`);
                           return (
                             <td key={s} className="py-2 px-2 text-center">
                               {v ? (
-                                <span className="font-bold text-slate-800">
+                                <span className="font-bold text-slate-800 dark:text-slate-100">
                                   {v.good.toLocaleString('en-US')}
                                   {v.defect > 0 && (
-                                    <span className="text-rose-600 font-black"> / {v.defect}</span>
+                                    <span className="text-rose-600 dark:text-rose-400 font-black"> / {v.defect}</span>
                                   )}
                                 </span>
                               ) : (
-                                <span className="text-slate-300">-</span>
+                                <span className="text-slate-300 dark:text-slate-600">-</span>
                               )}
                             </td>
                           );
                         })}
-                        <td className="py-2 px-3 text-center font-black text-emerald-700 bg-emerald-50/40">
+                        <td className="py-2 px-3 text-center font-black text-emerald-700 dark:text-emerald-300 bg-emerald-50/40 dark:bg-emerald-950/40">
                           {rowGood.toLocaleString('en-US')}
                         </td>
-                        <td className="py-2 px-3 text-center font-black text-rose-700 bg-rose-50/40">
+                        <td className="py-2 px-3 text-center font-black text-rose-700 dark:text-rose-300 bg-rose-50/40 dark:bg-rose-950/40">
                           {rowDefect.toLocaleString('en-US')}
                         </td>
                       </tr>
                     );
                   })}
                 </tbody>
-                <tfoot className="bg-slate-100 border-t border-slate-300 font-black text-slate-900">
+                <tfoot className="bg-slate-100 dark:bg-slate-800 border-t border-slate-300 dark:border-slate-700 font-black text-slate-900 dark:text-slate-100">
                   <tr>
                     <td className="py-2 px-3">الإجمالي</td>
                     {matrix.sizeTotals.map((t) => (
                       <td key={t.size} className="py-2 px-2 text-center">
                         {t.good.toLocaleString('en-US')}
-                        {t.defect > 0 && <span className="text-rose-600"> / {t.defect}</span>}
+                        {t.defect > 0 && <span className="text-rose-600 dark:text-rose-400"> / {t.defect}</span>}
                       </td>
                     ))}
-                    <td className="py-2 px-3 text-center text-emerald-800">
+                    <td className="py-2 px-3 text-center text-emerald-800 dark:text-emerald-300">
                       {matrix.grand.good.toLocaleString('en-US')}
                     </td>
-                    <td className="py-2 px-3 text-center text-rose-800">
+                    <td className="py-2 px-3 text-center text-rose-800 dark:text-rose-300">
                       {matrix.grand.defect.toLocaleString('en-US')}
                     </td>
                   </tr>
                 </tfoot>
               </table>
             </div>
-            <div className="px-4 py-1.5 bg-slate-50 border-t border-slate-200 text-[10px] text-slate-500 font-semibold">
+            <div className="px-4 py-1.5 bg-slate-50 dark:bg-slate-800/70 border-t border-slate-200 dark:border-slate-800 text-[10px] text-slate-500 dark:text-slate-400 font-semibold">
               الخلية تُقرأ: السليم / الهالك. الدرجة الثانية تُسجَّل حالياً ضمن خانة الهالك/التالف.
             </div>
           </div>
@@ -1127,20 +1127,20 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
 
   const getStatusBadgeColor = (status: string) => {
     const s = status || '';
-    if (s.includes('دست') || s.includes('الدَست')) return 'bg-indigo-100 text-indigo-900 border-indigo-300';
-    if (s.includes('التشطيب') || s.includes('تشطيب')) return 'bg-purple-100 text-purple-800 border-purple-300';
-    if (s.includes('المكواة') || s.includes('مكواة')) return 'bg-rose-100 text-rose-800 border-rose-300';
-    if (s.includes('التعبئة') || s.includes('تغليف')) return 'bg-emerald-100 text-emerald-900 border-emerald-300';
-    if (s.includes('تصميم')) return 'bg-amber-100 text-amber-800 border-amber-300';
-    if (s.includes('قص')) return 'bg-blue-100 text-blue-800 border-blue-300';
-    if (s.includes('قبل الطباعة')) return 'bg-purple-100 text-purple-800 border-purple-300';
-    if (s.includes('بعد الطباعة')) return 'bg-fuchsia-100 text-fuchsia-800 border-fuchsia-300';
+    if (s.includes('دست') || s.includes('الدَست')) return 'bg-indigo-100 dark:bg-indigo-950/50 text-indigo-900 dark:text-indigo-200 border-indigo-300 dark:border-indigo-800/60';
+    if (s.includes('التشطيب') || s.includes('تشطيب')) return 'bg-purple-100 dark:bg-purple-950/50 text-purple-800 dark:text-purple-300 border-purple-300 dark:border-purple-800/60';
+    if (s.includes('المكواة') || s.includes('مكواة')) return 'bg-rose-100 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800/60';
+    if (s.includes('التعبئة') || s.includes('تغليف')) return 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200 border-emerald-300 dark:border-emerald-800/60';
+    if (s.includes('تصميم')) return 'bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800/60';
+    if (s.includes('قص')) return 'bg-blue-100 dark:bg-blue-950/50 text-blue-800 dark:text-blue-300 border-blue-300 dark:border-blue-800/60';
+    if (s.includes('قبل الطباعة')) return 'bg-purple-100 dark:bg-purple-950/50 text-purple-800 dark:text-purple-300 border-purple-300 dark:border-purple-800/60';
+    if (s.includes('بعد الطباعة')) return 'bg-fuchsia-100 dark:bg-fuchsia-950/50 text-fuchsia-800 dark:text-fuchsia-300 border-fuchsia-300 dark:border-fuchsia-800/60';
     if (s.includes('المطبعة') || s.includes('طباعة') || s.includes('تجميع'))
-      return 'bg-indigo-100 text-indigo-800 border-indigo-300';
-    if (s.includes('بعد المكن')) return 'bg-teal-100 text-teal-800 border-teal-300';
-    if (s.includes('المكن') || s.includes('خياطة')) return 'bg-emerald-100 text-emerald-800 border-emerald-300';
-    if (s.includes('مكتمل') || s.includes('الإنتاج التام')) return 'bg-teal-100 text-teal-800 border-teal-300';
-    return 'bg-slate-100 text-slate-800 border-slate-300';
+      return 'bg-indigo-100 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-300 border-indigo-300 dark:border-indigo-800/60';
+    if (s.includes('بعد المكن')) return 'bg-teal-100 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300 border-teal-300 dark:border-teal-800/60';
+    if (s.includes('المكن') || s.includes('خياطة')) return 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/60';
+    if (s.includes('مكتمل') || s.includes('الإنتاج التام')) return 'bg-teal-100 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300 border-teal-300 dark:border-teal-800/60';
+    return 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border-slate-300 dark:border-slate-700';
   };
 
   /** ورش الخياطة مقسمة لكل قطعة (تيشرت / بنطلون / جاكيت) */
@@ -1223,11 +1223,11 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-            <GitCommit className="w-8 h-8 text-blue-600" />
+          <h2 className="text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
+            <GitCommit className="w-8 h-8 text-blue-600 dark:text-blue-400" />
             <span>حركة وتفاصيل الموديلات (سجل التتبع الشامل)</span>
           </h2>
-          <p className="text-slate-500 text-sm mt-0.5">
+          <p className="text-slate-500 dark:text-slate-400 text-sm mt-0.5">
             تتبع الموديل عبر 12 مرحلة إنتاج حقيقية: التصميم ← القص ← العد قبل الطباعة ← المطابع ← العد
             بعد الطباعة ← المكن ← العد بعد المكن ← التشطيب ← المكواة ← التعبئة والتغليف ← الدَست ←
             مخزن الإنتاج التام. كل مرحلة تعرض بياناتها الخاصة فقط.
@@ -1237,7 +1237,7 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
         <div className="flex items-center gap-2">
           <button
             onClick={() => setShowMasterPrintModal(true)}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm shadow-md transition-all hover:scale-102 cursor-pointer"
+            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-bold text-sm shadow-sm transition cursor-pointer"
           >
             <Printer className="w-4 h-4" />
             <span>طباعة كشف جرد الموديلات الشامل</span>
@@ -1247,38 +1247,38 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
 
       {/* Top Stat Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        <div className="bg-white p-4 rounded-3xl border border-slate-200/80 shadow-xs">
-          <p className="text-[11px] font-bold text-slate-500">إجمالي الموديلات</p>
-          <h4 className="text-2xl font-black text-slate-900 mt-0.5">{activeModels.length}</h4>
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+          <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">إجمالي الموديلات</p>
+          <h4 className="text-2xl font-black text-slate-900 dark:text-slate-100 mt-0.5">{activeModels.length}</h4>
         </div>
-        <div className="bg-white p-4 rounded-3xl border border-slate-200/80 shadow-xs">
-          <p className="text-[11px] font-bold text-amber-700">مرحلة التصميم</p>
-          <h4 className="text-2xl font-black text-amber-800 mt-0.5">{countDesign}</h4>
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+          <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300">مرحلة التصميم</p>
+          <h4 className="text-2xl font-black text-amber-800 dark:text-amber-300 mt-0.5">{countDesign}</h4>
         </div>
-        <div className="bg-white p-4 rounded-3xl border border-slate-200/80 shadow-xs">
-          <p className="text-[11px] font-bold text-blue-700">جاري القص</p>
-          <h4 className="text-2xl font-black text-blue-800 mt-0.5">{countCutting}</h4>
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+          <p className="text-[11px] font-bold text-blue-700 dark:text-blue-300">جاري القص</p>
+          <h4 className="text-2xl font-black text-blue-800 dark:text-blue-300 mt-0.5">{countCutting}</h4>
         </div>
-        <div className="bg-white p-4 rounded-3xl border border-slate-200/80 shadow-xs">
-          <p className="text-[11px] font-bold text-indigo-700">المطابع والتطريز</p>
-          <h4 className="text-2xl font-black text-indigo-800 mt-0.5">{countPrinting}</h4>
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+          <p className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">المطابع والتطريز</p>
+          <h4 className="text-2xl font-black text-indigo-800 dark:text-indigo-300 mt-0.5">{countPrinting}</h4>
         </div>
-        <div className="bg-white p-4 rounded-3xl border border-slate-200/80 shadow-xs">
-          <p className="text-[11px] font-bold text-emerald-700">قسم المكن</p>
-          <h4 className="text-2xl font-black text-emerald-800 mt-0.5">{countSewing}</h4>
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+          <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">قسم المكن</p>
+          <h4 className="text-2xl font-black text-emerald-800 dark:text-emerald-300 mt-0.5">{countSewing}</h4>
         </div>
-        <div className="bg-white p-4 rounded-3xl border border-slate-200/80 shadow-xs">
-          <p className="text-[11px] font-bold text-orange-700">الأسمبلي والأمبالاج</p>
-          <h4 className="text-2xl font-black text-orange-800 mt-0.5">{countAssembly}</h4>
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+          <p className="text-[11px] font-bold text-orange-700 dark:text-orange-300">الأسمبلي والأمبالاج</p>
+          <h4 className="text-2xl font-black text-orange-800 dark:text-orange-300 mt-0.5">{countAssembly}</h4>
         </div>
-        <div className="bg-white p-4 rounded-3xl border border-slate-200/80 shadow-xs">
-          <p className="text-[11px] font-bold text-teal-700">مكتمل الإنتاج</p>
-          <h4 className="text-2xl font-black text-teal-800 mt-0.5">{countCompleted}</h4>
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+          <p className="text-[11px] font-bold text-teal-700 dark:text-teal-300">مكتمل الإنتاج</p>
+          <h4 className="text-2xl font-black text-teal-800 dark:text-teal-300 mt-0.5">{countCompleted}</h4>
         </div>
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-1.5 w-full md:w-auto">
           {[
             { id: 'all', label: 'الكل' },
@@ -1295,8 +1295,8 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
               onClick={() => setSelectedStatusFilter(pill.id)}
               className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
                 selectedStatusFilter === pill.id
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
               }`}
             >
               {pill.label}
@@ -1312,7 +1312,7 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
               placeholder="بحث برقم الموديل، المقصدار، المطبعة، ورشة الخياطة..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full ps-9 pe-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
+              className="w-full ps-9 pe-4 py-2 bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition text-slate-900 dark:text-slate-100 dark:placeholder-slate-500"
             />
           </div>
           <SortBySelect
@@ -1325,10 +1325,10 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
 
 
       {/* Models Table View */}
-      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-right text-xs">
-            <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-bold">
+            <thead className="bg-slate-50/80 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold">
               <tr>
                 <th className="py-3.5 px-4">الموديل والصورة</th>
                 <th className="py-3.5 px-3">القطع والمقاسات المعتمدة</th>
@@ -1341,7 +1341,7 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                 <th className="py-3.5 px-4 text-center">سجل المراحل</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {filteredModels.length > 0 ? (
                 filteredModels.map((model) => {
                   const cutPieces = model.total_cut_pieces || model.actual_cut_count || 0;
@@ -1387,16 +1387,16 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                   const postSewShown = postSewTotal || model.count_after_sewing || 0;
 
                   return (
-                    <tr key={model.id} className="hover:bg-slate-50/80 transition-colors">
+                    <tr key={model.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/60 transition-colors">
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3">
-                          <div className="w-11 h-11 rounded-xl bg-slate-100 overflow-hidden shrink-0 border border-slate-200/80">
+                          <div className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-slate-800 overflow-hidden shrink-0 border border-slate-200/80 dark:border-slate-800">
                             {model.image ? (
                               <ZoomableImage
                                 src={model.image}
                                 alt={model.model_code}
                                 downloadName={`${model.model_code}.jpg`}
-                                className="w-full h-full object-contain bg-white"
+                                className="w-full h-full object-contain bg-white dark:bg-slate-900"
                               />
                             ) : (
                               <div className="w-full h-full flex items-center justify-center text-slate-400">
@@ -1405,7 +1405,7 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                             )}
                           </div>
                           <div>
-                            <span className="font-black text-slate-900 block text-sm">
+                            <span className="font-black text-slate-900 dark:text-slate-100 block text-sm">
                               {model.model_code}
                             </span>
                             <span className="text-[10px] text-slate-400 font-medium">
@@ -1418,13 +1418,13 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                       </td>
 
                       <td className="py-3 px-3">
-                        <div className="font-bold text-slate-800">{compositionLabel(model)}</div>
+                        <div className="font-bold text-slate-800 dark:text-slate-100">{compositionLabel(model)}</div>
                         <div className="flex flex-wrap gap-1 mt-1">
                           {sizes.length ? (
                             sizes.map((sz) => (
                               <span
                                 key={sz}
-                                className="px-1.5 py-0.5 rounded-md bg-slate-900 text-white text-[10px] font-bold"
+                                className="px-1.5 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 text-[10px] font-bold"
                               >
                                 {sz}
                               </span>
@@ -1446,48 +1446,48 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                       </td>
 
 
-                      <td className="py-3 px-3 text-center font-bold text-slate-700">
+                      <td className="py-3 px-3 text-center font-bold text-slate-700 dark:text-slate-200">
                         {(model.target_cut_quantity || 0).toLocaleString('en-US')}
                       </td>
 
                       <td className="py-3 px-3 text-center">
-                        <div className="font-extrabold text-blue-700">
+                        <div className="font-extrabold text-blue-700 dark:text-blue-300">
                           {cutPieces > 0 ? cutPieces.toLocaleString('en-US') : '-'}
                         </div>
                         {cutPieces > 0 && (
-                          <div className="text-[10px] text-slate-500 font-semibold mt-0.5">
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
                             {formatPartsQty(cutByPart)}
                           </div>
                         )}
                       </td>
 
                       <td className="py-3 px-3 text-center">
-                        <div className="font-extrabold text-fuchsia-700">
+                        <div className="font-extrabold text-fuchsia-700 dark:text-fuchsia-300">
                           {postPrintShown ? postPrintShown.toLocaleString('en-US') : '-'}
                         </div>
                         {postPrintTotal > 0 && (
-                          <div className="text-[10px] text-slate-500 font-semibold mt-0.5">
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
                             {formatPartsQty(postPrintByPart)}
                           </div>
                         )}
                       </td>
 
                       <td className="py-3 px-3 text-center">
-                        <div className="font-extrabold text-teal-700">
+                        <div className="font-extrabold text-teal-700 dark:text-teal-300">
                           {postSewShown ? postSewShown.toLocaleString('en-US') : '-'}
                         </div>
                         {postSewTotal > 0 && (
-                          <div className="text-[10px] text-slate-500 font-semibold mt-0.5">
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
                             {formatPartsQty(postSewByPart)}
                           </div>
                         )}
                       </td>
 
-                      <td className="py-3 px-3 text-slate-600 font-medium space-y-0.5">
+                      <td className="py-3 px-3 text-slate-600 dark:text-slate-300 font-medium space-y-0.5">
                         {workshopsByPart.length ? (
                           workshopsByPart.map((w) => (
                             <div key={w.part} className="text-[11px]">
-                              <span className="font-bold text-emerald-800">
+                              <span className="font-bold text-emerald-800 dark:text-emerald-300">
                                 🧵 {getPartLabel(w.part)}:
                               </span>{' '}
                               {w.names.join(' / ')}
@@ -1498,7 +1498,7 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                         )}
                         <div className="text-[11px]">
                           {printHouse ? (
-                            <span className="text-indigo-700 font-bold">🎨 {printHouse}</span>
+                            <span className="text-indigo-700 dark:text-indigo-300 font-bold">🎨 {printHouse}</span>
                           ) : (
                             <span className="text-slate-400">المطبعة: لم تُحدد بعد</span>
                           )}
@@ -1513,7 +1513,7 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                             }))
                           );
                           return (
-                            <div className="text-[10px] text-indigo-600 font-bold">
+                            <div className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold">
                               📦 {formatPartsQty(byPart)}
                             </div>
                           );
@@ -1524,7 +1524,7 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                         <div className="flex flex-col items-stretch gap-1.5 max-w-[190px] mx-auto">
                           <button
                             onClick={() => setActiveModelForTimeline(model)}
-                            className="px-3.5 py-1.5 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs border border-blue-200/80 transition flex items-center justify-center gap-1.5 cursor-pointer"
+                            className="px-3.5 py-1.5 rounded-full bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-950/70 text-blue-700 dark:text-blue-300 font-bold text-xs border border-blue-200/80 dark:border-blue-800/60 transition flex items-center justify-center gap-1.5 cursor-pointer"
                           >
                             <Clock className="w-3.5 h-3.5" />
                             <span>عرض المراحل (7)</span>
@@ -1532,7 +1532,7 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                           {onNavigateToStage && (
                             <button
                               onClick={() => navigateToCurrentStage(model)}
-                              className="px-3 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-[10px] border border-emerald-200/80 transition flex items-center justify-center gap-1 cursor-pointer"
+                              className="px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 font-bold text-[10px] border border-emerald-200/80 dark:border-emerald-800/60 transition flex items-center justify-center gap-1 cursor-pointer"
                               title={`الانتقال إلى قسم ${STAGE_META[resolveCurrentStageKey(model)].title}`}
                             >
                               <Rocket className="w-3 h-3 shrink-0" />
@@ -1550,7 +1550,7 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                 <tr>
                   <td colSpan={9} className="py-12 text-center text-slate-400">
                     <Search className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                    <p className="font-bold text-slate-600 text-sm">
+                    <p className="font-bold text-slate-600 dark:text-slate-300 text-sm">
                       لا توجد موديلات مطابقة للبحث أو التصفية
                     </p>
                   </td>
@@ -1571,15 +1571,15 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
 
         return (
           <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-            <div className="bg-white rounded-3xl w-[95vw] sm:w-full max-w-2xl p-4 sm:p-6 shadow-2xl border border-slate-100 flex flex-col max-h-[90vh] overflow-hidden animate-in zoom-in-95 duration-150">
+            <div className="bg-white dark:bg-slate-900 rounded-3xl w-[95vw] sm:w-full max-w-2xl p-4 sm:p-6 shadow-2xl border border-slate-100 dark:border-slate-800 flex flex-col max-h-[90vh] overflow-hidden animate-in zoom-in-95 duration-150">
               {/* Drawer Header */}
-              <div className="flex items-start justify-between pb-4 border-b border-slate-200">
+              <div className="flex items-start justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
                 <div className="flex items-start gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
+                  <div className="w-12 h-12 rounded-2xl bg-blue-100 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 flex items-center justify-center shrink-0">
                     <GitCommit className="w-6 h-6" />
                   </div>
                   <div>
-                    <h3 className="font-extrabold text-slate-900 text-lg">
+                    <h3 className="font-extrabold text-slate-900 dark:text-slate-100 text-lg">
                       مراحل تشغيل موديل: {model.model_code}
                     </h3>
                     <div className="flex flex-wrap items-center gap-2 mt-1">
@@ -1590,20 +1590,20 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                       >
                         {model.status}
                       </span>
-                      <span className="text-xs text-slate-500 font-semibold">
+                      <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
                         النوع: {model.model_type || '-'}
                       </span>
-                      <span className="text-xs text-slate-500 font-semibold">
+                      <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
                         التكوين: {compositionLabel(model)}
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-1 mt-1.5">
-                      <span className="text-[10px] font-bold text-slate-500">المقاسات المعتمدة:</span>
+                      <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">المقاسات المعتمدة:</span>
                       {sizes.length ? (
                         sizes.map((sz) => (
                           <span
                             key={sz}
-                            className="px-1.5 py-0.5 rounded-md bg-slate-900 text-white text-[10px] font-bold"
+                            className="px-1.5 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 text-[10px] font-bold"
                           >
                             {sz}
                           </span>
@@ -1613,11 +1613,11 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                       )}
                     </div>
                     <div className="flex flex-wrap items-center gap-1 mt-1">
-                      <span className="text-[10px] font-bold text-slate-500">القطع:</span>
+                      <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">القطع:</span>
                       {modelParts(model).map((p) => (
                         <span
                           key={p}
-                          className="px-1.5 py-0.5 rounded-md bg-slate-100 border border-slate-300 text-slate-700 text-[10px] font-bold"
+                          className="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-[10px] font-bold"
                         >
                           {getPartLabel(p)}
                         </span>
@@ -1628,7 +1628,7 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
 
                 <button
                   onClick={() => setActiveModelForTimeline(null)}
-                  className="w-8 h-8 rounded-full bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center cursor-pointer shrink-0"
+                  className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 hover:text-slate-700 dark:hover:text-slate-100 transition flex items-center justify-center cursor-pointer shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1636,16 +1636,16 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
 
 
               {/* Quick Stats Grid — بيانات حقيقية مقسمة لكل قطعة */}
-              <div className="grid grid-cols-2 gap-2.5 p-3.5 bg-slate-50 rounded-2xl border border-slate-100 mt-4 text-xs">
+              <div className="grid grid-cols-2 gap-2.5 p-3.5 bg-slate-50 dark:bg-slate-800/70 rounded-2xl border border-slate-100 dark:border-slate-800 mt-4 text-xs">
                 <div>
-                  <span className="text-slate-500 block">المستهدف للقص:</span>
-                  <strong className="text-slate-900 text-sm font-black">
+                  <span className="text-slate-500 dark:text-slate-400 block">المستهدف للقص:</span>
+                  <strong className="text-slate-900 dark:text-slate-100 text-sm font-black">
                     {(model.target_cut_quantity || 0).toLocaleString('en-US')} ق
                   </strong>
                 </div>
                 <div>
-                  <span className="text-slate-500 block">المقصوص فعلياً (لكل قطعة):</span>
-                  <strong className="text-blue-700 text-xs font-black">
+                  <span className="text-slate-500 dark:text-slate-400 block">المقصوص فعلياً (لكل قطعة):</span>
+                  <strong className="text-blue-700 dark:text-blue-300 text-xs font-black">
                     {formatPartsQty(
                       sumByPart(
                         cuttingRecords
@@ -1663,25 +1663,25 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                   </strong>
                 </div>
                 <div>
-                  <span className="text-slate-500 block">المطبعة / التطريز:</span>
-                  <strong className="text-indigo-800 text-xs font-black">
+                  <span className="text-slate-500 dark:text-slate-400 block">المطبعة / التطريز:</span>
+                  <strong className="text-indigo-800 dark:text-indigo-300 text-xs font-black">
                     {model.print_house || model.print_house_name || 'غير محدد'}
                   </strong>
                 </div>
                 <div>
-                  <span className="text-slate-500 block">ورش الخياطة (لكل قطعة):</span>
+                  <span className="text-slate-500 dark:text-slate-400 block">ورش الخياطة (لكل قطعة):</span>
                   <div className="space-y-0.5 mt-0.5">
                     {(() => {
                       const rows = getSewingWorkshopsByPart(model).filter((w) => w.count > 0);
                       if (!rows.length) {
                         return (
-                          <strong className="text-slate-500 text-xs font-bold">لم تُحدد بعد</strong>
+                          <strong className="text-slate-500 dark:text-slate-400 text-xs font-bold">لم تُحدد بعد</strong>
                         );
                       }
                       return rows.map((w) => (
                         <strong
                           key={w.part}
-                          className="text-emerald-800 text-[11px] font-black block"
+                          className="text-emerald-800 dark:text-emerald-300 text-[11px] font-black block"
                         >
                           {getPartLabel(w.part)}: {w.names.join(' / ')}
                         </strong>
@@ -1695,7 +1695,7 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
               {/* السلسلة الزمنية للمراحل — كل مرحلة ببياناتها فقط */}
               <div className="flex-grow overflow-y-auto mt-4 pe-1">
                 <div className="relative ps-11">
-                  <div className="absolute top-4 bottom-4 start-[18px] w-0.5 bg-slate-200 rounded-full" />
+                  <div className="absolute top-4 bottom-4 start-[18px] w-0.5 bg-slate-200 dark:bg-slate-700 rounded-full" />
                   {stages.map((stage) => {
                     const meta = STAGE_META[stage.key];
                     const stateLabel = stage.done ? 'مكتملة' : stage.isCurrent ? 'جارية الآن' : 'لم تبدأ';
@@ -1705,15 +1705,15 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                         onClick={() => setSelectedStage({ model, key: stage.key })}
                         className={`w-full text-right relative mb-2 last:mb-0 p-3 rounded-2xl border transition cursor-pointer ${
                           stage.isCurrent
-                            ? 'bg-blue-50/80 border-blue-300 shadow-xs'
+                            ? 'bg-blue-50/80 dark:bg-blue-950/40 border-blue-300 dark:border-blue-800/60 shadow-xs'
                             : stage.done
-                            ? 'bg-white border-slate-200 hover:bg-slate-50'
-                            : 'bg-slate-50/70 border-dashed border-slate-200 hover:bg-slate-100/70'
+                            ? 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                            : 'bg-slate-50/70 dark:bg-slate-800/50 border-dashed border-slate-200 dark:border-slate-800 hover:bg-slate-100/70 dark:hover:bg-slate-800'
                         }`}
                       >
                         <span
-                          className={`absolute -start-[38px] top-3 w-7 h-7 rounded-full flex items-center justify-center text-white ring-4 ring-white ${
-                            stage.done ? meta.node : 'bg-slate-300'
+                          className={`absolute -start-[38px] top-3 w-7 h-7 rounded-full flex items-center justify-center text-white ring-4 ring-white dark:ring-slate-900 ${
+                            stage.done ? meta.node : 'bg-slate-300 dark:bg-slate-700'
                           }`}
                         >
                           {stage.done ? (
@@ -1726,18 +1726,18 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5">
                             <span className={meta.accent}>{STAGE_ICONS[stage.key]}</span>
-                            <span className="font-black text-slate-900 text-xs">{stage.title}</span>
+                            <span className="font-black text-slate-900 dark:text-slate-100 text-xs">{stage.title}</span>
                           </div>
                           <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${meta.badge}`}>
                             {stateLabel}
                           </span>
                         </div>
 
-                        <p className="text-[10px] text-slate-500 font-semibold mt-0.5">{stage.subtitle}</p>
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">{stage.subtitle}</p>
 
                         <p
                           className={`text-[11px] font-bold mt-1 ${
-                            stage.done || stage.isCurrent ? 'text-slate-800' : 'text-slate-400'
+                            stage.done || stage.isCurrent ? 'text-slate-800 dark:text-slate-100' : 'text-slate-400'
                           }`}
                         >
                           {stage.summary}
@@ -1754,7 +1754,7 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                               {stage.user}
                             </span>
                           ) : null}
-                          <span className="flex items-center gap-1 text-blue-600 font-bold">
+                          <span className="flex items-center gap-1 text-blue-600 dark:text-blue-400 font-bold">
                             <Eye className="w-3 h-3" /> تفاصيل المرحلة
                           </span>
                         </div>
@@ -1764,8 +1764,8 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                 </div>
               </div>
 
-              <div className="pt-3 mt-2 border-t border-slate-200 flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-[11px] font-bold text-slate-500">
+              <div className="pt-3 mt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
                   المرحلة الحالية: {STAGE_META[currentKey].title}
                 </span>
                 <div className="flex items-center gap-2">
@@ -1780,7 +1780,7 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                   )}
                   <button
                     onClick={() => setActiveModelForTimeline(null)}
-                    className="px-6 py-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer"
+                    className="px-6 py-2 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs transition cursor-pointer"
                   >
                     إغلاق
                   </button>
@@ -1811,8 +1811,8 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
 
           return (
             <div className="fixed inset-0 z-[60] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-              <div className="bg-white rounded-3xl w-[95vw] sm:w-full max-w-5xl p-4 sm:p-6 shadow-2xl border border-slate-100 flex flex-col max-h-[90vh] overflow-hidden animate-in zoom-in-95 duration-150">
-                <div className="flex items-start justify-between pb-4 border-b border-slate-200">
+              <div className="bg-white dark:bg-slate-900 rounded-3xl w-[95vw] sm:w-full max-w-5xl p-4 sm:p-6 shadow-2xl border border-slate-100 dark:border-slate-800 flex flex-col max-h-[90vh] overflow-hidden animate-in zoom-in-95 duration-150">
+                <div className="flex items-start justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
                   <div className="flex items-start gap-3">
                     <div
                       className={`w-11 h-11 rounded-2xl flex items-center justify-center text-white ${meta.node}`}
@@ -1820,25 +1820,25 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                       {STAGE_ICONS[key]}
                     </div>
                     <div>
-                      <h3 className="font-extrabold text-slate-900 text-lg">
+                      <h3 className="font-extrabold text-slate-900 dark:text-slate-100 text-lg">
                         {meta.title} — موديل {model.model_code}
                       </h3>
-                      <p className="text-[11px] text-slate-500 font-semibold">{meta.subtitle}</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold">{meta.subtitle}</p>
                       <div className="flex flex-wrap items-center gap-2 mt-1.5">
                         <span
                           className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                            stage?.done ? meta.badge : 'bg-slate-100 text-slate-600 border-slate-200'
+                            stage?.done ? meta.badge : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800'
                           }`}
                         >
                           {stage?.done ? 'مكتملة' : stage?.isCurrent ? 'جارية الآن' : 'لم تبدأ'}
                         </span>
                         {stage?.timestamp ? (
-                          <span className="text-[10px] font-bold text-slate-500">
+                          <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
                             آخر تحديث: {String(stage.timestamp).slice(0, 10)}
                           </span>
                         ) : null}
                         {stage?.user ? (
-                          <span className="text-[10px] font-bold text-slate-500">بواسطة: {stage.user}</span>
+                          <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">بواسطة: {stage.user}</span>
                         ) : null}
                       </div>
                     </div>
@@ -1846,7 +1846,7 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
 
                   <button
                     onClick={() => setSelectedStage(null)}
-                    className="w-8 h-8 rounded-full bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center cursor-pointer shrink-0"
+                    className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 hover:text-slate-700 dark:hover:text-slate-100 transition flex items-center justify-center cursor-pointer shrink-0"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1857,25 +1857,25 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                   {key === 'design' && (
                     <>
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-                        <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200">
-                          <span className="text-amber-700 font-bold block text-[10px]">تكوين الموديل</span>
-                          <strong className="text-amber-900 font-black">{compositionLabel(model)}</strong>
+                        <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60">
+                          <span className="text-amber-700 dark:text-amber-300 font-bold block text-[10px]">تكوين الموديل</span>
+                          <strong className="text-amber-900 dark:text-amber-200 font-black">{compositionLabel(model)}</strong>
                         </div>
-                        <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200">
-                          <span className="text-slate-500 font-bold block text-[10px]">القطع</span>
-                          <strong className="text-slate-900 font-black">
+                        <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800">
+                          <span className="text-slate-500 dark:text-slate-400 font-bold block text-[10px]">القطع</span>
+                          <strong className="text-slate-900 dark:text-slate-100 font-black">
                             {parts.map((p) => getPartLabel(p)).join(' / ') || 'غير محدد'}
                           </strong>
                         </div>
-                        <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200">
-                          <span className="text-slate-500 font-bold block text-[10px]">المقاسات المعتمدة</span>
-                          <strong className="text-slate-900 font-black">
+                        <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800">
+                          <span className="text-slate-500 dark:text-slate-400 font-bold block text-[10px]">المقاسات المعتمدة</span>
+                          <strong className="text-slate-900 dark:text-slate-100 font-black">
                             {sizes.length ? sizes.join(' / ') : 'غير محددة'}
                           </strong>
                         </div>
-                        <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200">
-                          <span className="text-slate-500 font-bold block text-[10px]">المستهدف للقص</span>
-                          <strong className="text-slate-900 font-black">
+                        <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800">
+                          <span className="text-slate-500 dark:text-slate-400 font-bold block text-[10px]">المستهدف للقص</span>
+                          <strong className="text-slate-900 dark:text-slate-100 font-black">
                             {(model.target_cut_quantity || 0).toLocaleString('en-US')} قطعة
                           </strong>
                         </div>
@@ -1929,14 +1929,14 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                             key={step}
                             className={`flex items-center justify-between gap-2 p-3 rounded-2xl border text-xs ${
                               value
-                                ? 'bg-emerald-50/70 border-emerald-200'
-                                : 'bg-slate-50 border-slate-200'
+                                ? 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60'
+                                : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-800'
                             }`}
                           >
-                            <span className="font-bold text-slate-800">
+                            <span className="font-bold text-slate-800 dark:text-slate-100">
                               {PACKAGING_STEP_LABELS[step]}
                             </span>
-                            <span className="font-mono font-black text-slate-700">
+                            <span className="font-mono font-black text-slate-700 dark:text-slate-200">
                               {value ? String(value).slice(0, 10) : 'لم تُسجل'}
                             </span>
                           </div>
@@ -1946,11 +1946,11 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                         const req = packagingRequirements.find((r) => r.model_id === model.id);
                         if (!req) return null;
                         return req.is_complete ? (
-                          <p className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
+                          <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-xl px-3 py-2">
                             ✅ متطلبات الأمبالاج مكتملة — الدَست متاح.
                           </p>
                         ) : (
-                          <p className="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                          <p className="text-[11px] font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded-xl px-3 py-2">
                             ⚠️ متبقٍ: {(req.missing_steps || []).join(' / ')}
                           </p>
                         );
@@ -1961,7 +1961,7 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                   {key === 'finishing' && (
                     <div className="space-y-2">
                       {finishingRecords.filter((r) => r.model_id === model.id).length === 0 ? (
-                        <p className="text-xs font-bold text-slate-500 bg-slate-50 border border-dashed border-slate-200 rounded-2xl p-4 text-center">
+                        <p className="text-xs font-bold text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/70 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl p-4 text-center">
                           لم تُسجل قطع التشطيب بعد.
                         </p>
                       ) : (
@@ -1972,14 +1972,14 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                               key={rec.id}
                               className={`p-3 rounded-2xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
                                 rec.is_received
-                                  ? 'bg-emerald-50/70 border-emerald-200'
-                                  : 'bg-purple-50/60 border-purple-200'
+                                  ? 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60'
+                                  : 'bg-purple-50/60 dark:bg-purple-950/40 border-purple-200 dark:border-purple-800/60'
                               }`}
                             >
-                              <strong className="text-slate-800">
+                              <strong className="text-slate-800 dark:text-slate-100">
                                 {rec.piece_label || getPartLabel(rec.part_type)}
                               </strong>
-                              <span className="font-mono text-[11px] text-slate-600">
+                              <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300">
                                 دخول: {rec.entry_date || '—'} • متوقع: {rec.expected_exit_date || '—'} •
                                 فعلي: {rec.actual_exit_date || '—'}
                               </span>
@@ -1987,7 +1987,7 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                                 className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                                   rec.is_received
                                     ? 'bg-emerald-600 text-white border-emerald-600'
-                                    : 'bg-white text-purple-800 border-purple-300'
+                                    : 'bg-white dark:bg-slate-900 text-purple-800 dark:text-purple-300 border-purple-300 dark:border-purple-800/60'
                                 }`}
                               >
                                 {rec.is_received ? 'تم الاستلام' : 'في التشطيب'}
@@ -2011,8 +2011,8 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                             <div
                               className={`text-[11px] font-bold rounded-xl px-3 py-2 border ${
                                 req?.is_complete
-                                  ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                                  : 'text-rose-700 bg-rose-50 border-rose-200'
+                                  ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60'
+                                  : 'text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/60'
                               }`}
                             >
                               {req?.is_complete
@@ -2023,32 +2023,32 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                             </div>
                           )}
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-                            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200">
-                              <span className="block text-[10px] font-bold text-slate-500">
+                            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800">
+                              <span className="block text-[10px] font-bold text-slate-500 dark:text-slate-400">
                                 تاريخ الدخول
                               </span>
-                              <strong className="text-slate-800 font-mono">
+                              <strong className="text-slate-800 dark:text-slate-100 font-mono">
                                 {rec?.entry_date || '—'}
                               </strong>
                             </div>
-                            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200">
-                              <span className="block text-[10px] font-bold text-slate-500">
+                            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800">
+                              <span className="block text-[10px] font-bold text-slate-500 dark:text-slate-400">
                                 الخروج المتوقع
                               </span>
-                              <strong className="text-slate-800 font-mono">
+                              <strong className="text-slate-800 dark:text-slate-100 font-mono">
                                 {rec?.expected_exit_date || '—'}
                               </strong>
                             </div>
-                            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200">
-                              <span className="block text-[10px] font-bold text-slate-500">
+                            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800">
+                              <span className="block text-[10px] font-bold text-slate-500 dark:text-slate-400">
                                 الخروج الفعلي
                               </span>
-                              <strong className="text-slate-800 font-mono">
+                              <strong className="text-slate-800 dark:text-slate-100 font-mono">
                                 {rec?.actual_exit_date || '—'}
                               </strong>
                             </div>
                           </div>
-                          <p className="text-xs font-bold text-slate-600">
+                          <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
                             الحالة:{' '}
                             {rec ? (rec.is_completed ? 'مكتملة' : 'جارية الآن') : 'لم تبدأ بعد'}
                             {rec?.notes ? ` • ملاحظات: ${rec.notes}` : ''}
@@ -2080,8 +2080,8 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                           <div
                             className={`rounded-2xl border p-4 text-xs font-bold ${
                               isInWarehouse
-                                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                                : 'bg-amber-50 border-amber-200 text-amber-900'
+                                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-200'
+                                : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200'
                             }`}
                           >
                             {isInWarehouse
@@ -2089,43 +2089,43 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                               : '⏳ لم يُستلم الموديل في مخزن الإنتاج التام بعد (بانتظار اكتمال الدَست أو الاعتماد النهائي).'}
                           </div>
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-                            <div className="p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200">
-                              <span className="block text-[10px] font-bold text-emerald-700">
+                            <div className="p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60">
+                              <span className="block text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
                                 الأطقم الجاهزة بالمخزن
                               </span>
-                              <strong className="text-base font-black text-emerald-900">
+                              <strong className="text-base font-black text-emerald-900 dark:text-emerald-200">
                                 {setsCount.toLocaleString('en-US')} طقم
                               </strong>
                             </div>
-                            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200">
-                              <span className="block text-[10px] font-bold text-slate-500">
+                            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800">
+                              <span className="block text-[10px] font-bold text-slate-500 dark:text-slate-400">
                                 تاريخ الإيداع
                               </span>
-                              <strong className="text-slate-900 font-mono">
+                              <strong className="text-slate-900 dark:text-slate-100 font-mono">
                                 {stage?.timestamp
                                   ? String(stage.timestamp).slice(0, 10)
                                   : destRec?.actual_exit_date || '—'}
                               </strong>
                             </div>
-                            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200">
-                              <span className="block text-[10px] font-bold text-slate-500">
+                            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800">
+                              <span className="block text-[10px] font-bold text-slate-500 dark:text-slate-400">
                                 المسؤول
                               </span>
-                              <strong className="text-slate-900">
+                              <strong className="text-slate-900 dark:text-slate-100">
                                 {stage?.user || 'أمين مخزن الإنتاج التام'}
                               </strong>
                             </div>
-                            <div className="p-3 rounded-2xl bg-indigo-50/70 border border-indigo-200">
-                              <span className="block text-[10px] font-bold text-indigo-700">
+                            <div className="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60">
+                              <span className="block text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
                                 عينات بالتصوير
                               </span>
-                              <strong className="text-indigo-900 font-black">
+                              <strong className="text-indigo-900 dark:text-indigo-200 font-black">
                                 {photoHold.toLocaleString('en-US')} قطعة
                               </strong>
                             </div>
                           </div>
-                          <div className="rounded-2xl border border-slate-200 p-3 bg-slate-50/60">
-                            <p className="text-[11px] font-black text-slate-700 mb-2">
+                          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3 bg-slate-50/60 dark:bg-slate-800/50">
+                            <p className="text-[11px] font-black text-slate-700 dark:text-slate-200 mb-2">
                               تفصيل القطع المعتمدة في المخزن:
                             </p>
                             <div className="flex flex-wrap gap-2">
@@ -2136,7 +2136,7 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                                 return (
                                   <span
                                     key={part}
-                                    className="px-3 py-1 rounded-full bg-white border border-slate-200 text-xs font-bold text-slate-800"
+                                    className="px-3 py-1 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100"
                                   >
                                     {getPartLabel(part)}: {qty.toLocaleString('en-US')} قطعة
                                   </span>
@@ -2149,7 +2149,7 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                     })()}
                 </div>
 
-                <div className="pt-3 border-t border-slate-200 flex items-center justify-between gap-2 flex-wrap">
+                <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
                   {onNavigateToStage ? (
                     <button
                       onClick={() => navigateToCurrentStage(model)}
@@ -2165,7 +2165,7 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                   )}
                   <button
                     onClick={() => setSelectedStage(null)}
-                    className="px-6 py-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer"
+                    className="px-6 py-2 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs transition cursor-pointer"
                   >
                     إغلاق
                   </button>
@@ -2179,15 +2179,15 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
       {/* MASTER PRINT INVENTORY MODAL */}
       {showMasterPrintModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-          <div className="bg-white rounded-3xl w-[95vw] sm:w-full max-w-5xl p-4 sm:p-6 shadow-2xl border border-slate-100 flex flex-col max-h-[90vh] overflow-hidden">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-200">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl w-[95vw] sm:w-full max-w-5xl p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col max-h-[90vh] overflow-hidden">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 flex items-center justify-center">
                   <Printer className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-slate-900 text-lg">كشف جرد الموديلات الشامل</h3>
-                  <p className="text-xs text-slate-500">
+                  <h3 className="font-extrabold text-slate-900 dark:text-slate-100 text-lg">كشف جرد الموديلات الشامل</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     كشف تفصيلي بجميع الموديلات ومواقعها الحالية في خط الإنتاج (12 مرحلة)
                   </p>
                 </div>
@@ -2197,110 +2197,114 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
                 <button
                   type="button"
                   onClick={handlePrintMasterTracking}
-                  className="px-5 py-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition flex items-center gap-2 cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-bold text-xs shadow-xs transition flex items-center gap-2 cursor-pointer"
                 >
                   <Printer className="w-4 h-4" />
                   <span>طباعة فورية (A4 أفقي)</span>
                 </button>
                 <button
                   onClick={() => setShowMasterPrintModal(false)}
-                  className="w-8 h-8 rounded-full bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center cursor-pointer"
+                  className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 hover:text-slate-700 dark:hover:text-slate-100 transition flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            {/* Printable Content */}
-            <div className="overflow-auto flex-grow p-3 sm:p-4 print:p-0">
-              <div className="text-center mb-6 border-b-[3px] border-double border-slate-800 pb-3">
-                <div className="flex items-center justify-center mb-1">
-                  {isImageLogo(globalSettings?.logo) ? (
-                    <img
-                      src={globalSettings?.logo}
-                      alt={globalSettings?.site_name || 'شعار المصنع'}
-                      className="h-12 w-auto max-w-[170px] object-contain"
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).style.display = 'none';
-                      }}
-                    />
-                  ) : (
-                    <span className="text-3xl leading-none">{globalSettings?.logo || '🏭'}</span>
-                  )}
+            {/* Printable Content (Strict Print Protection: always #ffffff paper with #000000 ink) */}
+            <div className="overflow-auto flex-grow my-3 rounded-2xl bg-slate-100 dark:bg-slate-950 p-3 sm:p-5 print:my-0 print:bg-white print:p-0">
+              <div
+                className="rounded-xl border border-slate-300 bg-white text-black p-4 sm:p-6 shadow-sm print:rounded-none print:border-0 print:p-0 print:shadow-none"
+                style={{ backgroundColor: '#ffffff', color: '#000000' }}
+              >
+                <div className="text-center mb-6 border-b-[3px] border-double border-slate-800 pb-3">
+                  <div className="flex items-center justify-center mb-1">
+                    {isImageLogo(globalSettings?.logo) ? (
+                      <img
+                        src={globalSettings?.logo}
+                        alt={globalSettings?.site_name || 'شعار المصنع'}
+                        className="h-12 w-auto max-w-[170px] object-contain"
+                        onError={(e) => {
+                          (e.target as HTMLImageElement).style.display = 'none';
+                        }}
+                      />
+                    ) : (
+                      <span className="text-3xl leading-none">{globalSettings?.logo || '🏭'}</span>
+                    )}
+                  </div>
+                  <h1 className="text-xl font-black text-black">
+                    {globalSettings.site_name || 'مصنع الملابس الجاهزة'}
+                  </h1>
+                  <h2 className="text-base font-bold text-slate-900 mt-1">
+                    كشف جرد وتتبع حركة الموديلات الشامل
+                  </h2>
+                  <div className="text-xs text-slate-600 mt-1 flex justify-center gap-6">
+                    <span>تاريخ التقرير: {new Date().toLocaleDateString('ar-EG-u-nu-latn')}</span>
+                    <span>إجمالي الموديلات: {filteredModels.length}</span>
+                  </div>
                 </div>
-                <h1 className="text-xl font-black text-slate-900">
-                  {globalSettings.site_name || 'مصنع الملابس الجاهزة'}
-                </h1>
-                <h2 className="text-base font-bold text-slate-800 mt-1">
-                  كشف جرد وتتبع حركة الموديلات الشامل
-                </h2>
-                <div className="text-xs text-slate-500 mt-1 flex justify-center gap-6">
-                  <span>تاريخ التقرير: {new Date().toLocaleDateString('ar-EG-u-nu-latn')}</span>
-                  <span>إجمالي الموديلات: {filteredModels.length}</span>
+
+                <table className="w-full text-right border-collapse text-xs text-black">
+                  <thead>
+                    <tr className="bg-slate-100 border-y border-slate-400 text-black font-bold">
+                      <th className="py-2.5 px-3">#</th>
+                      <th className="py-2.5 px-3">كود الموديل</th>
+                      <th className="py-2.5 px-3">التكوين / القطع</th>
+                      <th className="py-2.5 px-3">المرحلة والموقع الحالي</th>
+                      <th className="py-2.5 px-3 text-center">المستهدف للقص</th>
+                      <th className="py-2.5 px-3 text-center">المقصوص فعلياً</th>
+                      <th className="py-2.5 px-3 text-center">بعد الطباعة</th>
+                      <th className="py-2.5 px-3 text-center">بعد المكن</th>
+                      <th className="py-2.5 px-3">المسؤول / الجهة</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {filteredModels.map((m, idx) => {
+                      const cutCount = m.total_cut_pieces || m.actual_cut_count || 0;
+                      const printHouse = m.print_house || m.print_house_name || '';
+                      return (
+                        <tr key={m.id}>
+                          <td className="py-2 px-3 font-semibold text-slate-500">{idx + 1}</td>
+                          <td className="py-2 px-3 font-black text-black">{m.model_code}</td>
+                          <td className="py-2 px-3 text-slate-800">
+                            {GARMENT_COMPOSITION_LABELS[m.garment_composition || 'two_pieces'] || 'غير محدد'}
+                          </td>
+                          <td className="py-2 px-3 font-bold text-slate-900">
+                            {STAGE_META[resolveCurrentStageKey(m)].title}
+                          </td>
+                          <td className="py-2 px-3 text-center text-slate-700">
+                            {(m.target_cut_quantity || 0).toLocaleString('en-US')}
+                          </td>
+                          <td className="py-2 px-3 text-center font-bold text-black">
+                            {cutCount.toLocaleString('en-US')}
+                          </td>
+                          <td className="py-2 px-3 text-center text-slate-800">
+                            {m.count_after_print ? m.count_after_print.toLocaleString('en-US') : '-'}
+                          </td>
+                          <td className="py-2 px-3 text-center text-slate-800">
+                            {m.count_after_sewing ? m.count_after_sewing.toLocaleString('en-US') : '-'}
+                          </td>
+                          <td className="py-2 px-3 text-slate-700 text-[11px]">
+                            {m.cutter_name ? `مقصدار: ${m.cutter_name} ` : ''}
+                            {printHouse ? `مطبعة: ${printHouse}` : ''}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+
+                <div className="mt-8 pt-6 border-t border-slate-400 flex justify-between items-center text-xs text-slate-800 font-bold px-4">
+                  <div>مسؤول المتابعة والمراقبة: .......................................</div>
+                  <div>مدير العمليات والتشغيل: .......................................</div>
                 </div>
-              </div>
-
-              <table className="w-full text-right border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-100 border-y border-slate-300 text-slate-700 font-bold">
-                    <th className="py-2.5 px-3">#</th>
-                    <th className="py-2.5 px-3">كود الموديل</th>
-                    <th className="py-2.5 px-3">التكوين / القطع</th>
-                    <th className="py-2.5 px-3">المرحلة والموقع الحالي</th>
-                    <th className="py-2.5 px-3 text-center">المستهدف للقص</th>
-                    <th className="py-2.5 px-3 text-center">المقصوص فعلياً</th>
-                    <th className="py-2.5 px-3 text-center">بعد الطباعة</th>
-                    <th className="py-2.5 px-3 text-center">بعد المكن</th>
-                    <th className="py-2.5 px-3">المسؤول / الجهة</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {filteredModels.map((m, idx) => {
-                    const cutCount = m.total_cut_pieces || m.actual_cut_count || 0;
-                    const printHouse = m.print_house || m.print_house_name || '';
-                    return (
-                      <tr key={m.id}>
-                        <td className="py-2 px-3 font-semibold text-slate-400">{idx + 1}</td>
-                        <td className="py-2 px-3 font-black text-slate-900">{m.model_code}</td>
-                        <td className="py-2 px-3 text-slate-700">
-                          {GARMENT_COMPOSITION_LABELS[m.garment_composition || 'two_pieces'] || 'غير محدد'}
-                        </td>
-                        <td className="py-2 px-3 font-bold text-blue-800">
-                          {STAGE_META[resolveCurrentStageKey(m)].title}
-                        </td>
-                        <td className="py-2 px-3 text-center text-slate-600">
-                          {(m.target_cut_quantity || 0).toLocaleString('en-US')}
-                        </td>
-                        <td className="py-2 px-3 text-center font-bold text-slate-900">
-                          {cutCount.toLocaleString('en-US')}
-                        </td>
-                        <td className="py-2 px-3 text-center text-slate-700">
-                          {m.count_after_print ? m.count_after_print.toLocaleString('en-US') : '-'}
-                        </td>
-                        <td className="py-2 px-3 text-center text-slate-700">
-                          {m.count_after_sewing ? m.count_after_sewing.toLocaleString('en-US') : '-'}
-                        </td>
-                        <td className="py-2 px-3 text-slate-600 text-[11px]">
-                          {m.cutter_name ? `مقصدار: ${m.cutter_name} ` : ''}
-                          {printHouse ? `مطبعة: ${printHouse}` : ''}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-
-
-              <div className="mt-8 pt-6 border-t border-slate-300 flex justify-between items-center text-xs text-slate-600 font-bold px-4">
-                <div>مسؤول المتابعة والمراقبة: .......................................</div>
-                <div>مدير العمليات والتشغيل: .......................................</div>
               </div>
             </div>
 
-            <div className="pt-3 border-t border-slate-200 flex justify-end">
+            <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex justify-end">
               <button
                 onClick={() => setShowMasterPrintModal(false)}
-                className="px-6 py-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer"
+                className="px-6 py-2 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs transition cursor-pointer"
               >
                 إغلاق
               </button>

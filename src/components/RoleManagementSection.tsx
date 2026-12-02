@@ -93,39 +93,39 @@ const DELEGATION_SCOPE_META: Record<
 /** ستايل الحالتين لكل لون: شخصية (فاتحة) / قابلة للتفويض (صريحة). */
 const DELEGATION_TONE_CLASSES: Record<string, { personal: string; delegatable: string }> = {
   blue: {
-    personal: 'bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100',
+    personal: 'bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800/60 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-950/70',
     delegatable:
       'bg-blue-600 border-blue-600 text-white hover:bg-blue-700 shadow-xs shadow-blue-500/30'
   },
   emerald: {
-    personal: 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100',
+    personal: 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/70',
     delegatable:
       'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700 shadow-xs shadow-emerald-500/30'
   },
   amber: {
-    personal: 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100',
+    personal: 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/70',
     delegatable:
       'bg-amber-600 border-amber-600 text-white hover:bg-amber-700 shadow-xs shadow-amber-500/30'
   },
   purple: {
-    personal: 'bg-purple-50 border-purple-200 text-purple-700 hover:bg-purple-100',
+    personal: 'bg-purple-50 dark:bg-purple-950/40 border-purple-200 dark:border-purple-800/60 text-purple-700 dark:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-950/70',
     delegatable:
       'bg-purple-600 border-purple-600 text-white hover:bg-purple-700 shadow-xs shadow-purple-500/30'
   },
   indigo: {
-    personal: 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100',
+    personal: 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-950/70',
     delegatable:
       'bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700 shadow-xs shadow-indigo-500/30'
   },
   rose: {
-    personal: 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100',
+    personal: 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/70',
     delegatable:
       'bg-rose-600 border-rose-600 text-white hover:bg-rose-700 shadow-xs shadow-rose-500/30'
   },
   slate: {
-    personal: 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100',
+    personal: 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800',
     delegatable:
-      'bg-slate-700 border-slate-700 text-white hover:bg-slate-800 shadow-xs shadow-slate-500/30'
+      'bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700 shadow-xs shadow-indigo-500/30'
   }
 };
 
@@ -184,7 +184,7 @@ export const DelegationBadge: React.FC<{
       aria-disabled={!canDelegate}
       tabIndex={canDelegate ? 0 : -1}
       className={`shrink-0 inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-black leading-none transition ${
-        canDelegate ? 'cursor-pointer' : 'cursor-not-allowed bg-slate-50 border-slate-200 text-slate-400'
+        canDelegate ? 'cursor-pointer' : 'cursor-not-allowed bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-800 text-slate-400'
       } ${canDelegate ? (isDelegatable ? toneClasses.delegatable : toneClasses.personal) : ''} ${className}`}
     >
       {isDelegatable ? (
@@ -210,96 +210,96 @@ export const SYSTEM_SECTIONS: {
     label: 'مخزن قماش',
     description: 'عرض أصناف وألوان الأقمشة وحركات الإضافة والصرف وتنبيهات النواقص',
     icon: Layers,
-    color: 'text-blue-600',
-    bgColor: 'bg-blue-50 border-blue-200'
+    color: 'text-blue-600 dark:text-blue-400',
+    bgColor: 'bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800/60'
   },
   {
     key: 'accessories_warehouse',
     label: 'مخزن إكسسوارات',
     description: 'أصناف وموديلات الإكسسوارات (بادج، لعبة، ورد، دانتيل) والحد الأدنى للطلب',
     icon: Sparkles,
-    color: 'text-pink-600',
-    bgColor: 'bg-pink-50 border-pink-200'
+    color: 'text-pink-600 dark:text-pink-400',
+    bgColor: 'bg-pink-50 dark:bg-pink-950/40 border-pink-200 dark:border-pink-800/60'
   },
   {
     key: 'production_warehouse',
     label: 'مخزن إنتاج',
     description: 'مخزن الإنتاج التام والموديلات الجاهزة للتسليم والتوزيع',
     icon: Boxes,
-    color: 'text-indigo-600',
-    bgColor: 'bg-indigo-50 border-indigo-200'
+    color: 'text-indigo-600 dark:text-indigo-400',
+    bgColor: 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800/60'
   },
   {
     key: 'purchase_requests',
     label: 'طلبات الشراء',
     description: 'تسجيل طلبات الشراء المستقلة، متابعة نواقص الإكسسوارات، وتوثيق المشتريات والأسعار والموردين',
     icon: ShoppingCart,
-    color: 'text-amber-600',
-    bgColor: 'bg-amber-50 border-amber-200'
+    color: 'text-amber-600 dark:text-amber-400',
+    bgColor: 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60'
   },
   {
     key: 'design',
     label: 'قسم التصميم',
     description: 'إضافة الموديلات الجديدة وتلوينها وسحب الخامات والإكسسوارات والماركر',
     icon: Palette,
-    color: 'text-amber-600',
-    bgColor: 'bg-amber-50 border-amber-200'
+    color: 'text-amber-600 dark:text-amber-400',
+    bgColor: 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60'
   },
   {
     key: 'cutting',
     label: 'قسم القص',
     description: 'استلام أوامر القص وتسجيل الراقات والفرش والأوزان ونقلها للجودة',
     icon: Scissors,
-    color: 'text-rose-600',
-    bgColor: 'bg-rose-50 border-rose-200'
+    color: 'text-rose-600 dark:text-rose-400',
+    bgColor: 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/60'
   },
   {
     key: 'qc',
     label: 'الفرز والكنترول',
     description: 'العد والفرز في مراحله الـ 3 (قبل الطباعة، بعد الطباعة، بعد المكن)',
     icon: Search,
-    color: 'text-purple-600',
-    bgColor: 'bg-purple-50 border-purple-200'
+    color: 'text-purple-600 dark:text-purple-400',
+    bgColor: 'bg-purple-50 dark:bg-purple-950/40 border-purple-200 dark:border-purple-800/60'
   },
   {
     key: 'printing',
     label: 'المطابع والتطريز',
     description: 'إرسال واستلام شحنات المطابع الخارجية وتتبع حالات التشغيل',
     icon: Printer,
-    color: 'text-teal-600',
-    bgColor: 'bg-teal-50 border-teal-200'
+    color: 'text-teal-600 dark:text-teal-400',
+    bgColor: 'bg-teal-50 dark:bg-teal-950/40 border-teal-200 dark:border-teal-800/60'
   },
   {
     key: 'sewing',
     label: 'قسم المكن',
     description: 'تشغيل الموديلات بعد عد الطباعة وطباعة بطاقات التشغيل المزدوجة',
     icon: Shirt,
-    color: 'text-emerald-600',
-    bgColor: 'bg-emerald-50 border-emerald-200'
+    color: 'text-emerald-600 dark:text-emerald-400',
+    bgColor: 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60'
   },
   {
     key: 'assembly_packaging',
     label: 'الأسمبلي والأمبالاج',
     description: 'متطلبات الأمبالاج (الصور والكروت) والتشطيب والمكواة والتعبئة والتغليف والدَست',
     icon: Boxes,
-    color: 'text-orange-600',
-    bgColor: 'bg-orange-50 border-orange-200'
+    color: 'text-orange-600 dark:text-orange-400',
+    bgColor: 'bg-orange-50 dark:bg-orange-950/40 border-orange-200 dark:border-orange-800/60'
   },
   {
     key: 'models_tracking',
     label: 'حركة الموديلات',
     description: 'شاشة مركزية شاملة لكافة الموديلات والبحث وتتبع خط الإنتاج الزمني',
     icon: Compass,
-    color: 'text-cyan-600',
-    bgColor: 'bg-cyan-50 border-cyan-200'
+    color: 'text-cyan-600 dark:text-cyan-400',
+    bgColor: 'bg-cyan-50 dark:bg-cyan-950/40 border-cyan-200 dark:border-cyan-800/60'
   },
   {
     key: 'reports',
     label: 'التقارير والإحصائيات (Reports & Analytics)',
     description: 'مركز متابعة تقارير الإنتاجية المجمعة (القص، المطابع، الفرز، المكن) يومياً وأسبوعياً وشهرياً وطباعة المستندات الرسمية',
     icon: FileSpreadsheet,
-    color: 'text-amber-600',
-    bgColor: 'bg-amber-50 border-amber-200'
+    color: 'text-amber-600 dark:text-amber-400',
+    bgColor: 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60'
   }
 ];
 
@@ -723,10 +723,10 @@ export const RoleManagementSection: React.FC = () => {
 
   if (!canManagePermissions()) {
     return (
-      <div className="p-8 text-center bg-rose-50 rounded-3xl border border-rose-200">
-        <ShieldAlert className="w-12 h-12 text-rose-600 mx-auto mb-3" />
-        <h3 className="text-lg font-bold text-rose-900">منطقة مقيدة بالصلاحيات</h3>
-        <p className="text-sm text-rose-700 mt-1">
+      <div className="p-8 text-center bg-rose-50 dark:bg-rose-950/40 rounded-3xl border border-rose-200 dark:border-rose-800/60">
+        <ShieldAlert className="w-12 h-12 text-rose-600 dark:text-rose-400 mx-auto mb-3" />
+        <h3 className="text-lg font-bold text-rose-900 dark:text-rose-200">منطقة مقيدة بالصلاحيات</h3>
+        <p className="text-sm text-rose-700 dark:text-rose-300 mt-1">
           قسم "إدارة الصلاحيات" متاح للمستخدمين الحاصلين على صلاحية (إدارة الصلاحيات والأدوار الديناميكية).
         </p>
       </div>
@@ -1015,22 +1015,22 @@ export const RoleManagementSection: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Top Header */}
-      <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-6 h-6 text-blue-600" />
-            <h3 className="text-xl font-black text-slate-900 tracking-tight">
+            <ShieldCheck className="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
+            <h3 className="text-xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
               إدارة الصلاحيات والأدوار الديناميكية (Dynamic Permissions)
             </h3>
           </div>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
             نظام صلاحيات ديناميكي بالكامل: تحديد صلاحيات الأقسام، ملاحظات كل مرحلة، الإعدادات العامة، الأسعار، وإدارة الصلاحيات لأي دور أو مستخدم.
           </p>
         </div>
 
         <button
           onClick={openAddModal}
-          className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md shadow-blue-500/20 transition self-start sm:self-auto cursor-pointer"
+          className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm transition self-start sm:self-auto cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>+ إضافة دور وظيفي جديد</span>
@@ -1040,9 +1040,9 @@ export const RoleManagementSection: React.FC = () => {
       {/* Roles Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {rankSafeRoles.length === 0 && (
-          <div className="col-span-full bg-white rounded-3xl border border-slate-200/90 p-8 text-center">
-            <ShieldAlert className="w-10 h-10 text-slate-300 mx-auto mb-2" />
-            <p className="text-xs font-bold text-slate-500">
+          <div className="col-span-full bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-8 text-center">
+            <ShieldAlert className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
+            <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
               لا توجد أدوار وظيفية متاحة للإدارة ضمن نطاق صلاحياتك الحالية.
             </p>
           </div>
@@ -1071,23 +1071,23 @@ export const RoleManagementSection: React.FC = () => {
           return (
             <div
               key={role.id}
-              className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between group"
+              className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between group"
             >
               <div>
                 <div className="flex items-start justify-between gap-2 mb-2">
                   <div className="flex items-center gap-2">
-                    <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center font-bold text-sm">
+                    <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 flex items-center justify-center font-bold text-sm">
                       {role.name[0]}
                     </div>
                     <div>
-                      <h4 className="font-extrabold text-base text-slate-900 leading-tight">
+                      <h4 className="font-extrabold text-base text-slate-900 dark:text-slate-100 leading-tight">
                         {role.name}
                       </h4>
                       <span className="text-[11px] font-semibold text-slate-400">
                         {userCount} موظف مرتبط
                       </span>
                       {roleRankLabel(role) && (
-                        <span className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-violet-50 text-violet-800 border border-violet-200 text-[10px] font-black">
+                        <span className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-violet-50 dark:bg-violet-950/40 text-violet-800 dark:text-violet-300 border border-violet-200 dark:border-violet-800/60 text-[10px] font-black">
                           <ShieldCheck className="w-3 h-3" />
                           {roleRankLabel(role)}
                         </span>
@@ -1098,7 +1098,7 @@ export const RoleManagementSection: React.FC = () => {
                   <div className="flex items-center gap-1 opacity-90 group-hover:opacity-100 transition">
                     <button
                       onClick={() => openEditModal(role)}
-                      className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition cursor-pointer"
+                      className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/50 transition cursor-pointer"
                       title="تعديل الصلاحيات"
                     >
                       <Edit2 className="w-4 h-4" />
@@ -1109,7 +1109,7 @@ export const RoleManagementSection: React.FC = () => {
                           deleteRole(role.id);
                         }
                       }}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition cursor-pointer"
                       title="حذف الدور"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -1117,15 +1117,15 @@ export const RoleManagementSection: React.FC = () => {
                   </div>
                 </div>
 
-                <p className="text-xs text-slate-500 line-clamp-2 min-h-[32px] mb-4">
+                <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 min-h-[32px] mb-4">
                   {role.description || 'لا يوجد وصف محدد لهذا الدور'}
                 </p>
 
                 {/* Badges for active sections */}
-                <div className="space-y-2 pt-3 border-t border-slate-100">
-                  <div className="flex items-center justify-between text-xs font-bold text-slate-600">
+                <div className="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-300">
                     <span>الأقسام المصرح بها:</span>
-                    <span className="text-blue-600">
+                    <span className="text-blue-600 dark:text-blue-400">
                       {allowedSectionsCount} من {SYSTEM_SECTIONS.length}
                     </span>
                   </div>
@@ -1141,8 +1141,8 @@ export const RoleManagementSection: React.FC = () => {
                           key={sec.key}
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
                             canEdit
-                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                              : 'bg-slate-100 text-slate-700 border-slate-200'
+                              ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800'
                           }`}
                         >
                           {sec.label} {canEdit ? '✍️' : '👁️'}
@@ -1154,32 +1154,32 @@ export const RoleManagementSection: React.FC = () => {
                   {/* Indicators */}
                   <div className="pt-2 flex flex-wrap gap-1 text-[10px] font-semibold">
                     {hasAdminPerms && (
-                      <span className="bg-indigo-50 text-indigo-800 border border-indigo-200 px-2 py-0.5 rounded-full flex items-center gap-1">
-                        <ShieldCheck className="w-3 h-3 text-indigo-600" />
+                      <span className="bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 px-2 py-0.5 rounded-full flex items-center gap-1">
+                        <ShieldCheck className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
                         إدارة وصلاحيات
                       </span>
                     )}
                     {hasNotesPerms && (
-                      <span className="bg-purple-50 text-purple-800 border border-purple-200 px-2 py-0.5 rounded-full flex items-center gap-1">
-                        <FileText className="w-3 h-3 text-purple-600" />
+                      <span className="bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-800/60 px-2 py-0.5 rounded-full flex items-center gap-1">
+                        <FileText className="w-3 h-3 text-purple-600 dark:text-purple-400" />
                         كتابة ملاحظات
                       </span>
                     )}
                     {hasHrPerms && (
-                      <span className="bg-rose-50 text-rose-800 border border-rose-200 px-2 py-0.5 rounded-full flex items-center gap-1">
-                        <Users className="w-3 h-3 text-rose-600" />
+                      <span className="bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 px-2 py-0.5 rounded-full flex items-center gap-1">
+                        <Users className="w-3 h-3 text-rose-600 dark:text-rose-400" />
                         موارد بشرية
                       </span>
                     )}
                     {hasFinancial && (
-                      <span className="bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full flex items-center gap-1">
-                        <Coins className="w-3 h-3 text-amber-600" />
+                      <span className="bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 px-2 py-0.5 rounded-full flex items-center gap-1">
+                        <Coins className="w-3 h-3 text-amber-600 dark:text-amber-400" />
                         صلاحيات مالية
                       </span>
                     )}
                     {role.permissions.send_whatsapp_requests && (
-                      <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-full flex items-center gap-1">
-                        <MessageCircle className="w-3 h-3 text-emerald-600" />
+                      <span className="bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 px-2 py-0.5 rounded-full flex items-center gap-1">
+                        <MessageCircle className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                         طلبات واتساب
                       </span>
                     )}
@@ -1194,18 +1194,18 @@ export const RoleManagementSection: React.FC = () => {
       {/* Add / Edit Role Modal */}
       {modalOpen && (
         <div className="fixed inset-0 z-[90] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="bg-white rounded-3xl w-[95vw] sm:w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl w-[95vw] sm:w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
             {/* Header */}
-            <div className="p-4 sm:p-6 border-b border-slate-100 flex items-start sm:items-center justify-between gap-2 shrink-0 bg-slate-50/70">
+            <div className="p-4 sm:p-6 border-b border-slate-100 dark:border-slate-800 flex items-start sm:items-center justify-between gap-2 shrink-0 bg-slate-50/70 dark:bg-slate-800/50">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="p-2.5 rounded-xl bg-blue-600 text-white shadow-xs shrink-0">
+                <div className="p-2.5 rounded-xl bg-indigo-600 text-white shadow-xs shrink-0">
                   <ShieldCheck className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="font-extrabold text-sm sm:text-lg text-slate-900 break-words">
+                  <h3 className="font-extrabold text-sm sm:text-lg text-slate-900 dark:text-slate-100 break-words">
                     {editingRole ? `تعديل صلاحيات دور: ${editingRole.name}` : 'إنشاء دور وظيفي ديناميكي جديد'}
                   </h3>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     حدد صلاحيات الأقسام، ملاحظات العمل، الإعدادات العامة، والصلاحيات الإدارية والمالية.
                   </p>
                 </div>
@@ -1213,7 +1213,7 @@ export const RoleManagementSection: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/50 transition cursor-pointer shrink-0"
+                className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-100 hover:bg-slate-200/50 dark:hover:bg-slate-700 transition cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1224,7 +1224,7 @@ export const RoleManagementSection: React.FC = () => {
               {/* Basic Info */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
                     اسم الدور الوظيفي <span className="text-rose-500">*</span>
                   </label>
                   <input
@@ -1233,12 +1233,12 @@ export const RoleManagementSection: React.FC = () => {
                     value={roleName}
                     onChange={(e) => setRoleName(e.target.value)}
                     placeholder="مثال: مسؤول المخازن والمشتريات"
-                    className="w-full px-4 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-4 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
                     وصف مختصر للدور والمهام
                   </label>
                   <input
@@ -1246,14 +1246,14 @@ export const RoleManagementSection: React.FC = () => {
                     value={roleDescription}
                     onChange={(e) => setRoleDescription(e.target.value)}
                     placeholder="مثال: إدارة المخزون وطلب النواقص ومتابعة الجرد"
-                    className="w-full px-4 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-4 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                   />
                 </div>
               </div>
 
               {/* شرح آلية التفويض (🔒 / 🔑) */}
-              <div className="flex items-start gap-2 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
-                <Lock className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+              <div className="flex items-start gap-2 p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-[11px] text-amber-900 dark:text-amber-200">
+                <Lock className="w-4 h-4 shrink-0 mt-0.5 text-amber-700 dark:text-amber-300" />
                 <div className="space-y-1.5">
                   <span className="font-black block">آلية تفويض الصلاحيات (🔒 / 🔑)</span>
                   <span className="block">
@@ -1261,48 +1261,48 @@ export const RoleManagementSection: React.FC = () => {
                     لتحويلها إلى <b>قابلة للتفويض (🔑)</b>، فيحقّ لحاملي هذا الدور منحها وتوريثها لمن هم أدنى منهم فقط.
                   </span>
                   <span className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 font-black">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 text-blue-700 dark:text-blue-300 font-black">
                       <Lock className="w-3 h-3" aria-hidden="true" /> رؤية
                     </span>
-                    <span className="text-amber-800">= تفويض الرؤية والمشاهدة (أزرق)</span>
-                    <span className="text-amber-300">|</span>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-black">
+                    <span className="text-amber-800 dark:text-amber-300">= تفويض الرؤية والمشاهدة (أزرق)</span>
+                    <span className="text-amber-300 dark:text-amber-700">|</span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 font-black">
                       <Lock className="w-3 h-3" aria-hidden="true" /> تعديل
                     </span>
-                    <span className="text-amber-800">= تفويض التعديل والحفظ (أخضر)</span>
+                    <span className="text-amber-800 dark:text-amber-300">= تفويض التعديل والحفظ (أخضر)</span>
                   </span>
                 </div>
               </div>
 
               {/* Quick Presets */}
-              <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-600">تطبيق نمط صلاحيات سريع:</span>
+              <div className="bg-slate-50 dark:bg-slate-800/70 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-600 dark:text-slate-300">تطبيق نمط صلاحيات سريع:</span>
                 <div className="flex flex-wrap gap-1.5">
                   <button
                     type="button"
                     onClick={() => applyPreset('all_full')}
-                    className="px-3 py-1 rounded-lg text-xs font-bold bg-white hover:bg-blue-50 text-blue-700 border border-slate-200 shadow-2xs cursor-pointer"
+                    className="px-3 py-1 rounded-lg text-xs font-bold bg-white dark:bg-slate-900 hover:bg-blue-50 dark:hover:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-slate-200 dark:border-slate-800 shadow-2xs cursor-pointer"
                   >
                     تحديد الكل (كامل + إداري + مالي)
                   </button>
                   <button
                     type="button"
                     onClick={() => applyPreset('warehouse_only')}
-                    className="px-3 py-1 rounded-lg text-xs font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs cursor-pointer"
+                    className="px-3 py-1 rounded-lg text-xs font-bold bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 shadow-2xs cursor-pointer"
                   >
                     مخازن فقط
                   </button>
                   <button
                     type="button"
                     onClick={() => applyPreset('production_only')}
-                    className="px-3 py-1 rounded-lg text-xs font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs cursor-pointer"
+                    className="px-3 py-1 rounded-lg text-xs font-bold bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 shadow-2xs cursor-pointer"
                   >
                     خطوط إنتاج وتشغيل + ملاحظات
                   </button>
                   <button
                     type="button"
                     onClick={() => applyPreset('all_view')}
-                    className="px-3 py-1 rounded-lg text-xs font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs cursor-pointer"
+                    className="px-3 py-1 rounded-lg text-xs font-bold bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 shadow-2xs cursor-pointer"
                   >
                     مشاهدة فقط (بدون تعديل)
                   </button>
@@ -1336,8 +1336,8 @@ export const RoleManagementSection: React.FC = () => {
                       }
                       className={`p-3 rounded-2xl border text-start transition cursor-pointer ${
                         active
-                          ? 'bg-blue-600 text-white border-blue-600 shadow-md'
-                          : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300'
+                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                          : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700'
                       }`}
                     >
                       <div className="flex items-center gap-2 font-black text-xs">
@@ -1346,7 +1346,7 @@ export const RoleManagementSection: React.FC = () => {
                       </div>
                       <span
                         className={`block text-[10px] mt-0.5 ${
-                          active ? 'text-blue-100' : 'text-slate-500'
+                          active ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'
                         }`}
                       >
                         {tab.hint}
@@ -1361,7 +1361,7 @@ export const RoleManagementSection: React.FC = () => {
                 <>
               {/* SECTION 1: System Modules (View / Edit Grid) */}
               <div>
-                <h4 className="text-sm font-extrabold text-slate-900 mb-3 flex items-center gap-2">
+                <h4 className="text-sm font-extrabold text-slate-900 dark:text-slate-100 mb-3 flex items-center gap-2">
                   <span>1. صلاحيات الأقسام الرئيسية ({SYSTEM_SECTIONS.length} أقسام):</span>
                 </h4>
 
@@ -1381,7 +1381,7 @@ export const RoleManagementSection: React.FC = () => {
                       <div
                         key={sec.key}
                         className={`p-3.5 rounded-2xl border transition-all ${
-                          canView ? 'bg-white border-slate-300 shadow-2xs' : 'bg-slate-50/70 border-slate-200 opacity-70'
+                          canView ? 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 shadow-2xs' : 'bg-slate-50/70 dark:bg-slate-800/50 border-slate-200 dark:border-slate-800 opacity-70'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2 mb-2">
@@ -1390,24 +1390,24 @@ export const RoleManagementSection: React.FC = () => {
                               <Icon className="w-4 h-4" />
                             </div>
                             <div>
-                              <span className="font-extrabold text-sm text-slate-900 block leading-tight">
+                              <span className="font-extrabold text-sm text-slate-900 dark:text-slate-100 block leading-tight">
                                 {sec.label}
                               </span>
-                              <span className="text-[10px] text-slate-500 line-clamp-1">
+                              <span className="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-1">
                                 {sec.description}
                               </span>
                             </div>
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2 mt-2 pt-2 border-t border-slate-100">
+                        <div className="grid grid-cols-2 gap-2 mt-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                           <button
                             type="button"
                             onClick={() => handleToggle(sec.key, 'view')}
                             className={`flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl text-xs font-bold transition border cursor-pointer ${
                               canView
-                                ? 'bg-blue-50 text-blue-700 border-blue-200 shadow-2xs'
-                                : 'bg-white text-slate-400 border-slate-200 hover:bg-slate-100'
+                                ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60 shadow-2xs'
+                                : 'bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
                             }`}
                           >
                             <Eye className="w-3.5 h-3.5" />
@@ -1419,8 +1419,8 @@ export const RoleManagementSection: React.FC = () => {
                             onClick={() => handleToggle(sec.key, 'edit')}
                             className={`flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl text-xs font-bold transition border cursor-pointer ${
                               canEdit
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 shadow-2xs'
-                                : 'bg-white text-slate-400 border-slate-200 hover:bg-slate-100'
+                                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60 shadow-2xs'
+                                : 'bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
                             }`}
                           >
                             <Edit3 className="w-3.5 h-3.5" />
@@ -1429,7 +1429,7 @@ export const RoleManagementSection: React.FC = () => {
                         </div>
 
                         {(canView || canEdit) && (
-                          <div className="grid grid-cols-2 gap-2 mt-2 pt-2 border-t border-slate-100">
+                          <div className="grid grid-cols-2 gap-2 mt-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                             <div className="flex justify-center">
                               <DelegationBadge
                                 permKey={String(viewKey)}
@@ -1461,16 +1461,16 @@ export const RoleManagementSection: React.FC = () => {
               </div>
 
               {/* SECTION 2: Department Notes Permissions (Task 4) */}
-              <div className="bg-purple-50/60 rounded-3xl p-5 border border-purple-200/90 space-y-4">
+              <div className="bg-purple-50/60 dark:bg-purple-950/40 rounded-3xl p-5 border border-purple-200/90 dark:border-purple-800/60 space-y-4">
                 <div className="flex items-center gap-2.5">
                   <div className="p-2 bg-purple-600 text-white rounded-xl shadow-xs">
                     <FileText className="w-5 h-5" />
                   </div>
                   <div>
-                    <h4 className="font-black text-sm text-purple-950">
+                    <h4 className="font-black text-sm text-purple-950 dark:text-purple-200">
                       2. صلاحيات تسجيل الملاحظات المستقلة لكل قسم (Notes Permissions)
                     </h4>
-                    <p className="text-[11px] text-purple-800">
+                    <p className="text-[11px] text-purple-800 dark:text-purple-300">
                       وصول الموظف للقسم لا يعني قدرته على كتابة ملاحظة؛ حدد بدقة الأقسام التي يحق لهذا الدور كتابة ملاحظات بها.
                     </p>
                   </div>
@@ -1480,17 +1480,17 @@ export const RoleManagementSection: React.FC = () => {
                   {NOTES_PERMISSIONS_LIST.filter((np) => isPermissionVisible(String(np.key))).map((np) => (
                     <label
                       key={np.key}
-                      className="flex items-center gap-3 p-3 bg-white rounded-2xl border border-purple-200 hover:border-purple-400 cursor-pointer transition shadow-2xs"
+                      className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-purple-200 dark:border-purple-800/60 hover:border-purple-400 dark:hover:border-purple-700 cursor-pointer transition shadow-2xs"
                     >
                       <input
                         type="checkbox"
                         checked={Boolean(permissions[np.key])}
                         onChange={() => handleToggleBooleanPerm(np.key)}
-                        className="w-4 h-4 text-purple-600 rounded-sm focus:ring-purple-500"
+                        className="w-4 h-4 text-purple-600 dark:text-purple-400 rounded-sm focus:ring-purple-500"
                       />
                       <div className="text-start flex-1">
-                        <span className="font-bold text-xs text-slate-900 block">{np.label}</span>
-                        <span className="text-[10px] text-slate-500">{np.description}</span>
+                        <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">{np.label}</span>
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400">{np.description}</span>
                       </div>
                       <DelegationBadge
                         permKey={String(np.key)}
@@ -1507,16 +1507,16 @@ export const RoleManagementSection: React.FC = () => {
 
               {/* Model Readiness Per-Stage Permissions (جاهزية الموديلات — 6 مراحل مستقلة) */}
               {READINESS_PERMISSIONS_LIST.some((rp) => isPermissionVisible(String(rp.permKey))) && (
-                <div className="bg-emerald-50/60 rounded-3xl p-5 border border-emerald-200/90 space-y-4">
+                <div className="bg-emerald-50/60 dark:bg-emerald-950/40 rounded-3xl p-5 border border-emerald-200/90 dark:border-emerald-800/60 space-y-4">
                   <div className="flex items-center gap-2.5">
                     <div className="p-2 bg-emerald-600 text-white rounded-xl shadow-xs">
                       <CheckCircle2 className="w-5 h-5" />
                     </div>
                     <div>
-                      <h4 className="font-black text-sm text-emerald-950">
+                      <h4 className="font-black text-sm text-emerald-950 dark:text-emerald-200">
                         صلاحيات جاهزية الموديلات (Model Readiness — مستقلة لكل مرحلة)
                       </h4>
-                      <p className="text-[11px] text-emerald-800">
+                      <p className="text-[11px] text-emerald-800 dark:text-emerald-300">
                         حدّد بدقة مراحل الجاهزية التي يحق لهذا الدور فتحها ومتابعتها من القائمة الجانبية.
                       </p>
                     </div>
@@ -1528,17 +1528,17 @@ export const RoleManagementSection: React.FC = () => {
                     ).map((rp) => (
                       <label
                         key={rp.key}
-                        className="flex items-center gap-3 p-3 bg-white rounded-2xl border border-emerald-200 hover:border-emerald-400 cursor-pointer transition shadow-2xs"
+                        className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-emerald-200 dark:border-emerald-800/60 hover:border-emerald-400 dark:hover:border-emerald-700 cursor-pointer transition shadow-2xs"
                       >
                         <input
                           type="checkbox"
                           checked={Boolean(permissions[rp.permKey])}
                           onChange={() => handleToggleBooleanPerm(rp.permKey)}
-                          className="w-4 h-4 text-emerald-600 rounded-sm focus:ring-emerald-500"
+                          className="w-4 h-4 text-emerald-600 dark:text-emerald-400 rounded-sm focus:ring-emerald-500"
                         />
                         <div className="text-start flex-1">
-                          <span className="font-bold text-xs text-slate-900 block">{rp.label}</span>
-                          <span className="text-[10px] text-slate-500">{rp.description}</span>
+                          <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">{rp.label}</span>
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400">{rp.description}</span>
                         </div>
                         <DelegationBadge
                           permKey={String(rp.permKey)}
@@ -1559,16 +1559,16 @@ export const RoleManagementSection: React.FC = () => {
 
               {/* ===== SECTION 2: HUMAN RESOURCES (Per-Tab) ===== */}
               {permSection === 'hr' && (
-                <div className="bg-rose-50/60 rounded-3xl p-5 border border-rose-200/90 space-y-4">
+                <div className="bg-rose-50/60 dark:bg-rose-950/40 rounded-3xl p-5 border border-rose-200/90 dark:border-rose-800/60 space-y-4">
                   <div className="flex items-center gap-2.5">
                     <div className="p-2 bg-rose-600 text-white rounded-xl shadow-xs">
                       <Users className="w-5 h-5" />
                     </div>
                     <div>
-                      <h4 className="font-black text-sm text-rose-950">
+                      <h4 className="font-black text-sm text-rose-950 dark:text-rose-200">
                         صلاحيات تبويبات الموارد البشرية (Per-Tab HR Permissions)
                       </h4>
-                      <p className="text-[11px] text-rose-800">
+                      <p className="text-[11px] text-rose-800 dark:text-rose-300">
                         كل تبويب له صلاحية مستقلة. منح «إدارة الموارد البشرية» العامة يفتح كل
                         التبويبات تلقائياً.
                       </p>
@@ -1576,18 +1576,18 @@ export const RoleManagementSection: React.FC = () => {
                   </div>
 
                   {isPermissionVisible('can_manage_hr') && (
-                  <label className="flex items-center gap-3 p-3 bg-white rounded-2xl border border-rose-300 hover:border-rose-500 cursor-pointer transition shadow-2xs">
+                  <label className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-rose-300 dark:border-rose-800/60 hover:border-rose-500 cursor-pointer transition shadow-2xs">
                     <input
                       type="checkbox"
                       checked={Boolean(permissions.can_manage_hr)}
                       onChange={() => handleToggleBooleanPerm('can_manage_hr')}
-                      className="w-4 h-4 text-rose-600 rounded-sm focus:ring-rose-500"
+                      className="w-4 h-4 text-rose-600 dark:text-rose-400 rounded-sm focus:ring-rose-500"
                     />
                     <div className="text-start flex-1">
-                      <span className="font-black text-xs text-rose-950 block">
+                      <span className="font-black text-xs text-rose-950 dark:text-rose-200 block">
                         صلاحية إدارة الموارد البشرية كاملة (Master)
                       </span>
-                      <span className="text-[10px] text-slate-500">
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400">
                         تمنح كل تبويبات الموارد البشرية دفعة واحدة
                       </span>
                     </div>
@@ -1615,22 +1615,22 @@ export const RoleManagementSection: React.FC = () => {
                           key={hp.key}
                           className={`flex items-center gap-3 p-3 rounded-2xl border transition shadow-2xs ${
                             enabled
-                              ? 'bg-white border-rose-300'
-                              : 'bg-slate-50/70 border-slate-200 opacity-80'
-                          } ${masterOn ? 'cursor-not-allowed' : 'cursor-pointer hover:border-rose-400'}`}
+                              ? 'bg-white dark:bg-slate-900 border-rose-300 dark:border-rose-800/60'
+                              : 'bg-slate-50/70 dark:bg-slate-800/50 border-slate-200 dark:border-slate-800 opacity-80'
+                          } ${masterOn ? 'cursor-not-allowed' : 'cursor-pointer hover:border-rose-400 dark:hover:border-rose-700'}`}
                         >
                           <input
                             type="checkbox"
                             disabled={masterOn}
                             checked={enabled}
                             onChange={() => handleToggleBooleanPerm(hp.permKey)}
-                            className="w-4 h-4 text-rose-600 rounded-sm focus:ring-rose-500"
+                            className="w-4 h-4 text-rose-600 dark:text-rose-400 rounded-sm focus:ring-rose-500"
                           />
                           <div className="text-start flex-1">
-                            <span className="font-bold text-xs text-slate-900 block">
+                            <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">
                               {hp.label}
                             </span>
-                            <span className="text-[10px] text-slate-500">{hp.description}</span>
+                            <span className="text-[10px] text-slate-500 dark:text-slate-400">{hp.description}</span>
                           </div>
                           <DelegationBadge
                             permKey={String(hp.permKey)}
@@ -1651,16 +1651,16 @@ export const RoleManagementSection: React.FC = () => {
               {permSection === 'admin' && (
                 <>
               {/* SECTION 3: Dynamic Administrative & Global Site Settings Permissions (Tasks 2 & 3) */}
-              <div className="bg-indigo-50/60 rounded-3xl p-5 border border-indigo-200/90 space-y-4">
+              <div className="bg-indigo-50/60 dark:bg-indigo-950/40 rounded-3xl p-5 border border-indigo-200/90 dark:border-indigo-800/60 space-y-4">
                 <div className="flex items-center gap-2.5">
                   <div className="p-2 bg-indigo-600 text-white rounded-xl shadow-xs">
                     <Settings className="w-5 h-5" />
                   </div>
                   <div>
-                    <h4 className="font-black text-sm text-indigo-950">
+                    <h4 className="font-black text-sm text-indigo-950 dark:text-indigo-200">
                       3. الصلاحيات الإدارية وإعدادات الموقع العامة (Admin & Global Settings)
                     </h4>
-                    <p className="text-[11px] text-indigo-800">
+                    <p className="text-[11px] text-indigo-800 dark:text-indigo-300">
                       يمكنك منح أي من هذه الصلاحيات لأي دور وظيفي أو مستخدم (بما في ذلك صلاحية إدارة الصلاحيات وتعديل الهيدر والرسائل).
                     </p>
                   </div>
@@ -1670,24 +1670,24 @@ export const RoleManagementSection: React.FC = () => {
                   {ADMIN_AND_SETTINGS_PERMISSIONS_LIST.filter((ap) => isPermissionVisible(String(ap.key))).map((ap) => (
                     <label
                       key={ap.key}
-                      className="flex items-center gap-3 p-3 bg-white rounded-2xl border border-indigo-200 hover:border-indigo-400 cursor-pointer transition shadow-2xs"
+                      className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-indigo-200 dark:border-indigo-800/60 hover:border-indigo-400 dark:hover:border-indigo-700 cursor-pointer transition shadow-2xs"
                     >
                       <input
                         type="checkbox"
                         checked={Boolean(permissions[ap.key])}
                         onChange={() => handleToggleBooleanPerm(ap.key)}
-                        className="w-4 h-4 text-indigo-600 rounded-sm focus:ring-indigo-500"
+                        className="w-4 h-4 text-indigo-600 dark:text-indigo-400 rounded-sm focus:ring-indigo-500"
                       />
                       <div className="text-start flex-1">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-bold text-xs text-slate-900">{ap.label}</span>
+                          <span className="font-bold text-xs text-slate-900 dark:text-slate-100">{ap.label}</span>
                           {ap.badge && (
-                            <span className="px-1.5 py-0.2 rounded-full bg-indigo-100 text-indigo-800 text-[9px] font-black">
+                            <span className="px-1.5 py-0.2 rounded-full bg-indigo-100 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-300 text-[9px] font-black">
                               {ap.badge}
                             </span>
                           )}
                         </div>
-                        <span className="text-[10px] text-slate-500 block">{ap.description}</span>
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 block">{ap.description}</span>
                       </div>
                       <DelegationBadge
                         permKey={String(ap.key)}
@@ -1709,17 +1709,17 @@ export const RoleManagementSection: React.FC = () => {
               {permSection === 'manufacturing' && (
                 <>
               {/* SECTION 4: Fine-grained Financial & WhatsApp Permissions */}
-              <div className="bg-amber-50/60 rounded-3xl p-5 border border-amber-200/90 space-y-4">
+              <div className="bg-amber-50/60 dark:bg-amber-950/40 rounded-3xl p-5 border border-amber-200/90 dark:border-amber-800/60 space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <div className="p-2 bg-amber-500 text-white rounded-xl shadow-xs">
                       <Coins className="w-5 h-5" />
                     </div>
                     <div>
-                      <h4 className="font-black text-sm text-amber-950">
+                      <h4 className="font-black text-sm text-amber-950 dark:text-amber-200">
                         4. الصلاحيات المالية والتواصل الحساس (Financial & WhatsApp)
                       </h4>
-                      <p className="text-[11px] text-amber-800">
+                      <p className="text-[11px] text-amber-800 dark:text-amber-300">
                         من يمتلك هذه الخيارات فقط هو من تظهر له خانات الأسعار والتكلفة وأزرار طلبات الواتساب في النظام.
                       </p>
                     </div>
@@ -1730,17 +1730,17 @@ export const RoleManagementSection: React.FC = () => {
                   {/* Fabric Prices */}
                   <label
                     style={{ display: isPermissionVisible('view_fabric_prices') ? undefined : 'none' }}
-                    className="flex items-center gap-3 p-3 bg-white rounded-2xl border border-amber-200 hover:border-amber-400 cursor-pointer transition shadow-2xs"
+                    className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-amber-200 dark:border-amber-800/60 hover:border-amber-400 dark:hover:border-amber-700 cursor-pointer transition shadow-2xs"
                   >
                     <input
                       type="checkbox"
                       checked={permissions.view_fabric_prices}
                       onChange={() => handleToggleBooleanPerm('view_fabric_prices')}
-                      className="w-4 h-4 text-amber-600 rounded-sm focus:ring-amber-500"
+                      className="w-4 h-4 text-amber-600 dark:text-amber-400 rounded-sm focus:ring-amber-500"
                     />
                     <div className="text-start flex-1">
-                      <span className="font-bold text-xs text-slate-900 block">رؤية أسعار القماش</span>
-                      <span className="text-[10px] text-slate-500">إظهار أسعار الكيلو/التوب في مخزن الأقمشة</span>
+                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">رؤية أسعار القماش</span>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400">إظهار أسعار الكيلو/التوب في مخزن الأقمشة</span>
                     </div>
                     <DelegationBadge
                       permKey="view_fabric_prices"
@@ -1754,17 +1754,17 @@ export const RoleManagementSection: React.FC = () => {
 
                   <label
                     style={{ display: isPermissionVisible('edit_fabric_prices') ? undefined : 'none' }}
-                    className="flex items-center gap-3 p-3 bg-white rounded-2xl border border-amber-200 hover:border-amber-400 cursor-pointer transition shadow-2xs"
+                    className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-amber-200 dark:border-amber-800/60 hover:border-amber-400 dark:hover:border-amber-700 cursor-pointer transition shadow-2xs"
                   >
                     <input
                       type="checkbox"
                       checked={permissions.edit_fabric_prices}
                       onChange={() => handleToggleBooleanPerm('edit_fabric_prices')}
-                      className="w-4 h-4 text-amber-600 rounded-sm focus:ring-amber-500"
+                      className="w-4 h-4 text-amber-600 dark:text-amber-400 rounded-sm focus:ring-amber-500"
                     />
                     <div className="text-start flex-1">
-                      <span className="font-bold text-xs text-slate-900 block">تعديل أسعار القماش</span>
-                      <span className="text-[10px] text-slate-500">السماح بتحديث سعر الوحدة لألوان الأقمشة</span>
+                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">تعديل أسعار القماش</span>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400">السماح بتحديث سعر الوحدة لألوان الأقمشة</span>
                     </div>
                     <DelegationBadge
                       permKey="edit_fabric_prices"
@@ -1779,17 +1779,17 @@ export const RoleManagementSection: React.FC = () => {
                   {/* Accessory Prices */}
                   <label
                     style={{ display: isPermissionVisible('view_accessory_prices') ? undefined : 'none' }}
-                    className="flex items-center gap-3 p-3 bg-white rounded-2xl border border-amber-200 hover:border-amber-400 cursor-pointer transition shadow-2xs"
+                    className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-amber-200 dark:border-amber-800/60 hover:border-amber-400 dark:hover:border-amber-700 cursor-pointer transition shadow-2xs"
                   >
                     <input
                       type="checkbox"
                       checked={permissions.view_accessory_prices}
                       onChange={() => handleToggleBooleanPerm('view_accessory_prices')}
-                      className="w-4 h-4 text-amber-600 rounded-sm focus:ring-amber-500"
+                      className="w-4 h-4 text-amber-600 dark:text-amber-400 rounded-sm focus:ring-amber-500"
                     />
                     <div className="text-start flex-1">
-                      <span className="font-bold text-xs text-slate-900 block">رؤية أسعار الإكسسوارات</span>
-                      <span className="text-[10px] text-slate-500">إظهار سعر القطعة في مخزن الإكسسوارات والمستلزمات</span>
+                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">رؤية أسعار الإكسسوارات</span>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400">إظهار سعر القطعة في مخزن الإكسسوارات والمستلزمات</span>
                     </div>
                     <DelegationBadge
                       permKey="view_accessory_prices"
@@ -1803,17 +1803,17 @@ export const RoleManagementSection: React.FC = () => {
 
                   <label
                     style={{ display: isPermissionVisible('edit_accessory_prices') ? undefined : 'none' }}
-                    className="flex items-center gap-3 p-3 bg-white rounded-2xl border border-amber-200 hover:border-amber-400 cursor-pointer transition shadow-2xs"
+                    className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-amber-200 dark:border-amber-800/60 hover:border-amber-400 dark:hover:border-amber-700 cursor-pointer transition shadow-2xs"
                   >
                     <input
                       type="checkbox"
                       checked={permissions.edit_accessory_prices}
                       onChange={() => handleToggleBooleanPerm('edit_accessory_prices')}
-                      className="w-4 h-4 text-amber-600 rounded-sm focus:ring-amber-500"
+                      className="w-4 h-4 text-amber-600 dark:text-amber-400 rounded-sm focus:ring-amber-500"
                     />
                     <div className="text-start flex-1">
-                      <span className="font-bold text-xs text-slate-900 block">تعديل أسعار الإكسسوارات</span>
-                      <span className="text-[10px] text-slate-500">السماح بتحديث وتعديل أسعار أصناف الإكسسوارات</span>
+                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">تعديل أسعار الإكسسوارات</span>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400">السماح بتحديث وتعديل أسعار أصناف الإكسسوارات</span>
                     </div>
                     <DelegationBadge
                       permKey="edit_accessory_prices"
@@ -1828,17 +1828,17 @@ export const RoleManagementSection: React.FC = () => {
                   {/* Printing Prices */}
                   <label
                     style={{ display: isPermissionVisible('view_printing_prices') ? undefined : 'none' }}
-                    className="flex items-center gap-3 p-3 bg-white rounded-2xl border border-amber-200 hover:border-amber-400 cursor-pointer transition shadow-2xs"
+                    className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-amber-200 dark:border-amber-800/60 hover:border-amber-400 dark:hover:border-amber-700 cursor-pointer transition shadow-2xs"
                   >
                     <input
                       type="checkbox"
                       checked={permissions.view_printing_prices}
                       onChange={() => handleToggleBooleanPerm('view_printing_prices')}
-                      className="w-4 h-4 text-amber-600 rounded-sm focus:ring-amber-500"
+                      className="w-4 h-4 text-amber-600 dark:text-amber-400 rounded-sm focus:ring-amber-500"
                     />
                     <div className="text-start flex-1">
-                      <span className="font-bold text-xs text-slate-900 block">رؤية أسعار المطابع</span>
-                      <span className="text-[10px] text-slate-500">إظهار سعر طباعة القطعة والإجمالي</span>
+                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">رؤية أسعار المطابع</span>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400">إظهار سعر طباعة القطعة والإجمالي</span>
                     </div>
                     <DelegationBadge
                       permKey="view_printing_prices"
@@ -1852,17 +1852,17 @@ export const RoleManagementSection: React.FC = () => {
 
                   <label
                     style={{ display: isPermissionVisible('edit_printing_prices') ? undefined : 'none' }}
-                    className="flex items-center gap-3 p-3 bg-white rounded-2xl border border-amber-200 hover:border-amber-400 cursor-pointer transition shadow-2xs"
+                    className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-amber-200 dark:border-amber-800/60 hover:border-amber-400 dark:hover:border-amber-700 cursor-pointer transition shadow-2xs"
                   >
                     <input
                       type="checkbox"
                       checked={permissions.edit_printing_prices}
                       onChange={() => handleToggleBooleanPerm('edit_printing_prices')}
-                      className="w-4 h-4 text-amber-600 rounded-sm focus:ring-amber-500"
+                      className="w-4 h-4 text-amber-600 dark:text-amber-400 rounded-sm focus:ring-amber-500"
                     />
                     <div className="text-start flex-1">
-                      <span className="font-bold text-xs text-slate-900 block">تعديل أسعار المطابع</span>
-                      <span className="text-[10px] text-slate-500">تسجيل وتعديل سعر تشغيل المطابع</span>
+                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">تعديل أسعار المطابع</span>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400">تسجيل وتعديل سعر تشغيل المطابع</span>
                     </div>
                     <DelegationBadge
                       permKey="edit_printing_prices"
@@ -1877,17 +1877,17 @@ export const RoleManagementSection: React.FC = () => {
                   {/* Sewing Prices */}
                   <label
                     style={{ display: isPermissionVisible('view_sewing_prices') ? undefined : 'none' }}
-                    className="flex items-center gap-3 p-3 bg-white rounded-2xl border border-amber-200 hover:border-amber-400 cursor-pointer transition shadow-2xs"
+                    className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-amber-200 dark:border-amber-800/60 hover:border-amber-400 dark:hover:border-amber-700 cursor-pointer transition shadow-2xs"
                   >
                     <input
                       type="checkbox"
                       checked={permissions.view_sewing_prices}
                       onChange={() => handleToggleBooleanPerm('view_sewing_prices')}
-                      className="w-4 h-4 text-amber-600 rounded-sm focus:ring-amber-500"
+                      className="w-4 h-4 text-amber-600 dark:text-amber-400 rounded-sm focus:ring-amber-500"
                     />
                     <div className="text-start flex-1">
-                      <span className="font-bold text-xs text-slate-900 block">رؤية أسعار المكن والخياطة</span>
-                      <span className="text-[10px] text-slate-500">إظهار سعر تشغيل القطعة في ورش المكن</span>
+                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">رؤية أسعار المكن والخياطة</span>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400">إظهار سعر تشغيل القطعة في ورش المكن</span>
                     </div>
                     <DelegationBadge
                       permKey="view_sewing_prices"
@@ -1901,17 +1901,17 @@ export const RoleManagementSection: React.FC = () => {
 
                   <label
                     style={{ display: isPermissionVisible('edit_sewing_prices') ? undefined : 'none' }}
-                    className="flex items-center gap-3 p-3 bg-white rounded-2xl border border-amber-200 hover:border-amber-400 cursor-pointer transition shadow-2xs"
+                    className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-amber-200 dark:border-amber-800/60 hover:border-amber-400 dark:hover:border-amber-700 cursor-pointer transition shadow-2xs"
                   >
                     <input
                       type="checkbox"
                       checked={permissions.edit_sewing_prices}
                       onChange={() => handleToggleBooleanPerm('edit_sewing_prices')}
-                      className="w-4 h-4 text-amber-600 rounded-sm focus:ring-amber-500"
+                      className="w-4 h-4 text-amber-600 dark:text-amber-400 rounded-sm focus:ring-amber-500"
                     />
                     <div className="text-start flex-1">
-                      <span className="font-bold text-xs text-slate-900 block">تعديل أسعار المكن والخياطة</span>
-                      <span className="text-[10px] text-slate-500">تسجيل وتعديل سعر تشغيل ورش المكن</span>
+                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">تعديل أسعار المكن والخياطة</span>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400">تسجيل وتعديل سعر تشغيل ورش المكن</span>
                     </div>
                     <DelegationBadge
                       permKey="edit_sewing_prices"
@@ -1926,17 +1926,17 @@ export const RoleManagementSection: React.FC = () => {
                   {/* Assembly & Packaging Prices (تشطيب/مكواة/تعبئة/خامات) */}
                   <label
                     style={{ display: isPermissionVisible('view_assembly_prices') ? undefined : 'none' }}
-                    className="flex items-center gap-3 p-3 bg-white rounded-2xl border border-amber-200 hover:border-amber-400 cursor-pointer transition shadow-2xs"
+                    className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-amber-200 dark:border-amber-800/60 hover:border-amber-400 dark:hover:border-amber-700 cursor-pointer transition shadow-2xs"
                   >
                     <input
                       type="checkbox"
                       checked={permissions.view_assembly_prices}
                       onChange={() => handleToggleBooleanPerm('view_assembly_prices')}
-                      className="w-4 h-4 text-amber-600 rounded-sm focus:ring-amber-500"
+                      className="w-4 h-4 text-amber-600 dark:text-amber-400 rounded-sm focus:ring-amber-500"
                     />
                     <div className="text-start flex-1">
-                      <span className="font-bold text-xs text-slate-900 block">رؤية أسعار الأسمبلي والأمبالاج</span>
-                      <span className="text-[10px] text-slate-500">أسعار التشطيب/المكواة/التعبئة وخامات التشغيل</span>
+                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">رؤية أسعار الأسمبلي والأمبالاج</span>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400">أسعار التشطيب/المكواة/التعبئة وخامات التشغيل</span>
                     </div>
                     <DelegationBadge
                       permKey="view_assembly_prices"
@@ -1950,17 +1950,17 @@ export const RoleManagementSection: React.FC = () => {
 
                   <label
                     style={{ display: isPermissionVisible('edit_assembly_prices') ? undefined : 'none' }}
-                    className="flex items-center gap-3 p-3 bg-white rounded-2xl border border-amber-200 hover:border-amber-400 cursor-pointer transition shadow-2xs"
+                    className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-amber-200 dark:border-amber-800/60 hover:border-amber-400 dark:hover:border-amber-700 cursor-pointer transition shadow-2xs"
                   >
                     <input
                       type="checkbox"
                       checked={permissions.edit_assembly_prices}
                       onChange={() => handleToggleBooleanPerm('edit_assembly_prices')}
-                      className="w-4 h-4 text-amber-600 rounded-sm focus:ring-amber-500"
+                      className="w-4 h-4 text-amber-600 dark:text-amber-400 rounded-sm focus:ring-amber-500"
                     />
                     <div className="text-start flex-1">
-                      <span className="font-bold text-xs text-slate-900 block">تعديل أسعار الأسمبلي والأمبالاج</span>
-                      <span className="text-[10px] text-slate-500">تسجيل وتعديل أسعار المراحل وخامات التشغيل</span>
+                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">تعديل أسعار الأسمبلي والأمبالاج</span>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400">تسجيل وتعديل أسعار المراحل وخامات التشغيل</span>
                     </div>
                     <DelegationBadge
                       permKey="edit_assembly_prices"
@@ -1975,20 +1975,20 @@ export const RoleManagementSection: React.FC = () => {
                   {/* WhatsApp Orders Permission */}
                   <label
                     style={{ display: isPermissionVisible('send_whatsapp_requests') ? undefined : 'none' }}
-                    className="sm:col-span-2 flex items-center gap-3 p-3 bg-emerald-50/80 rounded-2xl border border-emerald-300 hover:border-emerald-500 cursor-pointer transition shadow-2xs"
+                    className="sm:col-span-2 flex items-center gap-3 p-3 bg-emerald-50/80 dark:bg-emerald-950/40 rounded-2xl border border-emerald-300 dark:border-emerald-800/60 hover:border-emerald-500 cursor-pointer transition shadow-2xs"
                   >
                     <input
                       type="checkbox"
                       checked={permissions.send_whatsapp_requests}
                       onChange={() => handleToggleBooleanPerm('send_whatsapp_requests')}
-                      className="w-4 h-4 text-emerald-600 rounded-sm focus:ring-emerald-500"
+                      className="w-4 h-4 text-emerald-600 dark:text-emerald-400 rounded-sm focus:ring-emerald-500"
                     />
                     <div className="text-start flex-1">
-                      <span className="font-black text-xs text-emerald-950 block flex items-center gap-1.5">
-                        <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
+                      <span className="font-black text-xs text-emerald-950 dark:text-emerald-200 block flex items-center gap-1.5">
+                        <MessageCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                         إرسال طلبات النواقص عبر الواتساب (WhatsApp Direct Ordering)
                       </span>
-                      <span className="text-[11px] text-emerald-800">
+                      <span className="text-[11px] text-emerald-800 dark:text-emerald-300">
                         إظهار أزرار التواصل المباشر وإرسال طلبات النواقص للموردين عبر الواتساب في مخازن الأقمشة والإكسسوارات.
                       </span>
                     </div>
@@ -2005,20 +2005,20 @@ export const RoleManagementSection: React.FC = () => {
                   {/* Internal Messaging Permission */}
                   <label
                     style={{ display: isPermissionVisible('send_internal_messages') ? undefined : 'none' }}
-                    className="sm:col-span-2 flex items-center gap-3 p-3 bg-blue-50/80 rounded-2xl border border-blue-300 hover:border-blue-500 cursor-pointer transition shadow-2xs"
+                    className="sm:col-span-2 flex items-center gap-3 p-3 bg-blue-50/80 dark:bg-blue-950/40 rounded-2xl border border-blue-300 dark:border-blue-800/60 hover:border-blue-500 cursor-pointer transition shadow-2xs"
                   >
                     <input
                       type="checkbox"
                       checked={permissions.send_internal_messages}
                       onChange={() => handleToggleBooleanPerm('send_internal_messages')}
-                      className="w-4 h-4 text-blue-600 rounded-sm focus:ring-blue-500"
+                      className="w-4 h-4 text-blue-600 dark:text-blue-400 rounded-sm focus:ring-blue-500"
                     />
                     <div className="text-start flex-1">
-                      <span className="font-black text-xs text-blue-950 block flex items-center gap-1.5">
-                        <Send className="w-3.5 h-3.5 text-blue-600" />
+                      <span className="font-black text-xs text-blue-950 dark:text-blue-200 block flex items-center gap-1.5">
+                        <Send className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                         إرسال الرسائل والمراسلات الداخلية (Can Send Internal Messages)
                       </span>
-                      <span className="text-[11px] text-blue-800">
+                      <span className="text-[11px] text-blue-800 dark:text-blue-300">
                         السماح للمستخدم بإرسال ومراسلة الزملاء مباشرة في نظام الرسائل والتوجيهات الداخلية.
                       </span>
                     </div>
@@ -2039,16 +2039,16 @@ export const RoleManagementSection: React.FC = () => {
 
               {/* ===== SECTION 5: ROLES & RANKS ===== */}
               {permSection === 'roles' && showRankSection && (
-                <div className="bg-violet-50/60 rounded-3xl p-5 border border-violet-200/90 space-y-4">
+                <div className="bg-violet-50/60 dark:bg-violet-950/40 rounded-3xl p-5 border border-violet-200/90 dark:border-violet-800/60 space-y-4">
                   <div className="flex items-center gap-2.5">
                     <div className="p-2 bg-violet-600 text-white rounded-xl shadow-xs">
                       <ShieldCheck className="w-5 h-5" />
                     </div>
                     <div>
-                      <h4 className="font-black text-sm text-violet-950">
+                      <h4 className="font-black text-sm text-violet-950 dark:text-violet-200">
                         نطاق الرؤية والتحكم للدور
                       </h4>
-                      <p className="text-[11px] text-violet-800">
+                      <p className="text-[11px] text-violet-800 dark:text-violet-300">
                         اختر النطاق المناسب لهذا الدور: كل نطاق يرى ويدير النطاقات الأقل منه فقط.
                       </p>
                     </div>
@@ -2060,8 +2060,8 @@ export const RoleManagementSection: React.FC = () => {
                         key={opt.value}
                         className={`flex items-center gap-3 p-3 rounded-2xl border cursor-pointer transition ${
                           roleRank === Number(opt.value)
-                            ? 'bg-white border-violet-500 ring-2 ring-violet-100'
-                            : 'bg-white/70 border-violet-200 hover:border-violet-400'
+                            ? 'bg-white dark:bg-slate-900 border-violet-500 ring-2 ring-violet-100 dark:ring-violet-800/60'
+                            : 'bg-white/70 dark:bg-slate-900/70 border-violet-200 dark:border-violet-800/60 hover:border-violet-400 dark:hover:border-violet-700'
                         }`}
                       >
                         <input
@@ -2069,18 +2069,18 @@ export const RoleManagementSection: React.FC = () => {
                           name="role-rank"
                           checked={roleRank === Number(opt.value)}
                           onChange={() => setRoleRank(Number(opt.value))}
-                          className="w-4 h-4 text-violet-600"
+                          className="w-4 h-4 text-violet-600 dark:text-violet-400"
                         />
                         <div className="text-start">
-                          <span className="font-bold text-xs text-slate-900 block">{opt.label}</span>
-                          <span className="text-[10px] text-slate-500">{opt.description}</span>
+                          <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">{opt.label}</span>
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400">{opt.description}</span>
                         </div>
                       </label>
                     ))}
                   </div>
 
                   {editingRole && roleRankLabel(editingRole) && (
-                    <p className="text-[11px] font-bold text-violet-800">
+                    <p className="text-[11px] font-bold text-violet-800 dark:text-violet-300">
                       النطاق الحالي للدور: {roleRankLabel(editingRole)}
                     </p>
                   )}
@@ -2088,17 +2088,17 @@ export const RoleManagementSection: React.FC = () => {
               )}
 
               {/* Form Action Buttons */}
-              <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-end gap-2 sm:gap-3 shrink-0">
+              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-end gap-2 sm:gap-3 shrink-0">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-5 py-2.5 rounded-full text-xs font-bold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                  className="px-5 py-2.5 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer"
                 >
                   إلغاء
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 rounded-full text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-500/20 transition flex items-center gap-2 cursor-pointer"
+                  className="px-6 py-2.5 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition flex items-center gap-2 cursor-pointer"
                 >
                   <Check className="w-4 h-4" />
                   <span>{editingRole ? 'حفظ التعديلات' : 'إنشاء الدور'}</span>

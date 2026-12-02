@@ -87,8 +87,8 @@ const matchText = (query: string, values: Array<string | number | null | undefin
 };
 
 const inputClass =
-  'w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100';
-const cardClass = 'rounded-2xl border border-slate-200 bg-white shadow-sm';
+  'w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 dark:placeholder-slate-500 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40';
+const cardClass = 'rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm';
 
 /** حركة إرجاع فائض قماش أو استرداد أو فرق تعديل بعد القص (تُخصم من الاستهلاك). */
 const isFabricReturn = (txn: FabricTransaction): boolean =>
@@ -158,8 +158,8 @@ const formatUnitQty = (items: UnitQty[]): string =>
   items.length === 0 ? '0' : items.map((item) => `${fmt(item.qty)} ${item.unit}`).join(' • ');
 
 const tableClass = 'w-full min-w-[560px] text-right text-xs';
-const thClass = 'border-b border-slate-200 bg-slate-50 px-2 py-2 font-semibold text-slate-500';
-const tdClass = 'border-b border-slate-100 px-2 py-2 text-slate-700';
+const thClass = 'border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 px-2 py-2 font-semibold text-slate-500 dark:text-slate-400';
+const tdClass = 'border-b border-slate-100 dark:border-slate-800 px-2 py-2 text-slate-700 dark:text-slate-200';
 
 /** فتح نافذة طباعة موحّدة بهيدر المصنع المتكرر في كل صفحة (A4 Landscape). */
 const usePrintWindow = () => {
@@ -178,39 +178,7 @@ const usePrintWindow = () => {
       },
       bodyHtml: `${bodyHtml}${renderSignatureBar(['إعداد التقرير', 'مراقبة المخازن والإنتاج', 'اعتماد الإدارة'], true)}`,
       extraCss: `
-        h2 {
-          font-size: 11px;
-          font-weight: 800;
-          margin: 9px 0 4px;
-          padding: 3.5px 8px;
-          background: #f1f5f9;
-          border-right: 3.5px solid #0f172a;
-          border-top: 1px solid #cbd5e1;
-          border-bottom: 1px solid #cbd5e1;
-          border-left: 1px solid #cbd5e1;
-          border-radius: 4px;
-          break-after: avoid;
-          page-break-after: avoid;
-        }
-        h3 {
-          font-size: 10.5px;
-          font-weight: 800;
-          margin: 8px 0 3px;
-          color: #0f172a;
-          background: #f8fafc;
-          border-right: 3px solid #334155;
-          padding: 3px 7px;
-          break-after: avoid;
-          page-break-after: avoid;
-        }
-        table:not(.print-shell) { font-size: 8.8px; margin-bottom: 7px; }
-        table:not(.print-shell) th, table:not(.print-shell) td { padding: 3.5px 4px; text-align: right; vertical-align: top; }
-        table:not(.print-shell) td.num, table:not(.print-shell) th.num { text-align: center; }
-        .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 5px; margin-bottom: 7px; break-inside: avoid; page-break-inside: avoid; }
-        .card { border: 1px solid #cbd5e1; border-radius: 5px; padding: 4px 7px; background: #f8fafc; font-size: 9px; color: #475569; font-weight: 700; }
-        .card b { display: block; font-size: 12px; color: #0f172a; margin-top: 2px; font-weight: 800; }
-        .kv { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 10px; font-size: 9.5px; margin-bottom: 6px; break-inside: avoid; page-break-inside: avoid; }
-        .kv span { border-bottom: 1px dotted #cbd5e1; padding: 2px 0; }
+        h2 { font-size: 11px; font-weight: 800; margin: 9px 0 4px; padding: 3.5px 8px; background: #f1f5f9; border-right: 3.5px solid #0f172a; border-top: 1px solid #cbd5e1; border-bottom: 1px solid #cbd5e1; border-left: 1px solid #cbd5e1; border-radius: 4px; break-after: avoid; page-break-after: avoid; } h3 { font-size: 10.5px; font-weight: 800; margin: 8px 0 3px; color: #0f172a; background: #f8fafc; border-right: 3px solid #334155; padding: 3px 7px; break-after: avoid; page-break-after: avoid; } table:not(.print-shell) { font-size: 8.8px; margin-bottom: 7px; } table:not(.print-shell) th, table:not(.print-shell) td { padding: 3.5px 4px; text-align: right; vertical-align: top; } table:not(.print-shell) td.num, table:not(.print-shell) th.num { text-align: center; } .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 5px; margin-bottom: 7px; break-inside: avoid; page-break-inside: avoid; } .card { border: 1px solid #cbd5e1; border-radius: 5px; padding: 4px 7px; background: #f8fafc; font-size: 9px; color: #475569; font-weight: 700; } .card b { display: block; font-size: 12px; color: #0f172a; margin-top: 2px; font-weight: 800; } .kv { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 10px; font-size: 9.5px; margin-bottom: 6px; break-inside: avoid; page-break-inside: avoid; } .kv span { border-bottom: 1px dotted #cbd5e1; padding: 2px 0; }
       `
     });
     if (opened) {
@@ -282,21 +250,21 @@ const StatTile: React.FC<{
   tone?: 'slate' | 'emerald' | 'rose' | 'amber' | 'indigo';
 }> = ({ label, value, hint, icon, tone = 'slate' }) => {
   const tones: Record<string, string> = {
-    slate: 'bg-slate-100 text-slate-600',
-    emerald: 'bg-emerald-50 text-emerald-600',
-    rose: 'bg-rose-50 text-rose-600',
-    amber: 'bg-amber-50 text-amber-600',
-    indigo: 'bg-indigo-50 text-indigo-600'
+    slate: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300',
+    emerald: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400',
+    rose: 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400',
+    amber: 'bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400',
+    indigo: 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400'
   };
   return (
     <div className={`${cardClass} p-4`}>
       <div className="flex items-start justify-between gap-2">
-        <p className="text-xs font-medium text-slate-500">{label}</p>
+        <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</p>
         <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${tones[tone]}`}>
           {icon}
         </span>
       </div>
-      <p className="mt-2 break-words text-lg font-bold text-slate-900">{value}</p>
+      <p className="mt-2 break-words text-lg font-bold text-slate-900 dark:text-slate-100">{value}</p>
       {hint ? <p className="mt-1 text-[11px] text-slate-400">{hint}</p> : null}
     </div>
   );
@@ -308,7 +276,7 @@ const BreakdownBars: React.FC<{ title: string; items: BreakdownItem[]; color: st
   color
 }) => (
   <div>
-    <p className="mb-2 text-[11px] font-semibold text-slate-500">{title}</p>
+    <p className="mb-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400">{title}</p>
     {items.length === 0 ? (
       <p className="text-[11px] text-slate-400">لا يوجد استهلاك مرتبط بهذا التصنيف.</p>
     ) : (
@@ -316,12 +284,12 @@ const BreakdownBars: React.FC<{ title: string; items: BreakdownItem[]; color: st
         {items.map((item) => (
           <div key={item.label}>
             <div className="flex items-center justify-between text-[11px]">
-              <span className="text-slate-600">{item.label}</span>
-              <span className="tabular-nums text-slate-500">
+              <span className="text-slate-600 dark:text-slate-300">{item.label}</span>
+              <span className="tabular-nums text-slate-500 dark:text-slate-400">
                 {fmt(item.qty)} • {item.percent}%
               </span>
             </div>
-            <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-slate-100">
+            <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
               <div
                 className="h-full rounded-full"
                 style={{ width: `${Math.min(100, item.percent)}%`, backgroundColor: color }}
@@ -335,7 +303,7 @@ const BreakdownBars: React.FC<{ title: string; items: BreakdownItem[]; color: st
 );
 
 const EmptyNote: React.FC<{ text: string }> = ({ text }) => (
-  <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-6 text-center text-xs text-slate-500">
+  <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/50 px-4 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
     {text}
   </div>
 );
@@ -343,10 +311,10 @@ const EmptyNote: React.FC<{ text: string }> = ({ text }) => (
 const MiniStat: React.FC<{ label: string; value: React.ReactNode; tone?: string }> = ({
   label,
   value,
-  tone = 'text-slate-900'
+  tone = 'text-slate-900 dark:text-slate-100'
 }) => (
-  <div className="rounded-lg bg-slate-50 px-2 py-1.5 text-center">
-    <p className="text-[10px] text-slate-500">{label}</p>
+  <div className="rounded-lg bg-slate-50 dark:bg-slate-800/70 px-2 py-1.5 text-center">
+    <p className="text-[10px] text-slate-500 dark:text-slate-400">{label}</p>
     <p className={`mt-0.5 text-sm font-bold tabular-nums ${tone}`}>{value}</p>
   </div>
 );
@@ -359,7 +327,7 @@ const ModelCodeChips: React.FC<{ codes: string[]; max?: number }> = ({ codes, ma
       {shown.map((code) => (
         <span
           key={code}
-          className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600"
+          className="rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300"
         >
           {code}
         </span>
@@ -875,13 +843,12 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
 
   return (
     <div className="space-y-5">
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-l from-slate-900 via-slate-800 to-emerald-900 p-5 text-white shadow-lg">
-        <div className="absolute -left-10 -top-12 h-40 w-40 rounded-full bg-emerald-400/20 blur-2xl" />
-        <div className="relative z-10 flex flex-wrap items-start justify-between gap-4">
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="text-[11px] font-semibold tracking-wide text-emerald-200">مركز تقارير الخامات</p>
-            <h2 className="mt-1 text-xl font-bold">تقارير الخامات والاستهلاك</h2>
-            <p className="mt-1 max-w-2xl text-xs leading-6 text-slate-200">
+            <p className="text-[11px] font-semibold tracking-wide text-emerald-700 dark:text-emerald-400">مركز تقارير الخامات</p>
+            <h2 className="mt-1 text-xl font-bold text-slate-900 dark:text-slate-100">تقارير الخامات والاستهلاك</h2>
+            <p className="mt-1 max-w-2xl text-xs leading-6 text-slate-600 dark:text-slate-300">
               متابعة الأقمشة والألوان والإكسسوارات: الوارد، الصرف للموديلات، المرتجعات، المتبقي، وتوزيع الاستهلاك
               على فئات المقاسات وأنواع الموديلات.
             </p>
@@ -889,12 +856,12 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
           <button
             type="button"
             onClick={printMaterialsReport}
-            className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-bold text-slate-900 shadow transition hover:bg-emerald-50"
+            className="inline-flex items-center gap-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 px-4 py-2 text-xs font-bold text-slate-800 dark:text-slate-100 shadow-sm transition hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer"
           >
             <Printer size={16} /> طباعة التقرير (A4)
           </button>
         </div>
-        <div className="relative z-10 mt-4 inline-flex rounded-xl bg-white/10 p-1">
+        <div className="mt-4 inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
           <button
             type="button"
             onClick={() => {
@@ -902,8 +869,10 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
               setMaterialFilter('all');
               setSupplierFilter('all');
             }}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-              activeSection === 'fabric' ? 'bg-white text-slate-900 shadow' : 'text-white/80 hover:text-white'
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+              activeSection === 'fabric'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
             }`}
           >
             <Palette size={14} /> الأقمشة والألوان
@@ -915,8 +884,10 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
               setMaterialFilter('all');
               setSupplierFilter('all');
             }}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-              activeSection === 'accessory' ? 'bg-white text-slate-900 shadow' : 'text-white/80 hover:text-white'
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+              activeSection === 'accessory'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
             }`}
           >
             <Tag size={14} /> الإكسسوارات
@@ -958,7 +929,7 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
                 ))}
           </select>
         </div>
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
           <span>
             {activeSection === 'fabric'
               ? `${fmt(fabricTotals.fabrics)} قماش • ${fmt(fabricTotals.colors)} لون مطابق`
@@ -972,7 +943,7 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
                 setSupplierFilter('all');
                 setMaterialFilter('all');
               }}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 font-semibold text-slate-600 transition hover:bg-slate-50"
+              className="inline-flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 px-2.5 py-1 font-semibold text-slate-700 dark:text-slate-200 transition cursor-pointer"
             >
               <RotateCcw size={12} /> إعادة ضبط الفلاتر
             </button>
@@ -1049,8 +1020,8 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
       {activeSection === 'fabric' ? (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-slate-800">تفاصيل الأقمشة والألوان</h3>
-            <p className="text-[11px] text-slate-500">الصافي = الصرف − المرتجعات، والوارد = المتبقي + الصافي.</p>
+            <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">تفاصيل الأقمشة والألوان</h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">الصافي = الصرف − المرتجعات، والوارد = المتبقي + الصافي.</p>
           </div>
 
           {filteredFabricGroups.length === 0 ? (
@@ -1061,83 +1032,83 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
               const groupRemaining = round2(group.colors.reduce((sum, color) => sum + color.remaining, 0));
               return (
                 <div key={group.fabricId} className={`${cardClass} overflow-hidden`}>
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-4 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 px-4 py-3">
                     <div className="flex items-center gap-2">
-                      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
                         <Layers size={17} />
                       </span>
                       <div>
-                        <p className="text-sm font-bold text-slate-800">{group.fabricName}</p>
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-sm font-bold text-slate-800 dark:text-slate-100">{group.fabricName}</p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
                           {fmt(group.colors.length)} لون • وحدة القياس: {group.unit}
                         </p>
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-2 text-[11px]">
-                      <span className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-slate-600">
-                        صافي المستهلك: <b className="text-rose-600">{fmt(groupNet)} {group.unit}</b>
+                      <span className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2 py-1 text-slate-600 dark:text-slate-300">
+                        صافي المستهلك: <b className="text-rose-600 dark:text-rose-400">{fmt(groupNet)} {group.unit}</b>
                       </span>
-                      <span className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-slate-600">
-                        المتبقي: <b className="text-emerald-600">{fmt(groupRemaining)} {group.unit}</b>
+                      <span className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2 py-1 text-slate-600 dark:text-slate-300">
+                        المتبقي: <b className="text-emerald-600 dark:text-emerald-400">{fmt(groupRemaining)} {group.unit}</b>
                       </span>
                     </div>
                   </div>
 
                   <div className="grid gap-3 p-3 xl:grid-cols-2">
                     {group.colors.map((color) => (
-                      <div key={color.id} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+                      <div key={color.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 shadow-sm">
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex min-w-0 items-center gap-2">
                             <span
-                              className="h-9 w-9 shrink-0 rounded-lg border border-slate-200 shadow-inner"
+                              className="h-9 w-9 shrink-0 rounded-lg border border-slate-200 dark:border-slate-800 shadow-inner"
                               style={{ backgroundColor: color.hexCode }}
                               title={color.hexCode}
                             />
                             <div className="min-w-0">
-                              <p className="truncate text-sm font-bold text-slate-800">
+                              <p className="truncate text-sm font-bold text-slate-800 dark:text-slate-100">
                                 {color.colorCode || 'بدون كود'}
                                 {color.colorName ? ` — ${color.colorName}` : ''}
                               </p>
-                              <p className="truncate text-[11px] text-slate-500">المورد: {color.supplierName}</p>
+                              <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">المورد: {color.supplierName}</p>
                             </div>
                           </div>
-                          <span className="shrink-0 rounded-md bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-600">
+                          <span className="shrink-0 rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-1 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
                             {color.unit}
                           </span>
                         </div>
 
                         <div className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                           <MiniStat label="الوارد" value={fmt(color.totalReceived)} />
-                          <MiniStat label="صافي المستهلك" value={fmt(color.netConsumed)} tone="text-rose-600" />
-                          <MiniStat label="المتبقي" value={fmt(color.remaining)} tone="text-emerald-600" />
-                          <MiniStat label="المحجوز" value={fmt(color.reserved)} tone="text-amber-600" />
+                          <MiniStat label="صافي المستهلك" value={fmt(color.netConsumed)} tone="text-rose-600 dark:text-rose-400" />
+                          <MiniStat label="المتبقي" value={fmt(color.remaining)} tone="text-emerald-600 dark:text-emerald-400" />
+                          <MiniStat label="المحجوز" value={fmt(color.reserved)} tone="text-amber-600 dark:text-amber-400" />
                         </div>
 
                         {color.totalReturned > 0 ? (
-                          <p className="mt-2 inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700">
+                          <p className="mt-2 inline-flex items-center gap-1 rounded-md bg-emerald-50 dark:bg-emerald-950/40 px-2 py-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
                             <RotateCcw size={11} /> مرتجع من القص: {fmt(color.totalReturned)} {color.unit}
                           </p>
                         ) : null}
 
                         {color.totalDefects > 0 ? (
-                          <p className="mt-2 inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-800">
+                          <p className="mt-2 inline-flex items-center gap-1 rounded-md bg-amber-50 dark:bg-amber-950/40 px-2 py-1 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
                             <AlertTriangle size={11} /> عيوب قماش مسجلة: {fmt(color.totalDefects)} {color.unit}
                           </p>
                         ) : null}
 
 
                         <div className="mt-3">
-                          <p className="mb-1 text-[10px] font-semibold text-slate-500">الموديلات المستخدمة</p>
+                          <p className="mb-1 text-[10px] font-semibold text-slate-500 dark:text-slate-400">الموديلات المستخدمة</p>
                           <ModelCodeChips codes={color.modelCodes} />
                         </div>
 
-                        <div className="mt-3 grid gap-3 border-t border-slate-100 pt-3 sm:grid-cols-2">
+                        <div className="mt-3 grid gap-3 border-t border-slate-100 dark:border-slate-800 pt-3 sm:grid-cols-2">
                           <BreakdownBars title="فئات المقاسات" items={color.sizeBreakdown} color="#4f46e5" />
                           <BreakdownBars title="أنواع الموديلات" items={color.typeBreakdown} color="#db2777" />
                         </div>
 
                         {color.price !== null ? (
-                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-indigo-50/70 px-2.5 py-2 text-[11px] text-indigo-800">
+                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-indigo-50/70 dark:bg-indigo-950/40 px-2.5 py-2 text-[11px] text-indigo-800 dark:text-indigo-300">
                             <span className="inline-flex items-center gap-1 font-semibold">
                               <Coins size={12} /> سعر الوحدة: {money(color.price)}
                             </span>
@@ -1158,8 +1129,8 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
       ) : (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-slate-800">تفاصيل الإكسسوارات ومستلزمات التشغيل</h3>
-            <p className="text-[11px] text-slate-500">الوارد = المتبقي + الصافي، والمحجوز يعكس الحجوزات غير المصروفة.</p>
+            <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">تفاصيل الإكسسوارات ومستلزمات التشغيل</h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">الوارد = المتبقي + الصافي، والمحجوز يعكس الحجوزات غير المصروفة.</p>
           </div>
 
           {filteredAccessoryRows.length === 0 ? (
@@ -1185,28 +1156,28 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
                   </thead>
                   <tbody>
                     {filteredAccessoryRows.map((row) => (
-                      <tr key={row.item.id} className="transition hover:bg-slate-50/70">
+                      <tr key={row.item.id} className="transition hover:bg-slate-50/70 dark:hover:bg-slate-800/60">
                         <td className={tdClass}>
-                          <span className="rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700">
+                          <span className="rounded-md bg-sky-50 dark:bg-sky-950/40 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700 dark:text-sky-300">
                             {row.item.type_name || 'عام'}
                           </span>
                         </td>
-                        <td className={`${tdClass} font-semibold text-slate-500`}>{row.item.code}</td>
+                        <td className={`${tdClass} font-semibold text-slate-500 dark:text-slate-400`}>{row.item.code}</td>
                         <td className={tdClass}>
-                          <p className="font-semibold text-slate-800">{row.item.name}</p>
+                          <p className="font-semibold text-slate-800 dark:text-slate-100">{row.item.name}</p>
                           <p className="text-[10px] text-slate-400">الوحدة: {row.item.unit || '—'}</p>
                         </td>
                         <td className={tdClass}>{row.supplierName}</td>
                         <td className={`${tdClass} tabular-nums`}>{fmt(row.totalReceived)}</td>
-                        <td className={`${tdClass} tabular-nums font-semibold text-rose-600`}>{fmt(row.totalConsumed)}</td>
-                        <td className={`${tdClass} tabular-nums text-emerald-600`}>{fmt(row.totalReturned)}</td>
+                        <td className={`${tdClass} tabular-nums font-semibold text-rose-600 dark:text-rose-400`}>{fmt(row.totalConsumed)}</td>
+                        <td className={`${tdClass} tabular-nums text-emerald-600 dark:text-emerald-400`}>{fmt(row.totalReturned)}</td>
                         <td className={`${tdClass} tabular-nums font-semibold`}>{fmt(row.remaining)}</td>
-                        <td className={`${tdClass} tabular-nums text-amber-600`}>{fmt(row.reserved)}</td>
+                        <td className={`${tdClass} tabular-nums text-amber-600 dark:text-amber-400`}>{fmt(row.reserved)}</td>
                         <td className={`${tdClass} min-w-[150px]`}>
                           <ModelCodeChips codes={row.modelCodes} max={4} />
                         </td>
                         {canViewAccessoryPrices() ? (
-                          <td className={`${tdClass} tabular-nums font-semibold text-indigo-700`}>
+                          <td className={`${tdClass} tabular-nums font-semibold text-indigo-700 dark:text-indigo-300`}>
                             {money(row.consumedValue)}
                           </td>
                         ) : null}
@@ -1902,13 +1873,12 @@ export const ModelConsumptionReportSection: React.FC<{
 
   return (
     <div className="space-y-5">
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-l from-slate-900 via-indigo-950 to-purple-900 p-5 text-white shadow-lg">
-        <div className="absolute -left-10 -top-12 h-40 w-40 rounded-full bg-indigo-400/20 blur-2xl" />
-        <div className="relative z-10 flex flex-wrap items-start justify-between gap-4">
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="text-[11px] font-semibold tracking-wide text-indigo-200">تقرير تشغيلي شامل</p>
-            <h2 className="mt-1 text-xl font-bold">استهلاك الموديل المفصل</h2>
-            <p className="mt-1 max-w-2xl text-xs leading-6 text-slate-200">
+            <p className="text-[11px] font-semibold tracking-wide text-indigo-700 dark:text-indigo-400">تقرير تشغيلي شامل</p>
+            <h2 className="mt-1 text-xl font-bold text-slate-900 dark:text-slate-100">استهلاك الموديل المفصل</h2>
+            <p className="mt-1 max-w-2xl text-xs leading-6 text-slate-600 dark:text-slate-300">
               صفحة واحدة لكل موديل: الهوية والماركرات، خطة القص مقابل الفعلي، استهلاك الأقمشة والإكسسوارات،
               المطبعة والمكن، الجودة والعجز، ثم التشطيب والتصوير.
             </p>
@@ -1917,7 +1887,7 @@ export const ModelConsumptionReportSection: React.FC<{
             type="button"
             onClick={printModelReport}
             disabled={!report}
-            className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-bold text-slate-900 shadow transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 px-4 py-2 text-xs font-bold text-slate-800 dark:text-slate-100 shadow-sm transition hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Printer size={16} /> طباعة الموديل (A4)
           </button>
@@ -1944,7 +1914,7 @@ export const ModelConsumptionReportSection: React.FC<{
             ))}
           </select>
         </div>
-        <p className="mt-3 text-[11px] text-slate-500">
+        <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400">
           {fmt(filteredModels.length)} موديل مطابق — اختر موديلاً لعرض تقريره المفصل.
         </p>
       </div>
@@ -1964,31 +1934,31 @@ export const ModelConsumptionReportSection: React.FC<{
                 onClick={() => setSelectedId(model.id)}
                 className={`flex items-center gap-3 rounded-2xl border p-3 text-right transition ${
                   isActive
-                    ? 'border-indigo-400 bg-indigo-50/70 ring-2 ring-indigo-100'
-                    : 'border-slate-200 bg-white hover:border-indigo-200 hover:bg-slate-50'
+                    ? 'border-indigo-400 bg-indigo-50/70 dark:bg-indigo-950/40 ring-2 ring-indigo-100 dark:ring-indigo-800/60'
+                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-200 dark:hover:border-indigo-700 hover:bg-slate-50 dark:hover:bg-slate-800/60'
                 }`}
               >
                 {image ? (
                   <img
                     src={image}
                     alt={model.model_code}
-                    className="h-14 w-14 shrink-0 rounded-xl border border-slate-200 object-cover"
+                    className="h-14 w-14 shrink-0 rounded-xl border border-slate-200 dark:border-slate-800 object-cover"
                   />
                 ) : (
-                  <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-400">
+                  <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-400">
                     <Shirt size={22} />
                   </span>
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold text-slate-800">{model.model_code}</p>
-                  <p className="truncate text-[11px] text-slate-500">
+                  <p className="truncate text-sm font-bold text-slate-800 dark:text-slate-100">{model.model_code}</p>
+                  <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
                     {model.model_type || 'غير محدد'} • {model.status || '—'}
                   </p>
                   <div className="mt-1 flex flex-wrap gap-1 text-[10px]">
-                    <span className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-600">
+                    <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 font-semibold text-slate-600 dark:text-slate-300">
                       مقصوص: {fmt(cut)}
                     </span>
-                    <span className="rounded bg-indigo-100 px-1.5 py-0.5 font-semibold text-indigo-700">
+                    <span className="rounded bg-indigo-100 dark:bg-indigo-950/50 px-1.5 py-0.5 font-semibold text-indigo-700 dark:text-indigo-300">
                       مطلوب: {fmt(model.target_cut_quantity)}
                     </span>
                   </div>
@@ -2005,14 +1975,14 @@ export const ModelConsumptionReportSection: React.FC<{
       ) : (
         <div className="space-y-4">
           <div className={`${cardClass} overflow-hidden`}>
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 bg-slate-50/70 p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 p-4">
               <div className="flex items-center gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-100 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300">
                   <Shirt size={20} />
                 </span>
                 <div>
-                  <p className="text-base font-bold text-slate-900">{selectedModel.model_code}</p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-base font-bold text-slate-900 dark:text-slate-100">{selectedModel.model_code}</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     {selectedModel.model_type || 'غير محدد'} •{' '}
                     {GARMENT_COMPOSITION_LABELS[selectedModel.garment_composition || DEFAULT_GARMENT_COMPOSITION]} •{' '}
                     {selectedModel.size_category_id
@@ -2022,12 +1992,12 @@ export const ModelConsumptionReportSection: React.FC<{
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                <span className="rounded-lg bg-slate-900 px-2 py-1 font-semibold text-white">
+                <span className="rounded-lg bg-indigo-600 px-2.5 py-1 font-semibold text-white">
                   {selectedModel.status || '—'}
                 </span>
                 <span
                   className={`rounded-lg px-2 py-1 font-semibold ${
-                    report.shortage > 0 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'
+                    report.shortage > 0 ? 'bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300' : 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
                   }`}
                 >
                   <AlertTriangle size={11} className="ml-1 inline" />
@@ -2037,12 +2007,12 @@ export const ModelConsumptionReportSection: React.FC<{
             </div>
             <div className="grid grid-cols-2 gap-2 p-4 lg:grid-cols-4">
               <MiniStat label="مخطط القص (الأطقم)" value={fmt(report.planTarget)} />
-              <MiniStat label="المقصوص الفعلي" value={fmt(report.cutTotal)} tone="text-indigo-600" />
-              <MiniStat label="السليم الحالي" value={fmt(report.currentGood)} tone="text-emerald-600" />
+              <MiniStat label="المقصوص الفعلي" value={fmt(report.cutTotal)} tone="text-indigo-600 dark:text-indigo-400" />
+              <MiniStat label="السليم الحالي" value={fmt(report.currentGood)} tone="text-emerald-600 dark:text-emerald-400" />
               <MiniStat
                 label="نسبة العجز"
                 value={`${report.shortagePercent}%`}
-                tone={report.shortage > 0 ? 'text-rose-600' : 'text-emerald-600'}
+                tone={report.shortage > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}
               />
             </div>
 
@@ -2050,8 +2020,8 @@ export const ModelConsumptionReportSection: React.FC<{
             {(() => {
               const partStages = getPartStages(selectedModel.id);
               return (
-                <div className="border-t border-slate-100 bg-slate-50/50 px-4 py-3">
-                  <p className="mb-2 text-[11px] font-bold text-slate-600">
+                <div className="border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/50 px-4 py-3">
+                  <p className="mb-2 text-[11px] font-bold text-slate-600 dark:text-slate-300">
                     مرحلة كل قطعة والانتقال السريع للقسم:
                   </p>
                   <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -2071,10 +2041,10 @@ export const ModelConsumptionReportSection: React.FC<{
                       return (
                         <div
                           key={row.part}
-                          className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-2xs"
+                          className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 shadow-2xs"
                         >
                           <div className="min-w-0">
-                            <p className="text-xs font-bold text-slate-800">
+                            <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
                               {PART_EMOJI[row.part]} {getPartLabel(row.part)}
                             </p>
                             <span
@@ -2111,7 +2081,7 @@ export const ModelConsumptionReportSection: React.FC<{
 
           <div className={`${cardClass} p-4`}>
             <div className="mb-3 flex items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-slate-800">الماركرات</h3>
+              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">الماركرات</h3>
               <span className="text-[11px] text-slate-400">الماركر الأساسي وماركر الطباعة</span>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -2121,18 +2091,18 @@ export const ModelConsumptionReportSection: React.FC<{
               ].map((marker) => {
                 const src = safeImageSrc(marker.url);
                 return (
-                  <div key={marker.label} className="rounded-xl border border-slate-200 bg-slate-50/50 p-2">
-                    <p className="mb-1 text-[11px] font-semibold text-slate-500">{marker.label}</p>
+                  <div key={marker.label} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/50 p-2">
+                    <p className="mb-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">{marker.label}</p>
                     {src ? (
                       <a href={src} target="_blank" rel="noreferrer">
                         <img
                           src={src}
                           alt={marker.label}
-                          className="h-44 w-full rounded-lg border border-slate-200 bg-white object-contain"
+                          className="h-44 w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 object-contain"
                         />
                       </a>
                     ) : (
-                      <p className="flex h-44 items-center justify-center rounded-lg border border-dashed border-slate-200 bg-white text-[11px] text-slate-400">
+                      <p className="flex h-44 items-center justify-center rounded-lg border border-dashed border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-[11px] text-slate-400">
                         لا يوجد ملف ماركر مرفوع
                       </p>
                     )}
@@ -2144,9 +2114,9 @@ export const ModelConsumptionReportSection: React.FC<{
 
 
           <div className={`${cardClass} overflow-hidden`}>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
-              <h3 className="text-sm font-bold text-slate-800">خطة القص مقابل الفعلي (حسب القطعة)</h3>
-              <span className="text-[11px] text-slate-500">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 px-4 py-3">
+              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">خطة القص مقابل الفعلي (حسب القطعة)</h3>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
                 المقصوص: {fmt(report.parts.reduce((sum, row) => sum + row.cut, 0))} • السليم:{' '}
                 {fmt(report.parts.reduce((sum, row) => sum + row.qc, 0))}
               </span>
@@ -2166,11 +2136,11 @@ export const ModelConsumptionReportSection: React.FC<{
                 </thead>
                 <tbody>
                   {report.parts.map((row) => (
-                    <tr key={row.part} className="transition hover:bg-slate-50/70">
-                      <td className={`${tdClass} font-semibold text-slate-800`}>{PART_LABELS[row.part]}</td>
+                    <tr key={row.part} className="transition hover:bg-slate-50/70 dark:hover:bg-slate-800/60">
+                      <td className={`${tdClass} font-semibold text-slate-800 dark:text-slate-100`}>{PART_LABELS[row.part]}</td>
                       <td className={`${tdClass} tabular-nums`}>{fmt(row.planned)}</td>
-                      <td className={`${tdClass} tabular-nums font-semibold text-indigo-700`}>{fmt(row.cut)}</td>
-                      <td className={`${tdClass} tabular-nums font-semibold text-emerald-700`}>{fmt(row.qc)}</td>
+                      <td className={`${tdClass} tabular-nums font-semibold text-indigo-700 dark:text-indigo-300`}>{fmt(row.cut)}</td>
+                      <td className={`${tdClass} tabular-nums font-semibold text-emerald-700 dark:text-emerald-300`}>{fmt(row.qc)}</td>
                       <td className={`${tdClass} tabular-nums`}>{fmt(row.printed)}</td>
                       <td className={`${tdClass} tabular-nums`}>{fmt(row.sewn)}</td>
                       <td className={`${tdClass} tabular-nums`}>{fmt(row.finishingRecords)}</td>
@@ -2184,21 +2154,21 @@ export const ModelConsumptionReportSection: React.FC<{
 
           <div className="grid gap-4 xl:grid-cols-2">
             <div className={`${cardClass} overflow-hidden`}>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 px-4 py-3">
                 <div className="flex items-center gap-2">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-50 text-rose-600">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400">
                     <Palette size={16} />
                   </span>
                   <div>
-                    <h3 className="text-sm font-bold text-slate-800">استهلاك الأقمشة</h3>
-                    <p className="text-[11px] text-slate-500">{formatUnitQty(report.fabricTotals)}</p>
+                    <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">استهلاك الأقمشة</h3>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">{formatUnitQty(report.fabricTotals)}</p>
                   </div>
                 </div>
                 {report.fabric.length > 6 ? (
                   <button
                     type="button"
                     onClick={() => setShowAllFabric((value) => !value)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-50"
+                    className="inline-flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 transition cursor-pointer"
                   >
                     {showAllFabric ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                     {showAllFabric ? 'أقل' : `كل الألوان (${fmt(report.fabric.length)})`}
@@ -2210,22 +2180,22 @@ export const ModelConsumptionReportSection: React.FC<{
                   <EmptyNote text="لا توجد حركات صرف قماش مرتبطة بكود هذا الموديل." />
                 ) : (
                   (showAllFabric ? report.fabric : report.fabric.slice(0, 6)).map((entry) => (
-                    <div key={entry.key} className="rounded-xl border border-slate-200 p-2.5">
+                    <div key={entry.key} className="rounded-xl border border-slate-200 dark:border-slate-800 p-2.5">
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-2">
                           <span
-                            className="h-8 w-8 shrink-0 rounded-lg border border-slate-200"
+                            className="h-8 w-8 shrink-0 rounded-lg border border-slate-200 dark:border-slate-800"
                             style={{ backgroundColor: entry.hexCode }}
                           />
                           <div className="min-w-0">
-                            <p className="truncate text-xs font-bold text-slate-800">{entry.fabricName}</p>
-                            <p className="truncate text-[10px] text-slate-500">
+                            <p className="truncate text-xs font-bold text-slate-800 dark:text-slate-100">{entry.fabricName}</p>
+                            <p className="truncate text-[10px] text-slate-500 dark:text-slate-400">
                               {entry.colorCode}
                               {entry.colorName ? ` — ${entry.colorName}` : ''}
                             </p>
                           </div>
                         </div>
-                        <span className="shrink-0 rounded-md bg-rose-50 px-2 py-1 text-[11px] font-bold text-rose-700">
+                        <span className="shrink-0 rounded-md bg-rose-50 dark:bg-rose-950/40 px-2 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300">
                           {fmt(entry.qty)} {entry.unit}
                         </span>
                       </div>
@@ -2233,13 +2203,13 @@ export const ModelConsumptionReportSection: React.FC<{
                         {entry.partBreakdown.map((part) => (
                           <span
                             key={part.label}
-                            className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-semibold text-slate-600"
+                            className="rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 px-1.5 py-0.5 font-semibold text-slate-600 dark:text-slate-300"
                           >
                             {part.label}: {fmt(part.qty)} ({part.percent}%)
                           </span>
                         ))}
                         {entry.returned > 0 ? (
-                          <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 font-semibold text-emerald-700">
+                          <span className="rounded-md bg-emerald-50 dark:bg-emerald-950/40 px-1.5 py-0.5 font-semibold text-emerald-700 dark:text-emerald-300">
                             مرتجع: {fmt(entry.returned)}
                           </span>
                         ) : null}
@@ -2252,18 +2222,18 @@ export const ModelConsumptionReportSection: React.FC<{
 
 
             <div className={`${cardClass} overflow-hidden`}>
-              <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+              <div className="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 px-4 py-3">
                 <div className="flex items-center gap-2">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-50 text-sky-600">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400">
                     <Tag size={16} />
                   </span>
                   <div>
-                    <h3 className="text-sm font-bold text-slate-800">الإكسسوارات</h3>
-                    <p className="text-[11px] text-slate-500">{fmt(report.accessories.length)} صنف مرتبط بالموديل</p>
+                    <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">الإكسسوارات</h3>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">{fmt(report.accessories.length)} صنف مرتبط بالموديل</p>
                   </div>
                 </div>
                 {canViewAccessoryPrices() ? (
-                  <span className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2 py-1 text-[10px] font-semibold text-indigo-700">
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 px-2 py-1 text-[10px] font-semibold text-indigo-700 dark:text-indigo-300">
                     <Coins size={11} /> الأسعار ظاهرة
                   </span>
                 ) : null}
@@ -2286,9 +2256,9 @@ export const ModelConsumptionReportSection: React.FC<{
                     </thead>
                     <tbody>
                       {report.accessories.map((row) => (
-                        <tr key={row.key} className="transition hover:bg-slate-50/70">
+                        <tr key={row.key} className="transition hover:bg-slate-50/70 dark:hover:bg-slate-800/60">
                           <td className={tdClass}>
-                            <p className="font-semibold text-slate-800">{row.name || '—'}</p>
+                            <p className="font-semibold text-slate-800 dark:text-slate-100">{row.name || '—'}</p>
                             <p className="text-[10px] text-slate-400">
                               {row.code || 'بدون كود'} • استهلاك/قطعة: {fmt(row.perPiece)}
                             </p>
@@ -2297,11 +2267,11 @@ export const ModelConsumptionReportSection: React.FC<{
                           <td className={`${tdClass} tabular-nums`}>
                             {fmt(row.planned)} {row.unit}
                           </td>
-                          <td className={`${tdClass} tabular-nums font-semibold text-rose-600`}>
+                          <td className={`${tdClass} tabular-nums font-semibold text-rose-600 dark:text-rose-400`}>
                             {fmt(row.actual)} {row.unit}
                           </td>
                           {canViewAccessoryPrices() ? (
-                            <td className={`${tdClass} tabular-nums font-semibold text-indigo-700`}>
+                            <td className={`${tdClass} tabular-nums font-semibold text-indigo-700 dark:text-indigo-300`}>
                               {money(row.value)}
                             </td>
                           ) : null}
@@ -2318,12 +2288,12 @@ export const ModelConsumptionReportSection: React.FC<{
           <div className="grid gap-4 xl:grid-cols-2">
             <div className={`${cardClass} p-4`}>
               <div className="mb-3 flex items-center gap-2">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400">
                   <Scissors size={16} />
                 </span>
                 <div>
-                  <h3 className="text-sm font-bold text-slate-800">المطبعة والمكن</h3>
-                  <p className="text-[11px] text-slate-500">المرسل والمستلم والمتبقي في الورش</p>
+                  <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">المطبعة والمكن</h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">المرسل والمستلم والمتبقي في الورش</p>
                 </div>
               </div>
               <div className="space-y-3">
@@ -2333,23 +2303,23 @@ export const ModelConsumptionReportSection: React.FC<{
                 ].map((stage) => {
                   const percent = stage.data.pieces > 0 ? Math.round((stage.data.received / stage.data.pieces) * 100) : 0;
                   return (
-                    <div key={stage.key} className="rounded-xl border border-slate-200 p-3">
+                    <div key={stage.key} className="rounded-xl border border-slate-200 dark:border-slate-800 p-3">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs font-bold text-slate-800">{stage.title}</p>
-                        <p className="text-[10px] text-slate-500">{stage.data.shops.join('، ') || 'لم تُحدد ورشة'}</p>
+                        <p className="text-xs font-bold text-slate-800 dark:text-slate-100">{stage.title}</p>
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400">{stage.data.shops.join('، ') || 'لم تُحدد ورشة'}</p>
                       </div>
                       <div className="mt-2 grid grid-cols-3 gap-1.5">
                         <MiniStat label="المرسل" value={fmt(stage.data.pieces)} />
-                        <MiniStat label="المستلم" value={fmt(stage.data.received)} tone="text-emerald-600" />
-                        <MiniStat label="المتبقي" value={fmt(stage.data.remaining)} tone="text-amber-600" />
+                        <MiniStat label="المستلم" value={fmt(stage.data.received)} tone="text-emerald-600 dark:text-emerald-400" />
+                        <MiniStat label="المتبقي" value={fmt(stage.data.remaining)} tone="text-amber-600 dark:text-amber-400" />
                       </div>
-                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                         <div
                           className="h-full rounded-full bg-emerald-500"
                           style={{ width: `${Math.min(100, percent)}%` }}
                         />
                       </div>
-                      <div className="mt-1 flex items-center justify-between text-[10px] text-slate-500">
+                      <div className="mt-1 flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
                         <span>نسبة الاستلام: {percent}%</span>
                         {stage.showCost ? <span className="font-semibold">التكلفة: {money(stage.data.cost)}</span> : null}
                       </div>
@@ -2361,30 +2331,30 @@ export const ModelConsumptionReportSection: React.FC<{
 
             <div className={`${cardClass} p-4`}>
               <div className="mb-3 flex items-center gap-2">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
                   <CheckCircle2 size={16} />
                 </span>
                 <div>
-                  <h3 className="text-sm font-bold text-slate-800">الجودة والعجز</h3>
-                  <p className="text-[11px] text-slate-500">العد السليم والهالك والعجز بين المقصوص والحالي</p>
+                  <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">الجودة والعجز</h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">العد السليم والهالك والعجز بين المقصوص والحالي</p>
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-                <MiniStat label="السليم" value={fmt(report.qc.good)} tone="text-emerald-600" />
-                <MiniStat label="الهالك" value={fmt(report.qc.defects)} tone="text-rose-600" />
+                <MiniStat label="السليم" value={fmt(report.qc.good)} tone="text-emerald-600 dark:text-emerald-400" />
+                <MiniStat label="الهالك" value={fmt(report.qc.defects)} tone="text-rose-600 dark:text-rose-400" />
                 <MiniStat label="المفرز" value={fmt(report.qc.counted)} />
                 <MiniStat
                   label="العجز"
                   value={`${fmt(report.shortage)} (${report.shortagePercent}%)`}
-                  tone={report.shortage > 0 ? 'text-rose-600' : 'text-emerald-600'}
+                  tone={report.shortage > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}
                 />
               </div>
-              <div className="mt-3 border-t border-slate-100 pt-3">
+              <div className="mt-3 border-t border-slate-100 dark:border-slate-800 pt-3">
                 <BreakdownBars title="توزيع الهالك على مراحل الفرز" items={report.qc.byStage} color="#e11d48" />
               </div>
               <div
                 className={`mt-3 flex items-start gap-2 rounded-lg px-2.5 py-2 text-[11px] ${
-                  report.shortage > 0 ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'
+                  report.shortage > 0 ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300' : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
                 }`}
               >
                 {report.shortage > 0 ? <AlertTriangle size={14} /> : <CheckCircle2 size={14} />}
@@ -2401,39 +2371,39 @@ export const ModelConsumptionReportSection: React.FC<{
           <div className={`${cardClass} p-4`}>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-purple-50 text-purple-600">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400">
                   <Layers size={16} />
                 </span>
                 <div>
-                  <h3 className="text-sm font-bold text-slate-800">التشطيب والأسمبلي والتصوير</h3>
-                  <p className="text-[11px] text-slate-500">حالة المراحل بعد المكن حتى الإنتاج التام</p>
+                  <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">التشطيب والأسمبلي والتصوير</h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">حالة المراحل بعد المكن حتى الإنتاج التام</p>
                 </div>
               </div>
-              <span className="rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-600">
+              <span className="rounded-lg bg-slate-100 dark:bg-slate-800 px-2 py-1 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
                 ورش التشطيب: {report.finishing.vendors.join('، ') || 'غير محددة'}
               </span>
             </div>
             <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
               <MiniStat label="سجلات التشطيب" value={fmt(report.finishing.total)} />
-              <MiniStat label="مستلمة" value={fmt(report.finishing.received)} tone="text-emerald-600" />
-              <MiniStat label="متأخرة" value={fmt(report.finishing.overdue)} tone="text-amber-600" />
+              <MiniStat label="مستلمة" value={fmt(report.finishing.received)} tone="text-emerald-600 dark:text-emerald-400" />
+              <MiniStat label="متأخرة" value={fmt(report.finishing.overdue)} tone="text-amber-600 dark:text-amber-400" />
               <MiniStat
                 label="في التصوير"
                 value={fmt(report.photography?.photography_outstanding_qty || 0)}
-                tone="text-indigo-600"
+                tone="text-indigo-600 dark:text-indigo-400"
               />
               <MiniStat
                 label="عجز التصوير"
                 value={fmt(report.photography?.photography_shortage || 0)}
-                tone={Number(report.photography?.photography_shortage || 0) > 0 ? 'text-rose-600' : 'text-emerald-600'}
+                tone={Number(report.photography?.photography_shortage || 0) > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}
               />
               <MiniStat
                 label="أطقم تامة"
                 value={fmt(report.currentGood)}
-                tone="text-slate-900"
+                tone="text-slate-900 dark:text-slate-100"
               />
             </div>
-            <div className="mt-3 border-t border-slate-100 pt-3">
+            <div className="mt-3 border-t border-slate-100 dark:border-slate-800 pt-3">
               <BreakdownBars
                 title="تقدم مراحل الأسمبلي"
                 items={report.assembly.map((row) => ({
@@ -2444,15 +2414,15 @@ export const ModelConsumptionReportSection: React.FC<{
                 color="#7c3aed"
               />
             </div>
-            <div className="mt-3 grid gap-2 text-[11px] text-slate-600 sm:grid-cols-2">
-              <div className="rounded-lg bg-slate-50 px-2.5 py-2">
+            <div className="mt-3 grid gap-2 text-[11px] text-slate-600 dark:text-slate-300 sm:grid-cols-2">
+              <div className="rounded-lg bg-slate-50 dark:bg-slate-800/70 px-2.5 py-2">
                 السليم الحالي:{' '}
-                <b className="text-slate-900">{fmt(report.currentGood)}</b> طقم — المتبقي على الخطة:{' '}
-                <b className="text-indigo-700">{fmt(Math.max(0, report.planTarget - report.currentGood))}</b>
+                <b className="text-slate-900 dark:text-slate-100">{fmt(report.currentGood)}</b> طقم — المتبقي على الخطة:{' '}
+                <b className="text-indigo-700 dark:text-indigo-300">{fmt(Math.max(0, report.planTarget - report.currentGood))}</b>
               </div>
-              <div className="rounded-lg bg-slate-50 px-2.5 py-2">
+              <div className="rounded-lg bg-slate-50 dark:bg-slate-800/70 px-2.5 py-2">
                 آخر تحديث للتصوير:{' '}
-                <b className="text-slate-900">
+                <b className="text-slate-900 dark:text-slate-100">
                   {report.photography?.received_from_photo_date
                     ? String(report.photography.received_from_photo_date).slice(0, 10)
                     : 'لم يُستلم بعد'}

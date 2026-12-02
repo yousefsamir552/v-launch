@@ -86,15 +86,15 @@ export const ModelCostingProfitabilityView: React.FC = () => {
   if (!allowed) {
     return (
       <div className="p-6 lg:p-10">
-        <div className="max-w-xl mx-auto bg-white rounded-3xl border border-rose-200 shadow-xs p-8 text-center space-y-3">
-          <div className="w-16 h-16 mx-auto rounded-full bg-rose-50 border border-rose-200 flex items-center justify-center">
-            <Lock className="w-7 h-7 text-rose-600" />
+        <div className="max-w-xl mx-auto bg-white dark:bg-slate-900 rounded-3xl border border-rose-200 dark:border-rose-800/60 shadow-xs p-8 text-center space-y-3">
+          <div className="w-16 h-16 mx-auto rounded-full bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 flex items-center justify-center">
+            <Lock className="w-7 h-7 text-rose-600 dark:text-rose-400" />
           </div>
-          <h2 className="text-lg font-black text-slate-900">
+          <h2 className="text-lg font-black text-slate-900 dark:text-slate-100">
             تقرير سري — يتطلب صلاحية عليا
           </h2>
-          <p className="text-xs text-slate-500 leading-relaxed">
-            ليس لديك صلاحية <strong className="text-slate-800">«تقرير التكلفة والربحية للموديلات»</strong>.
+          <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+            ليس لديك صلاحية <strong className="text-slate-800 dark:text-slate-100">«تقرير التكلفة والربحية للموديلات»</strong>.
             هذه الصلاحية مفعّلة افتراضياً لحساب الإدارة العليا (Sudo) فقط.
           </p>
         </div>
@@ -109,26 +109,26 @@ export const ModelCostingProfitabilityView: React.FC = () => {
   return (
     <div className="p-4 lg:p-6 max-w-[1600px] mx-auto space-y-5">
       {/* Header */}
-      <div className="bg-gradient-to-l from-slate-950 via-slate-900 to-emerald-950 rounded-3xl p-5 lg:p-6 text-white shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 lg:p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-start gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center shrink-0">
-            <TrendingUp className="w-6 h-6 text-emerald-400" />
+          <div className="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-center shrink-0">
+            <TrendingUp className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl lg:text-2xl font-black tracking-tight">
+              <h1 className="text-xl lg:text-2xl font-black tracking-tight text-slate-900 dark:text-slate-100">
                 تقرير التكلفة والربحية لكل موديل
               </h1>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[10px] font-black">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-700 dark:text-amber-300 text-[10px] font-black">
                 <Lock className="w-3 h-3" />
                 صلاحية عليا
               </span>
             </div>
-            <p className="text-xs text-slate-300 mt-1">
+            <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
               حساب دقيق لتكلفة القماش والإكسسوارات والطباعة والمكن والتغليف مقابل سعر البيع وصافي ربح القطعة
             </p>
             {data?.generated_at && (
-              <p className="text-[11px] text-emerald-300/90 mt-1 font-mono">
+              <p className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-1 font-mono font-bold">
                 آخر احتساب: {toLatinDigits(data.generated_at)}
               </p>
             )}
@@ -139,7 +139,7 @@ export const ModelCostingProfitabilityView: React.FC = () => {
           type="button"
           onClick={() => loadReport(true)}
           disabled={refreshing}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-black transition cursor-pointer self-start md:self-auto"
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-xs transition cursor-pointer self-start md:self-auto disabled:opacity-60"
         >
           <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
           <span>تحديث الحسابات</span>
@@ -147,12 +147,12 @@ export const ModelCostingProfitabilityView: React.FC = () => {
       </div>
 
       {error && (
-        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center justify-between">
+        <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-800 dark:text-rose-300 text-xs font-bold flex items-center justify-between">
           <span>{error}</span>
           <button
             type="button"
             onClick={() => loadReport(false)}
-            className="px-3 py-1 rounded-xl bg-rose-600 text-white font-black cursor-pointer"
+            className="px-3 py-1 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black transition cursor-pointer"
           >
             إعادة المحاولة
           </button>
@@ -161,58 +161,58 @@ export const ModelCostingProfitabilityView: React.FC = () => {
 
       {/* 4 Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-2xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-black text-slate-500">متوسط تكلفة القطعة</span>
-            <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+            <span className="text-xs font-black text-slate-500 dark:text-slate-400">متوسط تكلفة القطعة</span>
+            <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center">
               <Coins className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl font-black text-slate-900 font-mono mt-2">
+          <div className="text-2xl font-black text-slate-900 dark:text-slate-100 font-mono mt-2">
             {fmtMoney(summary?.avg_cost_per_piece || 0)}{' '}
-            <span className="text-xs font-bold text-slate-500">ج.م</span>
+            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">ج.م</span>
           </div>
-          <div className="text-[11px] text-slate-500 mt-1 font-mono">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-mono">
             إجمالي {formatLatinNumber(summary?.models_count || 0)} موديل (تكلفة كلية:{' '}
             {fmtMoney(summary?.total_cost_all_models || 0)})
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-2xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-black text-slate-500">متوسط هامش الربح %</span>
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <span className="text-xs font-black text-slate-500 dark:text-slate-400">متوسط هامش الربح %</span>
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
               <Percent className="w-4 h-4" />
             </div>
           </div>
           <div
             className={`text-2xl font-black font-mono mt-2 ${
               (summary?.avg_profit_margin_percent || 0) < 0
-                ? 'text-rose-600'
-                : 'text-emerald-700'
+                ? 'text-rose-600 dark:text-rose-400'
+                : 'text-emerald-700 dark:text-emerald-300'
             }`}
           >
             {fmtPct(summary?.avg_profit_margin_percent || 0)}
           </div>
-          <div className="text-[11px] text-slate-500 mt-1 font-mono">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-mono">
             مسعّر: {formatLatinNumber(summary?.priced_models_count || 0)} | غير مسعّر:{' '}
             {formatLatinNumber(summary?.unpriced_models_count || 0)}
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-emerald-200 p-4 shadow-2xs">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-emerald-200 dark:border-emerald-800/60 p-4 shadow-2xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-black text-emerald-700">أعلى موديل ربحاً</span>
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <span className="text-xs font-black text-emerald-700 dark:text-emerald-300">أعلى موديل ربحاً</span>
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
               <Award className="w-4 h-4" />
             </div>
           </div>
           {summary?.top_profit_model ? (
             <>
-              <div className="text-lg font-black text-slate-900 font-mono mt-1.5 truncate">
+              <div className="text-lg font-black text-slate-900 dark:text-slate-100 font-mono mt-1.5 truncate">
                 موديل {toLatinDigits(summary.top_profit_model.model_code)}
               </div>
-              <div className="text-[11px] text-emerald-700 font-bold font-mono mt-1">
+              <div className="text-[11px] text-emerald-700 dark:text-emerald-300 font-bold font-mono mt-1">
                 إجمالي الربح: {fmtMoney(summary.top_profit_model.total_expected_profit)} ج.م (
                 {fmtPct(summary.top_profit_model.profit_margin_percent)})
               </div>
@@ -231,42 +231,42 @@ export const ModelCostingProfitabilityView: React.FC = () => {
           }
           className={`text-start rounded-2xl border p-4 shadow-2xs transition cursor-pointer ${
             (summary?.loss_or_low_margin_count || 0) > 0
-              ? 'bg-rose-50 border-rose-300 hover:border-rose-500'
-              : 'bg-white border-slate-200 hover:border-slate-400'
+              ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800/60 hover:border-rose-500'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600'
           }`}
         >
           <div className="flex items-center justify-between">
             <span
               className={`text-xs font-black ${
                 (summary?.loss_or_low_margin_count || 0) > 0
-                  ? 'text-rose-700'
-                  : 'text-slate-500'
+                  ? 'text-rose-700 dark:text-rose-300'
+                  : 'text-slate-500 dark:text-slate-400'
               }`}
             >
               خسارة أو هامش ضعيف (&lt;
               {formatLatinNumber(summary?.low_margin_threshold_percent || 15)}%)
             </span>
-            <div className="w-9 h-9 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-rose-100 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center">
               <TrendingDown className="w-4 h-4" />
             </div>
           </div>
           <div
             className={`text-2xl font-black font-mono mt-2 ${
               (summary?.loss_or_low_margin_count || 0) > 0
-                ? 'text-rose-700'
-                : 'text-slate-900'
+                ? 'text-rose-700 dark:text-rose-300'
+                : 'text-slate-900 dark:text-slate-100'
             }`}
           >
             {formatLatinNumber(summary?.loss_or_low_margin_count || 0)}
           </div>
-          <div className="text-[11px] text-rose-700/90 font-bold mt-1 font-mono">
+          <div className="text-[11px] text-rose-700/90 dark:text-rose-300 font-bold mt-1 font-mono">
             منها بخسارة فعلية: {formatLatinNumber(summary?.loss_models_count || 0)} موديل
           </div>
         </button>
       </div>
 
       {/* Filters & Sort Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-3.5 flex flex-wrap items-center gap-3">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[200px]">
           <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
           <input
@@ -274,7 +274,7 @@ export const ModelCostingProfitabilityView: React.FC = () => {
             value={search}
             onChange={(e) => setSearch(toLatinDigits(e.target.value))}
             placeholder="بحث بكود الموديل أو النوع أو المصنع..."
-            className="w-full pr-9 pl-3 py-2 rounded-xl border border-slate-200 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-emerald-400"
+            className="w-full pr-9 pl-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-indigo-400 text-slate-900 dark:text-slate-100 dark:placeholder-slate-500 bg-white dark:bg-slate-800/80"
           />
         </div>
 
@@ -283,7 +283,7 @@ export const ModelCostingProfitabilityView: React.FC = () => {
           <select
             value={factoryId}
             onChange={(e) => setFactoryId(e.target.value)}
-            className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-emerald-400"
+            className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold bg-white dark:bg-slate-800/80 focus:outline-none focus:ring-2 focus:ring-indigo-400 text-slate-900 dark:text-slate-100"
           >
             <option value="all">كل المصانع</option>
             {factories.map((fb) => (
@@ -300,7 +300,7 @@ export const ModelCostingProfitabilityView: React.FC = () => {
           <select
             value={pricingStatus}
             onChange={(e) => setPricingStatus(e.target.value)}
-            className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-emerald-400"
+            className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold bg-white dark:bg-slate-800/80 focus:outline-none focus:ring-2 focus:ring-indigo-400 text-slate-900 dark:text-slate-100"
           >
             <option value="all">كل حالات التسعير</option>
             <option value="priced">مسعّرة فقط</option>
@@ -313,7 +313,7 @@ export const ModelCostingProfitabilityView: React.FC = () => {
         <select
           value={sort}
           onChange={(e) => setSort(e.target.value)}
-          className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-emerald-400"
+          className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold bg-white dark:bg-slate-800/80 focus:outline-none focus:ring-2 focus:ring-indigo-400 text-slate-900 dark:text-slate-100"
         >
           <option value="profit_desc">الترتيب: أعلى ربحاً</option>
           <option value="profit_asc">الترتيب: أقل ربحاً</option>
@@ -324,18 +324,18 @@ export const ModelCostingProfitabilityView: React.FC = () => {
       </div>
 
       {/* Detailed Costing Table */}
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-2xs overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xs overflow-hidden">
         {loading && !data ? (
           <div className="p-12 text-center space-y-2">
-            <RefreshCw className="w-7 h-7 text-emerald-600 animate-spin mx-auto" />
-            <p className="text-xs font-black text-slate-600">
+            <RefreshCw className="w-7 h-7 text-emerald-600 dark:text-emerald-400 animate-spin mx-auto" />
+            <p className="text-xs font-black text-slate-600 dark:text-slate-300">
               جارٍ احتساب تكلفة وربحية الموديلات...
             </p>
           </div>
         ) : models.length === 0 ? (
           <div className="p-12 text-center space-y-2">
-            <Coins className="w-9 h-9 text-slate-300 mx-auto" />
-            <p className="text-sm font-black text-slate-700">
+            <Coins className="w-9 h-9 text-slate-300 dark:text-slate-600 mx-auto" />
+            <p className="text-sm font-black text-slate-700 dark:text-slate-200">
               لا توجد موديلات مطابقة للفلاتر الحالية
             </p>
           </div>
@@ -343,7 +343,7 @@ export const ModelCostingProfitabilityView: React.FC = () => {
           <div className="overflow-x-auto">
             <table className="w-full text-right text-xs border-collapse">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-black text-slate-600">
+                <tr className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-[11px] font-black text-slate-600 dark:text-slate-300">
                   <th className="py-3 px-3 whitespace-nowrap">الموديل</th>
                   <th className="py-3 px-2 whitespace-nowrap">المصنع</th>
                   <th className="py-3 px-2 whitespace-nowrap text-center">العدد</th>
@@ -351,10 +351,10 @@ export const ModelCostingProfitabilityView: React.FC = () => {
                   <th className="py-3 px-2 whitespace-nowrap">الإكسسوارات</th>
                   <th className="py-3 px-2 whitespace-nowrap">الطباعة</th>
                   <th className="py-3 px-2 whitespace-nowrap">المكن</th>
-                  <th className="py-3 px-2 whitespace-nowrap bg-blue-50/70 text-blue-900">
+                  <th className="py-3 px-2 whitespace-nowrap bg-blue-50/70 dark:bg-blue-950/40 text-blue-900 dark:text-blue-200">
                     تكلفة القطعة
                   </th>
-                  <th className="py-3 px-2 whitespace-nowrap bg-slate-100/80 text-slate-900">
+                  <th className="py-3 px-2 whitespace-nowrap bg-slate-100/80 dark:bg-slate-800/70 text-slate-900 dark:text-slate-100">
                     سعر البيع
                   </th>
                   <th className="py-3 px-2 whitespace-nowrap">ربح القطعة</th>
@@ -362,7 +362,7 @@ export const ModelCostingProfitabilityView: React.FC = () => {
                   <th className="py-3 px-3 whitespace-nowrap">إجمالي الربح</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {models.map((row) => {
                   const isLoss = row.profit_status === 'loss';
                   const isLow = row.profit_status === 'low_margin';
@@ -373,10 +373,10 @@ export const ModelCostingProfitabilityView: React.FC = () => {
                       onClick={() => setSelectedModel(row)}
                       className={`transition cursor-pointer ${
                         isLoss
-                          ? 'bg-rose-50/60 hover:bg-rose-100/60'
+                          ? 'bg-rose-50/60 dark:bg-rose-950/40 hover:bg-rose-100/60 dark:hover:bg-rose-950/70'
                           : isLow
-                          ? 'bg-amber-50/40 hover:bg-amber-100/40'
-                          : 'hover:bg-slate-50'
+                          ? 'bg-amber-50/40 dark:bg-amber-950/40 hover:bg-amber-100/40 dark:hover:bg-amber-950/70'
+                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
                       }`}
                     >
                       <td className="py-2.5 px-3">
@@ -385,58 +385,58 @@ export const ModelCostingProfitabilityView: React.FC = () => {
                             <img
                               src={row.model_image}
                               alt={row.model_code}
-                              className="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0"
+                              className="w-10 h-10 rounded-xl object-cover border border-slate-200 dark:border-slate-800 shrink-0"
                             />
                           ) : (
-                            <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-[10px] font-black text-slate-600 shrink-0 font-mono">
+                            <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 flex items-center justify-center text-[10px] font-black text-slate-600 dark:text-slate-300 shrink-0 font-mono">
                               {toLatinDigits(row.model_code)}
                             </div>
                           )}
                           <div className="min-w-0">
-                            <div className="font-black text-slate-900 font-mono flex items-center gap-1">
+                            <div className="font-black text-slate-900 dark:text-slate-100 font-mono flex items-center gap-1">
                               <span>{toLatinDigits(row.model_code)}</span>
                               {row.missing_cost_warnings.length > 0 && (
                                 <span
                                   title={`${row.missing_cost_warnings.length} تنبيه بنود غير مسعّرة`}
-                                  className="inline-flex items-center text-amber-600"
+                                  className="inline-flex items-center text-amber-600 dark:text-amber-400"
                                 >
                                   <AlertTriangle className="w-3.5 h-3.5" />
                                 </span>
                               )}
                             </div>
-                            <div className="text-[10px] text-slate-500 truncate max-w-[140px]">
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate max-w-[140px]">
                               {row.model_type || row.status}
                             </div>
                           </div>
                         </div>
                       </td>
-                      <td className="py-2.5 px-2 text-slate-700 font-bold whitespace-nowrap">
+                      <td className="py-2.5 px-2 text-slate-700 dark:text-slate-200 font-bold whitespace-nowrap">
                         {row.factory_name || '—'}
                       </td>
                       <td className="py-2.5 px-2 text-center whitespace-nowrap">
-                        <div className="font-black font-mono text-slate-900">
+                        <div className="font-black font-mono text-slate-900 dark:text-slate-100">
                           {formatLatinNumber(row.actual_pieces)}
                         </div>
                         <div className="text-[9px] text-slate-400">{row.pieces_source}</div>
                       </td>
-                      <td className="py-2.5 px-2 font-mono font-bold text-slate-700 whitespace-nowrap">
+                      <td className="py-2.5 px-2 font-mono font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
                         {fmtMoney(row.fabric_cost)}
                       </td>
-                      <td className="py-2.5 px-2 font-mono font-bold text-slate-700 whitespace-nowrap">
+                      <td className="py-2.5 px-2 font-mono font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
                         {fmtMoney(row.accessories_cost)}
                       </td>
-                      <td className="py-2.5 px-2 font-mono font-bold text-slate-700 whitespace-nowrap">
+                      <td className="py-2.5 px-2 font-mono font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
                         {fmtMoney(row.printing_cost)}
                       </td>
-                      <td className="py-2.5 px-2 font-mono font-bold text-slate-700 whitespace-nowrap">
+                      <td className="py-2.5 px-2 font-mono font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
                         {fmtMoney(row.sewing_cost)}
                       </td>
-                      <td className="py-2.5 px-2 font-mono font-black text-blue-800 bg-blue-50/40 whitespace-nowrap">
+                      <td className="py-2.5 px-2 font-mono font-black text-blue-800 dark:text-blue-300 bg-blue-50/40 dark:bg-blue-950/40 whitespace-nowrap">
                         {fmtMoney(row.cost_per_piece)}
                       </td>
-                      <td className="py-2.5 px-2 font-mono font-black text-slate-900 bg-slate-50/60 whitespace-nowrap">
+                      <td className="py-2.5 px-2 font-mono font-black text-slate-900 dark:text-slate-100 bg-slate-50/60 dark:bg-slate-800/50 whitespace-nowrap">
                         {isUnpriced ? (
-                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 font-sans">
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 font-sans">
                             غير مسعّر
                           </span>
                         ) : (
@@ -448,10 +448,10 @@ export const ModelCostingProfitabilityView: React.FC = () => {
                           isUnpriced
                             ? 'text-slate-400'
                             : isLoss
-                            ? 'text-rose-700'
+                            ? 'text-rose-700 dark:text-rose-300'
                             : isLow
-                            ? 'text-amber-700'
-                            : 'text-emerald-700'
+                            ? 'text-amber-700 dark:text-amber-300'
+                            : 'text-emerald-700 dark:text-emerald-300'
                         }`}
                       >
                         {fmtMoney(row.profit_per_piece)}
@@ -465,8 +465,8 @@ export const ModelCostingProfitabilityView: React.FC = () => {
                               isLoss
                                 ? 'bg-rose-600 text-white'
                                 : isLow
-                                ? 'bg-amber-100 text-amber-900 border border-amber-300'
-                                : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                ? 'bg-amber-100 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-800/60'
+                                : 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60'
                             }`}
                           >
                             {fmtPct(row.profit_margin_percent)}
@@ -478,8 +478,8 @@ export const ModelCostingProfitabilityView: React.FC = () => {
                           isUnpriced
                             ? 'text-slate-400'
                             : isLoss
-                            ? 'text-rose-700'
-                            : 'text-emerald-800'
+                            ? 'text-rose-700 dark:text-rose-300'
+                            : 'text-emerald-800 dark:text-emerald-300'
                         }`}
                       >
                         {fmtMoney(row.total_expected_profit)}
@@ -501,28 +501,28 @@ export const ModelCostingProfitabilityView: React.FC = () => {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden"
+            className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden"
           >
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 {selectedModel.model_image ? (
                   <img
                     src={selectedModel.model_image}
                     alt={selectedModel.model_code}
-                    className="w-12 h-12 rounded-2xl object-cover border border-slate-200 shrink-0"
+                    className="w-12 h-12 rounded-2xl object-cover border border-slate-200 dark:border-slate-800 shrink-0"
                   />
                 ) : (
-                  <div className="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center font-black font-mono text-xs text-slate-700 shrink-0">
+                  <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 flex items-center justify-center font-black font-mono text-xs text-slate-700 dark:text-slate-200 shrink-0">
                     {toLatinDigits(selectedModel.model_code)}
                   </div>
                 )}
                 <div className="min-w-0">
-                  <h3 className="text-base font-black text-slate-900 font-mono">
+                  <h3 className="text-base font-black text-slate-900 dark:text-slate-100 font-mono">
                     تحليل تكلفة موديل {toLatinDigits(selectedModel.model_code)}
                   </h3>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     {selectedModel.factory_name || 'بدون مصنع'} • العدد الفعلي:{' '}
-                    <strong className="font-mono text-slate-800">
+                    <strong className="font-mono text-slate-800 dark:text-slate-100">
                       {formatLatinNumber(selectedModel.actual_pieces)}
                     </strong>{' '}
                     قطعة ({selectedModel.pieces_source})
@@ -532,7 +532,7 @@ export const ModelCostingProfitabilityView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setSelectedModel(null)}
-                className="p-2 rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+                className="p-2 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -541,12 +541,12 @@ export const ModelCostingProfitabilityView: React.FC = () => {
             <div className="p-5 overflow-y-auto space-y-5">
               {/* Warnings */}
               {selectedModel.missing_cost_warnings.length > 0 && (
-                <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 space-y-1.5">
-                  <div className="flex items-center gap-1.5 text-xs font-black text-amber-900">
-                    <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0" />
+                <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/60 space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-xs font-black text-amber-900 dark:text-amber-200">
+                    <ShieldAlert className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                     <span>تنبيهات بنود غير مسعّرة أو تكلفتها 0 (للدقة المحاسبية):</span>
                   </div>
-                  <ul className="list-disc pr-5 text-[11px] font-bold text-amber-900 space-y-0.5">
+                  <ul className="list-disc pr-5 text-[11px] font-bold text-amber-900 dark:text-amber-200 space-y-0.5">
                     {selectedModel.missing_cost_warnings.map((w, idx) => (
                       <li key={idx}>{toLatinDigits(w)}</li>
                     ))}
@@ -556,37 +556,37 @@ export const ModelCostingProfitabilityView: React.FC = () => {
 
               {/* Financial KPI Strip */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
-                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200">
-                  <div className="text-[10px] font-bold text-slate-500">إجمالي التكلفة</div>
-                  <div className="text-sm font-black font-mono text-slate-900 mt-0.5">
+                <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800">
+                  <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">إجمالي التكلفة</div>
+                  <div className="text-sm font-black font-mono text-slate-900 dark:text-slate-100 mt-0.5">
                     {fmtMoney(selectedModel.total_cost)}
                   </div>
                 </div>
-                <div className="p-3 rounded-2xl bg-blue-50 border border-blue-200">
-                  <div className="text-[10px] font-bold text-blue-700">تكلفة القطعة</div>
-                  <div className="text-sm font-black font-mono text-blue-900 mt-0.5">
+                <div className="p-3 rounded-2xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60">
+                  <div className="text-[10px] font-bold text-blue-700 dark:text-blue-300">تكلفة القطعة</div>
+                  <div className="text-sm font-black font-mono text-blue-900 dark:text-blue-200 mt-0.5">
                     {fmtMoney(selectedModel.cost_per_piece)}
                   </div>
                 </div>
-                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200">
-                  <div className="text-[10px] font-bold text-slate-500">سعر بيع القطعة</div>
-                  <div className="text-sm font-black font-mono text-slate-900 mt-0.5">
+                <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800">
+                  <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">سعر بيع القطعة</div>
+                  <div className="text-sm font-black font-mono text-slate-900 dark:text-slate-100 mt-0.5">
                     {selectedModel.is_priced ? fmtMoney(selectedModel.selling_price) : 'غير محدد'}
                   </div>
                 </div>
                 <div
                   className={`p-3 rounded-2xl border ${
                     selectedModel.profit_status === 'loss'
-                      ? 'bg-rose-50 border-rose-200'
-                      : 'bg-emerald-50 border-emerald-200'
+                      ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/60'
+                      : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60'
                   }`}
                 >
-                  <div className="text-[10px] font-bold text-slate-600">صافي ربح القطعة</div>
+                  <div className="text-[10px] font-bold text-slate-600 dark:text-slate-300">صافي ربح القطعة</div>
                   <div
                     className={`text-sm font-black font-mono mt-0.5 ${
                       selectedModel.profit_status === 'loss'
-                        ? 'text-rose-700'
-                        : 'text-emerald-700'
+                        ? 'text-rose-700 dark:text-rose-300'
+                        : 'text-emerald-700 dark:text-emerald-300'
                     }`}
                   >
                     {fmtMoney(selectedModel.profit_per_piece)}{' '}
@@ -601,7 +601,7 @@ export const ModelCostingProfitabilityView: React.FC = () => {
 
               {/* Cost Component Percentages */}
               <div className="space-y-2.5">
-                <h4 className="text-xs font-black text-slate-800">
+                <h4 className="text-xs font-black text-slate-800 dark:text-slate-100">
                   نسبة كل عنصر من إجمالي تكلفة الموديل
                 </h4>
                 {[
@@ -638,12 +638,12 @@ export const ModelCostingProfitabilityView: React.FC = () => {
                 ].map((c) => (
                   <div key={c.label} className="space-y-1">
                     <div className="flex items-center justify-between text-[11px] font-bold">
-                      <span className="text-slate-700">{c.label}</span>
-                      <span className="font-mono text-slate-900">
+                      <span className="text-slate-700 dark:text-slate-200">{c.label}</span>
+                      <span className="font-mono text-slate-900 dark:text-slate-100">
                         {fmtMoney(c.amount)} ج.م ({fmtPct(c.pct)})
                       </span>
                     </div>
-                    <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                    <div className="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                       <div
                         className={`h-full rounded-full ${c.barColor}`}
                         style={{ width: `${Math.min(100, Math.max(0, c.pct))}%` }}
@@ -654,11 +654,11 @@ export const ModelCostingProfitabilityView: React.FC = () => {
               </div>
             </div>
 
-            <div className="px-5 py-3 bg-slate-50 border-t border-slate-100 flex justify-end">
+            <div className="px-5 py-3 bg-slate-50 dark:bg-slate-800/70 border-t border-slate-100 dark:border-slate-800 flex justify-end">
               <button
                 type="button"
                 onClick={() => setSelectedModel(null)}
-                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-black transition cursor-pointer"
               >
                 إغلاق
               </button>

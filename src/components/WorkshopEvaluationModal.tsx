@@ -124,12 +124,12 @@ export const StarRatingPicker: React.FC<{
       <div className="flex items-center justify-between gap-2">
         <span
           className={
-            compact ? 'text-[11px] font-bold text-slate-700' : 'text-xs font-bold text-slate-700'
+            compact ? 'text-[11px] font-bold text-slate-700 dark:text-slate-200' : 'text-xs font-bold text-slate-700 dark:text-slate-200'
           }
         >
           {label}
         </span>
-        <span className="text-[11px] font-black text-amber-600 tabular-nums">
+        <span className="text-[11px] font-black text-amber-600 dark:text-amber-400 tabular-nums">
           {toLatinDigits(`${value} / 5`)}
         </span>
       </div>
@@ -148,13 +148,13 @@ export const StarRatingPicker: React.FC<{
               className={`${compact ? 'w-5 h-5' : 'w-6 h-6'} transition ${
                 star <= displayVal
                   ? 'fill-amber-400 text-amber-500'
-                  : 'fill-slate-100 text-slate-300'
+                  : 'fill-slate-100 dark:fill-slate-800 text-slate-300 dark:text-slate-600'
               }`}
             />
           </button>
         ))}
         {hint && (
-          <span className="ms-2 text-[10px] font-semibold text-slate-500 truncate">{hint}</span>
+          <span className="ms-2 text-[10px] font-semibold text-slate-500 dark:text-slate-400 truncate">{hint}</span>
         )}
       </div>
     </div>
@@ -252,9 +252,9 @@ export const InlineWorkshopEvaluationBox: React.FC<{
       : `تقييم أداء ورشة التشطيب (${workshopName})`;
 
   return (
-    <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-3 space-y-2.5">
+    <div className="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/60 dark:bg-amber-950/40 p-3 space-y-2.5">
       <label className="flex items-center justify-between gap-2 cursor-pointer">
-        <span className="flex items-center gap-1.5 text-xs font-black text-amber-900">
+        <span className="flex items-center gap-1.5 text-xs font-black text-amber-900 dark:text-amber-200">
           <Star className="w-4 h-4 fill-amber-400 text-amber-500 shrink-0" />
           <span>
             {title || defaultHeading}
@@ -277,7 +277,7 @@ export const InlineWorkshopEvaluationBox: React.FC<{
       </label>
 
       {draft.enabled && (
-        <div className="space-y-2.5 pt-2 border-t border-amber-200/80">
+        <div className="space-y-2.5 pt-2 border-t border-amber-200/80 dark:border-amber-800/60">
           {defs.map((def, idx) => (
             <StarRatingPicker
               key={def.key}
@@ -293,11 +293,11 @@ export const InlineWorkshopEvaluationBox: React.FC<{
             value={draft.notes}
             onChange={(e) => onChange({ ...draft, notes: e.target.value })}
             placeholder="ملاحظات التقييم (اختياري)..."
-            className="w-full px-3 py-1.5 rounded-xl border border-amber-200 bg-white text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-amber-400"
+            className="w-full px-3 py-1.5 rounded-xl border border-amber-200 dark:border-amber-800/60 bg-white dark:bg-slate-800/80 text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-amber-400 text-slate-900 dark:text-slate-100"
           />
-          <div className="flex items-center justify-between text-[11px] font-bold text-amber-900">
+          <div className="flex items-center justify-between text-[11px] font-bold text-amber-900 dark:text-amber-200">
             <span>المتوسط العام لهذا التقييم:</span>
-            <span className="px-2 py-0.5 rounded-full bg-amber-200/80 font-black tabular-nums">
+            <span className="px-2 py-0.5 rounded-full bg-amber-200/80 dark:bg-amber-900/50 font-black tabular-nums">
               ⭐ {avg} / 5
             </span>
           </div>
@@ -400,7 +400,7 @@ export const WorkshopEvaluationModal: React.FC<{
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+        className="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-md shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden animate-in fade-in zoom-in-95 duration-150"
         dir="rtl"
         onClick={(e) => e.stopPropagation()}
       >
@@ -433,7 +433,7 @@ export const WorkshopEvaluationModal: React.FC<{
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-3">
+          <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 p-3.5 space-y-3">
             {defs.map((def, idx) => (
               <StarRatingPicker
                 key={def.key}
@@ -446,7 +446,7 @@ export const WorkshopEvaluationModal: React.FC<{
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-600 mb-1">
+            <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
               ملاحظات التقييم (اختياري)
             </label>
             <textarea
@@ -458,27 +458,27 @@ export const WorkshopEvaluationModal: React.FC<{
                   ? 'اكتب أي ملاحظات عن دقة الطباعة أو ثبات الألوان أو موعد التسليم...'
                   : 'اكتب أي ملاحظات عن جودة الخياطة والأوفر أو الالتزام بالمقاسات والمواعيد...'
               }
-              className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-amber-400 focus:outline-none"
+              className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs focus:ring-2 focus:ring-amber-400 focus:outline-none text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
             />
           </div>
 
-          <div className="flex items-center justify-between rounded-2xl bg-amber-50 border border-amber-200 px-4 py-2.5">
-            <span className="text-xs font-bold text-amber-900">المتوسط العام للتقييم</span>
-            <span className="text-base font-black text-amber-700 tabular-nums">⭐ {avg} / 5</span>
+          <div className="flex items-center justify-between rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 px-4 py-2.5">
+            <span className="text-xs font-bold text-amber-900 dark:text-amber-200">المتوسط العام للتقييم</span>
+            <span className="text-base font-black text-amber-700 dark:text-amber-300 tabular-nums">⭐ {avg} / 5</span>
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-full text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+              className="px-4 py-2 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer"
             >
               إلغاء
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-amber-600 hover:bg-amber-700 text-white text-xs font-black shadow-sm transition disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-sm transition disabled:opacity-50 cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
               <span>{saving ? 'جارٍ الحفظ...' : 'حفظ التقييم'}</span>

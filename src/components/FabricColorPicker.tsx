@@ -93,23 +93,23 @@ export const FabricColorPicker: React.FC<FabricColorPickerProps> = ({
         type="button"
         disabled={disabled}
         onClick={() => setIsOpen((prev) => !prev)}
-        className={`w-full px-3 py-2 text-xs rounded-xl border bg-white flex items-center gap-2 text-start transition ${
-          isOpen ? 'border-amber-400 ring-2 ring-amber-200' : 'border-slate-300'
-        } ${disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:border-amber-300'}`}
+        className={`w-full px-3 py-2 text-xs rounded-xl border bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 flex items-center gap-2 text-start transition ${
+          isOpen ? 'border-amber-400 ring-2 ring-amber-200 dark:ring-amber-800/60' : 'border-slate-300 dark:border-slate-700'
+        } ${disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:border-amber-300 dark:hover:border-amber-700'}`}
       >
         {selectedColor ? (
           <span className="flex items-center gap-2 min-w-0 flex-grow">
             <span
-              className="w-4 h-4 rounded-md border border-slate-300 shrink-0"
+              className="w-4 h-4 rounded-md border border-slate-300 dark:border-slate-700 shrink-0"
               style={{ backgroundColor: selectedColor.hex_code || '#ffffff' }}
             />
-            <span className="font-black text-slate-900 shrink-0">{selectedColor.color_code}</span>
-            <span className="text-slate-600 truncate">{selectedColor.color_name || 'بدون اسم'}</span>
-            <span className="text-slate-300 shrink-0">|</span>
-            <span className="text-slate-500 truncate">{selectedFabric?.name || 'خامة غير معروفة'}</span>
+            <span className="font-black text-slate-900 dark:text-slate-100 shrink-0">{selectedColor.color_code}</span>
+            <span className="text-slate-600 dark:text-slate-300 truncate">{selectedColor.color_name || 'بدون اسم'}</span>
+            <span className="text-slate-300 dark:text-slate-600 shrink-0">|</span>
+            <span className="text-slate-500 dark:text-slate-400 truncate">{selectedFabric?.name || 'خامة غير معروفة'}</span>
           </span>
         ) : (
-          <span className="text-slate-400 flex-grow truncate">
+          <span className="text-slate-400 dark:text-slate-500 flex-grow truncate">
             -- ابحث بكود اللون أو اسم اللون أو الخامة واختر --
           </span>
         )}
@@ -119,9 +119,9 @@ export const FabricColorPicker: React.FC<FabricColorPickerProps> = ({
       </button>
 
       {isOpen && !disabled && (
-        <div className="absolute z-30 mt-1 w-full rounded-2xl border border-slate-300 bg-white shadow-xl overflow-hidden">
+        <div className="absolute z-30 mt-1 w-full rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl overflow-hidden">
           {/* حقل البحث المباشر */}
-          <div className="p-2 border-b border-slate-200 bg-slate-50">
+          <div className="p-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute top-1/2 -translate-y-1/2 start-2.5" />
               <input
@@ -130,25 +130,25 @@ export const FabricColorPicker: React.FC<FabricColorPickerProps> = ({
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="اكتب كود اللون (C-101) أو اسم اللون أو الخامة..."
-                className="w-full ps-8 pe-3 py-1.5 text-[11px] font-bold rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-amber-400"
+                className="w-full ps-8 pe-3 py-1.5 text-[11px] font-bold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 focus:outline-hidden focus:ring-2 focus:ring-amber-400 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
               />
             </div>
           </div>
 
           <div className="max-h-80 overflow-y-auto">
             {groups.length === 0 ? (
-              <div className="p-4 text-center text-[11px] font-bold text-slate-400">
+              <div className="p-4 text-center text-[11px] font-bold text-slate-400 dark:text-slate-500">
                 لا توجد خامات أو ألوان مطابقة لبحثك.
               </div>
             ) : (
               groups.map((group) => (
                 <div key={group.key}>
                   {/* شريط عنوان الخامة (فاصل واضح لكل خامة) */}
-                  <div className="sticky top-0 px-3 py-1.5 bg-slate-900 text-white flex items-center justify-between gap-2">
+                  <div className="sticky top-0 px-3 py-1.5 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border-y border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
                     <span className="text-[10px] font-black truncate">
                       🧵 {group.fabric?.name || 'خامة غير معروفة'}
                     </span>
-                    <span className="text-[9px] font-bold text-slate-300 shrink-0">
+                    <span className="text-[9px] font-bold text-slate-500 dark:text-slate-400 shrink-0">
                       {[
                         group.fabric?.unit ? `الوحدة: ${group.fabric.unit}` : '',
                         group.supplierName ? `المورد: ${group.supplierName}` : ''
@@ -158,7 +158,7 @@ export const FabricColorPicker: React.FC<FabricColorPickerProps> = ({
                     </span>
                   </div>
 
-                  <ul className="divide-y divide-slate-100">
+                  <ul className="divide-y divide-slate-100 dark:divide-slate-800">
                     {group.items.map((color) => {
                       const availableForDesign = Number(
                         (color.quantity - color.reserved_quantity).toFixed(2)
@@ -170,24 +170,24 @@ export const FabricColorPicker: React.FC<FabricColorPickerProps> = ({
                             type="button"
                             onClick={() => handleSelect(color.id)}
                             className={`w-full px-3 py-2 flex items-center gap-2 text-start transition cursor-pointer ${
-                              isSelected ? 'bg-amber-100/80' : 'hover:bg-amber-50'
+                              isSelected ? 'bg-amber-100/80 dark:bg-amber-950/50' : 'hover:bg-amber-50 dark:hover:bg-amber-950/50'
                             }`}
                           >
                             <span
-                              className="w-4 h-4 rounded-md border border-slate-300 shrink-0"
+                              className="w-4 h-4 rounded-md border border-slate-300 dark:border-slate-700 shrink-0"
                               style={{ backgroundColor: color.hex_code || '#ffffff' }}
                             />
-                            <span className="text-[11px] font-black text-slate-900 shrink-0">
+                            <span className="text-[11px] font-black text-slate-900 dark:text-slate-100 shrink-0">
                               {color.color_code}
                             </span>
-                            <span className="text-[11px] text-slate-600 truncate flex-grow">
+                            <span className="text-[11px] text-slate-600 dark:text-slate-300 truncate flex-grow">
                               {color.color_name || 'بدون اسم'}
                             </span>
                             <span
                               className={`px-1.5 py-0.5 rounded-full border text-[9px] font-black shrink-0 ${
                                 availableForDesign > 0
-                                  ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                                  : 'bg-rose-50 border-rose-300 text-rose-700'
+                                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300'
+                                  : 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800/60 text-rose-700 dark:text-rose-300'
                               }`}
                               title="المتاح للتصميم"
                             >
@@ -200,7 +200,7 @@ export const FabricColorPicker: React.FC<FabricColorPickerProps> = ({
                               الفعلي: {color.quantity}
                             </span>
                             {isSelected && (
-                              <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                              <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                             )}
                           </button>
                         </li>

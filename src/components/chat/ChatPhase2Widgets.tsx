@@ -61,8 +61,8 @@ export function renderTextWithMentions(
                 ? 'bg-amber-300 text-slate-950'
                 : 'bg-white/25 text-white'
               : isAll
-                ? 'bg-amber-100 text-amber-900 border border-amber-300'
-                : 'bg-indigo-100 text-indigo-800 border border-indigo-200'
+                ? 'bg-amber-100 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-800/60'
+                : 'bg-indigo-100 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60'
           }`}
         >
           {part}
@@ -95,14 +95,14 @@ export const ChatModelCardBubble: React.FC<ChatModelCardBubbleProps> = ({
       onClick={() => onOpenModel(snapshot)}
       className={`w-full min-w-[230px] max-w-[300px] text-start rounded-2xl overflow-hidden border transition shadow-2xs cursor-pointer group ${
         isMine
-          ? 'bg-white/12 hover:bg-white/20 border-white/25 text-white'
-          : 'bg-slate-50 hover:bg-indigo-50/70 border-slate-200 hover:border-indigo-300 text-slate-900'
+          ? 'bg-white/15 hover:bg-white/25 border-white/25 text-white'
+          : 'bg-slate-50 dark:bg-slate-900/80 hover:bg-indigo-50/70 dark:hover:bg-indigo-950/50 border-slate-200 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-indigo-600 text-slate-900 dark:text-slate-100'
       }`}
     >
       <div className="flex items-stretch gap-2.5 p-2.5">
         <div
           className={`w-16 h-16 rounded-xl overflow-hidden shrink-0 flex items-center justify-center border ${
-            isMine ? 'bg-white/10 border-white/20' : 'bg-white border-slate-200'
+            isMine ? 'bg-white/15 border-white/25' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700'
           }`}
         >
           {imgUrl ? (
@@ -120,14 +120,14 @@ export const ChatModelCardBubble: React.FC<ChatModelCardBubbleProps> = ({
           <div className="flex items-center justify-between gap-1">
             <span
               className={`text-xs font-black truncate tabular-nums ${
-                isMine ? 'text-white' : 'text-indigo-900'
+                isMine ? 'text-white' : 'text-indigo-900 dark:text-indigo-200'
               }`}
             >
               🏷️ {toLatinDigits(snapshot.model_code || 'موديل')}
             </span>
             <ExternalLink
               className={`w-3.5 h-3.5 shrink-0 opacity-75 group-hover:opacity-100 ${
-                isMine ? 'text-indigo-100' : 'text-indigo-600'
+                isMine ? 'text-indigo-100' : 'text-indigo-600 dark:text-indigo-400'
               }`}
             />
           </div>
@@ -135,7 +135,7 @@ export const ChatModelCardBubble: React.FC<ChatModelCardBubbleProps> = ({
           {snapshot.factory_name && (
             <p
               className={`text-[10px] font-bold truncate flex items-center gap-1 ${
-                isMine ? 'text-indigo-100' : 'text-slate-600'
+                isMine ? 'text-indigo-100' : 'text-slate-600 dark:text-slate-300'
               }`}
             >
               <Factory className="w-3 h-3 shrink-0" />
@@ -148,7 +148,7 @@ export const ChatModelCardBubble: React.FC<ChatModelCardBubbleProps> = ({
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black ${
                 isMine
                   ? 'bg-white/20 text-white'
-                  : 'bg-indigo-100 text-indigo-800 border border-indigo-200'
+                  : 'bg-indigo-100 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60'
               }`}
             >
               <Layers className="w-2.5 h-2.5" />
@@ -161,7 +161,7 @@ export const ChatModelCardBubble: React.FC<ChatModelCardBubbleProps> = ({
       {snapshot.description && (
         <div
           className={`px-2.5 pb-2 text-[10px] font-medium line-clamp-2 ${
-            isMine ? 'text-indigo-100/90' : 'text-slate-500'
+            isMine ? 'text-indigo-100/90' : 'text-slate-500 dark:text-slate-400'
           }`}
         >
           {snapshot.description}
@@ -171,8 +171,8 @@ export const ChatModelCardBubble: React.FC<ChatModelCardBubbleProps> = ({
       <div
         className={`px-2.5 py-1.5 text-[10px] font-black flex items-center justify-between border-t ${
           isMine
-            ? 'border-white/15 bg-black/10 text-indigo-100'
-            : 'border-slate-200/80 bg-white/80 text-indigo-700'
+            ? 'border-white/20 bg-black/15 text-indigo-100'
+            : 'border-slate-200/80 dark:border-slate-700 bg-white/80 dark:bg-slate-900/90 text-indigo-700 dark:text-indigo-300'
         }`}
       >
         <span>اضغط لفتح بطاقة الموديل</span>
@@ -219,24 +219,24 @@ export const ChatModelPickerModal: React.FC<ChatModelPickerModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-3xl w-full max-w-lg shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[82vh]"
+        className="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-lg shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col max-h-[82vh]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-          <h4 className="font-black text-slate-900 text-sm flex items-center gap-2">
-            <Tag className="w-4 h-4 text-indigo-600" />
+        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 flex items-center justify-between">
+          <h4 className="font-black text-slate-900 dark:text-slate-100 text-sm flex items-center gap-2">
+            <Tag className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
             <span>إرفاق كارت موديل في المحادثة</span>
           </h4>
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded-full hover:bg-slate-200 text-slate-500 cursor-pointer"
+            className="p-1 rounded-full hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-3.5 border-b border-slate-100">
+        <div className="p-3.5 border-b border-slate-100 dark:border-slate-800">
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
             <input
@@ -245,7 +245,7 @@ export const ChatModelPickerModal: React.FC<ChatModelPickerModalProps> = ({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="ابحث بكود الموديل، المصنع، النوع، أو المرحلة..."
-              className="w-full ps-9 pe-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:bg-white"
+              className="w-full ps-9 pe-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:bg-white dark:focus:bg-slate-800 text-slate-900 dark:text-slate-100"
             />
           </div>
         </div>
@@ -261,9 +261,9 @@ export const ChatModelPickerModal: React.FC<ChatModelPickerModalProps> = ({
                 key={m.id}
                 type="button"
                 onClick={() => onSelect(m)}
-                className="w-full text-start p-2.5 rounded-2xl bg-slate-50/80 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 transition flex items-center gap-3 cursor-pointer"
+                className="w-full text-start p-2.5 rounded-2xl bg-slate-50/80 dark:bg-slate-800/50 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 border border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700 transition flex items-center gap-3 cursor-pointer"
               >
-                <div className="w-12 h-12 rounded-xl overflow-hidden bg-white border border-slate-200 shrink-0 flex items-center justify-center">
+                <div className="w-12 h-12 rounded-xl overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shrink-0 flex items-center justify-center">
                   {m.image ? (
                     <img
                       src={resolveChatMediaUrl(m.image)}
@@ -276,14 +276,14 @@ export const ChatModelPickerModal: React.FC<ChatModelPickerModalProps> = ({
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-black text-xs text-slate-900 tabular-nums truncate">
+                    <span className="font-black text-xs text-slate-900 dark:text-slate-100 tabular-nums truncate">
                       {toLatinDigits(m.model_code)}
                     </span>
-                    <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[10px] font-black shrink-0">
+                    <span className="px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 text-[10px] font-black shrink-0">
                       {m.status}
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-500 font-semibold truncate mt-0.5">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold truncate mt-0.5">
                     {m.factory_name ? `🏭 ${m.factory_name}` : 'بدون مصنع محدد'}
                     {m.model_type ? ` • ${m.model_type}` : ''}
                   </p>
@@ -338,24 +338,24 @@ export const ChatForwardModal: React.FC<ChatForwardModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[82vh]"
+        className="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-md shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col max-h-[82vh]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-          <h4 className="font-black text-slate-900 text-sm flex items-center gap-2">
-            <Forward className="w-4 h-4 text-indigo-600" />
+        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 flex items-center justify-between">
+          <h4 className="font-black text-slate-900 dark:text-slate-100 text-sm flex items-center gap-2">
+            <Forward className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
             <span>تحويل الرسالة إلى...</span>
           </h4>
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded-full hover:bg-slate-200 text-slate-500 cursor-pointer"
+            className="p-1 rounded-full hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="px-4 py-2.5 bg-indigo-50/70 border-b border-indigo-100 text-[11px] text-indigo-900 font-bold truncate">
+        <div className="px-4 py-2.5 bg-indigo-50/70 dark:bg-indigo-950/40 border-b border-indigo-100 dark:border-indigo-800/60 text-[11px] text-indigo-900 dark:text-indigo-200 font-bold truncate">
           {message.message_type === 'model_card'
             ? `🏷️ كارت موديل: ${toLatinDigits(message.attached_model_snapshot?.model_code || '')}`
             : message.message_type === 'image'
@@ -365,13 +365,13 @@ export const ChatForwardModal: React.FC<ChatForwardModalProps> = ({
                 : message.content}
         </div>
 
-        <div className="p-3 border-b border-slate-100">
+        <div className="p-3 border-b border-slate-100 dark:border-slate-800">
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="ابحث عن محادثة أو جروب..."
-            className="w-full px-3 py-2 rounded-xl bg-slate-100 text-xs font-semibold focus:outline-hidden"
+            className="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 text-slate-900 dark:text-slate-100"
           />
         </div>
 
@@ -386,14 +386,18 @@ export const ChatForwardModal: React.FC<ChatForwardModalProps> = ({
                 className={`w-full flex items-center justify-between p-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
                   checked
                     ? 'bg-indigo-600 text-white'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-800'
+                    : 'bg-slate-50 dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100'
                 }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
                   {conv.conversation_type === 'group' ? (
                     <Users className="w-4 h-4 shrink-0" />
                   ) : (
-                    <span className="w-5 h-5 rounded-full bg-black/10 flex items-center justify-center text-[10px] font-black shrink-0">
+                    <span
+                      className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${
+                        checked ? 'bg-white/20 text-white' : 'bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
+                      }`}
+                    >
                       {conv.display_name.charAt(0)}
                     </span>
                   )}
@@ -405,15 +409,15 @@ export const ChatForwardModal: React.FC<ChatForwardModalProps> = ({
           })}
         </div>
 
-        <div className="px-4 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
-          <span className="text-[11px] font-bold text-slate-500 tabular-nums">
+        <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 flex items-center justify-between gap-2">
+          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
             محدد: {toLatinDigits(selectedIds.length)}
           </span>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+              className="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer"
             >
               إلغاء
             </button>
@@ -451,23 +455,23 @@ export const ChatAckDetailsModal: React.FC<ChatAckDetailsModalProps> = ({ messag
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[80vh]"
+        className="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-md shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col max-h-[80vh]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-3.5 border-b border-slate-200 bg-emerald-50/70 flex items-center justify-between">
+        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-emerald-50/70 dark:bg-emerald-950/40 flex items-center justify-between">
           <div>
-            <h4 className="font-black text-emerald-950 text-sm flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            <h4 className="font-black text-emerald-950 dark:text-emerald-200 text-sm flex items-center gap-1.5">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               <span>تفاصيل تأكيد العلم والتنفيذ</span>
             </h4>
-            <p className="text-[11px] font-bold text-emerald-700 tabular-nums mt-0.5">
+            <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 tabular-nums mt-0.5">
               أكّده: {toLatinDigits(message.ack_count || 0)} / {toLatinDigits(message.total_recipients || 0)}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded-full hover:bg-emerald-100 text-emerald-700 cursor-pointer"
+            className="p-1 rounded-full hover:bg-emerald-100 dark:hover:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -475,12 +479,12 @@ export const ChatAckDetailsModal: React.FC<ChatAckDetailsModalProps> = ({ messag
 
         <div className="flex-1 overflow-y-auto p-4 space-y-4 min-h-0">
           <div className="space-y-1.5">
-            <h5 className="text-xs font-black text-emerald-700 flex items-center gap-1.5">
+            <h5 className="text-xs font-black text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>أكّدوا العلم والتنفيذ ({toLatinDigits(acked.length)})</span>
             </h5>
             {acked.length === 0 ? (
-              <p className="text-[11px] text-slate-400 bg-slate-50 rounded-xl p-2.5">
+              <p className="text-[11px] text-slate-400 bg-slate-50 dark:bg-slate-800/70 rounded-xl p-2.5">
                 لم يؤكد أي عضو بعد.
               </p>
             ) : (
@@ -488,10 +492,10 @@ export const ChatAckDetailsModal: React.FC<ChatAckDetailsModalProps> = ({ messag
                 {acked.map((item) => (
                   <div
                     key={item.user_key}
-                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-xs"
+                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/60 text-xs"
                   >
-                    <span className="font-bold text-slate-800">{item.user_name}</span>
-                    <span className="text-[10px] font-bold text-emerald-700 tabular-nums">
+                    <span className="font-bold text-slate-800 dark:text-slate-100">{item.user_name}</span>
+                    <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
                       {item.acknowledged_at ? formatLatinDateTime(item.acknowledged_at) : '—'}
                     </span>
                   </div>
@@ -501,12 +505,12 @@ export const ChatAckDetailsModal: React.FC<ChatAckDetailsModalProps> = ({ messag
           </div>
 
           <div className="space-y-1.5">
-            <h5 className="text-xs font-black text-amber-700 flex items-center gap-1.5">
+            <h5 className="text-xs font-black text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5" />
               <span>لم يؤكدوا بعد ({toLatinDigits(pending.length)})</span>
             </h5>
             {pending.length === 0 ? (
-              <p className="text-[11px] font-bold text-emerald-700 bg-emerald-50 rounded-xl p-2.5">
+              <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 rounded-xl p-2.5">
                 🎉 جميع أعضاء المحادثة أكّدوا العلم والتنفيذ!
               </p>
             ) : (
@@ -514,10 +518,10 @@ export const ChatAckDetailsModal: React.FC<ChatAckDetailsModalProps> = ({ messag
                 {pending.map((item) => (
                   <div
                     key={item.user_key}
-                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-50/70 border border-amber-200/80 text-xs"
+                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 text-xs"
                   >
-                    <span className="font-bold text-slate-800">{item.user_name}</span>
-                    <span className="text-[10px] font-bold text-amber-700">بانتظار التأكيد</span>
+                    <span className="font-bold text-slate-800 dark:text-slate-100">{item.user_name}</span>
+                    <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300">بانتظار التأكيد</span>
                   </div>
                 ))}
               </div>
@@ -554,8 +558,8 @@ export const ChatMediaDrawer: React.FC<ChatMediaDrawerProps> = ({
   const modelCards = media?.model_cards || [];
 
   return (
-    <div className="border-b border-slate-200 bg-slate-50/95 shrink-0 max-h-72 flex flex-col">
-      <div className="px-3.5 py-2 border-b border-slate-200 flex items-center justify-between gap-2 bg-white">
+    <div className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/95 dark:bg-slate-800/50 shrink-0 max-h-72 flex flex-col">
+      <div className="px-3.5 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-white dark:bg-slate-900">
         <div className="flex items-center gap-1.5 flex-wrap">
           <button
             type="button"
@@ -563,7 +567,7 @@ export const ChatMediaDrawer: React.FC<ChatMediaDrawerProps> = ({
             className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-black transition cursor-pointer ${
               tab === 'images'
                 ? 'bg-indigo-600 text-white'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
             }`}
           >
             <ImageIcon className="w-3.5 h-3.5" />
@@ -575,7 +579,7 @@ export const ChatMediaDrawer: React.FC<ChatMediaDrawerProps> = ({
             className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-black transition cursor-pointer ${
               tab === 'voices'
                 ? 'bg-indigo-600 text-white'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
             }`}
           >
             <Mic className="w-3.5 h-3.5" />
@@ -587,7 +591,7 @@ export const ChatMediaDrawer: React.FC<ChatMediaDrawerProps> = ({
             className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-black transition cursor-pointer ${
               tab === 'model_cards'
                 ? 'bg-indigo-600 text-white'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
             }`}
           >
             <Tag className="w-3.5 h-3.5" />
@@ -598,7 +602,7 @@ export const ChatMediaDrawer: React.FC<ChatMediaDrawerProps> = ({
         <button
           type="button"
           onClick={onClose}
-          className="p-1 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer"
+          className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-pointer"
           title="إغلاق الدرج"
         >
           <X className="w-4 h-4" />
@@ -618,7 +622,7 @@ export const ChatMediaDrawer: React.FC<ChatMediaDrawerProps> = ({
                   key={m.id}
                   type="button"
                   onClick={() => onOpenImage(resolveChatMediaUrl(m.media_url))}
-                  className="aspect-square rounded-xl overflow-hidden border border-slate-200 bg-white hover:ring-2 hover:ring-indigo-500 transition cursor-pointer"
+                  className="aspect-square rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:ring-2 hover:ring-indigo-500 transition cursor-pointer"
                 >
                   <img
                     src={resolveChatMediaUrl(m.media_url)}
@@ -639,12 +643,12 @@ export const ChatMediaDrawer: React.FC<ChatMediaDrawerProps> = ({
               {voices.map((m) => (
                 <div
                   key={m.id}
-                  className="bg-white rounded-xl border border-slate-200 p-2 flex flex-wrap items-center justify-between gap-2"
+                  className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-2 flex flex-wrap items-center justify-between gap-2"
                 >
-                  <div className="text-[11px] font-bold text-slate-700">
+                  <div className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
                     <span>{m.sender_name}</span>
                     <span className="text-slate-400 mx-1.5">•</span>
-                    <span className="tabular-nums text-slate-500">
+                    <span className="tabular-nums text-slate-500 dark:text-slate-400">
                       {formatLatinTime(m.created_at, { hour: '2-digit', minute: '2-digit' })}
                     </span>
                   </div>
@@ -699,17 +703,17 @@ export const ChatModelQuickPreviewModal: React.FC<ChatModelQuickPreviewModalProp
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-3xl w-full max-w-sm shadow-2xl border border-slate-200 overflow-hidden"
+        className="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-sm shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-3.5 border-b border-slate-200 bg-indigo-50/70 flex items-center justify-between">
-          <h4 className="font-black text-indigo-950 text-sm tabular-nums">
+        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-indigo-50/70 dark:bg-indigo-950/40 flex items-center justify-between">
+          <h4 className="font-black text-indigo-950 dark:text-indigo-200 text-sm tabular-nums">
             🏷️ بطاقة موديل {toLatinDigits(snapshot.model_code)}
           </h4>
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded-full hover:bg-indigo-100 text-indigo-700 cursor-pointer"
+            className="p-1 rounded-full hover:bg-indigo-100 dark:hover:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -720,29 +724,29 @@ export const ChatModelQuickPreviewModal: React.FC<ChatModelQuickPreviewModalProp
             <img
               src={resolveChatMediaUrl(snapshot.image)}
               alt={snapshot.model_code}
-              className="w-full max-h-56 object-contain rounded-2xl bg-slate-50 border border-slate-200"
+              className="w-full max-h-56 object-contain rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800"
             />
           )}
           <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800">
               <span className="text-[10px] font-bold text-slate-400 block">المصنع / البراند</span>
-              <span className="font-black text-slate-800">{snapshot.factory_name || '—'}</span>
+              <span className="font-black text-slate-800 dark:text-slate-100">{snapshot.factory_name || '—'}</span>
             </div>
-            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800">
               <span className="text-[10px] font-bold text-slate-400 block">المرحلة الحالية</span>
-              <span className="font-black text-indigo-700">{snapshot.status || '—'}</span>
+              <span className="font-black text-indigo-700 dark:text-indigo-300">{snapshot.status || '—'}</span>
             </div>
           </div>
           {snapshot.model_type && (
-            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 text-xs">
               <span className="text-[10px] font-bold text-slate-400 block">النوع</span>
-              <span className="font-bold text-slate-800">{snapshot.model_type}</span>
+              <span className="font-bold text-slate-800 dark:text-slate-100">{snapshot.model_type}</span>
             </div>
           )}
           {snapshot.description && (
-            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 text-xs">
               <span className="text-[10px] font-bold text-slate-400 block">الوصف / الملاحظات</span>
-              <p className="font-semibold text-slate-700 whitespace-pre-wrap mt-0.5">
+              <p className="font-semibold text-slate-700 dark:text-slate-200 whitespace-pre-wrap mt-0.5">
                 {snapshot.description}
               </p>
             </div>

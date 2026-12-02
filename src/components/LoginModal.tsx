@@ -48,27 +48,27 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onSuccess }) => {
   };
 
   return (
-    <div className="min-h-screen w-full overflow-x-hidden bg-slate-900/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
-      <div className="bg-white rounded-3xl p-5 sm:p-8 max-w-md w-full shadow-2xl border border-slate-100 text-center animate-in fade-in zoom-in-95 duration-200">
-        <div className="w-16 h-16 rounded-3xl bg-slate-900 text-white flex items-center justify-center mx-auto mb-4 text-3xl shadow-lg overflow-hidden p-1.5">
+    <div className="min-h-screen w-full overflow-x-hidden bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-3 sm:p-4">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-8 max-w-md w-full shadow-sm border border-slate-200 dark:border-slate-800 text-center animate-in fade-in zoom-in-95 duration-200">
+        <div className="w-16 h-16 rounded-2xl bg-indigo-600 text-white flex items-center justify-center mx-auto mb-4 text-3xl shadow-sm overflow-hidden p-1.5">
           {isImageLogo ? (
             <img
               src={siteLogo}
               alt={siteName}
-              className="w-full h-full object-contain rounded-2xl bg-white"
+              className="w-full h-full object-contain rounded-xl bg-white"
             />
           ) : (
             <span>{siteLogo}</span>
           )}
         </div>
 
-        <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mb-1">
+        <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight mb-1">
           تسجيل الدخول
         </h2>
-        <p className="text-slate-500 text-xs mb-6">{siteName}</p>
+        <p className="text-slate-500 dark:text-slate-400 text-xs mb-6">{siteName}</p>
 
         {error && (
-          <div className="mb-4 p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
+          <div className="mb-4 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-800 dark:text-rose-300 text-xs font-bold">
             {error}
           </div>
         )}
@@ -82,7 +82,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onSuccess }) => {
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="اسم المستخدم"
-              className="w-full px-4 py-3 rounded-2xl border border-slate-300 text-sm focus:ring-2 focus:ring-slate-900 focus:outline-hidden pe-10 disabled:opacity-60"
+              className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-hidden pe-10 disabled:opacity-60 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 bg-white dark:bg-slate-800/80"
             />
             <User className="w-4 h-4 text-slate-400 absolute end-3.5 top-1/2 -translate-y-1/2" />
           </div>
@@ -95,7 +95,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onSuccess }) => {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="كلمة المرور"
-              className="w-full px-4 py-3 rounded-2xl border border-slate-300 text-sm focus:ring-2 focus:ring-slate-900 focus:outline-hidden pe-10 disabled:opacity-60"
+              className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-hidden pe-10 disabled:opacity-60 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 bg-white dark:bg-slate-800/80"
             />
             <Lock className="w-4 h-4 text-slate-400 absolute end-3.5 top-1/2 -translate-y-1/2" />
           </div>
@@ -103,7 +103,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onSuccess }) => {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full py-3.5 rounded-full bg-slate-900 hover:bg-slate-800 disabled:bg-slate-600 text-white font-extrabold text-sm transition shadow-lg cursor-pointer flex items-center justify-center gap-2"
+            className="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white font-extrabold text-sm transition shadow-sm cursor-pointer flex items-center justify-center gap-2"
           >
             {isSubmitting ? (
               <>

@@ -615,28 +615,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Top Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+          <h2 className="text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
             <span>⚙️ إعدادات النظام والصلاحيات والإعدادات العامة</span>
           </h2>
-          <p className="text-slate-500 text-sm mt-0.5">
+          <p className="text-slate-500 dark:text-slate-400 text-sm mt-0.5">
             إدارة الحسابات، الصلاحيات الديناميكية، إعدادات الموقع والأدوات العامة، فئات المقاسات، والموردين
           </p>
         </div>
 
         {/* Top Settings Tabs */}
-        <div className="flex items-center gap-1.5 bg-slate-100 p-1.5 rounded-2xl border border-slate-200/80 flex-wrap">
+        <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 flex-wrap">
           {hasUsersPerm && (
             <button
               onClick={() => setActiveTab('users')}
               className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 activeTab === 'users'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-700'
               }`}
             >
               <Users className="w-3.5 h-3.5" />
               <span>إدارة الموظفين</span>
-              <span className="px-1.5 py-0.2 bg-slate-200 text-slate-800 text-[10px] rounded-full">
+              <span className="px-1.5 py-0.2 bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-100 text-[10px] rounded-full">
                 {visibleUsers.length}
               </span>
             </button>
@@ -648,7 +648,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 activeTab === 'roles'
                   ? 'bg-indigo-600 text-white shadow-xs'
-                  : 'text-indigo-700 hover:text-indigo-900 hover:bg-indigo-50 font-bold'
+                  : 'text-indigo-700 dark:text-indigo-300 hover:text-indigo-900 dark:hover:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 font-bold'
               }`}
             >
               <ShieldCheck className="w-3.5 h-3.5" />
@@ -662,7 +662,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 activeTab === 'global_settings'
                   ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'text-emerald-700 hover:text-emerald-900 hover:bg-emerald-50 font-bold'
+                  : 'text-emerald-700 dark:text-emerald-300 hover:text-emerald-900 dark:hover:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 font-bold'
               }`}
             >
               <Globe className="w-3.5 h-3.5" />
@@ -675,8 +675,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onClick={() => setActiveTab('sizes_suppliers')}
               className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 activeTab === 'sizes_suppliers'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-700'
               }`}
             >
               <Sliders className="w-3.5 h-3.5" />
@@ -690,7 +690,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 activeTab === 'nav_customization'
                   ? 'bg-violet-600 text-white shadow-xs'
-                  : 'text-violet-700 hover:text-violet-900 hover:bg-violet-50 font-bold'
+                  : 'text-violet-700 dark:text-violet-300 hover:text-violet-900 dark:hover:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-950/50 font-bold'
               }`}
             >
               <Palette className="w-3.5 h-3.5" />
@@ -703,7 +703,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
               activeTab === 'search_shortcuts'
                 ? 'bg-indigo-600 text-white shadow-xs'
-                : 'text-indigo-700 hover:text-indigo-900 hover:bg-indigo-50 font-bold'
+                : 'text-indigo-700 dark:text-indigo-300 hover:text-indigo-900 dark:hover:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 font-bold'
             }`}
           >
             <Keyboard className="w-3.5 h-3.5" />
@@ -713,7 +713,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {hasAuditLogsPerm && (
             <button
               onClick={onOpenLogs}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-200/60 transition cursor-pointer"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-700 transition cursor-pointer"
             >
               <History className="w-3.5 h-3.5" />
               <span>سجل التدقيق</span>
@@ -725,14 +725,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Backup & Selective Factory Reset */}
       <div className="grid gap-4 lg:grid-cols-2">
         {/* Full backup (permission-aware) */}
-        <div className="bg-white rounded-3xl border border-emerald-200 shadow-xs p-5 space-y-3">
+        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-emerald-200 dark:border-emerald-800/60 shadow-xs p-5 space-y-3">
           <div className="flex items-start gap-3">
-            <div className="p-2.5 rounded-2xl bg-emerald-50 text-emerald-600">
+            <div className="p-2.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
               <FileText className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-sm font-black text-slate-900">نسخة احتياطية كاملة (Excel / ZIP)</h3>
-              <p className="text-[11px] font-semibold text-slate-500 leading-relaxed mt-1">
+              <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">نسخة احتياطية كاملة (Excel / ZIP)</h3>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 leading-relaxed mt-1">
                 تنزيل حزمة ZIP تضم كل الأقسام المتاحة لك كملفات CSV تُفتح في Excel. أعمدة الأسعار
                 والرواتب تُخفى تلقائياً بحسب صلاحياتك.
               </p>
@@ -742,7 +742,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             type="button"
             onClick={handleExportFullBackup}
             disabled={backupBusy}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-md transition disabled:opacity-60 cursor-pointer"
+            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-black shadow-xs transition disabled:opacity-60 cursor-pointer"
           >
             <FileText className="w-4 h-4" />
             <span>{backupBusy ? 'جارٍ تجهيز النسخة...' : '📊 تصدير نسخة احتياطية كاملة'}</span>
@@ -751,16 +751,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         {/* فحص واسترداد خامات الموديلات المحذوفة سابقاً — sudo / مدير النظام */}
         {(isSudo || canManagePermissions()) && (
-          <div className="bg-white rounded-3xl border border-indigo-200 shadow-xs p-5 space-y-3">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-indigo-200 dark:border-indigo-800/60 shadow-xs p-5 space-y-3">
             <div className="flex items-start gap-3">
-              <div className="p-2.5 rounded-2xl bg-indigo-50 text-indigo-600">
+              <div className="p-2.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400">
                 <RotateCcw className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-sm font-black text-slate-900">
+                <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">
                   استرداد خامات الموديلات المحذوفة سابقاً
                 </h3>
-                <p className="text-[11px] font-semibold text-slate-500 leading-relaxed mt-1">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 leading-relaxed mt-1">
                   فحص آمن للموديلات المحذوفة سابقاً وإعادة ما صُرف فعلياً من قماش وإكسسوارات
                   إلى المخزن. لا يُكرَّر الاسترداد أبداً حتى عند الضغط أكثر من مرة.
                 </p>
@@ -768,8 +768,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
 
             {refundReport && (
-              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2 max-h-60 overflow-y-auto">
-                <p className="text-[11px] font-black text-slate-700">
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 p-3 space-y-2 max-h-60 overflow-y-auto">
+                <p className="text-[11px] font-black text-slate-700 dark:text-slate-200">
                   نتيجة الفحص: {refundReport.total_models_refunded ?? 0} موديل تم استرداد أرصدته
                   {Number(refundReport.total_deleted_models ?? 0) > 0
                     ? ` (من إجمالي ${refundReport.total_deleted_models} موديل محذوف)`
@@ -778,13 +778,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {(refundReport.refunded_models || []).map((m: any) => (
                   <div
                     key={m.model_id || m.model_code}
-                    className="border border-slate-200 rounded-lg p-2 space-y-0.5"
+                    className="border border-slate-200 dark:border-slate-800 rounded-lg p-2 space-y-0.5"
                   >
-                    <p className="text-[11px] font-black text-slate-800">{m.model_code}</p>
+                    <p className="text-[11px] font-black text-slate-800 dark:text-slate-100">{m.model_code}</p>
                     {(m.fabric_details || []).map((f: any) => (
                       <p
                         key={`fab-${m.model_code}-${f.color_id}`}
-                        className="text-[10px] font-semibold text-slate-600"
+                        className="text-[10px] font-semibold text-slate-600 dark:text-slate-300"
                       >
                         قماش: {f.fabric_name} ({f.color_code}) +{f.quantity} {f.unit}
                       </p>
@@ -792,7 +792,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     {(m.accessory_details || []).map((a: any) => (
                       <p
                         key={`acc-${m.model_code}-${a.accessory_id}`}
-                        className="text-[10px] font-semibold text-slate-600"
+                        className="text-[10px] font-semibold text-slate-600 dark:text-slate-300"
                       >
                         إكسسوار: {a.accessory_name} ({a.accessory_code}) +{a.quantity} {a.unit}
                       </p>
@@ -820,14 +820,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         {/* Selective factory reset — sudo only */}
         {isSudo && (
-          <div className="bg-white rounded-3xl border border-rose-200 shadow-xs p-5 space-y-3">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-rose-200 dark:border-rose-800/60 shadow-xs p-5 space-y-3">
             <div className="flex items-start gap-3">
-              <div className="p-2.5 rounded-2xl bg-rose-50 text-rose-600">
+              <div className="p-2.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400">
                 <RotateCcw className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-sm font-black text-slate-900">تصفير بيانات المصنع (Sudo فقط)</h3>
-                <p className="text-[11px] font-semibold text-slate-500 leading-relaxed mt-1">
+                <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">تصفير بيانات المصنع (Sudo فقط)</h3>
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 leading-relaxed mt-1">
                   حذف نهائي وانتقائي للبيانات المحددة داخل معاملة واحدة. لا يمكن التراجع — خذ نسخة
                   احتياطية أولاً.
                 </p>
@@ -835,7 +835,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
 
             <div className="space-y-2 max-h-64 overflow-y-auto pe-1">
-              <label className="flex items-center gap-2 text-[11px] font-black text-slate-700 cursor-pointer">
+              <label className="flex items-center gap-2 text-[11px] font-black text-slate-700 dark:text-slate-200 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={resetSections.length === FACTORY_RESET_OPTIONS.length}
@@ -851,7 +851,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {FACTORY_RESET_OPTIONS.map((option) => (
                 <label
                   key={option.key}
-                  className="flex items-start gap-2 rounded-xl border border-slate-200 p-2.5 hover:bg-slate-50 transition cursor-pointer"
+                  className="flex items-start gap-2 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition cursor-pointer"
                 >
                   <input
                     type="checkbox"
@@ -860,15 +860,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     className="mt-0.5 w-3.5 h-3.5 accent-rose-600"
                   />
                   <span>
-                    <span className="block text-[11px] font-black text-slate-800">{option.label}</span>
-                    <span className="block text-[10px] font-semibold text-slate-500">{option.hint}</span>
+                    <span className="block text-[11px] font-black text-slate-800 dark:text-slate-100">{option.label}</span>
+                    <span className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400">{option.hint}</span>
                   </span>
                 </label>
               ))}
             </div>
 
             <div>
-              <label className="block text-[11px] font-black text-slate-700 mb-1">
+              <label className="block text-[11px] font-black text-slate-700 dark:text-slate-200 mb-1">
                 للتأكيد اكتب كلمة «تأكيد»
               </label>
               <input
@@ -876,20 +876,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 value={resetConfirmText}
                 onChange={(e) => setResetConfirmText(e.target.value)}
                 placeholder="تأكيد"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-rose-200 bg-rose-50/40 text-xs font-black text-rose-800 focus:ring-2 focus:ring-rose-200 focus:outline-hidden"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-rose-200 dark:border-rose-800/60 bg-rose-50/40 dark:bg-rose-950/40 text-xs font-black text-rose-800 dark:text-rose-300 focus:ring-2 focus:ring-rose-200 dark:focus:ring-rose-900/40 focus:outline-hidden"
               />
             </div>
 
             {resetSummary && (
-              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-1">
-                <p className="text-[11px] font-black text-slate-700">نتيجة آخر تصفير:</p>
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 p-3 space-y-1">
+                <p className="text-[11px] font-black text-slate-700 dark:text-slate-200">نتيجة آخر تصفير:</p>
                 {Object.entries(resetSummary).map(([label, count]) => (
                   <p
                     key={label}
-                    className="text-[10px] font-semibold text-slate-600 flex items-center justify-between gap-2"
+                    className="text-[10px] font-semibold text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2"
                   >
                     <span>{label}</span>
-                    <span className="font-black text-slate-900">{count}</span>
+                    <span className="font-black text-slate-900 dark:text-slate-100">{count}</span>
                   </p>
                 ))}
               </div>
@@ -917,17 +917,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {activeTab === 'global_settings' && hasGlobalSettingsPerm && (
         <div className="space-y-6">
         <form onSubmit={handleSaveGlobalSettings} className="space-y-6">
-          <div className="bg-white rounded-3xl p-4 sm:p-6 border border-slate-200/80 shadow-xs space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="p-2.5 rounded-2xl bg-emerald-600 text-white shadow-xs shrink-0">
                   <Globe className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-base sm:text-lg font-black text-slate-900">
+                  <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100">
                     الإعدادات والأدوات العامة (Global Settings & General Tools)
                   </h3>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     تحكم ديناميكي في هوية الموقع، نصوص الرسائل، واختيار الإكسسوارات المفضلة/الدائمة للاستخدام السريع في التصميم.
                   </p>
                 </div>
@@ -936,7 +936,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="submit"
                 disabled={logoUploading || (!canEditHeaderSettings() && !canEditMessageTemplates())}
-                className="w-full sm:w-auto justify-center px-6 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black text-xs shadow-md shadow-emerald-600/20 transition flex items-center gap-2 cursor-pointer shrink-0"
+                className="w-full sm:w-auto justify-center px-6 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-black text-xs shadow-sm transition flex items-center gap-2 cursor-pointer shrink-0"
               >
                 <Save className="w-4 h-4" />
                 <span>حفظ وتطبيق الإعدادات العامة</span>
@@ -944,13 +944,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
 
             {/* Part A: Header, Logo & Footer Settings (Controlled by edit_header_settings) */}
-            <div className="bg-slate-50/70 rounded-3xl p-4 sm:p-5 border border-slate-200/90 space-y-4">
+            <div className="bg-slate-50/70 dark:bg-slate-800/50 rounded-3xl p-4 sm:p-5 border border-slate-200/90 dark:border-slate-800 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+                <h4 className="font-extrabold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
                   <span>🏢 هوية الموقع والهيدر والفوتر (Header, Logo & Footer)</span>
                 </h4>
                 {!canEditHeaderSettings() && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 text-[10px] font-bold">
                     <Lock className="w-3 h-3" />
                     للعرض فقط (يتطلب صلاحية تعديل الهيدر)
                   </span>
@@ -959,7 +959,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="min-w-0">
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
                     اسم الموقع / المصنع (يظهر في القائمة والمطبوعات) *
                   </label>
                   <input
@@ -969,17 +969,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     value={siteName}
                     onChange={(e) => setSiteName(e.target.value)}
                     placeholder="مثال: مصنع النور للملابس الجاهزة"
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold focus:ring-2 focus:ring-emerald-500 focus:outline-hidden disabled:opacity-60"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-bold focus:ring-2 focus:ring-emerald-500 focus:outline-hidden disabled:opacity-60 text-slate-900 dark:text-slate-100"
                   />
                 </div>
 
                 <div className="min-w-0">
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
                     شعار الموقع (Logo — رابط صورة، رفع ملف، أو رمز)
                   </label>
                   <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                     <div className="flex items-center gap-2 flex-1 min-w-0">
-                      <div className="w-11 h-11 rounded-xl bg-white border border-slate-300 flex items-center justify-center shrink-0 overflow-hidden shadow-2xs">
+                      <div className="w-11 h-11 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 flex items-center justify-center shrink-0 overflow-hidden shadow-2xs">
                         {isImageLogo ? (
                           <img src={siteLogo} alt="Logo Preview" className="w-full h-full object-contain p-1" />
                         ) : (
@@ -992,13 +992,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         value={siteLogo}
                         onChange={(e) => setSiteLogo(e.target.value)}
                         placeholder="رابط الشعار أو رمز (🏭)"
-                        className="flex-1 min-w-0 w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden disabled:opacity-60"
+                        className="flex-1 min-w-0 w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden disabled:opacity-60 text-slate-900 dark:text-slate-100"
                       />
                     </div>
                     {canEditHeaderSettings() && (
                       <label
                         className={`w-full sm:w-auto justify-center px-3.5 py-2.5 rounded-xl text-white text-xs font-bold cursor-pointer flex items-center gap-1.5 shrink-0 transition ${
-                          logoUploading ? 'bg-slate-400 cursor-wait' : 'bg-slate-900 hover:bg-slate-800'
+                          logoUploading ? 'bg-slate-400 dark:bg-slate-600 cursor-wait' : 'bg-indigo-600 hover:bg-indigo-700'
                         }`}
                       >
                         <Upload className="w-3.5 h-3.5" />
@@ -1014,12 +1014,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     )}
                   </div>
                   {logoUploadError && (
-                    <p className="text-[10px] font-bold text-rose-600 mt-1">{logoUploadError}</p>
+                    <p className="text-[10px] font-bold text-rose-600 dark:text-rose-400 mt-1">{logoUploadError}</p>
                   )}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
                     النص التعريفي في الفوتر (Footer Title)
                   </label>
                   <input
@@ -1028,12 +1028,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     value={footerTitle}
                     onChange={(e) => setFooterTitle(e.target.value)}
                     placeholder="🏭 نظام إدارة المصنع المتكامل - مصانع الملابس الجاهزة"
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-hidden disabled:opacity-60"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-hidden disabled:opacity-60 text-slate-900 dark:text-slate-100"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
                     جملة حقوق الملكية في الفوتر (Copyright Text) *
                   </label>
                   <input
@@ -1043,25 +1043,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     value={copyrightText}
                     onChange={(e) => setCopyrightText(e.target.value)}
                     placeholder="تم التطوير لدعم دورة الإنتاج الشاملة © 2026"
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-hidden disabled:opacity-60"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-hidden disabled:opacity-60 text-slate-900 dark:text-slate-100"
                   />
                 </div>
               </div>
             </div>
 
             {/* Part B: General Tools - entry point to the dedicated manager (groups + favorites) */}
-            <div className="bg-amber-50/40 rounded-3xl p-5 border border-amber-200/90 space-y-4">
+            <div className="bg-amber-50/40 dark:bg-amber-950/40 rounded-3xl p-5 border border-amber-200/90 dark:border-amber-800/60 space-y-4">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div>
-                  <h4 className="font-extrabold text-sm text-amber-950 flex items-center gap-2">
+                  <h4 className="font-extrabold text-sm text-amber-950 dark:text-amber-200 flex items-center gap-2">
                     <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
                     <span>🛠️ الأدوات العامة ومجموعات الإكسسوارات</span>
                   </h4>
-                  <p className="text-xs text-slate-600 mt-0.5">
+                  <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
                     أدِر الإكسسوارات المفضلة (الأزرار السريعة) ومجموعات الأدوات الجاهزة (مثل تيكتات بيبي مقاسات 2-5) من شاشة مخصصة واحدة، لتظهر كأزرار إضافة سريعة داخل شاشة التصميم.
                   </p>
                 </div>
-                <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-xs font-black">
+                <span className="px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-800/60 text-xs font-black">
                   {(globalSettings.accessory_groups || []).length} مجموعة •{' '}
                   {(globalSettings.favorite_accessory_ids || []).length} أداة مفضلة
                 </span>
@@ -1070,7 +1070,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="button"
                 onClick={() => setAccessoryManagerOpen(true)}
-                className="w-full sm:w-auto px-5 py-2.5 rounded-full bg-amber-500 hover:bg-amber-600 text-white font-black text-xs shadow-md shadow-amber-500/20 transition flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full sm:w-auto px-5 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Sliders className="w-4 h-4" />
                 <span>فتح مدير الأدوات العامة والمجموعات</span>
@@ -1078,14 +1078,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
 
             {/* Part C: Message Templates & Default Sewing Print Instructions */}
-            <div className="bg-emerald-50/40 rounded-3xl p-4 sm:p-5 border border-emerald-200/90 space-y-5">
+            <div className="bg-emerald-50/40 dark:bg-emerald-950/40 rounded-3xl p-4 sm:p-5 border border-emerald-200/90 dark:border-emerald-800/60 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="font-extrabold text-sm text-emerald-950 flex items-center gap-2">
-                  <MessageCircle className="w-4 h-4 text-emerald-600" />
+                <h4 className="font-extrabold text-sm text-emerald-950 dark:text-emerald-200 flex items-center gap-2">
+                  <MessageCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                   <span>💬 نصوص الرسائل الجاهزة وتعليمات طباعة المكن الافتراضية</span>
                 </h4>
                 {!canEditMessageTemplates() && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 text-[10px] font-bold">
                     <Lock className="w-3 h-3" />
                     للعرض فقط (يتطلب صلاحية تعديل الرسائل)
                   </span>
@@ -1094,10 +1094,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 {/* WhatsApp Supplier Message Template */}
-                <div className="bg-white p-4 rounded-2xl border border-emerald-200 space-y-2">
+                <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-emerald-200 dark:border-emerald-800/60 space-y-2">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-black text-slate-900 flex items-center gap-1.5">
-                      <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
+                    <label className="text-xs font-black text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                      <MessageCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                       <span>نص رسالة الواتساب الجاهزة للموردين:</span>
                     </label>
                     {canEditMessageTemplates() && (
@@ -1108,7 +1108,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             'السلام عليكم ورحمة الله، مطلوب طلبية توريد عاجلة لمصنعنا:\n- الصنف / الخامة: {item_name}\n- الكود / اللون: {code}\n- الكمية المطلوبة: {quantity} {unit}\n- الرصيد الحالي بالمخزن: {available} {unit}\nبرجاء التأكيد وتحديد موعد الشحن. شكراً لكم.'
                           )
                         }
-                        className="text-[10px] font-bold text-slate-500 hover:text-emerald-700 flex items-center gap-1 cursor-pointer"
+                        className="text-[10px] font-bold text-slate-500 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 flex items-center gap-1 cursor-pointer"
                       >
                         <RotateCcw className="w-3 h-3" />
                         <span>استعادة الافتراضي</span>
@@ -1120,23 +1120,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     disabled={!canEditMessageTemplates()}
                     value={whatsappTemplate}
                     onChange={(e) => setWhatsappTemplate(e.target.value)}
-                    className="w-full p-3 rounded-xl border border-slate-300 text-xs font-semibold leading-relaxed focus:ring-2 focus:ring-emerald-500 focus:outline-hidden disabled:opacity-60"
+                    className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold leading-relaxed focus:ring-2 focus:ring-emerald-500 focus:outline-hidden disabled:opacity-60 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                   />
-                  <p className="text-[10px] text-slate-500 leading-normal">
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-normal">
                     المتغيرات المتاحة للاستبدال التلقائي:{' '}
-                    <code className="bg-slate-100 px-1 rounded text-emerald-800">{'{item_name}'}</code> اسم الخامة/الإكسسوار،{' '}
-                    <code className="bg-slate-100 px-1 rounded text-emerald-800">{'{code}'}</code> الكود/اللون،{' '}
-                    <code className="bg-slate-100 px-1 rounded text-emerald-800">{'{quantity}'}</code> الكمية المطلوبة،{' '}
-                    <code className="bg-slate-100 px-1 rounded text-emerald-800">{'{unit}'}</code> الوحدة،{' '}
-                    <code className="bg-slate-100 px-1 rounded text-emerald-800">{'{available}'}</code> الرصيد المتاح.
+                    <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded text-emerald-800 dark:text-emerald-300">{'{item_name}'}</code> اسم الخامة/الإكسسوار،{' '}
+                    <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded text-emerald-800 dark:text-emerald-300">{'{code}'}</code> الكود/اللون،{' '}
+                    <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded text-emerald-800 dark:text-emerald-300">{'{quantity}'}</code> الكمية المطلوبة،{' '}
+                    <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded text-emerald-800 dark:text-emerald-300">{'{unit}'}</code> الوحدة،{' '}
+                    <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded text-emerald-800 dark:text-emerald-300">{'{available}'}</code> الرصيد المتاح.
                   </p>
                 </div>
 
                 {/* Default Sewing Print Instructions */}
-                <div className="bg-white p-4 rounded-2xl border border-emerald-200 space-y-2">
+                <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-emerald-200 dark:border-emerald-800/60 space-y-2">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-black text-slate-900 flex items-center gap-1.5">
-                      <FileText className="w-3.5 h-3.5 text-indigo-600" />
+                    <label className="text-xs font-black text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                      <FileText className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                       <span>النص الافتراضي لتعليمات وملاحظات طباعة المكن (للورش):</span>
                     </label>
                     {canEditMessageTemplates() && (
@@ -1147,7 +1147,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             'تم التأكد من أعداد الإكسسوارات ومطابقتها للمواصفات الفنية وعينة الاعتماد قبل التسليم للورشة.\nيرجى الالتزام التام بمقاسات القص والتشطيب النظيف وموعد الاستلام المتوقع.'
                           )
                         }
-                        className="text-[10px] font-bold text-slate-500 hover:text-indigo-700 flex items-center gap-1 cursor-pointer"
+                        className="text-[10px] font-bold text-slate-500 dark:text-slate-400 hover:text-indigo-700 dark:hover:text-indigo-300 flex items-center gap-1 cursor-pointer"
                       >
                         <RotateCcw className="w-3 h-3" />
                         <span>استعادة الافتراضي</span>
@@ -1160,18 +1160,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     value={sewingInstructions}
                     onChange={(e) => setSewingInstructions(e.target.value)}
                     placeholder="مثال: تم التأكد من أعداد الإكسسوارات ومطابقتها للمواصفات الفنية..."
-                    className="w-full p-3 rounded-xl border border-slate-300 text-xs font-semibold leading-relaxed focus:ring-2 focus:ring-indigo-500 focus:outline-hidden disabled:opacity-60"
+                    className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold leading-relaxed focus:ring-2 focus:ring-indigo-500 focus:outline-hidden disabled:opacity-60 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                   />
-                  <p className="text-[10px] text-slate-500 leading-normal">
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-normal">
                     يظهر هذا النص تلقائياً في القسم السفلي للتعليمات والملاحظات في صفحة <strong>طباعة المكن</strong> التي تذهب للورش، مع إمكانية تعديله قبل الطباعة.
                   </p>
                 </div>
               </div>
 
               {/* Ready-made Internal Message Templates */}
-              <div className="bg-white p-4 rounded-2xl border border-emerald-200 space-y-3">
-                <label className="block text-xs font-black text-slate-900 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+              <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-emerald-200 dark:border-emerald-800/60 space-y-3">
+                <label className="block text-xs font-black text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                   <span>قوالب الرسائل الداخلية الجاهزة (تظهر كأزرار سريعة في نافذة المراسلات الداخلية):</span>
                 </label>
 
@@ -1182,7 +1182,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       value={newInternalTemplate}
                       onChange={(e) => setNewInternalTemplate(e.target.value)}
                       placeholder="أضف نص رسالة جاهزة جديدة..."
-                      className="flex-1 min-w-0 w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+                      className="flex-1 min-w-0 w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                     />
                     <button
                       type="button"
@@ -1198,14 +1198,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   {internalTemplates.map((tpl, idx) => (
                     <div
                       key={idx}
-                      className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700"
+                      className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200"
                     >
                       <span>{tpl}</span>
                       {canEditMessageTemplates() && (
                         <button
                           type="button"
                           onClick={() => handleRemoveInternalTemplate(idx)}
-                          className="text-rose-500 hover:text-rose-700 font-bold cursor-pointer"
+                          className="text-rose-500 hover:text-rose-700 dark:hover:text-rose-300 font-bold cursor-pointer"
                           title="حذف القالب"
                         >
                           ×
@@ -1230,14 +1230,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* Tab 3: Users Management */}
       {activeTab === 'users' && hasUsersPerm && (
-        <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-xs space-y-6">
+        <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-                <Users className="w-5 h-5 text-indigo-600" />
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                <Users className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
                 <span>إدارة حسابات الموظفين والصلاحيات</span>
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 إنشاء وتعديل حسابات العاملين وتعيين الأدوار وتخصيص أي صلاحية لأي مستخدم
               </p>
             </div>
@@ -1245,9 +1245,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {hasRolesPerm && (
               <button
                 onClick={() => setActiveTab('roles')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-bold text-xs border border-indigo-200 transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 font-bold text-xs border border-indigo-200 dark:border-indigo-800/60 transition cursor-pointer"
               >
-                <ShieldCheck className="w-4 h-4 text-indigo-600" />
+                <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                 <span>إدارة الصلاحيات الديناميكية →</span>
               </button>
             )}
@@ -1256,40 +1256,40 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {/* Add User Form */}
           <form
             onSubmit={handleAddUser}
-            className="bg-slate-50 p-5 rounded-2xl border border-slate-200/80 space-y-4"
+            className="bg-slate-50 dark:bg-slate-800/70 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-4"
           >
-            <h4 className="text-xs font-black text-slate-800 flex items-center gap-1.5">
-              <Plus className="w-4 h-4 text-indigo-600" />
+            <h4 className="text-xs font-black text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+              <Plus className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
               <span>إضافة مستخدم جديد</span>
             </h4>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">اسم الموظف</label>
+                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">اسم الموظف</label>
                 <input
                   type="text"
                   required
                   value={realName}
                   onChange={(e) => setRealName(e.target.value)}
                   placeholder="مثال: يوسف حسام"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden text-slate-900 dark:text-slate-100"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">اسم المستخدم</label>
+                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">اسم المستخدم</label>
                 <input
                   type="text"
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="Username"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden text-slate-900 dark:text-slate-100"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">كلمة المرور</label>
+                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">كلمة المرور</label>
                 <input
                   type="password"
                   required
@@ -1297,18 +1297,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden text-slate-900 dark:text-slate-100"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
                   الدور والصلاحية المخصصة
                 </label>
                 <select
                   value={selectedRoleId}
                   onChange={(e) => setSelectedRoleId(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-semibold focus:ring-2 focus:ring-indigo-500 focus:outline-hidden text-slate-900 dark:text-slate-100"
                 >
                   {assignableRoles.map((r) => (
                     <option key={r.id} value={r.id}>
@@ -1320,13 +1320,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
               {currentUserRank !== 3 && rankOptions.length > 1 && (
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
                     نطاق الرؤية والتحكم
                   </label>
                   <select
                     value={newUserRank}
                     onChange={(e) => setNewUserRank(Number(e.target.value))}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-semibold focus:ring-2 focus:ring-indigo-500 focus:outline-hidden text-slate-900 dark:text-slate-100"
                   >
                     {rankOptions.map((opt) => (
                       <option key={opt.value} value={opt.value}>
@@ -1342,7 +1342,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="submit"
                 disabled={isCreatingUser}
-                className="px-6 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-md transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                className="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {isCreatingUser ? 'جارٍ الإنشاء...' : 'إنشاء حساب الموظف'}
               </button>
@@ -1350,9 +1350,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </form>
 
           {/* Users Table */}
-          <div className="overflow-x-auto rounded-2xl border border-slate-200">
+          <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
             <table className="w-full text-xs text-start">
-              <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200 text-center">
+              <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-800 text-center">
                 <tr>
                   <th className="px-4 py-3 text-start">الاسم</th>
                   <th className="px-4 py-3">اسم المستخدم</th>
@@ -1362,12 +1362,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <th className="px-4 py-3">الإجراء</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-center">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-center">
                 {visibleUsers.length > 0 ? (
                   visibleUsers.map((u) => (
-                    <tr key={u.id} className="hover:bg-slate-50/80">
-                      <td className="px-4 py-3.5 font-bold text-slate-900 text-start flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-full bg-blue-100 text-blue-800 font-bold flex items-center justify-center text-xs">
+                    <tr key={u.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/60">
+                      <td className="px-4 py-3.5 font-bold text-slate-900 dark:text-slate-100 text-start flex items-center gap-2">
+                        <div className="w-7 h-7 rounded-full bg-blue-100 dark:bg-blue-950/50 text-blue-800 dark:text-blue-300 font-bold flex items-center justify-center text-xs">
                           {u.real_name ? u.real_name[0] : 'U'}
                         </div>
                         <div className="text-start">
@@ -1380,17 +1380,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         </div>
                       </td>
 
-                      <td className="px-4 py-3.5 text-slate-500 font-mono">@{u.username}</td>
+                      <td className="px-4 py-3.5 text-slate-500 dark:text-slate-400 font-mono">@{u.username}</td>
 
                       <td className="px-4 py-3.5">
-                        <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-800 font-bold text-xs border border-slate-200">
+                        <span className="px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-bold text-xs border border-slate-200 dark:border-slate-800">
                           {u.role}
                         </span>
                       </td>
 
                       {currentUserRank !== 3 && (
                         <td className="px-4 py-3.5">
-                          <span className="px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-800 font-bold border border-purple-200">
+                          <span className="px-2.5 py-0.5 rounded-full bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 font-bold border border-purple-200 dark:border-purple-800/60">
                             {rankLabelFor(Number(u.rank_level ?? 3)) || u.rank_label || ''}
                           </span>
                         </td>
@@ -1398,11 +1398,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                       <td className="px-4 py-3.5">
                         {u.is_active ? (
-                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">
+                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 font-bold">
                             نشط
                           </span>
                         ) : (
-                          <span className="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold">
+                          <span className="px-2.5 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 font-bold">
                             موقوف
                           </span>
                         )}
@@ -1417,8 +1417,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               onClick={() => handleToggleUserWithCascade(u)}
                               className={`px-3 py-1 rounded-full text-xs font-bold transition border cursor-pointer ${
                                 u.is_active
-                                  ? 'border-rose-300 text-rose-700 hover:bg-rose-50'
-                                  : 'border-emerald-300 text-emerald-700 hover:bg-emerald-50'
+                                  ? 'border-rose-300 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50'
+                                  : 'border-emerald-300 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/50'
                               }`}
                             >
                               {u.is_active ? 'إيقاف' : 'تفعيل'}
@@ -1426,7 +1426,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                             <button
                               onClick={() => setSelectedUserForModal(u)}
-                              className="px-3.5 py-1 rounded-full border border-blue-200 bg-blue-50/70 hover:bg-blue-600 hover:text-white text-blue-700 font-bold text-xs transition flex items-center gap-1 cursor-pointer"
+                              className="px-3.5 py-1 rounded-full border border-blue-200 dark:border-blue-800/60 bg-blue-50/70 dark:bg-blue-950/40 hover:bg-blue-600 hover:text-white text-blue-700 dark:text-blue-300 font-bold text-xs transition flex items-center gap-1 cursor-pointer"
                             >
                               <Shield className="w-3.5 h-3.5" />
                               <span>تخصيص الصلاحيات</span>
@@ -1434,7 +1434,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                             <button
                               onClick={() => handleDeleteUserWithCascade(u)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition cursor-pointer"
                               title="حذف حساب الموظف"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -1464,9 +1464,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {activeTab === 'sizes_suppliers' && hasSizesOrSuppliersPerm && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* 1. Size Categories Definition */}
-          <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-xs flex flex-col justify-between">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col justify-between">
             <div>
-              <h3 className="text-base font-extrabold text-blue-600 mb-4 flex items-center gap-2">
+              <h3 className="text-base font-extrabold text-blue-600 dark:text-blue-400 mb-4 flex items-center gap-2">
                 <Ruler className="w-5 h-5" />
                 <span>📏 تعريف فئات المقاسات</span>
               </h3>
@@ -1474,7 +1474,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {canManageSizes() && (
                 <form
                   onSubmit={handleAddSize}
-                  className="space-y-3 mb-6 bg-slate-50 p-4 rounded-2xl border border-slate-200/60"
+                  className="space-y-3 mb-6 bg-slate-50 dark:bg-slate-800/70 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-800"
                 >
                   <div>
                     <input
@@ -1483,7 +1483,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       value={sizeName}
                       onChange={(e) => setSizeName(e.target.value)}
                       placeholder="اسم الفئة (مثال: بيبي، وسط، شبابي، رجالي)"
-                      className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+                      className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-slate-100"
                     />
                   </div>
                   <div>
@@ -1493,39 +1493,39 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       value={sizeValues}
                       onChange={(e) => setSizeValues(e.target.value)}
                       placeholder="المقاسات (مثال: 2, 3, 4, 5 أو S, M, L, XL)"
-                      className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+                      className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-slate-100"
                     />
                   </div>
                   <button
                     type="submit"
-                    className="w-full py-2.5 rounded-full bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition shadow-xs cursor-pointer"
+                    className="w-full py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition shadow-xs cursor-pointer"
                   >
                     إضافة الفئة
                   </button>
                 </form>
               )}
 
-              <div className="overflow-x-auto rounded-2xl border border-slate-200">
+              <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
                 <table className="w-full text-xs text-center">
-                  <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+                  <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-800">
                     <tr>
                       <th className="px-4 py-2.5 text-start">الفئة</th>
                       <th className="px-4 py-2.5">المقاسات الداخلية</th>
                       {canManageSizes() && <th className="px-4 py-2.5">إجراءات</th>}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {sizeDefs.map((s) => {
                       const isEditing = editingSizeId === s.id;
                       return (
-                        <tr key={s.id} className="hover:bg-slate-50">
-                          <td className="px-4 py-3 font-extrabold text-slate-900 text-start">
+                        <tr key={s.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                          <td className="px-4 py-3 font-extrabold text-slate-900 dark:text-slate-100 text-start">
                             {isEditing ? (
                               <input
                                 type="text"
                                 value={editSizeName}
                                 onChange={(e) => setEditSizeName(e.target.value)}
-                                className="w-full px-2.5 py-1 rounded-lg border border-blue-300 text-xs font-bold"
+                                className="w-full px-2.5 py-1 rounded-lg border border-blue-300 dark:border-blue-800/60 text-xs font-bold text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                               />
                             ) : (
                               s.name
@@ -1537,14 +1537,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 type="text"
                                 value={editSizeValues}
                                 onChange={(e) => setEditSizeValues(e.target.value)}
-                                className="w-full px-2.5 py-1 rounded-lg border border-blue-300 text-xs font-bold"
+                                className="w-full px-2.5 py-1 rounded-lg border border-blue-300 dark:border-blue-800/60 text-xs font-bold text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                               />
                             ) : (
                               <div className="flex items-center justify-center gap-1 flex-wrap">
                                 {s.values.split(',').map((val, idx) => (
                                   <span
                                     key={idx}
-                                    className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 font-bold text-[11px]"
+                                    className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-bold text-[11px]"
                                   >
                                     {val.trim()}
                                   </span>
@@ -1568,7 +1568,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => setEditingSizeId(null)}
-                                      className="p-1.5 rounded-lg bg-slate-200 text-slate-700 hover:bg-slate-300 transition cursor-pointer"
+                                      className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
                                       title="إلغاء"
                                     >
                                       <X className="w-3.5 h-3.5" />
@@ -1579,7 +1579,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => handleStartEditSize(s.id, s.name, s.values)}
-                                      className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50 transition cursor-pointer"
+                                      className="p-1.5 rounded-lg text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 transition cursor-pointer"
                                       title="تعديل المقاس"
                                     >
                                       <Pencil className="w-3.5 h-3.5" />
@@ -1591,7 +1591,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                           deleteSizeDef(s.id);
                                         }
                                       }}
-                                      className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                                      className="p-1.5 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition cursor-pointer"
                                       title="حذف المقاس"
                                     >
                                       <Trash2 className="w-3.5 h-3.5" />
@@ -1611,9 +1611,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           {/* 2. Suppliers Management */}
-          <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-xs flex flex-col justify-between">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col justify-between">
             <div>
-              <h3 className="text-base font-extrabold text-emerald-600 mb-4 flex items-center gap-2">
+              <h3 className="text-base font-extrabold text-emerald-600 dark:text-emerald-400 mb-4 flex items-center gap-2">
                 <Building2 className="w-5 h-5" />
                 <span>🏢 الموردين وشركات الغزل والإكسسوار</span>
               </h3>
@@ -1621,7 +1621,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {canManageSuppliers() && (
                 <form
                   onSubmit={handleAddSupplier}
-                  className="space-y-3 mb-6 bg-slate-50 p-4 rounded-2xl border border-slate-200/60"
+                  className="space-y-3 mb-6 bg-slate-50 dark:bg-slate-800/70 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-800"
                 >
                   <div>
                     <input
@@ -1630,7 +1630,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       value={supName}
                       onChange={(e) => setSupName(e.target.value)}
                       placeholder="اسم المورد أو شركة الغزل أو مستودع الإكسسوار"
-                      className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                      className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden text-slate-900 dark:text-slate-100"
                     />
                   </div>
                   <div>
@@ -1639,7 +1639,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       value={supPhone}
                       onChange={(e) => setSupPhone(e.target.value)}
                       placeholder="رقم الهاتف للتواصل أو الواتساب"
-                      className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                      className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden text-slate-900 dark:text-slate-100"
                     />
                   </div>
                   <div>
@@ -1648,21 +1648,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       value={supGroupLink}
                       onChange={(e) => setSupGroupLink(e.target.value)}
                       placeholder="رابط جروب الواتساب (اختياري) - https://chat.whatsapp.com/..."
-                      className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                      className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden text-slate-900 dark:text-slate-100"
                     />
                   </div>
                   <button
                     type="submit"
-                    className="w-full py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition shadow-xs cursor-pointer"
+                    className="w-full py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition shadow-xs cursor-pointer"
                   >
                     إضافة المورد
                   </button>
                 </form>
               )}
 
-              <div className="overflow-x-auto rounded-2xl border border-slate-200">
+              <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
                 <table className="w-full text-xs text-start">
-                  <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+                  <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-800">
                     <tr>
                       <th className="px-4 py-2.5">اسم المورد</th>
                       <th className="px-4 py-2.5">رقم الهاتف</th>
@@ -1670,50 +1670,50 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       {canManageSuppliers() && <th className="px-4 py-2.5 text-center">إجراءات</th>}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {suppliers.map((sup) => {
                       const isEditing = editingSupId === sup.id;
                       return (
-                        <tr key={sup.id} className="hover:bg-slate-50">
-                          <td className="px-4 py-3 font-extrabold text-slate-900">
+                        <tr key={sup.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                          <td className="px-4 py-3 font-extrabold text-slate-900 dark:text-slate-100">
                             {isEditing ? (
                               <input
                                 type="text"
                                 value={editSupName}
                                 onChange={(e) => setEditSupName(e.target.value)}
-                                className="w-full px-2.5 py-1 rounded-lg border border-emerald-300 text-xs font-bold"
+                                className="w-full px-2.5 py-1 rounded-lg border border-emerald-300 dark:border-emerald-800/60 text-xs font-bold text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                               />
                             ) : (
                               sup.name
                             )}
                           </td>
-                          <td className="px-4 py-3 text-slate-600 font-mono">
+                          <td className="px-4 py-3 text-slate-600 dark:text-slate-300 font-mono">
                             {isEditing ? (
                               <input
                                 type="text"
                                 value={editSupPhone}
                                 onChange={(e) => setEditSupPhone(e.target.value)}
-                                className="w-full px-2.5 py-1 rounded-lg border border-emerald-300 text-xs font-mono"
+                                className="w-full px-2.5 py-1 rounded-lg border border-emerald-300 dark:border-emerald-800/60 text-xs font-mono text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                               />
                             ) : (
                               sup.phone || '-'
                             )}
                           </td>
-                          <td className="px-4 py-3 text-slate-600 font-mono text-[11px] max-w-[220px] truncate">
+                          <td className="px-4 py-3 text-slate-600 dark:text-slate-300 font-mono text-[11px] max-w-[220px] truncate">
                             {isEditing ? (
                               <input
                                 type="url"
                                 value={editSupGroupLink}
                                 onChange={(e) => setEditSupGroupLink(e.target.value)}
                                 placeholder="https://chat.whatsapp.com/..."
-                                className="w-full px-2.5 py-1 rounded-lg border border-emerald-300 text-xs font-mono"
+                                className="w-full px-2.5 py-1 rounded-lg border border-emerald-300 dark:border-emerald-800/60 text-xs font-mono text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                               />
                             ) : sup.whatsapp_group_link ? (
                               <a
                                 href={sup.whatsapp_group_link}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="text-emerald-600 hover:underline"
+                                className="text-emerald-600 dark:text-emerald-400 hover:underline"
                                 title={sup.whatsapp_group_link}
                               >
                                 🔗 جروب الواتساب
@@ -1738,7 +1738,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => setEditingSupId(null)}
-                                      className="p-1.5 rounded-lg bg-slate-200 text-slate-700 hover:bg-slate-300 transition cursor-pointer"
+                                      className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
                                       title="إلغاء"
                                     >
                                       <X className="w-3.5 h-3.5" />
@@ -1749,7 +1749,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => handleStartEditSupplier(sup.id, sup.name, sup.phone, sup.whatsapp_group_link)}
-                                      className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50 transition cursor-pointer"
+                                      className="p-1.5 rounded-lg text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 transition cursor-pointer"
                                       title="تعديل المورد"
                                     >
                                       <Pencil className="w-3.5 h-3.5" />
@@ -1761,7 +1761,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                           deleteSupplier(sup.id);
                                         }
                                       }}
-                                      className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                                      className="p-1.5 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition cursor-pointer"
                                       title="حذف المورد"
                                     >
                                       <Trash2 className="w-3.5 h-3.5" />
@@ -1780,8 +1780,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
           {/* 3. Workshops & Print Shops Management */}
-          <div className="md:col-span-2 bg-white rounded-3xl p-6 border border-slate-200/80 shadow-xs">
-            <h3 className="text-base font-extrabold text-purple-600 mb-4 flex items-center gap-2">
+          <div className="md:col-span-2 bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs">
+            <h3 className="text-base font-extrabold text-purple-600 dark:text-purple-400 mb-4 flex items-center gap-2">
               <Factory className="w-5 h-5" />
               <span>🏭 الورش والمطابع الخارجية</span>
             </h3>
@@ -1789,7 +1789,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {canManageSuppliers() && (
               <form
                 onSubmit={handleAddWorkshop}
-                className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-6 bg-slate-50 p-4 rounded-2xl border border-slate-200/60"
+                className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-6 bg-slate-50 dark:bg-slate-800/70 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-800"
               >
                 <input
                   type="text"
@@ -1797,31 +1797,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   value={wrkName}
                   onChange={(e) => setWrkName(e.target.value)}
                   placeholder="اسم الورشة أو المطبعة"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:ring-2 focus:ring-purple-500 focus:outline-hidden"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs focus:ring-2 focus:ring-purple-500 focus:outline-hidden text-slate-900 dark:text-slate-100"
                 />
                 <input
                   type="text"
                   value={wrkPhone}
                   onChange={(e) => setWrkPhone(e.target.value)}
                   placeholder="رقم الهاتف / الواتساب"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:ring-2 focus:ring-purple-500 focus:outline-hidden"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs focus:ring-2 focus:ring-purple-500 focus:outline-hidden text-slate-900 dark:text-slate-100"
                 />
                 <input
                   type="url"
                   value={wrkGroupLink}
                   onChange={(e) => setWrkGroupLink(e.target.value)}
                   placeholder="رابط جروب الواتساب (اختياري) - https://chat.whatsapp.com/..."
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:ring-2 focus:ring-purple-500 focus:outline-hidden"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs focus:ring-2 focus:ring-purple-500 focus:outline-hidden text-slate-900 dark:text-slate-100"
                 />
                 <input
                   type="text"
                   value={wrkNotes}
                   onChange={(e) => setWrkNotes(e.target.value)}
                   placeholder="ملاحظات (اختياري)"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:ring-2 focus:ring-purple-500 focus:outline-hidden"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs focus:ring-2 focus:ring-purple-500 focus:outline-hidden text-slate-900 dark:text-slate-100"
                 />
                 <div className="md:col-span-2">
-                  <div className="text-xs font-bold text-slate-600 mb-1.5">
+                  <div className="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">
                     تخصص الورشة (اختر واحداً أو أكثر)
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -1831,7 +1831,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold cursor-pointer transition ${
                           wrkTypes.includes(key)
                             ? 'bg-purple-600 text-white border-purple-600'
-                            : 'bg-white text-slate-600 border-slate-300 hover:border-purple-400'
+                            : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:border-purple-400 dark:hover:border-purple-700'
                         }`}
                       >
                         <input
@@ -1847,16 +1847,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
                 <button
                   type="submit"
-                  className="md:col-span-2 py-2.5 rounded-full bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs transition shadow-xs cursor-pointer"
+                  className="md:col-span-2 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition shadow-xs cursor-pointer"
                 >
                   إضافة الورشة
                 </button>
               </form>
             )}
 
-            <div className="overflow-x-auto rounded-2xl border border-slate-200">
+            <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
               <table className="w-full text-xs text-start">
-                <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+                <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-800">
                   <tr>
                     <th className="px-4 py-2.5">اسم الورشة / المطبعة</th>
                     <th className="px-4 py-2.5">التخصصات</th>
@@ -1866,7 +1866,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     {canManageSuppliers() && <th className="px-4 py-2.5 text-center">إجراءات</th>}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {workshops.length === 0 && (
                     <tr>
                       <td colSpan={6} className="px-4 py-6 text-center text-slate-400 font-bold">
@@ -1877,14 +1877,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   {workshops.map((wrk) => {
                     const isEditing = editingWrkId === wrk.id;
                     return (
-                      <tr key={wrk.id} className="hover:bg-slate-50 align-top">
-                        <td className="px-4 py-3 font-extrabold text-slate-900">
+                      <tr key={wrk.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60 align-top">
+                        <td className="px-4 py-3 font-extrabold text-slate-900 dark:text-slate-100">
                           {isEditing ? (
                             <input
                               type="text"
                               value={editWrkName}
                               onChange={(e) => setEditWrkName(e.target.value)}
-                              className="w-full px-2.5 py-1 rounded-lg border border-purple-300 text-xs font-bold"
+                              className="w-full px-2.5 py-1 rounded-lg border border-purple-300 dark:border-purple-800/60 text-xs font-bold text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                             />
                           ) : (
                             wrk.name
@@ -1899,7 +1899,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   className={`flex items-center gap-1 px-2 py-1 rounded-full border text-[10px] font-bold cursor-pointer transition ${
                                     editWrkTypes.includes(key)
                                       ? 'bg-purple-600 text-white border-purple-600'
-                                      : 'bg-white text-slate-600 border-slate-300'
+                                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700'
                                   }`}
                                 >
                                   <input
@@ -1920,7 +1920,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 (wrk.workshop_type || []).map((t) => (
                                   <span
                                     key={t}
-                                    className="inline-block px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 text-[10px] font-bold border border-purple-100"
+                                    className="inline-block px-2 py-0.5 rounded-full bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 text-[10px] font-bold border border-purple-100 dark:border-purple-800/60"
                                   >
                                     {WORKSHOP_TYPE_LABELS[t] || t}
                                   </span>
@@ -1931,33 +1931,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             </div>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-slate-600 font-mono">
+                        <td className="px-4 py-3 text-slate-600 dark:text-slate-300 font-mono">
                           {isEditing ? (
                             <input
                               type="text"
                               value={editWrkPhone}
                               onChange={(e) => setEditWrkPhone(e.target.value)}
-                              className="w-full px-2.5 py-1 rounded-lg border border-purple-300 text-xs font-mono"
+                              className="w-full px-2.5 py-1 rounded-lg border border-purple-300 dark:border-purple-800/60 text-xs font-mono text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                             />
                           ) : (
                             wrk.phone || '-'
                           )}
                         </td>
-                        <td className="px-4 py-3 text-slate-600 font-mono text-[11px] max-w-[220px] truncate">
+                        <td className="px-4 py-3 text-slate-600 dark:text-slate-300 font-mono text-[11px] max-w-[220px] truncate">
                           {isEditing ? (
                             <input
                               type="url"
                               value={editWrkGroupLink}
                               onChange={(e) => setEditWrkGroupLink(e.target.value)}
                               placeholder="https://chat.whatsapp.com/..."
-                              className="w-full px-2.5 py-1 rounded-lg border border-purple-300 text-xs font-mono"
+                              className="w-full px-2.5 py-1 rounded-lg border border-purple-300 dark:border-purple-800/60 text-xs font-mono text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                             />
                           ) : wrk.whatsapp_group_link ? (
                             <a
                               href={wrk.whatsapp_group_link}
                               target="_blank"
                               rel="noreferrer"
-                              className="text-emerald-600 hover:underline"
+                              className="text-emerald-600 dark:text-emerald-400 hover:underline"
                               title={wrk.whatsapp_group_link}
                             >
                               🔗 جروب الواتساب
@@ -1966,13 +1966,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             '-'
                           )}
                         </td>
-                        <td className="px-4 py-3 text-slate-500 max-w-[180px] truncate">
+                        <td className="px-4 py-3 text-slate-500 dark:text-slate-400 max-w-[180px] truncate">
                           {isEditing ? (
                             <input
                               type="text"
                               value={editWrkNotes}
                               onChange={(e) => setEditWrkNotes(e.target.value)}
-                              className="w-full px-2.5 py-1 rounded-lg border border-purple-300 text-xs"
+                              className="w-full px-2.5 py-1 rounded-lg border border-purple-300 dark:border-purple-800/60 text-xs text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                             />
                           ) : (
                             wrk.notes || '-'
@@ -1986,7 +1986,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => handleSaveEditWorkshop(wrk.id)}
-                                    className="p-1.5 rounded-lg bg-purple-600 text-white hover:bg-purple-700 transition cursor-pointer"
+                                    className="p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition cursor-pointer"
                                     title="حفظ"
                                   >
                                     <Check className="w-3.5 h-3.5" />
@@ -1994,7 +1994,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => setEditingWrkId(null)}
-                                    className="p-1.5 rounded-lg bg-slate-200 text-slate-700 hover:bg-slate-300 transition cursor-pointer"
+                                    className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
                                     title="إلغاء"
                                   >
                                     <X className="w-3.5 h-3.5" />
@@ -2005,7 +2005,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => handleStartEditWorkshop(wrk)}
-                                    className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50 transition cursor-pointer"
+                                    className="p-1.5 rounded-lg text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 transition cursor-pointer"
                                     title="تعديل الورشة"
                                   >
                                     <Pencil className="w-3.5 h-3.5" />
@@ -2017,7 +2017,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                         deleteWorkshop(wrk.id);
                                       }
                                     }}
-                                    className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                                    className="p-1.5 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition cursor-pointer"
                                     title="حذف الورشة"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
@@ -2044,17 +2044,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           onSubmit={handleSaveNavigationPreferences}
           className="space-y-6 animate-in fade-in duration-150"
         >
-          <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-5 sm:p-6 space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs p-5 sm:p-6 space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-violet-100 text-violet-700 flex items-center justify-center shrink-0">
+                <div className="w-11 h-11 rounded-2xl bg-violet-100 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 flex items-center justify-center shrink-0">
                   <Palette className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-slate-900">
+                  <h3 className="text-base font-black text-slate-900 dark:text-slate-100">
                     🎨 تخصيص التنقل والواجهة
                   </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                     اختر أسلوب التنقل الأنسب لك وسيُحفظ تلقائياً على حسابك الشخصي أينما سجّلت الدخول.
                   </p>
                 </div>
@@ -2063,7 +2063,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <button
                   type="button"
                   onClick={onOpenNavCards}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs transition cursor-pointer shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition cursor-pointer shrink-0"
                 >
                   <LayoutGrid className="w-3.5 h-3.5" />
                   <span>فتح صفحة كروت التنقل</span>
@@ -2073,7 +2073,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             {/* 1. Navigation Mode Picker */}
             <div className="space-y-3">
-              <label className="block text-xs font-black text-slate-800">
+              <label className="block text-xs font-black text-slate-800 dark:text-slate-100">
                 1. اختيار وضع التنقل داخل النظام:
               </label>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -2083,8 +2083,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   onClick={() => setNavModeDraft('sidebar')}
                   className={`relative text-start p-5 rounded-3xl border-2 transition-all cursor-pointer flex flex-col gap-4 ${
                     navModeDraft === 'sidebar'
-                      ? 'border-violet-600 bg-violet-50/40 shadow-sm ring-2 ring-violet-200'
-                      : 'border-slate-200 bg-white hover:border-slate-300'
+                      ? 'border-violet-600 bg-violet-50/40 dark:bg-violet-950/40 shadow-sm ring-2 ring-violet-200 dark:ring-violet-800/60'
+                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-600'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -2093,16 +2093,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         className={`w-10 h-10 rounded-2xl flex items-center justify-center ${
                           navModeDraft === 'sidebar'
                             ? 'bg-violet-600 text-white'
-                            : 'bg-slate-100 text-slate-600'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
                         }`}
                       >
                         <PanelLeft className="w-5 h-5" />
                       </div>
                       <div>
-                        <span className="block text-sm font-black text-slate-900">
+                        <span className="block text-sm font-black text-slate-900 dark:text-slate-100">
                           القائمة الجانبية الكلاسيكية (Sidebar)
                         </span>
-                        <span className="block text-[11px] font-semibold text-slate-500 mt-0.5">
+                        <span className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
                           الشريط الجانبي القابل للطي مع القوائم المنسدلة
                         </span>
                       </div>
@@ -2111,7 +2111,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       className={`w-6 h-6 rounded-full flex items-center justify-center border shrink-0 ${
                         navModeDraft === 'sidebar'
                           ? 'bg-violet-600 border-violet-600 text-white'
-                          : 'bg-white border-slate-300 text-transparent'
+                          : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-transparent'
                       }`}
                     >
                       <Check className="w-3.5 h-3.5" />
@@ -2119,20 +2119,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
 
                   {/* Mini Visual Wireframe Preview */}
-                  <div className="w-full h-24 rounded-2xl bg-slate-100 border border-slate-200/80 p-2 flex gap-2 overflow-hidden">
-                    <div className="w-16 h-full rounded-xl bg-white border border-slate-200 p-1.5 flex flex-col gap-1.5 shrink-0">
-                      <div className="h-2.5 w-10 rounded-full bg-slate-800" />
+                  <div className="w-full h-24 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-800 p-2 flex gap-2 overflow-hidden">
+                    <div className="w-16 h-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-1.5 flex flex-col gap-1.5 shrink-0">
+                      <div className="h-2.5 w-10 rounded-full bg-indigo-600 dark:bg-indigo-400" />
                       <div className="h-2 w-full rounded-full bg-blue-500/80" />
-                      <div className="h-1.5 w-9 rounded-full bg-slate-200" />
-                      <div className="h-1.5 w-11 rounded-full bg-slate-200" />
-                      <div className="h-1.5 w-8 rounded-full bg-slate-200" />
+                      <div className="h-1.5 w-9 rounded-full bg-slate-200 dark:bg-slate-700" />
+                      <div className="h-1.5 w-11 rounded-full bg-slate-200 dark:bg-slate-700" />
+                      <div className="h-1.5 w-8 rounded-full bg-slate-200 dark:bg-slate-700" />
                     </div>
-                    <div className="flex-1 h-full rounded-xl bg-white/80 border border-slate-200/60 p-2 flex flex-col gap-1.5">
-                      <div className="h-2.5 w-24 rounded-full bg-slate-300" />
+                    <div className="flex-1 h-full rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/60 dark:border-slate-800 p-2 flex flex-col gap-1.5">
+                      <div className="h-2.5 w-24 rounded-full bg-slate-300 dark:bg-slate-600" />
                       <div className="grid grid-cols-3 gap-1.5 flex-1">
-                        <div className="rounded-lg bg-slate-200/70" />
-                        <div className="rounded-lg bg-slate-200/70" />
-                        <div className="rounded-lg bg-slate-200/70" />
+                        <div className="rounded-lg bg-slate-200/70 dark:bg-slate-700" />
+                        <div className="rounded-lg bg-slate-200/70 dark:bg-slate-700" />
+                        <div className="rounded-lg bg-slate-200/70 dark:bg-slate-700" />
                       </div>
                     </div>
                   </div>
@@ -2144,8 +2144,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   onClick={() => setNavModeDraft('cards')}
                   className={`relative text-start p-5 rounded-3xl border-2 transition-all cursor-pointer flex flex-col gap-4 ${
                     navModeDraft === 'cards'
-                      ? 'border-violet-600 bg-violet-50/40 shadow-sm ring-2 ring-violet-200'
-                      : 'border-slate-200 bg-white hover:border-slate-300'
+                      ? 'border-violet-600 bg-violet-50/40 dark:bg-violet-950/40 shadow-sm ring-2 ring-violet-200 dark:ring-violet-800/60'
+                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-600'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -2154,16 +2154,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         className={`w-10 h-10 rounded-2xl flex items-center justify-center ${
                           navModeDraft === 'cards'
                             ? 'bg-violet-600 text-white'
-                            : 'bg-slate-100 text-slate-600'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
                         }`}
                       >
                         <LayoutGrid className="w-5 h-5" />
                       </div>
                       <div>
-                        <span className="block text-sm font-black text-slate-900">
+                        <span className="block text-sm font-black text-slate-900 dark:text-slate-100">
                           وضع كروت التنقل (Cards Launcher)
                         </span>
-                        <span className="block text-[11px] font-semibold text-slate-500 mt-0.5">
+                        <span className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
                           شريط أدوات رفيع + صفحة كروت قابلة للترتيب والتخصيص بالسحب والإفلات
                         </span>
                       </div>
@@ -2172,7 +2172,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       className={`w-6 h-6 rounded-full flex items-center justify-center border shrink-0 ${
                         navModeDraft === 'cards'
                           ? 'bg-violet-600 border-violet-600 text-white'
-                          : 'bg-white border-slate-300 text-transparent'
+                          : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-transparent'
                       }`}
                     >
                       <Check className="w-3.5 h-3.5" />
@@ -2180,21 +2180,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
 
                   {/* Mini Visual Wireframe Preview */}
-                  <div className="w-full h-24 rounded-2xl bg-slate-100 border border-slate-200/80 p-2 flex gap-2 overflow-hidden">
-                    <div className="w-7 h-full rounded-xl bg-white border border-slate-200 py-1.5 flex flex-col items-center gap-1.5 shrink-0">
-                      <div className="w-3.5 h-3.5 rounded-full bg-slate-800" />
+                  <div className="w-full h-24 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-800 p-2 flex gap-2 overflow-hidden">
+                    <div className="w-7 h-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 py-1.5 flex flex-col items-center gap-1.5 shrink-0">
+                      <div className="w-3.5 h-3.5 rounded-full bg-indigo-600 dark:bg-indigo-400" />
                       <div className="w-3.5 h-3.5 rounded-full bg-blue-500" />
                       <div className="w-3.5 h-3.5 rounded-md bg-violet-600" />
                     </div>
-                    <div className="flex-1 h-full rounded-xl bg-white/80 border border-slate-200/60 p-2 grid grid-cols-4 gap-1.5">
-                      <div className="rounded-lg bg-blue-100 border border-blue-200" />
-                      <div className="rounded-lg bg-emerald-100 border border-emerald-200" />
-                      <div className="rounded-lg bg-amber-100 border border-amber-200" />
-                      <div className="rounded-lg bg-purple-100 border border-purple-200" />
-                      <div className="rounded-lg bg-rose-100 border border-rose-200" />
-                      <div className="rounded-lg bg-indigo-100 border border-indigo-200" />
-                      <div className="rounded-lg bg-teal-100 border border-teal-200" />
-                      <div className="rounded-lg bg-slate-200/80 border border-slate-300" />
+                    <div className="flex-1 h-full rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/60 dark:border-slate-800 p-2 grid grid-cols-4 gap-1.5">
+                      <div className="rounded-lg bg-blue-100 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800/60" />
+                      <div className="rounded-lg bg-emerald-100 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60" />
+                      <div className="rounded-lg bg-amber-100 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/60" />
+                      <div className="rounded-lg bg-purple-100 dark:bg-purple-950/50 border border-purple-200 dark:border-purple-800/60" />
+                      <div className="rounded-lg bg-rose-100 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60" />
+                      <div className="rounded-lg bg-indigo-100 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800/60" />
+                      <div className="rounded-lg bg-teal-100 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800/60" />
+                      <div className="rounded-lg bg-slate-200/80 dark:bg-slate-700 border border-slate-300 dark:border-slate-700" />
                     </div>
                   </div>
                 </button>
@@ -2202,12 +2202,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
 
             {/* 2. Accordion Mode Switch */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-4">
+            <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-4">
               <div className="space-y-1">
-                <p className="text-xs sm:text-sm font-black text-slate-900">
+                <p className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100">
                   2. فتح مجموعة واحدة فقط في المرة داخل القائمة الجانبية (Accordion Mode)
                 </p>
-                <p className="text-[11px] font-semibold text-slate-500 leading-relaxed">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 leading-relaxed">
                   عند التفعيل (الافتراضي)، فتح أي مجموعة مثل المخازن أو متابعة الإنتاج أو الموارد البشرية يغلق تلقائياً المجموعات الأخرى لمنع طول القائمة. عند التعطيل يمكنك فتح أكثر من مجموعة معاً.
                 </p>
               </div>
@@ -2217,7 +2217,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 aria-checked={accordionModeDraft}
                 onClick={() => setAccordionModeDraft((v) => !v)}
                 className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                  accordionModeDraft ? 'bg-violet-600' : 'bg-slate-300'
+                  accordionModeDraft ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-600'
                 }`}
               >
                 <span
@@ -2233,7 +2233,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="submit"
                 disabled={savingNavPrefs}
-                className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-black shadow-md transition disabled:opacity-60 cursor-pointer"
+                className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-sm transition disabled:opacity-60 cursor-pointer"
               >
                 <Save className="w-4 h-4" />
                 <span>
@@ -2248,7 +2248,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* TAB: Quick Search & Shortcuts Guide (دليل البحث السريع والاختصارات) */}
       {activeTab === 'search_shortcuts' && (
         <div className="space-y-5">
-          <div className="bg-gradient-to-l from-indigo-600 via-indigo-700 to-slate-900 text-white rounded-3xl p-6 shadow-lg flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+          <div className="bg-gradient-to-l from-indigo-600 to-indigo-700 dark:from-indigo-700 dark:to-indigo-900 text-white rounded-3xl p-6 shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <div className="space-y-2 max-w-2xl">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-[11px] font-black">
                 <Search className="w-3.5 h-3.5" />
@@ -2267,7 +2267,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenGlobalSearch}
-                className="shrink-0 inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-white text-indigo-700 hover:bg-indigo-50 font-black text-xs sm:text-sm shadow-md transition cursor-pointer"
+                className="shrink-0 inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 font-black text-xs sm:text-sm shadow-md transition cursor-pointer"
               >
                 <span>🚀 جرّب البحث السريع الآن</span>
               </button>
@@ -2276,54 +2276,54 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {/* Keyboard Shortcuts Card */}
-            <div className="bg-white rounded-3xl border border-slate-200 p-5 shadow-xs space-y-4">
+            <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs space-y-4">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                <div className="w-9 h-9 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
                   <Keyboard className="w-5 h-5" />
                 </div>
                 <div>
-                  <h4 className="text-sm font-black text-slate-900">اختصارات لوحة المفاتيح</h4>
-                  <p className="text-[11px] text-slate-500">تعمل من أي صفحة داخل النظام فوراً</p>
+                  <h4 className="text-sm font-black text-slate-900 dark:text-slate-100">اختصارات لوحة المفاتيح</h4>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">تعمل من أي صفحة داخل النظام فوراً</p>
                 </div>
               </div>
 
               <div className="space-y-2.5 text-xs">
-                <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-100">
-                  <span className="font-bold text-slate-700">فتح أو إغلاق نافذة البحث السريع (Mac)</span>
+                <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-800">
+                  <span className="font-bold text-slate-700 dark:text-slate-200">فتح أو إغلاق نافذة البحث السريع (Mac)</span>
                   <div className="flex items-center gap-1 font-mono" dir="ltr">
-                    <kbd className="px-2 py-1 rounded-lg bg-white border border-slate-300 font-black text-[11px] text-slate-800 shadow-2xs">Cmd</kbd>
+                    <kbd className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-black text-[11px] text-slate-800 dark:text-slate-100 shadow-2xs">Cmd</kbd>
                     <span className="text-slate-400">+</span>
-                    <kbd className="px-2 py-1 rounded-lg bg-white border border-slate-300 font-black text-[11px] text-slate-800 shadow-2xs">K</kbd>
+                    <kbd className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-black text-[11px] text-slate-800 dark:text-slate-100 shadow-2xs">K</kbd>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-100">
-                  <span className="font-bold text-slate-700">فتح أو إغلاق نافذة البحث السريع (Windows / Linux)</span>
+                <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-800">
+                  <span className="font-bold text-slate-700 dark:text-slate-200">فتح أو إغلاق نافذة البحث السريع (Windows / Linux)</span>
                   <div className="flex items-center gap-1 font-mono" dir="ltr">
-                    <kbd className="px-2 py-1 rounded-lg bg-white border border-slate-300 font-black text-[11px] text-slate-800 shadow-2xs">Ctrl</kbd>
+                    <kbd className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-black text-[11px] text-slate-800 dark:text-slate-100 shadow-2xs">Ctrl</kbd>
                     <span className="text-slate-400">+</span>
-                    <kbd className="px-2 py-1 rounded-lg bg-white border border-slate-300 font-black text-[11px] text-slate-800 shadow-2xs">K</kbd>
+                    <kbd className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-black text-[11px] text-slate-800 dark:text-slate-100 shadow-2xs">K</kbd>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-100">
-                  <span className="font-bold text-slate-700">التنقل بين النتائج لأعلى ولأسفل</span>
+                <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-800">
+                  <span className="font-bold text-slate-700 dark:text-slate-200">التنقل بين النتائج لأعلى ولأسفل</span>
                   <div className="flex items-center gap-1 font-mono" dir="ltr">
-                    <kbd className="px-2 py-1 rounded-lg bg-white border border-slate-300 font-black text-[11px] text-slate-800 shadow-2xs">↑</kbd>
-                    <kbd className="px-2 py-1 rounded-lg bg-white border border-slate-300 font-black text-[11px] text-slate-800 shadow-2xs">↓</kbd>
+                    <kbd className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-black text-[11px] text-slate-800 dark:text-slate-100 shadow-2xs">↑</kbd>
+                    <kbd className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-black text-[11px] text-slate-800 dark:text-slate-100 shadow-2xs">↓</kbd>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-100">
-                  <span className="font-bold text-slate-700">فتح النتيجة المحددة فوراً</span>
-                  <kbd className="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-mono font-black text-[11px] text-slate-800 shadow-2xs">
+                <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-800">
+                  <span className="font-bold text-slate-700 dark:text-slate-200">فتح النتيجة المحددة فوراً</span>
+                  <kbd className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-mono font-black text-[11px] text-slate-800 dark:text-slate-100 shadow-2xs">
                     Enter
                   </kbd>
                 </div>
 
-                <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-100">
-                  <span className="font-bold text-slate-700">إغلاق نافذة البحث والعودة لعملك</span>
-                  <kbd className="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-mono font-black text-[11px] text-slate-800 shadow-2xs">
+                <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-800">
+                  <span className="font-bold text-slate-700 dark:text-slate-200">إغلاق نافذة البحث والعودة لعملك</span>
+                  <kbd className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-mono font-black text-[11px] text-slate-800 dark:text-slate-100 shadow-2xs">
                     Esc
                   </kbd>
                 </div>
@@ -2332,42 +2332,42 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             {/* What You Can Search + Permissions Card */}
             <div className="space-y-4">
-              <div className="bg-white rounded-3xl border border-slate-200 p-5 shadow-xs space-y-3">
+              <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs space-y-3">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                  <div className="w-9 h-9 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
                     <Search className="w-5 h-5" />
                   </div>
                   <div>
-                    <h4 className="text-sm font-black text-slate-900">أمثلة لما يمكنك البحث عنه</h4>
-                    <p className="text-[11px] text-slate-500">نتائج الصفحات فورية (0ms) والسجلات الحية تلقائياً</p>
+                    <h4 className="text-sm font-black text-slate-900 dark:text-slate-100">أمثلة لما يمكنك البحث عنه</h4>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">نتائج الصفحات فورية (0ms) والسجلات الحية تلقائياً</p>
                   </div>
                 </div>
 
-                <ul className="space-y-2 text-xs text-slate-700">
-                  <li className="p-2.5 rounded-2xl bg-slate-50 border border-slate-100">
-                    <strong className="text-slate-900">• صفحات النظام المصرح بها:</strong> اكتب «الدست»، «الفواتير»، «المرتبات»، «المخزن التام»، «المطابع»، أو «المكن».
+                <ul className="space-y-2 text-xs text-slate-700 dark:text-slate-200">
+                  <li className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-800">
+                    <strong className="text-slate-900 dark:text-slate-100">• صفحات النظام المصرح بها:</strong> اكتب «الدست»، «الفواتير»، «المرتبات»، «المخزن التام»، «المطابع»، أو «المكن».
                   </li>
-                  <li className="p-2.5 rounded-2xl bg-slate-50 border border-slate-100">
-                    <strong className="text-slate-900">• الموديلات:</strong> ابحث بكود الموديل (مثل <span className="font-mono font-bold">MOD-101</span>) أو المصنع أو الوصف لفتحه مباشرة.
+                  <li className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-800">
+                    <strong className="text-slate-900 dark:text-slate-100">• الموديلات:</strong> ابحث بكود الموديل (مثل <span className="font-mono font-bold">MOD-101</span>) أو المصنع أو الوصف لفتحه مباشرة.
                   </li>
-                  <li className="p-2.5 rounded-2xl bg-slate-50 border border-slate-100">
-                    <strong className="text-slate-900">• الموظفون (HR):</strong> ابحث باسم الموظف أو كود البصمة (مثل <span className="font-mono font-bold">1042</span>).
+                  <li className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-800">
+                    <strong className="text-slate-900 dark:text-slate-100">• الموظفون (HR):</strong> ابحث باسم الموظف أو كود البصمة (مثل <span className="font-mono font-bold">1042</span>).
                   </li>
-                  <li className="p-2.5 rounded-2xl bg-slate-50 border border-slate-100">
-                    <strong className="text-slate-900">• العملاء والفواتير:</strong> ابحث باسم العميل أو رقم الفاتورة (مثل <span className="font-mono font-bold">1005</span>).
+                  <li className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-800">
+                    <strong className="text-slate-900 dark:text-slate-100">• العملاء والفواتير:</strong> ابحث باسم العميل أو رقم الفاتورة (مثل <span className="font-mono font-bold">1005</span>).
                   </li>
-                  <li className="p-2.5 rounded-2xl bg-slate-50 border border-slate-100">
-                    <strong className="text-slate-900">• الأقمشة والإكسسوارات:</strong> ابحث باسم القماش، كود اللون، أو كود الإكسسوار.
+                  <li className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-800">
+                    <strong className="text-slate-900 dark:text-slate-100">• الأقمشة والإكسسوارات:</strong> ابحث باسم القماش، كود اللون، أو كود الإكسسوار.
                   </li>
                 </ul>
               </div>
 
-              <div className="bg-amber-50/80 rounded-3xl border border-amber-200 p-4 space-y-1.5">
-                <h4 className="text-xs font-black text-amber-900 flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-amber-600" />
+              <div className="bg-amber-50/80 dark:bg-amber-950/40 rounded-3xl border border-amber-200 dark:border-amber-800/60 p-4 space-y-1.5">
+                <h4 className="text-xs font-black text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                   <span>كيف يحترم البحث صلاحيات كل مستخدم؟</span>
                 </h4>
-                <p className="text-[11px] text-amber-900/90 leading-relaxed">
+                <p className="text-[11px] text-amber-900/90 dark:text-amber-200/90 leading-relaxed">
                   يتم التحقق من صلاحياتك في <strong>السيرفر (الباك إند)</strong> قبل إرجاع أي نتيجة: لا تظهر
                   بيانات العملاء أو الفواتير إلا لمن يملك صلاحية الحسابات المخصصة، ولا يظهر الموظفون إلا لمن يملك
                   صلاحية الموارد البشرية مع الالتزام الصارم بمستويات الرؤية الهرمية (Rank)، وكذلك المخازن والموديلات.

@@ -76,7 +76,7 @@ export const DuplicateModelModal: React.FC<DuplicateModelModalProps> = ({
       dir="rtl"
     >
       <div
-        className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+        className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden animate-in fade-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -103,14 +103,14 @@ export const DuplicateModelModal: React.FC<DuplicateModelModalProps> = ({
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
           {error && (
-            <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700 flex items-center gap-2">
+            <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-xs font-bold text-rose-700 dark:text-rose-300 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
           )}
 
           <div className="space-y-1.5">
-            <label className="block text-xs font-black text-slate-700">
+            <label className="block text-xs font-black text-slate-700 dark:text-slate-200">
               كود الموديل الجديد <span className="text-rose-500">*</span>
             </label>
             <input
@@ -120,16 +120,16 @@ export const DuplicateModelModal: React.FC<DuplicateModelModalProps> = ({
               value={newCode}
               onChange={(e) => setNewCode(toLatinDigits(e.target.value))}
               placeholder="مثال: MOD-502"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-black font-mono uppercase focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-black font-mono uppercase focus:ring-2 focus:ring-indigo-500 focus:outline-none text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
             />
           </div>
 
           <div className="space-y-2">
-            <div className="text-xs font-black text-slate-700">اختر العناصر المطلوب نسخها:</div>
+            <div className="text-xs font-black text-slate-700 dark:text-slate-200">اختر العناصر المطلوب نسخها:</div>
 
-            <label className="flex items-center justify-between gap-3 p-3 rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-indigo-50/40 transition cursor-pointer">
-              <span className="flex items-center gap-2 text-xs font-bold text-slate-800">
-                <Layers className="w-4 h-4 text-sky-600" />
+            <label className="flex items-center justify-between gap-3 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 hover:bg-indigo-50/40 dark:hover:bg-indigo-950/50 transition cursor-pointer">
+              <span className="flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-100">
+                <Layers className="w-4 h-4 text-sky-600 dark:text-sky-400" />
                 <span>خطة الأقمشة المخططة (بدون خصم من المخزن)</span>
               </span>
               <input
@@ -140,9 +140,9 @@ export const DuplicateModelModal: React.FC<DuplicateModelModalProps> = ({
               />
             </label>
 
-            <label className="flex items-center justify-between gap-3 p-3 rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-indigo-50/40 transition cursor-pointer">
-              <span className="flex items-center gap-2 text-xs font-bold text-slate-800">
-                <Sparkles className="w-4 h-4 text-violet-600" />
+            <label className="flex items-center justify-between gap-3 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 hover:bg-indigo-50/40 dark:hover:bg-indigo-950/50 transition cursor-pointer">
+              <span className="flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-100">
+                <Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                 <span>خطة الإكسسوارات (الكمية المصروفة = 0)</span>
               </span>
               <input
@@ -153,9 +153,9 @@ export const DuplicateModelModal: React.FC<DuplicateModelModalProps> = ({
               />
             </label>
 
-            <label className="flex items-center justify-between gap-3 p-3 rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-indigo-50/40 transition cursor-pointer">
-              <span className="flex items-center gap-2 text-xs font-bold text-slate-800">
-                <Ruler className="w-4 h-4 text-emerald-600" />
+            <label className="flex items-center justify-between gap-3 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 hover:bg-indigo-50/40 dark:hover:bg-indigo-950/50 transition cursor-pointer">
+              <span className="flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-100">
+                <Ruler className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                 <span>فئة المقاسات والمقاسات المعتمدة</span>
               </span>
               <input
@@ -167,15 +167,15 @@ export const DuplicateModelModal: React.FC<DuplicateModelModalProps> = ({
             </label>
           </div>
 
-          <div className="p-3 rounded-2xl bg-emerald-50/80 border border-emerald-200 text-[11px] font-bold text-emerald-900 leading-relaxed">
+          <div className="p-3 rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-[11px] font-bold text-emerald-900 dark:text-emerald-200 leading-relaxed">
             سيُنشأ الموديل الجديد في <strong>مرحلة التصميم</strong> بدون نسخ أي سجلات قص أو فرز أو مطابع أو مكن أو مخزون تام، ودون خصم أي رصيد من المخازن.
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-full text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+              className="px-4 py-2 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer"
             >
               إلغاء
             </button>

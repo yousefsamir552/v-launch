@@ -734,11 +734,11 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
   };
 
   return (
-    <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
-      <div className="p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
+    <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+      <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm font-black text-slate-900">سُلف الموظفين</h2>
-          <p className="text-[11px] font-bold text-slate-500 mt-0.5">
+          <h2 className="text-sm font-black text-slate-900 dark:text-slate-100">سُلف الموظفين</h2>
+          <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
             كل سلفة تُخصم من مرتب نفس الشهر، ولا يمكن أن يتجاوز إجمالي السُلف قيمة المرتب.
           </p>
         </div>
@@ -746,7 +746,7 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
           <button
             type="button"
             onClick={openLoanSheetModal}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-[11px] font-black hover:bg-slate-50 transition cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-[11px] font-black transition cursor-pointer"
           >
             <Printer className="w-4 h-4" />
             طباعة ورقة السُلف
@@ -754,7 +754,7 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
           <button
             type="button"
             onClick={printLoansReport}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 text-white text-[11px] font-black hover:bg-indigo-700 transition cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-[11px] font-black transition cursor-pointer"
           >
             <FileText className="w-4 h-4" />
             تقرير السُلف
@@ -762,7 +762,7 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
           <button
             type="button"
             onClick={openCreate}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 text-white text-[11px] font-black hover:bg-purple-700 transition cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black transition cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             صرف سلفة
@@ -770,7 +770,7 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
         </div>
       </div>
 
-      <div className="p-4 bg-slate-50/60 border-b border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-2">
+      <div className="p-4 bg-slate-50/60 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-2">
         <input
           type="month"
           value={month}
@@ -791,30 +791,30 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
         </select>
       </div>
 
-      <div className="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] font-black text-slate-700">
-          <Wallet className="w-3.5 h-3.5 text-purple-600" />
+      <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 text-[11px] font-black text-slate-700 dark:text-slate-200">
+          <Wallet className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
           عدد السُلف: {filteredLoans.length}
         </span>
-        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-black text-amber-700">
+        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-[11px] font-black text-amber-700 dark:text-amber-300">
           <Banknote className="w-3.5 h-3.5" />
           إجمالي السُلف المسجلة: {formatMoney(totalAmount)}
         </span>
-        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-[11px] font-black text-rose-700">
+        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-[11px] font-black text-rose-700 dark:text-rose-300">
           <Banknote className="w-3.5 h-3.5" />
           السُلف السابقة: {formatMoney(dueTotals.previousLoans)}
         </span>
-        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-black text-emerald-700">
+        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-[11px] font-black text-emerald-700 dark:text-emerald-300">
           <Wallet className="w-3.5 h-3.5" />
           المستحق الحالي: {formatMoney(dueTotals.currentDue)}
         </span>
       </div>
 
       {/* استحقاق السُلف: من أول الشهر حتى أمس، مجمّع حسب القسم */}
-      <div className="px-4 py-3 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-2">
+      <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-2">
         <div>
-          <h3 className="text-xs font-black text-slate-900">استحقاق السُلف حتى أمس</h3>
-          <p className="text-[10px] font-bold text-slate-500 mt-0.5">
+          <h3 className="text-xs font-black text-slate-900 dark:text-slate-100">استحقاق السُلف حتى أمس</h3>
+          <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
             من أول الشهر حتى {duePeriod.yesterdayLabel} — أيام العمل: {duePeriod.workdays} ({weeklyOffLabel} أجازة
             مدفوعة)
           </p>
@@ -831,9 +831,9 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
         <div className="p-10 text-center text-xs font-bold text-slate-400">جاري التحميل...</div>
       ) : dueGroups.length === 0 ? (
         <div className="p-8 text-center">
-          <Users className="w-8 h-8 mx-auto text-slate-300 mb-2" />
-          <p className="text-xs font-black text-slate-700">لا توجد بيانات استحقاق</p>
-          <p className="text-[11px] font-bold text-slate-500 mt-1">
+          <Users className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
+          <p className="text-xs font-black text-slate-700 dark:text-slate-200">لا توجد بيانات استحقاق</p>
+          <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-1">
             {dueSearch.trim()
               ? 'لا توجد نتائج مطابقة لبحثك.'
               : 'أضف موظفين لعرض المستحقات.'}
@@ -842,7 +842,7 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
-            <thead className="bg-slate-50 text-slate-500">
+            <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400">
               <tr>
                 <th className="text-right px-4 py-2.5 font-black whitespace-nowrap">الكود</th>
                 <th className="text-right px-4 py-2.5 font-black whitespace-nowrap">الموظف</th>
@@ -860,9 +860,9 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
               </tr>
             </thead>
             {dueGroups.map((group) => (
-              <tbody key={group.key} className="divide-y divide-slate-100">
-                <tr className="bg-slate-50/80">
-                  <td colSpan={7} className="px-4 py-2 font-black text-slate-700">
+              <tbody key={group.key} className="divide-y divide-slate-100 dark:divide-slate-800">
+                <tr className="bg-slate-50/80 dark:bg-slate-800/50">
+                  <td colSpan={7} className="px-4 py-2 font-black text-slate-700 dark:text-slate-200">
                     {group.label}{' '}
                     <span className="text-[10px] font-bold text-slate-400">
                       ({group.rows.length} موظف)
@@ -870,33 +870,33 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
                   </td>
                 </tr>
                 {group.rows.map((row) => (
-                  <tr key={row.employee.id} className="hover:bg-slate-50/60">
-                    <td className="px-4 py-3 font-mono font-bold text-slate-600 whitespace-nowrap">
+                  <tr key={row.employee.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/60">
+                    <td className="px-4 py-3 font-mono font-bold text-slate-600 dark:text-slate-300 whitespace-nowrap">
                       {row.employee.employee_code || '-'}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <p className="font-black text-slate-900">{row.employee.name}</p>
+                      <p className="font-black text-slate-900 dark:text-slate-100">{row.employee.name}</p>
                       <p className="font-bold text-[10px] text-slate-400">
                         {row.employee.job_title || ''}
                       </p>
                     </td>
-                    <td className="px-4 py-3 text-center font-mono font-bold text-slate-700 whitespace-nowrap">
+                    <td className="px-4 py-3 text-center font-mono font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
                       {formatMoney(row.salary)}
                     </td>
-                    <td className="px-4 py-3 text-center font-mono font-bold text-slate-600">
+                    <td className="px-4 py-3 text-center font-mono font-bold text-slate-600 dark:text-slate-300">
                       {row.earnedDays.toFixed(2)}
                     </td>
-                    <td className="px-4 py-3 text-center font-mono font-bold text-amber-600 whitespace-nowrap">
+                    <td className="px-4 py-3 text-center font-mono font-bold text-amber-600 dark:text-amber-400 whitespace-nowrap">
                       {formatMoney(row.previousLoans)}
                     </td>
-                    <td className="px-4 py-3 text-center font-mono font-black text-emerald-700 whitespace-nowrap">
+                    <td className="px-4 py-3 text-center font-mono font-black text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
                       {formatMoney(row.currentDue)}
                     </td>
                     <td className="px-4 py-3 text-center">
                       <button
                         type="button"
                         onClick={() => openCreateFor(row.employee.id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-purple-600 text-white text-[10px] font-black hover:bg-purple-700 transition cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black transition cursor-pointer"
                       >
                         <Plus className="w-3 h-3" />
                         صرف سلفة
@@ -910,24 +910,24 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
         </div>
       )}
 
-      <div className="px-4 py-3 border-b border-slate-100">
-        <h3 className="text-xs font-black text-slate-900">سجل السُلف المسجلة</h3>
+      <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+        <h3 className="text-xs font-black text-slate-900 dark:text-slate-100">سجل السُلف المسجلة</h3>
       </div>
 
       {isLoading ? (
         <div className="p-10 text-center text-xs font-bold text-slate-400">جاري التحميل...</div>
       ) : filteredLoans.length === 0 ? (
         <div className="p-10 text-center">
-          <Wallet className="w-8 h-8 mx-auto text-slate-300 mb-2" />
-          <p className="text-xs font-black text-slate-700">لا توجد سُلف مسجلة لهذا الشهر</p>
-          <p className="text-[11px] font-bold text-slate-500 mt-1">
+          <Wallet className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
+          <p className="text-xs font-black text-slate-700 dark:text-slate-200">لا توجد سُلف مسجلة لهذا الشهر</p>
+          <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-1">
             أضف سلفة جديدة ليتم خصمها تلقائياً من مرتب الموظف في المرتبات.
           </p>
         </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
-            <thead className="bg-slate-50 text-slate-500">
+            <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400">
               <tr>
                 <th className="text-right px-4 py-2.5 font-black whitespace-nowrap">التاريخ</th>
                 <th className="text-right px-4 py-2.5 font-black whitespace-nowrap">الموظف</th>
@@ -936,37 +936,37 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
                 <th className="text-center px-4 py-2.5 font-black whitespace-nowrap">إجراءات</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {filteredLoans.map((loan) => {
                 const employee = employees.find((item) => item.id === loan.employee_id);
                 return (
-                  <tr key={loan.id} className="hover:bg-slate-50/60">
-                    <td className="px-4 py-3 font-mono font-bold text-slate-700 whitespace-nowrap">
+                  <tr key={loan.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/60">
+                    <td className="px-4 py-3 font-mono font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
                       {loan.date}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <p className="font-black text-slate-900">
+                      <p className="font-black text-slate-900 dark:text-slate-100">
                         {loan.employee_name || employee?.name || '-'}
                       </p>
                       <p className="font-bold text-[10px] text-slate-400 font-mono">
                         {loan.employee_code || employee?.employee_code || '-'}
                       </p>
                     </td>
-                    <td className="px-4 py-3 text-center font-mono font-black text-rose-600 whitespace-nowrap">
+                    <td className="px-4 py-3 text-center font-mono font-black text-rose-600 dark:text-rose-400 whitespace-nowrap">
                       <div>{formatMoney(Number(loan.amount) || 0)}</div>
                       {(loan.installments_count || 1) > 1 && (
-                        <div className="text-[10px] font-bold text-purple-600 mt-0.5">
+                        <div className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 mt-0.5">
                           قسط {loan.installment_number || 1}/{loan.installments_count} من{' '}
                           {formatMoney(Number(loan.total_amount || loan.amount) || 0)}
                         </div>
                       )}
                       {loan.loan_kind === 'carryover_debt' && (
-                        <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[9px] font-black bg-amber-50 text-amber-800 border border-amber-200">
+                        <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[9px] font-black bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
                           مديونية مرحّلة {loan.source_month ? `من ${loan.source_month}` : ''}
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3 font-bold text-slate-600 max-w-[260px] truncate">
+                    <td className="px-4 py-3 font-bold text-slate-600 dark:text-slate-300 max-w-[260px] truncate">
                       {loan.notes || '—'}
                     </td>
                     <td className="px-4 py-3">
@@ -980,7 +980,7 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
                               setSplitError('');
                             }}
                             title="تقسيط على عدة شهور"
-                            className="px-2 py-1 rounded-lg text-[10px] font-black bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200 transition cursor-pointer"
+                            className="px-2 py-1 rounded-lg text-[10px] font-black bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/70 border border-amber-200 dark:border-amber-800/60 transition cursor-pointer"
                           >
                             تقسيط
                           </button>
@@ -989,7 +989,7 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
                           type="button"
                           onClick={() => openEdit(loan)}
                           title="تعديل"
-                          className="p-1.5 rounded-lg text-slate-400 hover:bg-purple-50 hover:text-purple-600 transition cursor-pointer"
+                          className="p-1.5 rounded-lg text-slate-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 hover:text-indigo-600 dark:hover:text-indigo-300 transition cursor-pointer"
                         >
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
@@ -1000,7 +1000,7 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
                             setDeleteTarget(loan);
                           }}
                           title="حذف"
-                          className="p-1.5 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition cursor-pointer"
+                          className="p-1.5 rounded-lg text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:text-rose-600 dark:hover:text-rose-300 transition cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1076,12 +1076,12 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
                 </div>
               )}
             </div>
-            <p className="text-[10px] font-bold text-slate-500">
+            <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
               المستحق الحالي للموظف حتى أمس: <span className="font-mono">{formatMoney(selectedEmployeeDue)}</span>
               {!editing && Number(form.installments_count) > 1 && Number(form.amount) > 0 && (
                 <>
                   {' — '}قيمة القسط الشهري التقريبي:{' '}
-                  <strong className="font-mono text-purple-700">
+                  <strong className="font-mono text-indigo-700 dark:text-indigo-300">
                     {formatMoney(Number(form.amount) / Math.max(1, Math.round(Number(form.installments_count) || 1)))}
                   </strong>{' '}
                   × {Math.round(Number(form.installments_count) || 1)} شهور.
@@ -1106,14 +1106,14 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
               <button
                 type="button"
                 onClick={closeForm}
-                className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-[11px] font-black hover:bg-slate-200 transition cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-black hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
               >
                 إلغاء
               </button>
               <button
                 type="submit"
                 disabled={isSaving}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 text-white text-[11px] font-black hover:bg-purple-700 transition cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black transition cursor-pointer disabled:opacity-60"
               >
                 <Save className="w-4 h-4" />
                 {isSaving ? 'جاري الحفظ...' : 'حفظ السلفة'}
@@ -1134,7 +1134,7 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
           maxWidthClass="max-w-md"
         >
           <div className="space-y-3">
-            <div className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-bold">
+            <div className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200 text-[11px] font-bold">
               <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>
                 قيمة السلفة المطلوبة{' '}
@@ -1151,7 +1151,7 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
                   setOverLimit(null);
                   setPendingLoanPayload(null);
                 }}
-                className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-[11px] font-black hover:bg-slate-200 transition cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-black hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
               >
                 إلغاء
               </button>
@@ -1159,7 +1159,7 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
                 type="button"
                 onClick={() => void confirmOverLimit()}
                 disabled={isSaving}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 text-white text-[11px] font-black hover:bg-amber-700 transition cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-black transition cursor-pointer disabled:opacity-60"
               >
                 <CheckCircle2 className="w-4 h-4" />
                 {isSaving ? 'جاري الحفظ...' : 'متابعة وحفظ'}
@@ -1189,7 +1189,7 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
                 className={`${inputClass} font-mono`}
               />
               {Number(splitCount) >= 2 && (
-                <p className="text-[11px] font-bold text-purple-700 mt-1.5 font-mono">
+                <p className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 mt-1.5 font-mono">
                   قيمة القسط الشهري: {formatMoney((Number(splitTarget.amount) || 0) / Math.round(Number(splitCount)))} ×{' '}
                   {Math.round(Number(splitCount))} شهور
                 </p>
@@ -1200,14 +1200,14 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
               <button
                 type="button"
                 onClick={() => setSplitTarget(null)}
-                className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-[11px] font-black hover:bg-slate-200 transition cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-black hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
               >
                 إلغاء
               </button>
               <button
                 type="submit"
                 disabled={isSplitting}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 text-white text-[11px] font-black hover:bg-purple-700 transition cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black transition cursor-pointer disabled:opacity-60"
               >
                 <Save className="w-4 h-4" />
                 {isSplitting ? 'جاري التقسيط...' : 'تأكيد التقسيط'}
@@ -1297,10 +1297,10 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
               </div>
             )}
 
-            <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3 text-[11px] font-bold text-slate-700 space-y-1">
+            <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 p-3 text-[11px] font-bold text-slate-700 dark:text-slate-200 space-y-1">
               <div className="flex items-center justify-between">
                 <span>معاينة العنوان:</span>
-                <span className="font-black text-slate-900">
+                <span className="font-black text-slate-900 dark:text-slate-100">
                   سلف {sheetDayName} :{' '}
                   <span dir="ltr" className="font-mono">
                     {toLatinDigits((sheetDate || todayISO()).replace(/-/g, '/'))}
@@ -1314,9 +1314,9 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
                     : ''}
                 </span>
               </div>
-              <div className="flex items-center justify-between text-slate-500">
+              <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
                 <span>عدد الصفوف / الصفحات:</span>
-                <span className="font-mono font-black text-slate-800">
+                <span className="font-mono font-black text-slate-800 dark:text-slate-100">
                   {sheetDepartment
                     ? `${activeDepartmentEmployees.length} موظف • ${Math.max(
                         1,
@@ -1328,7 +1328,7 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
                       )} صفحة A4`}
                 </span>
               </div>
-              <p className="text-[10px] text-slate-500 pt-1">
+              <p className="text-[10px] text-slate-500 dark:text-slate-400 pt-1">
                 تبقى خانات «السلفة» و«المستحق» و«استلام» فارغة تماماً للكتابة والتوقيع بالقلم، مع تكرار الهيدر والتوقيعات الثلاثة في كل صفحة تلقائياً.
               </p>
             </div>
@@ -1337,14 +1337,14 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
               <button
                 type="button"
                 onClick={() => setIsLoanSheetOpen(false)}
-                className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-[11px] font-black hover:bg-slate-200 transition cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-black hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
               >
                 إلغاء
               </button>
               <button
                 type="button"
                 onClick={printEmptyLoanForm}
-                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-slate-900 text-white text-[11px] font-black hover:bg-slate-800 transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-[11px] font-black transition cursor-pointer"
               >
                 <Printer className="w-4 h-4" />
                 طباعة ورقة السُلف
@@ -1365,7 +1365,7 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
           maxWidthClass="max-w-md"
         >
           <div className="space-y-3">
-            <div className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-[11px] font-bold">
+            <div className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-800 dark:text-rose-300 text-[11px] font-bold">
               <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>
                 سيتم حذف سلفة بقيمة{' '}
@@ -1387,7 +1387,7 @@ export const LoansPanel: React.FC<{ employees: HREmployee[] }> = ({ employees })
                   setDeleteTarget(null);
                   setDeleteError('');
                 }}
-                className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-[11px] font-black hover:bg-slate-200 transition cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-black hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
               >
                 إلغاء
               </button>

@@ -155,19 +155,19 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({ isOpen, onClose 
       onClick={onClose}
     >
       <div
-        className="w-[95vw] sm:w-full max-w-md max-h-[92vh] flex flex-col overflow-hidden rounded-3xl bg-white shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150"
+        className="w-[95vw] sm:w-full max-w-md max-h-[92vh] flex flex-col overflow-hidden rounded-3xl bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-150"
         dir="rtl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50/80 shrink-0">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-xs">
+            <div className="w-9 h-9 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-xs">
               <UserIcon className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-black text-base text-slate-900 leading-tight">حسابي الشخصي</h3>
-              <p className="text-[11px] text-slate-500">
+              <h3 className="font-black text-base text-slate-900 dark:text-slate-100 leading-tight">حسابي الشخصي</h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 تحديث الصورة الشخصية والبيانات وكلمة المرور
               </p>
             </div>
@@ -175,7 +175,7 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({ isOpen, onClose 
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-slate-100 text-slate-400 hover:text-slate-700 hover:bg-slate-200 flex items-center justify-center transition cursor-pointer"
+            className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center transition cursor-pointer"
             title="إغلاق"
           >
             <X className="w-4 h-4" />
@@ -186,22 +186,22 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({ isOpen, onClose 
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
           <div className="p-5 space-y-4 overflow-y-auto flex-1 min-h-0">
             {errorMsg && (
-              <div className="rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-bold text-rose-700">
+              <div className="rounded-2xl border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-2.5 text-xs font-bold text-rose-700 dark:text-rose-300">
                 {errorMsg}
               </div>
             )}
 
             {/* Avatar Upload & Preview */}
-            <div className="flex flex-col items-center gap-3 pb-3 border-b border-slate-100">
+            <div className="flex flex-col items-center gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="relative">
                 {avatar ? (
                   <img
                     src={avatar}
                     alt={realName || currentUser.username}
-                    className="w-24 h-24 rounded-full object-cover border-4 border-blue-100 shadow-md bg-white"
+                    className="w-24 h-24 rounded-full object-cover border-4 border-indigo-100 dark:border-indigo-800/60 shadow-md bg-white dark:bg-slate-900"
                   />
                 ) : (
-                  <div className="w-24 h-24 rounded-full bg-blue-600 text-white flex items-center justify-center text-3xl font-black border-4 border-blue-100 shadow-md">
+                  <div className="w-24 h-24 rounded-full bg-indigo-600 text-white flex items-center justify-center text-3xl font-black border-4 border-indigo-100 dark:border-indigo-800/60 shadow-md">
                     {initialLetter}
                   </div>
                 )}
@@ -209,7 +209,7 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({ isOpen, onClose 
                   type="button"
                   disabled={uploadingAvatar}
                   onClick={() => fileInputRef.current?.click()}
-                  className="absolute bottom-0 start-0 w-8 h-8 rounded-full bg-slate-900 hover:bg-blue-700 text-white flex items-center justify-center shadow-md border-2 border-white transition cursor-pointer disabled:opacity-60"
+                  className="absolute bottom-0 start-0 w-8 h-8 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center shadow-md border-2 border-white dark:border-slate-800 transition cursor-pointer disabled:opacity-60"
                   title="تغيير الصورة الشخصية"
                 >
                   {uploadingAvatar ? (
@@ -232,7 +232,7 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({ isOpen, onClose 
                   type="button"
                   disabled={uploadingAvatar}
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold transition cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-950/70 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60 text-xs font-bold transition cursor-pointer disabled:opacity-60"
                 >
                   <Camera className="w-3.5 h-3.5" />
                   <span>{uploadingAvatar ? 'جارٍ الرفع...' : avatar ? 'تغيير الصورة' : 'رفع صورة شخصية'}</span>
@@ -242,7 +242,7 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({ isOpen, onClose 
                     type="button"
                     disabled={uploadingAvatar}
                     onClick={() => setAvatar('')}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition cursor-pointer"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-xs font-bold transition cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>إزالة الصورة</span>
@@ -253,18 +253,18 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({ isOpen, onClose 
 
             {/* Read-only identity info */}
             <div className="grid grid-cols-2 gap-2.5">
-              <div className="rounded-2xl bg-slate-50 border border-slate-200 px-3 py-2.5">
+              <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 px-3 py-2.5">
                 <span className="block text-[10px] font-bold text-slate-400">اسم المستخدم</span>
-                <span className="text-xs font-black text-slate-800 font-mono truncate block mt-0.5">
+                <span className="text-xs font-black text-slate-800 dark:text-slate-100 font-mono truncate block mt-0.5">
                   @{currentUser.username}
                 </span>
               </div>
-              <div className="rounded-2xl bg-slate-50 border border-slate-200 px-3 py-2.5">
+              <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 px-3 py-2.5">
                 <span className="flex items-center gap-1 text-[10px] font-bold text-slate-400">
                   <Shield className="w-3 h-3 text-blue-500" />
                   الدور الوظيفي
                 </span>
-                <span className="text-xs font-black text-slate-800 truncate block mt-0.5">
+                <span className="text-xs font-black text-slate-800 dark:text-slate-100 truncate block mt-0.5">
                   {roleDisplay}
                 </span>
               </div>
@@ -273,7 +273,7 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({ isOpen, onClose 
             {/* Editable Fields */}
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
                   الاسم الكامل *
                 </label>
                 <div className="relative">
@@ -284,13 +284,13 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({ isOpen, onClose 
                     value={realName}
                     onChange={(e) => setRealName(e.target.value)}
                     placeholder="اكتب اسمك الكامل"
-                    className="w-full ps-9 pe-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:outline-hidden"
+                    className="w-full ps-9 pe-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:outline-hidden bg-white dark:bg-slate-800/80"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
                   رقم الهاتف
                 </label>
                 <div className="relative">
@@ -300,14 +300,14 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({ isOpen, onClose 
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="مثال: 010xxxxxxxx"
-                    className="w-full ps-9 pe-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-800 font-mono focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:outline-hidden"
+                    className="w-full ps-9 pe-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-100 font-mono focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:outline-hidden bg-white dark:bg-slate-800/80"
                   />
                 </div>
               </div>
             </div>
 
             {/* Optional Password Change Section */}
-            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3 space-y-3">
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 p-3 space-y-3">
               <button
                 type="button"
                 onClick={() => {
@@ -316,21 +316,21 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({ isOpen, onClose 
                   setNewPassword('');
                   setConfirmPassword('');
                 }}
-                className="w-full flex items-center justify-between text-xs font-black text-slate-800 cursor-pointer"
+                className="w-full flex items-center justify-between text-xs font-black text-slate-800 dark:text-slate-100 cursor-pointer"
               >
                 <span className="inline-flex items-center gap-1.5">
-                  <KeyRound className="w-4 h-4 text-amber-600" />
+                  <KeyRound className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                   <span>تغيير كلمة المرور (اختياري)</span>
                 </span>
-                <span className="text-[11px] font-bold text-blue-600">
+                <span className="text-[11px] font-bold text-blue-600 dark:text-blue-400">
                   {showPasswordSection ? 'إلغاء' : 'تعديل'}
                 </span>
               </button>
 
               {showPasswordSection && (
-                <div className="space-y-2.5 pt-2 border-t border-slate-200/80">
+                <div className="space-y-2.5 pt-2 border-t border-slate-200/80 dark:border-slate-800">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
                       كلمة المرور الحالية *
                     </label>
                     <div className="relative">
@@ -339,12 +339,12 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({ isOpen, onClose 
                         value={currentPassword}
                         onChange={(e) => setCurrentPassword(e.target.value)}
                         placeholder="أدخل كلمة المرور الحالية"
-                        className="w-full ps-3 pe-9 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:outline-hidden"
+                        className="w-full ps-3 pe-9 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-semibold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:outline-hidden text-slate-900 dark:text-slate-100"
                       />
                       <button
                         type="button"
                         onClick={() => setShowCurrentPwd((v) => !v)}
-                        className="absolute end-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                        className="absolute end-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
                       >
                         {showCurrentPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
@@ -352,7 +352,7 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({ isOpen, onClose 
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
                       كلمة المرور الجديدة *
                     </label>
                     <div className="relative">
@@ -361,12 +361,12 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({ isOpen, onClose 
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
                         placeholder="4 أحرف على الأقل"
-                        className="w-full ps-3 pe-9 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:outline-hidden"
+                        className="w-full ps-3 pe-9 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-semibold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:outline-hidden text-slate-900 dark:text-slate-100"
                       />
                       <button
                         type="button"
                         onClick={() => setShowNewPwd((v) => !v)}
-                        className="absolute end-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                        className="absolute end-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
                       >
                         {showNewPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
@@ -374,7 +374,7 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({ isOpen, onClose 
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
                       تأكيد كلمة المرور الجديدة *
                     </label>
                     <input
@@ -382,7 +382,7 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({ isOpen, onClose 
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="أعد كتابة كلمة المرور الجديدة"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:outline-hidden"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-semibold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:outline-hidden text-slate-900 dark:text-slate-100"
                     />
                   </div>
                 </div>
@@ -391,18 +391,18 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({ isOpen, onClose 
           </div>
 
           {/* Footer */}
-          <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex items-center justify-end gap-2 shrink-0">
+          <div className="px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 flex items-center justify-end gap-2 shrink-0">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-full text-xs font-bold text-slate-600 hover:bg-slate-200/70 transition cursor-pointer"
+              className="px-4 py-2 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer"
             >
               إلغاء
             </button>
             <button
               type="submit"
               disabled={saving || uploadingAvatar}
-              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-black shadow-md shadow-blue-600/20 transition cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-sm transition cursor-pointer disabled:opacity-60"
             >
               {saving ? (
                 <Loader2 className="w-4 h-4 animate-spin" />

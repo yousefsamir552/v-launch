@@ -172,16 +172,16 @@ export const HRView: React.FC<HRViewProps> = ({ initialSection = 'staff', initia
   if (!canManageHR() || !sectionAccess[section]) {
     return (
       <div className="p-4" dir="rtl">
-        <div className="max-w-2xl mx-auto bg-white rounded-3xl border border-rose-200 shadow-xs p-8 text-center space-y-3">
-          <div className="w-14 h-14 mx-auto rounded-full bg-rose-50 border border-rose-200 flex items-center justify-center text-2xl">
+        <div className="max-w-2xl mx-auto bg-white dark:bg-slate-900 rounded-3xl border border-rose-200 dark:border-rose-800/60 shadow-xs p-8 text-center space-y-3">
+          <div className="w-14 h-14 mx-auto rounded-full bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 flex items-center justify-center text-2xl">
             🔒
           </div>
-          <h2 className="text-base font-black text-slate-900">
+          <h2 className="text-base font-black text-slate-900 dark:text-slate-100">
             لا تمتلك صلاحية الوصول لقسم الموارد البشرية
           </h2>
-          <p className="text-xs text-slate-500 leading-relaxed">
+          <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
             يرجى التواصل مع مدير النظام لمنحك صلاحية
-            <strong className="text-slate-800"> «إدارة الموارد البشرية (HR)» </strong>
+            <strong className="text-slate-800 dark:text-slate-100"> «إدارة الموارد البشرية (HR)» </strong>
             من شاشة الصلاحيات والأدوار.
           </p>
         </div>
@@ -199,30 +199,30 @@ export const HRView: React.FC<HRViewProps> = ({ initialSection = 'staff', initia
 
   return (
     <div className="space-y-4" dir="rtl">
-      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-5">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs p-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
               <SectionIcon className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="text-lg font-black text-slate-900">{meta.title}</h1>
-              <p className="text-[11px] font-bold text-slate-500 mt-0.5">{meta.subtitle}</p>
+              <h1 className="text-lg font-black text-slate-900 dark:text-slate-100">{meta.title}</h1>
+              <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">{meta.subtitle}</p>
             </div>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] font-black text-slate-700">
-              <Users className="w-3.5 h-3.5 text-purple-600" />
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 text-[11px] font-black text-slate-700 dark:text-slate-200">
+              <Users className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
               الموظفين: {rankSafeEmployees.length}
             </span>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] font-black text-slate-700">
-              <Briefcase className="w-3.5 h-3.5 text-purple-600" />
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 text-[11px] font-black text-slate-700 dark:text-slate-200">
+              <Briefcase className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
               الوظائف: {jobTitles.length}
             </span>
             <button
               type="button"
               onClick={() => void exportHRSectionsZip()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-[11px] font-black transition cursor-pointer"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
               📊 تصدير Excel
@@ -230,7 +230,7 @@ export const HRView: React.FC<HRViewProps> = ({ initialSection = 'staff', initia
             <button
               type="button"
               onClick={() => void loadHRData()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-[11px] font-black text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-black text-slate-700 dark:text-slate-200 transition cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
               تحديث
@@ -239,7 +239,7 @@ export const HRView: React.FC<HRViewProps> = ({ initialSection = 'staff', initia
         </div>
 
         {tabs.length > 0 && (
-          <div className="flex items-center gap-1.5 mt-4 pt-4 border-t border-slate-100 flex-wrap">
+          <div className="flex items-center gap-1.5 mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex-wrap">
             {tabs.map((tab) => (
               <button
                 key={tab.id}
@@ -247,8 +247,8 @@ export const HRView: React.FC<HRViewProps> = ({ initialSection = 'staff', initia
                 onClick={() => handleTabChange(tab.id)}
                 className={`px-3.5 py-2 rounded-xl text-[11px] font-black transition cursor-pointer ${
                   activeTab === tab.id
-                    ? 'bg-purple-600 text-white shadow-xs'
-                    : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200'
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800'
                 }`}
               >
                 {tab.label}

@@ -197,18 +197,18 @@ export const ImageCropperModal: React.FC<ImageCropperModalProps> = ({
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
     >
-      <div className="bg-white rounded-3xl w-[95vw] sm:w-full max-w-4xl shadow-2xl border border-slate-100 flex flex-col max-h-[90vh] overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl w-[95vw] sm:w-full max-w-4xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col max-h-[90vh] overflow-hidden">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 px-5 py-3.5 border-b border-slate-200">
+        <div className="flex items-start justify-between gap-3 px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl bg-slate-900 text-white flex items-center justify-center">
+            <div className="w-9 h-9 rounded-2xl bg-indigo-600 text-white flex items-center justify-center">
               <CropIcon className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-black text-slate-900 text-sm">
+              <h3 className="font-black text-slate-900 dark:text-slate-100 text-sm">
                 تعديل / قص صورة الموديل — {pieceLabel}
               </h3>
-              <p className="text-[11px] text-slate-500 leading-relaxed">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
                 قص مؤقت للمعاينة والطباعة فقط، ولا يؤثر على الصورة الأصلية المحفوظة بالموديل.
               </p>
             </div>
@@ -216,7 +216,7 @@ export const ImageCropperModal: React.FC<ImageCropperModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 shrink-0 rounded-full bg-slate-100 text-slate-400 hover:text-slate-700 flex items-center justify-center cursor-pointer"
+            className="w-8 h-8 shrink-0 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-slate-100 flex items-center justify-center cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -226,31 +226,31 @@ export const ImageCropperModal: React.FC<ImageCropperModalProps> = ({
           {/* محرر القص */}
           <div className="space-y-3 min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-black text-slate-500 me-1">قص سريع:</span>
+              <span className="text-[11px] font-black text-slate-500 dark:text-slate-400 me-1">قص سريع:</span>
               <button
                 type="button"
                 onClick={presetFull}
-                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer"
+                className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold cursor-pointer"
               >
                 الصورة كاملة
               </button>
               <button
                 type="button"
                 onClick={presetTop}
-                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer"
+                className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold cursor-pointer"
               >
                 الجزء العلوي
               </button>
               <button
                 type="button"
                 onClick={presetBottom}
-                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer"
+                className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold cursor-pointer"
               >
                 الجزء السفلي
               </button>
             </div>
 
-            <div className="rounded-2xl bg-slate-100 p-3 flex items-center justify-center">
+            <div className="rounded-2xl bg-slate-100 dark:bg-slate-800 p-3 flex items-center justify-center">
               <div className="relative inline-block max-w-full overflow-hidden rounded-lg select-none touch-none">
                 <img
                   ref={imgRef}
@@ -276,10 +276,10 @@ export const ImageCropperModal: React.FC<ImageCropperModalProps> = ({
                     }}
                     onPointerDown={(event) => startDrag(event, 'move')}
                   >
-                    <div className="pointer-events-none absolute inset-y-0 left-1/3 w-px bg-white/40" />
-                    <div className="pointer-events-none absolute inset-y-0 left-2/3 w-px bg-white/40" />
-                    <div className="pointer-events-none absolute inset-x-0 top-1/3 h-px bg-white/40" />
-                    <div className="pointer-events-none absolute inset-x-0 top-2/3 h-px bg-white/40" />
+                    <div className="pointer-events-none absolute inset-y-0 left-1/3 w-px bg-white/50" />
+                    <div className="pointer-events-none absolute inset-y-0 left-2/3 w-px bg-white/50" />
+                    <div className="pointer-events-none absolute inset-x-0 top-1/3 h-px bg-white/50" />
+                    <div className="pointer-events-none absolute inset-x-0 top-2/3 h-px bg-white/50" />
                     {handles.map((handle) => (
                       <div
                         key={handle.mode}
@@ -293,7 +293,7 @@ export const ImageCropperModal: React.FC<ImageCropperModalProps> = ({
               </div>
             </div>
 
-            <p className="text-[11px] text-slate-500 leading-relaxed">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
               اسحب المستطيل لتحريكه، أو اسحب أحد أركانه لتغيير حجمه. استخدم «إعادة تعيين الصورة
               الأصلية» للرجوع للصورة كاملة.
             </p>
@@ -301,9 +301,9 @@ export const ImageCropperModal: React.FC<ImageCropperModalProps> = ({
 
           {/* المعاينة والأزرار */}
           <div className="space-y-2.5">
-            <p className="text-[11px] font-black text-slate-600">معاينة مباشرة</p>
+            <p className="text-[11px] font-black text-slate-600 dark:text-slate-300">معاينة مباشرة</p>
             <div
-              className="rounded-xl border border-slate-300 bg-slate-50 overflow-hidden flex items-center justify-center p-2"
+              className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 overflow-hidden flex items-center justify-center p-2"
               style={{ minHeight: 140 }}
             >
               {ready && rect.w > 0 && rect.h > 0 ? (
@@ -336,21 +336,21 @@ export const ImageCropperModal: React.FC<ImageCropperModalProps> = ({
               type="button"
               onClick={handleApply}
               disabled={!ready}
-              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-xs font-black cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-black cursor-pointer"
             >
               <Check className="w-4 h-4" /> تطبيق القص
             </button>
             <button
               type="button"
               onClick={handleReset}
-              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-900 text-xs font-black cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-950/70 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 text-xs font-black cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" /> إعادة تعيين الصورة الأصلية
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="w-full px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-black cursor-pointer"
+              className="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-black cursor-pointer"
             >
               إلغاء
             </button>

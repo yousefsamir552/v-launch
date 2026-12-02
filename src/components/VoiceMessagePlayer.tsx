@@ -119,12 +119,12 @@ export const VoiceMessagePlayer: React.FC<VoiceMessagePlayerProps> = ({
         <div className="relative h-4 flex items-center">
           <div
             className={`w-full h-1.5 rounded-full overflow-hidden ${
-              isMine ? 'bg-white/30' : 'bg-slate-200'
+              isMine ? 'bg-white/30' : 'bg-slate-200 dark:bg-slate-700'
             }`}
           >
             <div
               className={`h-full rounded-full transition-[width] duration-75 ${
-                isMine ? 'bg-white' : 'bg-indigo-600'
+                isMine ? 'bg-white' : 'bg-indigo-600 dark:bg-indigo-400'
               }`}
               style={{ width: `${progressPct}%` }}
             />
@@ -143,7 +143,7 @@ export const VoiceMessagePlayer: React.FC<VoiceMessagePlayerProps> = ({
 
         <div
           className={`flex items-center justify-between text-[10px] font-bold tabular-nums ${
-            isMine ? 'text-indigo-100' : 'text-slate-500'
+            isMine ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'
           }`}
         >
           <span>{formatDurationMMSS(currentTime)}</span>
@@ -158,7 +158,7 @@ export const VoiceMessagePlayer: React.FC<VoiceMessagePlayerProps> = ({
         className={`px-2 py-1 rounded-lg text-[10px] font-black tabular-nums shrink-0 transition cursor-pointer ${
           isMine
             ? 'bg-white/20 hover:bg-white/30 text-white'
-            : 'bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200'
+            : 'bg-slate-100 dark:bg-slate-900/70 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-slate-700 dark:text-slate-200 hover:text-indigo-700 dark:hover:text-indigo-300 border border-slate-200 dark:border-slate-700'
         }`}
       >
         {rate}x

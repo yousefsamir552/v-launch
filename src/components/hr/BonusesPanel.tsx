@@ -279,15 +279,15 @@ export const BonusesPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
   return (
     <div className="space-y-4">
       {/* شريط التبديل بين المكافآت الفورية والمكافآت الدورية */}
-      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setSubTab('direct')}
             className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
               subTab === 'direct'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800'
             }`}
           >
             <Gift className="w-4 h-4" />
@@ -298,8 +298,8 @@ export const BonusesPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
             onClick={() => setSubTab('plans')}
             className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
               subTab === 'plans'
-                ? 'bg-purple-600 text-white shadow-xs'
-                : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800'
             }`}
           >
             <Award className="w-4 h-4" />
@@ -320,7 +320,7 @@ export const BonusesPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
           <button
             type="button"
             onClick={openCreatePlan}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-black transition cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black transition cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             إنشاء نظام مكافأة دورية
@@ -330,8 +330,8 @@ export const BonusesPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
 
       {/* قسم المكافآت الفورية */}
       {subTab === 'direct' && (
-        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
-          <div className="p-4 border-b border-slate-100 flex flex-wrap items-end justify-between gap-3">
+        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+          <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-end justify-between gap-3">
             <div className="flex flex-wrap items-end gap-3">
               <div>
                 <label className={labelClass}>الشهر</label>
@@ -361,7 +361,7 @@ export const BonusesPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
                 </select>
               </div>
             </div>
-            <div className="px-4 py-2 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800">
+            <div className="px-4 py-2 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300">
               <div className="text-[10px] font-bold">إجمالي المكافآت الفورية في الشهر</div>
               <div className="text-sm font-black font-mono">{formatMoney(directTotal)}</div>
             </div>
@@ -376,7 +376,7 @@ export const BonusesPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-right text-xs">
-                <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-black text-slate-600">
+                <thead className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-[11px] font-black text-slate-600 dark:text-slate-300">
                   <tr>
                     <th className="px-4 py-3">التاريخ</th>
                     <th className="px-4 py-3">الموظف</th>
@@ -385,24 +385,24 @@ export const BonusesPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
                     <th className="px-4 py-3 text-center">إجراءات</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {filteredDirect.map((item) => (
-                    <tr key={item.id} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3 font-mono font-bold text-slate-600">{item.date}</td>
+                    <tr key={item.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/60">
+                      <td className="px-4 py-3 font-mono font-bold text-slate-600 dark:text-slate-300">{item.date}</td>
                       <td className="px-4 py-3">
-                        <div className="font-black text-slate-800">{item.employee_name || '—'}</div>
+                        <div className="font-black text-slate-800 dark:text-slate-100">{item.employee_name || '—'}</div>
                         <div className="text-[10px] font-mono text-slate-400">{item.employee_code || ''}</div>
                       </td>
-                      <td className="px-4 py-3 font-mono font-black text-emerald-700">
+                      <td className="px-4 py-3 font-mono font-black text-emerald-700 dark:text-emerald-300">
                         {formatMoney(item.amount)}
                       </td>
-                      <td className="px-4 py-3 font-bold text-slate-600">{item.reason || '—'}</td>
+                      <td className="px-4 py-3 font-bold text-slate-600 dark:text-slate-300">{item.reason || '—'}</td>
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => openEditDirect(item)}
-                            className="p-1.5 rounded-lg text-slate-500 hover:bg-purple-50 hover:text-purple-600 transition cursor-pointer"
+                            className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 hover:text-indigo-600 dark:hover:text-indigo-300 transition cursor-pointer"
                             title="تعديل"
                           >
                             <Pencil className="w-3.5 h-3.5" />
@@ -410,7 +410,7 @@ export const BonusesPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
                           <button
                             type="button"
                             onClick={() => void deleteDirect(item)}
-                            className="p-1.5 rounded-lg text-slate-500 hover:bg-rose-50 hover:text-rose-600 transition cursor-pointer"
+                            className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:text-rose-600 dark:hover:text-rose-300 transition cursor-pointer"
                             title="حذف"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -428,10 +428,10 @@ export const BonusesPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
 
       {/* قسم أنظمة المكافآت الدورية */}
       {subTab === 'plans' && (
-        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
-          <div className="p-4 border-b border-slate-100">
-            <h3 className="text-sm font-black text-slate-900">أنظمة المكافآت الدورية</h3>
-            <p className="text-[11px] font-bold text-slate-500 mt-0.5">
+        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+          <div className="p-4 border-b border-slate-100 dark:border-slate-800">
+            <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">أنظمة المكافآت الدورية</h3>
+            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
               يمكنك إنشاء أكثر من نظام مكافأة دورية، ثم ضم الموظفين إلى نظام واحد أو أكثر من شاشة «قائمة الموظفين».
             </p>
           </div>
@@ -443,32 +443,32 @@ export const BonusesPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
               لا توجد أنظمة مكافآت دورية بعد — اضغط «إنشاء نظام مكافأة دورية» للبدء.
             </div>
           ) : (
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {plans.map((plan) => (
-                <div key={plan.id} className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 hover:bg-slate-50/50">
+                <div key={plan.id} className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 hover:bg-slate-50/50 dark:hover:bg-slate-800/60">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-black text-slate-900">{plan.name}</span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-purple-50 text-purple-700 border border-purple-200">
+                      <span className="text-sm font-black text-slate-900 dark:text-slate-100">{plan.name}</span>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60">
                         {BONUS_CATEGORY_LABELS[plan.category] || plan.category}
                       </span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black font-mono bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black font-mono bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
                         {plan.value_type === 'percent' ? `${plan.value}% من المرتب` : formatMoney(plan.value)}
                       </span>
                       {plan.is_active ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300">
                           <CheckCircle2 className="w-3 h-3" /> نشط
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
                           <XCircle className="w-3 h-3" /> متوقف
                         </span>
                       )}
                     </div>
-                    <div className="flex flex-wrap items-center gap-3 text-[11px] font-bold text-slate-500">
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] font-bold text-slate-500 dark:text-slate-400">
                       <span className="inline-flex items-center gap-1">
-                        <Users className="w-3.5 h-3.5 text-purple-500" />
-                        الموظفون المشتركون: <strong className="font-mono text-slate-800">{plan.employees_count ?? 0}</strong>
+                        <Users className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
+                        الموظفون المشتركون: <strong className="font-mono text-slate-800 dark:text-slate-100">{plan.employees_count ?? 0}</strong>
                       </span>
                       <span>
                         • اكتمال الشهر: <strong>{plan.requires_full_month ? 'مطلوب' : 'غير مطلوب'}</strong>
@@ -486,7 +486,7 @@ export const BonusesPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
                     <button
                       type="button"
                       onClick={() => openEditPlan(plan)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-purple-50 text-slate-700 hover:text-purple-700 border border-slate-200 text-[11px] font-black transition cursor-pointer"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-black transition cursor-pointer"
                     >
                       <Pencil className="w-3.5 h-3.5" />
                       تعديل
@@ -494,7 +494,7 @@ export const BonusesPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
                     <button
                       type="button"
                       onClick={() => void deletePlan(plan)}
-                      className="p-1.5 rounded-xl text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition cursor-pointer"
+                      className="p-1.5 rounded-xl text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:text-rose-600 dark:hover:text-rose-300 transition cursor-pointer"
                       title="حذف"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -517,7 +517,7 @@ export const BonusesPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
               <button
                 type="button"
                 onClick={() => setIsDirectModalOpen(false)}
-                className="px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-black text-slate-600 hover:bg-slate-50 cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-black text-slate-700 dark:text-slate-200 transition cursor-pointer"
               >
                 إلغاء
               </button>
@@ -596,7 +596,7 @@ export const BonusesPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
               <button
                 type="button"
                 onClick={() => setIsPlanModalOpen(false)}
-                className="px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-black text-slate-600 hover:bg-slate-50 cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-black text-slate-700 dark:text-slate-200 transition cursor-pointer"
               >
                 إلغاء
               </button>
@@ -604,7 +604,7 @@ export const BonusesPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
                 type="submit"
                 form="hr-bonus-plan-form"
                 disabled={isSavingPlan}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-black cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black transition cursor-pointer disabled:opacity-60"
               >
                 <Save className="w-3.5 h-3.5" />
                 {isSavingPlan ? 'جاري الحفظ...' : 'حفظ النظام'}
@@ -668,14 +668,14 @@ export const BonusesPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
               <div className="space-y-2">
-                <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={planForm.affected_by_absence}
                     onChange={(e) => setPlanForm((prev) => ({ ...prev, affected_by_absence: e.target.checked }))}
-                    className="rounded border-slate-300 text-purple-600"
+                    className="rounded border-slate-300 dark:border-slate-700 accent-indigo-600 text-indigo-600 dark:text-indigo-400 bg-white dark:bg-slate-800/80"
                   />
                   تتأثر بالغياب
                 </label>
@@ -695,12 +695,12 @@ export const BonusesPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
               </div>
 
               <div className="space-y-2">
-                <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={planForm.affected_by_late}
                     onChange={(e) => setPlanForm((prev) => ({ ...prev, affected_by_late: e.target.checked }))}
-                    className="rounded border-slate-300 text-purple-600"
+                    className="rounded border-slate-300 dark:border-slate-700 accent-indigo-600 text-indigo-600 dark:text-indigo-400 bg-white dark:bg-slate-800/80"
                   />
                   تتأثر بالتأخير المخصوم
                 </label>
@@ -720,22 +720,22 @@ export const BonusesPanel: React.FC<{ employees: HREmployee[] }> = ({ employees 
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-slate-100">
-              <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+            <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={planForm.requires_full_month}
                   onChange={(e) => setPlanForm((prev) => ({ ...prev, requires_full_month: e.target.checked }))}
-                  className="rounded border-slate-300 text-purple-600"
+                  className="rounded border-slate-300 dark:border-slate-700 accent-indigo-600 text-indigo-600 dark:text-indigo-400 bg-white dark:bg-slate-800/80"
                 />
                 يشترط اكتمال الشهر (لا يُصرف للمعيّن أو التارك في منتصف الشهر)
               </label>
-              <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={planForm.is_active}
                   onChange={(e) => setPlanForm((prev) => ({ ...prev, is_active: e.target.checked }))}
-                  className="rounded border-slate-300 text-emerald-600"
+                  className="rounded border-slate-300 dark:border-slate-700 text-emerald-600 dark:text-emerald-400 bg-white dark:bg-slate-800/80"
                 />
                 النظام نشط
               </label>

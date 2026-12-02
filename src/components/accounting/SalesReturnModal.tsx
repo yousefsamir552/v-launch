@@ -572,29 +572,29 @@ export const CreateSalesReturnModal: React.FC<CreateSalesReturnModalProps> = ({
       onClick={() => !submitting && onClose()}
     >
       <div
-        className="w-full max-w-5xl max-h-[94vh] bg-white rounded-3xl border border-amber-200 shadow-2xl flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
+        className="w-full max-w-5xl max-h-[94vh] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="px-5 sm:px-6 py-4 bg-amber-50/70 border-b border-amber-200 flex items-center justify-between gap-4 shrink-0">
+        <div className="px-5 sm:px-6 py-4 bg-amber-50/70 dark:bg-amber-950/30 border-b border-amber-200 dark:border-amber-800/60 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-2xl bg-amber-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+            <div className="w-11 h-11 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-sm">
               <RotateCcw className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-base sm:text-lg font-black text-slate-900">
+                <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100">
                   إنشاء فاتورة مرتجع مبيعات
                 </h2>
                 <span
                   dir="ltr"
-                  className="px-2.5 py-0.5 rounded-lg bg-amber-700 text-white font-mono font-black text-xs"
+                  className="px-2.5 py-0.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 font-mono font-black text-xs"
                 >
                   #{toLatinDigits(String(nextReturnNumber))}
                 </span>
               </div>
-              <p className="text-[11px] font-bold text-slate-600 flex items-center gap-1 mt-0.5">
-                <Keyboard className="w-3.5 h-3.5 text-amber-700" />
+              <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1 mt-0.5">
+                <Keyboard className="w-3.5 h-3.5 text-amber-700 dark:text-amber-300" />
                 <span>
                   اختر العميل أولاً ← اكتب كود الموديل واضغط Enter للتحقق من مشترياته ← ثم الكمية و Enter
                 </span>
@@ -603,14 +603,14 @@ export const CreateSalesReturnModal: React.FC<CreateSalesReturnModalProps> = ({
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
-            <div className="hidden sm:flex items-center gap-2.5 bg-white border border-amber-200 rounded-2xl px-3 py-1.5 shadow-2xs">
+            <div className="hidden sm:flex items-center gap-2.5 bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800/60 rounded-xl px-3 py-1.5 shadow-sm">
               <div className="text-left">
                 <div className="text-[10px] font-bold text-slate-400">المصنع / البراند</div>
-                <div className="text-xs font-black text-slate-900 max-w-[140px] truncate">
+                <div className="text-xs font-black text-slate-900 dark:text-slate-100 max-w-[140px] truncate">
                   {resolvedHeaderFactory.name || '—'}
                 </div>
               </div>
-              <div className="w-11 h-11 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
+              <div className="w-11 h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/80 flex items-center justify-center overflow-hidden shrink-0">
                 {resolvedHeaderFactory.logo_url ? (
                   <img
                     src={resolvedHeaderFactory.logo_url}
@@ -626,7 +626,7 @@ export const CreateSalesReturnModal: React.FC<CreateSalesReturnModalProps> = ({
               type="button"
               disabled={submitting}
               onClick={onClose}
-              className="w-9 h-9 rounded-xl hover:bg-amber-200/50 flex items-center justify-center text-slate-600 cursor-pointer"
+              className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 transition cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -636,7 +636,7 @@ export const CreateSalesReturnModal: React.FC<CreateSalesReturnModalProps> = ({
         {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
           {formError && (
-            <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-black flex items-center gap-2">
+            <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs font-black flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>{formError}</span>
             </div>
@@ -645,13 +645,13 @@ export const CreateSalesReturnModal: React.FC<CreateSalesReturnModalProps> = ({
           {/* Header Controls */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-black text-slate-700 mb-1.5">
-                العميل (إجباري أولاً) <span className="text-rose-600">*</span>
+              <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1.5">
+                العميل (إجباري أولاً) <span className="text-rose-600 dark:text-rose-400">*</span>
               </label>
               <select
                 value={selectedCustomerId}
                 onChange={(e) => handleCustomerChange(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-2xl border border-amber-300 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 text-xs font-bold text-slate-900 outline-none bg-white"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-amber-300 dark:border-amber-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 dark:focus:ring-amber-900/40 text-xs font-bold text-slate-900 dark:text-slate-100 outline-none bg-white dark:bg-slate-800/80 dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100"
               >
                 <option value="">— اختر العميل —</option>
                 {customers.map((c) => (
@@ -666,7 +666,7 @@ export const CreateSalesReturnModal: React.FC<CreateSalesReturnModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-black text-slate-700 mb-1.5">
+              <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1.5">
                 تاريخ المرتجع
               </label>
               <input
@@ -674,18 +674,18 @@ export const CreateSalesReturnModal: React.FC<CreateSalesReturnModalProps> = ({
                 dir="ltr"
                 value={returnDate}
                 onChange={(e) => setReturnDate(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 text-xs font-mono font-bold text-slate-900 outline-none"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 dark:focus:ring-amber-900/40 text-xs font-mono font-bold text-slate-900 dark:text-slate-100 outline-none bg-white dark:bg-slate-800/80"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-black text-slate-700 mb-1.5">
+              <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1.5">
                 المصنع / اللوجو على الفاتورة
               </label>
               <select
                 value={selectedFactoryId}
                 onChange={(e) => setSelectedFactoryId(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 text-xs font-bold text-slate-900 outline-none bg-white"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 dark:focus:ring-amber-900/40 text-xs font-bold text-slate-900 dark:text-slate-100 outline-none bg-white dark:bg-slate-800/80 dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100"
               >
                 <option value="">تلقائي من الفاتورة / الموديل</option>
                 {(factories || []).map((fac) => (
@@ -698,16 +698,16 @@ export const CreateSalesReturnModal: React.FC<CreateSalesReturnModalProps> = ({
           </div>
 
           {!selectedCustomerId && (
-            <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold">
+            <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200 text-xs font-bold">
               💡 اختر العميل أولاً حتى يتحقق النظام تلقائياً من الموديلات التي اشتراها العميل وأقصى كمية مسموح بإرجاعها.
             </div>
           )}
 
           {/* Cashier-Style Return Items Table */}
-          <div className="rounded-2xl border border-slate-200 overflow-hidden">
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-center min-w-[780px]">
-                <thead className="bg-amber-50/80 text-slate-700 font-black border-b border-amber-200">
+                <thead className="bg-amber-50/80 dark:bg-amber-950/40 text-slate-700 dark:text-slate-200 font-black border-b border-amber-200 dark:border-amber-800/60">
                   <tr>
                     <th className="px-2.5 py-3 w-12">م</th>
                     <th className="px-2.5 py-3 w-36">كود الموديل</th>
@@ -718,7 +718,7 @@ export const CreateSalesReturnModal: React.FC<CreateSalesReturnModalProps> = ({
                     <th className="px-2 py-3 w-14">حذف</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {rows.map((row, idx) => {
                     const qtyNum = parseInt(toLatinDigits(row.quantityInput).trim(), 10) || 0;
                     const lineTotal =
@@ -729,7 +729,7 @@ export const CreateSalesReturnModal: React.FC<CreateSalesReturnModalProps> = ({
                       <React.Fragment key={row.rowId}>
                         <tr
                           className={`transition ${
-                            row.rowError ? 'bg-rose-50/60' : 'hover:bg-slate-50/70'
+                            row.rowError ? 'bg-rose-50/60 dark:bg-rose-950/40' : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/60'
                           }`}
                         >
                           <td className="px-2.5 py-2.5 font-mono font-black text-slate-400" dir="ltr">
@@ -758,12 +758,12 @@ export const CreateSalesReturnModal: React.FC<CreateSalesReturnModalProps> = ({
                                 }
                               }}
                               placeholder={selectedCustomerId ? 'كود + Enter' : 'اختر العميل أولاً'}
-                              className={`w-full px-2.5 py-2 rounded-xl border text-center font-mono font-black text-xs outline-none transition disabled:bg-slate-100 disabled:text-slate-400 ${
+                              className={`w-full px-2.5 py-2 rounded-xl border text-center font-mono font-black text-xs outline-none transition placeholder:text-slate-400 dark:placeholder:text-slate-500 disabled:bg-slate-100 dark:disabled:bg-slate-800/40 disabled:text-slate-400 dark:disabled:text-slate-500 ${
                                 row.lookupStatus === 'found'
-                                  ? 'border-amber-400 bg-amber-50/40 text-slate-900 focus:border-amber-500'
+                                  ? 'border-amber-400 dark:border-amber-700 bg-amber-50/40 dark:bg-amber-950/40 text-slate-900 dark:text-slate-100 focus:border-amber-500'
                                   : row.lookupStatus === 'error'
-                                  ? 'border-rose-300 bg-rose-50 text-rose-800 focus:border-rose-500'
-                                  : 'border-slate-300 bg-white text-slate-900 focus:border-amber-500 focus:ring-2 focus:ring-amber-100'
+                                  ? 'border-rose-300 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 focus:border-rose-500'
+                                  : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 dark:focus:ring-amber-900/40'
                               }`}
                             />
                           </td>
@@ -780,7 +780,7 @@ export const CreateSalesReturnModal: React.FC<CreateSalesReturnModalProps> = ({
                               onChange={(e) => handleQuantityChange(row.rowId, e.target.value)}
                               onKeyDown={(e) => handleQuantityKeyDown(e, row, idx)}
                               placeholder="الكمية + Enter"
-                              className="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-center font-mono font-black text-xs text-slate-900 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 outline-none disabled:bg-slate-100"
+                              className="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-center font-mono font-black text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 dark:focus:ring-amber-900/40 outline-none disabled:bg-slate-100 dark:disabled:bg-slate-800/40 disabled:text-slate-400 dark:disabled:text-slate-500"
                             />
                           </td>
                           <td className="px-3 py-2 text-right">
@@ -790,8 +790,8 @@ export const CreateSalesReturnModal: React.FC<CreateSalesReturnModalProps> = ({
                               </span>
                             ) : row.modelId ? (
                               <div>
-                                <div className="font-bold text-slate-800">{row.description}</div>
-                                <div className="text-[10px] font-black text-amber-800 mt-0.5">
+                                <div className="font-bold text-slate-800 dark:text-slate-100">{row.description}</div>
+                                <div className="text-[10px] font-black text-amber-800 dark:text-amber-300 mt-0.5">
                                   متاح للإرجاع:{' '}
                                   <span dir="ltr" className="font-mono">
                                     {formatInt(row.returnablePieces)}
@@ -806,10 +806,10 @@ export const CreateSalesReturnModal: React.FC<CreateSalesReturnModalProps> = ({
                               <span className="text-slate-400">—</span>
                             )}
                           </td>
-                          <td className="px-2.5 py-2 font-mono font-black text-slate-800" dir="ltr">
+                          <td className="px-2.5 py-2 font-mono font-black text-slate-800 dark:text-slate-100" dir="ltr">
                             {row.modelId ? formatMoney(row.unitPrice) : '—'}
                           </td>
-                          <td className="px-2.5 py-2 font-mono font-black text-amber-700 text-sm" dir="ltr">
+                          <td className="px-2.5 py-2 font-mono font-black text-amber-700 dark:text-amber-300 text-sm" dir="ltr">
                             {lineTotal > 0 ? formatMoney(lineTotal) : '—'}
                           </td>
                           <td className="px-2 py-2">
@@ -817,15 +817,15 @@ export const CreateSalesReturnModal: React.FC<CreateSalesReturnModalProps> = ({
                               type="button"
                               onClick={() => handleRemoveRow(row.rowId)}
                               title="حذف السطر"
-                              className="w-8 h-8 rounded-xl text-rose-500 hover:bg-rose-50 hover:text-rose-700 inline-flex items-center justify-center transition cursor-pointer"
+                              className="w-8 h-8 rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:text-rose-700 dark:hover:text-rose-300 inline-flex items-center justify-center transition cursor-pointer"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
                           </td>
                         </tr>
                         {row.rowError && (
-                          <tr className="bg-rose-50">
-                            <td colSpan={7} className="px-4 py-1.5 text-right text-[11px] font-black text-rose-700">
+                          <tr className="bg-rose-50 dark:bg-rose-950/40">
+                            <td colSpan={7} className="px-4 py-1.5 text-right text-[11px] font-black text-rose-700 dark:text-rose-300">
                               ⚠️ {row.rowError}
                             </td>
                           </tr>
@@ -837,12 +837,12 @@ export const CreateSalesReturnModal: React.FC<CreateSalesReturnModalProps> = ({
               </table>
             </div>
 
-            <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+            <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <button
                 type="button"
                 disabled={!selectedCustomerId}
                 onClick={handleAddRowManual}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-amber-800 font-bold text-xs transition cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-amber-950/50 border border-slate-300 dark:border-slate-700 hover:border-amber-300 dark:hover:border-amber-700 text-amber-800 dark:text-amber-300 font-bold text-xs transition cursor-pointer disabled:opacity-50"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>إضافة سطر جديد</span>
@@ -857,7 +857,7 @@ export const CreateSalesReturnModal: React.FC<CreateSalesReturnModalProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-black text-slate-700 mb-1.5">
+                <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1.5">
                   سبب المرتجع <span className="text-slate-400 font-semibold">(اختياري)</span>
                 </label>
                 <input
@@ -865,11 +865,11 @@ export const CreateSalesReturnModal: React.FC<CreateSalesReturnModalProps> = ({
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                   placeholder="مثال: مقاسات غير مطابقة / تعديل كمية..."
-                  className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 text-xs font-bold text-slate-800 outline-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 dark:focus:ring-amber-900/40 text-xs font-bold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none bg-white dark:bg-slate-800/80"
                 />
               </div>
               <div>
-                <label className="block text-xs font-black text-slate-700 mb-1.5">
+                <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1.5">
                   ملاحظات إضافية <span className="text-slate-400 font-semibold">(اختياري)</span>
                 </label>
                 <textarea
@@ -877,40 +877,40 @@ export const CreateSalesReturnModal: React.FC<CreateSalesReturnModalProps> = ({
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="أي ملاحظات تُطبع أسفل فاتورة المرتجع..."
-                  className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 text-xs font-bold text-slate-800 outline-none resize-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 dark:focus:ring-amber-900/40 text-xs font-bold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none resize-none bg-white dark:bg-slate-800/80"
                 />
               </div>
             </div>
 
-            <div className="rounded-2xl border border-amber-200 bg-amber-50/40 p-4 space-y-2.5">
-              <div className="flex items-center justify-between text-xs font-bold text-slate-600">
+            <div className="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/40 dark:bg-amber-950/40 p-4 space-y-2.5">
+              <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-300">
                 <span>إجمالي الأصناف المرتجعة</span>
-                <span className="font-mono font-black text-slate-900" dir="ltr">
+                <span className="font-mono font-black text-slate-900 dark:text-slate-100" dir="ltr">
                   {formatInt(draftSummary.totalItems)}
                 </span>
               </div>
-              <div className="flex items-center justify-between text-xs font-bold text-slate-600">
+              <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-300">
                 <span>إجمالي القطع (تُعاد للمخزن التام فوراً)</span>
-                <span className="font-mono font-black text-slate-900" dir="ltr">
+                <span className="font-mono font-black text-slate-900 dark:text-slate-100" dir="ltr">
                   {formatInt(draftSummary.totalPieces)} قطعة
                 </span>
               </div>
-              <div className="border-t border-amber-200 pt-2.5 space-y-2">
+              <div className="border-t border-amber-200 dark:border-amber-800/60 pt-2.5 space-y-2">
                 {draftSummary.discountPct > 0 ? (
                   <>
-                    <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+                    <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-200">
                       <span>إجمالي المرتجع قبل الخصم</span>
-                      <span className="font-mono font-black text-slate-900" dir="ltr">
+                      <span className="font-mono font-black text-slate-900 dark:text-slate-100" dir="ltr">
                         {formatMoney(draftSummary.subtotal)}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between text-xs font-bold text-amber-800">
+                    <div className="flex items-center justify-between text-xs font-bold text-amber-800 dark:text-amber-300">
                       <span>نسبة الخصم ({formatPercent(draftSummary.discountPct)})</span>
                       <span className="font-mono font-black" dir="ltr">
                         - {formatMoney(draftSummary.discountAmount)}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between text-sm font-black text-amber-900 border-t border-amber-300 pt-2">
+                    <div className="flex items-center justify-between text-sm font-black text-amber-900 dark:text-amber-200 border-t border-amber-300 dark:border-amber-800/60 pt-2">
                       <span>صافي المرتجع (يُخصم من رصيد العميل)</span>
                       <span className="font-mono text-base" dir="ltr">
                         {formatMoney(draftSummary.totalAfterDiscount)}
@@ -918,7 +918,7 @@ export const CreateSalesReturnModal: React.FC<CreateSalesReturnModalProps> = ({
                     </div>
                   </>
                 ) : (
-                  <div className="flex items-center justify-between text-sm font-black text-amber-900">
+                  <div className="flex items-center justify-between text-sm font-black text-amber-900 dark:text-amber-200">
                     <span>صافي المرتجع (يُخصم من رصيد العميل)</span>
                     <span className="font-mono text-base" dir="ltr">
                       {formatMoney(draftSummary.subtotal)}
@@ -931,12 +931,12 @@ export const CreateSalesReturnModal: React.FC<CreateSalesReturnModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5 shrink-0">
+        <div className="px-6 py-4 bg-slate-50 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2.5 shrink-0">
           <button
             type="button"
             disabled={submitting}
             onClick={onClose}
-            className="px-5 py-2.5 rounded-2xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+            className="px-5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
           >
             إلغاء
           </button>
@@ -944,7 +944,7 @@ export const CreateSalesReturnModal: React.FC<CreateSalesReturnModalProps> = ({
             type="button"
             disabled={submitting}
             onClick={handleSubmitReturn}
-            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black shadow-md transition cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black shadow-sm transition cursor-pointer disabled:opacity-60"
           >
             <Check className="w-4 h-4" />
             <span>
@@ -985,22 +985,22 @@ export const SalesReturnDetailsModal: React.FC<SalesReturnDetailsModalProps> = (
       onClick={onClose}
     >
       <div
-        className="w-full max-w-4xl max-h-[92vh] bg-white rounded-3xl border border-amber-200 shadow-2xl flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
+        className="w-full max-w-4xl max-h-[92vh] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-6 py-4 bg-amber-50/70 border-b border-amber-200 flex items-center justify-between gap-4 shrink-0">
+        <div className="px-6 py-4 bg-amber-50/70 dark:bg-amber-950/30 border-b border-amber-200 dark:border-amber-800/60 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3">
             <span
               dir="ltr"
-              className="px-3 py-1 rounded-xl bg-amber-700 text-white font-mono font-black text-sm"
+              className="px-3 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 font-mono font-black text-sm"
             >
               #{toLatinDigits(String(salesReturn.return_number))}
             </span>
             <div>
-              <h2 className="text-base font-black text-slate-900">
+              <h2 className="text-base font-black text-slate-900 dark:text-slate-100">
                 تفاصيل فاتورة مرتجع مبيعات — {salesReturn.customer_name}
               </h2>
-              <p className="text-[11px] font-bold text-slate-500">
+              <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
                 التاريخ: <span dir="ltr">{toLatinDigits(salesReturn.return_date)}</span>
                 {salesReturn.created_by_name ? ` • بواسطة: ${salesReturn.created_by_name}` : ''}
               </p>
@@ -1012,13 +1012,13 @@ export const SalesReturnDetailsModal: React.FC<SalesReturnDetailsModalProps> = (
               <img
                 src={salesReturn.factory_logo_url}
                 alt={salesReturn.factory_name}
-                className="w-10 h-10 rounded-xl border border-slate-200 object-contain bg-white p-0.5"
+                className="w-10 h-10 rounded-xl border border-slate-200 dark:border-slate-800 object-contain bg-white dark:bg-slate-900 p-0.5"
               />
             )}
             <button
               type="button"
               onClick={onClose}
-              className="w-8 h-8 rounded-xl hover:bg-amber-200/60 flex items-center justify-center text-slate-600 cursor-pointer"
+              className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 transition cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -1027,13 +1027,13 @@ export const SalesReturnDetailsModal: React.FC<SalesReturnDetailsModalProps> = (
 
         <div className="flex-1 overflow-y-auto p-6 space-y-4">
           {salesReturn.status === 'cancelled' && (
-            <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold space-y-1">
+            <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-800 dark:text-rose-300 text-xs font-bold space-y-1">
               <div className="font-black">
                 ❌ فاتورة المرتجع ملغاة وتم إعادة خصم كمياتها من مخزن الإنتاج التام
               </div>
               {salesReturn.cancel_reason && <div>سبب الإلغاء: {salesReturn.cancel_reason}</div>}
               {salesReturn.cancelled_by_name && (
-                <div className="text-[11px] text-rose-600">
+                <div className="text-[11px] text-rose-600 dark:text-rose-400">
                   أُلغيت بواسطة: {salesReturn.cancelled_by_name}
                   {salesReturn.cancelled_at_display
                     ? ` (${toLatinDigits(salesReturn.cancelled_at_display)})`
@@ -1043,9 +1043,9 @@ export const SalesReturnDetailsModal: React.FC<SalesReturnDetailsModalProps> = (
             </div>
           )}
 
-          <div className="rounded-2xl border border-slate-200 overflow-hidden">
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
             <table className="w-full text-xs text-center">
-              <thead className="bg-amber-50/70 text-slate-700 font-black border-b border-amber-200">
+              <thead className="bg-amber-50/70 dark:bg-amber-950/40 text-slate-700 dark:text-slate-200 font-black border-b border-amber-200 dark:border-amber-800/60">
                 <tr>
                   <th className="px-3 py-2.5 w-12">م</th>
                   <th className="px-3 py-2.5">كود الموديل</th>
@@ -1055,25 +1055,25 @@ export const SalesReturnDetailsModal: React.FC<SalesReturnDetailsModalProps> = (
                   <th className="px-3 py-2.5">الإجمالي</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {(salesReturn.items || []).map((item, idx) => (
                   <tr key={item.id || idx}>
                     <td className="px-3 py-2.5 font-mono text-slate-400" dir="ltr">
                       {formatInt(item.line_number || idx + 1)}
                     </td>
-                    <td className="px-3 py-2.5 font-mono font-black text-slate-900" dir="ltr">
+                    <td className="px-3 py-2.5 font-mono font-black text-slate-900 dark:text-slate-100" dir="ltr">
                       {toLatinDigits(item.model_code)}
                     </td>
-                    <td className="px-3 py-2.5 font-mono font-bold text-slate-800" dir="ltr">
+                    <td className="px-3 py-2.5 font-mono font-bold text-slate-800 dark:text-slate-100" dir="ltr">
                       {formatInt(item.quantity_pieces)}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-bold text-slate-700">
+                    <td className="px-3 py-2.5 text-right font-bold text-slate-700 dark:text-slate-200">
                       {item.description || '—'}
                     </td>
-                    <td className="px-3 py-2.5 font-mono font-bold text-slate-800" dir="ltr">
+                    <td className="px-3 py-2.5 font-mono font-bold text-slate-800 dark:text-slate-100" dir="ltr">
                       {formatMoney(item.unit_price)}
                     </td>
-                    <td className="px-3 py-2.5 font-mono font-black text-amber-800" dir="ltr">
+                    <td className="px-3 py-2.5 font-mono font-black text-amber-800 dark:text-amber-300" dir="ltr">
                       {formatMoney(item.line_total)}
                     </td>
                   </tr>
@@ -1083,45 +1083,45 @@ export const SalesReturnDetailsModal: React.FC<SalesReturnDetailsModalProps> = (
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="rounded-2xl border border-slate-200 p-4 space-y-2 text-xs font-bold">
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2 text-xs font-bold">
               <div className="flex justify-between">
-                <span className="text-slate-500">إجمالي الأصناف</span>
-                <span className="font-mono font-black" dir="ltr">
+                <span className="text-slate-500 dark:text-slate-400">إجمالي الأصناف</span>
+                <span className="font-mono font-black text-slate-900 dark:text-slate-100" dir="ltr">
                   {formatInt(salesReturn.total_items_count)}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">إجمالي القطع المرتجعة</span>
-                <span className="font-mono font-black" dir="ltr">
+                <span className="text-slate-500 dark:text-slate-400">إجمالي القطع المرتجعة</span>
+                <span className="font-mono font-black text-slate-900 dark:text-slate-100" dir="ltr">
                   {formatInt(salesReturn.total_pieces_count)} قطعة
                 </span>
               </div>
               {salesReturn.reason && (
-                <div className="pt-2 border-t border-slate-100 text-slate-700">
+                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-slate-700 dark:text-slate-200">
                   سبب المرتجع: {salesReturn.reason}
                 </div>
               )}
               {salesReturn.notes && (
-                <div className="pt-1 text-slate-600">ملاحظات: {salesReturn.notes}</div>
+                <div className="pt-1 text-slate-600 dark:text-slate-300">ملاحظات: {salesReturn.notes}</div>
               )}
             </div>
 
-            <div className="rounded-2xl border border-amber-200 bg-amber-50/40 p-4 space-y-2 text-xs font-bold">
+            <div className="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/40 dark:bg-amber-950/40 p-4 space-y-2 text-xs font-bold">
               {Number(salesReturn.discount_percentage || 0) > 0 ? (
                 <>
                   <div className="flex justify-between">
-                    <span className="text-slate-600">إجمالي المرتجع قبل الخصم</span>
-                    <span className="font-mono font-black" dir="ltr">
+                    <span className="text-slate-600 dark:text-slate-300">إجمالي المرتجع قبل الخصم</span>
+                    <span className="font-mono font-black text-slate-900 dark:text-slate-100" dir="ltr">
                       {formatMoney(salesReturn.subtotal)}
                     </span>
                   </div>
-                  <div className="flex justify-between text-amber-800">
+                  <div className="flex justify-between text-amber-800 dark:text-amber-300">
                     <span>نسبة الخصم ({formatPercent(salesReturn.discount_percentage)})</span>
                     <span className="font-mono font-black" dir="ltr">
                       - {formatMoney(salesReturn.discount_amount)}
                     </span>
                   </div>
-                  <div className="flex justify-between text-sm font-black text-amber-900 border-t border-amber-200 pt-2">
+                  <div className="flex justify-between text-sm font-black text-amber-900 dark:text-amber-200 border-t border-amber-200 dark:border-amber-800/60 pt-2">
                     <span>صافي قيمة المرتجع</span>
                     <span className="font-mono" dir="ltr">
                       {formatMoney(salesReturn.total_amount)}
@@ -1129,7 +1129,7 @@ export const SalesReturnDetailsModal: React.FC<SalesReturnDetailsModalProps> = (
                   </div>
                 </>
               ) : (
-                <div className="flex justify-between text-sm font-black text-amber-900">
+                <div className="flex justify-between text-sm font-black text-amber-900 dark:text-amber-200">
                   <span>صافي قيمة المرتجع</span>
                   <span className="font-mono" dir="ltr">
                     {formatMoney(salesReturn.total_amount)}
@@ -1140,13 +1140,13 @@ export const SalesReturnDetailsModal: React.FC<SalesReturnDetailsModalProps> = (
           </div>
         </div>
 
-        <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 shrink-0">
+        <div className="px-6 py-4 bg-slate-50 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
           <div>
             {allowCancel && salesReturn.status === 'active' && (
               <button
                 type="button"
                 onClick={() => onRequestCancel(salesReturn)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-700 border border-rose-200 text-xs font-black transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-600 hover:text-white text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800/60 text-xs font-black transition cursor-pointer"
               >
                 <XCircle className="w-4 h-4" />
                 <span>إلغاء المرتجع</span>
@@ -1163,7 +1163,7 @@ export const SalesReturnDetailsModal: React.FC<SalesReturnDetailsModalProps> = (
                   siteLogo
                 })
               }
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-black transition cursor-pointer"
             >
               <Printer className="w-4 h-4" />
               <span>طباعة فاتورة المرتجع</span>
@@ -1171,7 +1171,7 @@ export const SalesReturnDetailsModal: React.FC<SalesReturnDetailsModalProps> = (
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2.5 rounded-2xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+              className="px-5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
             >
               إغلاق
             </button>

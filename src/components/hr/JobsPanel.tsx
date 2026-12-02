@@ -134,25 +134,25 @@ export const JobsPanel: React.FC<{
   };
 
   return (
-    <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
-      <div className="p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
+    <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+      <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm font-black text-slate-900">وظائف المصنع</h2>
-          <p className="text-[11px] font-bold text-slate-500 mt-0.5">
+          <h2 className="text-sm font-black text-slate-900 dark:text-slate-100">وظائف المصنع</h2>
+          <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
             كل وظيفة مرتبطة بقسم من أقسام المصنع، ومرتب الموظف يُسحب تلقائياً من وظيفته.
           </p>
         </div>
         <button
           type="button"
           onClick={openCreate}
-          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 text-white text-[11px] font-black hover:bg-purple-700 transition cursor-pointer shrink-0"
+          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-black transition cursor-pointer shrink-0"
         >
           <Plus className="w-4 h-4" />
           إضافة وظيفة
         </button>
       </div>
 
-      <div className="p-4 bg-slate-50/60 border-b border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-2">
+      <div className="p-4 bg-slate-50/60 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-2">
         <div className="relative">
           <Search className="w-4 h-4 text-slate-400 absolute right-3 top-2.5" />
           <input
@@ -180,9 +180,9 @@ export const JobsPanel: React.FC<{
         <div className="p-10 text-center text-xs font-bold text-slate-400">جاري التحميل...</div>
       ) : filteredJobs.length === 0 ? (
         <div className="p-10 text-center">
-          <Briefcase className="w-8 h-8 mx-auto text-slate-300 mb-2" />
-          <p className="text-xs font-black text-slate-700">لا توجد وظائف مطابقة</p>
-          <p className="text-[11px] font-bold text-slate-500 mt-1">
+          <Briefcase className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
+          <p className="text-xs font-black text-slate-700 dark:text-slate-200">لا توجد وظائف مطابقة</p>
+          <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-1">
             ابدأ بإضافة وظيفة جديدة وحدد قسمها من أقسام المصنع.
           </p>
         </div>
@@ -191,13 +191,13 @@ export const JobsPanel: React.FC<{
           {filteredJobs.map((job) => (
             <div
               key={job.id}
-              className="border border-slate-200 rounded-2xl p-3.5 hover:border-purple-300 transition"
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 hover:border-indigo-300 dark:hover:border-indigo-500/50 transition"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-xs font-black text-slate-900 truncate">{job.title}</p>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-500 mt-1">
-                    <Building2 className="w-3 h-3 text-purple-500" />
+                  <p className="text-xs font-black text-slate-900 dark:text-slate-100 truncate">{job.title}</p>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-500 dark:text-slate-400 mt-1">
+                    <Building2 className="w-3 h-3 text-indigo-500 dark:text-indigo-400" />
                     {HR_DEPARTMENT_LABELS[job.department] || job.department}
                   </span>
                 </div>
@@ -206,7 +206,7 @@ export const JobsPanel: React.FC<{
                     type="button"
                     onClick={() => openEdit(job)}
                     title="تعديل"
-                    className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-purple-600 transition cursor-pointer"
+                    className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-indigo-600 dark:hover:text-indigo-300 transition cursor-pointer"
                   >
                     <Pencil className="w-3.5 h-3.5" />
                   </button>
@@ -217,15 +217,15 @@ export const JobsPanel: React.FC<{
                       setDeleteError('');
                     }}
                     title="حذف"
-                    className="p-1.5 rounded-lg text-slate-500 hover:bg-rose-50 hover:text-rose-600 transition cursor-pointer"
+                    className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:text-rose-600 dark:hover:text-rose-300 transition cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
-              <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[10px] font-bold text-slate-500">
+              <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px] font-bold text-slate-500 dark:text-slate-400">
                 <span className="inline-flex items-center gap-1">
-                  <Users className="w-3 h-3 text-purple-500" />
+                  <Users className="w-3 h-3 text-indigo-500 dark:text-indigo-400" />
                   {employeesByJob[job.id] || 0} موظف
                 </span>
                 <span className="font-mono text-slate-400">{job.id.slice(0, 8)}</span>
@@ -272,14 +272,14 @@ export const JobsPanel: React.FC<{
               <button
                 type="button"
                 onClick={closeForm}
-                className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-[11px] font-black hover:bg-slate-200 transition cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-black hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
               >
                 إلغاء
               </button>
               <button
                 type="submit"
                 disabled={isSaving}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 text-white text-[11px] font-black hover:bg-purple-700 transition cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-black transition cursor-pointer disabled:opacity-60"
               >
                 <Save className="w-4 h-4" />
                 {isSaving ? 'جاري الحفظ...' : 'حفظ الوظيفة'}
@@ -300,7 +300,7 @@ export const JobsPanel: React.FC<{
           maxWidthClass="max-w-md"
         >
           <div className="space-y-3">
-            <div className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">
+            <div className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 text-[11px] font-bold">
               <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>
                 سيتم حذف وظيفة <strong>{deleteTarget.title}</strong>. لا يمكن حذف وظيفة مرتبط بها
@@ -315,7 +315,7 @@ export const JobsPanel: React.FC<{
                   setDeleteTarget(null);
                   setDeleteError('');
                 }}
-                className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-[11px] font-black hover:bg-slate-200 transition cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-black hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
               >
                 إلغاء
               </button>
