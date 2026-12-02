@@ -15,7 +15,6 @@ from .hr_attendance_io import is_pending_absence_record
 from .hr_employee_io import compute_employee_missing_fields
 from .models import (
     Accessory,
-    CuttingRecord,
     DASHBOARD_ALERT_CATEGORY_KEYS,
     DASHBOARD_ALERT_CATEGORY_LABELS,
     DASHBOARD_ALERT_STATUS_LABELS,
@@ -37,7 +36,13 @@ from .permissions import (
     CanAccessExecutiveDashboard,
     user_has_hr_access,
 )
-from .reports import RECEIVED_DISPATCH_STATUSES, _part_key
+from .reports import (
+    PART_LABELS,
+    RECEIVED_DISPATCH_STATUSES,
+    _bulk_part_stage_numbers,
+    _model_part_cut_pieces,
+    _part_key,
+)
 from .serializers import get_ext_id
 from .services import QC_STAGE_ARABIC_LABELS, ensure_initial_seed
 from .views_common import (
@@ -145,7 +150,9 @@ def build_executive_dashboard_payload(request, profile) -> dict:
     # =========================================================================
     # 1) قسم العجوزات (shortages): الفرز والعد + المطابع + المكن + الدست
     # =========================================================================
-    # 1-أ: تجميع الفرز والعد (QCRecord) حسب (model, stage)
+    # 1-أ: تجميع الفرز والعد (QCRecord) حسب (model, stage, part) باستخدام نفس مصدر الحقيقة
+    # الدقيق المعتمد في reports.py (_bulk_part_stage_numbers) مع استبعاد القص الفرعي is_sub_cut=True
+    # وعدم جمع pieces_cut عبر خلايا المصفوفة أبداً حتى لا يتضاعف المتوقع بعدد الألوان/المقاسات.
     qc_records = list(
         QCRecord.objects.filter(model__is_deleted=False)
         .select_related('model__factory')
@@ -153,95 +160,87 @@ def build_executive_dashboard_payload(request, profile) -> dict:
     )
     if qc_records:
         qc_model_ids = list({r.model_id for r in qc_records})
+        part_numbers_by_model = _bulk_part_stage_numbers(qc_model_ids)
 
-        cut_by_model_part = defaultdict(int)
-        for row in (
-            CuttingRecord.objects.filter(model_id__in=qc_model_ids, is_sub_cut=False)
-            .values('model_id', 'part_type')
-            .order_by()
-        ):
-            pass
-        for cr in CuttingRecord.objects.filter(model_id__in=qc_model_ids, is_sub_cut=False).only(
-            'model_id', 'part_type', 'pieces_count'
-        ):
-            cut_by_model_part[(cr.model_id, _part_key(cr.part_type))] += int(cr.pieces_count or 0)
-
-        print_by_model_part = defaultdict(int)
-        for pd in PrintDispatch.objects.filter(model_id__in=qc_model_ids).only(
-            'model_id', 'piece_type', 'pieces_count'
-        ):
-            print_by_model_part[(pd.model_id, _part_key(pd.piece_type))] += int(pd.pieces_count or 0)
-
-        sewing_by_model_part = defaultdict(int)
-        for sd in SewingDispatch.objects.filter(model_id__in=qc_model_ids).only(
-            'model_id', 'piece_type', 'pieces_count'
-        ):
-            sewing_by_model_part[(sd.model_id, _part_key(sd.piece_type))] += int(sd.pieces_count or 0)
-
-        qc_good_by_stage_part = defaultdict(int)
         qc_groups = defaultdict(list)
+        parts_by_model_stage = defaultdict(set)
         for rec in qc_records:
-            qc_groups[(rec.model_id, rec.stage)].append(rec)
-            qc_good_by_stage_part[(rec.model_id, rec.stage, _part_key(rec.part_type))] += int(
-                rec.counted_pieces or 0
-            )
+            part_key = _part_key(rec.part_type)
+            qc_groups[(rec.model_id, rec.stage, part_key)].append(rec)
+            parts_by_model_stage[(rec.model_id, rec.stage)].add(part_key)
 
-        for (model_id, stage), recs in qc_groups.items():
+        for (model_id, stage, part_key), recs in qc_groups.items():
             model = recs[0].model
             actual_qty = sum(int(r.counted_pieces or 0) for r in recs)
             defect_qty = sum(int(r.defect_pieces or 0) for r in recs)
-            pieces_cut_sum = sum(int(r.pieces_cut or 0) for r in recs)
 
-            if actual_qty == 0 and defect_qty == 0 and pieces_cut_sum == 0:
+            if actual_qty == 0 and defect_qty == 0:
                 continue
 
-            parts_in_recs = {_part_key(r.part_type) for r in recs}
-            if pieces_cut_sum > 0:
-                expected_qty = max(pieces_cut_sum, actual_qty + defect_qty)
-            else:
-                if stage == 'before_print':
-                    stage_exp = sum(cut_by_model_part.get((model_id, p), 0) for p in parts_in_recs)
-                    if stage_exp <= 0:
-                        stage_exp = int(model.total_cut_pieces or 0)
-                elif stage == 'after_print':
-                    stage_exp = sum(print_by_model_part.get((model_id, p), 0) for p in parts_in_recs)
-                    if stage_exp <= 0:
-                        stage_exp = sum(
-                            qc_good_by_stage_part.get((model_id, 'before_print', p), 0)
-                            for p in parts_in_recs
-                        )
-                    if stage_exp <= 0:
-                        stage_exp = int(model.count_before_print or model.total_cut_pieces or 0)
-                else:
-                    stage_exp = sum(sewing_by_model_part.get((model_id, p), 0) for p in parts_in_recs)
-                    if stage_exp <= 0:
-                        stage_exp = sum(
-                            qc_good_by_stage_part.get((model_id, 'after_print', p), 0)
-                            for p in parts_in_recs
-                        )
-                    if stage_exp <= 0:
-                        stage_exp = sum(
-                            qc_good_by_stage_part.get((model_id, 'before_print', p), 0)
-                            for p in parts_in_recs
-                        )
-                    if stage_exp <= 0:
-                        stage_exp = int(
-                            model.count_after_print
-                            or model.count_before_print
-                            or model.total_cut_pieces
-                            or 0
-                        )
-                expected_qty = max(stage_exp, actual_qty + defect_qty)
+            part_nums = part_numbers_by_model.get(model_id, {}).get(part_key, {})
+            is_single_part_in_stage = len(parts_by_model_stage[(model_id, stage)]) == 1
 
+            part_cut = int(part_nums.get('cut_pieces', 0) or 0)
+            if part_cut <= 0:
+                part_cut = _model_part_cut_pieces(model, part_key)
+            if part_cut <= 0 and is_single_part_in_stage:
+                part_cut = int(model.total_cut_pieces or 0)
+
+            # كل صف QCRecord في المصفوفة (لون × مقاس) يخزن المرجع الكلي في pieces_cut،
+            # لذلك يُمنع جمعه عبر الصفوف نهائياً؛ نستخدم max كاحتياط أخير فقط عند غياب سجلات القص.
+            max_cell_cut_ref = max((int(r.pieces_cut or 0) for r in recs), default=0)
+
+            if stage == 'before_print':
+                stage_exp = part_cut if part_cut > 0 else max_cell_cut_ref
+            elif stage == 'after_print':
+                # المرسل/المستلم من الطباعة أو التطريز لهذه القطعة (بدون مضاعفة المسارين)
+                # وإلا فالسليم في العد قبل الطباعة لنفس القطعة، وإلا فالمقصوص الفعلي للقطعة.
+                stage_exp = int(part_nums.get('printed_pieces', 0) or 0)
+                if stage_exp <= 0:
+                    stage_exp = int(part_nums.get('qc_before_print', 0) or 0)
+                if stage_exp <= 0:
+                    stage_exp = part_cut
+                if stage_exp <= 0 and is_single_part_in_stage:
+                    stage_exp = int(model.count_before_print or model.total_cut_pieces or 0)
+                if stage_exp <= 0:
+                    stage_exp = max_cell_cut_ref
+            else:  # after_sewing
+                stage_exp = int(part_nums.get('sewing_sent', 0) or 0)
+                if stage_exp <= 0:
+                    stage_exp = int(part_nums.get('qc_after_print', 0) or 0)
+                if stage_exp <= 0:
+                    stage_exp = int(part_nums.get('qc_before_print', 0) or 0)
+                if stage_exp <= 0:
+                    stage_exp = part_cut
+                if stage_exp <= 0 and is_single_part_in_stage:
+                    stage_exp = int(
+                        model.count_after_print
+                        or model.count_before_print
+                        or model.total_cut_pieces
+                        or 0
+                    )
+                if stage_exp <= 0:
+                    stage_exp = max_cell_cut_ref
+
+            expected_qty = stage_exp if stage_exp > 0 else (actual_qty + defect_qty)
+            # نفس معادلة reports.py: counted_pieces (السليم) لا يشمل التالف،
+            # فيكون العجز الحقيقي = max(0, المتوقع - السليم) ويشمل الهالك بطبيعته.
             shortage_qty = max(0, expected_qty - actual_qty)
             if shortage_qty <= 0:
                 continue
 
             latest_dt = recs[0].created_at
             stage_label = QC_STAGE_ARABIC_LABELS.get(stage, stage)
+            part_label = PART_LABELS.get(part_key, '')
+            alert_key = (
+                f'shortage:qc:{model_id}:{stage}'
+                if is_single_part_in_stage
+                else f'shortage:qc:{model_id}:{stage}:{part_key}'
+            )
+            title_part_suffix = f' — {part_label}' if part_label and part_key != 'single' else ''
             factory_obj = getattr(model, 'factory', None)
             raw_shortages.append({
-                'alert_key': f'shortage:qc:{model_id}:{stage}',
+                'alert_key': alert_key,
                 'category': 'shortage',
                 'source': 'qc',
                 'source_label': 'الفرز والعد',
@@ -251,6 +250,8 @@ def build_executive_dashboard_payload(request, profile) -> dict:
                 'model_image': model.image or '',
                 'factory_id': get_ext_id(factory_obj) if factory_obj else None,
                 'factory_name': factory_obj.name if factory_obj else '',
+                'part_type': part_key,
+                'part_label': part_label,
                 'stage_label': stage_label,
                 'workshop_name': '',
                 'expected_qty': expected_qty,
@@ -260,14 +261,14 @@ def build_executive_dashboard_payload(request, profile) -> dict:
                 'date': latest_dt.date().isoformat() if latest_dt else today.isoformat(),
                 'target_tab': 'qc',
                 'target_stage': stage,
-                'title': f'عجز فرز ({stage_label}) — موديل {model.model_code}',
+                'title': f'عجز فرز ({stage_label}{title_part_suffix}) — موديل {model.model_code}',
                 'details': (
                     f'المتوقع {expected_qty} قطعة | السليم {actual_qty} قطعة | العجز {shortage_qty} قطعة'
                     + (f' (منها {defect_qty} هالك)' if defect_qty > 0 else '')
                 ),
             })
 
-    # 1-ب: تشغيلات المطابع والتطريز المستلمة بعجز
+    # 1-ب: تشغيلات المطابع والتطريز المستلمة فعلياً بعجز (لا يُحتسب أي عجز لتشغيلة نشطة لم تُستلم)
     for disp in (
         PrintDispatch.objects.filter(
             model__is_deleted=False,
@@ -285,6 +286,8 @@ def build_executive_dashboard_payload(request, profile) -> dict:
         model = disp.model
         factory_obj = getattr(model, 'factory', None)
         event_date = disp.received_date or disp.dispatch_date or today
+        part_key = _part_key(disp.piece_type) if disp.piece_type else ''
+        part_label = (disp.piece_label or '').strip() or PART_LABELS.get(part_key, '')
         raw_shortages.append({
             'alert_key': f'shortage:print:{disp.id}',
             'category': 'shortage',
@@ -296,6 +299,8 @@ def build_executive_dashboard_payload(request, profile) -> dict:
             'model_image': model.image or '',
             'factory_id': get_ext_id(factory_obj) if factory_obj else None,
             'factory_name': factory_obj.name if factory_obj else '',
+            'part_type': part_key,
+            'part_label': part_label,
             'stage_label': f'استلام مطبعة: {disp.print_house}',
             'workshop_name': disp.print_house,
             'expected_qty': sent,
@@ -309,7 +314,7 @@ def build_executive_dashboard_payload(request, profile) -> dict:
             'details': f'المرسل {sent} قطعة | المستلم {received} قطعة | العجز {shortage_qty} قطعة',
         })
 
-    # 1-ج: تشغيلات ورش المكن المستلمة بعجز
+    # 1-ج: تشغيلات ورش المكن المستلمة فعلياً بعجز (لا يُحتسب أي عجز لتشغيلة نشطة لم تُستلم)
     for sdisp in (
         SewingDispatch.objects.filter(
             model__is_deleted=False,
@@ -327,6 +332,8 @@ def build_executive_dashboard_payload(request, profile) -> dict:
         model = sdisp.model
         factory_obj = getattr(model, 'factory', None)
         event_date = sdisp.received_date or sdisp.dispatched_date or today
+        part_key = _part_key(sdisp.piece_type) if sdisp.piece_type else ''
+        part_label = (sdisp.piece_label or '').strip() or PART_LABELS.get(part_key, '')
         raw_shortages.append({
             'alert_key': f'shortage:sewing:{sdisp.id}',
             'category': 'shortage',
@@ -338,6 +345,8 @@ def build_executive_dashboard_payload(request, profile) -> dict:
             'model_image': model.image or '',
             'factory_id': get_ext_id(factory_obj) if factory_obj else None,
             'factory_name': factory_obj.name if factory_obj else '',
+            'part_type': part_key,
+            'part_label': part_label,
             'stage_label': f'استلام ورشة مكن: {sdisp.workshop_name}',
             'workshop_name': sdisp.workshop_name,
             'expected_qty': sent,
@@ -382,6 +391,8 @@ def build_executive_dashboard_payload(request, profile) -> dict:
             'model_image': model.image or '',
             'factory_id': get_ext_id(factory_obj) if factory_obj else None,
             'factory_name': factory_obj.name if factory_obj else '',
+            'part_type': '',
+            'part_label': '',
             'stage_label': stage_label,
             'workshop_name': '',
             'expected_qty': expected_qty,

@@ -10,6 +10,7 @@ from .audit_utils import COSTING_AUDIT_MASKED_MESSAGE, COSTING_AUDIT_SECTION
 from .models import (
     Accessory,
     AuditLog,
+    CuttingRecord,
     DashboardAlertState,
     DozenProductionLog,
     DozenProductionRun,
@@ -457,6 +458,119 @@ class ExecutiveDashboardAndModelCostingTests(TestCase):
         self.assertIsNotNone(reopened)
         self.assertFalse(reopened['woken_up'])
         self.assertNotIn(dozen_key, {i['alert_key'] for i in dash5['dismissed_items']})
+
+    def test_qc_matrix_expected_not_multiplied_by_color_size_rows_and_excludes_sub_cut(self):
+        """
+        اختبار منع تكرار باج تضاعف المتوقع (18,144 بدل 1,512 و42,336 بدل 3,024):
+        موديل بـ 3 ألوان × 4 مقاسات = 12 صف QCRecord (كل صف يخزن pieces_cut=1512)
+        مع قص فرعي (is_sub_cut=True) يجب استبعاده نهائياً:
+          - قبل الطباعة: المقصوص 1,512 والفعلي السليم 1,512 -> العجز 0 ولا يظهر إطلاقاً.
+          - بعد الطباعة: المتوقع 1,512 والفعلي السليم 1,510 -> العجز 2 فقط (وليس 16,634!).
+          - تشغيلات المطابع والمكن النشطة (received_pieces=0) لا تظهر كعجز.
+        """
+        matrix_model = ModelItem.objects.create(
+            model_code='M-632-MATRIX',
+            model_type='تيشرت ولادي',
+            factory=self.factory_a,
+            status='العد بعد الطباعة',
+            garment_composition='tshirt_only',
+            garment_parts=['shirt'],
+            target_cut_quantity=1512,
+            total_cut_pieces=1512,
+            cut_shirt_pieces=1512,
+        )
+
+        # قص أساسي (1,512) + قص فرعي (1,512 بـ is_sub_cut=True يجب تجاهله كلياً)
+        CuttingRecord.objects.create(
+            model=matrix_model,
+            part_type='shirt',
+            pieces_count=1512,
+            is_sub_cut=False,
+        )
+        CuttingRecord.objects.create(
+            model=matrix_model,
+            part_type='shirt',
+            pieces_count=1512,
+            is_sub_cut=True,
+            sub_cut_label='بندة رقبة',
+        )
+
+        # 3 ألوان × 4 مقاسات = 12 صف QCRecord قبل الطباعة (12 × 126 = 1,512 سليم، 0 عجز)
+        colors = ['أسود', 'أبيض', 'كحلي']
+        sizes = ['4', '6', '8', '10']
+        for color in colors:
+            for sz in sizes:
+                QCRecord.objects.create(
+                    model=matrix_model,
+                    stage='before_print',
+                    part_type='shirt',
+                    color_name=color,
+                    size=sz,
+                    pieces_cut=1512,
+                    counted_pieces=126,
+                    defect_pieces=0,
+                    checked_by='فاحص المصفوفة',
+                )
+
+        # 3 ألوان × 4 مقاسات = 12 صف QCRecord بعد الطباعة (1,510 سليم، عجز حقيقي 2 فقط)
+        for idx_c, color in enumerate(colors):
+            for idx_s, sz in enumerate(sizes):
+                good = 124 if (idx_c == 2 and idx_s == 3) else 126
+                QCRecord.objects.create(
+                    model=matrix_model,
+                    stage='after_print',
+                    part_type='shirt',
+                    color_name=color,
+                    size=sz,
+                    pieces_cut=1512,
+                    counted_pieces=good,
+                    defect_pieces=0,
+                    checked_by='فاحص المصفوفة',
+                )
+
+        # تشغيلة مطبعة نشطة لم تُستلم بعد + تشغيلة مكن نشطة لم تُستلم بعد -> لا تُحتسب عجزاً
+        active_print = PrintDispatch.objects.create(
+            model=matrix_model,
+            print_house='مطبعة نشطة',
+            piece_type='shirt',
+            pieces_count=1512,
+            received_pieces=0,
+            expected_delivery_date=self.today + timedelta(days=2),
+            status='مرسل للمطبعة',
+        )
+        active_sewing = SewingDispatch.objects.create(
+            model=matrix_model,
+            workshop_name='ورشة مكن نشطة',
+            piece_type='shirt',
+            pieces_count=1510,
+            received_pieces=0,
+            expected_delivery_date=self.today + timedelta(days=3),
+            status='في ورشة المكن',
+        )
+
+        res = self._client_for(self.exec_user).get('/api/executive-dashboard/')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        shortages = res.data['shortages']
+        matrix_shortages = [it for it in shortages if it.get('model_code') == 'M-632-MATRIX']
+
+        # لا يجوز ظهور العد قبل الطباعة نهائياً (العجز = 0 ومستحيل ظهور 18,144!)
+        self.assertFalse(
+            any(it.get('target_stage') == 'before_print' for it in matrix_shortages)
+        )
+        # لا يجوز ظهور التشغيلات النشطة (received_pieces=0) كعجز
+        self.assertNotIn(f'shortage:print:{active_print.id}', {it['alert_key'] for it in shortages})
+        self.assertNotIn(f'shortage:sewing:{active_sewing.id}', {it['alert_key'] for it in shortages})
+
+        # يظهر العد بعد الطباعة فقط بالرقم الحقيقي الدقيق: expected=1512, actual=1510, shortage=2
+        self.assertEqual(len(matrix_shortages), 1)
+        after_print_item = matrix_shortages[0]
+        self.assertEqual(after_print_item['source'], 'qc')
+        self.assertEqual(after_print_item['target_stage'], 'after_print')
+        self.assertEqual(after_print_item['expected_qty'], 1512)
+        self.assertEqual(after_print_item['actual_qty'], 1510)
+        self.assertEqual(after_print_item['shortage_qty'], 2)
+        self.assertEqual(after_print_item['part_type'], 'shirt')
+        self.assertEqual(after_print_item['part_label'], 'تيشرت')
 
     # ------------------------------------------------------------------
     # اختبارات تقرير التكلفة والربحية للموديلات (صلاحية عليا + دقة Decimal)

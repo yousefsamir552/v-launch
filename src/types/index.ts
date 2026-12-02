@@ -2783,6 +2783,8 @@ export interface ExecutiveShortageAlert extends ExecutiveAlertBase {
   model_image: string;
   factory_id?: string | null;
   factory_name: string;
+  part_type?: string;
+  part_label?: string;
   stage_label: string;
   workshop_name?: string;
   expected_qty: number;

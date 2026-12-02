@@ -203,6 +203,7 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({ 
       return (
         (it.model_code || '').toLowerCase().includes(normalizedSearch) ||
         (it.factory_name || '').toLowerCase().includes(normalizedSearch) ||
+        (it.part_label || '').toLowerCase().includes(normalizedSearch) ||
         (it.stage_label || '').toLowerCase().includes(normalizedSearch) ||
         (it.workshop_name || '').toLowerCase().includes(normalizedSearch) ||
         (it.details || '').toLowerCase().includes(normalizedSearch)
@@ -339,6 +340,11 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({ 
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[10px] font-bold">
                   <Factory className="w-3 h-3 text-slate-500 dark:text-slate-400" />
                   {item.factory_name}
+                </span>
+              )}
+              {item.part_label && (
+                <span className="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-[#8ab4f8]/15 text-indigo-700 dark:text-[#8ab4f8] border border-indigo-200 dark:border-[#8ab4f8]/30 text-[10px] font-black">
+                  القطعة: {item.part_label}
                 </span>
               )}
               <span className="px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-[10px] font-black">

@@ -905,7 +905,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={() => handleNavClick('nav_cards')}
               className={`p-2 rounded-xl border transition cursor-pointer ${
                 currentTab === 'nav_cards'
-                  ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
+                  ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
                   : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200/80 dark:hover:bg-slate-700'
               }`}
               title="صفحة كروت التنقل"
@@ -1203,10 +1203,10 @@ export const Navbar: React.FC<NavbarProps> = ({
             onMouseEnter={(e) => showRailTooltip(e, 'صفحة كروت التنقل')}
             onMouseLeave={hideRailTooltip}
             title="صفحة كروت التنقل"
-            className={`w-11 h-11 rounded-2xl flex items-center justify-center transition cursor-pointer shrink-0 ${
+            className={`w-11 h-11 rounded-2xl flex items-center justify-center transition cursor-pointer shrink-0 border ${
               currentTab === 'nav_cards'
-                ? 'bg-indigo-600 text-white shadow-md scale-105'
-                : 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-600 hover:text-white hover:border-indigo-600'
+                ? 'bg-indigo-600 text-white border-indigo-600 shadow-md scale-105 dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
+                : 'bg-indigo-50 dark:bg-slate-800 text-indigo-700 dark:text-[#8ab4f8] border-indigo-200 dark:border-slate-700 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 dark:hover:bg-[#8ab4f8]/15 dark:hover:text-[#8ab4f8] dark:hover:border-[#8ab4f8]/30'
             }`}
           >
             <LayoutGrid className="w-5 h-5" />
@@ -1358,12 +1358,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                   const active = isTabActive(item.id);
                   const activeClass =
                     item.accent === 'emerald'
-                      ? 'bg-emerald-600 text-white shadow-xs'
+                      ? 'bg-emerald-600 text-white shadow-xs border border-transparent dark:bg-emerald-400/15 dark:text-emerald-300 dark:border-emerald-400/30 dark:shadow-none'
                       : item.accent === 'purple'
-                      ? 'bg-purple-600 text-white shadow-xs'
-                      : item.accent === 'slate'
-                      ? 'bg-indigo-600 text-white shadow-xs'
-                      : 'bg-indigo-600 text-white shadow-xs';
+                      ? 'bg-purple-600 text-white shadow-xs border border-transparent dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
+                      : 'bg-indigo-600 text-white shadow-xs border border-transparent dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none';
                   return (
                     <button
                       key={item.id}
@@ -1378,7 +1376,15 @@ export const Navbar: React.FC<NavbarProps> = ({
                           : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100'
                       }`}
                     >
-                      <Icon className={`w-4 h-4 ${active ? 'text-white' : item.color}`} />
+                      <Icon
+                        className={`w-4 h-4 ${
+                          active
+                            ? item.accent === 'emerald'
+                              ? 'text-white dark:text-emerald-300'
+                              : 'text-white dark:text-[#8ab4f8]'
+                            : item.color
+                        }`}
+                      />
                       {(item.alertCount || 0) > 0 && (
                         <span className="absolute -top-0.5 -end-0.5 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white dark:ring-slate-900" />
                       )}
@@ -1632,14 +1638,20 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={toggleProductionGroup}
-              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-black transition cursor-pointer ${
+              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-black transition cursor-pointer border ${
                 isAnyProductionActive
-                  ? 'bg-indigo-600 text-white shadow-xs'
-                  : 'bg-slate-100/80 dark:bg-slate-800/80 text-slate-800 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700/80'
+                  ? 'bg-indigo-600 text-white border-transparent shadow-xs dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
+                  : 'bg-slate-100/80 dark:bg-slate-800/80 text-slate-800 dark:text-slate-200 border-transparent hover:bg-slate-200/70 dark:hover:bg-slate-700/80'
               }`}
             >
               <div className="flex items-center gap-2.5">
-                <Factory className={`w-4 h-4 ${isAnyProductionActive ? 'text-white' : 'text-indigo-600 dark:text-indigo-400'}`} />
+                <Factory
+                  className={`w-4 h-4 ${
+                    isAnyProductionActive
+                      ? 'text-white dark:text-[#8ab4f8]'
+                      : 'text-indigo-600 dark:text-indigo-400'
+                  }`}
+                />
                 <span>التصنيع</span>
               </div>
               <ChevronDown
@@ -1714,16 +1726,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                                   key={child.id}
                                   type="button"
                                   onClick={() => handleNavClick(child.id)}
-                                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[11.5px] font-bold transition cursor-pointer text-start ${
+                                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[11.5px] font-bold transition cursor-pointer text-start border ${
                                     isChildActive
-                                      ? 'bg-indigo-600 text-white shadow-xs'
-                                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100'
+                                      ? 'bg-indigo-600 text-white border-transparent shadow-xs dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
+                                      : 'text-slate-600 dark:text-slate-300 border-transparent hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100'
                                   }`}
                                 >
                                   <span className="flex items-center gap-2 min-w-0">
                                     <ChildIcon
                                       className={`w-3.5 h-3.5 shrink-0 ${
-                                        isChildActive ? 'text-white' : child.color
+                                        isChildActive
+                                          ? 'text-white dark:text-[#8ab4f8]'
+                                          : child.color
                                       }`}
                                     />
                                     <span className="truncate">{child.label}</span>
@@ -1768,13 +1782,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                       key={entry.id}
                       type="button"
                       onClick={() => handleNavClick(entry.id)}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer text-start ${
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer text-start border ${
                         isActive
-                          ? 'bg-indigo-600 text-white shadow-xs'
-                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          ? 'bg-indigo-600 text-white border-transparent shadow-xs dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
+                          : 'text-slate-700 dark:text-slate-300 border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'
                       }`}
                     >
-                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : entry.color}`} />
+                      <Icon
+                        className={`w-4 h-4 shrink-0 ${
+                          isActive ? 'text-white dark:text-[#8ab4f8]' : entry.color
+                        }`}
+                      />
                       <span className="truncate">{entry.label}</span>
                     </button>
                   );
@@ -1789,14 +1807,20 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={toggleAccountingGroup}
-              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-black transition cursor-pointer ${
+              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-black transition cursor-pointer border ${
                 isAnyAccountingActive
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  ? 'bg-emerald-600 text-white border-transparent shadow-xs dark:bg-emerald-400/15 dark:text-emerald-300 dark:border-emerald-400/30 dark:shadow-none'
+                  : 'text-slate-700 dark:text-slate-200 border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
               <div className="flex items-center gap-2.5">
-                <Calculator className={`w-4 h-4 ${isAnyAccountingActive ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
+                <Calculator
+                  className={`w-4 h-4 ${
+                    isAnyAccountingActive
+                      ? 'text-white dark:text-emerald-300'
+                      : 'text-emerald-600 dark:text-emerald-400'
+                  }`}
+                />
                 <span>الحسابات</span>
               </div>
               <ChevronDown
@@ -1814,13 +1838,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                       key={item.id}
                       type="button"
                       onClick={() => handleNavClick(item.id)}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer text-start ${
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer text-start border ${
                         isActive
-                          ? 'bg-emerald-600 text-white shadow-xs'
-                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          ? 'bg-emerald-600 text-white border-transparent shadow-xs dark:bg-emerald-400/15 dark:text-emerald-300 dark:border-emerald-400/30 dark:shadow-none'
+                          : 'text-slate-700 dark:text-slate-300 border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'
                       }`}
                     >
-                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : item.color}`} />
+                      <Icon
+                        className={`w-4 h-4 shrink-0 ${
+                          isActive ? 'text-white dark:text-emerald-300' : item.color
+                        }`}
+                      />
                       <span className="truncate">{item.label}</span>
                     </button>
                   );
@@ -1836,14 +1864,20 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={toggleHrGroup}
-              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-black transition cursor-pointer ${
+              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-black transition cursor-pointer border ${
                 isAnyHrActive
-                  ? 'bg-purple-600 text-white shadow-xs'
-                  : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  ? 'bg-purple-600 text-white border-transparent shadow-xs dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
+                  : 'text-slate-700 dark:text-slate-200 border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
               <div className="flex items-center gap-2.5">
-                <Users className={`w-4 h-4 ${isAnyHrActive ? 'text-white' : 'text-purple-600 dark:text-purple-400'}`} />
+                <Users
+                  className={`w-4 h-4 ${
+                    isAnyHrActive
+                      ? 'text-white dark:text-[#8ab4f8]'
+                      : 'text-purple-600 dark:text-purple-400'
+                  }`}
+                />
                 <span>الموارد البشرية (HR)</span>
               </div>
               <ChevronDown
@@ -1860,13 +1894,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <button
                       key={item.id}
                       onClick={() => handleNavClick(item.id)}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer text-start ${
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer text-start border ${
                         isActive
-                          ? 'bg-purple-600 text-white shadow-xs'
-                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          ? 'bg-purple-600 text-white border-transparent shadow-xs dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
+                          : 'text-slate-700 dark:text-slate-300 border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'
                       }`}
                     >
-                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : item.color}`} />
+                      <Icon
+                        className={`w-4 h-4 shrink-0 ${
+                          isActive ? 'text-white dark:text-[#8ab4f8]' : item.color
+                        }`}
+                      />
                       <span className="truncate">{item.label}</span>
                     </button>
                   );
@@ -1902,13 +1940,19 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 type="button"
                 onClick={() => handleNavClick('settings')}
-                className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-black transition cursor-pointer ${
+                className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-black transition cursor-pointer border ${
                   isTabActive('settings')
-                    ? 'bg-indigo-600 text-white shadow-xs'
-                    : 'text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+                    ? 'bg-indigo-600 text-white border-transparent shadow-xs dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
+                    : 'text-slate-700 dark:text-slate-200 border-transparent hover:bg-slate-200/70 dark:hover:bg-slate-800'
                 }`}
               >
-                <Settings className={`w-4 h-4 ${isTabActive('settings') ? 'text-white' : 'text-slate-600 dark:text-slate-400'}`} />
+                <Settings
+                  className={`w-4 h-4 ${
+                    isTabActive('settings')
+                      ? 'text-white dark:text-[#8ab4f8]'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                />
                 <span>الإعدادات</span>
               </button>
             )}
