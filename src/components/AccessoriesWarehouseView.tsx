@@ -1052,7 +1052,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 min-w-0 overflow-x-hidden">
       {/* Top Tabs: Inventory grid vs. Model Issue Permits (أذونات صرف الموديلات) */}
       <div className="flex items-center gap-2 bg-white dark:bg-slate-900 rounded-2xl p-1.5 border border-slate-200/80 dark:border-slate-800 shadow-xs w-full sm:w-fit">
         <button
@@ -1103,8 +1103,8 @@ export const AccessoriesWarehouseView: React.FC = () => {
         <>
       {/* Top Header & Overview Stats */}
       <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
             <div className="flex items-center gap-2.5">
               <span className="p-2 bg-pink-100 dark:bg-pink-950/50 text-pink-700 dark:text-pink-300 rounded-2xl">
                 <Sparkles className="w-5 h-5" />
@@ -1198,7 +1198,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
         </div>
 
         {/* Filter & Search Bar */}
-        <div className="mt-6 pt-5 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="mt-6 pt-5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 overflow-x-auto w-full sm:w-auto pb-1 sm:pb-0">
             <button
               type="button"

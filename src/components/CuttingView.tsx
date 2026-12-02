@@ -77,26 +77,30 @@ export const CuttingView: React.FC<CuttingViewProps> = ({ onOpenCuttingDetails }
   }, [models, searchTerm, sortBy]);
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
-      {/* Header matching original Django template */}
-      <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-black text-rose-600 dark:text-rose-400 tracking-tight flex items-center gap-2">
-            <span>✂️ قسم القص</span>
-          </h2>
-          <p className="text-slate-600 dark:text-slate-400 text-sm mt-0.5">
-            الموديلات الجاهزة للقص والتي تم صرف قماشها وتخصيصها على بنك القص.
-          </p>
+    <div className="space-y-6 min-w-0 overflow-x-hidden animate-in fade-in duration-200">
+      {/* Header — Two-Row Standard Page Header */}
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="text-2xl font-black text-rose-600 dark:text-rose-400 tracking-tight flex items-center gap-2">
+              <span>✂️ قسم القص</span>
+            </h2>
+            <p className="text-slate-600 dark:text-slate-400 text-sm mt-0.5">
+              الموديلات الجاهزة للقص والتي تم صرف قماشها وتخصيصها على بنك القص.
+            </p>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-full sm:w-56">
+
+        {/* Search & Filters Bar */}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 shadow-sm flex flex-wrap items-center gap-3">
+          <div className="relative flex-1 min-w-[220px]">
             <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute start-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="بحث بكود الموديل أو النوع..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full ps-9 pe-3 py-2 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              className="w-full ps-9 pe-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
           <SortBySelect

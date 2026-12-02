@@ -704,36 +704,41 @@ export const SewingView: React.FC = () => {
     : null;
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
-            <Scissors className="w-8 h-8 text-indigo-600 dark:text-indigo-400" />
-            <span>قسم المكن وخطوط الخياطة (Sewing Section)</span>
-          </h2>
-          <p className="text-slate-600 dark:text-slate-400 text-sm mt-0.5">
-            مسارات مستقلة لخياطة التيشرت والبنطلون، تحديد ورش ومواعيد استلام منفصلة لكل قطعة، وطباعة أوراق التشغيل بأبعاد صور كاملة بدون أي قص.
-          </p>
+    <div className="space-y-6 min-w-0 overflow-x-hidden animate-in fade-in duration-200">
+      {/* Header — Two-Row Standard Page Header */}
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
+              <Scissors className="w-7 h-7 text-indigo-600 dark:text-indigo-400 shrink-0" />
+              <span>قسم المكن وخطوط الخياطة</span>
+            </h2>
+            <p className="text-slate-600 dark:text-slate-400 text-sm mt-0.5">
+              مسارات مستقلة لخياطة التيشرت والبنطلون، تحديد ورش ومواعيد استلام منفصلة لكل قطعة، وطباعة أوراق التشغيل بأبعاد صور كاملة بدون أي قص.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
+            <button
+              type="button"
+              onClick={exportSewingDispatchesCsv}
+              className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition cursor-pointer shrink-0"
+            >
+              <span>📊 تصدير Excel</span>
+            </button>
+          </div>
         </div>
 
-        {/* Search & Piece Filter */}
-        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-          <button
-            type="button"
-            onClick={exportSewingDispatchesCsv}
-            className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition cursor-pointer shrink-0"
-          >
-            <span>📊 تصدير Excel</span>
-          </button>
-          <div className="relative w-full md:w-64">
+        {/* Search & Piece Filter Bar */}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 shadow-sm flex flex-wrap items-center gap-3">
+          <div className="relative flex-1 min-w-[220px]">
             <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute start-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="بحث برقم الموديل أو اسم الورشة..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full ps-9 pe-4 py-2.5 bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition shadow-xs"
+              className="w-full ps-9 pe-4 py-2 bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition shadow-xs"
             />
           </div>
 

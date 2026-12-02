@@ -310,15 +310,15 @@ export const DozensView: React.FC = () => {
     Math.max(0, parseInt(toLatinDigits(batchExtraPieces || '0'), 10) || 0);
 
   return (
-    <div className="max-w-7xl mx-auto space-y-5">
+    <div className="max-w-7xl mx-auto space-y-5 min-w-0 overflow-x-hidden">
       {/* Header */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-start gap-3">
+          <div className="flex items-start gap-3 min-w-0">
             <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/60 flex items-center justify-center shrink-0">
               <PackageCheck className="w-6 h-6" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h2 className="text-xl font-black text-slate-900 dark:text-slate-100">
                 قسم الدَست (تقفيل الدست والترحيل التلقائي)
               </h2>

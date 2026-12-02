@@ -379,21 +379,48 @@ export const DispatchAssemblyView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
-      {/* Header (Section 5: Renamed to المطابع والتطريز) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
-            <Printer className="w-7 h-7 text-indigo-600 dark:text-indigo-400" />
-            <span>قسم المطابع والتطريز (Printing & Embroidery)</span>
-          </h2>
-          <p className="text-slate-600 dark:text-slate-400 text-sm mt-0.5">
-            إرسال الموديلات المعتمدة بعد القص لمطابع السلك سكرين والديجيتال وورش التطريز، وتوجيهها آلياً للعد بعد الاستلام.
-          </p>
+    <div className="space-y-6 min-w-0 overflow-x-hidden animate-in fade-in duration-200">
+      {/* Header — Two-Row Standard Page Header */}
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
+              <Printer className="w-7 h-7 text-indigo-600 dark:text-indigo-400 shrink-0" />
+              <span>قسم المطابع والتطريز</span>
+            </h2>
+            <p className="text-slate-600 dark:text-slate-400 text-sm mt-0.5">
+              إرسال الموديلات المعتمدة بعد القص لمطابع السلك سكرين والديجيتال وورش التطريز، وتوجيهها آلياً للعد بعد الاستلام.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
+            <button
+              type="button"
+              onClick={exportPrintDispatchesCsv}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition cursor-pointer shrink-0"
+            >
+              <span>📊 تصدير Excel</span>
+            </button>
+            {canEdit && readyModels.length > 0 && !effectiveShowCompleted && (
+              <button
+                onClick={() => {
+                  if (readyModels.length > 0) {
+                    setModelId(readyModels[0].id);
+                  }
+                  setShowModal(true);
+                }}
+                className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm transition shrink-0 cursor-pointer"
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                <span>+ إرسال تشغيلة للمطبعة / التطريز</span>
+              </button>
+            )}
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div className="relative w-full sm:w-56">
+        {/* Search & Filters Bar */}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 shadow-sm flex flex-wrap items-center gap-3">
+          <div className="relative flex-1 min-w-[220px]">
             <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute start-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -408,33 +435,12 @@ export const DispatchAssemblyView: React.FC = () => {
             onChange={(v) => setSortBy(v as PrintSortKey)}
             options={PRINT_SORT_OPTIONS}
           />
-          <button
-            type="button"
-            onClick={exportPrintDispatchesCsv}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition cursor-pointer shrink-0"
-          >
-            <span>📊 تصدير Excel</span>
-          </button>
           <CompletedModelsToggle
             enabled={effectiveShowCompleted}
             count={endedPartCards.length}
             onChange={setShowCompleted}
             tone="teal"
           />
-          {canEdit && readyModels.length > 0 && !effectiveShowCompleted && (
-            <button
-              onClick={() => {
-                if (readyModels.length > 0) {
-                  setModelId(readyModels[0].id);
-                }
-                setShowModal(true);
-              }}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm transition shrink-0 cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>+ إرسال تشغيلة للمطبعة / التطريز</span>
-            </button>
-          )}
         </div>
       </div>
 

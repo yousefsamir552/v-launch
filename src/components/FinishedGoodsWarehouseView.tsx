@@ -219,15 +219,15 @@ export const FinishedGoodsWarehouseView: React.FC = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-5">
+    <div className="max-w-7xl mx-auto space-y-5 min-w-0 overflow-x-hidden">
       {/* Header */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
+          <div className="flex items-start gap-3 min-w-0">
             <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
               <Boxes className="w-6 h-6" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h2 className="text-xl font-black text-slate-900 dark:text-slate-100">مخزن الإنتاج التام</h2>
               <p className="text-[12px] text-slate-600 dark:text-slate-400 font-semibold mt-1 leading-relaxed">
                 يتغذى تلقائياً وفوراً من قسم الدست عند تقفيل أول دستة، مع إدارة أسعار القطع وتسجيل وتعديل أرقام الفَرَش.

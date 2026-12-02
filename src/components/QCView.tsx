@@ -707,25 +707,25 @@ export const QCView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
+    <div className="space-y-6 min-w-0 overflow-x-hidden animate-in fade-in duration-200">
       {/* Top Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="min-w-0">
           <h2 className="text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
-            <ClipboardCheck className="w-8 h-8 text-indigo-600 dark:text-indigo-400" />
-            <span>قسم الفرز والكنترول والجودة (نظام المصفوفة)</span>
+            <ClipboardCheck className="w-7 h-7 text-indigo-600 dark:text-indigo-400 shrink-0" />
+            <span>قسم الفرز والكنترول والجودة</span>
           </h2>
           <p className="text-slate-600 dark:text-slate-400 text-sm mt-0.5">
             مصفوفة الفرز الديناميكية (الألوان × المقاسات) لتسجيل القطع السليمة والتالفة لكل تقاطع بدقة عبر المراحل الثلاث.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
           <button
             onClick={() => setShowPrintModal(true)}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-bold text-sm shadow-sm transition-all cursor-pointer"
+            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-bold text-sm shadow-sm transition-all cursor-pointer shrink-0"
           >
-            <Printer className="w-4 h-4" />
+            <Printer className="w-4 h-4 shrink-0" />
             <span>طباعة جرد المرحلة الحالية</span>
           </button>
         </div>
@@ -800,9 +800,9 @@ export const QCView: React.FC = () => {
       </div>
 
       {/* Tabs Bar & Search */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl p-3 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-wrap items-center justify-between gap-3">
         {/* 3 Main Internal Tabs */}
-        <div className="flex bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200/80 dark:border-slate-700 w-full sm:w-auto">
+        <div className="flex flex-wrap bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200/80 dark:border-slate-700 w-full sm:w-auto max-w-full">
           <button
             onClick={() => setActiveTab('before_print')}
             className={`flex-1 sm:flex-none px-5 py-2.5 rounded-lg font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer ${
@@ -865,8 +865,8 @@ export const QCView: React.FC = () => {
         </div>
 
         {/* Search + Sort + Completed models toggle */}
-        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-          <div className="relative flex-grow sm:flex-none sm:w-64">
+        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px] justify-end">
+          <div className="relative flex-1 min-w-[220px]">
             <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute start-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"

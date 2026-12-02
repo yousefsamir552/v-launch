@@ -266,17 +266,17 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
+    <div className="space-y-6 min-w-0 overflow-x-hidden animate-in fade-in duration-200">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="min-w-0">
           <h2 className="text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
             <span>🎨 قسم التصميم والموديلات</span>
           </h2>
           <p className="text-slate-600 dark:text-slate-400 text-sm mt-0.5">إدارة الموديلات الجديدة وتجهيزها للقص</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
           <CompletedModelsToggle
             enabled={effectiveShowCompleted}
             count={endedModels.length}

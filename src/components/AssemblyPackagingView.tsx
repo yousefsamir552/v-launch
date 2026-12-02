@@ -1833,15 +1833,15 @@ export const AssemblyPackagingView: React.FC<AssemblyPackagingViewProps> = ({
   ]);
 
   return (
-    <div className="max-w-7xl mx-auto space-y-5">
+    <div className="max-w-7xl mx-auto space-y-5 min-w-0 overflow-x-hidden">
       {/* Header */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-start gap-3">
+          <div className="flex items-start gap-3 min-w-0">
             <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${pageMeta.iconTone}`}>
               {pageMeta.icon}
             </div>
-            <div>
+            <div className="min-w-0">
               <h2 className="text-xl font-black text-slate-900 dark:text-slate-100">{pageMeta.title}</h2>
               <p className="text-[12px] text-slate-600 dark:text-slate-300 font-semibold mt-1 leading-relaxed">
                 {pageMeta.subtitle}

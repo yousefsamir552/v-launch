@@ -1369,7 +1369,7 @@ export const WarehouseView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
+    <div className="space-y-6 min-w-0 overflow-x-hidden animate-in fade-in duration-200">
       {/* Fabric Warehouse Content */}
       <div className="space-y-6">
           {/* Top Bar with Fabric Filter Pills & Action Buttons */}
@@ -1596,8 +1596,8 @@ export const WarehouseView: React.FC = () => {
           {/* SUB-VIEW 1: DEDICATED FABRIC ALERTS PAGE (صفحة التنبيهات الخاصة بالقماش - Task 1.2) */}
           {fabricSubView === 'alerts' && (
             <div className="bg-gradient-to-b from-amber-50 dark:from-amber-950/40 via-white dark:via-slate-900 to-amber-50/40 dark:to-amber-950/40 rounded-3xl p-6 border-2 border-amber-300 dark:border-amber-800/60 shadow-sm space-y-6 animate-in fade-in duration-150">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-amber-200 dark:border-amber-800/60 pb-5">
-                <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-amber-200 dark:border-amber-800/60 pb-5">
+                <div className="flex items-center gap-3 min-w-0">
                   <div className="w-12 h-12 rounded-2xl bg-amber-500 text-white flex items-center justify-center font-bold shadow-xs shrink-0">
                     <BellRing className="w-6 h-6 animate-bounce" />
                   </div>
@@ -1765,8 +1765,8 @@ export const WarehouseView: React.FC = () => {
             <div className="space-y-6 animate-in fade-in duration-150">
               {/* Audit Header + Warehouse Totals */}
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
-                  <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
+                  <div className="flex items-center gap-3 min-w-0">
                     <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
                       <ClipboardList className="w-6 h-6" />
                     </div>
@@ -2390,8 +2390,8 @@ export const WarehouseView: React.FC = () => {
                 <div className="flex-1 min-w-0 space-y-6 w-full">
                   {/* Selected Fabric Header Card */}
                   {currentFabricId === 'all' || (hasActiveAdvancedFilters && searchAllFabrics) ? (
-                    <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-                      <div>
+                    <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-wrap items-center justify-between gap-4">
+                      <div className="min-w-0">
                         <div className="flex items-center gap-3">
                           <h2 className="text-xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
                             عرض شامل لألوان الأقمشة بالمخزن
@@ -2427,8 +2427,8 @@ export const WarehouseView: React.FC = () => {
                       </div>
                     </div>
                   ) : selectedFabric ? (
-                    <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-                      <div>
+                    <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-wrap items-center justify-between gap-4">
+                      <div className="min-w-0">
                         <div className="flex items-center gap-3">
                           <h2 className="text-xl font-black text-slate-900 dark:text-slate-100 tracking-tight">{selectedFabric.name}</h2>
                           <span className="px-3 py-1 rounded-full text-xs font-bold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60">
