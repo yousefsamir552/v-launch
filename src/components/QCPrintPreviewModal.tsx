@@ -74,24 +74,24 @@ export const QCPrintPreviewModal: React.FC<QCPrintPreviewModalProps> = ({ config
   return (
     <>
       <div
-        className="fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+        className="fixed inset-0 z-[60] bg-slate-900/60 dark:bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
         onClick={onClose}
       >
         <div
-          className="bg-white rounded-3xl w-[95vw] sm:w-full max-w-2xl shadow-2xl border border-slate-200 flex flex-col max-h-[90vh] overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+          className="bg-white dark:bg-slate-900 rounded-2xl w-[95vw] sm:w-full max-w-2xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col max-h-[90vh] overflow-hidden animate-in fade-in zoom-in-95 duration-150"
           onClick={(e) => e.stopPropagation()}
         >
-          {/* Header */}
-          <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+          {/* Header (Modal Chrome) */}
+          <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/80 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-2xl bg-purple-600 text-white flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
                 <Printer className="w-5 h-5" />
               </div>
               <div className="min-w-0">
-                <h3 className="font-black text-slate-900 text-base truncate">
+                <h3 className="font-black text-slate-900 dark:text-slate-100 text-base truncate">
                   {isManual ? 'معاينة ورقة الجرد اليدوي (فارغة)' : 'معاينة ورقة مصفوفة الفرز للعامل'}
                 </h3>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
                   يمكنك قص جزء محدد من صورة الموديل (مثلاً التيشرت أو البنطلون فقط) قبل الطباعة في صفحة A4 واحدة.
                 </p>
               </div>
@@ -99,122 +99,125 @@ export const QCPrintPreviewModal: React.FC<QCPrintPreviewModalProps> = ({ config
             <button
               type="button"
               onClick={onClose}
-              className="w-8 h-8 rounded-full bg-slate-200/70 hover:bg-slate-300/70 text-slate-600 flex items-center justify-center cursor-pointer shrink-0"
+              className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer shrink-0 transition"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Body */}
-          <div className="p-5 overflow-y-auto space-y-4">
-            {/* Clean Ink-Saving Stage Banner Preview */}
-            <div className="rounded-2xl bg-white text-black border-2 border-black px-4 py-3 flex items-center justify-center gap-3 shadow-xs">
-              <span className="px-2.5 py-0.5 rounded-full bg-white text-black border border-black text-[11px] font-black">
-                مرحلة الفرز والعد
-              </span>
-              <span className="text-xl font-black tracking-tight">{bannerLabel}</span>
-            </div>
+          {/* Body (Modal Chrome backdrop wrapping pure-white Print-Protected Paper Sheet) */}
+          <div className="p-5 overflow-y-auto bg-slate-100/80 dark:bg-slate-950/70">
+            {/* Print-Protected White Paper Sheet — strictly #ffffff with black ink, zero dark: overrides */}
+            <div className="rounded-2xl bg-white text-black border border-slate-200 shadow-sm p-4 space-y-4">
+              {/* Clean Ink-Saving Stage Banner Preview */}
+              <div className="rounded-xl bg-white text-black border-2 border-black px-4 py-3 flex items-center justify-center gap-3">
+                <span className="px-2.5 py-0.5 rounded-full bg-white text-black border border-black text-[11px] font-black">
+                  مرحلة الفرز والعد
+                </span>
+                <span className="text-xl font-black tracking-tight text-black">{bannerLabel}</span>
+              </div>
 
-            {/* Image + Cropper Controls + Model Summary */}
-            <div className="grid grid-cols-1 sm:grid-cols-[180px_1fr] gap-4 items-start bg-slate-50 rounded-2xl border border-slate-200 p-4">
-              <div className="flex flex-col items-center gap-2">
-                <div className="w-40 h-40 rounded-2xl bg-white border border-slate-200 overflow-hidden flex items-center justify-center p-1.5 shadow-2xs">
-                  {hasImage ? (
-                    <CroppedImage
-                      src={config.imageUrl!}
-                      alt={config.modelCode}
-                      crop={crop}
-                      className="w-full h-full object-contain"
-                    />
-                  ) : (
-                    <div className="flex flex-col items-center gap-1 text-slate-400 text-xs font-bold">
-                      <ImageOff className="w-6 h-6 text-slate-300" />
-                      <span>بدون صورة</span>
+              {/* Image + Cropper Controls + Model Summary */}
+              <div className="grid grid-cols-1 sm:grid-cols-[180px_1fr] gap-4 items-start bg-white text-black rounded-xl border border-slate-200 p-4">
+                <div className="flex flex-col items-center gap-2">
+                  <div className="w-40 h-40 rounded-xl bg-white border border-slate-300 overflow-hidden flex items-center justify-center p-1.5">
+                    {hasImage ? (
+                      <CroppedImage
+                        src={config.imageUrl!}
+                        alt={config.modelCode}
+                        crop={crop}
+                        className="w-full h-full object-contain"
+                      />
+                    ) : (
+                      <div className="flex flex-col items-center gap-1 text-slate-400 text-xs font-bold">
+                        <ImageOff className="w-6 h-6 text-slate-300" />
+                        <span>بدون صورة</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {hasImage && (
+                    <div className="flex flex-wrap items-center justify-center gap-1.5 w-full">
+                      <button
+                        type="button"
+                        onClick={() => setCropOpen(true)}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-black transition cursor-pointer"
+                      >
+                        <CropIcon className="w-3.5 h-3.5" />
+                        <span>{crop ? 'تعديل القص' : 'قص الصورة'}</span>
+                      </button>
+                      {crop && (
+                        <button
+                          type="button"
+                          onClick={() => setCrop(null)}
+                          className="inline-flex items-center justify-center p-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white transition cursor-pointer"
+                          title="إعادة تعيين الصورة الأصلية"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
 
-                {hasImage && (
-                  <div className="flex flex-wrap items-center justify-center gap-1.5 w-full">
-                    <button
-                      type="button"
-                      onClick={() => setCropOpen(true)}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-black transition cursor-pointer"
-                    >
-                      <CropIcon className="w-3.5 h-3.5" />
-                      <span>{crop ? 'تعديل القص' : 'قص الصورة'}</span>
-                    </button>
-                    {crop && (
-                      <button
-                        type="button"
-                        onClick={() => setCrop(null)}
-                        className="inline-flex items-center justify-center p-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-900 transition cursor-pointer"
-                        title="إعادة تعيين الصورة الأصلية"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+                <div className="space-y-2.5 text-xs text-black">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="rounded-xl bg-white border border-slate-200 p-2.5">
+                      <span className="text-[10px] font-bold text-slate-500 block">كود الموديل</span>
+                      <strong className="text-sm font-black text-black">{config.modelCode}</strong>
+                    </div>
+                    <div className="rounded-xl bg-white border border-slate-200 p-2.5">
+                      <span className="text-[10px] font-bold text-slate-500 block">نوع الموديل</span>
+                      <strong className="text-sm font-black text-black">
+                        {config.modelType || '—'}
+                      </strong>
+                    </div>
                   </div>
-                )}
-              </div>
 
-              <div className="space-y-2.5 text-xs">
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="rounded-xl bg-white border border-slate-200 p-2.5">
-                    <span className="text-[10px] font-bold text-slate-400 block">كود الموديل</span>
-                    <strong className="text-sm font-black text-slate-900">{config.modelCode}</strong>
+                  <div className="rounded-xl bg-white border border-slate-200 p-2.5 space-y-1">
+                    <span className="text-[10px] font-bold text-slate-500 block">القطع المشمولة بالورقة</span>
+                    <strong className="text-xs font-black text-black">{partsSummary || '—'}</strong>
                   </div>
-                  <div className="rounded-xl bg-white border border-slate-200 p-2.5">
-                    <span className="text-[10px] font-bold text-slate-400 block">نوع الموديل</span>
-                    <strong className="text-sm font-black text-slate-900">
-                      {config.modelType || '—'}
-                    </strong>
+
+                  <div className="rounded-xl bg-white border border-slate-200 p-2.5 space-y-1.5">
+                    <span className="text-[10px] font-bold text-slate-500 block">
+                      المقاسات ({config.sizes.length})
+                    </span>
+                    <div className="flex flex-wrap gap-1">
+                      {(config.sizes.length > 0 ? config.sizes : ['S', 'M', 'L', 'XL']).map((sz) => (
+                        <span
+                          key={sz}
+                          className="px-2 py-0.5 rounded-md bg-white text-black border border-slate-400 font-mono font-bold text-[11px]"
+                        >
+                          {sz}
+                        </span>
+                      ))}
+                    </div>
                   </div>
+
+                  {crop && (
+                    <p className="text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-1.5">
+                      ✂️ تم تطبيق قص مؤقت للصورة — سيظهر الجزء المقصوص بوضوح على الورقة المطبوعة (دون تغيير صورة الموديل الأصلية).
+                    </p>
+                  )}
                 </div>
-
-                <div className="rounded-xl bg-white border border-slate-200 p-2.5 space-y-1">
-                  <span className="text-[10px] font-bold text-slate-400 block">القطع المشمولة بالورقة</span>
-                  <strong className="text-xs font-black text-slate-800">{partsSummary || '—'}</strong>
-                </div>
-
-                <div className="rounded-xl bg-white border border-slate-200 p-2.5 space-y-1.5">
-                  <span className="text-[10px] font-bold text-slate-400 block">
-                    المقاسات ({config.sizes.length})
-                  </span>
-                  <div className="flex flex-wrap gap-1">
-                    {(config.sizes.length > 0 ? config.sizes : ['S', 'M', 'L', 'XL']).map((sz) => (
-                      <span
-                        key={sz}
-                        className="px-2 py-0.5 rounded-md bg-purple-50 text-purple-800 border border-purple-200 font-mono font-bold text-[11px]"
-                      >
-                        {sz}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                {crop && (
-                  <p className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-1.5">
-                    ✂️ تم تطبيق قص مؤقت للصورة — سيظهر الجزء المقصوص بوضوح على الورقة المطبوعة (دون تغيير صورة الموديل الأصلية).
-                  </p>
-                )}
               </div>
             </div>
           </div>
 
-          {/* Footer */}
-          <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2">
+          {/* Footer (Modal Chrome) */}
+          <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/80 flex items-center justify-end gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl bg-slate-200/80 hover:bg-slate-300/80 text-slate-700 text-xs font-bold cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
             >
               إلغاء
             </button>
             <button
               type="button"
               onClick={handleConfirmPrint}
-              className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-black shadow-sm transition cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-black shadow-sm transition cursor-pointer"
             >
               <Printer className="w-4 h-4" />
               <span>طباعة / حفظ PDF (صفحة A4 واحدة)</span>

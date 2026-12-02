@@ -316,11 +316,11 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
 
   if (!model) {
     return (
-      <div className="bg-white rounded-3xl p-8 text-center text-slate-500 border border-slate-200">
-        <p className="font-bold text-lg text-slate-700">الموديل غير موجود</p>
+      <div className="bg-white dark:bg-slate-900 rounded-2xl p-8 text-center text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <p className="font-bold text-lg text-slate-900 dark:text-slate-100">الموديل غير موجود</p>
         <button
           onClick={onBack}
-          className="mt-4 px-6 py-2 rounded-full bg-slate-900 text-white font-bold text-xs"
+          className="mt-4 px-6 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs transition cursor-pointer"
         >
           العودة لقائمة الفرز
         </button>
@@ -533,7 +533,7 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
       <div className="no-print flex items-center justify-between flex-wrap gap-3">
         <button
           onClick={onBack}
-          className="inline-flex items-center gap-2 text-sm font-extrabold text-purple-700 hover:text-purple-900 transition cursor-pointer"
+          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-extrabold transition cursor-pointer"
         >
           <ArrowRight className="w-4 h-4" />
           <span>← العودة لقائمة الفرز</span>
@@ -544,7 +544,7 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
             <button
               type="button"
               onClick={() => exportQcCsv(modelId)}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition cursor-pointer"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition cursor-pointer"
             >
               <FileSpreadsheet className="w-4 h-4" />
               <span>📥 تصدير المصفوفة Excel</span>
@@ -568,7 +568,7 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
                 }))
               })
             }
-            className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-xs transition cursor-pointer"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-bold text-xs shadow-sm transition cursor-pointer"
           >
             <Printer className="w-4 h-4" />
             <span>🖐️ ورقة جرد يدوي (فارغة)</span>
@@ -576,7 +576,7 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
           <button
             type="button"
             onClick={handlePrintWorkerSheet}
-            className="flex items-center gap-2 px-5 py-2 rounded-full bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-md transition cursor-pointer"
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-bold text-xs shadow-sm transition cursor-pointer"
           >
             <Printer className="w-4 h-4" />
             <span>🖨️ طباعة ورقة الجرد للعامل</span>
@@ -585,36 +585,36 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
       </div>
 
       {/* Model Info Header Card */}
-      <div className="bg-white rounded-3xl p-4 sm:p-6 border border-slate-200/80 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4 sm:gap-6">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4 sm:gap-6">
         <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6 min-w-0 w-full md:w-auto">
-          <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl overflow-hidden bg-slate-100 shrink-0 border border-slate-200">
+          <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl overflow-hidden bg-slate-50 dark:bg-slate-800/80 shrink-0 border border-slate-200 dark:border-slate-700">
             <ZoomableImage
               src={model.image}
               alt={model.model_code}
               downloadName={`${model.model_code}.jpg`}
-              className="w-full h-full object-contain bg-white"
+              className="w-full h-full object-contain bg-slate-50 dark:bg-slate-800/80"
             />
           </div>
 
           <div className="flex-grow min-w-0">
-            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mb-1 break-words">
+            <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight mb-1 break-words">
               مصفوفة فرز موديل:{' '}
-              <span className="text-purple-700">{model.model_code}</span>
+              <span className="text-indigo-600 dark:text-indigo-400">{model.model_code}</span>
             </h1>
-            <p className="text-xs text-slate-600 font-semibold mb-1.5">
+            <p className="text-xs text-slate-600 dark:text-slate-400 font-semibold mb-1.5">
               ألوان قطعة {getPartLabel(selectedPart)}:{' '}
-              <span className="text-slate-900">
+              <span className="text-slate-900 dark:text-slate-100">
                 {colorList.join('، ') || 'غير محدد'}
               </span>
             </p>
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-xs text-slate-500 font-medium">
+              <span className="text-xs text-slate-600 dark:text-slate-400 font-medium">
                 المقاسات المتاحة:
               </span>
               {sizeList.map((s) => (
                 <span
                   key={s}
-                  className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 text-xs font-bold border border-slate-200"
+                  className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-bold border border-slate-200 dark:border-slate-700"
                 >
                   {s}
                 </span>
@@ -624,7 +624,7 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
         </div>
 
         {/* Stage Selector Tabs */}
-        <div className="no-print flex flex-wrap gap-1 w-full md:w-auto bg-slate-100 p-1.5 rounded-2xl border border-slate-200">
+        <div className="no-print flex flex-wrap gap-1 w-full md:w-auto bg-slate-100 dark:bg-slate-800/80 p-1.5 rounded-xl border border-slate-200 dark:border-slate-700">
           {(
             [
               ['before_print', 'العد قبل الطباعة'],
@@ -636,10 +636,10 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
               key={st}
               type="button"
               onClick={() => setSelectedStage(st)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
                 selectedStage === st
-                  ? 'bg-purple-700 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
               {label}
@@ -650,21 +650,21 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
 
       {/* Compact subtle workshop summary pill for post-stage QC */}
       {workshopSummary && (
-        <div className="no-print px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-600">
-            <span className="inline-flex items-center gap-1.5 font-extrabold text-slate-900">
-              <Factory className="w-4 h-4 text-purple-600" />
+        <div className="no-print px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-600 dark:text-slate-300">
+            <span className="inline-flex items-center gap-1.5 font-extrabold text-slate-900 dark:text-slate-100">
+              <Factory className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
               <span>
                 {selectedStage === 'after_print' ? 'المطبعة / الورشة:' : 'ورشة المكن:'}{' '}
                 {workshopSummary.workshopName}
               </span>
             </span>
-            <span className="inline-flex items-center gap-1 font-mono text-slate-500">
+            <span className="inline-flex items-center gap-1 font-mono text-slate-500 dark:text-slate-400">
               <Clock className="w-3.5 h-3.5 text-slate-400" />
               <span>الخروج: {workshopSummary.dispatchedAt || '—'}</span>
             </span>
-            <span className="inline-flex items-center gap-1 font-mono font-bold text-emerald-700">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+            <span className="inline-flex items-center gap-1 font-mono font-bold text-emerald-700 dark:text-emerald-400">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>الاستلام: {workshopSummary.receivedAt || '—'}</span>
             </span>
           </div>
@@ -687,8 +687,8 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
               }
               className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${
                 workshopSummary.existingEvaluation
-                  ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border-amber-300'
-                  : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
+                  ? 'bg-amber-100 dark:bg-amber-950/50 hover:bg-amber-200 dark:hover:bg-amber-900/50 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-700/70'
+                  : 'bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
               }`}
             >
               <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
@@ -703,8 +703,8 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
       )}
 
       {/* Garment part selector — each part is counted independently */}
-      <div className="no-print flex items-center gap-2 flex-wrap bg-white rounded-2xl border border-slate-200/80 px-4 py-3 shadow-xs">
-        <span className="text-xs font-extrabold text-slate-500">القطعة:</span>
+      <div className="no-print flex items-center gap-2 flex-wrap bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-4 py-3 shadow-sm">
+        <span className="text-xs font-extrabold text-slate-600 dark:text-slate-400">القطعة:</span>
         {modelParts.map((part) => {
           const partStage = selectedPartStages[part] || 'cutting';
           return (
@@ -713,10 +713,10 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
               type="button"
               onClick={() => setSelectedPart(part)}
               title={`المرحلة الحالية: ${PART_STAGE_LABELS[partStage]}`}
-              className={`px-4 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
+              className={`px-4 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
                 selectedPart === part
-                  ? 'bg-purple-700 text-white border-purple-700 shadow-xs'
-                  : 'bg-white text-slate-600 border-slate-300 hover:border-purple-400'
+                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500/60'
               }`}
             >
               <span>
@@ -724,7 +724,7 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
               </span>
               <span
                 className={`ms-1 text-[10px] font-semibold ${
-                  selectedPart === part ? 'text-purple-100' : 'text-slate-400'
+                  selectedPart === part ? 'text-indigo-100' : 'text-slate-400 dark:text-slate-400'
                 }`}
               >
                 — {PART_STAGE_LABELS[partStage]}
@@ -732,7 +732,7 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
             </button>
           );
         })}
-        <span className="ms-auto text-[11px] font-bold text-purple-700">
+        <span className="ms-auto text-[11px] font-bold text-indigo-700 dark:text-indigo-400">
           المتاح للخياطة: {Number(
             model.sewing_available?.[selectedPart] ??
               model.cut_summary?.[selectedPart] ??
@@ -742,11 +742,11 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
       </div>
 
       {/* Interactive Matrix Table & Summary */}
-      <div className="no-print bg-white rounded-3xl p-6 border border-slate-200/80 shadow-xs border-t-4 border-t-purple-600 space-y-6">
+      <div className="no-print bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm border-t-4 border-t-indigo-600 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-base font-extrabold text-purple-700 flex items-center gap-2">
-              <Grid className="w-5 h-5" />
+            <h2 className="text-base font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+              <Grid className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
               <span>
                 📊 جدول مصفوفة الفرز (الألوان × المقاسات) —{' '}
                 {selectedStage === 'before_print'
@@ -756,33 +756,33 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
                   : 'العد بعد المكن'}
               </span>
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
               أدخل عدد القطع السليمة وعدد القطع التالفة لكل تقاطع بين اللون والمقاس.
             </p>
           </div>
 
           <div className="grid grid-cols-3 gap-2 text-center text-xs min-w-[280px]">
-            <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
-              <span className="text-[10px] text-emerald-700 font-bold block">
+            <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60">
+              <span className="text-[10px] text-emerald-700 dark:text-emerald-300 font-bold block">
                 إجمالي السليم
               </span>
-              <strong className="text-base text-emerald-900 font-black">
+              <strong className="text-base text-emerald-900 dark:text-emerald-200 font-black">
                 {totalGood}
               </strong>
             </div>
-            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200">
-              <span className="text-[10px] text-rose-700 font-bold block">
+            <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60">
+              <span className="text-[10px] text-rose-700 dark:text-rose-300 font-bold block">
                 إجمالي التالف
               </span>
-              <strong className="text-base text-rose-900 font-black">
+              <strong className="text-base text-rose-900 dark:text-rose-200 font-black">
                 {totalDefect}
               </strong>
             </div>
-            <div className="p-2.5 rounded-xl bg-purple-50 border border-purple-200">
-              <span className="text-[10px] text-purple-700 font-bold block">
+            <div className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60">
+              <span className="text-[10px] text-indigo-700 dark:text-indigo-300 font-bold block">
                 نسبة التالف
               </span>
-              <strong className="text-base text-purple-900 font-black">
+              <strong className="text-base text-indigo-900 dark:text-indigo-200 font-black">
                 {defectRate}%
               </strong>
             </div>
@@ -822,21 +822,21 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
                 partCounts.cutPieces;
           const stageDiff = Math.max(0, stageEntry - totalGood);
           return (
-            <div className="rounded-2xl border border-purple-200 bg-purple-50/60 p-3.5">
+            <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 p-3.5">
               <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3 lg:grid-cols-5">
                 <div>
-                  <span className="block text-slate-500">
+                  <span className="block text-slate-600 dark:text-slate-400">
                     المقصوص الفعلي ({getPartLabel(selectedPart)}):
                   </span>
-                  <strong className="text-sm font-black text-slate-900">
+                  <strong className="text-sm font-black text-slate-900 dark:text-slate-100">
                     {partCounts.cutPieces.toLocaleString('en-US')}
                   </strong>
                 </div>
 
                 {selectedStage === 'before_print' && (
                   <div>
-                    <span className="block text-slate-500">التالف قبل الطباعة:</span>
-                    <strong className="text-sm font-black text-rose-700">
+                    <span className="block text-slate-600 dark:text-slate-400">التالف قبل الطباعة:</span>
+                    <strong className="text-sm font-black text-rose-700 dark:text-rose-400">
                       {partCounts.beforePrintDefect.toLocaleString('en-US')}
                     </strong>
                   </div>
@@ -845,17 +845,17 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
                 {selectedStage === 'after_print' && (
                   <>
                     <div>
-                      <span className="block text-slate-500">السليم قبل الطباعة:</span>
-                      <strong className="text-sm font-black text-blue-700">
+                      <span className="block text-slate-600 dark:text-slate-400">السليم قبل الطباعة:</span>
+                      <strong className="text-sm font-black text-blue-700 dark:text-blue-400">
                         {partCounts.beforePrintGood.toLocaleString('en-US')}
                       </strong>
                     </div>
                     <div>
-                      <span className="block text-slate-500">الداخل من الطباعة/التطريز:</span>
-                      <strong className="text-sm font-black text-indigo-700">
+                      <span className="block text-slate-600 dark:text-slate-400">الداخل من الطباعة/التطريز:</span>
+                      <strong className="text-sm font-black text-indigo-700 dark:text-indigo-400">
                         {effectiveAfterPrintReceived.toLocaleString('en-US')}
                       </strong>
-                      <span className="block text-[10px] text-slate-400">
+                      <span className="block text-[10px] text-slate-400 dark:text-slate-400">
                         مرسل: {effectiveAfterPrintSent.toLocaleString('en-US')}
                         {partCounts.printSent > 0 && partCounts.embroiderySent > 0
                           ? ` • طباعة: ${partCounts.printReceived.toLocaleString('en-US')}/${partCounts.printSent.toLocaleString('en-US')} • تطريز: ${partCounts.embroideryReceived.toLocaleString('en-US')}/${partCounts.embroiderySent.toLocaleString('en-US')}`
@@ -870,29 +870,29 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
                 {selectedStage === 'after_sewing' && (
                   <>
                     <div>
-                      <span className="block text-slate-500">المسلّم للمكن:</span>
-                      <strong className="text-sm font-black text-amber-700">
+                      <span className="block text-slate-600 dark:text-slate-400">المسلّم للمكن:</span>
+                      <strong className="text-sm font-black text-amber-700 dark:text-amber-400">
                         {partCounts.sewingSent.toLocaleString('en-US')}
                       </strong>
                     </div>
                     <div>
-                      <span className="block text-slate-500">الداخل من المكن:</span>
-                      <strong className="text-sm font-black text-emerald-700">
+                      <span className="block text-slate-600 dark:text-slate-400">الداخل من المكن:</span>
+                      <strong className="text-sm font-black text-emerald-700 dark:text-emerald-400">
                         {partCounts.sewingReceived.toLocaleString('en-US')}
                       </strong>
                     </div>
                   </>
                 )}
 
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5">
-                  <span className="block font-bold text-emerald-700">المسجل هنا (سليم):</span>
-                  <strong className="text-base font-black text-emerald-900">
+                <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-1.5">
+                  <span className="block font-bold text-emerald-700 dark:text-emerald-300">المسجل هنا (سليم):</span>
+                  <strong className="text-base font-black text-emerald-900 dark:text-emerald-200">
                     {totalGood.toLocaleString('en-US')}
                   </strong>
                 </div>
-                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5">
-                  <span className="block font-bold text-rose-700">فرق هذه المرحلة:</span>
-                  <strong className="text-base font-black text-rose-900">
+                <div className="rounded-xl border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 px-3 py-1.5">
+                  <span className="block font-bold text-rose-700 dark:text-rose-300">فرق هذه المرحلة:</span>
+                  <strong className="text-base font-black text-rose-900 dark:text-rose-200">
                     {stageDiff.toLocaleString('en-US')}
                   </strong>
                 </div>
@@ -904,7 +904,7 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
         <form onSubmit={handleSaveMatrix} className="space-y-5">
           {/* Auto-fill good cells from cutting spreads */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-bold text-slate-500">
+            <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
               خانة "السليم" تُملأ تلقائياً بالعدد المقصوص الفعلي لكل لون ومقاس — راجع الأرقام ثم اعتمد.
             </span>
             <button
@@ -912,7 +912,7 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
               onClick={handleFillGoodFromCutting}
               disabled={!canEdit}
               title="يملأ خانة السليم في كل الخلايا بالعدد المقصوص المحسوب من فرشات القص"
-              className="flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold text-[11px] shadow-2xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800/60 font-bold text-[11px] shadow-2xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>🔄 ملء تلقائي من أعداد القص</span>
@@ -920,37 +920,37 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
           </div>
 
           {/* Matrix Table */}
-          <div className="rounded-2xl border border-slate-300 overflow-x-auto shadow-2xs">
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-700 overflow-x-auto shadow-sm">
             <table className="w-full text-xs border-collapse">
               <thead>
-                <tr className="bg-slate-900 text-white font-bold">
-                  <th className="p-3.5 text-right border-b border-e border-slate-700 min-w-[180px]">
+                <tr className="bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 font-bold">
+                  <th className="p-3.5 text-right border-b border-e border-slate-200 dark:border-slate-700 min-w-[180px] text-slate-900 dark:text-slate-100">
                     اللون / المقاس
                   </th>
                   {sizeList.map((sz) => (
                     <th
                       key={sz}
-                      className="p-2.5 text-center border-b border-e border-slate-700 min-w-[130px]"
+                      className="p-2.5 text-center border-b border-e border-slate-200 dark:border-slate-700 min-w-[130px]"
                     >
-                      <div className="text-sm font-black text-amber-300 mb-1">
+                      <div className="text-sm font-black text-slate-900 dark:text-slate-100 mb-1">
                         مقاس {sz}
                       </div>
                       <div className="grid grid-cols-2 gap-1 text-[10px] font-extrabold">
-                        <span className="bg-emerald-700/80 text-white py-0.5 rounded">
+                        <span className="bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 py-0.5 rounded">
                           سليم
                         </span>
-                        <span className="bg-rose-700/80 text-white py-0.5 rounded">
+                        <span className="bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 py-0.5 rounded">
                           تالف
                         </span>
                       </div>
                     </th>
                   ))}
-                  <th className="p-3.5 text-center border-b border-slate-700 bg-slate-800 min-w-[120px]">
+                  <th className="p-3.5 text-center border-b border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 min-w-[120px]">
                     إجمالي اللون
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                 {colorList.map((colName) => {
                   let rowGood = 0;
                   let rowDefect = 0;
@@ -961,8 +961,8 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
                   });
 
                   return (
-                    <tr key={colName} className="hover:bg-slate-50/80 transition">
-                      <td className="p-3 font-black text-slate-900 bg-slate-50 border-e border-slate-200">
+                    <tr key={colName} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition">
+                      <td className="p-3 font-black text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-800/60 border-e border-slate-200 dark:border-slate-700">
                         🎨 {colName}
                       </td>
                       {sizeList.map((sz) => {
@@ -973,7 +973,7 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
                         return (
                           <td
                             key={sz}
-                            className="p-2 border-e border-slate-200 bg-white align-middle"
+                            className="p-2 border-e border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 align-middle"
                           >
                             <div className="grid grid-cols-2 gap-1.5">
                               <input
@@ -991,7 +991,7 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
                                   )
                                 }
                                 title={`سليم (${colName} - ${sz})`}
-                                className="w-full px-1.5 py-1.5 rounded-lg border-2 border-emerald-300 bg-emerald-50/30 text-center font-black text-emerald-900 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                                className="w-full px-1.5 py-1.5 rounded-lg border-2 border-emerald-300 dark:border-emerald-700/80 bg-emerald-50/30 dark:bg-emerald-950/30 text-center font-black text-emerald-900 dark:text-emerald-200 placeholder-slate-400 dark:placeholder-slate-500 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
                               />
                               <input
                                 type="number"
@@ -1008,18 +1008,18 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
                                   )
                                 }
                                 title={`تالف (${colName} - ${sz})`}
-                                className="w-full px-1.5 py-1.5 rounded-lg border-2 border-rose-300 bg-rose-50/30 text-center font-black text-rose-900 text-xs focus:ring-2 focus:ring-rose-500 focus:outline-hidden"
+                                className="w-full px-1.5 py-1.5 rounded-lg border-2 border-rose-300 dark:border-rose-700/80 bg-rose-50/30 dark:bg-rose-950/30 text-center font-black text-rose-900 dark:text-rose-200 placeholder-slate-400 dark:placeholder-slate-500 text-xs focus:ring-2 focus:ring-rose-500 focus:outline-hidden"
                               />
                             </div>
                           </td>
                         );
                       })}
-                      <td className="p-2.5 text-center bg-slate-50 font-bold">
+                      <td className="p-2.5 text-center bg-slate-50 dark:bg-slate-800/60 font-bold">
                         <div className="flex flex-col gap-0.5 text-[11px]">
-                          <span className="text-emerald-700 font-black">
+                          <span className="text-emerald-700 dark:text-emerald-400 font-black">
                             سليم: {rowGood}
                           </span>
-                          <span className="text-rose-600 font-bold">
+                          <span className="text-rose-600 dark:text-rose-400 font-bold">
                             تالف: {rowDefect}
                           </span>
                         </div>
@@ -1029,8 +1029,8 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
                 })}
               </tbody>
               <tfoot>
-                <tr className="bg-slate-100 border-t-2 border-slate-300 font-bold">
-                  <td className="p-3 text-slate-900 font-black border-e border-slate-300">
+                <tr className="bg-slate-100 dark:bg-slate-800/80 border-t-2 border-slate-200 dark:border-slate-700 font-bold">
+                  <td className="p-3 text-slate-900 dark:text-slate-100 font-black border-e border-slate-200 dark:border-slate-700">
                     إجمالي المقاس
                   </td>
                   {sizeList.map((sz) => {
@@ -1044,22 +1044,22 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
                     return (
                       <td
                         key={sz}
-                        className="p-2 text-center border-e border-slate-300"
+                        className="p-2 text-center border-e border-slate-200 dark:border-slate-700"
                       >
                         <div className="grid grid-cols-2 gap-1 text-[11px]">
-                          <span className="px-1 py-0.5 rounded bg-emerald-100 text-emerald-900 font-black">
+                          <span className="px-1 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-300 font-black">
                             {colGood}
                           </span>
-                          <span className="px-1 py-0.5 rounded bg-rose-100 text-rose-900 font-black">
+                          <span className="px-1 py-0.5 rounded bg-rose-100 dark:bg-rose-950/60 text-rose-900 dark:text-rose-300 font-black">
                             {colDefect}
                           </span>
                         </div>
                       </td>
                     );
                   })}
-                  <td className="p-2.5 text-center bg-purple-100 text-purple-950 font-black">
+                  <td className="p-2.5 text-center bg-indigo-50 dark:bg-indigo-950/50 text-indigo-950 dark:text-indigo-200 font-black">
                     <div className="text-xs">سليم: {totalGood}</div>
-                    <div className="text-[11px] text-rose-700">
+                    <div className="text-[11px] text-rose-700 dark:text-rose-400">
                       تالف: {totalDefect}
                     </div>
                   </td>
@@ -1071,12 +1071,12 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
           {/* Optional QC Notes Textarea */}
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-xs font-bold text-slate-600 flex items-center gap-1.5">
-                <FileText className="w-3.5 h-3.5 text-purple-600" />
+              <label className="text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                 <span>ملاحظات الفرز والهالك (اختياري)</span>
               </label>
               {!canWriteNotes && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[10px] font-bold">
                   <Lock className="w-3 h-3" />
                   يتطلب صلاحية ملاحظات الفرز
                 </span>
@@ -1092,7 +1092,7 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
                   ? 'مثال: بقعة زيت، خياطة مفكوكة، نسل بالقماش (اختياري)...'
                   : 'ليس لديك صلاحية كتابة ملاحظات الفرز'
               }
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-purple-500 focus:outline-hidden disabled:bg-slate-100 disabled:text-slate-400"
+              className="w-full px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-slate-800/50 disabled:text-slate-400 dark:disabled:text-slate-500"
             />
           </div>
 
@@ -1118,7 +1118,7 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
               <button
                 type="submit"
-                className="w-full py-3.5 rounded-full bg-purple-700 hover:bg-purple-800 text-white font-extrabold text-xs transition shadow-lg shadow-purple-600/20 flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs transition shadow-sm flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Save className="w-4 h-4" />
                 <span>💾 حفظ جدول مصفوفة الفرز</span>
@@ -1128,10 +1128,10 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
                 type="button"
                 onClick={handleFinishQC}
                 disabled={isSelectedPartEnded}
-                className={`w-full py-3.5 rounded-full font-extrabold text-xs transition flex items-center justify-center gap-2 ${
+                className={`w-full py-3.5 rounded-xl font-extrabold text-xs transition flex items-center justify-center gap-2 ${
                   isSelectedPartEnded
-                    ? 'bg-slate-200 text-slate-600 border border-slate-300 cursor-not-allowed'
-                    : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-500/20 cursor-pointer'
+                    ? 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 cursor-not-allowed'
+                    : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm cursor-pointer'
                 }`}
               >
                 {isSelectedPartEnded ? (

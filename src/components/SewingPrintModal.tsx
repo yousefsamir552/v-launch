@@ -224,31 +224,33 @@ export const SewingPrintModal: React.FC<SewingPrintModalProps> = ({
 
   return (
     <>
-      <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-        <div className="bg-white rounded-3xl w-[95vw] sm:w-full max-w-5xl p-3 sm:p-5 shadow-2xl border border-slate-100 flex flex-col max-h-[90vh] overflow-hidden">
+      <div className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl w-[95vw] sm:w-full max-w-5xl p-3 sm:p-5 shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col max-h-[90vh] overflow-hidden">
           {/* هيدر النافذة */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-200 gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800 gap-3">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/60 flex items-center justify-center">
                 <Printer className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="font-black text-slate-900 text-lg">
+                <h3 className="font-black text-slate-900 dark:text-slate-100 text-lg">
                   أمر تشغيل ورشة المكن: موديل {model.model_code}
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   ورقة مستقلة لكل قطعة بنفس تنسيق أوردر القص — صورة، بيانات، إكسسوارات، وتعليمات.
                 </p>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex flex-wrap items-center bg-slate-100 p-1 rounded-full border border-slate-200 print:hidden">
+              <div className="flex flex-wrap items-center bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200 dark:border-slate-700 print:hidden">
                 <button
                   type="button"
                   onClick={() => setTab('both')}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
-                    tab === 'both' ? 'bg-white text-emerald-800 shadow-xs' : 'text-slate-600'
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    tab === 'both'
+                      ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
                   كل القطع
@@ -258,8 +260,10 @@ export const SewingPrintModal: React.FC<SewingPrintModalProps> = ({
                     key={part}
                     type="button"
                     onClick={() => setTab(part)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
-                      tab === part ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600'
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                      tab === part
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                     }`}
                   >
                     ورقة {getPartLabel(part)}
@@ -270,7 +274,7 @@ export const SewingPrintModal: React.FC<SewingPrintModalProps> = ({
               <button
                 type="button"
                 onClick={handlePrint}
-                className="px-5 py-2 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-xs transition flex items-center gap-2 cursor-pointer"
+                className="px-5 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-bold text-xs shadow-xs transition flex items-center gap-2 cursor-pointer"
               >
                 <Printer className="w-4 h-4" />
                 <span>طباعة الآن</span>
@@ -278,7 +282,7 @@ export const SewingPrintModal: React.FC<SewingPrintModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="w-8 h-8 rounded-full bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 hover:text-slate-700 dark:hover:text-slate-200 flex items-center justify-center cursor-pointer transition"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -286,17 +290,17 @@ export const SewingPrintModal: React.FC<SewingPrintModalProps> = ({
           </div>
 
           {/* شريط التعليمات الثابتة (غير قابل للطباعة) */}
-          <div className="mt-3 p-3 rounded-2xl bg-slate-50 border border-slate-200 print:hidden">
+          <div className="mt-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 print:hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-              <div className="flex items-center gap-1.5 text-xs font-black text-slate-700">
-                <FileText className="w-4 h-4 text-emerald-700" />
+              <div className="flex items-center gap-1.5 text-xs font-black text-slate-700 dark:text-slate-200">
+                <FileText className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                 <span>نص التعليمات والملاحظات الثابتة في أسفل الورقة (يُسحب من الإعدادات العامة):</span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setInstructions(defaultInstructions)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-[11px] font-bold hover:bg-slate-100 transition cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
                 >
                   <RotateCcw className="w-3 h-3" />
                   <span>استعادة النص الافتراضي</span>
@@ -306,7 +310,7 @@ export const SewingPrintModal: React.FC<SewingPrintModalProps> = ({
                     type="button"
                     disabled={saving}
                     onClick={handleSaveAsDefault}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-700 text-white text-[11px] font-bold hover:bg-emerald-800 transition cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold transition cursor-pointer disabled:opacity-50"
                   >
                     <Save className="w-3 h-3" />
                     <span>{saving ? 'جاري الحفظ...' : 'حفظ كافتراضي بالإعدادات العامة'}</span>
@@ -320,10 +324,10 @@ export const SewingPrintModal: React.FC<SewingPrintModalProps> = ({
                 value={instructions}
                 onChange={(event) => setInstructions(event.target.value)}
                 placeholder="مثال: تم التأكد من أعداد الإكسسوارات ومطابقتها للتشغيلة..."
-                className="w-full px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs font-semibold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
               />
             ) : (
-              <p className="text-xs font-semibold text-slate-700 bg-white px-3 py-2 rounded-xl border border-slate-200">
+              <p className="text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700">
                 {instructions}
               </p>
             )}
@@ -331,8 +335,8 @@ export const SewingPrintModal: React.FC<SewingPrintModalProps> = ({
 
 
 
-          {/* الأوراق النظيفة */}
-          <div className="mt-3 overflow-y-auto flex-grow rounded-xl bg-slate-100/70 p-3 space-y-6">
+          {/* الأوراق النظيفة (تبقى بيضاء صريحة للطباعة حتى في الوضع الداكن) */}
+          <div className="mt-3 overflow-y-auto flex-grow rounded-xl bg-slate-100/70 dark:bg-slate-950/60 p-3 space-y-6">
             {sheetParts.map((part, index) => (
               <React.Fragment key={part}>
                 <SewingSheetPreview
@@ -349,7 +353,7 @@ export const SewingPrintModal: React.FC<SewingPrintModalProps> = ({
                   isLast={index === sheetParts.length - 1}
                 />
                 {index < sheetParts.length - 1 && (
-                  <div className="print:hidden text-center text-[11px] font-black text-slate-400">
+                  <div className="print:hidden text-center text-[11px] font-black text-slate-400 dark:text-slate-500">
                     — فاصل صفحة الطباعة —
                   </div>
                 )}

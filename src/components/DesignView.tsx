@@ -253,15 +253,15 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'تصميم':
-        return 'bg-amber-100 text-amber-800 border-amber-300';
+        return 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60';
       case 'في القص':
-        return 'bg-rose-100 text-rose-800 border-rose-300';
+        return 'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800/60';
       case 'فرز وكنترول':
-        return 'bg-purple-100 text-purple-800 border-purple-300';
+        return 'bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 border-purple-200 dark:border-purple-800/60';
       case 'جاهز للطباعة / التجميع':
-        return 'bg-emerald-100 text-emerald-800 border-emerald-300';
+        return 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60';
       default:
-        return 'bg-slate-100 text-slate-800 border-slate-300';
+        return 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700';
     }
   };
 
@@ -270,10 +270,10 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+          <h2 className="text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
             <span>🎨 قسم التصميم والموديلات</span>
           </h2>
-          <p className="text-slate-500 text-sm mt-0.5">إدارة الموديلات الجديدة وتجهيزها للقص</p>
+          <p className="text-slate-600 dark:text-slate-400 text-sm mt-0.5">إدارة الموديلات الجديدة وتجهيزها للقص</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -289,14 +289,14 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
           <button
             type="button"
             onClick={exportDesignModelsCsv}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition cursor-pointer"
+            className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition cursor-pointer"
           >
             <span>📊 تصدير Excel</span>
           </button>
           {canEdit && (
             <button
               onClick={() => setShowAddModal(true)}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-md transition cursor-pointer"
+              className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm transition cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>+ إضافة موديل جديد</span>
@@ -316,9 +316,9 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
               setCurrentPage(1);
             }}
             placeholder="ابحث بكود الموديل أو النوع أو المقاس..."
-            className="w-full px-5 py-2.5 rounded-full border border-slate-300 bg-white text-sm focus:ring-2 focus:ring-slate-900 focus:outline-hidden pe-10 shadow-xs"
+            className="w-full px-5 py-2.5 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-hidden pe-10 shadow-xs"
           />
-          <Search className="w-4 h-4 text-slate-400 absolute end-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute end-4 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
         <SortBySelect
           value={sortBy}
@@ -334,7 +334,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
               setSearchQuery('');
               setCurrentPage(1);
             }}
-            className="px-4 py-2.5 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-slate-600 text-xs font-bold transition shadow-xs cursor-pointer"
+            className="px-4 py-2.5 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition shadow-xs cursor-pointer"
           >
             إلغاء
           </button>
@@ -350,25 +350,25 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
             return (
             <div
               key={model.id}
-              className="bg-white rounded-3xl border border-slate-200/80 shadow-xs hover:shadow-lg transition-all duration-200 overflow-hidden flex flex-col justify-between group"
+              className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md hover:border-indigo-300 dark:hover:border-indigo-500/50 transition-all duration-200 overflow-hidden flex flex-col justify-between group"
             >
               {/* Model Image */}
-              <div className="h-60 w-full overflow-hidden bg-slate-100 relative">
+              <div className="h-60 w-full overflow-hidden bg-slate-50 dark:bg-slate-800/80 relative">
                 {model.image ? (
                   <ZoomableImage
                     src={model.image}
                     alt={model.model_code}
                     downloadName={`${model.model_code}.jpg`}
-                    className="w-full h-full object-contain bg-white group-hover:scale-105 transition-transform duration-300"
+                    className="w-full h-full object-contain bg-white dark:bg-slate-800/80 group-hover:scale-105 transition-transform duration-300"
                   />
                 ) : (
-                  <div className="w-full h-full flex flex-col items-center justify-center text-slate-400">
+                  <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 dark:text-slate-500">
                     <ImageIcon className="w-10 h-10 mb-1 stroke-1" />
                     <span className="text-xs">بدون صورة</span>
                   </div>
                 )}
                 <div className="absolute top-3 end-3 flex flex-col items-end gap-1">
-                  <span className="px-3 py-1 rounded-full text-xs font-bold bg-white/90 backdrop-blur-xs text-slate-800 shadow-xs">
+                  <span className="px-3 py-1 rounded-full text-xs font-bold bg-white/90 dark:bg-slate-900/90 backdrop-blur-xs text-slate-800 dark:text-slate-100 border border-slate-200/70 dark:border-slate-700 shadow-xs">
                     {model.model_type || 'أولادي'}
                   </span>
                   {model.factory_name && (
@@ -383,7 +383,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
               {/* Card Body */}
               <div className="p-5 text-center flex flex-col justify-between flex-grow">
                 <div>
-                  <h3 className="text-xl font-extrabold text-slate-900 mb-2">{model.model_code}</h3>
+                  <h3 className="text-xl font-extrabold text-slate-900 dark:text-slate-100 mb-2">{model.model_code}</h3>
                   <div className="mb-2.5 flex items-center justify-center flex-wrap gap-1.5">
                     <span
                       className={`inline-block px-3 py-0.5 rounded-full text-[11px] font-extrabold border ${getStatusBadge(
@@ -392,28 +392,28 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                     >
                       {model.status}
                     </span>
-                    <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-800 border border-blue-200">
+                    <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60">
                       {Number(model.target_cut_quantity || 0).toLocaleString('en-US')} ق
                     </span>
-                    <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-50 text-purple-800 border border-purple-200">
+                    <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800/60">
                       {distinctColorsCount} {distinctColorsCount === 1 ? 'لون' : 'ألوان'}
                     </span>
                   </div>
 
                   {/* Sizes clearly displayed alongside colors & quantities */}
-                  <div className="mb-3 rounded-xl bg-slate-50 border border-slate-200/80 px-2.5 py-2 text-start">
-                    <div className="flex items-center justify-between gap-1 text-[10px] font-bold text-slate-500 mb-1">
+                  <div className="mb-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 px-2.5 py-2 text-start">
+                    <div className="flex items-center justify-between gap-1 text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-1">
                       <span className="inline-flex items-center gap-1">
-                        <Ruler className="w-3 h-3 text-indigo-600" />
+                        <Ruler className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
                         <span>المقاسات{sizeDefName ? ` (${sizeDefName})` : ''}:</span>
                       </span>
-                      <span className="text-slate-400">{sizes.length} مقاس</span>
+                      <span className="text-slate-400 dark:text-slate-400">{sizes.length} مقاس</span>
                     </div>
                     <div className="flex flex-wrap gap-1">
                       {sizes.map((sz) => (
                         <span
                           key={sz}
-                          className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-800 text-[10px] font-black"
+                          className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-[10px] font-black"
                         >
                           {sz}
                         </span>
@@ -422,7 +422,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                   </div>
 
                   {(model.design_notes || model.notes_shirt || model.notes_pants || model.notes_jacket) && (
-                    <p className="text-[11px] text-slate-500 line-clamp-1 mb-3 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-100">
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-1 mb-3 bg-slate-50 dark:bg-slate-800/80 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700">
                       📝 {model.design_notes || model.notes_shirt || model.notes_pants || model.notes_jacket}
                     </p>
                   )}
@@ -431,7 +431,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     onClick={() => onOpenModelDetails(model.id)}
-                    className="flex-grow py-2.5 px-4 rounded-full border border-slate-900 text-slate-900 hover:bg-slate-900 hover:text-white font-bold text-xs transition shadow-xs cursor-pointer"
+                    className="flex-grow py-2.5 px-4 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition shadow-xs cursor-pointer"
                   >
                     التفاصيل والتلوين
                   </button>
@@ -440,7 +440,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                       type="button"
                       onClick={() => setEditModel(model)}
                       title="تعديل الصورة والكود والنوع والمقاسات وتكوين القطع والعدد المستهدف والملاحظات"
-                      className="shrink-0 py-2.5 px-3 rounded-full border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-600 hover:text-white font-bold text-xs transition shadow-xs cursor-pointer"
+                      className="shrink-0 py-2.5 px-3 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-bold text-xs transition shadow-xs cursor-pointer"
                     >
                       ✏️ تعديل
                     </button>
@@ -450,7 +450,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                       type="button"
                       onClick={() => setDuplicateTargetModel(model)}
                       title="نسخ كموديل جديد في مرحلة التصميم مع خطة الأقمشة والإكسسوارات بدون خصم من المخزن"
-                      className="shrink-0 py-2.5 px-3 rounded-full border border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-600 hover:text-white font-bold text-xs transition shadow-xs cursor-pointer"
+                      className="shrink-0 py-2.5 px-3 rounded-full border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600 dark:hover:text-white font-bold text-xs transition shadow-xs cursor-pointer"
                     >
                       📋 نسخ كموديل جديد
                     </button>
@@ -461,10 +461,10 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
             );
           })
         ) : (
-          <div className="col-span-full py-16 text-center bg-white rounded-3xl border border-slate-200/80 p-8 text-slate-400">
-            <Palette className="w-12 h-12 mx-auto mb-2 text-slate-300" />
-            <p className="font-bold text-slate-600 text-base">لا توجد موديلات مسجلة حالياً.</p>
-            <p className="text-xs text-slate-400 mt-1">
+          <div className="col-span-full py-16 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-8 text-slate-400">
+            <Palette className="w-12 h-12 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
+            <p className="font-bold text-slate-600 dark:text-slate-300 text-base">لا توجد موديلات مسجلة حالياً.</p>
+            <p className="text-xs text-slate-400 dark:text-slate-400 mt-1">
               {searchQuery ? 'جرب البحث بكلمة أخرى أو إلغاء فلتر البحث.' : 'اضغط على "+ إضافة موديل جديد" للبدء.'}
             </p>
           </div>
@@ -476,11 +476,11 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
       {effectiveShowCompleted && (
         <div className="space-y-4 pt-1">
           <div className="flex items-center gap-3">
-            <span className="h-px flex-grow bg-slate-200" />
-            <h3 className="text-sm font-black text-slate-700 whitespace-nowrap">
+            <span className="h-px flex-grow bg-slate-200 dark:bg-slate-800" />
+            <h3 className="text-sm font-black text-slate-700 dark:text-slate-300 whitespace-nowrap">
               الموديلات السابقة / المنتهية من قسم التصميم ({endedModels.length})
             </h3>
-            <span className="h-px flex-grow bg-slate-200" />
+            <span className="h-px flex-grow bg-slate-200 dark:bg-slate-800" />
           </div>
 
           {paginatedModels.length > 0 ? (
@@ -490,46 +490,46 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                 return (
                 <div
                   key={model.id}
-                  className="bg-slate-50/90 rounded-3xl border-2 border-dashed border-slate-300 shadow-xs overflow-hidden flex flex-col justify-between"
+                  className="bg-slate-50/90 dark:bg-slate-900/70 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 shadow-sm overflow-hidden flex flex-col justify-between"
                 >
-                  <div className="h-44 w-full overflow-hidden bg-slate-100 relative">
+                  <div className="h-44 w-full overflow-hidden bg-slate-100 dark:bg-slate-800/80 relative">
                     {model.image ? (
                       <ZoomableImage
                         src={model.image}
                         alt={model.model_code}
                         downloadName={`${model.model_code}.jpg`}
-                        className="w-full h-full object-contain bg-white grayscale-[55%] opacity-90"
+                        className="w-full h-full object-contain bg-white dark:bg-slate-800/80 grayscale-[55%] opacity-90"
                       />
                     ) : (
-                      <div className="w-full h-full flex flex-col items-center justify-center text-slate-400">
+                      <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 dark:text-slate-500">
                         <ImageIcon className="w-8 h-8 mb-1 stroke-1" />
                         <span className="text-xs">بدون صورة</span>
                       </div>
                     )}
-                    <span className="absolute top-3 start-3 px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-700 text-white">
+                    <span className="absolute top-3 start-3 px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-700 dark:bg-slate-800 text-white dark:text-slate-200 border border-slate-600 dark:border-slate-700">
                       {model.status}
                     </span>
                   </div>
                   <div className="p-4 space-y-2">
                     <EndedModelBadge currentStage={currentStageLabel(model)} />
-                    <h3 className="text-lg font-extrabold text-slate-800">{model.model_code}</h3>
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600 font-semibold">
+                    <h3 className="text-lg font-extrabold text-slate-900 dark:text-slate-100">{model.model_code}</h3>
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400 font-semibold">
                       <span>{model.model_type || 'غير محدد'}</span>
                       <span>•</span>
                       <span>{Number(model.target_cut_quantity || 0).toLocaleString('en-US')} ق</span>
                       <span>•</span>
                       <span>{distinctColorsCount} ألوان</span>
                     </div>
-                    <div className="rounded-xl bg-white border border-slate-200 px-2.5 py-1.5">
-                      <div className="text-[10px] font-bold text-slate-500 mb-1 flex items-center gap-1">
-                        <Ruler className="w-3 h-3 text-slate-400" />
+                    <div className="rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 px-2.5 py-1.5">
+                      <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-1 flex items-center gap-1">
+                        <Ruler className="w-3 h-3 text-slate-400 dark:text-slate-500" />
                         <span>المقاسات{sizeDefName ? ` (${sizeDefName})` : ''}:</span>
                       </div>
                       <div className="flex flex-wrap gap-1">
                         {sizes.map((sz) => (
                           <span
                             key={sz}
-                            className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold"
+                            className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-[10px] font-bold"
                           >
                             {sz}
                           </span>
@@ -538,7 +538,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                     </div>
                     <button
                       onClick={() => onOpenModelDetails(model.id)}
-                      className="w-full py-2 px-4 rounded-full border border-slate-400 text-slate-700 hover:bg-slate-700 hover:text-white font-bold text-xs transition cursor-pointer"
+                      className="w-full py-2 px-4 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 font-bold text-xs transition cursor-pointer"
                     >
                       التفاصيل والتعديل
                     </button>
@@ -546,7 +546,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                       <button
                         type="button"
                         onClick={() => setEditModel(model)}
-                        className="w-full py-2 px-4 rounded-full border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-600 hover:text-white font-bold text-xs transition cursor-pointer"
+                        className="w-full py-2 px-4 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 font-bold text-xs transition cursor-pointer"
                       >
                         ✏️ تعديل البيانات الأساسية
                       </button>
@@ -555,7 +555,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                       <button
                         type="button"
                         onClick={() => setDuplicateTargetModel(model)}
-                        className="w-full py-2 px-4 rounded-full border border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-600 hover:text-white font-bold text-xs transition cursor-pointer"
+                        className="w-full py-2 px-4 rounded-full border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600 dark:hover:text-white font-bold text-xs transition cursor-pointer"
                       >
                         📋 نسخ كموديل جديد
                       </button>
@@ -566,7 +566,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
               })}
             </div>
           ) : (
-            <div className="py-8 text-center bg-white rounded-3xl border border-dashed border-slate-300 text-slate-400 text-sm font-bold">
+            <div className="py-8 text-center bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 text-slate-400 dark:text-slate-400 text-sm font-bold">
               لا توجد موديلات منتهية من قسم التصميم حالياً.
             </div>
           )}
@@ -579,20 +579,20 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
           <button
             disabled={currentPage <= 1}
             onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-            className="flex items-center gap-1 px-4 py-2 rounded-full border border-slate-300 bg-white text-slate-700 text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 transition"
+            className="flex items-center gap-1 px-4 py-2 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition"
           >
             <ChevronRight className="w-4 h-4" />
             <span>السابق</span>
           </button>
 
-          <span className="text-xs font-extrabold text-slate-800 px-4">
+          <span className="text-xs font-extrabold text-slate-800 dark:text-slate-200 px-4">
             صفحة {currentPage} من {totalPages}
           </span>
 
           <button
             disabled={currentPage >= totalPages}
             onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-            className="flex items-center gap-1 px-4 py-2 rounded-full border border-slate-300 bg-white text-slate-700 text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 transition"
+            className="flex items-center gap-1 px-4 py-2 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition"
           >
             <span>التالي</span>
             <ChevronLeft className="w-4 h-4" />
@@ -618,12 +618,12 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
 
       {/* Clone Model Modal */}
       {cloneSourceId && cloneSource && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl w-[95vw] sm:w-full max-w-md max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 duration-150 my-auto">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl w-[95vw] sm:w-full max-w-md max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-150 my-auto">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
               <div>
-                <h3 className="font-extrabold text-lg text-slate-900">📋 نسخ الموديل</h3>
-                <p className="text-[11px] text-slate-500 mt-0.5">
+                <h3 className="font-extrabold text-lg text-slate-900 dark:text-slate-100">📋 نسخ الموديل</h3>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
                   إنشاء موديل جديد بنفس التصميم والأقمشة والإكسسوارات
                 </p>
               </div>
@@ -631,43 +631,43 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                 type="button"
                 disabled={cloning}
                 onClick={closeCloneModal}
-                className="p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer disabled:opacity-40"
+                className="p-1 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-40"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleCloneSubmit} className="space-y-4 mt-4">
-              <div className="rounded-2xl bg-indigo-50/70 border border-indigo-100 p-3.5 space-y-1.5">
+              <div className="rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 p-3.5 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-indigo-900">الموديل المصدر</span>
-                  <span className="text-sm font-black text-indigo-950">{cloneSource.model_code}</span>
+                  <span className="text-[11px] font-bold text-indigo-900 dark:text-indigo-300">الموديل المصدر</span>
+                  <span className="text-sm font-black text-indigo-950 dark:text-indigo-100">{cloneSource.model_code}</span>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold text-indigo-800">
-                  <span className="px-2 py-0.5 rounded-full bg-white border border-indigo-200">
+                <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold text-indigo-800 dark:text-indigo-300">
+                  <span className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/60">
                     النوع: {cloneSource.model_type || 'غير محدد'}
                   </span>
-                  <span className="px-2 py-0.5 rounded-full bg-white border border-indigo-200">
+                  <span className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/60">
                     التكوين: {GARMENT_COMPOSITION_LABELS[cloneSource.garment_composition || DEFAULT_GARMENT_COMPOSITION]}
                   </span>
-                  <span className="px-2 py-0.5 rounded-full bg-white border border-indigo-200">
+                  <span className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/60">
                     {cloneSourceReqCount} قماش/لون
                   </span>
-                  <span className="px-2 py-0.5 rounded-full bg-white border border-indigo-200">
+                  <span className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/60">
                     {cloneSourceAccCount} إكسسوار
                   </span>
-                  <span className="px-2 py-0.5 rounded-full bg-white border border-indigo-200">
+                  <span className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/60">
                     المقاسات: {getModelSizeList(cloneSource.id).join('، ')}
                   </span>
                 </div>
-                <p className="text-[10px] text-indigo-700/80 leading-relaxed">
+                <p className="text-[10px] text-indigo-700/80 dark:text-indigo-300/80 leading-relaxed">
                   تُنسخ الأقمشة والألوان والملاحظات والماركرات كما هي، وتُعاد كميات الإكسسوارات
                   حسابياً حسب العدد المستهدف الجديد.
                 </p>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
                   كود الموديل الجديد *
                 </label>
                 <input
@@ -678,12 +678,12 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                   value={cloneCode}
                   onChange={(e) => setCloneCode(e.target.value.toUpperCase())}
                   placeholder="مثال: MODEL-2026-B"
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-left focus:ring-2 focus:ring-indigo-600 focus:outline-hidden disabled:bg-slate-100"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-sm font-bold text-left focus:ring-2 focus:ring-indigo-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-slate-800/40"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
                   العدد المستهدف للقص (الكمية) *
                 </label>
                 <div className="relative">
@@ -694,9 +694,9 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                     disabled={cloning}
                     value={cloneTargetQty}
                     onChange={(e) => setCloneTargetQty(Number(e.target.value))}
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:ring-2 focus:ring-indigo-600 focus:outline-hidden disabled:bg-slate-100"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 text-sm font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-slate-800/40"
                   />
-                  <span className="absolute end-4 top-1/2 -translate-y-1/2 text-xs font-black text-slate-400 pointer-events-none">
+                  <span className="absolute end-4 top-1/2 -translate-y-1/2 text-xs font-black text-slate-400 dark:text-slate-500 pointer-events-none">
                     قطعة
                   </span>
                 </div>
@@ -706,7 +706,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                 <button
                   type="submit"
                   disabled={cloning || !cloneCode.trim()}
-                  className="flex-grow py-3 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition shadow-lg cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="flex-grow py-3 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition shadow-sm cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {cloning ? 'جارٍ نسخ الموديل...' : '📋 نسخ الموديل الآن'}
                 </button>
@@ -714,7 +714,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                   type="button"
                   disabled={cloning}
                   onClick={closeCloneModal}
-                  className="px-5 py-3 rounded-full border border-slate-300 text-slate-700 hover:bg-slate-50 font-bold text-sm transition cursor-pointer disabled:opacity-50"
+                  className="px-5 py-3 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-sm transition cursor-pointer disabled:opacity-50"
                 >
                   إلغاء
                 </button>
@@ -726,13 +726,13 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
 
       {/* Add Model Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl w-[95vw] sm:w-full max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 duration-150 my-auto">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-              <h3 className="font-extrabold text-lg text-slate-900">إضافة موديل جديد</h3>
+        <div className="fixed inset-0 z-50 bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl w-[95vw] sm:w-full max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-150 my-auto">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
+              <h3 className="font-extrabold text-lg text-slate-900 dark:text-slate-100">إضافة موديل جديد</h3>
               <button
                 onClick={() => setShowAddModal(false)}
-                className="p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+                className="p-1 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -740,7 +740,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
 
             <form onSubmit={handleAddSubmit} className="space-y-4 mt-4">
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
                   كود الموديل *
                 </label>
                 <input
@@ -749,15 +749,15 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                   value={modelCode}
                   onChange={(e) => setModelCode(e.target.value)}
                   placeholder="كود الموديل (مثال: M-101)"
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-slate-900 focus:outline-hidden"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
                   صورة الموديل
                 </label>
-                <div className="border-2 border-dashed border-slate-300 rounded-2xl p-4 text-center hover:bg-slate-50 transition cursor-pointer relative">
+                <div className="border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-4 text-center hover:bg-slate-50 dark:hover:bg-slate-800/60 transition cursor-pointer relative">
                   <input
                     type="file"
                     accept="image/*"
@@ -766,36 +766,36 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                   />
                   {uploadingImage ? (
                     <div className="flex flex-col items-center">
-                      <span className="text-xs font-bold text-slate-600">جارٍ رفع الصورة...</span>
+                      <span className="text-xs font-bold text-slate-600 dark:text-slate-300">جارٍ رفع الصورة...</span>
                     </div>
                   ) : imagePreview ? (
                     <img
                       src={imagePreview}
                       alt="Preview"
-                      className="w-24 h-24 object-contain bg-white mx-auto rounded-xl border p-1"
+                      className="w-24 h-24 object-contain bg-white dark:bg-slate-800 mx-auto rounded-xl border border-slate-200 dark:border-slate-700 p-1"
                     />
                   ) : (
                     <div className="flex flex-col items-center">
-                      <Upload className="w-6 h-6 text-slate-400 mb-1" />
-                      <span className="text-xs font-bold text-slate-600">
+                      <Upload className="w-6 h-6 text-slate-400 dark:text-slate-500 mb-1" />
+                      <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
                         اضغط لرفع صورة الموديل من جهازك
                       </span>
-                      <span className="text-[10px] text-slate-400 mt-0.5">PNG, JPG حتى 10 ميجابايت</span>
+                      <span className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">PNG, JPG حتى 10 ميجابايت</span>
                     </div>
                   )}
                 </div>
                 {imageError && (
-                  <p className="text-[10px] font-bold text-rose-600 mt-1">{imageError}</p>
+                  <p className="text-[10px] font-bold text-rose-600 dark:text-rose-400 mt-1">{imageError}</p>
                 )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">النوع</label>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">النوع</label>
                   <select
                     value={modelType}
                     onChange={(e) => setModelType(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-slate-900 focus:outline-hidden"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
                   >
                     <option value="أولادي">أولادي</option>
                     <option value="بناتي">بناتي</option>
@@ -805,7 +805,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
                     العدد المستهدف للقص *
                   </label>
                   <input
@@ -815,20 +815,20 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                     value={targetCutQuantity}
                     onChange={(e) => setTargetCutQuantity(Number(e.target.value) || 0)}
                     placeholder="مثال: 500"
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-slate-900 focus:ring-2 focus:ring-slate-900 focus:outline-hidden"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-sm font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1 flex items-center gap-1.5">
-                  <Building2 className="w-3.5 h-3.5 text-indigo-600" />
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 flex items-center gap-1.5">
+                  <Building2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                   <span>المصنع / البراند (اختياري)</span>
                 </label>
                 <select
                   value={factoryId}
                   onChange={(e) => setFactoryId(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-slate-900 focus:outline-hidden"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
                 >
                   <option value="">-- بدون تحديد مصنع --</option>
                   {factories
@@ -842,11 +842,11 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1.5 flex items-center gap-1.5">
-                  <Layers className="w-3.5 h-3.5 text-blue-600" />
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
+                  <Layers className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                   <span>تكوين قطع الموديل *</span>
                 </label>
-                <p className="text-[10px] text-slate-500 mb-2">
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 mb-2">
                   يحدد هذا الاختيار القطع التي ستظهر في أقسام التصميم والقص والفرز (تيشيرت / بنطلون / جاكيت).
                 </p>
                 <div className="grid grid-cols-2 gap-2">
@@ -859,8 +859,8 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                         onClick={() => setGarmentComposition(comp)}
                         className={`px-3 py-2.5 rounded-xl border text-xs font-bold transition text-right cursor-pointer ${
                           active
-                            ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
-                            : 'bg-white text-slate-700 border-slate-300 hover:border-slate-500'
+                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                            : 'bg-white dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500'
                         }`}
                       >
                         {GARMENT_COMPOSITION_LABELS[comp]}
@@ -871,14 +871,14 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
                   فئة المقاسات المتاحة للموديل *
                 </label>
                 <select
                   required
                   value={sizeCategoryId}
                   onChange={(e) => setSizeCategoryId(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-slate-900 focus:outline-hidden"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
                 >
                   <option value="">-- اختر فئة المقاسات (بيبي، وسط..) --</option>
                   {sizeDefs.map((sc) => (
@@ -892,12 +892,12 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
               {/* Optional Design Notes Field gated by canAddDesignNotes() (Task 4) */}
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                    <FileText className="w-3.5 h-3.5 text-amber-600" />
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                     <span>ملاحظات قسم التصميم (اختياري)</span>
                   </label>
                   {!canWriteNotes && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[10px] font-bold">
                       <Lock className="w-3 h-3" />
                       يتطلب صلاحية ملاحظات التصميم
                     </span>
@@ -913,7 +913,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                       ? 'أدخل أي ملاحظات فنية أو توجيهات خاصة بتصميم الموديل (اختياري)...'
                       : 'ليس لديك صلاحية كتابة ملاحظات التصميم'
                   }
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-slate-900 focus:outline-hidden disabled:bg-slate-100 disabled:text-slate-400"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-slate-800/40 disabled:text-slate-400 dark:disabled:text-slate-500"
                 />
               </div>
 
@@ -921,7 +921,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                 <button
                   type="submit"
                   disabled={uploadingImage}
-                  className="w-full py-3 rounded-full bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition shadow-lg cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="w-full py-3 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition shadow-sm cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {uploadingImage ? 'جارٍ رفع الصورة...' : 'حفظ الموديل'}
                 </button>

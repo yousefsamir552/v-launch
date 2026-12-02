@@ -191,7 +191,7 @@ export const ModelChatterPanel: React.FC<ModelChatterPanelProps> = ({
       part.startsWith('@') ? (
         <span
           key={idx}
-          className="inline-block px-1.5 py-0.2 rounded-md bg-indigo-100 text-indigo-800 font-black"
+          className="inline-block px-1.5 py-0.2 rounded-md bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 font-black"
         >
           {part}
         </span>
@@ -205,7 +205,7 @@ export const ModelChatterPanel: React.FC<ModelChatterPanelProps> = ({
 
   return (
     <div
-      className={`bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden ${
+      className={`bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden ${
         compact ? 'p-4' : 'p-5 sm:p-6'
       } space-y-4`}
       dir="rtl"
@@ -213,17 +213,17 @@ export const ModelChatterPanel: React.FC<ModelChatterPanelProps> = ({
       {/* Header & Filter Pills */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
             <MessageSquareText className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+            <h3 className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
               <span>ملاحظات وتايم لاين الموديل (Chatter)</span>
-              <span className="text-[11px] font-mono font-black px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+              <span className="text-[11px] font-mono font-black px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
                 {toLatinDigits(modelCode)}
               </span>
             </h3>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-slate-600 dark:text-slate-400">
               خط زمني موحّد يجمع حركات المراحل التلقائية وملاحظات الفريق والصور
             </p>
           </div>
@@ -243,14 +243,16 @@ export const ModelChatterPanel: React.FC<ModelChatterPanelProps> = ({
               onClick={() => setFilter(tab.key)}
               className={`px-3 py-1.5 rounded-xl text-[11px] font-black transition cursor-pointer flex items-center gap-1.5 ${
                 filter === tab.key
-                  ? 'bg-indigo-600 text-white shadow-xs'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
               }`}
             >
               <span>{tab.label}</span>
               <span
                 className={`px-1.5 py-0.2 rounded-full text-[10px] tabular-nums ${
-                  filter === tab.key ? 'bg-white/20 text-white' : 'bg-white text-slate-700'
+                  filter === tab.key
+                    ? 'bg-white/20 text-white'
+                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200'
                 }`}
               >
                 {toLatinDigits(String(tab.count))}
@@ -261,7 +263,7 @@ export const ModelChatterPanel: React.FC<ModelChatterPanelProps> = ({
             type="button"
             onClick={() => void loadChatter(filter)}
             title="تحديث"
-            className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition cursor-pointer"
+            className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           </button>
@@ -271,7 +273,7 @@ export const ModelChatterPanel: React.FC<ModelChatterPanelProps> = ({
       {/* Quick Composer */}
       <form
         onSubmit={handleSubmit}
-        className="relative rounded-2xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5 focus-within:border-indigo-400 focus-within:bg-white transition"
+        className="relative rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 p-3 space-y-2.5 focus-within:border-indigo-400 dark:focus-within:border-indigo-500 focus-within:bg-white dark:focus-within:bg-slate-900 transition"
       >
         <textarea
           ref={textareaRef}
@@ -285,13 +287,13 @@ export const ModelChatterPanel: React.FC<ModelChatterPanelProps> = ({
             }
           }}
           placeholder="اكتب ملاحظة سريعة للفريق على هذا الموديل... استخدم @ للإشارة إلى زميل"
-          className="w-full bg-transparent text-xs font-semibold text-slate-800 placeholder:text-slate-400 focus:outline-none resize-none"
+          className="w-full bg-transparent text-xs font-semibold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none resize-none"
         />
 
         {/* Mention Dropdown */}
         {mentionOpen && filteredMentions.length > 0 && (
-          <div className="rounded-2xl border border-indigo-200 bg-white shadow-lg p-1.5 max-h-44 overflow-y-auto space-y-0.5">
-            <div className="px-2.5 py-1 text-[10px] font-black text-indigo-600">
+          <div className="rounded-2xl border border-indigo-200 dark:border-indigo-800/60 bg-white dark:bg-slate-900 shadow-lg p-1.5 max-h-44 overflow-y-auto space-y-0.5">
+            <div className="px-2.5 py-1 text-[10px] font-black text-indigo-600 dark:text-indigo-400">
               اختر مستخدماً للإشارة (@منشن):
             </div>
             {filteredMentions.map((u) => (
@@ -299,10 +301,12 @@ export const ModelChatterPanel: React.FC<ModelChatterPanelProps> = ({
                 key={u.id}
                 type="button"
                 onClick={() => insertMention(u)}
-                className="w-full text-right px-2.5 py-1.5 rounded-xl hover:bg-indigo-50 text-xs font-bold text-slate-800 flex items-center justify-between gap-2 cursor-pointer"
+                className="w-full text-right px-2.5 py-1.5 rounded-xl hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center justify-between gap-2 cursor-pointer"
               >
                 <span className="truncate">{u.real_name || u.username}</span>
-                <span className="text-[10px] text-slate-400 font-mono">@{u.username}</span>
+                <span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono">
+                  @{u.username}
+                </span>
               </button>
             ))}
           </div>
@@ -310,19 +314,19 @@ export const ModelChatterPanel: React.FC<ModelChatterPanelProps> = ({
 
         {/* Staged Attachment Preview */}
         {stagedPreview && (
-          <div className="relative inline-flex items-center gap-2 p-1.5 rounded-xl bg-white border border-slate-200">
+          <div className="relative inline-flex items-center gap-2 p-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
             <img
               src={stagedPreview}
               alt="معاينة المرفق"
               className="w-14 h-14 rounded-lg object-cover"
             />
-            <div className="text-[11px] font-bold text-slate-600 max-w-[160px] truncate">
+            <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 max-w-[160px] truncate">
               {stagedFile?.name || 'صورة مرفقة'}
             </div>
             <button
               type="button"
               onClick={clearStagedFile}
-              className="p-1 rounded-full bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white transition cursor-pointer"
+              className="p-1 rounded-full bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white transition cursor-pointer"
               title="إزالة الصورة"
             >
               <X className="w-3.5 h-3.5" />
@@ -330,7 +334,7 @@ export const ModelChatterPanel: React.FC<ModelChatterPanelProps> = ({
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/80">
+        <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200 dark:border-slate-700">
           <div className="flex items-center gap-1.5">
             <input
               ref={fileInputRef}
@@ -342,7 +346,7 @@ export const ModelChatterPanel: React.FC<ModelChatterPanelProps> = ({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-indigo-50 border border-slate-200 text-[11px] font-bold text-slate-700 hover:text-indigo-700 transition cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:text-indigo-700 dark:hover:text-indigo-300 transition cursor-pointer"
             >
               <ImageIcon className="w-3.5 h-3.5" />
               <span>إرفاق صورة</span>
@@ -353,7 +357,7 @@ export const ModelChatterPanel: React.FC<ModelChatterPanelProps> = ({
                 setMentionOpen((prev) => !prev);
                 setMentionQuery('');
               }}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-indigo-50 border border-slate-200 text-[11px] font-bold text-slate-700 hover:text-indigo-700 transition cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:text-indigo-700 dark:hover:text-indigo-300 transition cursor-pointer"
             >
               <AtSign className="w-3.5 h-3.5" />
               <span>منشن</span>
@@ -363,7 +367,7 @@ export const ModelChatterPanel: React.FC<ModelChatterPanelProps> = ({
           <button
             type="submit"
             disabled={submitting || (!body.trim() && !stagedFile)}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-xs transition disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-sm transition disabled:opacity-50 cursor-pointer"
           >
             {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
             <span>{submitting ? 'جارٍ الإرسال...' : 'إضافة ملاحظة'}</span>
@@ -373,7 +377,7 @@ export const ModelChatterPanel: React.FC<ModelChatterPanelProps> = ({
 
       {/* Error */}
       {error && (
-        <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">
+        <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-xs font-bold text-rose-700 dark:text-rose-300">
           {error}
         </div>
       )}
@@ -381,11 +385,11 @@ export const ModelChatterPanel: React.FC<ModelChatterPanelProps> = ({
       {/* Unified Chronological Feed */}
       <div className={`space-y-2.5 ${compact ? 'max-h-[380px]' : 'max-h-[520px]'} overflow-y-auto pe-1`}>
         {loading && items.length === 0 ? (
-          <div className="py-8 text-center text-xs font-bold text-slate-400">
+          <div className="py-8 text-center text-xs font-bold text-slate-400 dark:text-slate-500">
             جارٍ تحميل الخط الزمني والملاحظات...
           </div>
         ) : items.length === 0 ? (
-          <div className="py-8 text-center text-xs font-bold text-slate-400">
+          <div className="py-8 text-center text-xs font-bold text-slate-400 dark:text-slate-500">
             لا توجد سجلات أو ملاحظات في هذا الفلتر بعد.
           </div>
         ) : (
@@ -397,8 +401,8 @@ export const ModelChatterPanel: React.FC<ModelChatterPanelProps> = ({
                 key={item.id}
                 className={`rounded-2xl p-3.5 border transition ${
                   isNote
-                    ? 'bg-indigo-50/50 border-indigo-200/80'
-                    : 'bg-slate-50/70 border-slate-200/80'
+                    ? 'bg-indigo-50/50 dark:bg-indigo-950/30 border-indigo-200/80 dark:border-indigo-800/60'
+                    : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2 flex-wrap">
@@ -407,42 +411,42 @@ export const ModelChatterPanel: React.FC<ModelChatterPanelProps> = ({
                       className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 ${
                         isNote
                           ? 'bg-indigo-600 text-white'
-                          : 'bg-slate-200 text-slate-700'
+                          : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
                       }`}
                     >
                       {isNote ? <User className="w-3.5 h-3.5" /> : <Activity className="w-3.5 h-3.5" />}
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-xs font-black text-slate-900">
+                        <span className="text-xs font-black text-slate-900 dark:text-slate-100">
                           {item.author_name || 'النظام'}
                         </span>
                         <span
                           className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
                             isNote
-                              ? 'bg-indigo-100 text-indigo-800'
-                              : 'bg-slate-200/80 text-slate-700'
+                              ? 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300'
+                              : 'bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
                           }`}
                         >
                           {isNote ? 'ملاحظة فريق' : item.stage || 'حدث نظام'}
                         </span>
                       </div>
                       {!isNote && item.title && (
-                        <div className="text-[11px] font-bold text-slate-700 mt-0.5">
+                        <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300 mt-0.5">
                           {toLatinDigits(item.title)}
                         </div>
                       )}
                     </div>
                   </div>
 
-                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-400 tabular-nums shrink-0">
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-400 dark:text-slate-400 tabular-nums shrink-0">
                     <Clock className="w-3 h-3" />
                     {toLatinDigits(item.timestamp_str || '')}
                   </span>
                 </div>
 
                 {item.body && (
-                  <p className="mt-2 text-xs font-semibold text-slate-800 leading-relaxed whitespace-pre-wrap break-words">
+                  <p className="mt-2 text-xs font-semibold text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-wrap break-words">
                     {renderHighlightedBody(item.body)}
                   </p>
                 )}
@@ -452,7 +456,7 @@ export const ModelChatterPanel: React.FC<ModelChatterPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => setFullscreenImg(imgUrl)}
-                      className="relative group inline-block rounded-xl overflow-hidden border border-slate-200 bg-white cursor-pointer"
+                      className="relative group inline-block rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 cursor-pointer"
                     >
                       <img
                         src={imgUrl}

@@ -84,9 +84,10 @@ export const SewingSheetPreview: React.FC<SewingSheetPreviewProps> = ({
 
   return (
     <div
-      className={`bg-white border border-slate-300 rounded-xl p-4 sm:p-5 text-slate-900 shadow-xs ${
+      className={`bg-white border border-slate-300 rounded-xl p-4 sm:p-5 text-black shadow-xs ${
         isLast ? '' : 'print-page-break'
       }`}
+      style={{ backgroundColor: '#ffffff', color: '#000000' }}
     >
       {/* 1. ترويسة علوية مدمجة ونظيفة */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-slate-900 pb-2.5 mb-3">
@@ -161,7 +162,7 @@ export const SewingSheetPreview: React.FC<SewingSheetPreviewProps> = ({
           <button
             type="button"
             onClick={onEditImage}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold hover:bg-slate-700 transition cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-200 transition cursor-pointer"
           >
             <CropIcon className="w-3.5 h-3.5" />
             <span>✂️ تعديل / قص الصورة</span>
@@ -170,7 +171,7 @@ export const SewingSheetPreview: React.FC<SewingSheetPreviewProps> = ({
             <button
               type="button"
               onClick={onResetImage}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold hover:bg-amber-200 transition cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-800 text-xs font-bold hover:bg-amber-100 transition cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>إعادة تعيين الصورة الأصلية</span>

@@ -106,20 +106,20 @@ export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-      <div className="bg-white rounded-3xl w-[95vw] sm:w-full max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 duration-150 my-auto">
-        <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+    <div className="fixed inset-0 z-50 bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl w-[95vw] sm:w-full max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-150 my-auto">
+        <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
           <div>
-            <h3 className="font-extrabold text-lg text-slate-900">✏️ تعديل بيانات الموديل</h3>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              الموديل الحالي: <span className="font-bold text-slate-700">{model.model_code}</span>
+            <h3 className="font-extrabold text-lg text-slate-900 dark:text-slate-100">✏️ تعديل بيانات الموديل</h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              الموديل الحالي: <span className="font-bold text-slate-700 dark:text-slate-200">{model.model_code}</span>
             </p>
           </div>
           <button
             type="button"
             disabled={saving}
             onClick={onClose}
-            className="p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer disabled:opacity-40"
+            className="p-1 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-40"
           >
             <X className="w-5 h-5" />
           </button>
@@ -128,8 +128,8 @@ export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }
         <form onSubmit={handleSubmit} className="space-y-4 mt-4">
           {/* 1) صورة الموديل */}
           <div>
-            <label className="block text-xs font-bold text-slate-600 mb-1">صورة الموديل</label>
-            <div className="border-2 border-dashed border-slate-300 rounded-2xl p-4 text-center hover:bg-slate-50 transition cursor-pointer relative">
+            <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">صورة الموديل</label>
+            <div className="border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-4 text-center hover:bg-slate-50 dark:hover:bg-slate-800/60 transition cursor-pointer relative">
               <input
                 type="file"
                 accept="image/*"
@@ -139,33 +139,33 @@ export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }
               />
               {uploadingImage ? (
                 <div className="flex flex-col items-center">
-                  <span className="text-xs font-bold text-slate-600">جارٍ رفع الصورة...</span>
+                  <span className="text-xs font-bold text-slate-600 dark:text-slate-300">جارٍ رفع الصورة...</span>
                 </div>
               ) : imagePreview ? (
                 <div className="flex flex-col items-center gap-1">
                   <img
                     src={imagePreview}
                     alt={model.model_code}
-                    className="w-28 h-28 object-contain bg-white mx-auto rounded-xl border p-1"
+                    className="w-28 h-28 object-contain bg-white dark:bg-slate-800 mx-auto rounded-xl border border-slate-200 dark:border-slate-700 p-1"
                   />
-                  <span className="text-[10px] font-bold text-slate-500">
+                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
                     اضغط لتغيير الصورة الحالية
                   </span>
                 </div>
               ) : (
                 <div className="flex flex-col items-center">
-                  <ImageIcon className="w-7 h-7 text-slate-400 mb-1" />
-                  <Upload className="w-5 h-5 text-slate-400 mb-1" />
-                  <span className="text-xs font-bold text-slate-600">
+                  <ImageIcon className="w-7 h-7 text-slate-400 dark:text-slate-500 mb-1" />
+                  <Upload className="w-5 h-5 text-slate-400 dark:text-slate-500 mb-1" />
+                  <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
                     اضغط لرفع صورة الموديل من جهازك
                   </span>
-                  <span className="text-[10px] text-slate-400 mt-0.5">PNG, JPG حتى 10 ميجابايت</span>
+                  <span className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">PNG, JPG حتى 10 ميجابايت</span>
                 </div>
               )}
             </div>
             <div className="mt-1 flex items-center justify-between gap-2">
               {imageError ? (
-                <p className="text-[10px] font-bold text-rose-600">{imageError}</p>
+                <p className="text-[10px] font-bold text-rose-600 dark:text-rose-400">{imageError}</p>
               ) : (
                 <span />
               )}
@@ -177,7 +177,7 @@ export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }
                     setImageUrl('');
                     setImagePreview(null);
                   }}
-                  className="text-[10px] font-bold text-rose-600 hover:underline cursor-pointer disabled:opacity-40"
+                  className="text-[10px] font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer disabled:opacity-40"
                 >
                   إزالة الصورة
                 </button>
@@ -187,7 +187,7 @@ export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }
 
           {/* 2) كود الموديل */}
           <div>
-            <label className="block text-xs font-bold text-slate-600 mb-1">كود الموديل *</label>
+            <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">كود الموديل *</label>
             <input
               type="text"
               required
@@ -197,19 +197,19 @@ export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }
               value={modelCode}
               onChange={(e) => setModelCode(e.target.value.toUpperCase())}
               placeholder="مثال: M-101"
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-left focus:ring-2 focus:ring-slate-900 focus:outline-hidden disabled:bg-slate-100"
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-sm font-bold text-left focus:ring-2 focus:ring-indigo-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-slate-800/40"
             />
           </div>
 
           {/* 3) نوع الموديل + العدد المستهدف */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">نوع الموديل</label>
+              <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">نوع الموديل</label>
               <select
                 value={modelType}
                 disabled={saving}
                 onChange={(e) => setModelType(e.target.value)}
-                className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-slate-900 focus:outline-hidden disabled:bg-slate-100"
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-slate-800/40"
               >
                 <option value="أولادي">أولادي</option>
                 <option value="بناتي">بناتي</option>
@@ -223,7 +223,7 @@ export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">
+              <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
                 العدد المستهدف للقص *
               </label>
               <input
@@ -234,22 +234,22 @@ export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }
                 value={targetCutQuantity}
                 onChange={(e) => setTargetCutQuantity(Number(e.target.value) || 0)}
                 placeholder="مثال: 500"
-                className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-slate-900 focus:ring-2 focus:ring-slate-900 focus:outline-hidden disabled:bg-slate-100"
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-sm font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-slate-800/40"
               />
             </div>
           </div>
 
           {/* 3.5) المصنع / البراند */}
           <div>
-            <label className="block text-xs font-bold text-slate-600 mb-1 flex items-center gap-1.5">
-              <Building2 className="w-3.5 h-3.5 text-indigo-600" />
+            <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 flex items-center gap-1.5">
+              <Building2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
               <span>المصنع / البراند (اختياري)</span>
             </label>
             <select
               value={factoryId}
               disabled={saving}
               onChange={(e) => setFactoryId(e.target.value)}
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-slate-900 focus:outline-hidden disabled:bg-slate-100"
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-slate-800/40"
             >
               <option value="">-- بدون تحديد مصنع --</option>
               {factories
@@ -265,14 +265,14 @@ export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }
 
           {/* 4) فئة المقاسات */}
           <div>
-            <label className="block text-xs font-bold text-slate-600 mb-1">
+            <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
               فئة المقاسات المعتمدة
             </label>
             <select
               value={sizeCategoryId}
               disabled={saving}
               onChange={(e) => setSizeCategoryId(e.target.value)}
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-slate-900 focus:outline-hidden disabled:bg-slate-100"
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-slate-800/40"
             >
               <option value="">-- بدون فئة مقاسات محددة --</option>
               {sizeDefs.map((sc) => (
@@ -285,8 +285,8 @@ export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }
 
           {/* 5) تكوين القطع */}
           <div>
-            <label className="block text-xs font-bold text-slate-600 mb-1.5 flex items-center gap-1.5">
-              <Layers className="w-3.5 h-3.5 text-blue-600" />
+            <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
+              <Layers className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
               <span>تكوين قطع الموديل *</span>
             </label>
             <div className="grid grid-cols-2 gap-2">
@@ -300,8 +300,8 @@ export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }
                     onClick={() => setGarmentComposition(comp)}
                     className={`px-3 py-2.5 rounded-xl border text-xs font-bold transition text-right cursor-pointer disabled:cursor-not-allowed ${
                       active
-                        ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
-                        : 'bg-white text-slate-700 border-slate-300 hover:border-slate-500'
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                        : 'bg-white dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500'
                     }`}
                   >
                     {GARMENT_COMPOSITION_LABELS[comp]}
@@ -314,12 +314,12 @@ export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }
           {/* 6) ملاحظات التصميم */}
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                <FileText className="w-3.5 h-3.5 text-amber-600" />
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                 <span>ملاحظات قسم التصميم</span>
               </label>
               {!canWriteNotes && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[10px] font-bold">
                   <Lock className="w-3 h-3" />
                   يتطلب صلاحية ملاحظات التصميم
                 </span>
@@ -335,12 +335,12 @@ export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }
                   ? 'أدخل أي ملاحظات فنية أو توجيهات خاصة بتصميم الموديل...'
                   : 'ليس لديك صلاحية كتابة ملاحظات التصميم'
               }
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-slate-900 focus:outline-hidden disabled:bg-slate-100 disabled:text-slate-400"
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-slate-800/40 disabled:text-slate-400 dark:disabled:text-slate-500"
             />
           </div>
 
           {formError && (
-            <p className="text-[11px] font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+            <p className="text-[11px] font-bold text-rose-600 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded-xl px-3 py-2">
               {formError}
             </p>
           )}
@@ -349,7 +349,7 @@ export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }
             <button
               type="submit"
               disabled={saving || uploadingImage}
-              className="flex-grow py-3 rounded-full bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition shadow-lg cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+              className="flex-grow py-3 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition shadow-sm cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {saving ? 'جارٍ حفظ التعديلات...' : 'حفظ تعديلات الموديل'}
             </button>
@@ -357,7 +357,7 @@ export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }
               type="button"
               disabled={saving}
               onClick={onClose}
-              className="px-5 py-3 rounded-full border border-slate-300 text-slate-700 hover:bg-slate-50 font-bold text-sm transition cursor-pointer disabled:opacity-50"
+              className="px-5 py-3 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-sm transition cursor-pointer disabled:opacity-50"
             >
               إلغاء
             </button>

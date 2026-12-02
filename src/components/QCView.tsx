@@ -711,11 +711,11 @@ export const QCView: React.FC = () => {
       {/* Top Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-black text-purple-800 tracking-tight flex items-center gap-2">
-            <ClipboardCheck className="w-8 h-8 text-purple-600" />
+          <h2 className="text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
+            <ClipboardCheck className="w-8 h-8 text-indigo-600 dark:text-indigo-400" />
             <span>قسم الفرز والكنترول والجودة (نظام المصفوفة)</span>
           </h2>
-          <p className="text-slate-500 text-sm mt-0.5">
+          <p className="text-slate-600 dark:text-slate-400 text-sm mt-0.5">
             مصفوفة الفرز الديناميكية (الألوان × المقاسات) لتسجيل القطع السليمة والتالفة لكل تقاطع بدقة عبر المراحل الثلاث.
           </p>
         </div>
@@ -723,7 +723,7 @@ export const QCView: React.FC = () => {
         <div className="flex items-center gap-2">
           <button
             onClick={() => setShowPrintModal(true)}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-purple-700 hover:bg-purple-800 text-white font-bold text-sm shadow-md shadow-purple-600/20 transition-all hover:scale-102 cursor-pointer"
+            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-bold text-sm shadow-sm transition-all cursor-pointer"
           >
             <Printer className="w-4 h-4" />
             <span>طباعة جرد المرحلة الحالية</span>
@@ -733,82 +733,82 @@ export const QCView: React.FC = () => {
 
       {/* Top Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs flex items-center justify-between">
+        <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
           <div>
-            <p className="text-xs font-bold text-slate-500 mb-1">إجمالي قطع الفرز</p>
-            <h3 className="text-2xl font-black text-purple-900">{totalQCModels}</h3>
-            <span className="text-xs text-purple-600 font-semibold mt-1 inline-block">جميع مراحل الجودة</span>
+            <p className="text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">إجمالي قطع الفرز</p>
+            <h3 className="text-2xl font-black text-slate-900 dark:text-slate-100">{totalQCModels}</h3>
+            <span className="text-xs text-indigo-600 dark:text-indigo-400 font-semibold mt-1 inline-block">جميع مراحل الجودة</span>
           </div>
-          <div className="w-12 h-12 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center">
+          <div className="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
             <Layers className="w-6 h-6" />
           </div>
         </div>
 
         <div
           onClick={() => setActiveTab('before_print')}
-          className={`p-5 rounded-3xl border cursor-pointer transition-all shadow-xs flex items-center justify-between ${
+          className={`p-5 rounded-2xl border cursor-pointer transition-all shadow-sm flex items-center justify-between ${
             activeTab === 'before_print'
-              ? 'bg-purple-50/70 border-purple-300 ring-2 ring-purple-500/20'
-              : 'bg-white border-slate-200/80 hover:border-purple-200'
+              ? 'bg-indigo-50/70 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-700 ring-2 ring-indigo-500/20'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/50'
           }`}
         >
           <div>
-            <p className="text-xs font-bold text-slate-500 mb-1">العد قبل الطباعة</p>
-            <h3 className="text-2xl font-black text-amber-700">{beforePrintCount}</h3>
-            <span className="text-xs text-amber-600 font-semibold mt-1 inline-block">من قسم القص</span>
+            <p className="text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">العد قبل الطباعة</p>
+            <h3 className="text-2xl font-black text-amber-700 dark:text-amber-300">{beforePrintCount}</h3>
+            <span className="text-xs text-amber-600 dark:text-amber-400 font-semibold mt-1 inline-block">من قسم القص</span>
           </div>
-          <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
+          <div className="w-12 h-12 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold">
             1
           </div>
         </div>
 
         <div
           onClick={() => setActiveTab('after_print')}
-          className={`p-5 rounded-3xl border cursor-pointer transition-all shadow-xs flex items-center justify-between ${
+          className={`p-5 rounded-2xl border cursor-pointer transition-all shadow-sm flex items-center justify-between ${
             activeTab === 'after_print'
-              ? 'bg-purple-50/70 border-purple-300 ring-2 ring-purple-500/20'
-              : 'bg-white border-slate-200/80 hover:border-purple-200'
+              ? 'bg-indigo-50/70 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-700 ring-2 ring-indigo-500/20'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/50'
           }`}
         >
           <div>
-            <p className="text-xs font-bold text-slate-500 mb-1">العد بعد الطباعة</p>
-            <h3 className="text-2xl font-black text-blue-700">{afterPrintCount}</h3>
-            <span className="text-xs text-blue-600 font-semibold mt-1 inline-block">من المطابع والتطريز</span>
+            <p className="text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">العد بعد الطباعة</p>
+            <h3 className="text-2xl font-black text-blue-700 dark:text-blue-300">{afterPrintCount}</h3>
+            <span className="text-xs text-blue-600 dark:text-blue-400 font-semibold mt-1 inline-block">من المطابع والتطريز</span>
           </div>
-          <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
+          <div className="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold">
             2
           </div>
         </div>
 
         <div
           onClick={() => setActiveTab('after_sewing')}
-          className={`p-5 rounded-3xl border cursor-pointer transition-all shadow-xs flex items-center justify-between ${
+          className={`p-5 rounded-2xl border cursor-pointer transition-all shadow-sm flex items-center justify-between ${
             activeTab === 'after_sewing'
-              ? 'bg-purple-50/70 border-purple-300 ring-2 ring-purple-500/20'
-              : 'bg-white border-slate-200/80 hover:border-purple-200'
+              ? 'bg-indigo-50/70 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-700 ring-2 ring-indigo-500/20'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/50'
           }`}
         >
           <div>
-            <p className="text-xs font-bold text-slate-500 mb-1">العد بعد المكن</p>
-            <h3 className="text-2xl font-black text-emerald-700">{afterSewingCount}</h3>
-            <span className="text-xs text-emerald-600 font-semibold mt-1 inline-block">من خط الخياطة</span>
+            <p className="text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">العد بعد المكن</p>
+            <h3 className="text-2xl font-black text-emerald-700 dark:text-emerald-300">{afterSewingCount}</h3>
+            <span className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold mt-1 inline-block">من خط الخياطة</span>
           </div>
-          <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
+          <div className="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold">
             3
           </div>
         </div>
       </div>
 
       {/* Tabs Bar & Search */}
-      <div className="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
         {/* 3 Main Internal Tabs */}
-        <div className="flex bg-slate-100 p-1 rounded-2xl w-full sm:w-auto">
+        <div className="flex bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200/80 dark:border-slate-700 w-full sm:w-auto">
           <button
             onClick={() => setActiveTab('before_print')}
-            className={`flex-1 sm:flex-none px-5 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer ${
+            className={`flex-1 sm:flex-none px-5 py-2.5 rounded-lg font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer ${
               activeTab === 'before_print'
-                ? 'bg-purple-700 text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
             }`}
           >
             <span>العد قبل الطباعة</span>
@@ -816,7 +816,7 @@ export const QCView: React.FC = () => {
               className={`px-2 py-0.5 rounded-full text-[10px] ${
                 activeTab === 'before_print'
                   ? 'bg-white/20 text-white'
-                  : 'bg-slate-200 text-slate-700'
+                  : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
               }`}
             >
               {beforePrintCount}
@@ -825,10 +825,10 @@ export const QCView: React.FC = () => {
 
           <button
             onClick={() => setActiveTab('after_print')}
-            className={`flex-1 sm:flex-none px-5 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer ${
+            className={`flex-1 sm:flex-none px-5 py-2.5 rounded-lg font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer ${
               activeTab === 'after_print'
-                ? 'bg-purple-700 text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
             }`}
           >
             <span>العد بعد الطباعة</span>
@@ -836,7 +836,7 @@ export const QCView: React.FC = () => {
               className={`px-2 py-0.5 rounded-full text-[10px] ${
                 activeTab === 'after_print'
                   ? 'bg-white/20 text-white'
-                  : 'bg-slate-200 text-slate-700'
+                  : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
               }`}
             >
               {afterPrintCount}
@@ -845,10 +845,10 @@ export const QCView: React.FC = () => {
 
           <button
             onClick={() => setActiveTab('after_sewing')}
-            className={`flex-1 sm:flex-none px-5 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer ${
+            className={`flex-1 sm:flex-none px-5 py-2.5 rounded-lg font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer ${
               activeTab === 'after_sewing'
-                ? 'bg-purple-700 text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
             }`}
           >
             <span>العد بعد المكن</span>
@@ -856,7 +856,7 @@ export const QCView: React.FC = () => {
               className={`px-2 py-0.5 rounded-full text-[10px] ${
                 activeTab === 'after_sewing'
                   ? 'bg-white/20 text-white'
-                  : 'bg-slate-200 text-slate-700'
+                  : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
               }`}
             >
               {afterSewingCount}
@@ -867,13 +867,13 @@ export const QCView: React.FC = () => {
         {/* Search + Sort + Completed models toggle */}
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <div className="relative flex-grow sm:flex-none sm:w-64">
-            <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute start-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="بحث برقم الموديل أو الورشة..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full ps-9 pe-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition"
+              className="w-full ps-9 pe-4 py-2 bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition"
             />
           </div>
           <SortBySelect
@@ -891,21 +891,21 @@ export const QCView: React.FC = () => {
       </div>
 
       {/* Section Sub-banner info */}
-      <div className="bg-purple-50/60 border border-purple-200/80 rounded-2xl p-3 px-5 flex items-center justify-between text-xs text-purple-900 font-semibold">
+      <div className="bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 rounded-2xl p-3 px-5 flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-900 dark:text-indigo-200 font-semibold">
         <div className="flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-purple-600" />
+          <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
           <span>
             المرحلة الحالية: <strong>{getStageTitle(activeTab)}</strong>
           </span>
         </div>
-        <span className="text-purple-700 font-bold">
+        <span className="text-indigo-700 dark:text-indigo-300 font-bold">
           الخطوة التالية بعد الاعتماد: {getNextStageLabel(activeTab)}
         </span>
       </div>
 
       {/* Grid of Active Models in this stage — hidden exclusively when viewing previous models */}
       {!effectiveShowCompleted && (
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {currentTabCards.length > 0 ? (
           currentTabCards.map(({ model, part }) => {
             // كل رقم هنا يخص هذه القطعة وحدها (وليس إجمالي الموديل).
@@ -970,53 +970,53 @@ export const QCView: React.FC = () => {
             return (
               <div
                 key={`${model.id}-${part}`}
-                className="bg-white rounded-3xl border border-slate-200/80 shadow-xs hover:shadow-lg transition-all duration-200 overflow-hidden flex flex-col justify-between group"
+                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/50 shadow-sm hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col justify-between group"
               >
-                <div className="h-52 w-full overflow-hidden bg-slate-100 relative">
+                <div className="h-52 w-full overflow-hidden bg-slate-50 dark:bg-slate-800/80 border-b border-slate-100 dark:border-slate-800 relative">
                   {model.image ? (
                     <ZoomableImage
                       src={model.image}
                       alt={model.model_code}
                       downloadName={`${model.model_code}.jpg`}
-                      className="w-full h-full object-contain bg-slate-50 group-hover:scale-105 transition-transform duration-300"
+                      className="w-full h-full object-contain bg-slate-50 dark:bg-slate-800/80 group-hover:scale-105 transition-transform duration-300"
                     />
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center text-slate-400">
+                    <div className="w-full h-full flex items-center justify-center text-slate-400 dark:text-slate-500">
                       <Shirt className="w-10 h-10 opacity-40" />
                     </div>
                   )}
 
-                  <span className="absolute top-3 end-3 px-3 py-1 rounded-full text-[11px] font-bold bg-purple-700 text-white shadow-xs">
+                  <span className="absolute top-3 end-3 px-3 py-1 rounded-full text-[11px] font-bold bg-indigo-600 text-white shadow-xs">
                     {PART_EMOJI[part]} {getPartLabel(part)}
                   </span>
 
-                  <span className="absolute bottom-3 start-3 px-2.5 py-0.5 rounded-lg text-[10px] font-bold bg-purple-900/70 backdrop-blur-xs text-white">
+                  <span className="absolute bottom-3 start-3 px-2.5 py-0.5 rounded-lg text-[10px] font-bold bg-white/90 dark:bg-slate-900/90 text-slate-800 dark:text-slate-100 border border-slate-200/80 dark:border-slate-700 backdrop-blur-xs">
                     {model.status}
                   </span>
 
                   {model.cutter_name && (
-                    <span className="absolute bottom-3 end-3 px-2.5 py-0.5 rounded-lg text-[10px] font-bold bg-black/60 backdrop-blur-xs text-white">
+                    <span className="absolute bottom-3 end-3 px-2.5 py-0.5 rounded-lg text-[10px] font-bold bg-white/90 dark:bg-slate-900/90 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700 backdrop-blur-xs">
                       مقصدار: {model.cutter_name}
                     </span>
                   )}
                 </div>
 
-                <div className="p-5 flex flex-col justify-between flex-grow space-y-4">
+                <div className="p-4 sm:p-5 flex flex-col justify-between flex-grow space-y-4">
                   <div>
                     {/* Compact subtle workshop summary pill for post-stage QC */}
                     {workshopSummary && (
-                      <div className="mb-2.5 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80 text-[10px] text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-0.5 leading-snug">
-                        <span className="inline-flex items-center gap-1 font-extrabold text-slate-800">
-                          <Factory className="w-3 h-3 text-purple-600 shrink-0" />
+                      <div className="mb-2.5 px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-[10px] text-slate-600 dark:text-slate-300 flex flex-wrap items-center gap-x-2 gap-y-0.5 leading-snug">
+                        <span className="inline-flex items-center gap-1 font-extrabold text-slate-900 dark:text-slate-100">
+                          <Factory className="w-3 h-3 text-indigo-600 dark:text-indigo-400 shrink-0" />
                           <span className="truncate max-w-[120px]">{workshopSummary.workshopName}</span>
                         </span>
                         {workshopSummary.dispatchedAt && (
-                          <span className="text-slate-500 font-mono">
+                          <span className="text-slate-500 dark:text-slate-400 font-mono">
                             • خروج: {workshopSummary.dispatchedAt}
                           </span>
                         )}
                         {workshopSummary.receivedAt && (
-                          <span className="text-emerald-700 font-mono font-bold">
+                          <span className="text-emerald-700 dark:text-emerald-400 font-mono font-bold">
                             • استلام: {workshopSummary.receivedAt}
                           </span>
                         )}
@@ -1024,36 +1024,36 @@ export const QCView: React.FC = () => {
                     )}
 
                     <div className="flex items-center justify-between mb-1">
-                      <h3 className="text-xl font-extrabold text-slate-900">
+                      <h3 className="text-xl font-extrabold text-slate-900 dark:text-slate-100">
                         {model.model_code}
                       </h3>
-                      <span className="text-xs px-2.5 py-0.5 bg-purple-100 text-purple-800 rounded-lg font-bold">
+                      <span className="text-xs px-2.5 py-0.5 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/60 rounded-lg font-bold">
                         {PART_EMOJI[part]} {getPartLabel(part)}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-1.5 flex-wrap mt-1 text-[10px] font-bold text-slate-500">
-                      <span className="px-2 py-0.5 rounded-md bg-purple-50 text-purple-800 border border-purple-200">
+                    <div className="flex items-center gap-1.5 flex-wrap mt-1 text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                      <span className="px-2 py-0.5 rounded-md bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-800/60">
                         {mColors.length} ألوان
                       </span>
-                      <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
+                      <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                         مقاسات: {mSizes.join('، ')}
                       </span>
                     </div>
 
                     {/* Stats summary table — كل الأرقام لهذه القطعة فقط */}
-                    <div className="bg-slate-50 rounded-2xl p-3 border border-slate-100 space-y-1.5 text-xs mt-3">
-                      <div className="flex justify-between items-center text-slate-600">
+                    <div className="bg-slate-50 dark:bg-slate-800/80 rounded-xl p-3 border border-slate-200/80 dark:border-slate-700 space-y-1.5 text-xs mt-3">
+                      <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
                         <span>المقصوص لهذه القطعة:</span>
-                        <strong className="text-purple-700 font-extrabold">
+                        <strong className="text-indigo-700 dark:text-indigo-300 font-extrabold">
                           {counts.cutPieces.toLocaleString('en-US')} ق
                         </strong>
                       </div>
 
                       {activeTab === 'before_print' && (
-                        <div className="flex justify-between items-center text-slate-600">
+                        <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
                           <span>المستهدف (الموديل):</span>
-                          <strong className="text-slate-900">
+                          <strong className="text-slate-900 dark:text-slate-100">
                             {counts.targetPieces.toLocaleString('en-US')} ق
                           </strong>
                         </div>
@@ -1061,15 +1061,15 @@ export const QCView: React.FC = () => {
 
                       {activeTab === 'after_print' && (
                         <>
-                          <div className="flex justify-between items-center text-slate-600">
+                          <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
                             <span>السليم قبل الطباعة:</span>
-                            <strong className="text-blue-700 font-bold">
+                            <strong className="text-blue-700 dark:text-blue-400 font-bold">
                               {counts.beforePrintGood.toLocaleString('en-US')} ق
                             </strong>
                           </div>
-                          <div className="flex justify-between items-center text-slate-600">
+                          <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
                             <span>الداخل من الطباعة/التطريز:</span>
-                            <strong className="text-indigo-700 font-bold">
+                            <strong className="text-indigo-700 dark:text-indigo-400 font-bold">
                               {(counts.printReceived + counts.embroideryReceived).toLocaleString('en-US')} ق
                             </strong>
                           </div>
@@ -1078,22 +1078,22 @@ export const QCView: React.FC = () => {
 
                       {activeTab === 'after_sewing' && (
                         <>
-                          <div className="flex justify-between items-center text-slate-600">
+                          <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
                             <span>المسلّم للمكن:</span>
-                            <strong className="text-amber-700 font-bold">
+                            <strong className="text-amber-700 dark:text-amber-400 font-bold">
                               {counts.sewingSent.toLocaleString('en-US')} ق
                             </strong>
                           </div>
-                          <div className="flex justify-between items-center text-slate-600">
+                          <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
                             <span>الداخل من المكن:</span>
-                            <strong className="text-emerald-700 font-bold">
+                            <strong className="text-emerald-700 dark:text-emerald-400 font-bold">
                               {counts.sewingReceived.toLocaleString('en-US')} ق
                             </strong>
                           </div>
                         </>
                       )}
 
-                      <div className="flex justify-between items-center text-emerald-700 pt-1 border-t border-slate-200/70">
+                      <div className="flex justify-between items-center text-emerald-700 dark:text-emerald-400 pt-1 border-t border-slate-200/80 dark:border-slate-700">
                         <span>{hasStageData ? 'مسجل بالجدول هنا:' : 'لا يوجد عد مسجّل لهذه القطعة بعد:'}</span>
                         <strong className="font-black">
                           {hasStageData
@@ -1105,7 +1105,7 @@ export const QCView: React.FC = () => {
                       {hasStageData && (
                         <div
                           className={`flex justify-between items-center font-bold ${
-                            stageLoss > 0 ? 'text-rose-600' : 'text-emerald-600'
+                            stageLoss > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'
                           }`}
                         >
                           <span>{stageLoss > 0 ? 'فاقد هذه المرحلة:' : 'مطابق تماماً (لا فاقد):'}</span>
@@ -1120,7 +1120,7 @@ export const QCView: React.FC = () => {
                   <div className="space-y-2">
                     <button
                       onClick={() => handleOpenCountModal(model, part)}
-                      className="w-full py-2.5 px-4 rounded-full bg-purple-700 hover:bg-purple-800 text-white font-bold text-xs transition shadow-md shadow-purple-600/20 flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Grid className="w-4 h-4" />
                       <span>فتح جدول الفرز (الألوان × المقاسات)</span>
@@ -1142,10 +1142,10 @@ export const QCView: React.FC = () => {
                             existing: workshopSummary.existingEvaluation
                           })
                         }
-                        className={`w-full py-2 px-4 rounded-full font-bold text-xs border transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                        className={`w-full py-2 px-4 rounded-xl font-bold text-xs border transition flex items-center justify-center gap-1.5 cursor-pointer ${
                           workshopSummary.existingEvaluation
-                            ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border-amber-300'
-                            : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
+                            ? 'bg-amber-100 dark:bg-amber-950/50 hover:bg-amber-200 dark:hover:bg-amber-900/50 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-700/70'
+                            : 'bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
                         }`}
                       >
                         <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
@@ -1158,7 +1158,7 @@ export const QCView: React.FC = () => {
                     )}
                     <button
                       onClick={() => handlePrintManualSheet(model, part)}
-                      className="w-full py-2 px-4 rounded-full bg-white hover:bg-purple-50 text-purple-700 border border-purple-300 font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="w-full py-2 px-4 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Printer className="w-4 h-4" />
                       <span>🖐️ طباعة ورقة جرد يدوي (فارغة)</span>
@@ -1169,12 +1169,12 @@ export const QCView: React.FC = () => {
             );
           })
         ) : (
-          <div className="col-span-full py-16 text-center bg-white rounded-3xl border border-slate-200/80 p-8 text-slate-400">
-            <ClipboardCheck className="w-12 h-12 mx-auto mb-2 text-purple-300" />
-            <p className="font-bold text-slate-700 text-base">
+          <div className="col-span-full py-16 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8 text-slate-400 dark:text-slate-500 shadow-sm">
+            <ClipboardCheck className="w-12 h-12 mx-auto mb-2 text-indigo-300 dark:text-indigo-500/60" />
+            <p className="font-bold text-slate-700 dark:text-slate-200 text-base">
               لا توجد قطع في مرحلة "{getStageTitle(activeTab)}" حالياً
             </p>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-slate-400 dark:text-slate-400 mt-1">
               كل قطعة (تيشرت / بنطلون / جاكيت) تظهر هنا بشكل مستقل عند وصولها للمرحلة.
             </p>
           </div>
@@ -1186,62 +1186,62 @@ export const QCView: React.FC = () => {
       {effectiveShowCompleted && (
         <div className="space-y-4 pt-2">
           <div className="flex items-center gap-3">
-            <span className="h-px flex-grow bg-slate-200" />
-            <h3 className="text-sm font-black text-slate-700 whitespace-nowrap">
+            <span className="h-px flex-grow bg-slate-200 dark:bg-slate-800" />
+            <h3 className="text-sm font-black text-slate-700 dark:text-slate-200 whitespace-nowrap">
               الموديلات السابقة / المنتهية من "{getStageTitle(activeTab)}" ({endedTabCards.length})
             </h3>
-            <span className="h-px flex-grow bg-slate-200" />
+            <span className="h-px flex-grow bg-slate-200 dark:bg-slate-800" />
           </div>
 
           {endedTabCards.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {endedTabCards.map(({ model, part }) => (
                 <div
                   key={`${model.id}-${part}`}
-                  className="bg-slate-50/90 rounded-3xl border-2 border-dashed border-slate-300 shadow-xs overflow-hidden flex flex-col justify-between"
+                  className="bg-slate-50/90 dark:bg-slate-900/70 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 shadow-sm overflow-hidden flex flex-col justify-between"
                 >
-                  <div className="h-40 w-full overflow-hidden bg-slate-100 relative">
+                  <div className="h-40 w-full overflow-hidden bg-slate-100 dark:bg-slate-800/80 relative">
                     {model.image ? (
                       <ZoomableImage
                         src={model.image}
                         alt={model.model_code}
                         downloadName={`${model.model_code}.jpg`}
-                        className="w-full h-full object-contain bg-white grayscale-[55%] opacity-90"
+                        className="w-full h-full object-contain bg-white dark:bg-slate-900 grayscale-[55%] opacity-90"
                       />
                     ) : (
-                      <div className="w-full h-full flex items-center justify-center text-slate-400">
+                      <div className="w-full h-full flex items-center justify-center text-slate-400 dark:text-slate-500">
                         <Shirt className="w-8 h-8 opacity-40" />
                       </div>
                     )}
                     <span className="absolute top-3 end-3 px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-600 text-white">
                       {PART_EMOJI[part]} {getPartLabel(part)}
                     </span>
-                    <span className="absolute bottom-3 start-3 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-800/70 text-white">
+                    <span className="absolute bottom-3 start-3 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-white/90 dark:bg-slate-900/90 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700">
                       {model.status}
                     </span>
                   </div>
 
                   <div className="p-4 space-y-2">
                     <EndedModelBadge currentStage={currentStageLabel(model)} />
-                    <h3 className="text-lg font-extrabold text-slate-800">{model.model_code}</h3>
-                    <p className="text-[11px] text-slate-500 font-semibold">
+                    <h3 className="text-lg font-extrabold text-slate-900 dark:text-slate-100">{model.model_code}</h3>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 font-semibold">
                       تجاوزت هذه القطعة مرحلة {getStageTitle(activeTab)} بالفعل.
                     </p>
                     <div className="space-y-1.5 pt-1">
                       <button
                         onClick={() => handleOpenCountModal(model, part)}
-                        className="w-full py-2 px-4 rounded-full bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="w-full py-2 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Grid className="w-4 h-4" />
                         <span>عرض / تعديل جدول الفرز</span>
                       </button>
-                      <div className="w-full py-2 rounded-full bg-slate-200 text-slate-600 border border-slate-300 font-bold text-xs text-center cursor-not-allowed inline-flex items-center justify-center gap-1.5">
+                      <div className="w-full py-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 font-bold text-xs text-center cursor-not-allowed inline-flex items-center justify-center gap-1.5">
                         <Lock className="w-3.5 h-3.5" />
                         <span>تم تحويله مسبقاً — لا يمكن إعادة الترحيل</span>
                       </div>
                       <button
                         onClick={() => handlePrintManualSheet(model, part)}
-                        className="w-full py-2 px-4 rounded-full bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="w-full py-2 px-4 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Printer className="w-4 h-4" />
                         <span>طباعة ورقة جرد يدوي (فارغة)</span>
@@ -1252,7 +1252,7 @@ export const QCView: React.FC = () => {
               ))}
             </div>
           ) : (
-            <div className="py-8 text-center bg-white rounded-3xl border border-dashed border-slate-300 text-slate-400 text-sm font-bold">
+            <div className="py-8 text-center bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 text-slate-400 dark:text-slate-500 text-sm font-bold">
               لا توجد قطع منتهية من مرحلة "{getStageTitle(activeTab)}" حالياً.
             </div>
           )}
@@ -1261,26 +1261,26 @@ export const QCView: React.FC = () => {
 
       {/* MODAL 1: Dynamic Matrix (Color x Size) for Good & Defect Counts */}
       {countingModel && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl w-[95vw] sm:w-full max-w-6xl p-4 sm:p-6 shadow-2xl border border-slate-100 animate-in zoom-in-95 duration-150 my-auto max-h-[90vh] flex flex-col overflow-hidden">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl w-[95vw] sm:w-full max-w-6xl p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 animate-in zoom-in-95 duration-150 my-auto max-h-[90vh] flex flex-col overflow-hidden">
             {/* Modal Header */}
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100 shrink-0">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800 shrink-0">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-purple-100 text-purple-700 flex items-center justify-center">
+                <div className="w-11 h-11 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
                   <Grid className="w-6 h-6" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-slate-900 text-base sm:text-lg">
+                  <h3 className="font-extrabold text-slate-900 dark:text-slate-100 text-base sm:text-lg">
                     مصفوفة الفرز والعد للموديل: {countingModel.model_code}
                   </h3>
-                  <p className="text-xs text-purple-600 font-bold">
+                  <p className="text-xs text-indigo-600 dark:text-indigo-400 font-bold">
                     المرحلة: {getStageTitle(activeTab)} — القطعة: {getPartLabel(modalPart)} — إدخال (السليم والتالف) لكل لون ومقاس على حدة
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setCountingModel(null)}
-                className="w-8 h-8 rounded-full bg-slate-100 text-slate-400 hover:text-slate-600 hover:bg-slate-200 flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center cursor-pointer transition"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1289,22 +1289,22 @@ export const QCView: React.FC = () => {
             {/* Per-part selector: every garment part is counted independently */}
             {modalParts.length > 0 && (
               <div className="flex items-center gap-2 flex-wrap pt-3 shrink-0">
-                <span className="text-xs font-bold text-slate-500">القطعة:</span>
+                <span className="text-xs font-bold text-slate-600 dark:text-slate-400">القطعة:</span>
                 {modalParts.map((part) => (
                   <button
                     key={part}
                     type="button"
                     onClick={() => setModalPart(part)}
-                    className={`px-4 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
+                    className={`px-4 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
                       modalPart === part
-                        ? 'bg-purple-700 text-white border-purple-700 shadow-xs'
-                        : 'bg-white text-slate-600 border-slate-300 hover:border-purple-400'
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                        : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500/60'
                     }`}
                   >
                     {getPartLabel(part)}
                   </button>
                 ))}
-                <span className="text-[11px] font-bold text-purple-600 ms-auto">
+                <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 ms-auto">
                   العدد المتاح للقطعة:{' '}
                   {Number(countingModel?.sewing_available?.[modalPart] ?? countingModel?.cut_summary?.[modalPart] ?? 0).toLocaleString('en-US')} قطعة
                 </span>
@@ -1313,26 +1313,26 @@ export const QCView: React.FC = () => {
 
             {/* Compact subtle workshop summary pill in post-stage QC modal */}
             {modalWorkshopSummary && (
-              <div className="mt-3 px-3.5 py-2 rounded-2xl bg-slate-50 border border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-600">
-                  <span className="inline-flex items-center gap-1.5 font-extrabold text-slate-900">
-                    <Factory className="w-3.5 h-3.5 text-purple-600" />
+              <div className="mt-3 px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-600 dark:text-slate-300">
+                  <span className="inline-flex items-center gap-1.5 font-extrabold text-slate-900 dark:text-slate-100">
+                    <Factory className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                     <span>
                       {activeTab === 'after_print' ? 'المطبعة / الورشة:' : 'ورشة المكن:'}{' '}
                       {modalWorkshopSummary.workshopName}
                     </span>
                   </span>
-                  <span className="inline-flex items-center gap-1 font-mono text-slate-500">
+                  <span className="inline-flex items-center gap-1 font-mono text-slate-500 dark:text-slate-400">
                     <Clock className="w-3 h-3 text-slate-400" />
                     <span>الخروج: {modalWorkshopSummary.dispatchedAt || '—'}</span>
                   </span>
-                  <span className="inline-flex items-center gap-1 font-mono font-bold text-emerald-700">
-                    <CheckCircle className="w-3 h-3 text-emerald-600" />
+                  <span className="inline-flex items-center gap-1 font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                    <CheckCircle className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                     <span>الاستلام: {modalWorkshopSummary.receivedAt || '—'}</span>
                   </span>
                 </div>
                 {modalWorkshopSummary.existingEvaluation && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 font-black text-[10px]">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 font-black text-[10px]">
                     <Star className="w-3 h-3 fill-amber-400 text-amber-500" />
                     <span>تقييم مسجّل: {modalWorkshopSummary.existingEvaluation.overall_score}/5</span>
                   </span>
@@ -1345,20 +1345,20 @@ export const QCView: React.FC = () => {
               className="space-y-4 pt-4 overflow-y-auto flex-grow"
             >
               {/* Reference Summary Banner — أرقام القطعة المختارة فقط */}
-              <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 text-xs">
+              <div className="bg-slate-50 dark:bg-slate-800/80 rounded-xl p-3.5 border border-slate-200 dark:border-slate-700 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 text-xs">
                 <div>
-                  <span className="text-slate-500 block">
+                  <span className="text-slate-600 dark:text-slate-400 block">
                     المقصوص الفعلي ({getPartLabel(modalPart)}):
                   </span>
-                  <strong className="text-slate-900 text-sm font-black">
+                  <strong className="text-slate-900 dark:text-slate-100 text-sm font-black">
                     {(modalCounts?.cutPieces || 0).toLocaleString('en-US')} قطعة
                   </strong>
                 </div>
 
                 {activeTab === 'before_print' && (
                   <div>
-                    <span className="text-slate-500 block">المستهدف (الموديل):</span>
-                    <strong className="text-slate-800 text-sm font-black">
+                    <span className="text-slate-600 dark:text-slate-400 block">المستهدف (الموديل):</span>
+                    <strong className="text-slate-900 dark:text-slate-100 text-sm font-black">
                       {(countingModel.target_cut_quantity || 0).toLocaleString('en-US')} قطعة
                     </strong>
                   </div>
@@ -1367,23 +1367,23 @@ export const QCView: React.FC = () => {
                 {activeTab === 'after_print' && (
                   <>
                     <div>
-                      <span className="text-slate-500 block">
+                      <span className="text-slate-600 dark:text-slate-400 block">
                         السليم قبل الطباعة ({getPartLabel(modalPart)}):
                       </span>
-                      <strong className="text-blue-700 text-sm font-black">
+                      <strong className="text-blue-700 dark:text-blue-400 text-sm font-black">
                         {(modalCounts?.beforePrintGood || 0).toLocaleString('en-US')} قطعة
                       </strong>
                     </div>
                     <div>
-                      <span className="text-slate-500 block">الداخل من الطباعة/التطريز:</span>
-                      <strong className="text-indigo-700 text-sm font-black">
+                      <span className="text-slate-600 dark:text-slate-400 block">الداخل من الطباعة/التطريز:</span>
+                      <strong className="text-indigo-700 dark:text-indigo-400 text-sm font-black">
                         {(
                           (modalCounts?.printReceived || 0) +
                           (modalCounts?.embroideryReceived || 0)
                         ).toLocaleString('en-US')}{' '}
                         قطعة
                       </strong>
-                      <span className="block text-[10px] text-slate-400">
+                      <span className="block text-[10px] text-slate-400 dark:text-slate-400">
                         مرسل: {(
                           (modalCounts?.printSent || 0) +
                           (modalCounts?.embroiderySent || 0)
@@ -1396,29 +1396,29 @@ export const QCView: React.FC = () => {
                 {activeTab === 'after_sewing' && (
                   <>
                     <div>
-                      <span className="text-slate-500 block">المسلّم للمكن:</span>
-                      <strong className="text-amber-700 text-sm font-black">
+                      <span className="text-slate-600 dark:text-slate-400 block">المسلّم للمكن:</span>
+                      <strong className="text-amber-700 dark:text-amber-400 text-sm font-black">
                         {(modalCounts?.sewingSent || 0).toLocaleString('en-US')} قطعة
                       </strong>
                     </div>
                     <div>
-                      <span className="text-slate-500 block">الداخل من المكن:</span>
-                      <strong className="text-emerald-700 text-sm font-black">
+                      <span className="text-slate-600 dark:text-slate-400 block">الداخل من المكن:</span>
+                      <strong className="text-emerald-700 dark:text-emerald-400 text-sm font-black">
                         {(modalCounts?.sewingReceived || 0).toLocaleString('en-US')} قطعة
                       </strong>
                     </div>
                   </>
                 )}
 
-                <div className="bg-emerald-50/90 border border-emerald-200 rounded-xl px-3 py-1.5">
-                  <span className="text-emerald-700 font-bold block">إجمالي السليم بالجدول:</span>
-                  <strong className="text-emerald-900 text-base font-black">
+                <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-xl px-3 py-1.5">
+                  <span className="text-emerald-700 dark:text-emerald-300 font-bold block">إجمالي السليم بالجدول:</span>
+                  <strong className="text-emerald-900 dark:text-emerald-200 text-base font-black">
                     {modalTotalGood.toLocaleString('en-US')} قطعة
                   </strong>
                 </div>
-                <div className="bg-rose-50/90 border border-rose-200 rounded-xl px-3 py-1.5">
-                  <span className="text-rose-700 font-bold block">إجمالي التالف (الهالك):</span>
-                  <strong className="text-rose-900 text-base font-black">
+                <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded-xl px-3 py-1.5">
+                  <span className="text-rose-700 dark:text-rose-300 font-bold block">إجمالي التالف (الهالك):</span>
+                  <strong className="text-rose-900 dark:text-rose-200 text-base font-black">
                     {modalTotalDefect.toLocaleString('en-US')} قطعة
                   </strong>
                 </div>
@@ -1426,7 +1426,7 @@ export const QCView: React.FC = () => {
 
               {/* Auto-fill good cells from cutting spreads */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-slate-500">
+                <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
                   خانة "السليم" تُملأ تلقائياً بالعدد المقصوص الفعلي لكل لون ومقاس — راجع الأرقام ثم اعتمد.
                 </span>
                 <button
@@ -1434,7 +1434,7 @@ export const QCView: React.FC = () => {
                   onClick={handleFillGoodFromCutting}
                   disabled={!canEdit}
                   title="يملأ خانة السليم في كل الخلايا بالعدد المقصوص المحسوب من فرشات القص"
-                  className="flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold text-[11px] shadow-2xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800/60 font-bold text-[11px] shadow-2xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>🔄 ملء تلقائي من أعداد القص</span>
@@ -1442,37 +1442,37 @@ export const QCView: React.FC = () => {
               </div>
 
               {/* DYNAMIC MATRIX TABLE (Colors x Sizes) */}
-              <div className="rounded-2xl border border-slate-300 overflow-x-auto shadow-2xs">
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-700 overflow-x-auto shadow-sm">
                 <table className="w-full text-xs border-collapse">
                   <thead>
-                    <tr className="bg-slate-900 text-white font-bold">
-                      <th className="p-3 text-right border-b border-e border-slate-700 min-w-[170px]">
+                    <tr className="bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 font-bold">
+                      <th className="p-3 text-right border-b border-e border-slate-200 dark:border-slate-700 min-w-[170px] text-slate-900 dark:text-slate-100">
                         اللون / المقاس
                       </th>
                       {modalSizes.map((sz) => (
                         <th
                           key={sz}
-                          className="p-2.5 text-center border-b border-e border-slate-700 min-w-[125px]"
+                          className="p-2.5 text-center border-b border-e border-slate-200 dark:border-slate-700 min-w-[125px]"
                         >
-                          <div className="text-sm font-black text-amber-300 mb-1">
+                          <div className="text-sm font-black text-slate-900 dark:text-slate-100 mb-1">
                             مقاس {sz}
                           </div>
                           <div className="grid grid-cols-2 gap-1 text-[10px] font-extrabold">
-                            <span className="bg-emerald-700/80 text-white py-0.5 rounded">
+                            <span className="bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 py-0.5 rounded">
                               سليم
                             </span>
-                            <span className="bg-rose-700/80 text-white py-0.5 rounded">
+                            <span className="bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 py-0.5 rounded">
                               تالف
                             </span>
                           </div>
                         </th>
                       ))}
-                      <th className="p-3 text-center border-b border-slate-700 bg-slate-800 min-w-[120px]">
+                      <th className="p-3 text-center border-b border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 min-w-[120px]">
                         إجمالي اللون
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200">
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                     {modalColors.map((colName) => {
                       let rowGood = 0;
                       let rowDefect = 0;
@@ -1483,8 +1483,8 @@ export const QCView: React.FC = () => {
                       });
 
                       return (
-                        <tr key={colName} className="hover:bg-slate-50/80 transition">
-                          <td className="p-3 font-black text-slate-900 bg-slate-50 border-e border-slate-200">
+                        <tr key={colName} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition">
+                          <td className="p-3 font-black text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-800/60 border-e border-slate-200 dark:border-slate-700">
                             🎨 {colName}
                           </td>
 
@@ -1496,7 +1496,7 @@ export const QCView: React.FC = () => {
                             return (
                               <td
                                 key={sz}
-                                className="p-2 border-e border-slate-200 bg-white align-middle"
+                                className="p-2 border-e border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 align-middle"
                               >
                                 <div className="grid grid-cols-2 gap-1.5">
                                   {/* Good pieces input */}
@@ -1516,7 +1516,7 @@ export const QCView: React.FC = () => {
                                         )
                                       }
                                       title={`القطع السليمة (${colName} - مقاس ${sz})`}
-                                      className="w-full px-1.5 py-1.5 rounded-lg border-2 border-emerald-300 bg-emerald-50/30 text-center font-black text-emerald-900 text-xs focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                                      className="w-full px-1.5 py-1.5 rounded-lg border-2 border-emerald-300 dark:border-emerald-700/80 bg-emerald-50/30 dark:bg-emerald-950/30 text-center font-black text-emerald-900 dark:text-emerald-200 placeholder-slate-400 dark:placeholder-slate-500 text-xs focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
                                     />
                                   </div>
                                   {/* Defect pieces input */}
@@ -1536,7 +1536,7 @@ export const QCView: React.FC = () => {
                                         )
                                       }
                                       title={`القطع التالفة (${colName} - مقاس ${sz})`}
-                                      className="w-full px-1.5 py-1.5 rounded-lg border-2 border-rose-300 bg-rose-50/30 text-center font-black text-rose-900 text-xs focus:outline-hidden focus:ring-2 focus:ring-rose-500"
+                                      className="w-full px-1.5 py-1.5 rounded-lg border-2 border-rose-300 dark:border-rose-700/80 bg-rose-50/30 dark:bg-rose-950/30 text-center font-black text-rose-900 dark:text-rose-200 placeholder-slate-400 dark:placeholder-slate-500 text-xs focus:outline-hidden focus:ring-2 focus:ring-rose-500"
                                     />
                                   </div>
                                 </div>
@@ -1545,12 +1545,12 @@ export const QCView: React.FC = () => {
                           })}
 
                           {/* Row Totals */}
-                          <td className="p-2.5 text-center bg-slate-50 font-bold">
+                          <td className="p-2.5 text-center bg-slate-50 dark:bg-slate-800/60 font-bold">
                             <div className="flex flex-col gap-0.5 text-[11px]">
-                              <span className="text-emerald-700 font-black">
+                              <span className="text-emerald-700 dark:text-emerald-400 font-black">
                                 سليم: {rowGood}
                               </span>
-                              <span className="text-rose-600 font-bold">
+                              <span className="text-rose-600 dark:text-rose-400 font-bold">
                                 تالف: {rowDefect}
                               </span>
                             </div>
@@ -1562,8 +1562,8 @@ export const QCView: React.FC = () => {
 
                   {/* Column Totals Footer */}
                   <tfoot>
-                    <tr className="bg-slate-100 border-t-2 border-slate-300 font-bold">
-                      <td className="p-3 text-slate-900 font-black border-e border-slate-300">
+                    <tr className="bg-slate-100 dark:bg-slate-800/80 border-t-2 border-slate-200 dark:border-slate-700 font-bold">
+                      <td className="p-3 text-slate-900 dark:text-slate-100 font-black border-e border-slate-200 dark:border-slate-700">
                         إجمالي المقاس
                       </td>
                       {modalSizes.map((sz) => {
@@ -1577,22 +1577,22 @@ export const QCView: React.FC = () => {
                         return (
                           <td
                             key={sz}
-                            className="p-2 text-center border-e border-slate-300"
+                            className="p-2 text-center border-e border-slate-200 dark:border-slate-700"
                           >
                             <div className="grid grid-cols-2 gap-1 text-[11px]">
-                              <span className="px-1 py-0.5 rounded bg-emerald-100 text-emerald-900 font-black">
+                              <span className="px-1 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-300 font-black">
                                 {colGood}
                               </span>
-                              <span className="px-1 py-0.5 rounded bg-rose-100 text-rose-900 font-black">
+                              <span className="px-1 py-0.5 rounded bg-rose-100 dark:bg-rose-950/60 text-rose-900 dark:text-rose-300 font-black">
                                 {colDefect}
                               </span>
                             </div>
                           </td>
                         );
                       })}
-                      <td className="p-2.5 text-center bg-purple-100 text-purple-950 font-black">
+                      <td className="p-2.5 text-center bg-indigo-50 dark:bg-indigo-950/50 text-indigo-950 dark:text-indigo-200 font-black">
                         <div className="text-xs">سليم: {modalTotalGood}</div>
-                        <div className="text-[11px] text-rose-700">
+                        <div className="text-[11px] text-rose-700 dark:text-rose-400">
                           تالف: {modalTotalDefect}
                         </div>
                       </td>
@@ -1607,12 +1607,12 @@ export const QCView: React.FC = () => {
                 const deficit = cutCount - modalTotalGood;
                 return (
                   <div
-                    className={`p-3 rounded-2xl border text-xs flex items-center justify-between ${
+                    className={`p-3 rounded-xl border text-xs flex items-center justify-between ${
                       deficit > 0
-                        ? 'bg-amber-50 border-amber-200 text-amber-900'
+                        ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200'
                         : deficit < 0
-                        ? 'bg-blue-50 border-blue-200 text-blue-900'
-                        : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                        ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800/60 text-blue-900 dark:text-blue-200'
+                        : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-200'
                     }`}
                   >
                     <span className="font-bold">
@@ -1633,8 +1633,8 @@ export const QCView: React.FC = () => {
               {/* QC Notes gated by stage-specific notes permission */}
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                    <FileText className="w-3.5 h-3.5 text-purple-600" />
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                     <span>
                       ملاحظات{' '}
                       {activeTab === 'before_print'
@@ -1646,7 +1646,7 @@ export const QCView: React.FC = () => {
                     </span>
                   </label>
                   {!canWriteNotesForCurrentStage && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[10px] font-bold">
                       <Lock className="w-3 h-3" />
                       يتطلب صلاحية ملاحظات{' '}
                       {activeTab === 'before_print'
@@ -1665,7 +1665,7 @@ export const QCView: React.FC = () => {
                       ? 'أي ملاحظات حول عيوب الألوان والمقاسات، الطباعة، نظافة التشغيل، الخ (اختياري)...'
                       : 'ليس لديك صلاحية كتابة ملاحظات في هذه المرحلة'
                   }
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 disabled:bg-slate-100 disabled:text-slate-400"
+                  className="w-full px-3 py-2 bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 disabled:bg-slate-100 dark:disabled:bg-slate-800/50 disabled:text-slate-400 dark:disabled:text-slate-500"
                 />
               </div>
 
@@ -1687,11 +1687,11 @@ export const QCView: React.FC = () => {
                 />
               )}
 
-              <div className="pt-2 flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-100">
+              <div className="pt-3 flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setCountingModel(null)}
-                  className="px-5 py-2.5 rounded-full border border-slate-200 text-slate-600 font-bold text-xs hover:bg-slate-100 transition cursor-pointer"
+                  className="px-5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs transition cursor-pointer"
                 >
                   إغلاق
                 </button>
@@ -1700,7 +1700,7 @@ export const QCView: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleSaveMatrixOnly}
-                      className="px-5 py-2.5 rounded-full bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+                      className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm transition flex items-center gap-1.5 cursor-pointer"
                     >
                       <Save className="w-4 h-4" />
                       <span>حفظ الجدول فقط (بدون ترحيل المرحلة)</span>
@@ -1709,7 +1709,7 @@ export const QCView: React.FC = () => {
                       <button
                         type="button"
                         disabled
-                        className="px-6 py-2.5 rounded-full bg-slate-200 text-slate-600 border border-slate-300 font-bold text-xs flex items-center gap-2 cursor-not-allowed"
+                        className="px-6 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 font-bold text-xs flex items-center gap-2 cursor-not-allowed"
                       >
                         <Lock className="w-4 h-4" />
                         <span>
@@ -1719,7 +1719,7 @@ export const QCView: React.FC = () => {
                     ) : (
                       <button
                         type="submit"
-                        className="px-6 py-2.5 rounded-full bg-purple-700 hover:bg-purple-800 text-white font-bold text-xs shadow-md shadow-purple-600/20 transition flex items-center gap-2 cursor-pointer"
+                        className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition flex items-center gap-2 cursor-pointer"
                       >
                         <CheckCircle className="w-4 h-4" />
                         <span>اعتماد جدول العد وتوجيه الموديل للخطوة التالية</span>
@@ -1735,18 +1735,18 @@ export const QCView: React.FC = () => {
 
       {/* MODAL 2: Printable Stage Inventory Report */}
       {showPrintModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-          <div className="bg-white rounded-3xl w-[95vw] sm:w-full max-w-4xl p-4 sm:p-6 shadow-2xl border border-slate-100 flex flex-col max-h-[90vh] overflow-hidden">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-200">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl w-[95vw] sm:w-full max-w-4xl p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col max-h-[90vh] overflow-hidden">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-purple-100 text-purple-700 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
                   <Printer className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-slate-900 text-lg">
+                  <h3 className="font-extrabold text-slate-900 dark:text-slate-100 text-lg">
                     تقرير جرد مرحلة: {getStageTitle(activeTab)}
                   </h3>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
                     كشف تفصيلي يبين (العدد المقصوص، العدد الفعلي السليم، التالف، والعجز)
                   </p>
                 </div>
@@ -1756,23 +1756,23 @@ export const QCView: React.FC = () => {
                 <button
                   type="button"
                   onClick={handlePrintStageReport}
-                  className="px-4 py-2 rounded-full bg-purple-700 hover:bg-purple-800 text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-bold text-xs shadow-sm transition flex items-center gap-1.5 cursor-pointer"
                 >
                   <Printer className="w-4 h-4" />
                   <span>طباعة فورية</span>
                 </button>
                 <button
                   onClick={() => setShowPrintModal(false)}
-                  className="w-8 h-8 rounded-full bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center cursor-pointer"
+                  className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center cursor-pointer transition"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            {/* Printable Content Area */}
+            {/* Printable Content Area — Print-Protected pure white sheet */}
             <div
-              className="overflow-auto flex-grow p-3 sm:p-4 print:p-0"
+              className="overflow-auto flex-grow p-3 sm:p-4 mt-3 rounded-xl bg-white text-black border border-slate-200 print:p-0 print:mt-0 print:border-0"
               id="qc-printable-report"
             >
               <div className="text-center mb-6 border-b border-slate-300 pb-4">
@@ -1943,10 +1943,10 @@ export const QCView: React.FC = () => {
               </div>
             </div>
 
-            <div className="pt-4 border-t border-slate-200 flex justify-end">
+            <div className="pt-4 mt-3 border-t border-slate-200 dark:border-slate-800 flex justify-end">
               <button
                 onClick={() => setShowPrintModal(false)}
-                className="px-6 py-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer"
+                className="px-6 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs transition cursor-pointer"
               >
                 إغلاق
               </button>

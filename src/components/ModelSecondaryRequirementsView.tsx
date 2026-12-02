@@ -41,21 +41,21 @@ const STATUS_OPTIONS: { value: SecondaryReqStatus; label: string }[] = [
 
 const statusBadgeStyle = (status: SecondaryReqStatus) => {
   if (status === 'received') {
-    return 'bg-emerald-50 text-emerald-800 border-emerald-300';
+    return 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/60';
   }
   if (status === 'in_progress') {
-    return 'bg-amber-50 text-amber-800 border-amber-300';
+    return 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800/60';
   }
-  return 'bg-slate-100 text-slate-600 border-slate-200';
+  return 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700';
 };
 
 const StatusIcon: React.FC<{ status: SecondaryReqStatus; className?: string }> = ({
   status,
   className = 'w-3.5 h-3.5'
 }) => {
-  if (status === 'received') return <CheckCircle2 className={`${className} text-emerald-600`} />;
-  if (status === 'in_progress') return <Clock className={`${className} text-amber-600`} />;
-  return <CircleDashed className={`${className} text-slate-400`} />;
+  if (status === 'received') return <CheckCircle2 className={`${className} text-emerald-600 dark:text-emerald-400`} />;
+  if (status === 'in_progress') return <Clock className={`${className} text-amber-600 dark:text-amber-400`} />;
+  return <CircleDashed className={`${className} text-slate-400 dark:text-slate-500`} />;
 };
 
 const emptyRecordForModel = (model: DesignModel): ModelSecondaryRequirement => ({
@@ -97,8 +97,8 @@ const emptyRecordForModel = (model: DesignModel): ModelSecondaryRequirement => (
 });
 
 const inputCls =
-  'w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-400 disabled:bg-slate-100 disabled:text-slate-500';
-const labelCls = 'block text-[11px] font-black text-slate-600 mb-1';
+  'w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-bold text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 dark:disabled:bg-slate-800/40 disabled:text-slate-500 dark:disabled:text-slate-500';
+const labelCls = 'block text-[11px] font-black text-slate-600 dark:text-slate-300 mb-1';
 
 export const ModelSecondaryRequirementsView: React.FC = () => {
   const {
@@ -332,17 +332,17 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
   return (
     <div className="max-w-7xl mx-auto space-y-5">
       {/* Header */}
-      <div className="bg-gradient-to-l from-indigo-700 via-violet-700 to-slate-900 rounded-3xl p-6 text-white shadow-lg">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center shrink-0">
+            <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
               <Sparkles className="w-6 h-6" />
             </div>
             <div>
-              <h2 className="text-xl font-black">المتطلبات الثانوية للموديلات</h2>
-              <p className="text-[12px] text-white/85 font-semibold mt-1 leading-relaxed">
+              <h2 className="text-xl font-black text-slate-900 dark:text-slate-100">المتطلبات الثانوية للموديلات</h2>
+              <p className="text-[12px] text-slate-600 dark:text-slate-300 font-semibold mt-1 leading-relaxed">
                 متابعة مستقلة لتجهيزات كل موديل: التصوير ← ورق التصوير ← الباركود ← الكروت
-                <span className="block text-[11px] text-white/70 mt-0.5">
+                <span className="block text-[11px] text-slate-400 dark:text-slate-400 mt-0.5">
                   اضغط على كارت أي موديل لتحديث الحالات والأعداد والتواريخ وأسماء الاستوديوهات والمطابع (تتزامن تلقائياً مع جاهزية الموديلات).
                 </span>
               </p>
@@ -350,54 +350,54 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center">
-            <div className="px-3 py-1.5 rounded-2xl bg-white/10 border border-white/15">
-              <span className="block text-[10px] text-white/70 font-bold">الإجمالي</span>
-              <strong className="text-sm font-black font-mono">{stats.total.toLocaleString('en-US')}</strong>
+            <div className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
+              <span className="block text-[10px] text-slate-600 dark:text-slate-400 font-bold">الإجمالي</span>
+              <strong className="text-sm font-black font-mono text-slate-900 dark:text-slate-100">{stats.total.toLocaleString('en-US')}</strong>
             </div>
-            <div className="px-3 py-1.5 rounded-2xl bg-emerald-500/25 border border-emerald-300/30">
-              <span className="block text-[10px] text-emerald-100 font-bold">مكتمل</span>
-              <strong className="text-sm font-black font-mono">{stats.complete.toLocaleString('en-US')}</strong>
+            <div className="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60">
+              <span className="block text-[10px] text-emerald-700 dark:text-emerald-300 font-bold">مكتمل</span>
+              <strong className="text-sm font-black font-mono text-emerald-800 dark:text-emerald-200">{stats.complete.toLocaleString('en-US')}</strong>
             </div>
-            <div className="px-3 py-1.5 rounded-2xl bg-amber-500/20 border border-amber-300/30">
-              <span className="block text-[10px] text-amber-100 font-bold">ناقص تصوير</span>
-              <strong className="text-sm font-black font-mono">{stats.missingPhoto.toLocaleString('en-US')}</strong>
+            <div className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60">
+              <span className="block text-[10px] text-amber-700 dark:text-amber-300 font-bold">ناقص تصوير</span>
+              <strong className="text-sm font-black font-mono text-amber-800 dark:text-amber-200">{stats.missingPhoto.toLocaleString('en-US')}</strong>
             </div>
-            <div className="px-3 py-1.5 rounded-2xl bg-amber-500/20 border border-amber-300/30">
-              <span className="block text-[10px] text-amber-100 font-bold">ناقص ورق</span>
-              <strong className="text-sm font-black font-mono">{stats.missingPaper.toLocaleString('en-US')}</strong>
+            <div className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60">
+              <span className="block text-[10px] text-amber-700 dark:text-amber-300 font-bold">ناقص ورق</span>
+              <strong className="text-sm font-black font-mono text-amber-800 dark:text-amber-200">{stats.missingPaper.toLocaleString('en-US')}</strong>
             </div>
-            <div className="px-3 py-1.5 rounded-2xl bg-amber-500/20 border border-amber-300/30">
-              <span className="block text-[10px] text-amber-100 font-bold">ناقص باركود</span>
-              <strong className="text-sm font-black font-mono">{stats.missingBarcode.toLocaleString('en-US')}</strong>
+            <div className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60">
+              <span className="block text-[10px] text-amber-700 dark:text-amber-300 font-bold">ناقص باركود</span>
+              <strong className="text-sm font-black font-mono text-amber-800 dark:text-amber-200">{stats.missingBarcode.toLocaleString('en-US')}</strong>
             </div>
-            <div className="px-3 py-1.5 rounded-2xl bg-amber-500/20 border border-amber-300/30">
-              <span className="block text-[10px] text-amber-100 font-bold">ناقص كروت</span>
-              <strong className="text-sm font-black font-mono">{stats.missingCards.toLocaleString('en-US')}</strong>
+            <div className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60">
+              <span className="block text-[10px] text-amber-700 dark:text-amber-300 font-bold">ناقص كروت</span>
+              <strong className="text-sm font-black font-mono text-amber-800 dark:text-amber-200">{stats.missingCards.toLocaleString('en-US')}</strong>
             </div>
           </div>
         </div>
       </div>
 
       {/* Search & Filters */}
-      <div className="bg-white rounded-3xl border border-slate-200/80 p-4 shadow-xs space-y-3">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="relative flex-grow min-w-[220px]">
-            <Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3" />
+            <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute top-1/2 -translate-y-1/2 start-3" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="بحث فوري بكود الموديل أو النوع أو اسم المصور/المطبعة..."
-              className="w-full ps-9 pe-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-indigo-400"
+              className="w-full ps-9 pe-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-bold text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
           <div className="flex items-center gap-1.5">
-            <Filter className="w-4 h-4 text-slate-400" />
+            <Filter className="w-4 h-4 text-slate-400 dark:text-slate-500" />
             <select
               value={stageFilter}
               onChange={(e) => setStageFilter(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-400"
+              className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
               <option value="all">جميع المراحل ({activeModels.length})</option>
               {uniqueStages.map((st) => (
@@ -428,14 +428,16 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
                 onClick={() => setReqFilter(f.key)}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] font-black border transition cursor-pointer ${
                   active
-                    ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
-                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                    : 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
                 }`}
               >
                 <span>{f.label}</span>
                 <span
                   className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
-                    active ? 'bg-white/20 text-white' : 'bg-white text-slate-700 border border-slate-200'
+                    active
+                      ? 'bg-white/20 text-white'
+                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
                   }`}
                 >
                   {f.count.toLocaleString('en-US')}
@@ -448,9 +450,9 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
 
       {/* Cards Grid */}
       {filteredRows.length === 0 ? (
-        <div className="bg-white rounded-3xl border border-dashed border-slate-300 p-12 text-center">
-          <Camera className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-          <p className="text-sm font-black text-slate-700">لا توجد موديلات مطابقة للبحث أو الفلتر المحدد</p>
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-12 text-center shadow-sm">
+          <Camera className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
+          <p className="text-sm font-black text-slate-700 dark:text-slate-300">لا توجد موديلات مطابقة للبحث أو الفلتر المحدد</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -461,29 +463,29 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
                 key={model.id}
                 type="button"
                 onClick={() => openModal(model)}
-                className={`group text-right bg-white rounded-3xl border overflow-hidden shadow-xs hover:shadow-md transition flex flex-col cursor-pointer ${
+                className={`group text-right bg-white dark:bg-slate-900 rounded-2xl border overflow-hidden shadow-sm hover:shadow-md transition flex flex-col cursor-pointer ${
                   isAllDone
-                    ? 'border-emerald-300 hover:border-emerald-400'
-                    : 'border-slate-200 hover:border-indigo-400'
+                    ? 'border-emerald-300 dark:border-emerald-700/70 hover:border-emerald-400 dark:hover:border-emerald-500'
+                    : 'border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/50'
                 }`}
               >
                 {/* Model Image */}
-                <div className="relative h-44 w-full bg-slate-100 overflow-hidden flex items-center justify-center border-b border-slate-100">
+                <div className="relative h-44 w-full bg-slate-50 dark:bg-slate-800/80 overflow-hidden flex items-center justify-center border-b border-slate-200 dark:border-slate-800">
                   {model.image ? (
                     <img
                       src={model.image}
                       alt={model.model_code}
-                      className="w-full h-full object-contain bg-white group-hover:scale-[1.02] transition-transform duration-200"
+                      className="w-full h-full object-contain bg-white dark:bg-slate-900 group-hover:scale-[1.02] transition-transform duration-200"
                     />
                   ) : (
-                    <div className="flex flex-col items-center gap-1 text-slate-400">
-                      <ImageIcon className="w-8 h-8 text-slate-300" />
+                    <div className="flex flex-col items-center gap-1 text-slate-400 dark:text-slate-500">
+                      <ImageIcon className="w-8 h-8 text-slate-300 dark:text-slate-600" />
                       <span className="text-[10px] font-bold">بدون صورة</span>
                     </div>
                   )}
 
                   {/* Stage Badge */}
-                  <span className="absolute top-2.5 start-2.5 px-2.5 py-1 rounded-full bg-slate-900/85 text-white text-[10px] font-black backdrop-blur-xs">
+                  <span className="absolute top-2.5 start-2.5 px-2.5 py-1 rounded-full bg-white/95 dark:bg-slate-900/90 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-[10px] font-black backdrop-blur-xs shadow-xs">
                     {model.status || 'مرحلة التصميم'}
                   </span>
 
@@ -498,16 +500,16 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
                 <div className="p-3.5 flex-1 flex flex-col gap-3 w-full">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <h3 className="text-sm font-black font-mono text-slate-900 truncate">
+                      <h3 className="text-sm font-black font-mono text-slate-900 dark:text-slate-100 truncate">
                         {toLatinDigits(model.model_code)}
                       </h3>
-                      <p className="text-[11px] font-bold text-slate-500 truncate">
+                      <p className="text-[11px] font-bold text-slate-600 dark:text-slate-400 truncate">
                         {model.model_type || 'نوع غير محدد'}
                       </p>
                     </div>
                     {photoOut > 0 && (
                       <span
-                        className="shrink-0 px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-black font-mono"
+                        className="shrink-0 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 text-indigo-800 dark:text-indigo-300 text-[10px] font-black font-mono"
                         title="قطع خارجة للتصوير ولم تُستلم بعد"
                       >
                         📸 {photoOut.toLocaleString('en-US')}
@@ -575,33 +577,33 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
       {/* Detailed 4-Section Modal */}
       {selectedModel && draft && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+          className="fixed inset-0 z-50 bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
           onClick={closeModal}
         >
           <div
-            className="bg-white rounded-3xl w-[96vw] max-w-4xl max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95"
+            className="bg-white dark:bg-slate-900 rounded-2xl w-[96vw] max-w-4xl max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden animate-in fade-in zoom-in-95"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/80 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 {selectedModel.image ? (
                   <img
                     src={selectedModel.image}
                     alt={selectedModel.model_code}
-                    className="w-12 h-12 rounded-2xl object-contain bg-white border border-slate-200 shrink-0"
+                    className="w-12 h-12 rounded-xl object-contain bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shrink-0"
                   />
                 ) : (
-                  <div className="w-12 h-12 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+                  <div className="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
                     <Sparkles className="w-5 h-5" />
                   </div>
                 )}
                 <div className="min-w-0">
-                  <h3 className="font-black text-slate-900 text-base truncate">
+                  <h3 className="font-black text-slate-900 dark:text-slate-100 text-base truncate">
                     المتطلبات الثانوية — موديل{' '}
-                    <span className="font-mono text-indigo-700">{toLatinDigits(selectedModel.model_code)}</span>
+                    <span className="font-mono text-indigo-600 dark:text-indigo-400">{toLatinDigits(selectedModel.model_code)}</span>
                   </h3>
-                  <p className="text-[11px] font-bold text-slate-500">
+                  <p className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
                     {selectedModel.model_type || '—'} • المرحلة الحالية: {selectedModel.status}
                   </p>
                 </div>
@@ -609,7 +611,7 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
               <button
                 type="button"
                 onClick={closeModal}
-                className="w-8 h-8 rounded-full bg-slate-200/80 hover:bg-slate-300 text-slate-600 flex items-center justify-center cursor-pointer shrink-0"
+                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer shrink-0 transition"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -618,15 +620,15 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
             {/* Modal Form Body */}
             <form onSubmit={handleSave} className="flex-1 overflow-y-auto p-5 space-y-5">
               {/* Section 1: التصوير */}
-              <section className="rounded-2xl border border-indigo-200 bg-indigo-50/30 p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-100 pb-2">
+              <section className="rounded-2xl border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/40 dark:bg-indigo-950/25 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-200/70 dark:border-indigo-800/50 pb-2">
                   <div className="flex items-center gap-2">
                     <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center">
                       <Camera className="w-4 h-4" />
                     </div>
                     <div>
-                      <h4 className="text-xs font-black text-indigo-950">1. التصوير (خروج العينات للتصوير)</h4>
-                      <p className="text-[10px] font-bold text-indigo-600">
+                      <h4 className="text-xs font-black text-indigo-950 dark:text-indigo-200">1. التصوير (خروج العينات للتصوير)</h4>
+                      <p className="text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
                         تتبع العينات الخارجة للاستوديو والمستلمة منه (تتزامن مع جاهزية الموديلات)
                       </p>
                     </div>
@@ -721,8 +723,8 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
                 </div>
 
                 {photoOutstandingInDraft > 0 && (
-                  <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-bold">
-                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                  <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-300 text-[11px] font-bold">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                     <span>
                       يوجد <strong className="font-mono">{photoOutstandingInDraft.toLocaleString('en-US')}</strong> قطعة لا تزال خارج الخط في التصوير (تُخصم مؤقتاً من الأطقم التامة حتى استلامها).
                     </span>
@@ -731,15 +733,15 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
               </section>
 
               {/* Section 2: ورق التصوير */}
-              <section className="rounded-2xl border border-teal-200 bg-teal-50/30 p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-teal-100 pb-2">
+              <section className="rounded-2xl border border-teal-200 dark:border-teal-800/60 bg-teal-50/40 dark:bg-teal-950/25 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-teal-200/70 dark:border-teal-800/50 pb-2">
                   <div className="flex items-center gap-2">
                     <div className="w-8 h-8 rounded-xl bg-teal-600 text-white flex items-center justify-center">
                       <FileImage className="w-4 h-4" />
                     </div>
                     <div>
-                      <h4 className="text-xs font-black text-teal-950">2. ورق التصوير (طباعة صور الموديل)</h4>
-                      <p className="text-[10px] font-bold text-teal-700">تتبع طباعة واستلام ورق صور الموديل من المطبعة</p>
+                      <h4 className="text-xs font-black text-teal-950 dark:text-teal-200">2. ورق التصوير (طباعة صور الموديل)</h4>
+                      <p className="text-[10px] font-bold text-teal-700 dark:text-teal-300">تتبع طباعة واستلام ورق صور الموديل من المطبعة</p>
                     </div>
                   </div>
                   <span className={`px-2.5 py-1 rounded-full border text-[10px] font-black ${statusBadgeStyle(draft.photo_paper_status)}`}>
@@ -837,15 +839,15 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
               </section>
 
               {/* Section 3: الباركود */}
-              <section className="rounded-2xl border border-purple-200 bg-purple-50/30 p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-purple-100 pb-2">
+              <section className="rounded-2xl border border-purple-200 dark:border-purple-800/60 bg-purple-50/40 dark:bg-purple-950/25 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-purple-200/70 dark:border-purple-800/50 pb-2">
                   <div className="flex items-center gap-2">
                     <div className="w-8 h-8 rounded-xl bg-purple-600 text-white flex items-center justify-center">
                       <QrCode className="w-4 h-4" />
                     </div>
                     <div>
-                      <h4 className="text-xs font-black text-purple-950">3. الباركود (طباعة استيكر الباركود)</h4>
-                      <p className="text-[10px] font-bold text-purple-700">تتبع طلب وطباعة واستلام استيكرات الباركود</p>
+                      <h4 className="text-xs font-black text-purple-950 dark:text-purple-200">3. الباركود (طباعة استيكر الباركود)</h4>
+                      <p className="text-[10px] font-bold text-purple-700 dark:text-purple-300">تتبع طلب وطباعة واستلام استيكرات الباركود</p>
                     </div>
                   </div>
                   <span className={`px-2.5 py-1 rounded-full border text-[10px] font-black ${statusBadgeStyle(draft.barcode_status)}`}>
@@ -917,15 +919,15 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
               </section>
 
               {/* Section 4: الكروت */}
-              <section className="rounded-2xl border border-amber-200 bg-amber-50/30 p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-100 pb-2">
+              <section className="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/40 dark:bg-amber-950/25 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200/70 dark:border-amber-800/50 pb-2">
                   <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-xl bg-amber-600 text-white flex items-center justify-center">
+                    <div className="w-8 h-8 rounded-xl bg-amber-500 text-white flex items-center justify-center">
                       <Tag className="w-4 h-4" />
                     </div>
                     <div>
-                      <h4 className="text-xs font-black text-amber-950">4. الكروت (طباعة وتجهيز كروت الموديل)</h4>
-                      <p className="text-[10px] font-bold text-amber-700">تتبع طباعة واستلام الكروت الورقية للموديل</p>
+                      <h4 className="text-xs font-black text-amber-950 dark:text-amber-200">4. الكروت (طباعة وتجهيز كروت الموديل)</h4>
+                      <p className="text-[10px] font-bold text-amber-700 dark:text-amber-300">تتبع طباعة واستلام الكروت الورقية للموديل</p>
                     </div>
                   </div>
                   <span className={`px-2.5 py-1 rounded-full border text-[10px] font-black ${statusBadgeStyle(draft.cards_status)}`}>
@@ -1023,12 +1025,12 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
               </section>
 
               {/* Footer Actions */}
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={closeModal}
                   disabled={isSaving}
-                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black transition cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-black transition cursor-pointer"
                 >
                   إغلاق
                 </button>
@@ -1036,7 +1038,7 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
                   <button
                     type="submit"
                     disabled={isSaving}
-                    className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-md shadow-indigo-600/20 transition cursor-pointer disabled:opacity-60"
+                    className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-sm transition cursor-pointer disabled:opacity-60"
                   >
                     <Save className="w-4 h-4" />
                     {isSaving ? 'جاري الحفظ...' : 'حفظ التحديثات'}

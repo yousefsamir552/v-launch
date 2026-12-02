@@ -366,15 +366,15 @@ export const DispatchAssemblyView: React.FC = () => {
   const getStatusBadge = (status: DispatchStatus) => {
     switch (status) {
       case 'مرسل للمطبعة':
-        return 'bg-amber-100 text-amber-800 border-amber-300';
+        return 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60';
       case 'قيد التنفيذ':
-        return 'bg-blue-100 text-blue-800 border-blue-300';
+        return 'bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300 border-blue-200 dark:border-blue-800/60';
       case 'استلام جزئي':
-        return 'bg-amber-100 text-amber-800 border-amber-300';
+        return 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60';
       case 'تم الاستلام بالمصنع':
-        return 'bg-emerald-100 text-emerald-800 border-emerald-300';
+        return 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60';
       default:
-        return 'bg-slate-100 text-slate-800 border-slate-300';
+        return 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700';
     }
   };
 
@@ -383,24 +383,24 @@ export const DispatchAssemblyView: React.FC = () => {
       {/* Header (Section 5: Renamed to المطابع والتطريز) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-black text-teal-700 tracking-tight flex items-center gap-2">
-            <Printer className="w-7 h-7 text-teal-600" />
+          <h2 className="text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
+            <Printer className="w-7 h-7 text-indigo-600 dark:text-indigo-400" />
             <span>قسم المطابع والتطريز (Printing & Embroidery)</span>
           </h2>
-          <p className="text-slate-500 text-sm mt-0.5">
+          <p className="text-slate-600 dark:text-slate-400 text-sm mt-0.5">
             إرسال الموديلات المعتمدة بعد القص لمطابع السلك سكرين والديجيتال وورش التطريز، وتوجيهها آلياً للعد بعد الاستلام.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <div className="relative w-full sm:w-56">
-            <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute start-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="بحث بكود الموديل أو المطبعة..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full ps-9 pe-3 py-2 rounded-full border border-slate-200 bg-white text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500"
+              className="w-full ps-9 pe-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
           <SortBySelect
@@ -411,7 +411,7 @@ export const DispatchAssemblyView: React.FC = () => {
           <button
             type="button"
             onClick={exportPrintDispatchesCsv}
-            className="flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition cursor-pointer shrink-0"
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition cursor-pointer shrink-0"
           >
             <span>📊 تصدير Excel</span>
           </button>
@@ -429,7 +429,7 @@ export const DispatchAssemblyView: React.FC = () => {
                 }
                 setShowModal(true);
               }}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs shadow-md shadow-teal-700/20 transition shrink-0 cursor-pointer"
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm transition shrink-0 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>+ إرسال تشغيلة للمطبعة / التطريز</span>
@@ -438,20 +438,20 @@ export const DispatchAssemblyView: React.FC = () => {
         </div>
       </div>
 
-      {/* Ready Parts — hidden exclusively when viewing previous/completed models */}
+      {/* Ready Models / Parts — Unified Section 3 Card Grid (hidden exclusively when viewing previous/completed models) */}
       {!effectiveShowCompleted && (
-      <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-xs">
-        <h3 className="font-extrabold text-slate-900 text-sm mb-4 flex items-center justify-between">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <h3 className="font-extrabold text-slate-900 dark:text-slate-100 text-sm mb-4 flex flex-wrap items-center justify-between gap-2">
           <span className="flex items-center gap-2">
-            <Layers className="w-4 h-4 text-teal-600" />
+            <Layers className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
             <span>القطع الجاهزة للإرسال للمطابع والتطريز ({filteredReadyPartCards.length}):</span>
           </span>
-          <span className="text-[11px] text-slate-400 font-normal">
+          <span className="text-[11px] text-slate-400 dark:text-slate-400 font-normal">
             (كل قطعة تُرسل وتُستلم وتُتخطى بشكل مستقل)
           </span>
         </h3>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {filteredReadyPartCards.length > 0 ? (
             filteredReadyPartCards.map(({ model: m, part }) => {
               const partGoodQty = getPartGoodQty(m.id, part);
@@ -459,32 +459,47 @@ export const DispatchAssemblyView: React.FC = () => {
               return (
                 <div
                   key={`${m.id}-${part}`}
-                  className="p-4 rounded-2xl border border-teal-200 bg-teal-50/40 hover:bg-teal-50 transition flex flex-col gap-3 shadow-2xs"
+                  className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/50 transition flex flex-col justify-between gap-3 shadow-sm hover:shadow-md"
                 >
-                  <div className="flex items-center gap-3">
-                    <ZoomableImage
-                      src={m.image}
-                      alt={m.model_code}
-                      downloadName={`${m.model_code}.jpg`}
-                      className="w-12 h-12 rounded-xl object-contain bg-white border shrink-0 p-0.5"
-                    />
-                    <div className="flex-grow min-w-0">
-                      <h4 className="font-black text-sm text-slate-900 truncate">
-                        {m.model_code}
-                      </h4>
-                      <span className="inline-flex items-center gap-1 mt-0.5 px-2 py-0.5 rounded-md bg-teal-700 text-white text-[10px] font-bold">
-                        {PART_EMOJI[part]} {getPartLabel(part)}
+                  <div className="space-y-3">
+                    <div className="flex items-start gap-3">
+                      <div className="w-16 h-16 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 overflow-hidden shrink-0 p-1 flex items-center justify-center">
+                        <ZoomableImage
+                          src={m.image}
+                          alt={m.model_code}
+                          downloadName={`${m.model_code}.jpg`}
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                      <div className="flex-grow min-w-0 space-y-1">
+                        <h4 className="font-black text-base text-slate-900 dark:text-slate-100 truncate">
+                          {m.model_code}
+                        </h4>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/60 text-[10px] font-bold">
+                            {PART_EMOJI[part]} {getPartLabel(part)}
+                          </span>
+                          {(m.factory_name || m.model_type) && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold truncate max-w-[120px]">
+                              {m.factory_name || m.model_type}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 rounded-xl px-3 py-2 flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
+                        الكمية المتاحة للتشغيل:
                       </span>
-                      <p className="text-[11px] text-slate-500 mt-1">
-                        سليم للطباعة:{' '}
-                        <strong className="text-teal-800">
-                          {Number(partGoodQty || 0).toLocaleString('en-US')}
-                        </strong>
-                      </p>
+                      <strong className="text-base font-black text-indigo-700 dark:text-indigo-300">
+                        {Number(partGoodQty || 0).toLocaleString('en-US')}{' '}
+                        <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">قطعة</span>
+                      </strong>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 pt-1">
                     <button
                       onClick={() => {
                         setModelId(m.id);
@@ -492,7 +507,7 @@ export const DispatchAssemblyView: React.FC = () => {
                         if (Number(partGoodQty) > 0) setPiecesCount(Number(partGoodQty));
                         setShowModal(true);
                       }}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-teal-600 text-white hover:bg-teal-700 transition font-bold text-[11px] shadow-xs cursor-pointer"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white transition font-bold text-[11px] shadow-sm cursor-pointer"
                       title="إرسال هذه القطعة للمطبعة"
                     >
                       <Truck className="w-3.5 h-3.5" />
@@ -500,7 +515,7 @@ export const DispatchAssemblyView: React.FC = () => {
                     </button>
                     <button
                       onClick={() => skipPrintToSewing(m.id, part)}
-                      className="inline-flex items-center justify-center gap-1 py-2 px-3 rounded-xl bg-white text-slate-700 border border-slate-300 hover:border-teal-400 transition font-bold text-[11px] cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1 py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition font-bold text-[11px] cursor-pointer"
                       title="تخطي المطابع وتحويل هذه القطعة مباشرة إلى قسم المكن"
                     >
                       تخطي → المكن
@@ -510,7 +525,7 @@ export const DispatchAssemblyView: React.FC = () => {
               );
             })
           ) : (
-            <p className="col-span-full text-slate-400 text-xs py-3">
+            <p className="col-span-full text-slate-400 dark:text-slate-500 text-xs py-3">
               لا توجد قطع حالياً في انتظار الإرسال للمطابع. كل القطع إما قيد التشغيل أو في مراحل لاحقة.
             </p>
           )}
@@ -520,43 +535,43 @@ export const DispatchAssemblyView: React.FC = () => {
 
       {/* Ended parts in this section (exclusive view when "الموديلات السابقة" is ON) */}
       {effectiveShowCompleted && (
-        <div className="bg-slate-50/70 rounded-3xl p-6 border-2 border-dashed border-slate-300 shadow-xs space-y-4">
-          <h3 className="font-extrabold text-slate-800 text-sm flex items-center justify-between">
+        <div className="bg-slate-50/70 dark:bg-slate-900/60 rounded-2xl p-6 border-2 border-dashed border-slate-300 dark:border-slate-700 shadow-sm space-y-4">
+          <h3 className="font-extrabold text-slate-800 dark:text-slate-200 text-sm flex flex-wrap items-center justify-between gap-2">
             <span className="flex items-center gap-2">
-              <Layers className="w-4 h-4 text-slate-500" />
+              <Layers className="w-4 h-4 text-slate-500 dark:text-slate-400" />
               <span>الموديلات السابقة / المنتهية من المطابع والتطريز ({filteredEndedPartCards.length}):</span>
             </span>
-            <span className="text-[11px] text-slate-500 font-normal">
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-normal">
               (تم تحويلها مسبقاً — إعادة الإرسال معطلة)
             </span>
           </h3>
 
           {filteredEndedPartCards.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {filteredEndedPartCards.map(({ model: m, part }) => {
                 const stage = getPartStages(m.id)[part] || 'cutting';
                 return (
                   <div
                     key={`${m.id}-${part}`}
-                    className="p-4 rounded-2xl border-2 border-dashed border-slate-300 bg-white/70 flex flex-col gap-3 shadow-2xs"
+                    className="p-4 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white/80 dark:bg-slate-900 flex flex-col gap-3 shadow-sm"
                   >
                     <div className="flex items-center gap-3">
                       <ZoomableImage
                         src={m.image}
                         alt={m.model_code}
                         downloadName={`${m.model_code}.jpg`}
-                        className="w-12 h-12 rounded-xl object-contain bg-white border shrink-0 p-0.5 grayscale-[55%] opacity-90"
+                        className="w-12 h-12 rounded-xl object-contain bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 shrink-0 p-0.5 grayscale-[55%] opacity-90"
                       />
                       <div className="flex-grow min-w-0">
-                        <h4 className="font-black text-sm text-slate-700 truncate">
+                        <h4 className="font-black text-sm text-slate-800 dark:text-slate-200 truncate">
                           {m.model_code}
                         </h4>
-                        <span className="inline-flex items-center gap-1 mt-0.5 px-2 py-0.5 rounded-md bg-slate-500 text-white text-[10px] font-bold">
+                        <span className="inline-flex items-center gap-1 mt-0.5 px-2 py-0.5 rounded-md bg-slate-500 dark:bg-slate-700 text-white text-[10px] font-bold">
                           {PART_EMOJI[part]} {getPartLabel(part)}
                         </span>
-                        <p className="text-[11px] text-slate-500 mt-1">
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
                           المرحلة الحالية:{' '}
-                          <strong className="text-slate-700">
+                          <strong className="text-slate-700 dark:text-slate-200">
                             {PART_STAGE_LABELS[stage as PartStage]}
                           </strong>
                         </p>
@@ -565,7 +580,7 @@ export const DispatchAssemblyView: React.FC = () => {
 
                     <EndedModelBadge currentStage={PART_STAGE_LABELS[stage as PartStage]} />
 
-                    <div className="w-full py-2 rounded-xl bg-slate-200 text-slate-600 border border-slate-300 font-bold text-[11px] text-center cursor-not-allowed">
+                    <div className="w-full py-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 font-bold text-[11px] text-center cursor-not-allowed">
                       <span>🔒 تم الانتهاء وخرج بالفعل من هذه المرحلة</span>
                       <Lock className="w-3.5 h-3.5 inline ms-1" />
                     </div>
@@ -574,7 +589,7 @@ export const DispatchAssemblyView: React.FC = () => {
               })}
             </div>
           ) : (
-            <p className="text-center text-slate-500 text-xs py-4">
+            <p className="text-center text-slate-500 dark:text-slate-400 text-xs py-4">
               لا توجد قطع منتهية من المطابع والتطريز مطابقة للبحث حالياً.
             </p>
           )}
@@ -582,24 +597,24 @@ export const DispatchAssemblyView: React.FC = () => {
       )}
 
       {/* Dispatches Tracking Table — unified layout matching SewingView active dispatches */}
-      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
-        <div className="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div className="p-6 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <Truck className="w-5 h-5 text-teal-700" />
-            <h3 className="font-extrabold text-base text-slate-900">
+            <Truck className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+            <h3 className="font-extrabold text-base text-slate-900 dark:text-slate-100">
               {effectiveShowCompleted
                 ? 'سجل تشغيلات المطابع والتطريز السابقة (المستلمة)'
                 : 'سجل تشغيلات المطابع والتطريز النشطة'}
             </h3>
           </div>
-          <span className="text-xs text-slate-500 font-semibold">
+          <span className="text-xs text-slate-600 dark:text-slate-400 font-semibold">
             المعروض: {visibleDispatches.length}
           </span>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-start">
-            <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+            <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-700">
               <tr>
                 <th className="px-6 py-3.5">الموديل وصورته</th>
                 <th className="px-6 py-3.5 text-center">القطعة المستهدفة</th>
@@ -617,7 +632,7 @@ export const DispatchAssemblyView: React.FC = () => {
                 <th className="px-6 py-3.5 text-center">الإجراءات</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800">
               {visibleDispatches.length > 0 ? (
                 visibleDispatches.map((disp) => {
                   const m = models.find((model) => model.id === disp.model_id);
@@ -635,8 +650,8 @@ export const DispatchAssemblyView: React.FC = () => {
                   const renderDateStatusBadge = () => {
                     if (isReceivedStatus) {
                       return (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">
-                          <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                          <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                           تم الاستلام بالفرز
                         </span>
                       );
@@ -661,30 +676,30 @@ export const DispatchAssemblyView: React.FC = () => {
                     );
                     if (diffDays < 0) {
                       return (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-red-100 text-red-700 border border-red-300 animate-pulse">
-                          <AlertTriangle className="w-3.5 h-3.5 text-red-600" />
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800/60 animate-pulse">
+                          <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
                           متأخر {Math.abs(diffDays)} يوم عن الموعد!
                         </span>
                       );
                     }
                     if (diffDays === 0) {
                       return (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300">
-                          <Clock className="w-3.5 h-3.5 text-amber-600" />
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800/60">
+                          <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                           موعد الاستلام اليوم
                         </span>
                       );
                     }
                     if (diffDays === 1) {
                       return (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 text-blue-800 border border-blue-200">
-                          <Calendar className="w-3 h-3 text-blue-600" />
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60">
+                          <Calendar className="w-3 h-3 text-blue-600 dark:text-blue-400" />
                           موعد الاستلام غداً
                         </span>
                       );
                     }
                     return (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                         <Calendar className="w-3 h-3 text-slate-400" />
                         متبقي {diffDays} أيام ({disp.expected_delivery_date})
                       </span>
@@ -692,12 +707,12 @@ export const DispatchAssemblyView: React.FC = () => {
                   };
 
                   return (
-                    <tr key={disp.id} className="hover:bg-slate-50/80 transition">
+                    <tr key={disp.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition">
                       {/* 1) الموديل وصورته */}
-                      <td className="px-6 py-4 font-bold text-slate-900">
+                      <td className="px-6 py-4 font-bold text-slate-900 dark:text-slate-100">
                         <div className="flex items-center gap-3">
                           {m && (
-                            <div className="w-12 h-12 rounded-xl bg-white border border-slate-200 p-1 shrink-0 flex items-center justify-center overflow-hidden">
+                            <div className="w-12 h-12 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-1 shrink-0 flex items-center justify-center overflow-hidden">
                               <ZoomableImage
                                 src={m.image}
                                 alt={m.model_code}
@@ -707,10 +722,10 @@ export const DispatchAssemblyView: React.FC = () => {
                             </div>
                           )}
                           <div>
-                            <span className="block text-slate-900 font-extrabold text-sm">
+                            <span className="block text-slate-900 dark:text-slate-100 font-extrabold text-sm">
                               {m?.model_code || '—'}
                             </span>
-                            <span className="text-[11px] text-slate-500">
+                            <span className="text-[11px] text-slate-600 dark:text-slate-400">
                               {m?.model_type || 'ملابس جاهزة'}
                             </span>
                           </div>
@@ -722,12 +737,12 @@ export const DispatchAssemblyView: React.FC = () => {
                         <span
                           className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-black ${
                             isShirt
-                              ? 'bg-blue-100 text-blue-800 border border-blue-200'
+                              ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60'
                               : disp.piece_type === 'jacket'
-                              ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                              ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60'
                               : disp.piece_type === 'single'
-                              ? 'bg-purple-100 text-purple-800 border border-purple-200'
-                              : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                              ? 'bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-800/60'
+                              : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60'
                           }`}
                         >
                           {disp.piece_label || getPartLabel(disp.piece_type || 'shirt')}
@@ -735,25 +750,25 @@ export const DispatchAssemblyView: React.FC = () => {
                       </td>
 
                       {/* 3) اسم المطبعة / ورشة التطريز + تفاصيل الطباعة والملاحظات */}
-                      <td className="px-6 py-4 font-extrabold text-slate-800">
+                      <td className="px-6 py-4 font-extrabold text-slate-900 dark:text-slate-100">
                         <div className="flex items-center gap-1.5">
-                          <Printer className="w-4 h-4 text-teal-600 shrink-0" />
+                          <Printer className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
                           <span>{disp.shop_name}</span>
                         </div>
                         <div className="mt-0.5 space-y-0.5 font-normal">
                           {(disp.print_type || disp.print_location) && (
-                            <p className="text-[11px] text-teal-700 font-bold">
+                            <p className="text-[11px] text-indigo-700 dark:text-indigo-400 font-bold">
                               {disp.print_type || ''}
                               {disp.print_location ? ` • 📍 ${disp.print_location}` : ''}
                             </p>
                           )}
                           {disp.print_details && (
-                            <p className="text-[11px] text-slate-500 max-w-xs truncate">
+                            <p className="text-[11px] text-slate-600 dark:text-slate-400 max-w-xs truncate">
                               {disp.print_details}
                             </p>
                           )}
                           {disp.notes && (
-                            <p className="text-[11px] text-slate-500 max-w-xs truncate">
+                            <p className="text-[11px] text-slate-600 dark:text-slate-400 max-w-xs truncate">
                               {disp.notes}
                             </p>
                           )}
@@ -761,30 +776,30 @@ export const DispatchAssemblyView: React.FC = () => {
                       </td>
 
                       {/* 4) القطع المرسلة مع شريط التقدم (مستلم / متبقي) */}
-                      <td className="px-6 py-4 text-center font-black text-slate-900 text-sm">
+                      <td className="px-6 py-4 text-center font-black text-slate-900 dark:text-slate-100 text-sm">
                         <div>{totalPieces.toLocaleString('en-US')} ق</div>
                         <div className="mt-1.5 w-28 mx-auto">
-                          <div className="h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                          <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
                             <div
                               className={`h-full rounded-full ${
                                 isReceivedStatus || remainingPieces === 0
                                   ? 'bg-emerald-600'
                                   : receivedPieces > 0
                                     ? 'bg-amber-500'
-                                    : 'bg-slate-300'
+                                    : 'bg-slate-300 dark:bg-slate-600'
                               }`}
                               style={{ width: `${progressPct}%` }}
                             />
                           </div>
                           <div className="mt-1 flex items-center justify-between text-[10px] font-bold">
-                            <span className="text-emerald-700">
+                            <span className="text-emerald-700 dark:text-emerald-400">
                               مستلم {receivedPieces.toLocaleString('en-US')}
                             </span>
                             <span
                               className={
                                 !isReceivedStatus && remainingPieces > 0
-                                  ? 'text-amber-700'
-                                  : 'text-slate-400'
+                                  ? 'text-amber-700 dark:text-amber-400'
+                                  : 'text-slate-400 dark:text-slate-500'
                               }
                             >
                               متبقي {(isReceivedStatus ? 0 : remainingPieces).toLocaleString('en-US')}
@@ -792,7 +807,7 @@ export const DispatchAssemblyView: React.FC = () => {
                           </div>
                         </div>
                         {disp.status === 'استلام جزئي' && (
-                          <span className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                          <span className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
                             <Clock className="w-3 h-3" />
                             استلام جزئي
                           </span>
@@ -802,10 +817,10 @@ export const DispatchAssemblyView: React.FC = () => {
                       {/* 5) التكلفة (محمية بالصلاحية) */}
                       {canViewPrintingPrices() && (
                         <>
-                          <td className="px-6 py-4 text-center font-mono font-bold text-slate-700">
+                          <td className="px-6 py-4 text-center font-mono font-bold text-slate-700 dark:text-slate-300">
                             {disp.cost_per_piece ? `${disp.cost_per_piece} ج.م` : '—'}
                           </td>
-                          <td className="px-6 py-4 text-center font-mono font-black text-teal-800">
+                          <td className="px-6 py-4 text-center font-mono font-black text-indigo-700 dark:text-indigo-300">
                             {disp.total_cost
                               ? `${Number(disp.total_cost).toLocaleString('en-US')} ج.م`
                               : '—'}
@@ -814,15 +829,15 @@ export const DispatchAssemblyView: React.FC = () => {
                       )}
 
                       {/* 6) تاريخ الإرسال */}
-                      <td className="px-6 py-4 text-center text-slate-500 font-mono text-[11px]">
+                      <td className="px-6 py-4 text-center text-slate-500 dark:text-slate-400 font-mono text-[11px]">
                         {disp.dispatched_at}
                       </td>
 
                       {/* 7) تاريخ الاستلام المتوقع / الفعلي */}
-                      <td className="px-6 py-4 text-center font-mono font-bold text-slate-800">
+                      <td className="px-6 py-4 text-center font-mono font-bold text-slate-800 dark:text-slate-200">
                         <div>{disp.expected_delivery_date || 'غير محدد'}</div>
                         {disp.received_at && (
-                          <div className="mt-1 text-[10px] font-bold text-emerald-700">
+                          <div className="mt-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
                             استلم: {disp.received_at}
                           </div>
                         )}
@@ -850,14 +865,14 @@ export const DispatchAssemblyView: React.FC = () => {
                           {!isReceivedStatus && canEdit ? (
                             <button
                               onClick={() => openReceiveModal(disp)}
-                              className="px-3 py-1.5 rounded-xl font-bold text-xs shadow-xs transition flex items-center gap-1 cursor-pointer bg-purple-700 hover:bg-purple-800 text-white whitespace-nowrap"
+                              className="px-3 py-1.5 rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1 cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white whitespace-nowrap"
                               title="تسجيل وقت الاستلام بالمصنع وتحويل تلقائي للعد بعد الطباعة"
                             >
                               <CheckCircle2 className="w-3.5 h-3.5" />
                               <span>استلام</span>
                             </button>
                           ) : (
-                            <span className="text-emerald-700 font-bold text-xs flex items-center gap-1 whitespace-nowrap">
+                            <span className="text-emerald-700 dark:text-emerald-400 font-bold text-xs flex items-center gap-1 whitespace-nowrap">
                               <CheckCircle2 className="w-3.5 h-3.5" />
                               <span>تم</span>
                             </span>
@@ -865,7 +880,7 @@ export const DispatchAssemblyView: React.FC = () => {
 
                           <button
                             onClick={() => setPrintTarget(disp)}
-                            className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
+                            className="p-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 transition cursor-pointer"
                             title="طباعة أو حفظ أوردر المطبعة PDF"
                           >
                             <Printer className="w-4 h-4" />
@@ -894,8 +909,8 @@ export const DispatchAssemblyView: React.FC = () => {
                                 }
                                 className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl font-bold text-xs border transition cursor-pointer whitespace-nowrap ${
                                   existingEv
-                                    ? 'bg-amber-100 text-amber-800 border-amber-300 hover:bg-amber-200'
-                                    : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
+                                    ? 'bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-700/70 hover:bg-amber-200 dark:hover:bg-amber-900/50'
+                                    : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60 hover:bg-amber-100 dark:hover:bg-amber-950/60'
                                 }`}
                                 title={existingEv ? 'تعديل تقييم المطبعة' : 'تقييم أداء المطبعة'}
                               >
@@ -911,7 +926,7 @@ export const DispatchAssemblyView: React.FC = () => {
                 })
               ) : (
                 <tr>
-                  <td colSpan={canViewPrintingPrices() ? 10 : 8} className="px-6 py-8 text-center text-slate-400">
+                  <td colSpan={canViewPrintingPrices() ? 10 : 8} className="px-6 py-8 text-center text-slate-400 dark:text-slate-500">
                     لا توجد تشغيلات مسجلة للمطابع والتطريز تطابق البحث المحدد.
                   </td>
                 </tr>
@@ -923,16 +938,16 @@ export const DispatchAssemblyView: React.FC = () => {
 
       {/* Modal: Add Dispatch */}
       {showModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-          <div className="bg-white rounded-3xl w-[95vw] sm:w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between px-6 pt-5 pb-4 border-b border-slate-100 shrink-0">
-              <h3 className="font-extrabold text-base text-slate-900 flex items-center gap-2">
-                <Truck className="w-5 h-5 text-teal-700" />
+        <div className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl w-[95vw] sm:w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between px-6 pt-5 pb-4 border-b border-slate-200 dark:border-slate-800 shrink-0">
+              <h3 className="font-extrabold text-base text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                <Truck className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
                 <span>إرسال تشغيلة إلى المطبعة / التطريز</span>
               </h3>
               <button
                 onClick={() => setShowModal(false)}
-                className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                className="p-1.5 rounded-full text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -942,7 +957,7 @@ export const DispatchAssemblyView: React.FC = () => {
               {/* Scrollable body — keeps the header (close) and footer (submit) pinned */}
               <div className="px-6 py-4 space-y-4 overflow-y-auto flex-1 min-h-0">
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">الموديل *</label>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">الموديل *</label>
                 <select
                   required
                   value={modelId}
@@ -956,7 +971,7 @@ export const DispatchAssemblyView: React.FC = () => {
                       setPieceType(nextParts[0]);
                     }
                   }}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-teal-700 focus:outline-hidden"
+                  className="w-full px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:outline-hidden"
                 >
                   {readyModels.map((m) => (
                     <option key={m.id} value={m.id}>
@@ -968,7 +983,7 @@ export const DispatchAssemblyView: React.FC = () => {
 
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1">
-                  <label className="block text-xs font-bold text-slate-600">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                     اسم المطبعة أو ورشة التطريز *
                   </label>
                   {selectedShopWorkshop &&
@@ -982,7 +997,7 @@ export const DispatchAssemblyView: React.FC = () => {
                             buildShopWhatsappMessage()
                           )
                         }
-                        className="px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition cursor-pointer"
                         title={
                           selectedShopWorkshop.whatsapp_group_link
                             ? 'فتح جروب الواتساب (سيتم نسخ نص الطلب تلقائياً)'
@@ -997,7 +1012,7 @@ export const DispatchAssemblyView: React.FC = () => {
                   required
                   value={shopSelection}
                   onChange={(e) => setShopSelection(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-teal-700 focus:outline-hidden"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:outline-hidden"
                 >
                   <option value="">— اختر المطبعة / ورشة التطريز —</option>
                   {printWorkshops.map((w) => (
@@ -1014,11 +1029,11 @@ export const DispatchAssemblyView: React.FC = () => {
                     value={customShopName}
                     onChange={(e) => setCustomShopName(e.target.value)}
                     placeholder="اكتب اسم المطبعة / الورشة يدوياً"
-                    className="mt-2 w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-teal-700 focus:outline-hidden"
+                    className="mt-2 w-full px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:outline-hidden"
                   />
                 )}
                 {printWorkshops.length === 0 && (
-                  <p className="mt-1.5 text-[11px] text-amber-600 font-bold">
+                  <p className="mt-1.5 text-[11px] text-amber-600 dark:text-amber-400 font-bold">
                     لا توجد مطابع أو ورش تطريز مسجلة — أضفها من الإعدادات ← المقاسات والموردين والورش.
                   </p>
                 )}
@@ -1026,7 +1041,7 @@ export const DispatchAssemblyView: React.FC = () => {
 
               {/* نوع القطعة المرسلة (مقسمة حسب قطع الموديل) */}
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   نوع القطعة المرسلة *
                 </label>
                 <div className="grid grid-cols-3 gap-2">
@@ -1039,8 +1054,8 @@ export const DispatchAssemblyView: React.FC = () => {
                         onClick={() => setPieceType(part)}
                         className={`py-2 px-2 text-xs font-bold rounded-xl border transition cursor-pointer ${
                           active
-                            ? 'bg-teal-700 text-white border-teal-700 shadow-sm'
-                            : 'bg-white text-slate-700 border-slate-300 hover:border-teal-400'
+                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                            : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500/60'
                         }`}
                       >
                         {getPartLabel(part)}
@@ -1052,7 +1067,7 @@ export const DispatchAssemblyView: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                     مكان الطباعة (صدر / ظهر / كم / تطريز)
                   </label>
                   <input
@@ -1060,11 +1075,11 @@ export const DispatchAssemblyView: React.FC = () => {
                     value={printLocation}
                     onChange={(e) => setPrintLocation(e.target.value)}
                     placeholder="مثال: صدر + ظهر، كم، تطريز شعار..."
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-teal-700 focus:outline-hidden"
+                    className="w-full px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:outline-hidden"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                     تفاصيل الطباعة
                   </label>
                   <input
@@ -1072,13 +1087,13 @@ export const DispatchAssemblyView: React.FC = () => {
                     value={printDetails}
                     onChange={(e) => setPrintDetails(e.target.value)}
                     placeholder="مثال: طباعة شعار أمامي 3 ألوان..."
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-teal-700 focus:outline-hidden"
+                    className="w-full px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:outline-hidden"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   عدد القطع المسلمة *
                 </label>
                 <input
@@ -1087,14 +1102,14 @@ export const DispatchAssemblyView: React.FC = () => {
                   required
                   value={piecesCount}
                   onChange={(e) => setPiecesCount(parseInt(e.target.value) || 0)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs text-center font-bold focus:ring-2 focus:ring-teal-700 focus:outline-hidden"
+                  className="w-full px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs text-center font-bold focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:outline-hidden"
                 />
               </div>
 
               {/* سعر الطباعة للقطعة: يظهر فقط لمن يملك صلاحية تعديل أسعار المطابع */}
               {canEditPrintingPrices() && (
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                     سعر الطباعة للقطعة (ج.م)
                   </label>
                   <input
@@ -1104,14 +1119,14 @@ export const DispatchAssemblyView: React.FC = () => {
                     value={printCost}
                     onChange={(e) => setPrintCost(e.target.value)}
                     placeholder="0.00"
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs text-center font-bold focus:ring-2 focus:ring-teal-700 focus:outline-hidden"
+                    className="w-full px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs text-center font-bold focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:outline-hidden"
                   />
                 </div>
               )}
 
               {/* Expected Delivery Date */}
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   تاريخ الاستلام المتوقع من المطبعة *
                 </label>
                 <input
@@ -1119,9 +1134,9 @@ export const DispatchAssemblyView: React.FC = () => {
                   required
                   value={expectedDeliveryDate}
                   onChange={(e) => setExpectedDeliveryDate(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold focus:ring-2 focus:ring-teal-700 focus:outline-hidden"
+                  className="w-full px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs font-mono font-bold focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:outline-hidden"
                 />
-                <span className="text-[10px] text-slate-400 block mt-0.5">
+                <span className="text-[10px] text-slate-400 dark:text-slate-400 block mt-0.5">
                   يُستخدم لحساب التنبيهات الذكية والإشعارات وقوائم المتأخرات تلقائياً.
                 </span>
               </div>
@@ -1129,9 +1144,9 @@ export const DispatchAssemblyView: React.FC = () => {
               {/* Notes gated by permission */}
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-bold text-slate-600">ملاحظات التشغيل (اختياري)</label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">ملاحظات التشغيل (اختياري)</label>
                   {!allowPrintNotes && (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-full border border-amber-200 dark:border-amber-800/60">
                       <Lock className="w-3 h-3" />
                       <span>يتطلب صلاحية تسجيل ملاحظات المطابع</span>
                     </span>
@@ -1143,10 +1158,10 @@ export const DispatchAssemblyView: React.FC = () => {
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     placeholder="مثال: يرجى تسليم العينة الأولى للاعتماد قبل إتمام الكمية..."
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-teal-700 focus:outline-hidden"
+                    className="w-full px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:outline-hidden"
                   ></textarea>
                 ) : (
-                  <div className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-[11px] text-slate-400">
+                  <div className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 text-[11px] text-slate-400 dark:text-slate-500">
                     إدخال الملاحظات غير مفعل لحسابك حالياً.
                   </div>
                 )}
@@ -1154,18 +1169,18 @@ export const DispatchAssemblyView: React.FC = () => {
 
               </div>
 
-              <div className="px-6 py-4 border-t border-slate-100 flex justify-end gap-2 shrink-0">
+              <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="px-4 py-2 rounded-full text-xs font-bold text-slate-600 hover:bg-slate-100"
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer"
                 >
                   إلغاء
                 </button>
                 <button
                   type="submit"
                   disabled={isDispatchSubmitting}
-                  className="px-6 py-2 rounded-full bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs shadow-md shadow-teal-700/20 disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="px-6 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {isDispatchSubmitting ? 'جاري الإرسال...' : 'تأكيد الإرسال للمطبعة'}
                 </button>
@@ -1178,23 +1193,23 @@ export const DispatchAssemblyView: React.FC = () => {
       {/* Modal: تأكيد استلام تشغيلة من المطبعة (تسجيل تاريخ/وقت الاستلام فقط — العد وتقييم الورشة في الفرز) */}
       {receivingDispatch && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+          className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
           onClick={() => setReceivingDispatch(null)}
         >
           <div
-            className="bg-white rounded-3xl w-[95vw] sm:w-full max-w-md shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto"
+            className="bg-white dark:bg-slate-900 rounded-2xl w-[95vw] sm:w-full max-w-md shadow-2xl border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10">
+            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between sticky top-0 bg-white dark:bg-slate-900 z-10">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-2xl bg-emerald-600 text-white flex items-center justify-center">
+                <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center">
                   <Truck className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-black text-slate-900 text-base leading-tight">
+                  <h3 className="font-black text-slate-900 dark:text-slate-100 text-base leading-tight">
                     تسجيل استلام من المطبعة / التطريز
                   </h3>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
                     {models.find((mm) => mm.id === receivingDispatch.model_id)?.model_code || 'موديل'} •{' '}
                     {receivingDispatch.shop_name} •{' '}
                     {receivingDispatch.piece_label ||
@@ -1204,7 +1219,7 @@ export const DispatchAssemblyView: React.FC = () => {
               </div>
               <button
                 onClick={() => setReceivingDispatch(null)}
-                className="w-8 h-8 rounded-full bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center cursor-pointer transition"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1212,30 +1227,30 @@ export const DispatchAssemblyView: React.FC = () => {
 
             <form onSubmit={confirmQuickReceive} className="p-6 space-y-4">
               <div className="grid grid-cols-2 gap-2.5">
-                <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3">
-                  <span className="block text-[10px] font-bold text-slate-500 mb-0.5">المطبعة / الورشة</span>
-                  <span className="text-xs font-black text-slate-800 block truncate">
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-3">
+                  <span className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-0.5">المطبعة / الورشة</span>
+                  <span className="text-xs font-black text-slate-900 dark:text-slate-100 block truncate">
                     {receivingDispatch.shop_name}
                   </span>
                 </div>
-                <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3">
-                  <span className="block text-[10px] font-bold text-slate-500 mb-0.5">العدد المرسل</span>
-                  <span className="text-xs font-black text-slate-800">
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-3">
+                  <span className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-0.5">العدد المرسل</span>
+                  <span className="text-xs font-black text-slate-900 dark:text-slate-100">
                     {Number(receivingDispatch.pieces_count || 0).toLocaleString('en-US')} قطعة
                   </span>
                 </div>
-                <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3">
-                  <span className="block text-[10px] font-bold text-slate-500 mb-0.5">تاريخ الخروج</span>
-                  <span className="text-xs font-mono font-bold text-slate-700">
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-3">
+                  <span className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-0.5">تاريخ الخروج</span>
+                  <span className="text-xs font-mono font-bold text-slate-700 dark:text-slate-200">
                     {receivingDispatch.dispatched_at || '—'}
                   </span>
                 </div>
-                <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3">
-                  <span className="flex items-center gap-1 text-[10px] font-bold text-emerald-700 mb-0.5">
+                <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 p-3">
+                  <span className="flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 mb-0.5">
                     <Clock className="w-3 h-3" />
                     وقت الاستلام الآن
                   </span>
-                  <span className="text-xs font-mono font-black text-emerald-800">
+                  <span className="text-xs font-mono font-black text-emerald-800 dark:text-emerald-200">
                     {new Date().toLocaleString('ar-EG-u-nu-latn', {
                       year: 'numeric',
                       month: '2-digit',
@@ -1247,13 +1262,13 @@ export const DispatchAssemblyView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-teal-50/70 border border-teal-200 px-3.5 py-2.5 text-[11px] font-semibold text-teal-900 leading-relaxed">
+              <div className="rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 px-3.5 py-2.5 text-[11px] font-semibold text-indigo-900 dark:text-indigo-200 leading-relaxed">
                 سيتم تسجيل <strong>تاريخ ووقت الاستلام</strong> وتحويل القطعة مباشرة إلى <strong>العد بعد الطباعة (QC)</strong>، حيث يتم إدخال العد الفعلي وتقييم أداء المطبعة.
               </div>
 
               {allowPrintNotes && (
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                     ملاحظات الاستلام (اختياري)
                   </label>
                   <textarea
@@ -1261,23 +1276,23 @@ export const DispatchAssemblyView: React.FC = () => {
                     value={receiveNotes}
                     onChange={(e) => setReceiveNotes(e.target.value)}
                     placeholder="أي ملاحظات سريعة عند الاستلام..."
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                    className="w-full px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600 focus:outline-hidden"
                   ></textarea>
                 </div>
               )}
 
-              <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
+              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setReceivingDispatch(null)}
-                  className="px-4 py-2 rounded-full text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer"
                 >
                   إلغاء
                 </button>
                 <button
                   type="submit"
                   disabled={isReceivingSubmitting}
-                  className="px-6 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md shadow-emerald-600/20 cursor-pointer disabled:opacity-60"
+                  className="px-6 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition cursor-pointer disabled:opacity-60"
                 >
                   {isReceivingSubmitting ? 'جارٍ التسجيل...' : 'تأكيد الاستلام وتحويل للعد'}
                 </button>

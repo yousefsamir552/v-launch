@@ -88,8 +88,9 @@ const STAGE_CONFIGS: Record<ReadinessStageKey, StageConfig> = {
     targetTab: 'printing',
     targetPerm: 'printing',
     accentBg: 'bg-teal-600',
-    accentText: 'text-teal-700',
-    accentBadge: 'bg-teal-50 text-teal-800 border-teal-200',
+    accentText: 'text-teal-700 dark:text-teal-300',
+    accentBadge:
+      'bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-300 border-teal-200 dark:border-teal-800/60',
     icon: Printer,
     targetPartStage: 'printing'
   },
@@ -102,8 +103,9 @@ const STAGE_CONFIGS: Record<ReadinessStageKey, StageConfig> = {
     targetTab: 'sewing',
     targetPerm: 'sewing',
     accentBg: 'bg-emerald-600',
-    accentText: 'text-emerald-700',
-    accentBadge: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    accentText: 'text-emerald-700 dark:text-emerald-300',
+    accentBadge:
+      'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60',
     icon: Shirt,
     targetPartStage: 'sewing'
   },
@@ -116,8 +118,9 @@ const STAGE_CONFIGS: Record<ReadinessStageKey, StageConfig> = {
     targetTab: 'assembly_packaging',
     targetPerm: 'assembly_packaging',
     accentBg: 'bg-purple-600',
-    accentText: 'text-purple-700',
-    accentBadge: 'bg-purple-50 text-purple-800 border-purple-200',
+    accentText: 'text-purple-700 dark:text-purple-300',
+    accentBadge:
+      'bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 border-purple-200 dark:border-purple-800/60',
     icon: Sparkles,
     targetPartStage: 'finishing'
   },
@@ -130,8 +133,9 @@ const STAGE_CONFIGS: Record<ReadinessStageKey, StageConfig> = {
     targetTab: 'assembly_packaging',
     targetPerm: 'assembly_packaging',
     accentBg: 'bg-rose-600',
-    accentText: 'text-rose-700',
-    accentBadge: 'bg-rose-50 text-rose-800 border-rose-200',
+    accentText: 'text-rose-700 dark:text-rose-300',
+    accentBadge:
+      'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800/60',
     icon: Flame,
     targetPartStage: 'ironing'
   },
@@ -144,8 +148,9 @@ const STAGE_CONFIGS: Record<ReadinessStageKey, StageConfig> = {
     targetTab: 'assembly_packaging',
     targetPerm: 'assembly_packaging',
     accentBg: 'bg-orange-600',
-    accentText: 'text-orange-700',
-    accentBadge: 'bg-orange-50 text-orange-800 border-orange-200',
+    accentText: 'text-orange-700 dark:text-orange-300',
+    accentBadge:
+      'bg-orange-50 dark:bg-orange-950/40 text-orange-800 dark:text-orange-300 border-orange-200 dark:border-orange-800/60',
     icon: Package,
     targetPartStage: 'packaging'
   },
@@ -158,8 +163,9 @@ const STAGE_CONFIGS: Record<ReadinessStageKey, StageConfig> = {
     targetTab: 'assembly_packaging',
     targetPerm: 'assembly_packaging',
     accentBg: 'bg-indigo-600',
-    accentText: 'text-indigo-700',
-    accentBadge: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+    accentText: 'text-indigo-700 dark:text-indigo-300',
+    accentBadge:
+      'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/60',
     icon: PackageCheck,
     targetPartStage: 'dest'
   }
@@ -1316,22 +1322,24 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
       {/* Header & 3-State Segmented Switcher */}
-      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/90 shadow-xs space-y-5">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-start gap-3.5 min-w-0">
             <div
-              className={`w-12 h-12 rounded-2xl ${cfg.accentBg} text-white flex items-center justify-center shadow-xs shrink-0`}
+              className={`w-12 h-12 rounded-2xl ${cfg.accentBg} text-white flex items-center justify-center shadow-sm shrink-0`}
             >
               <StageIcon className="w-6 h-6" />
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-lg sm:text-xl font-black text-slate-900">{cfg.fullTitle}</h1>
+                <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-slate-100">
+                  {cfg.fullTitle}
+                </h1>
                 <span className={`text-[11px] font-black px-2.5 py-0.5 rounded-full border ${cfg.accentBadge}`}>
                   بعد: {cfg.precedingLabel}
                 </span>
               </div>
-              <p className="text-xs sm:text-sm text-slate-500 mt-1">
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1">
                 متابعة فورية للموديلات الجاهزة للدخول أو الجارية حالياً أو المنتهية من مرحلة {cfg.label}.
               </p>
             </div>
@@ -1341,7 +1349,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
             <button
               type="button"
               onClick={handlePrint}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-bold shadow-sm transition cursor-pointer"
             >
               <Printer className="w-4 h-4" />
               <span>طباعة (A4 أفقي)</span>
@@ -1349,7 +1357,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
             <button
               type="button"
               onClick={handleExportExcel}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition cursor-pointer"
             >
               <FileSpreadsheet className="w-4 h-4" />
               <span>تصدير Excel</span>
@@ -1361,24 +1369,30 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
         <div
           className={`grid grid-cols-1 ${
             canSeePrevious ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
-          } gap-2 bg-slate-100 p-1.5 rounded-2xl border border-slate-200/80`}
+          } gap-2 bg-slate-100 dark:bg-slate-800/80 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700`}
         >
           <button
             type="button"
             onClick={() => setBucket('ready')}
             className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black transition cursor-pointer ${
               effectiveBucket === 'ready'
-                ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-200'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm ring-1 ring-slate-200 dark:ring-slate-700'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
             }`}
           >
-            <CheckCircle2 className={`w-4 h-4 ${effectiveBucket === 'ready' ? 'text-emerald-600' : 'text-slate-400'}`} />
+            <CheckCircle2
+              className={`w-4 h-4 ${
+                effectiveBucket === 'ready'
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-slate-400 dark:text-slate-500'
+              }`}
+            />
             <span>جاهزة للدخول</span>
             <span
               className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-black ${
                 effectiveBucket === 'ready'
-                  ? 'bg-emerald-100 text-emerald-800'
-                  : 'bg-slate-200 text-slate-600'
+                  ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                  : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
               }`}
             >
               {indexed.ready.length}
@@ -1390,17 +1404,23 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
             onClick={() => setBucket('in_progress')}
             className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black transition cursor-pointer ${
               effectiveBucket === 'in_progress'
-                ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-200'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm ring-1 ring-slate-200 dark:ring-slate-700'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
             }`}
           >
-            <Clock className={`w-4 h-4 ${effectiveBucket === 'in_progress' ? 'text-amber-600' : 'text-slate-400'}`} />
+            <Clock
+              className={`w-4 h-4 ${
+                effectiveBucket === 'in_progress'
+                  ? 'text-amber-600 dark:text-amber-400'
+                  : 'text-slate-400 dark:text-slate-500'
+              }`}
+            />
             <span>قيد التشغيل حالياً</span>
             <span
               className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-black ${
                 effectiveBucket === 'in_progress'
-                  ? 'bg-amber-100 text-amber-900'
-                  : 'bg-slate-200 text-slate-600'
+                  ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300'
+                  : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
               }`}
             >
               {indexed.in_progress.length}
@@ -1413,17 +1433,23 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
               onClick={() => setBucket('completed')}
               className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black transition cursor-pointer ${
                 effectiveBucket === 'completed'
-                  ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-200'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm ring-1 ring-slate-200 dark:ring-slate-700'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
-              <Layers className={`w-4 h-4 ${effectiveBucket === 'completed' ? 'text-blue-600' : 'text-slate-400'}`} />
+              <Layers
+                className={`w-4 h-4 ${
+                  effectiveBucket === 'completed'
+                    ? 'text-blue-600 dark:text-blue-400'
+                    : 'text-slate-400 dark:text-slate-500'
+                }`}
+              />
               <span>تم الانتهاء منها</span>
               <span
                 className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-black ${
                   effectiveBucket === 'completed'
-                    ? 'bg-blue-100 text-blue-800'
-                    : 'bg-slate-200 text-slate-600'
+                    ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300'
+                    : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
                 }`}
               >
                 {indexed.completed.length}
@@ -1434,30 +1460,38 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
 
         {/* Dynamic KPI Summary Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5">
-            <span className="text-[11px] font-bold text-slate-500 block">إجمالي الموديلات</span>
-            <strong className="text-2xl font-black text-slate-900 font-mono">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 p-3.5">
+            <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block">
+              إجمالي الموديلات
+            </span>
+            <strong className="text-2xl font-black text-slate-900 dark:text-slate-100 font-mono">
               {kpis.totalModels.toLocaleString('en-US')}
             </strong>
-            <span className="text-[10px] font-bold text-slate-400 block mt-0.5">{bucketLabel}</span>
+            <span className="text-[10px] font-bold text-slate-400 dark:text-slate-400 block mt-0.5">
+              {bucketLabel}
+            </span>
           </div>
 
-          <div className="rounded-2xl border border-blue-200/80 bg-blue-50/50 p-3.5">
-            <span className="text-[11px] font-bold text-blue-700 block">موديلات ولادي</span>
-            <strong className="text-2xl font-black text-blue-900 font-mono">
+          <div className="rounded-xl border border-blue-200/80 dark:border-blue-800/60 bg-blue-50/50 dark:bg-blue-950/40 p-3.5">
+            <span className="text-[11px] font-bold text-blue-700 dark:text-blue-300 block">
+              موديلات ولادي
+            </span>
+            <strong className="text-2xl font-black text-blue-900 dark:text-blue-100 font-mono">
               {kpis.boys.toLocaleString('en-US')}
             </strong>
-            <span className="text-[10px] font-bold text-blue-600/80 block mt-0.5">
+            <span className="text-[10px] font-bold text-blue-600/80 dark:text-blue-400 block mt-0.5">
               {kpis.totalModels > 0 ? `${Math.round((kpis.boys / kpis.totalModels) * 100)}%` : '0%'}
             </span>
           </div>
 
-          <div className="rounded-2xl border border-pink-200/80 bg-pink-50/50 p-3.5">
-            <span className="text-[11px] font-bold text-pink-700 block">موديلات بناتي</span>
-            <strong className="text-2xl font-black text-pink-900 font-mono">
+          <div className="rounded-xl border border-pink-200/80 dark:border-pink-800/60 bg-pink-50/50 dark:bg-pink-950/40 p-3.5">
+            <span className="text-[11px] font-bold text-pink-700 dark:text-pink-300 block">
+              موديلات بناتي
+            </span>
+            <strong className="text-2xl font-black text-pink-900 dark:text-pink-100 font-mono">
               {kpis.girls.toLocaleString('en-US')}
             </strong>
-            <span className="text-[10px] font-bold text-pink-600/80 block mt-0.5">
+            <span className="text-[10px] font-bold text-pink-600/80 dark:text-pink-400 block mt-0.5">
               {kpis.other > 0
                 ? `+ ${kpis.other} أخرى`
                 : kpis.totalModels > 0
@@ -1466,15 +1500,15 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
             </span>
           </div>
 
-          <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-3.5">
-            <span className="text-[11px] font-bold text-emerald-700 block">
+          <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-800/60 bg-emerald-50/50 dark:bg-emerald-950/40 p-3.5">
+            <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 block">
               {stage === 'packaging' || stage === 'dest' ? 'إجمالي الأطقم التامة' : 'إجمالي القطع المتاحة'}
             </span>
-            <strong className="text-2xl font-black text-emerald-900 font-mono">
+            <strong className="text-2xl font-black text-emerald-900 dark:text-emerald-100 font-mono">
               {kpis.totalPieces.toLocaleString('en-US')}
             </strong>
             {stage !== 'packaging' && stage !== 'dest' && (
-              <span className="text-[10px] font-bold text-emerald-700/80 block mt-0.5">
+              <span className="text-[10px] font-bold text-emerald-700/80 dark:text-emerald-400 block mt-0.5">
                 أطقم تقريبية: {kpis.totalSets.toLocaleString('en-US')}
               </span>
             )}
@@ -1482,23 +1516,23 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
         </div>
 
         {/* Search & Smart Filters Bar */}
-        <div className="pt-3 border-t border-slate-100 flex flex-col gap-3">
+        <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-col gap-3">
           <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
             {/* Search */}
             <div className="relative flex-1">
-              <Search className="w-4 h-4 text-slate-400 absolute start-3 top-2.5" />
+              <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute start-3 top-2.5" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="بحث بكود الموديل، النوع، اللون، الورشة، أو الملاحظات..."
-                className="w-full ps-9 pe-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                className="w-full ps-9 pe-8 py-2 bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute end-2.5 top-2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  className="absolute end-2.5 top-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1506,7 +1540,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
             </div>
 
             {/* Gender Pills */}
-            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl shrink-0">
+            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-1 rounded-xl shrink-0">
               {(
                 [
                   { id: 'all', label: 'الكل' },
@@ -1523,8 +1557,8 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                   onClick={() => setGenderFilter(opt.id)}
                   className={`px-3 py-1 rounded-lg text-[11px] font-black transition cursor-pointer ${
                     genderFilter === opt.id
-                      ? 'bg-slate-900 text-white shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
                   {opt.label}
@@ -1536,7 +1570,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
             <select
               value={sizeCategoryFilter}
               onChange={(e) => setSizeCategoryFilter(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+              className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
             >
               <option value="all">كل فئات المقاس</option>
               {sizeDefs.map((s) => (
@@ -1556,7 +1590,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
             <select
               value={photoCardFilter}
               onChange={(e) => setPhotoCardFilter(e.target.value as PhotoCardFilter)}
-              className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+              className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
             >
               <option value="all">التصوير والكارت: الكل</option>
               <option value="no_photo">لم يتصور بعد</option>
@@ -1572,8 +1606,8 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
               onClick={() => setIssuesOnly((v) => !v)}
               className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-black transition cursor-pointer shrink-0 ${
                 issuesOnly
-                  ? 'bg-rose-600 text-white border-rose-700 shadow-xs'
-                  : 'bg-white text-slate-700 border-slate-200 hover:bg-rose-50 hover:text-rose-700'
+                  ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-700 dark:border-rose-500 shadow-sm'
+                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-700 dark:hover:text-rose-300'
               }`}
             >
               <AlertTriangle className="w-3.5 h-3.5" />
@@ -1590,7 +1624,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                   setIssuesOnly(false);
                   setPhotoCardFilter('all');
                 }}
-                className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold cursor-pointer shrink-0"
+                className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer shrink-0"
               >
                 إعادة ضبط
               </button>
@@ -1606,15 +1640,15 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
             const { model } = item;
             const genderBadgeClass =
               item.gender === 'girls'
-                ? 'bg-pink-50 text-pink-700 border-pink-200'
+                ? 'bg-pink-50 dark:bg-pink-950/40 text-pink-700 dark:text-pink-300 border-pink-200 dark:border-pink-800/60'
                 : item.gender === 'boys'
-                ? 'bg-blue-50 text-blue-700 border-blue-200'
-                : 'bg-slate-100 text-slate-700 border-slate-200';
+                ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700';
 
             return (
               <div
                 key={model.id}
-                className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-2xs hover:shadow-md transition flex flex-col justify-between gap-3.5"
+                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/50 p-4 shadow-sm hover:shadow-md transition flex flex-col justify-between gap-3.5"
               >
                 {/* Top: Photo + Code + Badges */}
                 <div className="flex items-start gap-3">
@@ -1623,18 +1657,18 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                       src={model.image}
                       alt={model.model_code}
                       downloadName={`${model.model_code}.jpg`}
-                      className="w-18 h-18 rounded-2xl object-contain bg-slate-50 border border-slate-200 shrink-0 p-0.5"
+                      className="w-18 h-18 rounded-xl object-contain bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 shrink-0 p-0.5"
                     />
                   ) : (
-                    <div className="w-18 h-18 rounded-2xl bg-slate-50 border border-dashed border-slate-300 text-slate-400 flex flex-col items-center justify-center gap-0.5 shrink-0 text-[10px]">
-                      <ImageOff className="w-4 h-4 text-slate-300" />
+                    <div className="w-18 h-18 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-dashed border-slate-300 dark:border-slate-700 text-slate-400 dark:text-slate-500 flex flex-col items-center justify-center gap-0.5 shrink-0 text-[10px]">
+                      <ImageOff className="w-4 h-4 text-slate-300 dark:text-slate-600" />
                       <span className="font-bold">بدون صورة</span>
                     </div>
                   )}
 
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex items-center justify-between gap-1.5">
-                      <h3 className="font-black text-base text-slate-900 truncate">
+                      <h3 className="font-black text-base text-slate-900 dark:text-slate-100 truncate">
                         {model.model_code}
                       </h3>
                       <span
@@ -1645,19 +1679,19 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
-                        <Tag className="w-3 h-3 text-slate-400" />
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                        <Tag className="w-3 h-3 text-slate-400 dark:text-slate-500" />
                         {item.sizeCategoryName}
                       </span>
                       {model.model_type && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-50 text-slate-600 border border-slate-200">
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                           {model.model_type}
                         </span>
                       )}
                     </div>
 
                     {item.activeVendors.length > 0 && (
-                      <p className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-0.5 truncate">
+                      <p className="text-[11px] font-bold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-lg px-2 py-0.5 truncate">
                         الجهة الحالية: {item.activeVendors.join('، ')}
                         {item.expectedDate ? ` • متوقع ${item.expectedDate.slice(0, 10)}` : ''}
                       </p>
@@ -1666,16 +1700,16 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                 </div>
 
                 {/* Quantities per Part */}
-                <div className="rounded-2xl bg-slate-50 border border-slate-200/70 p-3 space-y-2">
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-3 space-y-2">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-slate-500">
+                    <span className="font-bold text-slate-600 dark:text-slate-300">
                       {stage === 'packaging' || stage === 'dest'
                         ? 'الأطقم التامة الجاهزة'
                         : 'الكمية المتاحة للمرحلة'}
                     </span>
-                    <strong className="font-mono font-black text-slate-900 text-sm">
+                    <strong className="font-mono font-black text-slate-900 dark:text-slate-100 text-sm">
                       {item.totalPieces.toLocaleString('en-US')}{' '}
-                      <span className="text-[10px] font-bold text-slate-500">
+                      <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
                         {stage === 'packaging' || stage === 'dest' ? 'طقم' : 'قطعة'}
                       </span>
                     </strong>
@@ -1689,8 +1723,8 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                           key={part}
                           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold border ${
                             isRelevant
-                              ? 'bg-white border-slate-300 text-slate-900 shadow-2xs'
-                              : 'bg-slate-100/70 border-slate-200 text-slate-500'
+                              ? 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-600 text-slate-900 dark:text-slate-100 shadow-2xs'
+                              : 'bg-slate-100/70 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'
                           }`}
                         >
                           <span>{PART_EMOJI[part]}</span>
@@ -1706,27 +1740,29 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                 <div className="space-y-1.5 text-[11px]">
                   {item.colors.length > 0 && (
                     <div className="flex items-center gap-1 flex-wrap">
-                      <span className="font-black text-slate-500 me-1">الألوان:</span>
+                      <span className="font-black text-slate-600 dark:text-slate-400 me-1">الألوان:</span>
                       {item.colors.slice(0, 6).map((c) => (
                         <span
                           key={c}
-                          className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-bold"
+                          className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold"
                         >
                           {c}
                         </span>
                       ))}
                       {item.colors.length > 6 && (
-                        <span className="text-slate-400 font-bold">+{item.colors.length - 6}</span>
+                        <span className="text-slate-400 dark:text-slate-500 font-bold">
+                          +{item.colors.length - 6}
+                        </span>
                       )}
                     </div>
                   )}
                   {item.sizes.length > 0 && (
                     <div className="flex items-center gap-1 flex-wrap">
-                      <span className="font-black text-slate-500 me-1">المقاسات:</span>
+                      <span className="font-black text-slate-600 dark:text-slate-400 me-1">المقاسات:</span>
                       {item.sizes.map((sz) => (
                         <span
                           key={sz}
-                          className="px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-mono font-bold text-[10px]"
+                          className="px-1.5 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 font-mono font-bold text-[10px]"
                         >
                           {sz}
                         </span>
@@ -1740,10 +1776,10 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                   <span
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-bold ${
                       item.photoStatus === 'done'
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
                         : item.photoStatus === 'sent'
-                        ? 'bg-amber-50 text-amber-800 border-amber-200'
-                        : 'bg-slate-50 text-slate-500 border-slate-200'
+                        ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
+                        : 'bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'
                     }`}
                   >
                     <Camera className="w-3.5 h-3.5" />
@@ -1759,10 +1795,10 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                   <span
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-bold ${
                       item.cardStatus === 'done'
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
                         : item.cardStatus === 'sent'
-                        ? 'bg-amber-50 text-amber-800 border-amber-200'
-                        : 'bg-slate-50 text-slate-500 border-slate-200'
+                        ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
+                        : 'bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'
                     }`}
                   >
                     <CreditCard className="w-3.5 h-3.5" />
@@ -1776,7 +1812,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                   </span>
 
                   {item.photoOutstanding > 0 && (
-                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-purple-50 text-purple-800 border border-purple-200 text-[10px] font-bold">
+                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-800/60 text-[10px] font-bold">
                       📷 {item.photoOutstanding} عينة محتجزة
                     </span>
                   )}
@@ -1786,7 +1822,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                 {(item.hasIssue || item.notesSummary) && (
                   <div className="space-y-1">
                     {item.hasIssue && (
-                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-black text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-2.5 py-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-black text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded-xl px-2.5 py-1.5">
                         <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                         {item.totalDefects > 0 && <span>توالف فرز: {item.totalDefects}</span>}
                         {item.destShortage > 0 && <span>• عجز دَست: {item.destShortage}</span>}
@@ -1794,7 +1830,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                       </div>
                     )}
                     {item.notesSummary && (
-                      <p className="text-[11px] text-slate-600 bg-slate-50 border border-slate-200/70 rounded-xl px-2.5 py-1.5 line-clamp-2">
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 line-clamp-2">
                         {item.notesSummary}
                       </p>
                     )}
@@ -1802,12 +1838,12 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                 )}
 
                 {/* Action Footer */}
-                <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
                   {canOpenUnifiedCard && (
                     <button
                       type="button"
                       onClick={() => handleOpenUnifiedCard(item)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold transition cursor-pointer"
                     >
                       <FileText className="w-3.5 h-3.5" />
                       <span>بطاقة الموديل</span>
@@ -1818,7 +1854,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                     <button
                       type="button"
                       onClick={() => handleQuickJump(item)}
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl ${cfg.accentBg} hover:opacity-95 text-white text-[11px] font-black shadow-xs transition cursor-pointer ms-auto`}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-black shadow-sm transition cursor-pointer ms-auto"
                     >
                       <span>{cfg.actionLabel}</span>
                       <ArrowUpLeft className="w-3.5 h-3.5" />
@@ -1830,12 +1866,12 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
           })}
         </div>
       ) : (
-        <div className="bg-white rounded-3xl border border-dashed border-slate-300 p-12 text-center space-y-2">
-          <StageIcon className="w-10 h-10 mx-auto text-slate-300" />
-          <p className="text-sm font-black text-slate-700">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-12 text-center space-y-2 shadow-sm">
+          <StageIcon className="w-10 h-10 mx-auto text-slate-300 dark:text-slate-600" />
+          <p className="text-sm font-black text-slate-700 dark:text-slate-200">
             لا توجد موديلات في حالة «{bucketLabel}» لمرحلة {cfg.label}
           </p>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             {hasActiveFilters
               ? 'جرّب تعديل أو مسح الفلاتر لعرض باقي الموديلات.'
               : bucket === 'ready'

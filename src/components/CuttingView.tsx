@@ -81,22 +81,22 @@ export const CuttingView: React.FC<CuttingViewProps> = ({ onOpenCuttingDetails }
       {/* Header matching original Django template */}
       <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-black text-rose-600 tracking-tight flex items-center gap-2">
+          <h2 className="text-2xl font-black text-rose-600 dark:text-rose-400 tracking-tight flex items-center gap-2">
             <span>✂️ قسم القص</span>
           </h2>
-          <p className="text-slate-500 text-sm mt-0.5">
+          <p className="text-slate-600 dark:text-slate-400 text-sm mt-0.5">
             الموديلات الجاهزة للقص والتي تم صرف قماشها وتخصيصها على بنك القص.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-full sm:w-56">
-            <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute start-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="بحث بكود الموديل أو النوع..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full ps-9 pe-3 py-2 rounded-full border border-slate-200 bg-white text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+              className="w-full ps-9 pe-3 py-2 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
           <SortBySelect
@@ -120,18 +120,18 @@ export const CuttingView: React.FC<CuttingViewProps> = ({ onOpenCuttingDetails }
           cuttingModels.map((model) => (
             <div
               key={model.id}
-              className="bg-white rounded-3xl border border-slate-200/80 shadow-xs hover:shadow-lg transition-all duration-200 overflow-hidden flex flex-col justify-between group"
+              className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md hover:border-indigo-300 dark:hover:border-indigo-500/50 transition-all duration-200 overflow-hidden flex flex-col justify-between group"
             >
-              <div className="h-56 w-full overflow-hidden bg-slate-100 relative">
+              <div className="h-56 w-full overflow-hidden bg-slate-50 dark:bg-slate-800/80 relative">
                 {model.image ? (
                   <ZoomableImage
                     src={model.image}
                     alt={model.model_code}
                     downloadName={`${model.model_code}.jpg`}
-                    className="w-full h-full object-contain bg-slate-50 group-hover:scale-105 transition-transform duration-300"
+                    className="w-full h-full object-contain bg-white dark:bg-slate-800/80 group-hover:scale-105 transition-transform duration-300"
                   />
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center text-slate-400">
+                  <div className="w-full h-full flex items-center justify-center text-slate-400 dark:text-slate-500">
                     بدون صورة
                   </div>
                 )}
@@ -142,17 +142,17 @@ export const CuttingView: React.FC<CuttingViewProps> = ({ onOpenCuttingDetails }
 
               <div className="p-5 text-center flex flex-col justify-between flex-grow">
                 <div>
-                  <h3 className="text-xl font-extrabold text-slate-900 mb-1">
+                  <h3 className="text-xl font-extrabold text-slate-900 dark:text-slate-100 mb-1">
                     موديل: {model.model_code}
                   </h3>
-                  <p className="text-xs text-slate-500 font-semibold mb-4">
+                  <p className="text-xs text-slate-600 dark:text-slate-400 font-semibold mb-4">
                     النوع: {model.model_type || 'غير محدد'}
                   </p>
                 </div>
 
                 <button
                   onClick={() => onOpenCuttingDetails(model.id)}
-                  className="w-full py-2.5 px-4 rounded-full bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition shadow-md shadow-rose-600/20"
+                  className="w-full py-2.5 px-4 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition shadow-sm cursor-pointer"
                 >
                   تسجيل القص
                 </button>
@@ -160,10 +160,10 @@ export const CuttingView: React.FC<CuttingViewProps> = ({ onOpenCuttingDetails }
             </div>
           ))
         ) : (
-          <div className="col-span-full py-16 text-center bg-white rounded-3xl border border-slate-200/80 p-8 text-slate-400">
-            <Scissors className="w-12 h-12 mx-auto mb-2 text-rose-300" />
-            <p className="font-bold text-slate-700 text-base">لا توجد طلبيات جاهزة للقص حالياً.</p>
-            <p className="text-xs text-slate-400 mt-1">
+          <div className="col-span-full py-16 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-8 text-slate-400">
+            <Scissors className="w-12 h-12 mx-auto mb-2 text-rose-300 dark:text-rose-700" />
+            <p className="font-bold text-slate-700 dark:text-slate-200 text-base">لا توجد طلبيات جاهزة للقص حالياً.</p>
+            <p className="text-xs text-slate-400 dark:text-slate-400 mt-1">
               يتم تحويل الموديلات إلى هذا القسم تلقائياً بمجرد صرف أقمشتها من شاشة تفاصيل الموديل.
             </p>
           </div>
@@ -175,11 +175,11 @@ export const CuttingView: React.FC<CuttingViewProps> = ({ onOpenCuttingDetails }
       {effectiveShowCompleted && (
         <div className="space-y-4 pt-2">
           <div className="flex items-center gap-3">
-            <span className="h-px flex-grow bg-slate-200" />
-            <h3 className="text-sm font-black text-slate-700 whitespace-nowrap">
+            <span className="h-px flex-grow bg-slate-200 dark:bg-slate-800" />
+            <h3 className="text-sm font-black text-slate-700 dark:text-slate-300 whitespace-nowrap">
               الموديلات السابقة / المنتهية من قسم القص ({endedModels.length})
             </h3>
-            <span className="h-px flex-grow bg-slate-200" />
+            <span className="h-px flex-grow bg-slate-200 dark:bg-slate-800" />
           </div>
 
           {endedModels.length > 0 ? (
@@ -187,41 +187,41 @@ export const CuttingView: React.FC<CuttingViewProps> = ({ onOpenCuttingDetails }
               {endedModels.map((model) => (
                 <div
                   key={model.id}
-                  className="bg-slate-50/90 rounded-3xl border-2 border-dashed border-slate-300 shadow-xs overflow-hidden flex flex-col justify-between"
+                  className="bg-slate-50/90 dark:bg-slate-900/70 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 shadow-sm overflow-hidden flex flex-col justify-between"
                 >
-                  <div className="h-44 w-full overflow-hidden bg-slate-100 relative">
+                  <div className="h-44 w-full overflow-hidden bg-slate-100 dark:bg-slate-800/80 relative">
                     {model.image ? (
                       <ZoomableImage
                         src={model.image}
                         alt={model.model_code}
                         downloadName={`${model.model_code}.jpg`}
-                        className="w-full h-full object-contain bg-white grayscale-[55%] opacity-90"
+                        className="w-full h-full object-contain bg-white dark:bg-slate-800/80 grayscale-[55%] opacity-90"
                       />
                     ) : (
-                      <div className="w-full h-full flex items-center justify-center text-slate-400 text-xs">
+                      <div className="w-full h-full flex items-center justify-center text-slate-400 dark:text-slate-500 text-xs">
                         بدون صورة
                       </div>
                     )}
-                    <span className="absolute top-3 end-3 px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-700 text-white">
+                    <span className="absolute top-3 end-3 px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-700 dark:bg-slate-800 text-white dark:text-slate-200 border border-slate-600 dark:border-slate-700">
                       {model.status}
                     </span>
                   </div>
                   <div className="p-4 space-y-2 text-center">
                     <EndedModelBadge currentStage={currentStageLabel(model)} />
-                    <h3 className="text-lg font-extrabold text-slate-800">
+                    <h3 className="text-lg font-extrabold text-slate-900 dark:text-slate-100">
                       موديل: {model.model_code}
                     </h3>
-                    <p className="text-xs text-slate-500 font-semibold">
+                    <p className="text-xs text-slate-600 dark:text-slate-400 font-semibold">
                       النوع: {model.model_type || 'غير محدد'}
                     </p>
                     <div className="pt-1 space-y-1.5">
-                      <div className="w-full py-2 px-4 rounded-full bg-slate-200 text-slate-600 border border-slate-300 font-bold text-xs text-center cursor-not-allowed inline-flex items-center justify-center gap-1.5">
+                      <div className="w-full py-2 px-4 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-300 dark:border-slate-700 font-bold text-xs text-center cursor-not-allowed inline-flex items-center justify-center gap-1.5">
                         <Lock className="w-3.5 h-3.5" />
                         <span>تم الانتهاء وخرج بالفعل من هذه المرحلة</span>
                       </div>
                       <button
                         onClick={() => onOpenCuttingDetails(model.id)}
-                        className="w-full py-2 px-4 rounded-full border border-slate-400 text-slate-700 hover:bg-slate-700 hover:text-white font-bold text-xs transition cursor-pointer"
+                        className="w-full py-2 px-4 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 font-bold text-xs transition cursor-pointer"
                       >
                         عرض التفاصيل
                       </button>
@@ -231,7 +231,7 @@ export const CuttingView: React.FC<CuttingViewProps> = ({ onOpenCuttingDetails }
               ))}
             </div>
           ) : (
-            <div className="py-8 text-center bg-white rounded-3xl border border-dashed border-slate-300 text-slate-400 text-sm font-bold">
+            <div className="py-8 text-center bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 text-slate-400 dark:text-slate-400 text-sm font-bold">
               لا توجد موديلات منتهية من قسم القص حالياً.
             </div>
           )}

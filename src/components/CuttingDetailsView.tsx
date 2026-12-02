@@ -172,11 +172,11 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
 
   if (!model) {
     return (
-      <div className="bg-white rounded-3xl p-8 text-center text-slate-500 border border-slate-200">
-        <p className="font-bold text-lg text-slate-700">الموديل غير موجود</p>
+      <div className="bg-white dark:bg-slate-900 rounded-2xl p-8 text-center text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <p className="font-bold text-lg text-slate-700 dark:text-slate-200">الموديل غير موجود</p>
         <button
           onClick={onBack}
-          className="mt-4 px-6 py-2 rounded-full bg-slate-900 text-white font-bold text-xs"
+          className="mt-4 px-6 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition cursor-pointer"
         >
           العودة لقائمة القص
         </button>
@@ -564,7 +564,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
       <div className="flex items-center justify-between flex-wrap gap-3">
         <button
           onClick={onBack}
-          className="inline-flex items-center gap-2 text-sm font-extrabold text-rose-600 hover:text-rose-800 transition cursor-pointer"
+          className="inline-flex items-center gap-2 text-sm font-extrabold text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 transition cursor-pointer"
         >
           <ArrowRight className="w-4 h-4" />
           <span>← العودة لقائمة القص</span>
@@ -575,7 +575,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
             type="button"
             onClick={handlePrintCuttingOrder}
             title="طباعة ورقة أوردر القص الرسمية"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs shadow-md shadow-slate-900/20 transition cursor-pointer"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-extrabold text-xs shadow-xs transition cursor-pointer"
           >
             <Printer className="w-4 h-4" />
             <span>🖨️ طباعة أوردر القص</span>
@@ -585,7 +585,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
             <button
               type="button"
               onClick={() => setIsAddingSpread((prev) => !prev)}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs shadow-md shadow-rose-600/20 transition cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs shadow-sm transition cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>+ إضافة فرشة جديدة (Add Spread)</span>
@@ -595,8 +595,8 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
       </div>
 
       {/* Garment part selector — each part is cut & counted independently */}
-      <div className="flex items-center gap-2 flex-wrap bg-white rounded-2xl border border-slate-200/80 px-4 py-3 shadow-xs">
-        <span className="text-xs font-extrabold text-slate-500">القطعة:</span>
+      <div className="flex items-center gap-2 flex-wrap bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-4 py-3 shadow-sm">
+        <span className="text-xs font-extrabold text-slate-500 dark:text-slate-400">القطعة:</span>
         {modelParts.map((part) => (
           <button
             key={part}
@@ -604,8 +604,8 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
             onClick={() => handleSelectPart(part)}
             className={`px-4 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
               selectedPart === part
-                ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
-                : 'bg-white text-slate-600 border-slate-300 hover:border-rose-400'
+                ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                : 'bg-white dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500'
             }`}
           >
             {getPartLabel(part)}
@@ -614,29 +614,29 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
             </span>
           </button>
         ))}
-        <span className="ms-auto text-[11px] font-bold text-rose-700">
+        <span className="ms-auto text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
           إجمالي هذه القطعة: {totalPiecesProduced.toLocaleString('en-US')} قطعة
         </span>
       </div>
 
       {/* TOP INFORMATIONAL CARD */}
-      <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div className="flex items-center gap-5">
-          <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 shrink-0 shadow-xs">
+          <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl overflow-hidden bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 shrink-0 shadow-xs">
             <ZoomableImage
               src={model.image}
               alt={model.model_code}
               downloadName={`${model.model_code}.jpg`}
-              className="w-full h-full object-contain bg-white"
+              className="w-full h-full object-contain bg-white dark:bg-slate-800/80"
             />
           </div>
 
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-2xl font-black text-slate-900 tracking-tight">
+              <h1 className="text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
                 موديل: {model.model_code}
               </h1>
-              <span className="px-3 py-0.5 rounded-full text-xs font-black bg-rose-50 text-rose-700 border border-rose-200">
+              <span className="px-3 py-0.5 rounded-full text-xs font-black bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60">
                 {model.status}
               </span>
               {isAllCuttingCompleted && (
@@ -644,19 +644,19 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
               )}
             </div>
 
-            <p className="text-xs text-slate-500 font-semibold">
+            <p className="text-xs text-slate-600 dark:text-slate-400 font-semibold">
               النوع والتصنيف:{' '}
-              <strong className="text-slate-800">{model.model_type || 'أولادي'}</strong>
+              <strong className="text-slate-900 dark:text-slate-100">{model.model_type || 'أولادي'}</strong>
             </p>
 
             {/* Approved sizes for the model (Sizes Badges) */}
             <div className="flex items-center gap-1.5 flex-wrap pt-1">
-              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-slate-500">
-                <Ruler className="w-3.5 h-3.5 text-rose-600" />
+              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-slate-500 dark:text-slate-400">
+                <Ruler className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                 المقاسات المعتمدة:
               </span>
               {sizeCategoryName && (
-                <span className="px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-[11px] font-black border border-rose-700">
+                <span className="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-black border border-indigo-700">
                   {sizeCategoryName}
                 </span>
               )}
@@ -664,31 +664,31 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                 modelSizes.map((s) => (
                   <span
                     key={s}
-                    className="px-2.5 py-0.5 rounded-lg bg-rose-50 text-rose-800 border border-rose-200 text-[11px] font-black"
+                    className="px-2.5 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 text-[11px] font-black"
                   >
                     {s}
                   </span>
                 ))
               ) : (
-                <span className="text-[11px] font-bold text-slate-400">غير محددة</span>
+                <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500">غير محددة</span>
               )}
             </div>
 
             {/* Design & Marker Details */}
             <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
               {model.main_marker_url && (
-                <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-mono font-bold border border-slate-200">
+                <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-mono font-bold border border-slate-200 dark:border-slate-700">
                   ماركر القص: {model.main_marker_url}
                 </span>
               )}
               {model.print_marker_url && (
-                <span className="px-2.5 py-1 rounded-lg bg-teal-50 text-teal-800 font-mono font-bold border border-teal-200">
+                <span className="px-2.5 py-1 rounded-lg bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-300 font-mono font-bold border border-teal-200 dark:border-teal-800/60">
                   ماركر الطباعة: {model.print_marker_url}
                 </span>
               )}
               {model.notes_shirt && (
                 <span
-                  className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-800 font-bold border border-blue-200 line-clamp-1 max-w-[220px]"
+                  className="px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300 font-bold border border-blue-200 dark:border-blue-800/60 line-clamp-1 max-w-[220px]"
                   title={model.notes_shirt}
                 >
                   ملاحظات تيشرت: {model.notes_shirt}
@@ -696,7 +696,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
               )}
               {model.notes_pants && (
                 <span
-                  className="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-800 font-bold border border-indigo-200 line-clamp-1 max-w-[220px]"
+                  className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300 font-bold border border-indigo-200 dark:border-indigo-800/60 line-clamp-1 max-w-[220px]"
                   title={model.notes_pants}
                 >
                   ملاحظات بنطلون: {model.notes_pants}
@@ -704,7 +704,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
               )}
               {model.notes_jacket && (
                 <span
-                  className="px-2.5 py-1 rounded-lg bg-violet-50 text-violet-800 font-bold border border-violet-200 line-clamp-1 max-w-[220px]"
+                  className="px-2.5 py-1 rounded-lg bg-violet-50 dark:bg-violet-950/40 text-violet-800 dark:text-violet-300 font-bold border border-violet-200 dark:border-violet-800/60 line-clamp-1 max-w-[220px]"
                   title={model.notes_jacket}
                 >
                   ملاحظات جاكيت: {model.notes_jacket}
@@ -715,17 +715,17 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
         </div>
 
         {/* Target Cut Quantity & Progress Card */}
-        <div className="bg-gradient-to-r from-rose-50 to-pink-50 p-4 rounded-2xl border-2 border-rose-200 min-w-[260px] text-center shrink-0 w-full md:w-auto">
-          <div className="flex items-center justify-between text-xs font-bold text-rose-900 mb-1">
+        <div className="bg-indigo-50/70 dark:bg-indigo-950/30 p-4 rounded-2xl border border-indigo-200 dark:border-indigo-800/60 min-w-[260px] text-center shrink-0 w-full md:w-auto">
+          <div className="flex items-center justify-between text-xs font-bold text-indigo-900 dark:text-indigo-200 mb-1">
             <span>العدد المستهدف للقص:</span>
-            <span className="text-lg font-black text-rose-950 font-mono">
+            <span className="text-lg font-black text-indigo-950 dark:text-indigo-100 font-mono">
               {model.target_cut_quantity || 100} قطعة
             </span>
           </div>
 
-          <div className="w-full bg-rose-200 h-2.5 rounded-full overflow-hidden my-2">
+          <div className="w-full bg-indigo-200 dark:bg-indigo-900/60 h-2.5 rounded-full overflow-hidden my-2">
             <div
-              className="bg-rose-600 h-full rounded-full transition-all duration-300"
+              className="bg-indigo-600 h-full rounded-full transition-all duration-300"
               style={{
                 width: `${Math.min(
                   100,
@@ -735,16 +735,16 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
             />
           </div>
 
-          <div className="flex items-center justify-between text-[11px] font-extrabold text-slate-600">
+          <div className="flex items-center justify-between text-[11px] font-extrabold text-slate-600 dark:text-slate-300">
             <span>
               المنفذ حتى الآن:{' '}
-              <strong className="text-rose-700 font-black">{totalPiecesProduced}</strong>
+              <strong className="text-indigo-700 dark:text-indigo-300 font-black">{totalPiecesProduced}</strong>
             </span>
             <span>
               عدد الفرشات:{' '}
-              <strong className="text-rose-800">{basicPartRecords.length}</strong>
+              <strong className="text-indigo-800 dark:text-indigo-200">{basicPartRecords.length}</strong>
               {subCutPartRecords.length > 0 && (
-                <span className="text-amber-700 font-black">
+                <span className="text-amber-700 dark:text-amber-300 font-black">
                   {' '}
                   (+{subCutPartRecords.length} فرعية)
                 </span>
@@ -763,13 +763,13 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
 
       {/* Design Notes Card — notes written for the model in the Design section */}
       {model.design_notes && (
-        <div className="bg-amber-50/70 rounded-3xl border border-amber-200 p-4 shadow-xs flex items-start gap-3">
-          <span className="w-9 h-9 rounded-xl bg-amber-100 border border-amber-200 flex items-center justify-center shrink-0">
-            <StickyNote className="w-4 h-4 text-amber-700" />
+        <div className="bg-amber-50/70 dark:bg-amber-950/30 rounded-2xl border border-amber-200 dark:border-amber-800/60 p-4 shadow-xs flex items-start gap-3">
+          <span className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-900/50 border border-amber-200 dark:border-amber-800/60 flex items-center justify-center shrink-0">
+            <StickyNote className="w-4 h-4 text-amber-700 dark:text-amber-300" />
           </span>
           <div className="min-w-0">
-            <p className="text-[11px] font-black text-amber-800 mb-1">📝 ملاحظات التصميم</p>
-            <p className="text-sm font-bold text-slate-800 whitespace-pre-wrap break-words leading-relaxed">
+            <p className="text-[11px] font-black text-amber-800 dark:text-amber-300 mb-1">📝 ملاحظات التصميم</p>
+            <p className="text-sm font-bold text-slate-800 dark:text-slate-200 whitespace-pre-wrap break-words leading-relaxed">
               {model.design_notes}
             </p>
           </div>
@@ -778,22 +778,22 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
 
       {/* Surplus Fabric Return Card — إرجاع ما لم يُستخدم من الأقمشة المصروفة للقص */}
       {returnableReqs.length > 0 && (
-        <div className="bg-white rounded-3xl p-5 border border-emerald-200/90 shadow-xs">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-emerald-200 dark:border-emerald-800/60 shadow-sm">
           <div className="flex items-start justify-between gap-3 flex-wrap mb-3">
             <div className="flex items-center gap-2.5">
-              <span className="w-9 h-9 rounded-xl bg-emerald-100 border border-emerald-200 flex items-center justify-center shrink-0">
-                <RotateCcw className="w-4 h-4 text-emerald-700" />
+              <span className="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-center shrink-0">
+                <RotateCcw className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
               </span>
               <div>
-                <h2 className="text-sm font-black text-emerald-900">
+                <h2 className="text-sm font-black text-emerald-900 dark:text-emerald-300">
                   ↩️ إرجاع فائض الأقمشة إلى المخزن
                 </h2>
-                <p className="text-[11px] font-bold text-slate-500">
+                <p className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
                   يُحسب المستهلك تلقائياً من الفرشات المسجلة — عدّل العيوب وصافي الفائض ثم أرجعه للمخزن
                 </p>
               </div>
             </div>
-            <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-black">
+            <span className="px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 text-[10px] font-black">
               {returnableReqs.length.toLocaleString('en-US')} بند قابل للإرجاع
             </span>
           </div>
@@ -809,31 +809,31 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
               return (
                 <div
                   key={req.id}
-                  className="rounded-2xl border border-emerald-100 bg-emerald-50/40 p-3 flex flex-col gap-2.5"
+                  className="rounded-xl border border-emerald-200/80 dark:border-emerald-800/50 bg-emerald-50/40 dark:bg-emerald-950/20 p-3 flex flex-col gap-2.5"
                 >
                   <div className="min-w-0">
-                    <p className="text-[11px] font-black text-emerald-950 truncate">
+                    <p className="text-[11px] font-black text-emerald-950 dark:text-emerald-200 truncate">
                       {fab?.name || 'خامة غير معروفة'}
                       {col ? (
-                        <span className="text-emerald-700 font-bold">
+                        <span className="text-emerald-700 dark:text-emerald-400 font-bold">
                           {' '}• {col.color_code}
                           {col.color_name ? ` (${col.color_name})` : ''}
                         </span>
                       ) : null}
                     </p>
-                    <p className="text-[10px] font-bold text-slate-500">{req.part_name}</p>
+                    <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400">{req.part_name}</p>
                   </div>
 
                   <div className="grid grid-cols-2 gap-1.5 text-center">
-                    <div className="rounded-lg bg-white border border-slate-200 px-2 py-1.5">
-                      <p className="text-[9px] font-bold text-slate-500">المصروف للقص</p>
-                      <p className="text-[12px] font-black text-slate-800">
+                    <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2 py-1.5">
+                      <p className="text-[9px] font-bold text-slate-500 dark:text-slate-400">المصروف للقص</p>
+                      <p className="text-[12px] font-black text-slate-900 dark:text-slate-100">
                         {fmtQty(issued)} {unit}
                       </p>
                     </div>
-                    <div className="rounded-lg bg-white border border-rose-200 px-2 py-1.5">
-                      <p className="text-[9px] font-bold text-slate-500">المستهلك في الفرشات</p>
-                      <p className="text-[12px] font-black text-rose-700">
+                    <div className="rounded-lg bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800/60 px-2 py-1.5">
+                      <p className="text-[9px] font-bold text-slate-500 dark:text-slate-400">المستهلك في الفرشات</p>
+                      <p className="text-[12px] font-black text-rose-700 dark:text-rose-400">
                         {fmtQty(consumed)} {unit}
                       </p>
                     </div>
@@ -843,7 +843,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                     <>
                       <div className="grid grid-cols-2 gap-1.5">
                         <label className="block">
-                          <span className="block text-[10px] font-extrabold text-amber-800 mb-1">
+                          <span className="block text-[10px] font-extrabold text-amber-800 dark:text-amber-300 mb-1">
                             عيوب القماش ({unit || 'وحدة'})
                           </span>
                           <input
@@ -852,11 +852,11 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                             step="0.01"
                             value={draft.defect}
                             onChange={(event) => handleSurplusDefectChange(req, event.target.value)}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 focus:border-amber-500 focus:ring-2 focus:ring-amber-200 outline-none text-xs font-black text-slate-800 bg-white"
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-200 dark:focus:ring-amber-900/50 outline-none text-xs font-black text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                           />
                         </label>
                         <label className="block">
-                          <span className="block text-[10px] font-extrabold text-emerald-800 mb-1">
+                          <span className="block text-[10px] font-extrabold text-emerald-800 dark:text-emerald-300 mb-1">
                             صافي الفائض للإرجاع
                           </span>
                           <input
@@ -866,7 +866,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                             step="0.01"
                             value={net}
                             onChange={(event) => setSurplusDraftField(req.id, { net: event.target.value })}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-xs font-black text-slate-800 bg-white"
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 dark:focus:ring-emerald-900/50 outline-none text-xs font-black text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
                           />
                         </label>
                       </div>
@@ -877,12 +877,12 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                           value={draft.notes}
                           onChange={(event) => setSurplusDraftField(req.id, { notes: event.target.value })}
                           placeholder="ملاحظات الإرجاع (اختياري)"
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-[11px] font-bold text-slate-700 bg-white"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 dark:focus:ring-emerald-900/50 outline-none text-[11px] font-bold text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 bg-white dark:bg-slate-800/80"
                         />
                       )}
 
                       {!isValid && (
-                        <p className="text-[9px] font-bold text-rose-600">
+                        <p className="text-[9px] font-bold text-rose-600 dark:text-rose-400">
                           يجب أن يكون (صافي الفائض + العيوب) أكبر من صفر ولا يتجاوز المصروف.
                         </p>
                       )}
@@ -898,7 +898,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                       </button>
                     </>
                   ) : (
-                    <p className="text-[10px] font-bold text-slate-400">
+                    <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500">
                       🔒 إرجاع الفائض يتطلب صلاحية تعديل القص أو تعديل مخزن القماش.
                     </p>
                   )}
@@ -911,16 +911,16 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Col 5: Spread (الفرشة) Input Form */}
-        <div className="lg:col-span-5 bg-white rounded-3xl p-6 border border-slate-200/80 shadow-xs border-t-4 border-t-rose-600 flex flex-col justify-between">
+        <div className="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm border-t-4 border-t-indigo-600 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-base font-extrabold text-rose-600 flex items-center gap-2">
+              <h2 className="text-base font-extrabold text-indigo-700 dark:text-indigo-400 flex items-center gap-2">
                 <Layers className="w-5 h-5" />
                 <span>
                   📝 تسجيل فرشة قص جديدة — {getPartLabel(selectedPart)} (فرشة #{partRecords.length + 1})
                 </span>
               </h2>
-              <span className="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-black">
+              <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 text-[11px] font-black">
                 نظام الفرشات
               </span>
             </div>
@@ -930,8 +930,8 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                 <form onSubmit={handleSubmitSpread} className="space-y-4">
                   {/* Step 0: Which garment part this spread belongs to */}
                   {modelParts.length > 1 && (
-                    <div className="p-3.5 rounded-2xl bg-rose-50/60 border border-rose-200 space-y-2">
-                      <label className="block text-xs font-extrabold text-rose-900">
+                    <div className="p-3.5 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 space-y-2">
+                      <label className="block text-xs font-extrabold text-indigo-900 dark:text-indigo-200">
                         0️⃣ هذه الفرشة خاصة بـ
                       </label>
                       <div className="flex flex-wrap gap-2">
@@ -942,8 +942,8 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                             onClick={() => handleSelectPart(part)}
                             className={`px-4 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
                               selectedPart === part
-                                ? 'bg-rose-600 text-white border-rose-600'
-                                : 'bg-white text-slate-600 border-slate-300 hover:border-rose-400'
+                                ? 'bg-indigo-600 text-white border-indigo-600'
+                                : 'bg-white dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500'
                             }`}
                           >
                             {getPartLabel(part)}
@@ -954,8 +954,8 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                   )}
 
                   {/* Step 0.5: نوع الفرشة — قطعة أساسية أم قصة / جزء فرعي */}
-                  <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-300 space-y-2">
-                    <label className="block text-xs font-extrabold text-amber-950">
+                  <div className="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 space-y-2">
+                    <label className="block text-xs font-extrabold text-amber-950 dark:text-amber-200">
                       نوع هذه الفرشة
                     </label>
                     <div className="grid grid-cols-2 gap-2">
@@ -965,7 +965,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                         className={`px-3 py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
                           !isSubCut
                             ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                            : 'bg-white text-slate-600 border-slate-300 hover:border-emerald-400'
+                            : 'bg-white dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:border-emerald-400 dark:hover:border-emerald-500'
                         }`}
                       >
                         🧵 قطعة أساسية (تُجمع على العدد)
@@ -976,7 +976,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                         className={`px-3 py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
                           isSubCut
                             ? 'bg-amber-500 text-white border-amber-500 shadow-xs'
-                            : 'bg-white text-slate-600 border-slate-300 hover:border-amber-400'
+                            : 'bg-white dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:border-amber-400 dark:hover:border-amber-500'
                         }`}
                       >
                         🧩 قصة / جزء فرعي (قماش فقط)
@@ -989,9 +989,9 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                           value={subCutLabel}
                           onChange={(e) => setSubCutLabel(e.target.value)}
                           placeholder={`اسم القصة الفرعية (مثال: قصة ${getPartLabel(selectedPart)})`}
-                          className="w-full px-3 py-2 rounded-xl bg-white border border-amber-300 text-xs font-bold focus:ring-2 focus:ring-amber-500 focus:outline-hidden"
+                          className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800/80 border border-amber-300 dark:border-amber-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs font-bold focus:ring-2 focus:ring-amber-500 focus:outline-hidden"
                         />
-                        <p className="text-[10px] font-bold text-amber-800 leading-relaxed">
+                        <p className="text-[10px] font-bold text-amber-800 dark:text-amber-300 leading-relaxed">
                           ⚠️ قماش ووزن هذه الفرشة يُحسبان في مخزون القماش والتكلفة، لكن قطعها
                           لا تُضاف إلى العدد المقصوص ولا إلى تقارير الإنتاج ولا خانات العد التلقائي.
                         </p>
@@ -1000,8 +1000,8 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                   </div>
 
                   {/* Step 1: Spreader Name (اسم الشخص الذي قام بالفرش) */}
-                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/90 space-y-2">
-                    <label className="block text-xs font-extrabold text-slate-800">
+                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+                    <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-200">
                       1️⃣ اسم الشخص الذي قام بالفرش (الفَرّاش - Spreader) *
                     </label>
                     <div className="relative">
@@ -1011,23 +1011,23 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                         value={spreaderName}
                         onChange={(e) => setSpreaderName(e.target.value)}
                         placeholder="اكتب اسم عامل الفرش المسؤول عن هذه الفرشة..."
-                        className="w-full px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-xs font-bold focus:ring-2 focus:ring-rose-500 focus:outline-hidden"
+                        className="w-full px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
                       />
-                      <User className="w-4 h-4 text-slate-400 absolute end-3 top-1/2 -translate-y-1/2" />
+                      <User className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute end-3 top-1/2 -translate-y-1/2" />
                     </div>
                   </div>
 
                   {/* Step 2: Colors and Layers inside this Spread (الألوان وعدد الراقات داخل الفرشة) */}
-                  <div className="p-4 rounded-2xl bg-rose-50/40 border border-rose-200/80 space-y-3">
+                  <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
                     <div className="flex items-center justify-between">
-                      <label className="text-xs font-extrabold text-rose-950 flex items-center gap-1.5">
-                        <Palette className="w-4 h-4 text-rose-600" />
+                      <label className="text-xs font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                        <Palette className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                         <span>2️⃣ الألوان وعدد الراقات في هذه الفرشة *</span>
                       </label>
                       <button
                         type="button"
                         onClick={handleAddColorRow}
-                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold transition cursor-pointer shadow-2xs"
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold transition cursor-pointer shadow-2xs"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>إضافة لون بالفرشة</span>
@@ -1038,17 +1038,17 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                       {spreadLayers.map((layerRow, idx) => (
                         <div
                           key={idx}
-                          className="p-3 rounded-xl bg-white border border-rose-200/80 shadow-2xs flex flex-col gap-2"
+                          className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xs flex flex-col gap-2"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-black text-rose-700 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200">
+                            <span className="text-[11px] font-black text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 rounded-md border border-indigo-200 dark:border-indigo-800/60">
                               اللون #{idx + 1}
                             </span>
                             {spreadLayers.length > 1 && (
                               <button
                                 type="button"
                                 onClick={() => handleRemoveColorRow(idx)}
-                                className="text-slate-400 hover:text-rose-600 transition p-1 cursor-pointer"
+                                className="text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition p-1 cursor-pointer"
                                 title="حذف هذا اللون من الفرشة"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -1058,7 +1058,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
 
                           <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
                             <div className="sm:col-span-7">
-                              <label className="block text-[10px] font-bold text-slate-500 mb-1">
+                              <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-1">
                                 اللون / القطعة ({getPartLabel(selectedPart)})
                               </label>
                               {(layerRow.isCustomColor ||
@@ -1074,7 +1074,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                                       handleLayerChange(idx, 'color_name', e.target.value)
                                     }
                                     placeholder="اكتب اللون يدوياً (مثال: كحلي غامق)..."
-                                    className="w-full px-3 py-2 rounded-lg border border-amber-300 bg-amber-50/40 text-xs font-bold focus:ring-2 focus:ring-amber-500 focus:outline-hidden"
+                                    className="w-full px-3 py-2 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50/40 dark:bg-amber-950/30 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs font-bold focus:ring-2 focus:ring-amber-500 focus:outline-hidden"
                                   />
                                   <button
                                     type="button"
@@ -1092,7 +1092,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                                       )
                                     }
                                     title="الرجوع لألوان هذه القطعة"
-                                    className="shrink-0 px-2 py-2 rounded-lg bg-white border border-slate-300 text-slate-500 hover:text-rose-600 text-[10px] font-bold cursor-pointer"
+                                    className="shrink-0 px-2 py-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 text-[10px] font-bold cursor-pointer"
                                   >
                                     ✕
                                   </button>
@@ -1102,7 +1102,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                                   required
                                   value={layerRow.color_name}
                                   onChange={(e) => handleColorSelectChange(idx, e.target.value)}
-                                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold focus:ring-2 focus:ring-rose-500 focus:outline-hidden bg-white"
+                                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-hidden bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100"
                                 >
                                   <option value="">-- اختر لون من ألوان هذه القطعة --</option>
                                   {availableColors.map((colOption) => (
@@ -1116,7 +1116,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                                 </select>
                               )}
                               {!hasRegisteredColors && (
-                                <span className="block mt-1 text-[10px] font-bold text-amber-700">
+                                <span className="block mt-1 text-[10px] font-bold text-amber-700 dark:text-amber-300">
                                   ⚠️ لا توجد ألوان مسجلة لهذه القطعة في التصميم — أضفها من شاشة
                                   الموديل أو اكتب اللون يدوياً.
                                 </span>
@@ -1124,7 +1124,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                             </div>
 
                             <div className="sm:col-span-5">
-                              <label className="block text-[10px] font-bold text-slate-500 mb-1">
+                              <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-1">
                                 عدد الراقات (مثال: 50 راق)
                               </label>
                               <input
@@ -1140,7 +1140,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                                   )
                                 }
                                 placeholder="عدد الراقات"
-                                className="w-full px-3 py-2 rounded-lg border border-rose-300 bg-rose-50/30 text-xs text-center font-black text-rose-900 focus:ring-2 focus:ring-rose-500 focus:outline-hidden"
+                                className="w-full px-3 py-2 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-indigo-50/30 dark:bg-indigo-950/30 text-xs text-center font-black text-indigo-900 dark:text-indigo-200 placeholder-slate-400 dark:placeholder-slate-500 focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
                               />
                             </div>
                           </div>
@@ -1155,20 +1155,20 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                         value={customColorInput}
                         onChange={(e) => setCustomColorInput(e.target.value)}
                         placeholder="إضافة لون آخر سريع (مثال: كحلي، أسود)..."
-                        className="flex-grow px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] focus:outline-hidden focus:border-rose-400"
+                        className="flex-grow px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-[11px] focus:outline-hidden focus:border-indigo-500"
                       />
                       <button
                         type="button"
                         onClick={handleAddCustomColorRow}
-                        className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-bold cursor-pointer shrink-0"
+                        className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold cursor-pointer shrink-0 transition"
                       >
                         + أضف للفرشة
                       </button>
                     </div>
 
-                    <div className="pt-2 border-t border-rose-200/60 flex items-center justify-between text-xs font-extrabold text-rose-900">
+                    <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs font-extrabold text-slate-900 dark:text-slate-100">
                       <span>إجمالي راقات هذه الفرشة:</span>
-                      <span className="px-3 py-0.5 rounded-full bg-rose-600 text-white font-black">
+                      <span className="px-3 py-0.5 rounded-full bg-indigo-600 text-white font-black">
                         {currentSpreadTotalLayers} راق
                       </span>
                     </div>
@@ -1178,7 +1178,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                   <div className="space-y-3">
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                           عدد القطع في الراق *
                         </label>
                         <input
@@ -1190,12 +1190,12 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                             setPiecesPerLayer(parseInt(e.target.value) || 0)
                           }
                           placeholder="مثال: 4 قطع بالراق"
-                          className="w-full px-4 py-2.5 rounded-xl border-2 border-rose-300 bg-rose-50/30 text-sm text-center font-black text-rose-900 focus:ring-2 focus:ring-rose-500 focus:outline-hidden"
+                          className="w-full px-4 py-2.5 rounded-xl border-2 border-indigo-300 dark:border-indigo-700 bg-indigo-50/30 dark:bg-indigo-950/30 text-sm text-center font-black text-indigo-900 dark:text-indigo-200 placeholder-slate-400 dark:placeholder-slate-500 focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                           وزن الراق الواحد (كجم) *
                         </label>
                         <input
@@ -1208,31 +1208,31 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                             setLayerWeight(parseFloat(e.target.value) || 0)
                           }
                           placeholder="وزن الراق للتسعير"
-                          className="w-full px-4 py-2.5 rounded-xl border-2 border-blue-300 bg-blue-50/30 text-sm text-center font-black text-blue-900 focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+                          className="w-full px-4 py-2.5 rounded-xl border-2 border-blue-300 dark:border-blue-700 bg-blue-50/30 dark:bg-blue-950/30 text-sm text-center font-black text-blue-900 dark:text-blue-200 placeholder-slate-400 dark:placeholder-slate-500 focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
                         />
                       </div>
                     </div>
 
                     {/* Automatic Cut Pieces Calculation Box */}
-                    <div className="p-3 rounded-2xl bg-slate-900 text-white flex items-center justify-between text-xs shadow-xs">
-                      <div className="flex items-center gap-2">
-                        <Calculator className="w-4 h-4 text-rose-400 shrink-0" />
+                    <div className="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 text-indigo-950 dark:text-indigo-100 flex items-center justify-between text-xs shadow-xs">
+                      <div className="flex items-center gap-2 font-bold">
+                        <Calculator className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
                         <span>
                           {isSubCut
                             ? `قطع القصة الفرعية (قماش فقط = ${currentSpreadTotalLayers} راق × ${piecesPerLayer || 0}):`
                             : `عدد القطع المقصوصة (تلقائي = ${currentSpreadTotalLayers} راق × ${piecesPerLayer || 0} قطع بالراق):`}
                         </span>
                       </div>
-                      <span className="px-3 py-1 rounded-full bg-rose-600 text-white font-black text-sm">
+                      <span className="px-3 py-1 rounded-full bg-indigo-600 text-white font-black text-sm shrink-0">
                         {calculatedPiecesCount} قطعة
                       </span>
                     </div>
                   </div>
 
                   {/* Step 4: Cutter Name at the end of the Spread details (اسم المقصدار للفرشة كلها مرة واحدة) */}
-                  <div className="p-3.5 rounded-2xl bg-emerald-50/60 border-2 border-emerald-300 space-y-2">
-                    <label className="block text-xs font-extrabold text-emerald-950 flex items-center gap-1.5">
-                      <Scissors className="w-4 h-4 text-emerald-700" />
+                  <div className="p-3.5 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800/60 space-y-2">
+                    <label className="block text-xs font-extrabold text-emerald-950 dark:text-emerald-200 flex items-center gap-1.5">
+                      <Scissors className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
                       <span>
                         3️⃣ اسم المقصدار / القاصص (للفرشة بالكامل مرة واحدة) *
                       </span>
@@ -1244,14 +1244,14 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                         value={cutterName}
                         onChange={(e) => setCutterName(e.target.value)}
                         placeholder="اسم المقصدار الذي قام بقص هذه الفرشة بالكامل..."
-                        className="w-full px-4 py-2.5 rounded-xl bg-white border border-emerald-400 text-xs font-black text-slate-900 focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                        className="w-full px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800/80 border border-emerald-400 dark:border-emerald-700 text-xs font-black text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
                       />
-                      <User className="w-4 h-4 text-emerald-600 absolute end-3 top-1/2 -translate-y-1/2" />
+                      <User className="w-4 h-4 text-emerald-600 dark:text-emerald-400 absolute end-3 top-1/2 -translate-y-1/2" />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-600 mb-1">
+                    <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
                       درجة الصبغة / اللوت للفرشة (اختياري)
                     </label>
                     <input
@@ -1259,19 +1259,19 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                       value={shadeDegree}
                       onChange={(e) => setShadeDegree(e.target.value)}
                       placeholder="مثال: لوت 4 - صبغة متجانسة"
-                      className="w-full px-4 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-rose-500 focus:outline-hidden"
+                      className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
                     />
                   </div>
 
                   {/* Optional Cutting Notes Textarea gated by canAddCuttingNotes() */}
                   <div>
                     <div className="flex items-center justify-between mb-1">
-                      <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                        <FileText className="w-3.5 h-3.5 text-rose-600" />
+                      <label className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                        <FileText className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                         <span>ملاحظات الفرشة والقص (اختياري)</span>
                       </label>
                       {!canWriteNotes && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[10px] font-bold">
                           <Lock className="w-3 h-3" />
                           يتطلب صلاحية ملاحظات القص
                         </span>
@@ -1287,7 +1287,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                           ? 'أدخل أي ملاحظات حول الفرشة، عيوب القماش، أو تفاصيل القص (اختياري)...'
                           : 'ليس لديك صلاحية تسجيل ملاحظات القص'
                       }
-                      className="w-full px-4 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-rose-500 focus:outline-hidden disabled:bg-slate-100 disabled:text-slate-400"
+                      className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-slate-800/40 disabled:text-slate-400 dark:disabled:text-slate-500"
                     />
                   </div>
 
@@ -1295,7 +1295,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                     <button
                       type="submit"
                       disabled={isSubmittingSpread}
-                      className="w-full py-3.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs transition shadow-lg shadow-rose-500/20 cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
+                      className="w-full py-3.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs transition shadow-sm cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
                     >
                       <Plus className="w-4 h-4" />
                       <span>
@@ -1313,25 +1313,25 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsAddingSpread(true)}
-                    className="px-6 py-3 rounded-full bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-md cursor-pointer"
+                    className="px-6 py-3 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm cursor-pointer transition"
                   >
                     + فتح نموذج إضافة فرشة جديدة
                   </button>
                 </div>
               )
             ) : (
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-400 dark:text-slate-500">
                 عرض فقط - الصلاحية غير متوفرة للتعديل
               </p>
             )}
           </div>
 
-          <div className="mt-6 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+          <div className="mt-6 pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
             <span>
               إجمالي فرشات {getPartLabel(selectedPart)}:{' '}
-              <strong className="text-slate-900">{partRecords.length}</strong>
+              <strong className="text-slate-900 dark:text-slate-100">{partRecords.length}</strong>
               {subCutPartRecords.length > 0 && (
-                <span className="text-amber-700 font-bold">
+                <span className="text-amber-700 dark:text-amber-300 font-bold">
                   {' '}
                   (أساسية {basicPartRecords.length} + قصص فرعية {subCutPartRecords.length})
                 </span>
@@ -1339,14 +1339,14 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
             </span>
             <span>
               مجموع الراقات:{' '}
-              <strong className="text-slate-800">{totalLayers}</strong>
+              <strong className="text-slate-800 dark:text-slate-200">{totalLayers}</strong>
             </span>
             <span>
               إجمالي القطع:{' '}
-              <strong className="text-rose-600 font-bold">{totalPiecesProduced}</strong>
+              <strong className="text-indigo-600 dark:text-indigo-400 font-bold">{totalPiecesProduced}</strong>
             </span>
             {subCutPartRecords.length > 0 && (
-              <span className="text-amber-700">
+              <span className="text-amber-700 dark:text-amber-300">
                 قطع القصص الفرعية:{' '}
                 <strong className="font-black">{subCutPieces}</strong> (قماش فقط)
               </span>
@@ -1355,18 +1355,18 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
         </div>
 
         {/* Col 7: Cutting Spreads Ledger Table */}
-        <div className="lg:col-span-7 bg-white rounded-3xl p-6 border border-slate-200/80 shadow-xs flex flex-col justify-between">
+        <div className="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between">
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <div>
-                <h2 className="text-base font-extrabold text-slate-900">
+                <h2 className="text-base font-extrabold text-slate-900 dark:text-slate-100">
                   سجل الفرشات المقصوصة للموديل:{' '}
-                  <span className="text-rose-600">{model.model_code}</span>
+                  <span className="text-indigo-600 dark:text-indigo-400">{model.model_code}</span>
                 </h2>
-                <span className="text-xs text-slate-500 font-semibold">
+                <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
                   إجمالي فرشات {getPartLabel(selectedPart)} المسجلة: {partRecords.length} فرشة
                   {subCutPartRecords.length > 0 && (
-                    <span className="text-amber-700 font-black">
+                    <span className="text-amber-700 dark:text-amber-300 font-black">
                       {' '}
                       (أساسية {basicPartRecords.length} + قصص فرعية {subCutPartRecords.length})
                     </span>
@@ -1404,22 +1404,22 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                   return (
                     <div
                       key={rec.id}
-                      className="rounded-2xl border border-slate-200 bg-slate-50/50 overflow-hidden shadow-2xs"
+                      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 overflow-hidden shadow-2xs"
                     >
                       {/* Spread Card Header */}
-                      <div className="bg-slate-100/90 px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                      <div className="bg-slate-100/90 dark:bg-slate-800/80 px-4 py-3 border-b border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                          <span className="px-3 py-1 rounded-full bg-rose-600 text-white text-xs font-black">
+                          <span className="px-3 py-1 rounded-full bg-indigo-600 text-white text-xs font-black">
                             فرشة #{spreadNum}
                           </span>
-                          <span className="text-xs font-bold text-slate-700">
+                          <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
                             الفَرّاش (Spreader):{' '}
-                            <strong className="text-slate-950 underline decoration-rose-400">
+                            <strong className="text-slate-950 dark:text-slate-100 underline decoration-indigo-400">
                               {spreader}
                             </strong>
                           </span>
                           {isSubCutRecord(rec) && (
-                            <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-black">
+                            <span className="px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[11px] font-black">
                               🧩 قصة فرعية
                               {(rec.sub_cut_label || rec.subCutLabel)
                                 ? `: ${rec.sub_cut_label || rec.subCutLabel}`
@@ -1429,29 +1429,29 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 text-xs">
-                          <span className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-bold text-slate-700">
+                          <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-300">
                             إجمالي الراقات:{' '}
-                            <strong className="text-rose-700">
+                            <strong className="text-indigo-700 dark:text-indigo-300">
                               {rec.layers_count}
                             </strong>
                           </span>
                           {pcsPerLay > 0 && (
-                            <span className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-bold text-slate-700">
+                            <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-300">
                               عدد القطع في الراق:{' '}
-                              <strong className="text-slate-900">
+                              <strong className="text-slate-900 dark:text-slate-100">
                                 {pcsPerLay}
                               </strong>
                             </span>
                           )}
-                          <span className="px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 font-bold text-blue-900">
+                          <span className="px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 font-bold text-blue-900 dark:text-blue-300">
                             وزن الراق الواحد:{' '}
                             <strong>{rec.layer_weight} كجم</strong>
                           </span>
                           <span
                             className={`px-3 py-1 rounded-lg font-black border ${
                               isSubCutRecord(rec)
-                                ? 'bg-amber-100 text-amber-900 border-amber-300'
-                                : 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                                ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
+                                : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
                             }`}
                           >
                             {isSubCutRecord(rec) ? 'قطع القصة (قماش فقط): ' : 'القطع المقصوصة: '}
@@ -1462,7 +1462,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
 
                       {/* Colors & Layers Breakdown inside the Spread */}
                       <div className="p-4 space-y-3">
-                        <div className="text-[11px] font-bold text-slate-500">
+                        <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
                           الألوان وعدد الراقات داخل هذه الفرشة:
                         </div>
 
@@ -1471,29 +1471,29 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                             {layersList.map((lay, lIdx) => (
                               <div
                                 key={lay.id || lIdx}
-                                className="px-3 py-2 rounded-xl bg-white border border-slate-200 flex items-center justify-between text-xs shadow-2xs"
+                                className="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs shadow-2xs"
                               >
-                                <span className="font-bold text-slate-800 truncate">
+                                <span className="font-bold text-slate-800 dark:text-slate-100 truncate">
                                   🎨 {lay.color_name || lay.colorName}
                                 </span>
-                                <span className="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-800 font-black border border-rose-200 shrink-0">
+                                <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300 font-black border border-indigo-200 dark:border-indigo-800/60 shrink-0">
                                   {lay.layers_count ?? lay.layersCount} راق
                                 </span>
                               </div>
                             ))}
                           </div>
                         ) : (
-                          <div className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-800">
+                          <div className="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-100">
                             {rec.color_name || 'لون أساسي'} ({rec.layers_count}{' '}
                             راق)
                           </div>
                         )}
 
                         {/* Spread Footer: Cutter Name & Metadata */}
-                        <div className="pt-3 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="pt-3 border-t border-slate-200/80 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2 text-xs">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-50 text-emerald-900 border border-emerald-300 font-black">
-                              <Scissors className="w-3.5 h-3.5 text-emerald-700" />
+                            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 font-black">
+                              <Scissors className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                               <span>المقصدار (القاصص): {cutter}</span>
                             </span>
                             {canEdit && (
@@ -1511,8 +1511,8 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                                 }
                                 className={`inline-flex items-center gap-1 px-3 py-1 rounded-full border font-black text-[11px] transition cursor-pointer ${
                                   isSubCutRecord(rec)
-                                    ? 'bg-white text-emerald-800 border-emerald-300 hover:bg-emerald-50'
-                                    : 'bg-white text-amber-800 border-amber-300 hover:bg-amber-50'
+                                    ? 'bg-white dark:bg-slate-800 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+                                    : 'bg-white dark:bg-slate-800 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/40'
                                 }`}
                               >
                                 {isSubCutRecord(rec)
@@ -1526,7 +1526,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                                   type="button"
                                   onClick={() => setEditingRecord(rec)}
                                   title="تعديل كل بيانات الفرشة (الألوان، الراقات، الأوزان، الأسماء، الملاحظات)"
-                                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white text-blue-800 border border-blue-300 hover:bg-blue-50 font-black text-[11px] transition cursor-pointer"
+                                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 font-black text-[11px] transition cursor-pointer"
                                 >
                                   <Pencil className="w-3.5 h-3.5" />
                                   <span>تعديل الفرشة</span>
@@ -1535,21 +1535,21 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                                   type="button"
                                   onClick={() => handleDeleteRecord(rec)}
                                   title="حذف الفرشة نهائياً مع إعادة حساب أعداد القطع"
-                                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white text-rose-800 border border-rose-300 hover:bg-rose-50 font-black text-[11px] transition cursor-pointer"
+                                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 border border-rose-300 dark:border-rose-800/60 hover:bg-rose-50 dark:hover:bg-rose-950/40 font-black text-[11px] transition cursor-pointer"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                   <span>حذف</span>
                                 </button>
                               </>
                             )}
-                            <span className="px-2.5 py-0.5 rounded-lg bg-blue-50 text-blue-800 border border-blue-200 font-bold text-[11px]">
+                            <span className="px-2.5 py-0.5 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60 font-bold text-[11px]">
                               وزن الراق الواحد: {rec.layer_weight} كجم
                             </span>
                           </div>
 
-                          <div className="text-[11px] text-slate-500">
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400">
                             {(rec.notes || rec.shade_degree) && (
-                              <span className="font-semibold text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-lg border border-amber-200">
+                              <span className="font-semibold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-0.5 rounded-lg border border-amber-200 dark:border-amber-800/60">
                                 {[rec.shade_degree, rec.notes]
                                   .filter(Boolean)
                                   .join(' | ')}
@@ -1562,12 +1562,12 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                   );
                 })
               ) : (
-                <div className="text-center py-12 rounded-2xl border border-dashed border-slate-200 text-slate-400">
-                  <Layers className="w-10 h-10 mx-auto mb-2 text-slate-300" />
-                  <p className="font-bold text-slate-600 text-sm">
+                <div className="text-center py-12 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 text-slate-400">
+                  <Layers className="w-10 h-10 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
+                  <p className="font-bold text-slate-600 dark:text-slate-300 text-sm">
                     لم يتم تسجيل أي فرشة قص بعد لهذا الموديل.
                   </p>
-                  <p className="text-xs text-slate-400 mt-1">
+                  <p className="text-xs text-slate-400 dark:text-slate-400 mt-1">
                     استخدم النموذج الجانبي لإضافة الفرشة وتحديد الفَرّاش والألوان
                     والراقات وعدد القطع في الراق وإجمالي وزن الراق ثم اسم المقصدار.
                   </p>
@@ -1576,11 +1576,11 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
             </div>
           </div>
 
-          <div className="pt-6 mt-6 border-t border-slate-100 space-y-3">
+          <div className="pt-6 mt-6 border-t border-slate-200 dark:border-slate-800 space-y-3">
             {canEdit && (
               <>
-                <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
-                  <Scissors className="w-4 h-4 text-emerald-600" />
+                <div className="flex items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400">
+                  <Scissors className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                   <span>إنهاء قص القطع بشكل مستقل (كل قطعة تنتقل للفرز على حدة):</span>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -1599,10 +1599,10 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                         disabled={partSpreadCount === 0 || isCompleted}
                         className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full font-extrabold text-xs border transition ${
                           isCompleted
-                            ? 'bg-slate-200 text-slate-600 border-slate-300 cursor-not-allowed'
+                            ? 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700 cursor-not-allowed'
                             : partSpreadCount === 0
-                            ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
-                            : 'bg-white text-emerald-800 border-emerald-300 hover:bg-emerald-50 cursor-pointer'
+                            ? 'bg-slate-100 dark:bg-slate-800/60 text-slate-400 dark:text-slate-500 border-slate-200 dark:border-slate-700 cursor-not-allowed'
+                            : 'bg-white dark:bg-slate-800 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer'
                         }`}
                       >
                         {isCompleted ? (
@@ -1617,7 +1617,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                           <>
                             <span>{PART_EMOJI[part]}</span>
                             <span>إنهاء قص {getPartLabel(part)}</span>
-                            <span className="text-[10px] font-bold text-slate-400">
+                            <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500">
                               ({partSpreadCount} فرشة)
                             </span>
                           </>
@@ -1630,7 +1630,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                   <button
                     type="button"
                     disabled
-                    className="w-full py-3.5 rounded-full bg-slate-200 text-slate-600 border border-slate-300 font-extrabold text-xs flex items-center justify-center gap-2 cursor-not-allowed"
+                    className="w-full py-3.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-300 dark:border-slate-700 font-extrabold text-xs flex items-center justify-center gap-2 cursor-not-allowed"
                   >
                     <Lock className="w-4 h-4" />
                     <span>
@@ -1641,7 +1641,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleFinishCutting()}
-                    className="w-full py-3.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs transition shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 cursor-pointer"
+                    className="w-full py-3.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs transition shadow-sm flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <CheckCircle2 className="w-5 h-5" />
                     <span>
