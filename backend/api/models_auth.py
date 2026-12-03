@@ -89,6 +89,18 @@ ACCOUNTING_PERM_KEYS = (
 # صلاحية مستقلة للوحة المتابعة الصباحية للإدارة (مفعّلة افتراضياً للـ sudo وقابلة للتخصيص من شاشة الأدوار).
 EXECUTIVE_DASHBOARD_PERM_KEY = 'executive_dashboard'
 
+# صلاحيات قائمة المهام الموحدة (4 صلاحيات دقيقة قابلة للتخصيص).
+TASKS_PERSONAL_PERM_KEY = 'tasks_personal'
+TASKS_AUTOMATED_PERM_KEY = 'tasks_automated'
+TASKS_DELEGATED_PERM_KEY = 'tasks_delegated'
+TASKS_DELEGATE_PERM_KEY = 'tasks_delegate'
+TASKS_PERM_KEYS = (
+    TASKS_PERSONAL_PERM_KEY,
+    TASKS_AUTOMATED_PERM_KEY,
+    TASKS_DELEGATED_PERM_KEY,
+    TASKS_DELEGATE_PERM_KEY,
+)
+
 # صلاحية عليا مستقلة لتقرير التكلفة والربحية للموديلات (مفعّلة افتراضياً لحساب sudo فقط).
 VIEW_MODEL_COSTING_PROFITABILITY_PERM_KEY = 'view_model_costing_profitability'
 
@@ -500,9 +512,17 @@ class Role(models.Model):
             # Executive Morning Dashboard & High-Privilege Model Costing/Profitability Report
             'executive_dashboard': False,
             'view_model_costing_profitability': False,
+            # Unified Tasks Hub (قائمة المهام — 4 صلاحيات دقيقة)
+            'tasks_personal': False,
+            'tasks_automated': False,
+            'tasks_delegated': False,
+            'tasks_delegate': False,
         }
         if isinstance(self.permissions_json, dict) and self.permissions_json:
             base.update(self.permissions_json)
+        # توافقية تلقائية: من يملك لوحة المتابعة الصباحية (executive_dashboard) يرث tasks_automated تلقائياً.
+        if base.get('executive_dashboard') and not base.get('tasks_automated'):
+            base['tasks_automated'] = True
         return normalize_financial_permissions(normalize_assembly_permissions(base))
 
     def sync_booleans_from_permissions(self, perms: dict):

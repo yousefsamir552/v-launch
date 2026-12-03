@@ -196,6 +196,12 @@ export interface RolePermissions {
   // Executive Morning Dashboard & High-Privilege Model Costing/Profitability Report
   executive_dashboard?: boolean;
   view_model_costing_profitability?: boolean;
+
+  // Unified Tasks Hub (قائمة المهام — 4 صلاحيات دقيقة)
+  tasks_personal?: boolean;
+  tasks_automated?: boolean;
+  tasks_delegated?: boolean;
+  tasks_delegate?: boolean;
 }
 
 export type NavigationMode = 'sidebar' | 'cards';
@@ -654,6 +660,8 @@ export interface DesignModel {
   routing_cutting_units?: ModelRoutingCuttingUnit[];
   routing_sewing_units?: ModelRoutingSewingUnits;
   routing_live_tracker?: ModelRoutingLiveTracker;
+  /** مهام موكلة نشطة توقف تقدم هذا الموديل عند مرحلة أو خطوة خط سير معينة. */
+  active_stage_holds?: ModelStageHoldSummary[];
   timeline?: ModelTimelineEvent[];
   accessories?: ModelAccessory[];
 }
@@ -1739,7 +1747,8 @@ export type NotificationStage =
   | 'ironing'
   | 'packaging'
   | 'dest'
-  | 'materials';
+  | 'materials'
+  | 'tasks';
 
 export interface AppNotification {
   id: string;
@@ -1754,8 +1763,8 @@ export interface AppNotification {
   message: string;
   is_read?: boolean;
   created_at: string;
-  /** يميز تنبيهات خامات التشغيل عن تنبيهات مواعيد الاستلام. */
-  kind?: 'delivery' | 'material';
+  /** يميز تنبيهات خامات التشغيل وتنبيهات قائمة المهام عن تنبيهات مواعيد الاستلام. */
+  kind?: 'delivery' | 'material' | 'task';
   /** رابط داخلي للانتقال إلى شاشة خامات التشغيل عند الضغط على التنبيه. */
   link_tab?: string;
   /** مفتاح الصلاحية المطلوبة لرؤية هذا التنبيه (بدونها لا يظهر للمستخدم). */
@@ -3707,4 +3716,131 @@ export interface DuplicateModelResponse extends DesignModel {
   copied_fabrics_count?: number;
   copied_accessories_count?: number;
   source_model_code?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Unified Tasks Hub (قائمة المهام — شخصية + تلقائية + موكلة + توقيف الموديل)
+// ---------------------------------------------------------------------------
+export type TaskUrgencyMode = 'urgent' | 'deadline' | 'not_urgent';
+export type DelegatedTaskStatus =
+  | 'open'
+  | 'in_progress'
+  | 'pending_approval'
+  | 'completed'
+  | 'cancelled';
+
+export interface ModelStageHoldSummary {
+  id: number;
+  title: string;
+  status: DelegatedTaskStatus;
+  status_label: string;
+  urgency_mode: TaskUrgencyMode;
+  due_date: string | null;
+  assignee_key: string;
+  assignee_name: string;
+  created_by_key: string;
+  created_by_name: string;
+  requires_manager_approval: boolean;
+  blocked_stage_code: string;
+  blocked_stage_label: string;
+  blocked_routing_step_id: number | null;
+  blocked_routing_step_label: string;
+  display_gate_label: string;
+}
+
+export interface PersonalTaskItem {
+  id: number;
+  owner_key: string;
+  title: string;
+  notes: string;
+  due_at: string | null;
+  is_completed: boolean;
+  completed_at: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface DelegatedTaskItem {
+  id: number;
+  title: string;
+  description: string;
+  created_by_id: string | null;
+  created_by_key: string;
+  created_by_name: string;
+  assignee_id: string | null;
+  assignee_key: string;
+  assignee_name: string;
+  urgency_mode: TaskUrgencyMode;
+  urgency_label: string;
+  due_date: string | null;
+  is_overdue: boolean;
+  requires_ack: boolean;
+  acknowledged_at: string | null;
+  status: DelegatedTaskStatus;
+  status_label: string;
+  completion_note: string;
+  completed_at: string | null;
+  requires_manager_approval: boolean;
+  approved_by_name: string;
+  approved_at: string | null;
+  rejection_note: string;
+  linked_model_id: string | null;
+  linked_model_pk: number | null;
+  linked_model_code: string;
+  linked_model_image: string;
+  linked_model_routing_mode: 'legacy' | 'custom';
+  blocks_model_progression: boolean;
+  blocked_stage_code: string;
+  blocked_stage_label: string;
+  blocked_routing_step_id: number | null;
+  blocked_routing_step_label: string;
+  display_gate_label: string;
+  is_gate_active: boolean;
+  gate_overridden_at: string | null;
+  gate_overridden_by_name: string;
+  gate_override_reason: string;
+  image_url: string;
+  image_key: string;
+  audio_url: string;
+  audio_key: string;
+  audio_duration_sec: number | null;
+  escalated_at: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface TaskAssigneeOption {
+  id: string;
+  pk: number;
+  user_key: string;
+  username: string;
+  real_name: string;
+  role_title: string;
+  avatar: string;
+}
+
+export interface TasksSummaryResponse {
+  permissions: {
+    tasks_personal: boolean;
+    tasks_automated: boolean;
+    tasks_delegated: boolean;
+    tasks_delegate: boolean;
+  };
+  personal_open_count: number;
+  delegated_assigned_open_count: number;
+  delegated_by_me_open_count: number;
+  delegated_pending_approval_count: number;
+  delegated_open_count: number;
+  automated_open_count: number;
+  total_open_count: number;
+}
+
+export interface TaskMediaUploadResponse {
+  url: string;
+  key: string;
+  size: number;
+  content_type: string;
+  media_type: 'image' | 'voice';
+  storage?: 'r2' | 'local';
+  audio_duration_sec?: number;
 }

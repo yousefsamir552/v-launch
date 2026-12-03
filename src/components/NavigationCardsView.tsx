@@ -57,6 +57,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
     canAccessAccountingCustomers,
     canAccessAccountingInvoices,
     canAccessExecutiveDashboard,
+    canAccessTasksHub,
     canViewModelCostingProfitability,
     uiPreferences,
     updateUiPreferences,
@@ -97,6 +98,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
         canAccessAccountingCustomers,
         canAccessAccountingInvoices,
         canAccessExecutiveDashboard,
+        canAccessTasksHub,
         canViewModelCostingProfitability,
         purchaseAlertCount
       }),
@@ -116,6 +118,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
       canAccessAccountingCustomers,
       canAccessAccountingInvoices,
       canAccessExecutiveDashboard,
+      canAccessTasksHub,
       canViewModelCostingProfitability,
       purchaseAlertCount
     ]

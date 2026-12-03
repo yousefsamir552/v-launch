@@ -874,11 +874,21 @@ class ModelItemSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         from .services import model_part_summary
         from .services_routing import build_model_routing_summary
+        from .services_tasks import get_active_blocking_tasks, serialize_blocking_task
         parts_info = model_part_summary(instance)
         cuts_by_model = self.context.get('routing_cuts_by_model')
         qcs_by_model = self.context.get('routing_qcs_by_model')
         prints_by_model = self.context.get('routing_prints_by_model')
         sewings_by_model = self.context.get('routing_sewings_by_model')
+        blocking_by_model = self.context.get('blocking_tasks_by_model')
+        if blocking_by_model is not None:
+            active_holds = [
+                serialize_blocking_task(t) for t in blocking_by_model.get(instance.pk, [])
+            ]
+        else:
+            active_holds = [
+                serialize_blocking_task(t) for t in get_active_blocking_tasks(instance)
+            ]
         routing_summary = build_model_routing_summary(
             instance,
             prefetched_cuts=cuts_by_model.get(instance.pk, []) if cuts_by_model is not None else None,
@@ -976,6 +986,7 @@ class ModelItemSerializer(serializers.ModelSerializer):
             'routing_cutting_units': routing_summary['routing_cutting_units'],
             'routing_sewing_units': routing_summary['routing_sewing_units'],
             'routing_live_tracker': routing_summary['routing_live_tracker'],
+            'active_stage_holds': active_holds,
             'timeline': ModelTimelineSerializer(instance.timeline.all(), many=True, context=self.context).data,
             'accessories': ModelAccessorySerializer(instance.accessories.all(), many=True, context=self.context).data,
         }

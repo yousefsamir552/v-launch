@@ -57,6 +57,7 @@ const PAGE_SYNONYMS: Record<string, string[]> = {
   qc: ['الفرز', 'الجودة', 'العد', 'الكنترول'],
   printing: ['المطابع', 'الطباعة', 'التطريز'],
   sewing: ['المكن', 'الخياطة', 'ورش المكن'],
+  tasks: ['قائمة المهام', 'المهام', 'مهامي', 'المهام الموكلة', 'المهام الشخصية', 'توكيل', 'لوحة المتابعة', 'الصباحية', 'العجوزات', 'الإدارة'],
   executive_dashboard: ['لوحة المتابعة', 'الصباحية', 'العجوزات', 'الإدارة'],
   reports: ['التقارير', 'تقييم الورش', 'تقييم المطابع', 'مقارنة'],
   settings: ['الإعدادات', 'الصلاحيات', 'المستخدمين', 'دليل البحث', 'الاختصارات'],
@@ -86,6 +87,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     canAccessAccountingCustomers,
     canAccessAccountingInvoices,
     canAccessExecutiveDashboard,
+    canAccessTasksHub,
     canViewModelCostingProfitability
   } = useApp();
 
@@ -120,6 +122,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       canAccessAccountingCustomers,
       canAccessAccountingInvoices,
       canAccessExecutiveDashboard,
+      canAccessTasksHub,
       canViewModelCostingProfitability
     });
   }, [
@@ -139,6 +142,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     canAccessAccountingCustomers,
     canAccessAccountingInvoices,
     canAccessExecutiveDashboard,
+    canAccessTasksHub,
     canViewModelCostingProfitability
   ]);
 

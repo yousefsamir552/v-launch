@@ -52,6 +52,12 @@ from .views import (
     ChatRingDismissView,
     ChatTypingView,
     ChatPulseView,
+    PersonalTaskViewSet,
+    DelegatedTaskViewSet,
+    TasksSummaryView,
+    TaskAssigneesView,
+    TaskUploadMediaView,
+    TaskLocalMediaServeView,
 )
 from .hr_reports import HRReportsViewSet
 
@@ -108,6 +114,9 @@ router.register(r'packaging-material-transactions', PackagingMaterialTransaction
 router.register(r'workshop-evaluations', WorkshopEvaluationViewSet, basename='workshop-evaluations')
 # تصفير بيانات المصنع الانتقائي (sudo فقط)
 router.register(r'factory-reset', FactoryResetViewSet, basename='factory-reset')
+# قائمة المهام الموحدة (المهام الشخصية + المهام الموكلة)
+router.register(r'tasks/personal', PersonalTaskViewSet, basename='tasks-personal')
+router.register(r'tasks/delegated', DelegatedTaskViewSet, basename='tasks-delegated')
 
 urlpatterns = [
     path('manifest.webmanifest', pwa_manifest_view, name='pwa-manifest'),
@@ -166,5 +175,10 @@ urlpatterns = [
     path('chat/ring/<int:pk>/dismiss/', ChatRingDismissView.as_view(), name='chat-ring-dismiss'),
     path('chat/typing/', ChatTypingView.as_view(), name='chat-typing'),
     path('chat/pulse/', ChatPulseView.as_view(), name='chat-pulse'),
+    # قائمة المهام الموحدة — الملخص وقائمة الموظفين ووسائط المهام
+    path('tasks/summary/', TasksSummaryView.as_view(), name='tasks-summary'),
+    path('tasks/assignees/', TaskAssigneesView.as_view(), name='tasks-assignees'),
+    path('tasks/upload-media/', TaskUploadMediaView.as_view(), name='tasks-upload-media'),
+    path('tasks/local-media/<path:key>', TaskLocalMediaServeView.as_view(), name='tasks-local-media'),
     path('', include(router.urls)),
 ]

@@ -1,0 +1,414 @@
+import logging
+from django.db.models import Q
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.response import Response
+
+from .models_auth import UserProfile
+from .models_production import AppNotification, ModelItem, ModelRoutingPiece, ModelRoutingStep
+from .models_tasks import (
+    DelegatedTask,
+    TASK_BLOCKING_STATUSES,
+    TASK_STATUS_IN_PROGRESS,
+    TASK_STATUS_LABELS,
+    TASK_STATUS_OPEN,
+    TASK_STATUS_PENDING_APPROVAL,
+    TASK_URGENCY_DEADLINE,
+    TASK_URGENCY_URGENT,
+    task_user_key,
+)
+
+logger = logging.getLogger(__name__)
+
+# أسماء المراحل بالعربية لرسائل بوابة توقيف الموديل (Legacy + Dynamic Routing)
+STAGE_GATE_LABELS = {
+    'design': 'التصميم',
+    'cutting': 'القص',
+    'qc_before_print': 'العد قبل الطباعة',
+    'printing': 'المطابع والتطريز',
+    'qc_after_print': 'العد بعد الطباعة',
+    'sewing': 'المكن والخياطة',
+    'qc_after_sewing': 'العد بعد المكن',
+    'finishing': 'التشطيب',
+    'ironing': 'المكواة',
+    'packing': 'التعبئة والتغليف',
+    'packaging': 'التعبئة والتغليف',
+    'dozens': 'الدست',
+    'dest': 'الدست',
+}
+
+LEGACY_STAGE_GATE_CODES = (
+    'cutting',
+    'printing',
+    'sewing',
+    'finishing',
+    'ironing',
+    'packing',
+    'dozens',
+)
+
+_STAGE_ALIAS_GROUPS = (
+    ('packing', 'packaging'),
+    ('dozens', 'dest'),
+)
+
+
+def normalize_gate_stage_code(stage_code: str) -> str:
+    raw = str(stage_code or '').strip().lower()
+    if raw == 'packaging':
+        return 'packing'
+    if raw == 'dest':
+        return 'dozens'
+    return raw
+
+
+def stage_code_aliases(stage_code: str) -> tuple:
+    raw = str(stage_code or '').strip().lower()
+    if not raw:
+        return ()
+    for group in _STAGE_ALIAS_GROUPS:
+        if raw in group:
+            return group
+    return (raw,)
+
+
+def stage_gate_label(stage_code: str) -> str:
+    raw = str(stage_code or '').strip().lower()
+    return STAGE_GATE_LABELS.get(raw, raw or 'مرحلة غير محددة')
+
+
+def serialize_blocking_task(task: DelegatedTask) -> dict:
+    step = getattr(task, 'blocked_routing_step', None)
+    piece = getattr(step, 'piece', None) if step is not None else None
+    step_label = ''
+    if step is not None:
+        base_label = step.label or stage_gate_label(step.stage_key)
+        piece_name = piece.name if piece is not None else ''
+        cycle_suffix = f' (دورة {step.cycle_number})' if int(step.cycle_number or 1) > 1 else ''
+        step_label = f'{piece_name} — {base_label}{cycle_suffix}' if piece_name else f'{base_label}{cycle_suffix}'
+    stage_code = task.blocked_stage_code or (step.stage_key if step is not None else '')
+    stage_label = step_label or stage_gate_label(stage_code)
+    return {
+        'id': task.pk,
+        'title': task.title,
+        'status': task.status,
+        'status_label': TASK_STATUS_LABELS.get(task.status, task.status),
+        'urgency_mode': task.urgency_mode,
+        'due_date': task.due_date.isoformat() if task.due_date else None,
+        'assignee_key': task.assignee_key or '',
+        'assignee_name': task.assignee_name or '',
+        'created_by_key': task.created_by_key or '',
+        'created_by_name': task.created_by_name or '',
+        'requires_manager_approval': bool(task.requires_manager_approval),
+        'blocked_stage_code': stage_code,
+        'blocked_stage_label': stage_gate_label(stage_code),
+        'blocked_routing_step_id': task.blocked_routing_step_id,
+        'blocked_routing_step_label': step_label,
+        'display_gate_label': stage_label,
+    }
+
+
+class ModelStageBlockedError(Exception):
+    """يُرفع عند محاولة تشغيل أو نقل موديل موقوف عند مرحلة بسبب مهمة موكلة معلقة."""
+
+    def __init__(self, message: str, blocking_tasks: list):
+        super().__init__(message)
+        self.message = message
+        self.blocking_tasks = blocking_tasks
+
+
+def stage_blocked_response(exc: ModelStageBlockedError) -> Response:
+    return Response(
+        {
+            'detail': exc.message,
+            'error': exc.message,
+            'code': 'model_stage_blocked',
+            'blocking_tasks': exc.blocking_tasks,
+        },
+        status=status.HTTP_409_CONFLICT,
+    )
+
+
+def get_active_blocking_tasks(
+    model_item,
+    stage_code=None,
+    routing_step_id=None,
+    *,
+    routing_piece_id=None,
+    routing_group_id=None,
+):
+    """
+    يرجع قائمة المهام الموكلة النشطة التي توقف الموديل عند المرحلة أو خطوة خط السير المحددة.
+    - لا يستخدم select_for_update() لتجنب تعارض PostgreSQL مع العلاقات القابلة للـ NULL.
+    - إذا كانت المهمة pending_approval تبقى مُوقِفة للموديل حتى يعتمدها المدير أو يُفك الإيقاف اضطرارياً.
+    """
+    if model_item is None:
+        return []
+    model_pk = model_item.pk if isinstance(model_item, ModelItem) else int(model_item)
+
+    qs = (
+        DelegatedTask.objects.filter(
+            linked_model_id=model_pk,
+            blocks_model_progression=True,
+            gate_overridden_at__isnull=True,
+            status__in=TASK_BLOCKING_STATUSES,
+        )
+        .select_related('blocked_routing_step', 'blocked_routing_step__piece')
+        .order_by('-created_at', '-id')
+    )
+
+    if stage_code is None and routing_step_id is None:
+        return list(qs)
+
+    aliases = stage_code_aliases(stage_code) if stage_code else ()
+    if routing_step_id is not None:
+        # إذا عُرفت خطوة خط السير بدقة: نتحقق من البوابة الموضوعة على هذه الخطوة تحديداً،
+        # وكذلك أي بوابة عامة على نفس المرحلة (بدون خطوة محددة).
+        step_aliases = set(aliases)
+        if not step_aliases:
+            step_obj = ModelRoutingStep.objects.filter(pk=routing_step_id).only('stage_key').first()
+            if step_obj and step_obj.stage_key:
+                step_aliases.update(stage_code_aliases(step_obj.stage_key))
+        cond = Q(blocked_routing_step_id=routing_step_id)
+        if step_aliases:
+            cond |= Q(blocked_routing_step__isnull=True, blocked_stage_code__in=tuple(step_aliases))
+        return list(qs.filter(cond))
+
+    # إذا لم تُمرّر routing_step_id صراحة ولكن لدينا piece أو group لموديل Dynamic Routing:
+    if (routing_piece_id is not None or routing_group_id is not None) and aliases:
+        piece_qs = ModelRoutingPiece.objects.filter(model_item_id=model_pk)
+        if routing_piece_id is not None:
+            piece_qs = piece_qs.filter(pk=routing_piece_id)
+        elif routing_group_id is not None:
+            piece_qs = piece_qs.filter(group_id=routing_group_id)
+        pieces = list(piece_qs.only('id', 'current_step_index'))
+        if pieces:
+            step_ids = list(
+                ModelRoutingStep.objects.filter(
+                    piece_id__in=[p.pk for p in pieces],
+                    stage_key__in=aliases,
+                ).values_list('id', flat=True)
+            )
+            cond = Q(blocked_routing_step__isnull=True, blocked_stage_code__in=aliases)
+            if step_ids:
+                cond |= Q(blocked_routing_step_id__in=step_ids)
+            return list(qs.filter(cond))
+
+    # الوضع التقليدي (Legacy) أو المراحل الشاملة للموديل بالكامل (التشطيب/المكواة/التعبئة/الدست):
+    if aliases:
+        cond = Q(blocked_stage_code__in=aliases) | Q(blocked_routing_step__stage_key__in=aliases)
+        return list(qs.filter(cond))
+
+    return list(qs)
+
+
+def assert_model_not_blocked_for_stage(
+    model_item,
+    stage_code,
+    routing_step_id=None,
+    *,
+    routing_piece_id=None,
+    routing_group_id=None,
+):
+    """
+    يتحقق من عدم وجود مهمة موكلة توقف الموديل عند المرحلة/الخطوة المطلوبة.
+    عند وجود إيقاف نشط يرفع ModelStageBlockedError برسالة عربية واضحة وقائمة المهام المُوقِفة.
+    """
+    blocking = get_active_blocking_tasks(
+        model_item,
+        stage_code=stage_code,
+        routing_step_id=routing_step_id,
+        routing_piece_id=routing_piece_id,
+        routing_group_id=routing_group_id,
+    )
+    if not blocking:
+        return
+
+    serialized = [serialize_blocking_task(t) for t in blocking]
+    first = serialized[0]
+    gate_label = first['display_gate_label'] or stage_gate_label(stage_code)
+    assignee_name = first['assignee_name'] or 'الموظف'
+    creator_name = first['created_by_name'] or 'الإدارة'
+
+    msg = (
+        f"الموديل متوقف مؤقتاً عند مرحلة [{gate_label}] بسبب مهمة معلقة: "
+        f"[{first['title']}] — موكلة لـ [{assignee_name}] بطلب من [{creator_name}]"
+    )
+    if first['status'] == TASK_STATUS_PENDING_APPROVAL:
+        msg += ' (بانتظار موافقة المدير لفك الإيقاف)'
+    if len(serialized) > 1:
+        msg += f' (+{len(serialized) - 1} مهام أخرى معلقة)'
+
+    raise ModelStageBlockedError(msg, blocking_tasks=serialized)
+
+
+def _resolve_profile_for_notification(profile_obj, user_key: str = ''):
+    if isinstance(profile_obj, UserProfile) and profile_obj.pk:
+        return profile_obj
+    clean_key = str(user_key or '').strip()
+    if not clean_key:
+        return None
+    if clean_key == 'user-sudo' or clean_key.lower() == 'sudo':
+        return UserProfile.objects.filter(Q(is_sudo=True) | Q(username__iexact='sudo')).first()
+    found = UserProfile.objects.filter(client_id=clean_key).first()
+    if found:
+        return found
+    if clean_key.isdigit():
+        return UserProfile.objects.filter(pk=int(clean_key)).first()
+    return UserProfile.objects.filter(username__iexact=clean_key).first()
+
+
+def create_task_notification(
+    target_profile,
+    target_key: str = '',
+    *,
+    notification_key: str,
+    title: str,
+    message: str,
+    urgency: str = 'today',
+    model_item=None,
+    target_name: str = '',
+    expected_date=None,
+):
+    """ينشئ/يحدّث تنبيهاً داخلياً (AppNotification) مرتبطاً بقائمة المهام بأمان لكل المستخدمين و Sudo."""
+    recipient = _resolve_profile_for_notification(target_profile, target_key)
+    if recipient is None:
+        return None
+    if urgency not in ('critical', 'overdue', 'today', 'tomorrow'):
+        urgency = 'today'
+    try:
+        notif, _ = AppNotification.objects.update_or_create(
+            user=recipient,
+            notification_key=str(notification_key)[:255],
+            defaults={
+                'title': str(title or '')[:255],
+                'message': str(message or ''),
+                'urgency': urgency,
+                'stage': 'tasks',
+                'model': model_item if isinstance(model_item, ModelItem) else None,
+                'target_name': str(target_name or '')[:200],
+                'expected_date': expected_date,
+                'is_read': False,
+                'snoozed_until': None,
+            },
+        )
+        return notif
+    except Exception:
+        logger.warning('Failed to create task notification (key=%s)', notification_key, exc_info=True)
+        return None
+
+
+def process_task_escalations() -> dict:
+    """
+    تصعيد تلقائي متكرر وآمن (Idempotent, No Spam) للمهام المتأخرة:
+    - المهام العاجلة (urgent): إذا بقيت open أو in_progress في اليوم التالي لتاريخ الإنشاء
+      و escalated_at is None -> ضبط escalated_at وإرسال تنبيه تصعيد للموكِّل.
+    - المهام بتاريخ محدد (deadline): إذا بقيت open أو in_progress وتجاوز اليوم due_date
+      و escalated_at is None -> ضبط escalated_at وإرسال تنبيه تصعيد للموكِّل.
+    """
+    now = timezone.now()
+    today = timezone.localdate(now)
+
+    candidates = list(
+        DelegatedTask.objects.filter(
+            status__in=(TASK_STATUS_OPEN, TASK_STATUS_IN_PROGRESS),
+            escalated_at__isnull=True,
+            urgency_mode__in=(TASK_URGENCY_URGENT, TASK_URGENCY_DEADLINE),
+        )
+        .select_related('created_by', 'linked_model')
+        .order_by('id')
+    )
+
+    escalated_ids = []
+    for task in candidates:
+        should_escalate = False
+        notif_title = ''
+        notif_message = ''
+        notif_date = today
+
+        if task.urgency_mode == TASK_URGENCY_URGENT:
+            created_local_date = timezone.localtime(task.created_at).date()
+            if today > created_local_date:
+                should_escalate = True
+                assignee_label = task.assignee_name or 'الموظف'
+                notif_title = f'🚨 تصعيد مهمة عاجلة: {task.title}'
+                notif_message = (
+                    f'تنبيه تصعيد: المهمة العاجلة [{task.title}] لم تُنفّذ في نفس اليوم بواسطة [{assignee_label}]'
+                )
+        elif task.urgency_mode == TASK_URGENCY_DEADLINE:
+            if task.due_date is not None and today > task.due_date:
+                should_escalate = True
+                assignee_label = task.assignee_name or 'الموظف'
+                notif_date = task.due_date
+                notif_title = f'🚨 تصعيد انتهاء موعد مهمة: {task.title}'
+                notif_message = (
+                    f'تنبيه تصعيد: انتهى موعد المهمة [{task.title}] ولم يقم [{assignee_label}] بإتمامها'
+                )
+
+        if not should_escalate:
+            continue
+
+        # حجز ذري يمنع تكرار التنبيه عند تزامن الطلبات.
+        updated = DelegatedTask.objects.filter(
+            pk=task.pk,
+            escalated_at__isnull=True,
+        ).update(escalated_at=now)
+        if updated != 1:
+            continue
+
+        escalated_ids.append(task.pk)
+        create_task_notification(
+            task.created_by,
+            task.created_by_key,
+            notification_key=f'task-escalation-{task.pk}-{today.isoformat()}',
+            title=notif_title,
+            message=notif_message,
+            urgency='overdue',
+            model_item=task.linked_model,
+            target_name=task.assignee_name or '',
+            expected_date=notif_date,
+        )
+
+    return {
+        'escalated_count': len(escalated_ids),
+        'escalated_ids': escalated_ids,
+    }
+
+
+def get_user_task_notifications(profile) -> list:
+    """يرجع إشعارات المهام المحفوظة للمستخدم (AppNotification stage='tasks') لدمجها في جرس التنبيهات."""
+    if profile is None:
+        return []
+    now = timezone.now()
+    rows = (
+        AppNotification.objects.filter(user=profile, stage='tasks')
+        .select_related('model')
+        .order_by('-created_at', '-id')[:40]
+    )
+    out = []
+    for row in rows:
+        if row.is_read:
+            continue
+        if row.snoozed_until and row.snoozed_until > now:
+            continue
+        model_code = row.model.model_code if row.model else 'مهمة'
+        model_ext_id = (row.model.client_id or str(row.model_id)) if row.model else ''
+        out.append({
+            'id': row.notification_key or f'task-notif-{row.pk}',
+            'title': row.title,
+            'message': row.message,
+            'urgency': row.urgency or 'today',
+            'stage': 'tasks',
+            'kind': 'task',
+            'model_code': model_code,
+            'model_id': model_ext_id,
+            'source_name': row.target_name or 'قائمة المهام',
+            'target_name': row.target_name or 'قائمة المهام',
+            'expected_date': row.expected_date.isoformat() if row.expected_date else (
+                timezone.localtime(row.created_at).date().isoformat() if row.created_at else ''
+            ),
+            'days_diff': 0,
+            'is_read': bool(row.is_read),
+            'created_at': row.created_at.isoformat() if row.created_at else '',
+        })
+    return out

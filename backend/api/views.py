@@ -8,3 +8,4 @@ from .views_hr import *
 from .views_accounting import *
 from .views_executive import *
 from .views_chat import *
+from .views_tasks import *

@@ -1,0 +1,1283 @@
+import mimetypes
+from datetime import datetime, time
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.db.models import Q
+from django.http import FileResponse, Http404
+from django.utils import timezone
+from django.utils.dateparse import parse_date, parse_datetime
+from rest_framework import status, viewsets
+from rest_framework.decorators import action
+from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .audit_utils import log_action
+from .models_auth import UserProfile
+from .models_production import ModelItem, ModelRoutingStep
+from .models_tasks import (
+    DelegatedTask,
+    PersonalTask,
+    TASK_BLOCKING_STATUSES,
+    TASK_MAX_VOICE_DURATION_SECONDS,
+    TASK_STATUS_CANCELLED,
+    TASK_STATUS_COMPLETED,
+    TASK_STATUS_IN_PROGRESS,
+    TASK_STATUS_LABELS,
+    TASK_STATUS_OPEN,
+    TASK_STATUS_PENDING_APPROVAL,
+    TASK_URGENCY_DEADLINE,
+    TASK_URGENCY_KEYS,
+    TASK_URGENCY_LABELS,
+    TASK_URGENCY_NOT_URGENT,
+    TASK_URGENCY_URGENT,
+    task_user_key,
+)
+from .permissions import (
+    CanAccessAnyTasks,
+    CanAccessDelegatedTasks,
+    CanAccessTasksPersonal,
+    IsAuthenticatedProfile,
+    can_access_tasks_automated,
+    can_access_tasks_delegated,
+    can_access_tasks_personal,
+    can_delegate_tasks,
+)
+from .serializers import get_ext_id, resolve_by_id
+from .services import ensure_initial_seed
+from .services_tasks import (
+    STAGE_GATE_LABELS,
+    create_task_notification,
+    normalize_gate_stage_code,
+    process_task_escalations,
+    stage_gate_label,
+)
+from .storage_r2 import (
+    is_valid_task_media_url,
+    is_valid_task_storage_key,
+    resolve_local_chat_media_path,
+    upload_task_media_file,
+)
+from .views_common import (
+    is_sudo_profile,
+    parse_bool_flag,
+    resolve_request_user_profile,
+    safe_actor_name,
+    safe_actor_profile,
+)
+
+
+def _parse_optional_datetime(raw):
+    if raw in (None, ''):
+        return None
+    text = str(raw).strip()
+    dt = parse_datetime(text)
+    if dt is None:
+        d_only = parse_date(text)
+        if d_only is not None:
+            dt = datetime.combine(d_only, time(9, 0))
+    if dt is None:
+        raise ValueError('صيغة التاريخ/الوقت غير صالحة.')
+    if timezone.is_naive(dt):
+        dt = timezone.make_aware(dt, timezone.get_current_timezone())
+    return dt
+
+
+def _parse_optional_date(raw):
+    if raw in (None, ''):
+        return None
+    if hasattr(raw, 'year') and hasattr(raw, 'month') and hasattr(raw, 'day') and not hasattr(raw, 'hour'):
+        return raw
+    parsed = parse_date(str(raw).strip()[:10])
+    if parsed is None:
+        raise ValueError('صيغة تاريخ الاستحقاق غير صالحة (YYYY-MM-DD).')
+    return parsed
+
+
+def _resolve_assignee(raw_value):
+    if raw_value in (None, ''):
+        return None
+    raw_str = str(raw_value).strip()
+    user = resolve_by_id(UserProfile, raw_str)
+    if user is None:
+        user = UserProfile.objects.filter(username__iexact=raw_str).first()
+    if user is None and raw_str == 'user-sudo':
+        user = UserProfile.objects.filter(Q(is_sudo=True) | Q(username__iexact='sudo')).first()
+    return user
+
+
+def _serialize_personal_task(task: PersonalTask) -> dict:
+    return {
+        'id': task.pk,
+        'owner_key': task.owner_key,
+        'title': task.title,
+        'notes': task.notes or '',
+        'due_at': task.due_at.isoformat() if task.due_at else None,
+        'is_completed': bool(task.is_completed),
+        'completed_at': task.completed_at.isoformat() if task.completed_at else None,
+        'created_at': task.created_at.isoformat() if task.created_at else None,
+        'updated_at': task.updated_at.isoformat() if task.updated_at else None,
+    }
+
+
+def _serialize_delegated_task(task: DelegatedTask) -> dict:
+    model = getattr(task, 'linked_model', None)
+    step = getattr(task, 'blocked_routing_step', None)
+    piece = getattr(step, 'piece', None) if step is not None else None
+
+    step_label = ''
+    if step is not None:
+        base_lbl = step.label or stage_gate_label(step.stage_key)
+        p_name = piece.name if piece is not None else ''
+        cycle_sfx = f' (دورة {step.cycle_number})' if int(step.cycle_number or 1) > 1 else ''
+        step_label = f'{p_name} — {base_lbl}{cycle_sfx}' if p_name else f'{base_lbl}{cycle_sfx}'
+
+    stage_code = task.blocked_stage_code or (step.stage_key if step is not None else '')
+    stage_label = stage_gate_label(stage_code) if stage_code else ''
+
+    today = timezone.localdate()
+    is_overdue = False
+    if task.status in (TASK_STATUS_OPEN, TASK_STATUS_IN_PROGRESS):
+        if task.urgency_mode == TASK_URGENCY_URGENT and task.created_at:
+            is_overdue = today > timezone.localtime(task.created_at).date()
+        elif task.urgency_mode == TASK_URGENCY_DEADLINE and task.due_date:
+            is_overdue = today > task.due_date
+
+    return {
+        'id': task.pk,
+        'title': task.title,
+        'description': task.description or '',
+        'created_by_id': get_ext_id(task.created_by) if task.created_by_id else None,
+        'created_by_key': task.created_by_key or '',
+        'created_by_name': task.created_by_name or '',
+        'assignee_id': get_ext_id(task.assignee) if task.assignee_id else None,
+        'assignee_key': task.assignee_key or '',
+        'assignee_name': task.assignee_name or '',
+        'urgency_mode': task.urgency_mode,
+        'urgency_label': TASK_URGENCY_LABELS.get(task.urgency_mode, task.urgency_mode),
+        'due_date': task.due_date.isoformat() if task.due_date else None,
+        'is_overdue': is_overdue,
+        'requires_ack': bool(task.requires_ack),
+        'acknowledged_at': task.acknowledged_at.isoformat() if task.acknowledged_at else None,
+        'status': task.status,
+        'status_label': TASK_STATUS_LABELS.get(task.status, task.status),
+        'completion_note': task.completion_note or '',
+        'completed_at': task.completed_at.isoformat() if task.completed_at else None,
+        'requires_manager_approval': bool(task.requires_manager_approval),
+        'approved_by_name': task.approved_by_name or '',
+        'approved_at': task.approved_at.isoformat() if task.approved_at else None,
+        'rejection_note': task.rejection_note or '',
+        'linked_model_id': get_ext_id(model) if model is not None else None,
+        'linked_model_pk': model.pk if model is not None else None,
+        'linked_model_code': model.model_code if model is not None else '',
+        'linked_model_image': (model.image or '') if model is not None else '',
+        'linked_model_routing_mode': (model.routing_mode or 'legacy') if model is not None else 'legacy',
+        'blocks_model_progression': bool(task.blocks_model_progression),
+        'blocked_stage_code': stage_code,
+        'blocked_stage_label': stage_label,
+        'blocked_routing_step_id': task.blocked_routing_step_id,
+        'blocked_routing_step_label': step_label,
+        'display_gate_label': step_label or stage_label,
+        'is_gate_active': task.is_gate_active,
+        'gate_overridden_at': task.gate_overridden_at.isoformat() if task.gate_overridden_at else None,
+        'gate_overridden_by_name': task.gate_overridden_by_name or '',
+        'gate_override_reason': task.gate_override_reason or '',
+        'image_url': task.image_url or '',
+        'image_key': task.image_key or '',
+        'audio_url': task.audio_url or '',
+        'audio_key': task.audio_key or '',
+        'audio_duration_sec': task.audio_duration_sec,
+        'escalated_at': task.escalated_at.isoformat() if task.escalated_at else None,
+        'created_at': task.created_at.isoformat() if task.created_at else None,
+        'updated_at': task.updated_at.isoformat() if task.updated_at else None,
+    }
+
+
+def _is_task_creator_or_sudo(profile, task: DelegatedTask) -> bool:
+    if profile is None:
+        return False
+    if is_sudo_profile(profile):
+        return True
+    my_key = task_user_key(profile)
+    return bool(
+        (task.created_by_key and task.created_by_key == my_key)
+        or (task.created_by_id and task.created_by_id == profile.pk)
+    )
+
+
+def _is_task_assignee_or_sudo(profile, task: DelegatedTask) -> bool:
+    if profile is None:
+        return False
+    if is_sudo_profile(profile):
+        return True
+    my_key = task_user_key(profile)
+    return bool(
+        (task.assignee_key and task.assignee_key == my_key)
+        or (task.assignee_id and task.assignee_id == profile.pk)
+    )
+
+
+class TasksSummaryView(APIView):
+    """GET /api/tasks/summary/ — عدادات قائمة المهام الموحدة مع تشغيل التصعيد التلقائي بأمان."""
+
+    permission_classes = [CanAccessAnyTasks]
+
+    def get(self, request):
+        ensure_initial_seed()
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        my_key = task_user_key(profile)
+
+        # تصعيد تلقائي متكرر وآمن (Idempotent)
+        process_task_escalations()
+
+        has_personal = can_access_tasks_personal(profile)
+        has_automated = can_access_tasks_automated(profile)
+        has_delegated = can_access_tasks_delegated(profile)
+        has_delegate = can_delegate_tasks(profile)
+
+        personal_open = 0
+        if has_personal:
+            personal_open = PersonalTask.objects.filter(owner_key=my_key, is_completed=False).count()
+
+        assigned_open = 0
+        delegated_by_me_open = 0
+        pending_approval_count = 0
+        if has_delegated or has_delegate:
+            open_statuses = (TASK_STATUS_OPEN, TASK_STATUS_IN_PROGRESS)
+            assigned_qs = DelegatedTask.objects.filter(
+                Q(assignee_key=my_key) | Q(assignee_id=profile.pk)
+            )
+            assigned_open = assigned_qs.filter(status__in=open_statuses).count()
+
+            if has_delegate:
+                if is_sudo_profile(profile):
+                    created_qs = DelegatedTask.objects.all()
+                else:
+                    created_qs = DelegatedTask.objects.filter(
+                        Q(created_by_key=my_key) | Q(created_by_id=profile.pk)
+                    )
+                delegated_by_me_open = created_qs.filter(
+                    status__in=TASK_BLOCKING_STATUSES
+                ).count()
+                pending_approval_count = created_qs.filter(
+                    status=TASK_STATUS_PENDING_APPROVAL
+                ).count()
+
+        automated_open = 0
+        if has_automated:
+            from .views_executive import build_executive_dashboard_payload
+            exec_payload = build_executive_dashboard_payload(request, profile)
+            s = exec_payload.get('summary') or {}
+            automated_open = (
+                int(s.get('shortages_count', 0))
+                + int(s.get('delayed_production_count', 0))
+                + int(s.get('low_stock_count', 0))
+                + int(s.get('hr_pending_count', 0))
+            )
+
+        delegated_attention = assigned_open + pending_approval_count
+        total_open = personal_open + delegated_attention + automated_open
+
+        return Response({
+            'permissions': {
+                'tasks_personal': has_personal,
+                'tasks_automated': has_automated,
+                'tasks_delegated': has_delegated,
+                'tasks_delegate': has_delegate,
+            },
+            'personal_open_count': personal_open,
+            'delegated_assigned_open_count': assigned_open,
+            'delegated_by_me_open_count': delegated_by_me_open,
+            'delegated_pending_approval_count': pending_approval_count,
+            'delegated_open_count': delegated_attention,
+            'automated_open_count': automated_open,
+            'total_open_count': total_open,
+        })
+
+
+class TaskAssigneesView(APIView):
+    """GET /api/tasks/assignees/ — قائمة موظفي المصنع النشطين لتوكيل المهام إليهم."""
+
+    permission_classes = [CanAccessDelegatedTasks]
+
+    def get(self, request):
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        qs = UserProfile.objects.filter(is_active=True).select_related('role').order_by('real_name', 'username')
+        if not is_sudo_profile(profile):
+            qs = qs.exclude(is_sudo=True).exclude(username__iexact='sudo')
+        items = [
+            {
+                'id': get_ext_id(u),
+                'pk': u.pk,
+                'user_key': task_user_key(u),
+                'username': u.username,
+                'real_name': u.real_name or u.username,
+                'role_title': u.role_title or (u.role.name if u.role else ''),
+                'avatar': u.avatar or '',
+            }
+            for u in qs
+        ]
+        return Response({'assignees': items})
+
+
+class PersonalTaskViewSet(viewsets.ViewSet):
+    """
+    المهام الشخصية — خاصة بالكامل بالمستخدم المسجل (owner_key):
+    - GET    /api/tasks/personal/
+    - POST   /api/tasks/personal/
+    - PATCH  /api/tasks/personal/<id>/
+    - DELETE /api/tasks/personal/<id>/
+    - POST   /api/tasks/personal/<id>/toggle/
+    """
+
+    permission_classes = [CanAccessTasksPersonal]
+
+    def _owner_queryset(self, request):
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        return PersonalTask.objects.filter(owner_key=task_user_key(profile))
+
+    def _get_owned_object(self, request, pk):
+        try:
+            obj_id = int(pk)
+        except (TypeError, ValueError):
+            raise Http404
+        obj = self._owner_queryset(request).filter(pk=obj_id).first()
+        if obj is None:
+            raise Http404
+        return obj
+
+    def list(self, request):
+        qs = self._owner_queryset(request)
+        status_filter = str(request.query_params.get('status') or '').strip().lower()
+        if status_filter == 'active':
+            qs = qs.filter(is_completed=False)
+        elif status_filter == 'completed':
+            qs = qs.filter(is_completed=True)
+        items = [_serialize_personal_task(t) for t in qs]
+        return Response({
+            'results': items,
+            'active_count': self._owner_queryset(request).filter(is_completed=False).count(),
+            'completed_count': self._owner_queryset(request).filter(is_completed=True).count(),
+        })
+
+    def retrieve(self, request, pk=None):
+        obj = self._get_owned_object(request, pk)
+        return Response(_serialize_personal_task(obj))
+
+    def create(self, request):
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        data = request.data if isinstance(request.data, dict) else {}
+        title = str(data.get('title') or '').strip()
+        if not title:
+            return Response({'detail': 'عنوان المهمة مطلوب.'}, status=status.HTTP_400_BAD_REQUEST)
+        notes = str(data.get('notes') or '').strip()
+        try:
+            due_at = _parse_optional_datetime(data.get('due_at'))
+        except ValueError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        task = PersonalTask.objects.create(
+            owner_key=task_user_key(profile),
+            title=title[:255],
+            notes=notes,
+            due_at=due_at,
+        )
+        return Response(_serialize_personal_task(task), status=status.HTTP_201_CREATED)
+
+    def partial_update(self, request, pk=None):
+        return self._update_task(request, pk)
+
+    def update(self, request, pk=None):
+        return self._update_task(request, pk)
+
+    def _update_task(self, request, pk):
+        task = self._get_owned_object(request, pk)
+        data = request.data if isinstance(request.data, dict) else {}
+
+        if 'title' in data:
+            title = str(data.get('title') or '').strip()
+            if not title:
+                return Response({'detail': 'عنوان المهمة لا يمكن أن يكون فارغاً.'}, status=status.HTTP_400_BAD_REQUEST)
+            task.title = title[:255]
+        if 'notes' in data:
+            task.notes = str(data.get('notes') or '').strip()
+        if 'due_at' in data:
+            try:
+                task.due_at = _parse_optional_datetime(data.get('due_at'))
+            except ValueError as exc:
+                return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        if 'is_completed' in data:
+            completed = parse_bool_flag(data.get('is_completed'), default=False)
+            task.is_completed = completed
+            task.completed_at = timezone.now() if completed else None
+
+        task.save()
+        return Response(_serialize_personal_task(task))
+
+    def destroy(self, request, pk=None):
+        task = self._get_owned_object(request, pk)
+        task.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=['post'], url_path='toggle')
+    def toggle(self, request, pk=None):
+        task = self._get_owned_object(request, pk)
+        task.is_completed = not bool(task.is_completed)
+        task.completed_at = timezone.now() if task.is_completed else None
+        task.save(update_fields=['is_completed', 'completed_at', 'updated_at'])
+        return Response(_serialize_personal_task(task))
+
+
+class DelegatedTaskViewSet(viewsets.ViewSet):
+    """
+    المهام الموكلة وبوابة توقيف الموديل عند مرحلة:
+    - GET    /api/tasks/delegated/
+    - POST   /api/tasks/delegated/
+    - GET    /api/tasks/delegated/<id>/
+    - PATCH  /api/tasks/delegated/<id>/
+    - DELETE /api/tasks/delegated/<id>/
+    - POST   /api/tasks/delegated/<id>/acknowledge/
+    - POST   /api/tasks/delegated/<id>/complete/
+    - POST   /api/tasks/delegated/<id>/approve/
+    - POST   /api/tasks/delegated/<id>/reject/
+    - POST   /api/tasks/delegated/<id>/override-gate/
+    """
+
+    permission_classes = [CanAccessDelegatedTasks]
+
+    def _base_qs(self):
+        return DelegatedTask.objects.select_related(
+            'created_by',
+            'assignee',
+            'linked_model',
+            'blocked_routing_step',
+            'blocked_routing_step__piece',
+            'gate_overridden_by',
+        )
+
+    def _visible_qs(self, profile):
+        qs = self._base_qs()
+        if is_sudo_profile(profile):
+            return qs
+        my_key = task_user_key(profile)
+        if can_delegate_tasks(profile):
+            return qs.filter(
+                Q(created_by_key=my_key)
+                | Q(created_by_id=profile.pk)
+                | Q(assignee_key=my_key)
+                | Q(assignee_id=profile.pk)
+            )
+        return qs.filter(Q(assignee_key=my_key) | Q(assignee_id=profile.pk))
+
+    def _get_visible_task(self, request, pk):
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        try:
+            obj_id = int(pk)
+        except (TypeError, ValueError):
+            raise Http404
+        task = self._visible_qs(profile).filter(pk=obj_id).first()
+        if task is None:
+            raise Http404
+        return task
+
+    def _validate_and_apply_fields(self, data: dict, task: DelegatedTask, *, is_create: bool):
+        """يتحقق من الحقول ويطبقها على DelegatedTask. يرفع ValueError برسالة عربية عند الخطأ."""
+        if is_create or 'title' in data:
+            title = str(data.get('title') or '').strip()
+            if not title:
+                raise ValueError('عنوان المهمة مطلوب.')
+            task.title = title[:255]
+
+        if is_create or 'description' in data:
+            task.description = str(data.get('description') or '').strip()
+
+        if is_create or 'assignee_id' in data or 'assignee' in data or 'assignee_key' in data:
+            raw_assignee = (
+                data.get('assignee_id')
+                if 'assignee_id' in data
+                else (data.get('assignee') if 'assignee' in data else data.get('assignee_key'))
+            )
+            assignee_obj = _resolve_assignee(raw_assignee)
+            if assignee_obj is None:
+                raise ValueError('يرجى اختيار الموظف المستهدف للمهمة.')
+            if not assignee_obj.is_active:
+                raise ValueError('حساب الموظف المحدد غير نشط حالياً.')
+            task.assignee = assignee_obj
+            task.assignee_key = task_user_key(assignee_obj)
+            task.assignee_name = safe_actor_name(assignee_obj, fallback=assignee_obj.username)
+
+        old_urgency = task.urgency_mode
+        old_due_date = task.due_date
+
+        if is_create or 'urgency_mode' in data:
+            urgency = str(data.get('urgency_mode') or TASK_URGENCY_NOT_URGENT).strip().lower()
+            if urgency not in TASK_URGENCY_KEYS:
+                raise ValueError('نوع الأولوية غير صالح (urgent | deadline | not_urgent).')
+            task.urgency_mode = urgency
+
+        if is_create or 'due_date' in data or 'urgency_mode' in data:
+            if 'due_date' in data:
+                task.due_date = _parse_optional_date(data.get('due_date'))
+            if task.urgency_mode == TASK_URGENCY_DEADLINE and task.due_date is None:
+                raise ValueError('يرجى تحديد تاريخ الاستحقاق للمهمة ذات الموعد المحدد.')
+            if task.urgency_mode != TASK_URGENCY_DEADLINE and 'due_date' not in data:
+                task.due_date = None
+
+        # إعادة ضبط التصعيد إذا تم تمديد التاريخ لموعد مستقبلي أو تبديل نمط الأولوية
+        if not is_create:
+            today = timezone.localdate()
+            if task.urgency_mode != old_urgency:
+                task.escalated_at = None
+            elif (
+                task.urgency_mode == TASK_URGENCY_DEADLINE
+                and task.due_date is not None
+                and task.due_date != old_due_date
+                and task.due_date >= today
+            ):
+                task.escalated_at = None
+
+        if is_create or 'requires_ack' in data:
+            task.requires_ack = parse_bool_flag(data.get('requires_ack'), default=False)
+
+        if is_create or 'requires_manager_approval' in data:
+            task.requires_manager_approval = parse_bool_flag(
+                data.get('requires_manager_approval'), default=False
+            )
+
+        # ربط الموديل وبوابة توقيف المرحلة
+        if is_create or 'linked_model_id' in data or 'linked_model' in data:
+            raw_model = (
+                data.get('linked_model_id')
+                if 'linked_model_id' in data
+                else data.get('linked_model')
+            )
+            if raw_model in (None, ''):
+                task.linked_model = None
+                task.blocks_model_progression = False
+                task.blocked_stage_code = ''
+                task.blocked_routing_step = None
+            else:
+                model_obj = resolve_by_id(ModelItem, raw_model)
+                if model_obj is None or model_obj.is_deleted:
+                    raise ValueError('الموديل المحدد غير موجود.')
+                task.linked_model = model_obj
+
+        if is_create or 'blocks_model_progression' in data:
+            blocks = parse_bool_flag(data.get('blocks_model_progression'), default=False)
+            if blocks and task.linked_model is None:
+                raise ValueError('لا يمكن تفعيل إيقاف الموديل دون ربط المهمة بموديل أولاً.')
+            task.blocks_model_progression = blocks
+            if not blocks:
+                task.blocked_stage_code = ''
+                task.blocked_routing_step = None
+
+        if task.blocks_model_progression:
+            if is_create or 'blocked_routing_step_id' in data or 'blocked_routing_step' in data:
+                raw_step = (
+                    data.get('blocked_routing_step_id')
+                    if 'blocked_routing_step_id' in data
+                    else data.get('blocked_routing_step')
+                )
+                if raw_step in (None, ''):
+                    task.blocked_routing_step = None
+                else:
+                    try:
+                        step_pk = int(raw_step)
+                    except (TypeError, ValueError):
+                        raise ValueError('معرف خطوة خط السير غير صالح.')
+                    step_obj = (
+                        ModelRoutingStep.objects.select_related('piece')
+                        .filter(pk=step_pk, piece__model_item=task.linked_model)
+                        .first()
+                    )
+                    if step_obj is None:
+                        raise ValueError('خطوة خط السير المحددة لا تنتمي لهذا الموديل.')
+                    task.blocked_routing_step = step_obj
+                    task.blocked_stage_code = step_obj.stage_key
+
+            if is_create or 'blocked_stage_code' in data:
+                raw_stage = str(data.get('blocked_stage_code') or '').strip().lower()
+                if raw_stage:
+                    norm_stage = normalize_gate_stage_code(raw_stage)
+                    if norm_stage not in STAGE_GATE_LABELS:
+                        raise ValueError(f'مرحلة الإيقاف غير صالحة: {raw_stage}')
+                    task.blocked_stage_code = norm_stage
+
+            if not task.blocked_stage_code and task.blocked_routing_step is not None:
+                task.blocked_stage_code = task.blocked_routing_step.stage_key
+
+            if not task.blocked_stage_code and task.blocked_routing_step is None:
+                raise ValueError('يرجى تحديد المرحلة أو خطوة خط السير التي سيتوقف عندها الموديل.')
+
+        # المرفقات (صورة + تسجيل صوتي على R2 أو محلي آمن)
+        if is_create or 'image_url' in data or 'image_key' in data:
+            img_url = str(data.get('image_url') or '').strip()
+            img_key = str(data.get('image_key') or '').strip()
+            if img_url and not is_valid_task_media_url(img_url):
+                raise ValueError('رابط الصورة المرفقة غير صالح؛ يجب رفعه عبر خادم النظام.')
+            if img_key and not is_valid_task_storage_key(img_key):
+                raise ValueError('مفتاح الصورة المرفقة غير صالح.')
+            task.image_url = img_url
+            task.image_key = img_key
+
+        if is_create or 'audio_url' in data or 'audio_key' in data or 'audio_duration_sec' in data:
+            aud_url = str(data.get('audio_url') or '').strip()
+            aud_key = str(data.get('audio_key') or '').strip()
+            if aud_url and not is_valid_task_media_url(aud_url):
+                raise ValueError('رابط التسجيل الصوتي غير صالح؛ يجب رفعه عبر خادم النظام.')
+            if aud_key and not is_valid_task_storage_key(aud_key):
+                raise ValueError('مفتاح التسجيل الصوتي غير صالح.')
+            task.audio_url = aud_url
+            task.audio_key = aud_key
+            raw_dur = data.get('audio_duration_sec')
+            if raw_dur in (None, ''):
+                task.audio_duration_sec = None if not aud_url else task.audio_duration_sec
+            else:
+                try:
+                    dur_int = int(round(float(raw_dur)))
+                except (TypeError, ValueError):
+                    raise ValueError('مدة التسجيل الصوتي غير صالحة.')
+                if dur_int < 0 or dur_int > TASK_MAX_VOICE_DURATION_SECONDS:
+                    raise ValueError(
+                        f'الحد الأقصى للتسجيل الصوتي هو {TASK_MAX_VOICE_DURATION_SECONDS} ثانية (دقيقتين) فقط.'
+                    )
+                task.audio_duration_sec = dur_int
+
+    def list(self, request):
+        ensure_initial_seed()
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        my_key = task_user_key(profile)
+
+        # تشغيل التصعيد التلقائي المتكرر بأمان
+        process_task_escalations()
+
+        qs = self._visible_qs(profile)
+        scope = str(request.query_params.get('scope') or 'all').strip().lower()
+        model_filter = str(request.query_params.get('model_id') or '').strip()
+        if model_filter:
+            m = resolve_by_id(ModelItem, model_filter)
+            if m:
+                qs = qs.filter(linked_model=m)
+            else:
+                qs = qs.none()
+
+        is_sudo = is_sudo_profile(profile)
+        can_del = can_delegate_tasks(profile)
+
+        assigned_base = qs.filter(Q(assignee_key=my_key) | Q(assignee_id=profile.pk))
+        if is_sudo:
+            delegated_by_me_base = qs
+        elif can_del:
+            delegated_by_me_base = qs.filter(Q(created_by_key=my_key) | Q(created_by_id=profile.pk))
+        else:
+            delegated_by_me_base = qs.none()
+
+        counts = {
+            'assigned_to_me': assigned_base.filter(
+                status__in=(TASK_STATUS_OPEN, TASK_STATUS_IN_PROGRESS, TASK_STATUS_PENDING_APPROVAL)
+            ).count(),
+            'delegated_by_me': delegated_by_me_base.filter(
+                status__in=(TASK_STATUS_OPEN, TASK_STATUS_IN_PROGRESS, TASK_STATUS_PENDING_APPROVAL)
+            ).count() if can_del else 0,
+            'pending_approval': delegated_by_me_base.filter(
+                status=TASK_STATUS_PENDING_APPROVAL
+            ).count() if can_del else 0,
+            'completed': qs.filter(status__in=(TASK_STATUS_COMPLETED, TASK_STATUS_CANCELLED)).count(),
+        }
+
+        if scope == 'assigned_to_me':
+            filtered = assigned_base.filter(
+                status__in=(TASK_STATUS_OPEN, TASK_STATUS_IN_PROGRESS, TASK_STATUS_PENDING_APPROVAL)
+            )
+        elif scope == 'delegated_by_me':
+            if not can_del:
+                filtered = qs.none()
+            else:
+                filtered = delegated_by_me_base.filter(
+                    status__in=(TASK_STATUS_OPEN, TASK_STATUS_IN_PROGRESS, TASK_STATUS_PENDING_APPROVAL)
+                )
+        elif scope == 'pending_approval':
+            if not can_del:
+                filtered = qs.none()
+            else:
+                filtered = delegated_by_me_base.filter(status=TASK_STATUS_PENDING_APPROVAL)
+        elif scope == 'completed':
+            filtered = qs.filter(status__in=(TASK_STATUS_COMPLETED, TASK_STATUS_CANCELLED))
+        else:
+            filtered = qs
+
+        return Response({
+            'results': [_serialize_delegated_task(t) for t in filtered],
+            'counts': counts,
+        })
+
+    def retrieve(self, request, pk=None):
+        task = self._get_visible_task(request, pk)
+        return Response(_serialize_delegated_task(task))
+
+    def create(self, request):
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        if not can_delegate_tasks(profile):
+            return Response(
+                {'detail': 'ليس لديك صلاحية توكيل المهام (tasks_delegate).'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        data = request.data if isinstance(request.data, dict) else {}
+        actor_profile = safe_actor_profile(request)
+        actor_name = safe_actor_name(profile)
+        actor_key = task_user_key(profile)
+
+        task = DelegatedTask(
+            created_by=actor_profile,
+            created_by_key=actor_key,
+            created_by_name=actor_name,
+            status=TASK_STATUS_OPEN,
+        )
+        try:
+            self._validate_and_apply_fields(data, task, is_create=True)
+            task.save()
+        except (ValueError, ValidationError) as exc:
+            msg = ' — '.join(exc.messages) if hasattr(exc, 'messages') else str(exc)
+            return Response({'detail': msg}, status=status.HTTP_400_BAD_REQUEST)
+
+        task = self._base_qs().get(pk=task.pk)
+        gate_note = ''
+        if task.is_gate_active:
+            gate_note = f' | إيقاف الموديل ({task.linked_model.model_code}) عند مرحلة [{stage_gate_label(task.blocked_stage_code)}]'
+
+        log_action(
+            request,
+            section='قائمة المهام',
+            action_type='create',
+            target_name=task.title,
+            details=f'توكيل مهمة جديدة ({task.title}) إلى [{task.assignee_name}] — الأولوية: {TASK_URGENCY_LABELS.get(task.urgency_mode, task.urgency_mode)}{gate_note}',
+            user=profile,
+        )
+
+        # إشعار داخلي للموظف الموكل إليه
+        if task.assignee_key != actor_key:
+            create_task_notification(
+                task.assignee,
+                task.assignee_key,
+                notification_key=f'task-assigned-{task.pk}',
+                title=f'📋 مهمة جديدة موكلة لك: {task.title}',
+                message=f'قام [{actor_name}] بتوكيل مهمة لك: [{task.title}]{gate_note}',
+                urgency='overdue' if task.urgency_mode == TASK_URGENCY_URGENT else 'today',
+                model_item=task.linked_model,
+                target_name=actor_name,
+                expected_date=task.due_date,
+            )
+
+        return Response(_serialize_delegated_task(task), status=status.HTTP_201_CREATED)
+
+    def partial_update(self, request, pk=None):
+        return self._update_delegated(request, pk)
+
+    def update(self, request, pk=None):
+        return self._update_delegated(request, pk)
+
+    def _update_delegated(self, request, pk):
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        if not can_delegate_tasks(profile):
+            return Response(
+                {'detail': 'ليس لديك صلاحية تعديل المهام الموكلة.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        task = self._get_visible_task(request, pk)
+        if not _is_task_creator_or_sudo(profile, task):
+            return Response(
+                {'detail': 'يمكن لموكِّل المهمة فقط (أو مدير النظام) تعديل هذه المهمة.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if task.status in (TASK_STATUS_COMPLETED, TASK_STATUS_CANCELLED):
+            return Response(
+                {'detail': 'لا يمكن تعديل مهمة مكتملة أو ملغاة.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        data = request.data if isinstance(request.data, dict) else {}
+        before = {
+            'title': task.title,
+            'urgency_mode': task.urgency_mode,
+            'due_date': task.due_date.isoformat() if task.due_date else '',
+            'blocks_model_progression': task.blocks_model_progression,
+            'requires_manager_approval': task.requires_manager_approval,
+        }
+        try:
+            self._validate_and_apply_fields(data, task, is_create=False)
+            task.save()
+        except (ValueError, ValidationError) as exc:
+            msg = ' — '.join(exc.messages) if hasattr(exc, 'messages') else str(exc)
+            return Response({'detail': msg}, status=status.HTTP_400_BAD_REQUEST)
+
+        task = self._base_qs().get(pk=task.pk)
+        after = {
+            'title': task.title,
+            'urgency_mode': task.urgency_mode,
+            'due_date': task.due_date.isoformat() if task.due_date else '',
+            'blocks_model_progression': task.blocks_model_progression,
+            'requires_manager_approval': task.requires_manager_approval,
+        }
+        changes = []
+        labels = {
+            'title': 'العنوان',
+            'urgency_mode': 'الأولوية / الموعد',
+            'due_date': 'تاريخ الاستحقاق',
+            'blocks_model_progression': 'إيقاف الموديل',
+            'requires_manager_approval': 'يتطلب موافقة المدير',
+        }
+        for k, lbl in labels.items():
+            if before[k] != after[k]:
+                changes.append({
+                    'field': k,
+                    'label': lbl,
+                    'old': str(before[k] or '—'),
+                    'new': str(after[k] or '—'),
+                })
+
+        log_action(
+            request,
+            section='قائمة المهام',
+            action_type='update',
+            target_name=task.title,
+            details=f'تعديل المهمة الموكلة ({task.title}) — الموظف: {task.assignee_name}',
+            changes=changes,
+            user=profile,
+        )
+        return Response(_serialize_delegated_task(task))
+
+    def destroy(self, request, pk=None):
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        if not can_delegate_tasks(profile):
+            return Response(
+                {'detail': 'ليس لديك صلاحية حذف أو إلغاء المهام الموكلة.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        task = self._get_visible_task(request, pk)
+        if not _is_task_creator_or_sudo(profile, task):
+            return Response(
+                {'detail': 'يمكن لموكِّل المهمة فقط (أو مدير النظام) إلغاء هذه المهمة.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        title = task.title
+        task.status = TASK_STATUS_CANCELLED
+        task.save(update_fields=['status', 'updated_at'])
+        log_action(
+            request,
+            section='قائمة المهام',
+            action_type='delete',
+            target_name=title,
+            details=f'إلغاء المهمة الموكلة ({title}) وفك أي إيقاف مرتبط بها',
+            user=profile,
+        )
+        return Response({'ok': True, 'task': _serialize_delegated_task(task)})
+
+    @action(detail=True, methods=['post'], url_path='acknowledge')
+    def acknowledge(self, request, pk=None):
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        task = self._get_visible_task(request, pk)
+        if not _is_task_assignee_or_sudo(profile, task):
+            return Response(
+                {'detail': 'تأكيد الاستلام مسموح فقط للموظف الموكلة إليه المهمة.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if task.status in (TASK_STATUS_COMPLETED, TASK_STATUS_CANCELLED):
+            return Response(
+                {'detail': 'لا يمكن تأكيد استلام مهمة مكتملة أو ملغاة.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        now = timezone.now()
+        with transaction.atomic():
+            locked = DelegatedTask.objects.select_for_update().get(pk=task.pk)
+            if locked.acknowledged_at is None:
+                locked.acknowledged_at = now
+            if locked.status == TASK_STATUS_OPEN:
+                locked.status = TASK_STATUS_IN_PROGRESS
+            locked.save(update_fields=['acknowledged_at', 'status', 'updated_at'])
+
+        task = self._base_qs().get(pk=task.pk)
+        log_action(
+            request,
+            section='قائمة المهام',
+            action_type='status_change',
+            target_name=task.title,
+            details=f'تأكيد استلام وبدء تنفيذ المهمة ({task.title}) بواسطة [{safe_actor_name(profile)}]',
+            user=profile,
+        )
+        return Response(_serialize_delegated_task(task))
+
+    @action(detail=True, methods=['post'], url_path='complete')
+    def complete(self, request, pk=None):
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        task = self._get_visible_task(request, pk)
+        if not _is_task_assignee_or_sudo(profile, task):
+            return Response(
+                {'detail': 'إتمام المهمة مسموح فقط للموظف الموكلة إليه المهمة.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if task.status in (TASK_STATUS_COMPLETED, TASK_STATUS_CANCELLED):
+            return Response(
+                {'detail': 'هذه المهمة مغلقة بالفعل.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if task.status == TASK_STATUS_PENDING_APPROVAL:
+            return Response(
+                {'detail': 'تم تسليم المهمة بالفعل وهي بانتظار موافقة المدير.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        data = request.data if isinstance(request.data, dict) else {}
+        completion_note = str(data.get('completion_note') or data.get('note') or '').strip()
+        now = timezone.now()
+        actor_name = safe_actor_name(profile)
+
+        with transaction.atomic():
+            locked = DelegatedTask.objects.select_for_update().get(pk=task.pk)
+            old_status = locked.status
+            if locked.acknowledged_at is None:
+                locked.acknowledged_at = now
+            locked.completion_note = completion_note
+            locked.rejection_note = ''
+            if locked.requires_manager_approval:
+                locked.status = TASK_STATUS_PENDING_APPROVAL
+                locked.completed_at = None
+            else:
+                locked.status = TASK_STATUS_COMPLETED
+                locked.completed_at = now
+            locked.save(
+                update_fields=[
+                    'acknowledged_at',
+                    'completion_note',
+                    'rejection_note',
+                    'status',
+                    'completed_at',
+                    'updated_at',
+                ]
+            )
+
+        task = self._base_qs().get(pk=task.pk)
+        log_action(
+            request,
+            section='قائمة المهام',
+            action_type='status_change',
+            target_name=task.title,
+            details=(
+                f'تسليم المهمة ({task.title}) بانتظار موافقة المدير بواسطة [{actor_name}]'
+                if task.status == TASK_STATUS_PENDING_APPROVAL
+                else f'إتمام وإغلاق المهمة ({task.title}) بواسطة [{actor_name}]'
+            ) + (f' — ملاحظة: {completion_note}' if completion_note else ''),
+            changes=[{
+                'field': 'status',
+                'label': 'حالة المهمة',
+                'old': TASK_STATUS_LABELS.get(old_status, old_status),
+                'new': TASK_STATUS_LABELS.get(task.status, task.status),
+            }],
+            user=profile,
+        )
+
+        if task.status == TASK_STATUS_PENDING_APPROVAL:
+            create_task_notification(
+                task.created_by,
+                task.created_by_key,
+                notification_key=f'task-pending-approval-{task.pk}',
+                title=f'⏳ مهمة بانتظار موافقتك: {task.title}',
+                message=f'أنهى [{actor_name}] تنفيذ المهمة [{task.title}] وهي بانتظار موافقتك للإغلاق وفك الإيقاف.',
+                urgency='today',
+                model_item=task.linked_model,
+                target_name=actor_name,
+            )
+
+        return Response(_serialize_delegated_task(task))
+
+    @action(detail=True, methods=['post'], url_path='approve')
+    def approve(self, request, pk=None):
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        if not can_delegate_tasks(profile):
+            return Response(
+                {'detail': 'ليس لديك صلاحية اعتماد المهام الموكلة.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        task = self._get_visible_task(request, pk)
+        if not _is_task_creator_or_sudo(profile, task):
+            return Response(
+                {'detail': 'الاعتماد مسموح فقط لموكِّل المهمة أو مدير النظام.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if task.status != TASK_STATUS_PENDING_APPROVAL:
+            return Response(
+                {'detail': 'لا يمكن اعتماد مهمة ليست في حالة «بانتظار موافقة المدير».'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        now = timezone.now()
+        actor_name = safe_actor_name(profile)
+        with transaction.atomic():
+            locked = DelegatedTask.objects.select_for_update().get(pk=task.pk)
+            locked.status = TASK_STATUS_COMPLETED
+            locked.approved_by_name = actor_name
+            locked.approved_at = now
+            locked.completed_at = now
+            locked.rejection_note = ''
+            locked.save(
+                update_fields=[
+                    'status',
+                    'approved_by_name',
+                    'approved_at',
+                    'completed_at',
+                    'rejection_note',
+                    'updated_at',
+                ]
+            )
+
+        task = self._base_qs().get(pk=task.pk)
+        log_action(
+            request,
+            section='قائمة المهام',
+            action_type='status_change',
+            target_name=task.title,
+            details=f'موافقة وإغلاق المهمة ({task.title}) وفك إيقاف الموديل بواسطة [{actor_name}]',
+            changes=[{
+                'field': 'status',
+                'label': 'حالة المهمة',
+                'old': TASK_STATUS_LABELS[TASK_STATUS_PENDING_APPROVAL],
+                'new': TASK_STATUS_LABELS[TASK_STATUS_COMPLETED],
+            }],
+            user=profile,
+        )
+
+        create_task_notification(
+            task.assignee,
+            task.assignee_key,
+            notification_key=f'task-approved-{task.pk}',
+            title=f'✅ تمت الموافقة على المهمة: {task.title}',
+            message=f'وافق [{actor_name}] على إتمام وإغلاق المهمة [{task.title}].',
+            urgency='today',
+            model_item=task.linked_model,
+            target_name=actor_name,
+        )
+
+        return Response(_serialize_delegated_task(task))
+
+    @action(detail=True, methods=['post'], url_path='reject')
+    def reject(self, request, pk=None):
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        if not can_delegate_tasks(profile):
+            return Response(
+                {'detail': 'ليس لديك صلاحية إرجاع المهام للتعديل.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        task = self._get_visible_task(request, pk)
+        if not _is_task_creator_or_sudo(profile, task):
+            return Response(
+                {'detail': 'إرجاع المهمة للتعديل مسموح فقط لموكِّل المهمة أو مدير النظام.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if task.status != TASK_STATUS_PENDING_APPROVAL:
+            return Response(
+                {'detail': 'يمكن إرجاع المهام الموجودة في حالة «بانتظار موافقة المدير» فقط.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        data = request.data if isinstance(request.data, dict) else {}
+        note = str(data.get('rejection_note') or data.get('note') or '').strip()
+        actor_name = safe_actor_name(profile)
+
+        with transaction.atomic():
+            locked = DelegatedTask.objects.select_for_update().get(pk=task.pk)
+            locked.status = TASK_STATUS_IN_PROGRESS
+            locked.rejection_note = note
+            locked.completed_at = None
+            locked.save(update_fields=['status', 'rejection_note', 'completed_at', 'updated_at'])
+
+        task = self._base_qs().get(pk=task.pk)
+        log_action(
+            request,
+            section='قائمة المهام',
+            action_type='status_change',
+            target_name=task.title,
+            details=f'إرجاع المهمة ({task.title}) للتعديل بواسطة [{actor_name}]' + (f' — السبب: {note}' if note else ''),
+            changes=[{
+                'field': 'status',
+                'label': 'حالة المهمة',
+                'old': TASK_STATUS_LABELS[TASK_STATUS_PENDING_APPROVAL],
+                'new': TASK_STATUS_LABELS[TASK_STATUS_IN_PROGRESS],
+            }],
+            user=profile,
+        )
+
+        create_task_notification(
+            task.assignee,
+            task.assignee_key,
+            notification_key=f'task-rejected-{task.pk}-{int(timezone.now().timestamp())}',
+            title=f'↩️ إرجاع مهمة للتعديل: {task.title}',
+            message=f'أرجع [{actor_name}] المهمة [{task.title}] للتعديل' + (f': {note}' if note else '.'),
+            urgency='overdue',
+            model_item=task.linked_model,
+            target_name=actor_name,
+        )
+
+        return Response(_serialize_delegated_task(task))
+
+    @action(detail=True, methods=['post'], url_path='override-gate')
+    def override_gate(self, request, pk=None):
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        if not can_delegate_tasks(profile):
+            return Response(
+                {'detail': 'ليس لديك صلاحية فك إيقاف الموديل اضطرارياً.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        task = self._get_visible_task(request, pk)
+        if not _is_task_creator_or_sudo(profile, task):
+            return Response(
+                {'detail': 'فك الإيقاف الاضطراري مسموح فقط لموكِّل المهمة أو مدير النظام.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if not task.blocks_model_progression or not task.linked_model_id:
+            return Response(
+                {'detail': 'هذه المهمة لا تحمل بوابة إيقاف نشطة على موديل.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        data = request.data if isinstance(request.data, dict) else {}
+        reason = str(data.get('reason') or data.get('gate_override_reason') or '').strip()
+        actor_profile = safe_actor_profile(request)
+        actor_name = safe_actor_name(profile)
+        now = timezone.now()
+
+        with transaction.atomic():
+            locked = DelegatedTask.objects.select_for_update().get(pk=task.pk)
+            locked.gate_overridden_at = now
+            locked.gate_overridden_by = actor_profile
+            locked.gate_overridden_by_name = actor_name
+            locked.gate_override_reason = reason
+            locked.save(
+                update_fields=[
+                    'gate_overridden_at',
+                    'gate_overridden_by',
+                    'gate_overridden_by_name',
+                    'gate_override_reason',
+                    'updated_at',
+                ]
+            )
+
+        task = self._base_qs().get(pk=task.pk)
+        model_code = task.linked_model.model_code if task.linked_model else ''
+        stage_lbl = stage_gate_label(task.blocked_stage_code)
+        log_action(
+            request,
+            section='قائمة المهام',
+            action_type='status_change',
+            target_name=f'{model_code} — {task.title}',
+            details=(
+                f'فك إيقاف اضطراري للموديل ({model_code}) عند مرحلة [{stage_lbl}] '
+                f'للمهمة ({task.title}) بواسطة [{actor_name}]'
+                + (f' — السبب: {reason}' if reason else '')
+            ),
+            changes=[{
+                'field': 'gate_overridden_at',
+                'label': 'حالة بوابة الإيقاف',
+                'old': f'موقوف عند {stage_lbl}',
+                'new': 'تم فك الإيقاف اضطرارياً',
+            }],
+            user=profile,
+        )
+
+        return Response(_serialize_delegated_task(task))
+
+
+class TaskUploadMediaView(APIView):
+    """POST /api/tasks/upload-media/ — رفع صورة أو تسجيل صوتي لمهمة موكلة إلى Cloudflare R2 (أو التخزين المحلي الآمن)."""
+
+    permission_classes = [CanAccessDelegatedTasks]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        if not can_delegate_tasks(profile):
+            return Response(
+                {'detail': 'ليس لديك صلاحية رفع مرفقات المهام الموكلة.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        uploaded_file = (
+            request.FILES.get('file')
+            or request.FILES.get('media')
+            or request.FILES.get('image')
+            or request.FILES.get('audio')
+            or request.FILES.get('voice')
+        )
+        if uploaded_file is None:
+            return Response({'detail': 'يرجى إرفاق ملف صورة أو تسجيل صوتي.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        raw_type = str(request.data.get('media_type') or '').strip().lower()
+        if not raw_type:
+            ct = str(getattr(uploaded_file, 'content_type', '') or '').lower()
+            raw_type = 'voice' if (ct.startswith('audio/') or 'webm' in ct or 'ogg' in ct) else 'image'
+        if raw_type == 'audio':
+            raw_type = 'voice'
+
+        raw_duration = request.data.get('audio_duration_sec') or request.data.get('audio_duration_seconds')
+        duration_val = None
+        if raw_duration not in (None, ''):
+            try:
+                duration_val = int(round(float(raw_duration)))
+            except (TypeError, ValueError):
+                return Response({'detail': 'مدة التسجيل الصوتي غير صالحة.'}, status=status.HTTP_400_BAD_REQUEST)
+            if duration_val < 0 or duration_val > TASK_MAX_VOICE_DURATION_SECONDS:
+                return Response(
+                    {'detail': f'الحد الأقصى للتسجيل الصوتي هو دقيقتين ({TASK_MAX_VOICE_DURATION_SECONDS} ثانية) فقط.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        try:
+            uploaded = upload_task_media_file(uploaded_file, media_kind=raw_type)
+        except ValidationError as exc:
+            msg = ' — '.join(exc.messages) if hasattr(exc, 'messages') else str(exc)
+            return Response({'detail': msg}, status=status.HTTP_400_BAD_REQUEST)
+
+        if duration_val is not None:
+            uploaded['audio_duration_sec'] = duration_val
+        return Response(uploaded, status=status.HTTP_201_CREATED)
+
+
+class TaskLocalMediaServeView(APIView):
+    """GET /api/tasks/local-media/<key> — تقديم مرفقات المهام المحلية بمصادقة وفحص الصلاحية."""
+
+    permission_classes = [IsAuthenticatedProfile]
+
+    def get(self, request, key):
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        clean_key = str(key or '').strip().lstrip('/')
+        if not is_valid_task_storage_key(clean_key):
+            raise Http404
+
+        tasks_qs = DelegatedTask.objects.filter(Q(image_key=clean_key) | Q(audio_key=clean_key))
+        if not is_sudo_profile(profile):
+            my_key = task_user_key(profile)
+            if tasks_qs.exists():
+                allowed = tasks_qs.filter(
+                    Q(created_by_key=my_key)
+                    | Q(created_by_id=profile.pk)
+                    | Q(assignee_key=my_key)
+                    | Q(assignee_id=profile.pk)
+                ).exists()
+                if not allowed:
+                    return Response(
+                        {'detail': 'ليس لديك صلاحية الوصول إلى هذا المرفق.'},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+            else:
+                # مرفق مرفوع مؤقتاً قبل حفظ المهمة (معاينة داخل نافذة التوكيل)
+                if not can_delegate_tasks(profile):
+                    return Response(
+                        {'detail': 'ليس لديك صلاحية الوصول إلى هذا المرفق.'},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+
+        local_path = resolve_local_chat_media_path(clean_key)
+        if local_path is None or not local_path.is_file():
+            raise Http404
+        content_type, _ = mimetypes.guess_type(str(local_path))
+        return FileResponse(open(local_path, 'rb'), content_type=content_type or 'application/octet-stream')

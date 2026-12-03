@@ -37,7 +37,7 @@ import { ModelHistoryUndoView } from './components/ModelHistoryUndoView';
 import { ModelSecondaryRequirementsView } from './components/ModelSecondaryRequirementsView';
 import { CustomersView } from './components/accounting/CustomersView';
 import { InvoicesView } from './components/accounting/InvoicesView';
-import { ExecutiveDashboardView } from './components/ExecutiveDashboardView';
+import { TasksHubView } from './components/TasksHubView';
 import { ModelCostingProfitabilityView } from './components/ModelCostingProfitabilityView';
 import { IncomingRingOverlay } from './components/IncomingRingOverlay';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
@@ -57,7 +57,7 @@ export const App: React.FC = () => {
     canAccessFinishedGoodsWarehouse,
     canAccessAccountingCustomers,
     canAccessAccountingInvoices,
-    canAccessExecutiveDashboard,
+    canAccessTasksHub,
     canViewModelCostingProfitability,
     canAccessHRSection,
     canAccessReadinessStage,
@@ -203,7 +203,7 @@ export const App: React.FC = () => {
     if (tab === 'dozens') return canAccessDozensPacking();
     if (tab === 'accounting_customers') return canAccessAccountingCustomers();
     if (tab === 'accounting_invoices') return canAccessAccountingInvoices();
-    if (tab === 'executive_dashboard') return canAccessExecutiveDashboard();
+    if (tab === 'tasks' || tab === 'executive_dashboard') return canAccessTasksHub();
     if (tab === 'model_costing') return canViewModelCostingProfitability();
     if (tab === 'model_secondary_requirements') return canAccessModelSecondaryRequirements();
     if (tab === 'reports') return hasPermission('reports');
@@ -466,9 +466,9 @@ export const App: React.FC = () => {
           />
         )}
 
-        {/* Executive Morning Dashboard (لوحة المتابعة الصباحية للإدارة) */}
-        {currentTab === 'executive_dashboard' && canAccessExecutiveDashboard() && (
-          <ExecutiveDashboardView onNavigate={(tab, id) => handleNavigate(tab, id)} />
+        {/* Unified Tasks Hub (قائمة المهام — الموكلة / التلقائية / الشخصية) */}
+        {(currentTab === 'tasks' || currentTab === 'executive_dashboard') && canAccessTasksHub() && (
+          <TasksHubView onNavigate={(tab, id) => handleNavigate(tab, id)} />
         )}
 
         {/* Reports & Analytics Section */}

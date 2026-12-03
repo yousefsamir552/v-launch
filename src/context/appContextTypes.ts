@@ -87,7 +87,8 @@ export const NOTIFICATION_STAGE_PERMISSION: Record<AppNotification['stage'], str
   ironing: 'assembly_packaging',
   packaging: 'assembly_packaging',
   dest: 'assembly_packaging',
-  materials: 'assembly_packaging'
+  materials: 'assembly_packaging',
+  tasks: 'tasks_delegated'
 };
 
 export const makeIdempotentRequestId = (prefix: string): string => {
@@ -396,6 +397,13 @@ export interface AppContextType {
   canCancelAccountingInvoice: () => boolean;
   canAccessAccounting: () => boolean;
   canAccessExecutiveDashboard: () => boolean;
+  canAccessTasksPersonal: () => boolean;
+  canAccessTasksAutomated: () => boolean;
+  canAccessTasksDelegated: () => boolean;
+  canDelegateTasks: () => boolean;
+  canAccessTasksHub: () => boolean;
+  tasksOpenCount: number;
+  refreshTasksSummary: () => Promise<void>;
   canViewModelCostingProfitability: () => boolean;
 
   // User Navigation & UI Preferences (تفضيلات التنقل والواجهة لكل مستخدم)

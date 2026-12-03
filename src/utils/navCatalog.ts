@@ -25,7 +25,7 @@ import {
   Camera,
   UserCheck,
   Receipt,
-  Sunrise,
+  ListTodo,
   TrendingUp
 } from 'lucide-react';
 import {
@@ -69,6 +69,7 @@ export interface NavPermissionCheckers {
   canAccessAccountingCustomers?: () => boolean;
   canAccessAccountingInvoices?: () => boolean;
   canAccessExecutiveDashboard?: () => boolean;
+  canAccessTasksHub?: () => boolean;
   canViewModelCostingProfitability?: () => boolean;
   purchaseAlertCount?: number;
 }
@@ -90,6 +91,7 @@ export function getAuthorizedNavSections(perms: NavPermissionCheckers): NavSecti
     canAccessAccountingCustomers,
     canAccessAccountingInvoices,
     canAccessExecutiveDashboard,
+    canAccessTasksHub,
     canViewModelCostingProfitability,
     purchaseAlertCount = 0
   } = perms;
@@ -97,18 +99,18 @@ export function getAuthorizedNavSections(perms: NavPermissionCheckers): NavSecti
   const hrAllowed = canManageHR();
 
   const all: Array<NavSectionDef & { isVisible: boolean }> = [
-    // لوحة المتابعة الصباحية للإدارة (في أعلى بطاقات التنقل)
+    // قائمة المهام الموحدة (المهام الموكلة، التنبيهات التلقائية، المهام الشخصية)
     {
-      id: 'executive_dashboard',
-      label: 'لوحة المتابعة الصباحية',
-      subtitle: 'العجوزات التفاعلية، المتأخرات، نواقص الخامات، والتذكير والتجاهل للإدارة',
+      id: 'tasks',
+      label: 'قائمة المهام',
+      subtitle: 'المهام الموكلة، التنبيهات التلقائية للمصنع، وقائمة المهام الشخصية',
       defaultGroupId: 'grp-core',
       defaultGroupTitle: 'الرئيسية',
-      icon: Sunrise,
-      iconColor: 'text-amber-600',
-      iconBg: 'bg-amber-50',
-      borderHover: 'hover:border-amber-400',
-      isVisible: Boolean(canAccessExecutiveDashboard?.())
+      icon: ListTodo,
+      iconColor: 'text-indigo-600',
+      iconBg: 'bg-indigo-50',
+      borderHover: 'hover:border-indigo-400',
+      isVisible: Boolean(canAccessTasksHub ? canAccessTasksHub() : canAccessExecutiveDashboard?.())
     },
     // الرئيسية
     {

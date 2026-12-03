@@ -33,11 +33,17 @@ class NotificationViewSet(viewsets.ViewSet):
     def list(self, request):
         ensure_initial_seed()
         profile = resolve_request_user_profile(request)
+        from .services_tasks import get_user_task_notifications, process_task_escalations
+        try:
+            process_task_escalations()
+        except Exception:
+            pass
         notifs = generate_smart_delivery_notifications()
         notifs.extend(generate_assembly_delivery_notifications())
         notifs = filter_notifications_by_permission(notifs, profile)
-        urgency_weights = {'overdue': 0, 'today': 1, 'tomorrow': 2}
-        notifs.sort(key=lambda n: urgency_weights.get(n.get('urgency'), 3))
+        notifs.extend(get_user_task_notifications(profile))
+        urgency_weights = {'critical': 0, 'overdue': 1, 'today': 2, 'tomorrow': 3}
+        notifs.sort(key=lambda n: urgency_weights.get(n.get('urgency'), 4))
         states = self._user_notification_states(profile)
         return Response({
             'notifications': notifs,

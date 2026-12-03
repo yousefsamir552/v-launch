@@ -164,6 +164,8 @@ SECTION_BY_MODEL = {
     'SalesReturnInvoice': ACCOUNTING_AUDIT_SECTION,
     'SalesReturnItem': ACCOUNTING_AUDIT_SECTION,
     'DashboardAlertState': 'لوحة المتابعة الصباحية',
+    'PersonalTask': 'قائمة المهام',
+    'DelegatedTask': 'قائمة المهام',
 }
 
 # اسم العنصر العربي المستخدم في صياغة التفاصيل
@@ -217,6 +219,8 @@ NOUN_BY_MODEL = {
     'SalesReturnInvoice': 'فاتورة مرتجع مبيعات',
     'SalesReturnItem': 'بند فاتورة مرتجع',
     'DashboardAlertState': 'تنبيه لوحة المتابعة الصباحية',
+    'PersonalTask': 'مهمة شخصية',
+    'DelegatedTask': 'مهمة موكلة',
 }
 
 # اسم الدالة (action method) -> (نوع الإجراء، صيغة عربية للتفاصيل)
@@ -347,6 +351,10 @@ PERMISSION_LABELS = {
     'accounting_invoices': 'إنشاء وعرض وطباعة الفواتير',
     'accounting_cancel_invoice': 'إلغاء الفواتير وإرجاع المخزون التام',
     'executive_dashboard': 'لوحة المتابعة الصباحية',
+    'tasks_personal': 'المهام الشخصية',
+    'tasks_automated': 'المهام التلقائية',
+    'tasks_delegated': 'استقبال المهام الموكلة',
+    'tasks_delegate': 'توكيل المهام وإدارتها',
     'view_model_costing_profitability': 'تقرير التكلفة والربحية للموديلات (صلاحية عليا)',
     'can_reports': 'التقارير',
     'can_settings': 'الإعدادات',

@@ -651,6 +651,11 @@ DEFAULT_ROLES_SEED = [
             'can_add_sewing_notes': True, 'can_add_printing_notes': True,
             'previous_models_view': True,
             'customize_navigation': True,
+            'executive_dashboard': True,
+            'tasks_personal': True,
+            'tasks_automated': True,
+            'tasks_delegated': True,
+            'tasks_delegate': True,
         }
     },
     {

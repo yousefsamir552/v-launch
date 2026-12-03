@@ -14,6 +14,7 @@ import {
   Printer,
   Scissors,
   Search,
+  ShieldAlert,
   Shirt,
   Sparkles,
   Tag,
@@ -478,13 +479,29 @@ export const UnifiedModelCardsView: React.FC<{
             const { model, parts, totalCut, totalShortage, workshopNames, photoDone, cardsDone } =
               item;
             const sizeDef = sizeDefs.find((s) => s.id === model.size_category_id);
+            const activeHolds = model.active_stage_holds || [];
 
             return (
               <div
                 key={model.id}
                 onClick={() => setSelectedModelId(model.id)}
-                className="group bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500/60 shadow-sm hover:shadow-md p-4 transition cursor-pointer flex flex-col gap-3"
+                className={`group bg-white dark:bg-slate-900 rounded-2xl border shadow-sm hover:shadow-md p-4 transition cursor-pointer flex flex-col gap-3 ${
+                  activeHolds.length > 0
+                    ? 'border-rose-300 dark:border-rose-700/80 hover:border-rose-500 dark:hover:border-rose-500'
+                    : 'border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500/60'
+                }`}
               >
+                {activeHolds.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/70 text-rose-700 dark:text-rose-300 text-[11px] font-black">
+                    <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">
+                      متوقف عند: {activeHolds[0].display_gate_label}
+                      {activeHolds.length > 1
+                        ? ` (+${toLatinDigits(activeHolds.length - 1)} إيقاف آخر)`
+                        : ''}
+                    </span>
+                  </div>
+                )}
                 <div className="flex items-start gap-3">
                   <div className="w-16 h-16 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 p-1 shrink-0 overflow-hidden flex items-center justify-center">
                     {model.image ? (
@@ -679,6 +696,57 @@ export const UnifiedModelCardsView: React.FC<{
 
               {/* Scrollable Master Sheet Body */}
               <div className="p-5 overflow-y-auto space-y-5 flex-1 bg-slate-50 dark:bg-slate-950/60">
+                {/* Active Model Stage Gate Holds Banner */}
+                {(model.active_stage_holds?.length || 0) > 0 && (
+                  <section className="rounded-2xl bg-rose-50 dark:bg-rose-950/50 border-2 border-rose-300 dark:border-rose-700/80 p-4 space-y-2.5 shadow-sm">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-2 text-rose-800 dark:text-rose-200 font-black text-sm">
+                        <ShieldAlert className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0" />
+                        <span>
+                          تنبيه: الموديل موقوف حالياً عن التقدم ({toLatinDigits(model.active_stage_holds?.length || 0)})
+                        </span>
+                      </div>
+                      <span className="px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black">
+                        حاجز مرحلة نشط
+                      </span>
+                    </div>
+                    <div className="space-y-2">
+                      {(model.active_stage_holds || []).map((hold) => (
+                        <div
+                          key={hold.id}
+                          className="rounded-xl bg-white/90 dark:bg-[#1e1f20] border border-rose-200 dark:border-rose-800/60 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="space-y-0.5 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="px-2 py-0.5 rounded-md bg-rose-100 dark:bg-rose-900/50 text-rose-800 dark:text-rose-200 text-[11px] font-black">
+                                ⛔ متوقف عند: {hold.display_gate_label}
+                              </span>
+                              <span className="font-black text-slate-900 dark:text-[#e3e3e3]">
+                                {hold.title}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-600 dark:text-[#9aa0a6]">
+                              موكلة إلى: <strong className="text-slate-800 dark:text-[#e3e3e3]">{hold.assignee_name}</strong>
+                              {' • '}
+                              بواسطة: <strong className="text-slate-800 dark:text-[#e3e3e3]">{hold.created_by_name}</strong>
+                              {hold.status === 'pending_approval'
+                                ? ' • بانتظار موافقة الموكِّل لفك الإيقاف'
+                                : hold.requires_manager_approval
+                                ? ' • يتطلب موافقة الموكِّل بعد الإتمام'
+                                : ''}
+                            </p>
+                          </div>
+                          {hold.due_date && (
+                            <span className="text-[11px] font-mono font-bold text-rose-700 dark:text-rose-300 shrink-0">
+                              الموعد: {toLatinDigits(hold.due_date)}
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
                 {/* 1. Header Card */}
                 <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
                   <div className="flex flex-col sm:flex-row gap-4">

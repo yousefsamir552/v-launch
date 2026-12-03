@@ -9,6 +9,11 @@ from .permissions import (
     CanAccessModelSecondaryRequirements,
 )
 from .services_rollback import build_rollback_preview, execute_model_stage_rollback
+from .services_tasks import (
+    ModelStageBlockedError,
+    assert_model_not_blocked_for_stage,
+    stage_blocked_response,
+)
 from .models_production import ModelRoutingGroup, ModelRoutingPiece, ModelRoutingStep
 from .services_routing import (
     QC_STAGE_TO_ROUTING_KEY,
@@ -1095,6 +1100,10 @@ class ModelItemViewSet(BasePermViewSet):
     @action(detail=True, methods=['post'])
     def issue_fabric_to_cutting(self, request, pk=None):
         target_model = self.get_object()
+        try:
+            assert_model_not_blocked_for_stage(target_model, 'cutting')
+        except ModelStageBlockedError as exc:
+            return stage_blocked_response(exc)
         now_str = timezone.now().strftime('%Y-%m-%d %H:%M')
         user_name = request.data.get('user_name') or 'مسؤول التصميم'
 
@@ -2042,6 +2051,16 @@ class ModelItemViewSet(BasePermViewSet):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        try:
+            assert_model_not_blocked_for_stage(
+                model,
+                'sewing',
+                routing_piece_id=routing_piece_id,
+                routing_group_id=routing_group_id,
+            )
+        except ModelStageBlockedError as exc:
+            return stage_blocked_response(exc)
+
         if client_id:
             existing_disp = SewingDispatch.objects.select_related('model', 'routing_group', 'routing_piece').filter(client_id=str(client_id)).first()
             if existing_disp:
@@ -2885,6 +2904,10 @@ class ModelItemViewSet(BasePermViewSet):
     def start_finishing(self, request, pk=None):
         """Starts the finishing stage for the requested model parts."""
         model = self.get_object()
+        try:
+            assert_model_not_blocked_for_stage(model, 'finishing')
+        except ModelStageBlockedError as exc:
+            return stage_blocked_response(exc)
         data = request.data or {}
         profile = getattr(request, 'user_profile', None)
         finishing_cost, finishing_total = read_department_cost_payload(
@@ -2975,6 +2998,10 @@ class ModelItemViewSet(BasePermViewSet):
     def start_ironing(self, request, pk=None):
         """Starts (or updates) the ironing stage for one or more garment parts."""
         model = self.get_object()
+        try:
+            assert_model_not_blocked_for_stage(model, 'ironing')
+        except ModelStageBlockedError as exc:
+            return stage_blocked_response(exc)
         data = request.data or {}
         profile = getattr(request, 'user_profile', None)
         ironing_cost, ironing_total = read_department_cost_payload(
@@ -3084,6 +3111,10 @@ class ModelItemViewSet(BasePermViewSet):
                 {'detail': 'مرحلة الأسمبلي غير معروفة (المتاح: ironing / packaging / dest)'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        try:
+            assert_model_not_blocked_for_stage(model, stage)
+        except ModelStageBlockedError as exc:
+            return stage_blocked_response(exc)
         completed_pieces = data.get('completed_pieces')
         if completed_pieces is None:
             completed_pieces = data.get('completedPieces')

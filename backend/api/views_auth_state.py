@@ -568,12 +568,27 @@ class StateViewSet(viewsets.ViewSet):
         for rec in sewing_dispatches_list:
             routing_sewings_by_model.setdefault(rec.model_id, []).append(rec)
 
+        from .models_tasks import DelegatedTask, TASK_BLOCKING_STATUSES
+        blocking_tasks_by_model = {}
+        for bt in (
+            DelegatedTask.objects.filter(
+                linked_model__isnull=False,
+                blocks_model_progression=True,
+                gate_overridden_at__isnull=True,
+                status__in=TASK_BLOCKING_STATUSES,
+            )
+            .select_related('blocked_routing_step', 'blocked_routing_step__piece')
+            .order_by('-created_at', '-id')
+        ):
+            blocking_tasks_by_model.setdefault(bt.linked_model_id, []).append(bt)
+
         models_ctx = {
             **req_ctx,
             'routing_cuts_by_model': routing_cuts_by_model,
             'routing_qcs_by_model': routing_qcs_by_model,
             'routing_prints_by_model': routing_prints_by_model,
             'routing_sewings_by_model': routing_sewings_by_model,
+            'blocking_tasks_by_model': blocking_tasks_by_model,
         }
 
         payload = {

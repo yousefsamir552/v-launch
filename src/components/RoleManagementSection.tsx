@@ -447,10 +447,34 @@ export const ADMIN_AND_SETTINGS_PERMISSIONS_LIST: {
     badge: 'قسم الحسابات'
   },
   {
-    key: 'executive_dashboard',
-    label: 'لوحة المتابعة الصباحية للإدارة',
-    description: 'عرض العجوزات النشطة والمتأخرات ونواقص الخامات ومعلّقات الموارد البشرية مع إدارة التجاهل والتذكير والاستكمال',
+    key: 'tasks_personal',
+    label: 'المهام الشخصية (قائمة المهام)',
+    description: 'إنشاء وإدارة قائمة المهام الشخصية الخاصة بالمستخدم فقط (To-Do) مع التذكير',
+    badge: 'قائمة المهام'
+  },
+  {
+    key: 'tasks_automated',
+    label: 'المهام التلقائية — تنبيهات المصنع (قائمة المهام)',
+    description: 'عرض وإدارة التنبيهات التلقائية للمصنع (العجوزات، متأخرات المطابع والمكن، نواقص الخامات، معلّقات HR) مع التذكير والتجاهل والاستكمال',
+    badge: 'قائمة المهام'
+  },
+  {
+    key: 'tasks_delegated',
+    label: 'استقبال المهام الموكلة (قائمة المهام)',
+    description: 'عرض وتأكيد استلام وتنفيذ المهام الموكلة إلى الموظف من الإدارة أو المشرفين',
+    badge: 'قائمة المهام'
+  },
+  {
+    key: 'tasks_delegate',
+    label: 'توكيل المهام وإدارتها وبوابات إيقاف الموديل (قائمة المهام)',
+    description: 'توكيل مهام جديدة للموظفين بالمرفقات الصوتية والصور، تعديلها، اعتمادها، التصعيد، ووضع/فك إيقاف مراحل الموديلات',
     badge: 'إدارة عليا'
+  },
+  {
+    key: 'executive_dashboard',
+    label: 'لوحة المتابعة الصباحية (توافقية — تمنح المهام التلقائية)',
+    description: 'صلاحية متوافقة مع الإصدار السابق وتمنح الوصول التلقائي لتبويب المهام التلقائية داخل قائمة المهام',
+    badge: 'توافقية'
   },
   {
     key: 'view_model_costing_profitability',
@@ -645,6 +669,10 @@ export const DEFAULT_PERMISSIONS: RolePermissions = {
   accounting_invoices: false,
   accounting_cancel_invoice: false,
   executive_dashboard: false,
+  tasks_personal: true,
+  tasks_automated: false,
+  tasks_delegated: true,
+  tasks_delegate: false,
   view_model_costing_profitability: false
 };
 
@@ -887,6 +915,10 @@ export const RoleManagementSection: React.FC = () => {
         next.accounting_invoices = false;
         next.accounting_cancel_invoice = false;
         next.executive_dashboard = false;
+        next.tasks_personal = true;
+        next.tasks_automated = true;
+        next.tasks_delegated = true;
+        next.tasks_delegate = true;
         next.view_model_costing_profitability = false;
       } else if (preset === 'all_view') {
         SYSTEM_SECTIONS.forEach((s) => {

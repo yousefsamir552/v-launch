@@ -159,7 +159,11 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
         accounting_invoices: true,
         accounting_cancel_invoice: true,
         executive_dashboard: true,
-        view_model_costing_profitability: true
+        view_model_costing_profitability: true,
+        tasks_personal: true,
+        tasks_automated: true,
+        tasks_delegated: true,
+        tasks_delegate: true
       };
     }
 
@@ -446,12 +450,52 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
     canAccessAccountingInvoices() ||
     canCancelAccountingInvoice();
 
-  // لوحة المتابعة الصباحية للإدارة (مفعّلة افتراضياً للـ sudo وقابلة للتخصيص من شاشة الأدوار)
-  const canAccessExecutiveDashboard = (): boolean => {
+  // صلاحيات قائمة المهام الموحدة (4 صلاحيات دقيقة + التوافقية التلقائية مع executive_dashboard)
+  const canAccessTasksPersonal = (): boolean => {
     if (!currentUser) return false;
     if (currentUser.username?.toLowerCase() === 'sudo' || currentUser.is_sudo) return true;
-    return hasSpecificPermission('executive_dashboard');
+    return (
+      hasSpecificPermission('manage_permissions') ||
+      hasSpecificPermission('tasks_personal')
+    );
   };
+
+  const canAccessTasksAutomated = (): boolean => {
+    if (!currentUser) return false;
+    if (currentUser.username?.toLowerCase() === 'sudo' || currentUser.is_sudo) return true;
+    return (
+      hasSpecificPermission('manage_permissions') ||
+      hasSpecificPermission('tasks_automated') ||
+      hasSpecificPermission('executive_dashboard')
+    );
+  };
+
+  const canAccessTasksDelegated = (): boolean => {
+    if (!currentUser) return false;
+    if (currentUser.username?.toLowerCase() === 'sudo' || currentUser.is_sudo) return true;
+    return (
+      hasSpecificPermission('manage_permissions') ||
+      hasSpecificPermission('tasks_delegated')
+    );
+  };
+
+  const canDelegateTasks = (): boolean => {
+    if (!currentUser) return false;
+    if (currentUser.username?.toLowerCase() === 'sudo' || currentUser.is_sudo) return true;
+    return (
+      hasSpecificPermission('manage_permissions') ||
+      hasSpecificPermission('tasks_delegate')
+    );
+  };
+
+  const canAccessTasksHub = (): boolean =>
+    canAccessTasksPersonal() ||
+    canAccessTasksAutomated() ||
+    canAccessTasksDelegated() ||
+    canDelegateTasks();
+
+  // لوحة المتابعة الصباحية للإدارة / المهام التلقائية (توافقية كاملة مع executive_dashboard و tasks_automated)
+  const canAccessExecutiveDashboard = (): boolean => canAccessTasksAutomated();
 
   // تقرير التكلفة والربحية لكل موديل — صلاحية عليا مفعّلة افتراضياً لحساب sudo فقط
   const canViewModelCostingProfitability = (): boolean => {
@@ -727,6 +771,11 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
     canCancelAccountingInvoice,
     canAccessAccounting,
     canAccessExecutiveDashboard,
+    canAccessTasksPersonal,
+    canAccessTasksAutomated,
+    canAccessTasksDelegated,
+    canDelegateTasks,
+    canAccessTasksHub,
     canViewModelCostingProfitability,
     currentUserRank,
     visibleRankLevels,

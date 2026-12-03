@@ -987,6 +987,82 @@ def ensure_schema_columns():
                     'ON api_reportvelocitymonitor (owner_key);'
                 )
                 table_names.append('api_reportvelocitymonitor')
+
+            # قائمة المهام الموحدة (المهام الشخصية + المهام الموكلة + بوابة توقيف الموديل عند مرحلة)
+            if 'api_personaltask' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_personaltask (
+                        id {pk_def},
+                        owner_key varchar(120) NOT NULL,
+                        title varchar(255) NOT NULL,
+                        notes text NOT NULL DEFAULT '',
+                        due_at {dt_type} NULL,
+                        is_completed boolean NOT NULL DEFAULT {bool_false},
+                        completed_at {dt_type} NULL,
+                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                ''')
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_personaltask_owner_key_idx '
+                    'ON api_personaltask (owner_key);'
+                )
+                table_names.append('api_personaltask')
+
+            if 'api_delegatedtask' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_delegatedtask (
+                        id {pk_def},
+                        title varchar(255) NOT NULL,
+                        description text NOT NULL DEFAULT '',
+                        created_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                        created_by_key varchar(120) NOT NULL DEFAULT '',
+                        created_by_name varchar(150) NOT NULL DEFAULT '',
+                        assignee_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                        assignee_key varchar(120) NOT NULL DEFAULT '',
+                        assignee_name varchar(150) NOT NULL DEFAULT '',
+                        urgency_mode varchar(20) NOT NULL DEFAULT 'not_urgent',
+                        due_date date NULL,
+                        requires_ack boolean NOT NULL DEFAULT {bool_false},
+                        acknowledged_at {dt_type} NULL,
+                        status varchar(24) NOT NULL DEFAULT 'open',
+                        completion_note text NOT NULL DEFAULT '',
+                        completed_at {dt_type} NULL,
+                        requires_manager_approval boolean NOT NULL DEFAULT {bool_false},
+                        approved_by_name varchar(150) NOT NULL DEFAULT '',
+                        approved_at {dt_type} NULL,
+                        rejection_note text NOT NULL DEFAULT '',
+                        linked_model_id {fk_type} NULL REFERENCES api_modelitem(id) ON DELETE SET NULL,
+                        blocks_model_progression boolean NOT NULL DEFAULT {bool_false},
+                        blocked_stage_code varchar(40) NOT NULL DEFAULT '',
+                        blocked_routing_step_id {fk_type} NULL REFERENCES api_modelroutingstep(id) ON DELETE SET NULL,
+                        gate_overridden_at {dt_type} NULL,
+                        gate_overridden_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                        gate_overridden_by_name varchar(150) NOT NULL DEFAULT '',
+                        gate_override_reason text NOT NULL DEFAULT '',
+                        image_url text NOT NULL DEFAULT '',
+                        image_key varchar(255) NOT NULL DEFAULT '',
+                        audio_url text NOT NULL DEFAULT '',
+                        audio_key varchar(255) NOT NULL DEFAULT '',
+                        audio_duration_sec integer NULL,
+                        escalated_at {dt_type} NULL,
+                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                ''')
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_delegatedtask_assignee_key_idx '
+                    'ON api_delegatedtask (assignee_key);'
+                )
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_delegatedtask_created_by_key_idx '
+                    'ON api_delegatedtask (created_by_key);'
+                )
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_delegatedtask_gate_idx '
+                    'ON api_delegatedtask (linked_model_id, blocks_model_progression, status);'
+                )
+                table_names.append('api_delegatedtask')
         # Only mark as done after a fully successful pass so transient failures retry.
         _SCHEMA_ENSURED = True
     except Exception:

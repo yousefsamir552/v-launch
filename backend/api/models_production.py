@@ -636,6 +636,7 @@ class AppNotification(models.Model):
         ('packaging', 'قسم التعبئة والتغليف'),
         ('dest', 'قسم الدَست'),
         ('materials', 'خامات التشغيل'),
+        ('tasks', 'قائمة المهام'),
     ]
 
     user = models.ForeignKey(

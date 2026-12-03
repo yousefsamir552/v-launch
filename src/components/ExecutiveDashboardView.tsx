@@ -37,6 +37,8 @@ import {
 
 interface ExecutiveDashboardViewProps {
   onNavigate: (tab: string, modelId?: string) => void;
+  embedded?: boolean;
+  onAlertChanged?: () => void;
 }
 
 type SectionTab = 'shortages' | 'delayed' | 'low_stock' | 'hr_pending' | 'archived';
@@ -54,7 +56,11 @@ const RESOLVE_PRESET_NOTES = [
   'تم رفع طلب شراء وتعويض الرصيد'
 ];
 
-export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({ onNavigate }) => {
+export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
+  onNavigate,
+  embedded = false,
+  onAlertChanged
+}) => {
   const { addFlashMessage } = useApp();
 
   const [data, setData] = useState<ExecutiveDashboardPayload | null>(null);
@@ -153,6 +159,7 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({ 
       }
 
       await loadDashboard(true);
+      onAlertChanged?.();
     } catch (err: any) {
       addFlashMessage(err?.message || 'حدث خطأ أثناء تنفيذ الإجراء على التنبيه.', 'danger');
     } finally {
@@ -629,48 +636,38 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({ 
 
   if (loading && !data) {
     return (
-      <div className="p-6 lg:p-10 flex flex-col items-center justify-center min-h-[60vh] gap-3">
-        <RefreshCw className="w-8 h-8 text-amber-600 dark:text-amber-400 animate-spin" />
+      <div className="p-6 lg:p-10 flex flex-col items-center justify-center min-h-[40vh] gap-3">
+        <RefreshCw className="w-7 h-7 text-indigo-600 dark:text-[#8ab4f8] animate-spin" />
         <p className="text-sm font-black text-slate-700 dark:text-slate-200">
-          جارٍ تجهيز لوحة المتابعة الصباحية للإدارة...
+          جارٍ تحميل التنبيهات والمهام التلقائية للمصنع...
         </p>
       </div>
     );
   }
 
   return (
-    <div className="p-4 lg:p-6 max-w-7xl mx-auto space-y-5">
-      {/* Header */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 lg:p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-start gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 flex items-center justify-center shrink-0">
-            <Sunrise className="w-6 h-6 text-amber-600 dark:text-amber-400" />
-          </div>
-          <div>
-            <h1 className="text-xl lg:text-2xl font-black tracking-tight text-slate-900 dark:text-slate-100">
-              لوحة المتابعة الصباحية للإدارة
+    <div className={embedded ? 'space-y-4 min-w-0' : 'p-4 lg:p-6 max-w-7xl mx-auto space-y-5 min-w-0'}>
+      {!embedded && (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-xl font-black tracking-tight text-slate-900 dark:text-slate-100">
+              المهام التلقائية للمصنع
             </h1>
-            <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
-              ملخص حيّ للعجوزات والمتأخرات ونواقص الخامات مع نظام قرارات فوري (استكمال / تذكير / تجاهل)
+            <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+              ملخص حيّ للعجوزات والمتأخرات ونواقص الخامات مع التذكير والتجاهل والاستكمال
             </p>
-            {data?.generated_at && (
-              <p className="text-[11px] text-amber-700 dark:text-amber-300 mt-1 font-mono font-bold">
-                آخر تحديث: {toLatinDigits(data.generated_at)}
-              </p>
-            )}
           </div>
+          <button
+            type="button"
+            onClick={() => loadDashboard(true)}
+            disabled={refreshing}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-xs transition cursor-pointer disabled:opacity-60"
+          >
+            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+            <span>تحديث</span>
+          </button>
         </div>
-
-        <button
-          type="button"
-          onClick={() => loadDashboard(true)}
-          disabled={refreshing}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-xs transition cursor-pointer self-start md:self-auto disabled:opacity-60"
-        >
-          <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-          <span>تحديث البيانات</span>
-        </button>
-      </div>
+      )}
 
       {error && (
         <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-800 dark:text-rose-300 text-xs font-bold flex items-center justify-between gap-3">
@@ -687,199 +684,107 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({ 
 
       {/* Auto-wake notification banner */}
       {(summary?.woken_up_count || 0) > 0 && (
-        <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/60 flex items-center justify-between gap-3">
+        <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/60 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 text-amber-950 dark:text-amber-200 text-xs font-black">
-            <BellRing className="w-5 h-5 text-amber-600 dark:text-amber-400 animate-bounce shrink-0" />
+            <BellRing className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
             <span>
-              🔔 حان وقت التذكير: عاد{' '}
+              حان وقت التذكير: عاد{' '}
               <span className="font-mono px-1.5 py-0.5 rounded-lg bg-amber-500 text-white">
                 {formatLatinNumber(summary?.woken_up_count || 0)}
               </span>{' '}
-              تنبيه مؤجل تلقائياً إلى القائمة النشطة للمتابعة!
+              تنبيه مؤجل تلقائياً إلى القائمة النشطة للمتابعة.
             </span>
           </div>
         </div>
       )}
 
-      {/* Top Quick Counter Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <button
-          type="button"
-          onClick={() => setActiveTab('shortages')}
-          className={`text-start p-4 rounded-2xl border transition cursor-pointer ${
-            activeTab === 'shortages'
-              ? 'bg-rose-600 text-white border-rose-600 shadow-md'
-              : 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border-rose-200 dark:border-rose-800/60 hover:border-rose-400 dark:hover:border-rose-700'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span
-              className={`text-xs font-black ${
-                activeTab === 'shortages' ? 'text-rose-100' : 'text-rose-700 dark:text-rose-300'
-              }`}
-            >
-              العجوزات النشطة
-            </span>
-            <AlertTriangle
-              className={`w-4 h-4 ${
-                activeTab === 'shortages' ? 'text-white' : 'text-rose-600 dark:text-rose-400'
-              }`}
-            />
-          </div>
-          <div className="text-2xl font-black font-mono mt-1.5">
-            {formatLatinNumber(summary?.shortages_count || 0)}
-          </div>
-          <div
-            className={`text-[11px] font-bold mt-0.5 font-mono ${
-              activeTab === 'shortages' ? 'text-rose-100' : 'text-slate-500 dark:text-slate-400'
-            }`}
-          >
-            إجمالي {formatLatinNumber(summary?.total_shortage_pieces || 0)} قطعة عجز
-          </div>
-        </button>
+      {/* Calm Compact Sub-Filter Pills (replacing the 5 giant loud cards) */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-2.5 shadow-sm flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            {
+              key: 'shortages' as SectionTab,
+              label: 'العجوزات النشطة',
+              count: summary?.shortages_count || 0,
+              icon: AlertTriangle,
+              visible: true
+            },
+            {
+              key: 'delayed' as SectionTab,
+              label: 'متأخر المطابع والمكن',
+              count: summary?.delayed_production_count || 0,
+              icon: Clock,
+              visible: true
+            },
+            {
+              key: 'low_stock' as SectionTab,
+              label: 'خامات تحت الحد',
+              count: summary?.low_stock_count || 0,
+              icon: Package,
+              visible: true
+            },
+            {
+              key: 'hr_pending' as SectionTab,
+              label: 'معلّقات الموارد البشرية',
+              count: summary?.hr_pending_count || 0,
+              icon: Users,
+              visible: Boolean(summary?.can_view_hr)
+            },
+            {
+              key: 'archived' as SectionTab,
+              label: 'المؤجلة والمتجاهلة',
+              count: archivedTotal,
+              icon: Archive,
+              visible: true
+            }
+          ]
+            .filter((p) => p.visible)
+            .map((pill) => {
+              const Icon = pill.icon;
+              const active = activeTab === pill.key;
+              return (
+                <button
+                  key={pill.key}
+                  type="button"
+                  onClick={() => setActiveTab(pill.key)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer border ${
+                    active
+                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
+                      : 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700/80'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{pill.label}</span>
+                  <span
+                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black tabular-nums ${
+                      active
+                        ? 'bg-white/20 text-white dark:bg-[#8ab4f8]/20 dark:text-[#8ab4f8]'
+                        : 'bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    {formatLatinNumber(pill.count)}
+                  </span>
+                </button>
+              );
+            })}
+        </div>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('delayed')}
-          className={`text-start p-4 rounded-2xl border transition cursor-pointer ${
-            activeTab === 'delayed'
-              ? 'bg-amber-500 text-white border-amber-500 shadow-md'
-              : 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border-amber-200 dark:border-amber-800/60 hover:border-amber-400 dark:hover:border-amber-700'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span
-              className={`text-xs font-black ${
-                activeTab === 'delayed' ? 'text-amber-50' : 'text-amber-700 dark:text-amber-300'
-              }`}
-            >
-              متأخرات المطابع والمكن
+        <div className="flex items-center gap-2 shrink-0">
+          {data?.generated_at && (
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+              تحديث: {toLatinDigits(data.generated_at)}
             </span>
-            <Clock
-              className={`w-4 h-4 ${
-                activeTab === 'delayed' ? 'text-white' : 'text-amber-600 dark:text-amber-400'
-              }`}
-            />
-          </div>
-          <div className="text-2xl font-black font-mono mt-1.5">
-            {formatLatinNumber(summary?.delayed_production_count || 0)}
-          </div>
-          <div
-            className={`text-[11px] font-bold mt-0.5 ${
-              activeTab === 'delayed' ? 'text-amber-50' : 'text-slate-500 dark:text-slate-400'
-            }`}
-          >
-            تجاوزت موعد التسليم
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('low_stock')}
-          className={`text-start p-4 rounded-2xl border transition cursor-pointer ${
-            activeTab === 'low_stock'
-              ? 'bg-blue-600 text-white border-blue-600 shadow-md'
-              : 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border-blue-200 dark:border-blue-800/60 hover:border-blue-400 dark:hover:border-blue-700'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span
-              className={`text-xs font-black ${
-                activeTab === 'low_stock' ? 'text-blue-100' : 'text-blue-700 dark:text-blue-300'
-              }`}
-            >
-              خامات تحت حد الأمان
-            </span>
-            <Package
-              className={`w-4 h-4 ${
-                activeTab === 'low_stock' ? 'text-white' : 'text-blue-600 dark:text-blue-400'
-              }`}
-            />
-          </div>
-          <div className="text-2xl font-black font-mono mt-1.5">
-            {formatLatinNumber(summary?.low_stock_count || 0)}
-          </div>
-          <div
-            className={`text-[11px] font-bold mt-0.5 ${
-              activeTab === 'low_stock' ? 'text-blue-100' : 'text-slate-500 dark:text-slate-400'
-            }`}
-          >
-            قماش، إكسسوارات، تغليف
-          </div>
-        </button>
-
-        {summary?.can_view_hr && (
+          )}
           <button
             type="button"
-            onClick={() => setActiveTab('hr_pending')}
-            className={`text-start p-4 rounded-2xl border transition cursor-pointer ${
-              activeTab === 'hr_pending'
-                ? 'bg-purple-600 text-white border-purple-600 shadow-md'
-                : 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border-purple-200 dark:border-purple-800/60 hover:border-purple-400 dark:hover:border-purple-700'
-            }`}
+            onClick={() => loadDashboard(true)}
+            disabled={refreshing}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold transition cursor-pointer disabled:opacity-50"
           >
-            <div className="flex items-center justify-between">
-              <span
-                className={`text-xs font-black ${
-                  activeTab === 'hr_pending' ? 'text-purple-100' : 'text-purple-700 dark:text-purple-300'
-                }`}
-              >
-                معلّقات الموارد البشرية
-              </span>
-              <Users
-                className={`w-4 h-4 ${
-                  activeTab === 'hr_pending' ? 'text-white' : 'text-purple-600 dark:text-purple-400'
-                }`}
-              />
-            </div>
-            <div className="text-2xl font-black font-mono mt-1.5">
-              {formatLatinNumber(summary?.hr_pending_count || 0)}
-            </div>
-            <div
-              className={`text-[11px] font-bold mt-0.5 ${
-                activeTab === 'hr_pending' ? 'text-purple-100' : 'text-slate-500 dark:text-slate-400'
-              }`}
-            >
-              بصمات، أكواد، نواقص ملفات
-            </div>
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            <span>تحديث</span>
           </button>
-        )}
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('archived')}
-          className={`text-start p-4 rounded-2xl border transition cursor-pointer ${
-            activeTab === 'archived'
-              ? 'bg-indigo-600 text-white border-indigo-600 shadow-md'
-              : 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span
-              className={`text-xs font-black ${
-                activeTab === 'archived' ? 'text-indigo-100' : 'text-slate-700 dark:text-slate-200'
-              }`}
-            >
-              المؤجلة والمُتجاهلة
-            </span>
-            <Archive
-              className={`w-4 h-4 ${
-                activeTab === 'archived' ? 'text-white' : 'text-slate-600 dark:text-slate-300'
-              }`}
-            />
-          </div>
-          <div className="text-2xl font-black font-mono mt-1.5">
-            {formatLatinNumber(archivedTotal)}
-          </div>
-          <div
-            className={`text-[11px] font-bold mt-0.5 font-mono ${
-              activeTab === 'archived' ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'
-            }`}
-          >
-            مؤجل: {formatLatinNumber(summary?.snoozed_count || 0)} | متجاهل:{' '}
-            {formatLatinNumber(summary?.dismissed_count || 0)}
-          </div>
-        </button>
+        </div>
       </div>
 
       {/* Filter & Search Bar */}

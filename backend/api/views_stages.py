@@ -13,6 +13,11 @@ from .services_routing import (
     get_routing_piece_expected_quantity,
     sync_custom_model_status,
 )
+from .services_tasks import (
+    ModelStageBlockedError,
+    assert_model_not_blocked_for_stage,
+    stage_blocked_response,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -160,6 +165,16 @@ class CuttingRecordViewSet(BasePermViewSet):
             part_type = (routing_group.name if routing_group else routing_piece.name).strip()[:100] or 'shirt'
         else:
             part_type = normalize_part_key(data.get('part_type') or data.get('partType') or 'shirt')
+
+        try:
+            assert_model_not_blocked_for_stage(
+                model,
+                'cutting',
+                routing_piece_id=routing_piece.pk if routing_piece is not None else None,
+                routing_group_id=routing_group.pk if routing_group is not None else None,
+            )
+        except ModelStageBlockedError as exc:
+            return stage_blocked_response(exc)
         # فرشة "قصة / جزء فرعي": تُستهلك قماشها وتُحسب أوزانها فقط ولا تُجمع على عدد القطع.
         is_sub_cut = bool(data.get('is_sub_cut') if 'is_sub_cut' in data else data.get('isSubCut', False))
         sub_cut_label = (data.get('sub_cut_label') or data.get('subCutLabel') or '').strip()[:150]
@@ -624,6 +639,21 @@ class QCRecordViewSet(BasePermViewSet):
         try:
             with transaction.atomic():
                 model = ModelItem.objects.select_for_update().get(pk=model.pk)
+                qc_gate_stage = QC_STAGE_TO_ROUTING_KEY.get(stage, stage)
+                qc_gate_step_id = None
+                if routing_piece is not None:
+                    matched_qc_step = ModelRoutingStep.objects.filter(
+                        piece_id=routing_piece.pk,
+                        step_index=routing_step_index,
+                    ).only('id').first()
+                    qc_gate_step_id = matched_qc_step.pk if matched_qc_step else None
+                assert_model_not_blocked_for_stage(
+                    model,
+                    qc_gate_stage,
+                    routing_step_id=qc_gate_step_id,
+                    routing_piece_id=routing_piece.pk if routing_piece is not None else None,
+                    routing_group_id=routing_group.pk if routing_group is not None else None,
+                )
                 prev_stages = dict(model.part_stages) if isinstance(model.part_stages, dict) else {}
                 validate_qc_stage_progression(
                     model,
@@ -667,6 +697,8 @@ class QCRecordViewSet(BasePermViewSet):
                 if (model.part_stages or {}) != prev_stages:
                     model.save(update_fields=['part_stages', 'updated_at'])
                 recompute_model_part_totals(model)
+        except ModelStageBlockedError as exc:
+            return stage_blocked_response(exc)
         except (ValueError, ValidationError, IntegrityError) as exc:
             return Response(
                 {'detail': format_validation_error(exc, 'تعذر حفظ سجل الفرز')},
@@ -806,6 +838,21 @@ class QCRecordViewSet(BasePermViewSet):
         try:
             with transaction.atomic():
                 model = ModelItem.objects.select_for_update().get(pk=model.pk)
+                qc_gate_stage = QC_STAGE_TO_ROUTING_KEY.get(stage, stage)
+                qc_gate_step_id = None
+                if routing_piece is not None:
+                    matched_qc_step = ModelRoutingStep.objects.filter(
+                        piece_id=routing_piece.pk,
+                        step_index=routing_step_index,
+                    ).only('id').first()
+                    qc_gate_step_id = matched_qc_step.pk if matched_qc_step else None
+                assert_model_not_blocked_for_stage(
+                    model,
+                    qc_gate_stage,
+                    routing_step_id=qc_gate_step_id,
+                    routing_piece_id=routing_piece.pk if routing_piece is not None else None,
+                    routing_group_id=routing_group.pk if routing_group is not None else None,
+                )
                 prev_stages = dict(model.part_stages) if isinstance(model.part_stages, dict) else {}
                 validate_qc_stage_progression(
                     model,
@@ -852,6 +899,8 @@ class QCRecordViewSet(BasePermViewSet):
                 if (model.part_stages or {}) != prev_stages:
                     model.save(update_fields=['part_stages', 'updated_at'])
                 recompute_model_part_totals(model)
+        except ModelStageBlockedError as exc:
+            return stage_blocked_response(exc)
         except (ValueError, ValidationError, IntegrityError) as exc:
             return Response(
                 {'detail': format_validation_error(exc, 'تعذر حفظ مصفوفة الجودة')},
@@ -998,6 +1047,14 @@ class PrintDispatchViewSet(BasePermViewSet):
                         status=status.HTTP_400_BAD_REQUEST,
                     )
                 routing_step_index = int(cur_step.step_index)
+                try:
+                    assert_model_not_blocked_for_stage(
+                        model,
+                        'printing',
+                        routing_step_id=cur_step.pk,
+                    )
+                except ModelStageBlockedError as exc:
+                    return stage_blocked_response(exc)
                 cycle_number = max(1, int(req_cycle if req_cycle is not None else (cur_step.cycle_number or 1)))
                 expected_qty = get_routing_piece_expected_quantity(locked_piece, routing_step_index)
                 if expected_qty <= 0:
@@ -1039,6 +1096,10 @@ class PrintDispatchViewSet(BasePermViewSet):
                 model._skip_timeline_signal = True
                 model.save()
             else:
+                try:
+                    assert_model_not_blocked_for_stage(model, 'printing')
+                except ModelStageBlockedError as exc:
+                    return stage_blocked_response(exc)
                 if (model.status or '').strip() in ('مرحلة التصميم', 'تصميم'):
                     return Response(
                         {'detail': 'لا يمكن إرسال الموديل للمطبعة وهو لا يزال في مرحلة التصميم؛ يجب صرف القماش والقص أولاً.'},
@@ -1366,6 +1427,15 @@ class PrintDispatchViewSet(BasePermViewSet):
                 ).first()
                 if not locked_piece:
                     return Response({'detail': 'قطعة خط السير غير موجودة لهذا الموديل.'}, status=status.HTTP_400_BAD_REQUEST)
+                cur_step_for_gate = get_piece_current_step(locked_piece)
+                try:
+                    assert_model_not_blocked_for_stage(
+                        model,
+                        'printing',
+                        routing_step_id=cur_step_for_gate.pk if cur_step_for_gate else None,
+                    )
+                except ModelStageBlockedError as exc:
+                    return stage_blocked_response(exc)
                 label = locked_piece.name
                 piece_type = _part_type_for_routing_piece(locked_piece)
                 res = advance_routing_piece(locked_piece, 'printing')
@@ -1379,6 +1449,10 @@ class PrintDispatchViewSet(BasePermViewSet):
                     advance_routing_piece(locked_piece, 'qc_after_print', completed_step_index=res.get('new_step_index'))
                 sync_custom_model_status(model, save=True)
             else:
+                try:
+                    assert_model_not_blocked_for_stage(model, 'printing')
+                except ModelStageBlockedError as exc:
+                    return stage_blocked_response(exc)
                 if model.status in ('مرحلة التصميم', 'تصميم'):
                     return Response(
                         {'detail': 'لا يمكن تخطي المطابع لموديل لا يزال في مرحلة التصميم'},
@@ -2266,6 +2340,11 @@ class DozenProductionViewSet(BasePermViewSet):
                 ).first()
             if not target_model or target_model.is_deleted:
                 return Response({'detail': 'الموديل غير موجود'}, status=status.HTTP_404_NOT_FOUND)
+
+            try:
+                assert_model_not_blocked_for_stage(target_model, 'dozens')
+            except ModelStageBlockedError as exc:
+                return stage_blocked_response(exc)
 
             actor = _safe_actor_user(request)
             operator_name = safe_actor_name(actor, fallback='مسؤول الدست')

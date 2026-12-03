@@ -22,19 +22,22 @@ export const VoiceMessagePlayer: React.FC<VoiceMessagePlayerProps> = ({
   const [rateIndex, setRateIndex] = useState(0);
 
   const resolvedUrl = resolveChatMediaUrl(src);
+  const needsAuthBlob =
+    resolvedUrl.includes('/api/chat/local-media/') ||
+    resolvedUrl.includes('/api/tasks/local-media/');
   const [effectiveAudioUrl, setEffectiveAudioUrl] = useState<string>(() =>
-    resolvedUrl.includes('/api/chat/local-media/') ? '' : resolvedUrl
+    needsAuthBlob ? '' : resolvedUrl
   );
   const rate = PLAYBACK_RATES[rateIndex];
 
-  // في بيئة التخزين المحلي (/api/chat/local-media/) نجلب الريكورد بترويسة المصادقة كـ Blob URL،
+  // في بيئة التخزين المحلي (/api/chat/local-media/ أو /api/tasks/local-media/) نجلب الريكورد بترويسة المصادقة كـ Blob URL،
   // بينما روابط Cloudflare R2 (https://...) تعمل مباشرة بدون أي تغيير.
   useEffect(() => {
     if (!resolvedUrl) {
       setEffectiveAudioUrl('');
       return;
     }
-    if (!resolvedUrl.includes('/api/chat/local-media/')) {
+    if (!needsAuthBlob) {
       setEffectiveAudioUrl(resolvedUrl);
       return;
     }

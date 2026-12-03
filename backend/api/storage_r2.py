@@ -743,3 +743,100 @@ def delete_object_by_key(key, allowed_prefixes=CHAT_ALLOWED_STORAGE_PREFIXES):
 def delete_chat_media_object(key):
     """Deletes a chat media object strictly within chat_images/ or chat_voice/."""
     return delete_object_by_key(key, allowed_prefixes=CHAT_ALLOWED_STORAGE_PREFIXES)
+
+
+# ---------------------------------------------------------------------------
+# Task media (images & voice notes for Delegated Tasks)
+# ---------------------------------------------------------------------------
+TASK_ALLOWED_STORAGE_PREFIXES = ('task_images/', 'task_voice/')
+TASK_IMAGE_MAX_BYTES = 10 * 1024 * 1024  # 10 MB
+TASK_AUDIO_MAX_BYTES = 5 * 1024 * 1024   # 5 MB
+
+
+def is_valid_task_storage_key(key) -> bool:
+    """يتحقق من أن مفتاح وسائط المهام يبدأ بـ task_images/ أو task_voice/ وبلا اجتياز مسارات."""
+    raw = str(key or '').strip()
+    if not raw or raw.startswith('/') or '\\' in raw or '..' in raw:
+        return False
+    for prefix in TASK_ALLOWED_STORAGE_PREFIXES:
+        if raw.startswith(prefix) and len(raw) > len(prefix):
+            return True
+    return False
+
+
+def is_valid_task_media_url(url) -> bool:
+    """يتحقق من أن رابط وسائط المهام يقع حصراً ضمن مسار التخزين المحلي أو نطاق R2 المعتمد."""
+    raw = str(url or '').strip()
+    if not raw or len(raw) > 2048 or '\\' in raw or '..' in raw:
+        return False
+    if raw.startswith('/api/tasks/local-media/'):
+        key_part = raw[len('/api/tasks/local-media/'):]
+        return is_valid_task_storage_key(key_part)
+    base_url = (_setting('R2_PUBLIC_BASE_URL', '') or '').strip().rstrip('/')
+    if base_url and raw.startswith(f'{base_url}/'):
+        rest = raw[len(base_url) + 1:]
+        return bool(rest) and not rest.startswith('/') and '..' not in rest
+    return False
+
+
+def upload_task_media_file(uploaded_file, media_kind='image'):
+    """Uploads a delegated task image (<=10MB) or voice note (<=5MB) to Cloudflare R2 (with safe local fallback)."""
+    if uploaded_file is None:
+        raise ValidationError('لم يتم إرسال أي ملف للرفع.')
+
+    kind = str(media_kind or 'image').strip().lower()
+    if kind in ('audio', 'voice'):
+        kind = 'voice'
+    elif kind == 'image':
+        kind = 'image'
+    else:
+        raise ValidationError('نوع الملف غير مدعوم. المسموح فقط: image أو voice.')
+
+    max_bytes = TASK_IMAGE_MAX_BYTES if kind == 'image' else TASK_AUDIO_MAX_BYTES
+    limit_mb = int(max_bytes / (1024 * 1024))
+
+    reported_size = getattr(uploaded_file, 'size', None)
+    if reported_size and reported_size > max_bytes:
+        raise ValidationError(f'حجم الملف أكبر من الحد المسموح ({limit_mb} ميجابايت).')
+
+    raw = uploaded_file.read()
+    if not raw:
+        raise ValidationError('الملف المرفوع فارغ.')
+    if len(raw) > max_bytes:
+        raise ValidationError(f'حجم الملف أكبر من الحد المسموح ({limit_mb} ميجابايت).')
+
+    if kind == 'image':
+        data, content_type, extension = process_image(raw)
+        folder = 'task_images'
+    else:
+        filename = getattr(uploaded_file, 'name', '') or ''
+        content_type_in = getattr(uploaded_file, 'content_type', '') or ''
+        data, content_type, extension = process_chat_audio(raw, filename, content_type_in)
+        folder = 'task_voice'
+
+    if r2_is_configured():
+        result = upload_bytes(data, content_type, extension, folder=folder)
+        result['media_type'] = kind
+        result['storage'] = 'r2'
+        return result
+
+    # Safe local fallback for tests and local development without R2 credentials.
+    key = build_object_key(folder, extension)
+    local_path = resolve_local_chat_media_path(key)
+    if local_path is not None:
+        local_path.parent.mkdir(parents=True, exist_ok=True)
+        local_path.write_bytes(data)
+
+    return {
+        'url': f'/api/tasks/local-media/{key}',
+        'key': key,
+        'size': len(data),
+        'content_type': content_type,
+        'media_type': kind,
+        'storage': 'local',
+    }
+
+
+def delete_task_media_object(key):
+    """Deletes a task media object strictly within task_images/ or task_voice/."""
+    return delete_object_by_key(key, allowed_prefixes=TASK_ALLOWED_STORAGE_PREFIXES)

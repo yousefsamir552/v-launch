@@ -42,13 +42,14 @@ import {
   Camera,
   UserCheck,
   Receipt,
-  Sunrise,
+  ListTodo,
   TrendingUp,
   Moon,
   Sun
 } from 'lucide-react';
 import { InternalMessagingModal } from './InternalMessagingModal';
 import { MyProfileModal } from './MyProfileModal';
+import { Tooltip } from './Tooltip';
 import { SNOOZE_OPTIONS } from '../types';
 import { computeAccessoryShortages } from '../utils/accessoryShortages';
 import { useModalBackHandler } from '../utils/mobileBackNav';
@@ -82,7 +83,8 @@ export const Navbar: React.FC<NavbarProps> = ({
     canAccessFinishedGoodsWarehouse,
     canAccessAccountingCustomers,
     canAccessAccountingInvoices,
-    canAccessExecutiveDashboard,
+    canAccessTasksHub,
+    tasksOpenCount,
     canViewModelCostingProfitability,
     canManageHR,
     canAccessHRSection,
@@ -704,6 +706,12 @@ export const Navbar: React.FC<NavbarProps> = ({
       return true;
     }
     if (
+      (itemId === 'tasks' || itemId === 'executive_dashboard') &&
+      (currentTab === 'tasks' || currentTab === 'executive_dashboard')
+    ) {
+      return true;
+    }
+    if (
       itemId === 'settings' &&
       (currentTab === 'settings' || currentTab === 'logs')
     ) {
@@ -743,16 +751,17 @@ export const Navbar: React.FC<NavbarProps> = ({
       accent?: 'blue' | 'emerald' | 'purple' | 'slate';
     }> = [];
 
-    if (canAccessExecutiveDashboard()) {
+    if (canAccessTasksHub()) {
       groups.push({
-        id: 'exec',
+        id: 'tasks',
         items: [
           {
-            id: 'executive_dashboard',
-            label: 'لوحة المتابعة الصباحية',
-            icon: Sunrise,
-            color: 'text-amber-600',
-            accent: 'slate'
+            id: 'tasks',
+            label: 'قائمة المهام',
+            icon: ListTodo,
+            color: 'text-indigo-600 dark:text-[#8ab4f8]',
+            alertCount: tasksOpenCount,
+            accent: 'blue'
           }
         ]
       });
@@ -852,7 +861,8 @@ export const Navbar: React.FC<NavbarProps> = ({
     canManageHR,
     canAccessSettings,
     canRollbackModelStage,
-    canAccessExecutiveDashboard
+    canAccessTasksHub,
+    tasksOpenCount
   ]);
 
   const userInitial = (currentUser?.real_name || currentUser?.username || 'U')
@@ -890,12 +900,33 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            {canAccessTasksHub() && (
+              <button
+                type="button"
+                onClick={() => handleNavClick('tasks')}
+                className={`relative p-2 rounded-xl border transition cursor-pointer ${
+                  isTabActive('tasks')
+                    ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
+                    : 'bg-indigo-50/80 dark:bg-[#28292c] border-indigo-200/80 dark:border-[#3c4043] text-indigo-700 dark:text-[#8ab4f8] hover:bg-indigo-100 dark:hover:bg-[#333539]'
+                }`}
+                title="قائمة المهام"
+                aria-label="قائمة المهام"
+              >
+                <ListTodo className="w-4 h-4" />
+                {tasksOpenCount > 0 && (
+                  <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 bg-indigo-600 dark:bg-[#8ab4f8] text-white dark:text-[#131314] rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white dark:ring-[#1e1f20]">
+                    {toLatinDigits(tasksOpenCount > 99 ? '99+' : tasksOpenCount)}
+                  </span>
+                )}
+              </button>
+            )}
+
             <button
               type="button"
               onClick={toggleTheme}
               className="p-2 rounded-xl border bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-amber-300 hover:bg-slate-200/80 dark:hover:bg-slate-700 transition cursor-pointer"
-              title={isDark ? 'التبديل للوضع الفاتح' : 'التبديل للوضع الداكن'}
-              aria-label={isDark ? 'الوضع الفاتح' : 'الوضع الداكن'}
+              title={isDark ? 'Light Mode' : 'Night Mode'}
+              aria-label={isDark ? 'Light Mode' : 'Night Mode'}
             >
               {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
@@ -1025,12 +1056,33 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            {canAccessTasksHub() && (
+              <button
+                type="button"
+                onClick={() => handleNavClick('tasks')}
+                className={`relative p-2 rounded-xl border transition cursor-pointer ${
+                  isTabActive('tasks')
+                    ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
+                    : 'bg-indigo-50/80 dark:bg-[#28292c] border-indigo-200/80 dark:border-[#3c4043] text-indigo-700 dark:text-[#8ab4f8] hover:bg-indigo-100 dark:hover:bg-[#333539]'
+                }`}
+                title="قائمة المهام"
+                aria-label="قائمة المهام"
+              >
+                <ListTodo className="w-4 h-4" />
+                {tasksOpenCount > 0 && (
+                  <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 bg-indigo-600 dark:bg-[#8ab4f8] text-white dark:text-[#131314] rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white dark:ring-[#1e1f20]">
+                    {toLatinDigits(tasksOpenCount > 99 ? '99+' : tasksOpenCount)}
+                  </span>
+                )}
+              </button>
+            )}
+
             <button
               type="button"
               onClick={toggleTheme}
               className="p-2 rounded-full border bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-amber-300 hover:bg-slate-200/80 dark:hover:bg-slate-700 transition cursor-pointer"
-              title={isDark ? 'التبديل للوضع الفاتح' : 'التبديل للوضع الداكن'}
-              aria-label={isDark ? 'الوضع الفاتح' : 'الوضع الداكن'}
+              title={isDark ? 'Light Mode' : 'Night Mode'}
+              aria-label={isDark ? 'Light Mode' : 'Night Mode'}
             >
               {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
@@ -1196,13 +1248,36 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </button>
 
+          {/* 5. Tasks Hub Shortcut (Cards Slim Rail) */}
+          {canAccessTasksHub() && (
+            <button
+              type="button"
+              onClick={() => handleNavClick('tasks')}
+              onMouseEnter={(e) => showRailTooltip(e, 'قائمة المهام')}
+              onMouseLeave={hideRailTooltip}
+              aria-label="قائمة المهام"
+              className={`relative w-10 h-10 rounded-2xl flex items-center justify-center transition cursor-pointer shrink-0 border ${
+                isTabActive('tasks')
+                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
+                  : 'bg-indigo-50/80 dark:bg-[#28292c] text-indigo-700 dark:text-[#8ab4f8] border-indigo-200/80 dark:border-[#3c4043] hover:bg-indigo-100 dark:hover:bg-[#333539]'
+              }`}
+            >
+              <ListTodo className="w-4 h-4" />
+              {tasksOpenCount > 0 && (
+                <span className="absolute -top-1 -end-1 min-w-[17px] h-[17px] px-1 bg-indigo-600 dark:bg-[#8ab4f8] text-white dark:text-[#131314] rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white dark:ring-[#1e1f20]">
+                  {toLatinDigits(tasksOpenCount > 99 ? '99+' : tasksOpenCount)}
+                </span>
+              )}
+            </button>
+          )}
+
           {/* 5. Four-Squares Launcher Button (LayoutGrid) */}
           <button
             type="button"
             onClick={() => handleNavClick('nav_cards')}
             onMouseEnter={(e) => showRailTooltip(e, 'صفحة كروت التنقل')}
             onMouseLeave={hideRailTooltip}
-            title="صفحة كروت التنقل"
+            aria-label="صفحة كروت التنقل"
             className={`w-11 h-11 rounded-2xl flex items-center justify-center transition cursor-pointer shrink-0 border ${
               currentTab === 'nav_cards'
                 ? 'bg-indigo-600 text-white border-indigo-600 shadow-md scale-105 dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
@@ -1218,11 +1293,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               type="button"
               onClick={toggleTheme}
               onMouseEnter={(e) =>
-                showRailTooltip(e, isDark ? '☀️ الوضع الفاتح' : '🌙 الوضع الداكن')
+                showRailTooltip(e, isDark ? 'Light Mode' : 'Night Mode')
               }
               onMouseLeave={hideRailTooltip}
-              title={isDark ? 'الوضع الفاتح' : 'الوضع الداكن'}
-              aria-label={isDark ? 'الوضع الفاتح' : 'الوضع الداكن'}
+              aria-label={isDark ? 'Light Mode' : 'Night Mode'}
               className="w-10 h-10 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-amber-300 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center transition cursor-pointer"
             >
               {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -1385,9 +1459,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                             : item.color
                         }`}
                       />
-                      {(item.alertCount || 0) > 0 && (
-                        <span className="absolute -top-0.5 -end-0.5 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white dark:ring-slate-900" />
-                      )}
+                      {(item.alertCount || 0) > 0 &&
+                        (item.id === 'tasks' ? (
+                          <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 rounded-full bg-indigo-600 dark:bg-[#8ab4f8] text-white dark:text-[#131314] text-[9px] font-black tabular-nums flex items-center justify-center ring-2 ring-white dark:ring-[#1e1f20]">
+                            {toLatinDigits((item.alertCount || 0) > 99 ? '99+' : item.alertCount || 0)}
+                          </span>
+                        ) : (
+                          <span className="absolute -top-0.5 -end-0.5 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white dark:ring-slate-900" />
+                        ))}
                     </button>
                   );
                 })}
@@ -1401,11 +1480,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               type="button"
               onClick={toggleTheme}
               onMouseEnter={(e) =>
-                showRailTooltip(e, isDark ? '☀️ الوضع الفاتح' : '🌙 الوضع الداكن')
+                showRailTooltip(e, isDark ? 'Light Mode' : 'Night Mode')
               }
               onMouseLeave={hideRailTooltip}
-              title={isDark ? 'الوضع الفاتح' : 'الوضع الداكن'}
-              aria-label={isDark ? 'الوضع الفاتح' : 'الوضع الداكن'}
+              aria-label={isDark ? 'Light Mode' : 'Night Mode'}
               className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-amber-300 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center transition cursor-pointer"
             >
               {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -1446,194 +1524,172 @@ export const Navbar: React.FC<NavbarProps> = ({
             sidebarCollapsed ? 'lg:hidden' : ''
           } ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
         >
-        {/* 1. Top Section: User Name & Quick Actions */}
-        <div className="p-4 border-b border-slate-200/80 dark:border-slate-800 space-y-3">
+        {/* 1. Top Section: Brand, Utility Icons, Compact Profile & Tasks Shortcut */}
+        <div className="p-3.5 border-b border-slate-200/80 dark:border-slate-800 space-y-2.5">
           {/* Brand Header */}
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <button
               onClick={() => handleNavClick('dashboard')}
-              className="flex items-center gap-2 font-black text-sm text-slate-900 dark:text-slate-100 hover:opacity-90 transition cursor-pointer"
+              className="flex items-center gap-2 font-black text-sm text-slate-900 dark:text-slate-100 hover:opacity-90 transition cursor-pointer min-w-0"
             >
               {isImageLogo ? (
                 <img
                   src={siteLogo}
                   alt={siteName}
-                  className="w-7 h-7 rounded-lg object-contain bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-0.5"
+                  className="w-7 h-7 rounded-lg object-contain bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-0.5 shrink-0"
                 />
               ) : (
-                <span className="text-xl">{siteLogo || '🏭'}</span>
+                <span className="text-xl shrink-0">{siteLogo || '🏭'}</span>
               )}
-              <span className="truncate max-w-[140px]">{siteName}</span>
+              <span className="truncate max-w-[118px]">{siteName}</span>
             </button>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1 shrink-0">
               {/* Quick Search Button (Cmd+K / Ctrl+K) */}
               {onOpenGlobalSearch && (
-                <button
-                  type="button"
-                  onClick={onOpenGlobalSearch}
-                  className="p-2 rounded-full border bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition cursor-pointer"
-                  title="بحث سريع شامل (Cmd+K / Ctrl+K)"
-                >
-                  <Search className="w-4 h-4" />
-                </button>
+                <Tooltip label="بحث سريع (Cmd+K)" placement="bottom">
+                  <button
+                    type="button"
+                    onClick={onOpenGlobalSearch}
+                    aria-label="بحث سريع شامل"
+                    className="p-2 rounded-full border bg-indigo-50 dark:bg-[#28292c] border-indigo-200 dark:border-[#3c4043] text-indigo-700 dark:text-[#8ab4f8] hover:bg-indigo-100 dark:hover:bg-[#333539] transition cursor-pointer"
+                  >
+                    <Search className="w-4 h-4" />
+                  </button>
+                </Tooltip>
               )}
 
               {/* Internal Messaging Icon Button */}
-              <button
-                type="button"
-                onClick={() => {
-                  setMessagesModalOpen(true);
-                  setNotificationsOpen(false);
-                }}
-                className={`relative p-2 rounded-full border transition cursor-pointer ${
-                  unreadMessagesCount > 0
-                    ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 shadow-xs'
-                    : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200/80 dark:hover:bg-slate-700'
-                }`}
-                title="المراسلات والمحادثات الداخلية"
-              >
-                <MessageSquare className="w-4 h-4" />
-                {unreadMessagesCount > 0 && (
-                  <span className="absolute -top-1 -end-1 min-w-[17px] h-[17px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white dark:ring-slate-900">
-                    {toLatinDigits(unreadMessagesCount)}
-                  </span>
-                )}
-              </button>
-
-              {/* Notifications Button */}
-              <div className="relative">
+              <Tooltip label="المحادثات الداخلية" placement="bottom">
                 <button
                   type="button"
-                  onClick={() => setNotificationsOpen(!notificationsOpen)}
+                  onClick={() => {
+                    setMessagesModalOpen(true);
+                    setNotificationsOpen(false);
+                  }}
+                  aria-label="المحادثات الداخلية"
                   className={`relative p-2 rounded-full border transition cursor-pointer ${
-                    unreadNotificationsCount > 0
-                      ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/60'
-                      : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200/80 dark:hover:bg-slate-700'
+                    unreadMessagesCount > 0
+                      ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 shadow-xs'
+                      : 'bg-slate-100 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-200/80 dark:hover:bg-[#333539]'
                   }`}
-                  title="التنبيهات والإشعارات"
                 >
-                  <Bell className="w-4 h-4" />
-                  {unreadNotificationsCount > 0 && (
-                    <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black flex items-center justify-center animate-pulse">
-                      {unreadNotificationsCount}
+                  <MessageSquare className="w-4 h-4" />
+                  {unreadMessagesCount > 0 && (
+                    <span className="absolute -top-1 -end-1 min-w-[17px] h-[17px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white dark:ring-[#1e1f20]">
+                      {toLatinDigits(unreadMessagesCount)}
                     </span>
                   )}
                 </button>
-              </div>
+              </Tooltip>
+
+              {/* Notifications Button */}
+              <Tooltip label="التنبيهات والإشعارات" placement="bottom">
+                <button
+                  type="button"
+                  onClick={() => setNotificationsOpen(!notificationsOpen)}
+                  aria-label="التنبيهات والإشعارات"
+                  className={`relative p-2 rounded-full border transition cursor-pointer ${
+                    unreadNotificationsCount > 0
+                      ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/60'
+                      : 'bg-slate-100 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-200/80 dark:hover:bg-[#333539]'
+                  }`}
+                >
+                  <Bell className="w-4 h-4" />
+                  {unreadNotificationsCount > 0 && (
+                    <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center animate-pulse">
+                      {toLatinDigits(unreadNotificationsCount)}
+                    </span>
+                  )}
+                </button>
+              </Tooltip>
 
               {/* Desktop Collapse Sidebar Button */}
-              <button
-                type="button"
-                onClick={() => setSidebarCollapsed(true)}
-                className="hidden lg:flex p-2 rounded-full border bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition cursor-pointer"
-                title="طي الشريط الجانبي"
-                aria-label="طي الشريط الجانبي"
-              >
-                <PanelLeftClose className="w-4 h-4" />
-              </button>
+              <Tooltip label="طي الشريط الجانبي" placement="bottom">
+                <button
+                  type="button"
+                  onClick={() => setSidebarCollapsed(true)}
+                  aria-label="طي الشريط الجانبي"
+                  className="hidden lg:flex p-2 rounded-full border bg-slate-100 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3] hover:bg-indigo-600 hover:text-white hover:border-indigo-600 dark:hover:bg-[#8ab4f8]/20 dark:hover:text-[#8ab4f8] dark:hover:border-[#8ab4f8]/40 transition cursor-pointer"
+                >
+                  <PanelLeftClose className="w-4 h-4" />
+                </button>
+              </Tooltip>
             </div>
           </div>
 
-          {/* User Profile Card at Top */}
-          <div className="flex items-center justify-between gap-2 p-2 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700">
-            <button
-              type="button"
-              onClick={() => {
-                setProfileModalOpen(true);
-                setMobileMenuOpen(false);
-              }}
-              title="حسابي الشخصي — تعديل الصورة والبيانات وكلمة المرور"
-              className="flex items-center gap-2.5 min-w-0 flex-1 p-1 rounded-xl hover:bg-slate-200/60 dark:hover:bg-slate-700/60 transition cursor-pointer text-start"
-            >
-              {currentUser?.avatar ? (
-                <img
-                  src={currentUser.avatar}
-                  alt={currentUser?.real_name || currentUser?.username || 'avatar'}
-                  className="w-9 h-9 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0 shadow-xs bg-white dark:bg-slate-800"
-                />
-              ) : (
-                <div className="w-9 h-9 rounded-full bg-indigo-600 text-white flex items-center justify-center text-sm font-black shrink-0 shadow-xs">
-                  {currentUser?.real_name ? currentUser.real_name[0] : 'U'}
+          {/* Compact User Profile Pill + Square قائمة المهام Shortcut */}
+          <div className="flex items-center gap-2">
+            <div className="flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200/80 dark:border-[#3c4043] flex-1 min-w-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileModalOpen(true);
+                  setMobileMenuOpen(false);
+                }}
+                title="حسابي الشخصي — تعديل الصورة والبيانات وكلمة المرور"
+                className="flex items-center gap-2 min-w-0 flex-1 py-0.5 px-0.5 rounded-lg hover:bg-slate-200/60 dark:hover:bg-[#333539] transition cursor-pointer text-start"
+              >
+                {currentUser?.avatar ? (
+                  <img
+                    src={currentUser.avatar}
+                    alt={currentUser?.real_name || currentUser?.username || 'avatar'}
+                    className="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-[#3c4043] shrink-0 shadow-xs bg-white dark:bg-[#1e1f20]"
+                  />
+                ) : (
+                  <div className="w-8 h-8 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs font-black shrink-0 shadow-xs">
+                    {currentUser?.real_name ? currentUser.real_name[0] : 'U'}
+                  </div>
+                )}
+                <div className="flex flex-col min-w-0 text-start">
+                  <span className="text-[11.5px] font-black text-slate-900 dark:text-[#e3e3e3] truncate leading-tight">
+                    {currentUser?.real_name || currentUser?.username}
+                  </span>
+                  <span className="text-[10px] text-slate-500 dark:text-[#9aa0a6] truncate leading-tight mt-0.5">
+                    {isSudo ? 'مدير النظام' : currentUser?.role || 'موظف تشغيل'}
+                  </span>
                 </div>
-              )}
-              <div className="flex flex-col min-w-0 text-start">
-                <span className="text-xs font-black text-slate-900 dark:text-slate-100 truncate">
-                  {currentUser?.real_name || currentUser?.username}
-                </span>
-                <span className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                  {isSudo ? 'مدير النظام' : currentUser?.role || 'موظف تشغيل'}
-                </span>
-              </div>
-            </button>
-            <button
-              onClick={onLogout}
-              title="تسجيل الخروج"
-              className="p-2 rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition cursor-pointer shrink-0"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
-          </div>
+              </button>
+              <Tooltip label="تسجيل الخروج" placement="bottom">
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  aria-label="تسجيل الخروج"
+                  className="p-1.5 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition cursor-pointer shrink-0"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              </Tooltip>
+            </div>
 
-          {/* Theme Switcher Button (Dark / Light Mode) */}
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className="w-full flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-700/80 text-xs font-bold text-slate-700 dark:text-slate-200 transition cursor-pointer"
-            title={isDark ? 'التبديل إلى الوضع الفاتح' : 'التبديل إلى الوضع الداكن'}
-          >
-            <span className="flex items-center gap-2">
-              {isDark ? (
-                <Sun className="w-4 h-4 text-amber-400 shrink-0" />
-              ) : (
-                <Moon className="w-4 h-4 text-indigo-600 shrink-0" />
-              )}
-              <span>{isDark ? '☀️ الوضع الفاتح' : '🌙 الوضع الداكن'}</span>
-            </span>
-            <span
-              className={`w-9 h-5 rounded-full p-0.5 flex items-center transition-colors ${
-                isDark ? 'bg-indigo-600 justify-end' : 'bg-slate-300 justify-start'
-              }`}
-            >
-              <span className="w-4 h-4 rounded-full bg-white shadow-xs" />
-            </span>
-          </button>
+            {/* Square قائمة المهام (Tasks Hub) Shortcut */}
+            {canAccessTasksHub() && (
+              <Tooltip label="قائمة المهام" placement="bottom">
+                <button
+                  type="button"
+                  onClick={() => handleNavClick('tasks')}
+                  aria-label="قائمة المهام"
+                  className={`relative w-11 h-11 rounded-xl border flex items-center justify-center transition cursor-pointer shrink-0 ${
+                    isTabActive('tasks')
+                      ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm dark:bg-[#8ab4f8]/20 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/40 dark:shadow-none'
+                      : 'bg-indigo-50/90 dark:bg-[#28292c] border-indigo-200/90 dark:border-[#3c4043] text-indigo-700 dark:text-[#8ab4f8] hover:bg-indigo-100 dark:hover:bg-[#333539]'
+                  }`}
+                >
+                  <ListTodo className="w-5 h-5" />
+                  {tasksOpenCount > 0 && (
+                    <span className="absolute -top-1.5 -end-1.5 min-w-[18px] h-[18px] px-1 bg-indigo-600 dark:bg-[#8ab4f8] text-white dark:text-[#131314] rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white dark:ring-[#1e1f20]">
+                      {toLatinDigits(tasksOpenCount > 99 ? '99+' : tasksOpenCount)}
+                    </span>
+                  )}
+                </button>
+              </Tooltip>
+            )}
+          </div>
         </div>
 
         {/* Middle Navigation Items */}
         <div className="flex-1 overflow-y-auto p-3 space-y-2">
-          {/* 1. Executive Morning Dashboard (لوحة المتابعة الصباحية للإدارة) - Prominent at Top */}
-          {canAccessExecutiveDashboard() && (
-            <button
-              type="button"
-              onClick={() => handleNavClick('executive_dashboard')}
-              className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-black transition cursor-pointer border ${
-                isTabActive('executive_dashboard')
-                  ? 'bg-gradient-to-l from-amber-500 to-orange-500 text-white border-amber-500 shadow-sm'
-                  : 'bg-amber-50/80 dark:bg-amber-950/30 text-amber-950 dark:text-amber-200 border-amber-200/80 dark:border-amber-800/60 hover:bg-amber-100/80 dark:hover:bg-amber-900/40'
-              }`}
-            >
-              <span className="flex items-center gap-2.5 min-w-0">
-                <Sunrise
-                  className={`w-4 h-4 shrink-0 ${
-                    isTabActive('executive_dashboard') ? 'text-white' : 'text-amber-600 dark:text-amber-400'
-                  }`}
-                />
-                <span className="truncate">لوحة المتابعة الصباحية</span>
-              </span>
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[9px] font-black shrink-0 ${
-                  isTabActive('executive_dashboard')
-                    ? 'bg-white/20 text-white'
-                    : 'bg-amber-200/80 dark:bg-amber-900/70 text-amber-900 dark:text-amber-200'
-                }`}
-              >
-                إدارة
-              </span>
-            </button>
-          )}
-
-          {/* 2. Production Button (Accordion / Dropdown) */}
+          {/* 1. Production Button (Accordion / Dropdown) */}
           <div className="space-y-1">
             <button
               type="button"
@@ -1915,49 +1971,59 @@ export const Navbar: React.FC<NavbarProps> = ({
           )}
         </div>
 
-        {/* 5. Bottom Section: Model History/Undo + Settings Buttons */}
-        {(canRollbackModelStage() || canAccessSettings()) && (
-          <div className="p-3 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/90 space-y-1.5">
-            {canRollbackModelStage() && (
-              <button
-                type="button"
-                onClick={() => handleNavClick('model_history_undo')}
-                className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-black transition cursor-pointer ${
-                  isTabActive('model_history_undo')
-                    ? 'bg-rose-600 text-white shadow-xs'
-                    : 'text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40'
-                }`}
-              >
-                <RotateCcw
-                  className={`w-4 h-4 ${
-                    isTabActive('model_history_undo') ? 'text-white' : 'text-rose-600 dark:text-rose-400'
-                  }`}
-                />
-                <span>سجل المراحل والتراجع</span>
-              </button>
-            )}
+        {/* 5. Bottom Compact 3-Icon Utility Dock: Settings | Stage History & Rollback | Theme Toggle */}
+        <div className="px-3 py-2.5 border-t border-slate-200/80 dark:border-[#3c4043] bg-slate-50/70 dark:bg-[#1e1f20] shrink-0">
+          <div className="flex items-center justify-around gap-1.5 p-1 rounded-2xl bg-white dark:bg-[#28292c] border border-slate-200/80 dark:border-[#3c4043]">
             {canAccessSettings() && (
+              <Tooltip label="الإعدادات" placement="top" className="flex-1 flex">
+                <button
+                  type="button"
+                  onClick={() => handleNavClick('settings')}
+                  aria-label="الإعدادات"
+                  className={`w-full h-9 rounded-xl flex items-center justify-center transition cursor-pointer border ${
+                    isTabActive('settings')
+                      ? 'bg-indigo-600 text-white border-transparent shadow-xs dark:bg-[#8ab4f8]/20 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/40 dark:shadow-none'
+                      : 'text-slate-600 dark:text-[#e3e3e3] border-transparent hover:bg-slate-100 dark:hover:bg-[#333539]'
+                  }`}
+                >
+                  <Settings className="w-4 h-4" />
+                </button>
+              </Tooltip>
+            )}
+
+            {canRollbackModelStage() && (
+              <Tooltip label="سجل المراحل والتراجع" placement="top" className="flex-1 flex">
+                <button
+                  type="button"
+                  onClick={() => handleNavClick('model_history_undo')}
+                  aria-label="سجل المراحل والتراجع"
+                  className={`w-full h-9 rounded-xl flex items-center justify-center transition cursor-pointer border ${
+                    isTabActive('model_history_undo')
+                      ? 'bg-rose-600 text-white border-transparent shadow-xs'
+                      : 'text-rose-600 dark:text-rose-400 border-transparent hover:bg-rose-50 dark:hover:bg-rose-950/40'
+                  }`}
+                >
+                  <RotateCcw className="w-4 h-4" />
+                </button>
+              </Tooltip>
+            )}
+
+            <Tooltip
+              label={isDark ? 'Light Mode' : 'Night Mode'}
+              placement="top"
+              className="flex-1 flex"
+            >
               <button
                 type="button"
-                onClick={() => handleNavClick('settings')}
-                className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-black transition cursor-pointer border ${
-                  isTabActive('settings')
-                    ? 'bg-indigo-600 text-white border-transparent shadow-xs dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
-                    : 'text-slate-700 dark:text-slate-200 border-transparent hover:bg-slate-200/70 dark:hover:bg-slate-800'
-                }`}
+                onClick={toggleTheme}
+                aria-label={isDark ? 'Light Mode' : 'Night Mode'}
+                className="w-full h-9 rounded-xl flex items-center justify-center text-slate-700 dark:text-amber-300 border border-transparent hover:bg-slate-100 dark:hover:bg-[#333539] transition cursor-pointer"
               >
-                <Settings
-                  className={`w-4 h-4 ${
-                    isTabActive('settings')
-                      ? 'text-white dark:text-[#8ab4f8]'
-                      : 'text-slate-600 dark:text-slate-400'
-                  }`}
-                />
-                <span>الإعدادات</span>
+                {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               </button>
-            )}
+            </Tooltip>
           </div>
-        )}
+        </div>
         </aside>
       )}
 
@@ -2017,7 +2083,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                       key={notif.id}
                       onClick={() => {
                         markNotificationRead(notif.id);
-                        if (notif.kind === 'material' || notif.stage === 'materials') {
+                        if (notif.kind === 'task' || notif.stage === 'tasks') {
+                          setCurrentTab('tasks');
+                        } else if (notif.kind === 'material' || notif.stage === 'materials') {
                           setCurrentTab('packaging_materials');
                         } else if (notif.stage === 'finishing') {
                           setCurrentTab('finishing');
@@ -2068,9 +2136,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                           <span>{notif.title}</span>
                         </span>
                         <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
-                          {notif.kind === 'material'
+                          {notif.kind === 'task'
+                            ? notif.model_code
+                              ? `مهمة • ${toLatinDigits(notif.model_code)}`
+                              : 'مهمة'
+                            : notif.kind === 'material'
                             ? `خامة: ${notif.model_code}`
-                            : `موديل ${notif.model_code}`}
+                            : `موديل ${toLatinDigits(notif.model_code)}`}
                         </span>
                       </div>
                       <p className="font-bold text-slate-800 dark:text-slate-200 text-[11px] leading-relaxed">
@@ -2078,14 +2150,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                       </p>
                       <div className="flex items-center justify-between gap-1 flex-wrap text-[10px] text-slate-500 dark:text-slate-400 pt-1">
                         <span>
-                          {notif.kind === 'material'
+                          {notif.kind === 'task'
+                            ? notif.source_name || 'قائمة المهام'
+                            : notif.kind === 'material'
                             ? `المورد: ${notif.source_name}`
                             : `الموقع: ${notif.source_name}`}
                         </span>
                         <span className="font-mono font-bold">
-                          {notif.kind === 'material'
-                            ? `آخر تحديث: ${notif.expected_date}`
-                            : `تاريخ الاستلام: ${notif.expected_date}`}
+                          {notif.kind === 'task'
+                            ? toLatinDigits(notif.expected_date || '')
+                            : notif.kind === 'material'
+                            ? `آخر تحديث: ${toLatinDigits(notif.expected_date || '')}`
+                            : `تاريخ الاستلام: ${toLatinDigits(notif.expected_date || '')}`}
                         </span>
                       </div>
                       <div className="flex flex-wrap items-center gap-1 pt-1.5 mt-1 border-t border-white/70 dark:border-slate-700/70">

@@ -15,23 +15,95 @@ from .models import (
     ACCOUNTING_PERM_KEYS,
     EXECUTIVE_DASHBOARD_PERM_KEY,
     VIEW_MODEL_COSTING_PROFITABILITY_PERM_KEY,
+    TASKS_PERSONAL_PERM_KEY,
+    TASKS_AUTOMATED_PERM_KEY,
+    TASKS_DELEGATED_PERM_KEY,
+    TASKS_DELEGATE_PERM_KEY,
+    TASKS_PERM_KEYS,
 )
 
 
-def can_access_executive_dashboard(profile) -> bool:
-    """صلاحية لوحة المتابعة الصباحية (executive_dashboard) — مفعّلة افتراضياً للـ sudo وقابلة للتخصيص."""
+def _unwrap_profile(profile):
+    if profile is None:
+        return None
+    if hasattr(profile, 'user_profile'):
+        return getattr(profile, 'user_profile', None)
+    return profile
+
+
+def _is_sudo_or_admin_profile(profile) -> bool:
     if profile is None:
         return False
-    if hasattr(profile, 'user_profile'):
-        profile = getattr(profile, 'user_profile', None)
-        if profile is None:
-            return False
     if getattr(profile, 'is_sudo', False) or str(getattr(profile, 'username', '') or '').lower() == 'sudo':
+        return True
+    has_perm = getattr(profile, 'has_perm', None)
+    return bool(callable(has_perm) and has_perm('manage_permissions'))
+
+
+def can_access_tasks_personal(profile) -> bool:
+    """صلاحية المهام الشخصية (tasks_personal) — خاصة بالمستخدم المسجل فقط."""
+    profile = _unwrap_profile(profile)
+    if profile is None:
+        return False
+    if _is_sudo_or_admin_profile(profile):
+        return True
+    has_perm = getattr(profile, 'has_perm', None)
+    return bool(callable(has_perm) and has_perm(TASKS_PERSONAL_PERM_KEY))
+
+
+def can_access_tasks_automated(profile) -> bool:
+    """صلاحية المهام التلقائية (tasks_automated) — يرثها تلقائياً من يملك executive_dashboard."""
+    profile = _unwrap_profile(profile)
+    if profile is None:
+        return False
+    if _is_sudo_or_admin_profile(profile):
         return True
     has_perm = getattr(profile, 'has_perm', None)
     if not callable(has_perm):
         return False
-    return bool(has_perm(EXECUTIVE_DASHBOARD_PERM_KEY))
+    return bool(has_perm(TASKS_AUTOMATED_PERM_KEY) or has_perm(EXECUTIVE_DASHBOARD_PERM_KEY))
+
+
+def can_access_tasks_delegated(profile) -> bool:
+    """صلاحية استقبال وعرض وإتمام المهام الموكلة للمستخدم (tasks_delegated)."""
+    profile = _unwrap_profile(profile)
+    if profile is None:
+        return False
+    if _is_sudo_or_admin_profile(profile):
+        return True
+    has_perm = getattr(profile, 'has_perm', None)
+    return bool(callable(has_perm) and has_perm(TASKS_DELEGATED_PERM_KEY))
+
+
+def can_delegate_tasks(profile) -> bool:
+    """صلاحية توكيل المهام وإدارتها ووضع/فك إيقاف مراحل الموديلات (tasks_delegate)."""
+    profile = _unwrap_profile(profile)
+    if profile is None:
+        return False
+    if _is_sudo_or_admin_profile(profile):
+        return True
+    has_perm = getattr(profile, 'has_perm', None)
+    return bool(callable(has_perm) and has_perm(TASKS_DELEGATE_PERM_KEY))
+
+
+def can_access_delegated_tasks_tab(profile) -> bool:
+    """هل يمكن للمستخدم فتح تبويب المهام الموكلة (مستقبل أو موكِّل)؟"""
+    return can_access_tasks_delegated(profile) or can_delegate_tasks(profile)
+
+
+def can_access_any_tasks(profile) -> bool:
+    """هل يملك المستخدم أي صلاحية من صلاحيات قائمة المهام الأربع؟"""
+    return (
+        can_access_tasks_personal(profile)
+        or can_access_tasks_automated(profile)
+        or can_access_tasks_delegated(profile)
+        or can_delegate_tasks(profile)
+    )
+
+
+def can_access_executive_dashboard(profile) -> bool:
+    """صلاحية لوحة المتابعة الصباحية / المهام التلقائية (executive_dashboard أو tasks_automated)."""
+    return can_access_tasks_automated(profile)
 
 
 def can_view_model_costing_profitability(profile) -> bool:
@@ -65,8 +137,8 @@ def user_has_hr_access(profile) -> bool:
 
 
 class CanAccessExecutiveDashboard(permissions.BasePermission):
-    """يتحقق من صلاحية لوحة المتابعة الصباحية (executive_dashboard)."""
-    message = 'ليس لديك صلاحية الوصول إلى لوحة المتابعة الصباحية.'
+    """يتحقق من صلاحية لوحة المتابعة الصباحية / المهام التلقائية (executive_dashboard / tasks_automated)."""
+    message = 'ليس لديك صلاحية الوصول إلى المهام التلقائية (لوحة المتابعة الصباحية).'
 
     def has_permission(self, request, view):
         profile = resolve_profile_from_request(request)
@@ -74,6 +146,54 @@ class CanAccessExecutiveDashboard(permissions.BasePermission):
             return False
         request.user_profile = profile
         return can_access_executive_dashboard(profile)
+
+
+class CanAccessTasksPersonal(permissions.BasePermission):
+    """يتحقق من صلاحية المهام الشخصية (tasks_personal)."""
+    message = 'ليس لديك صلاحية الوصول إلى المهام الشخصية.'
+
+    def has_permission(self, request, view):
+        profile = resolve_profile_from_request(request)
+        if profile is None:
+            return False
+        request.user_profile = profile
+        return can_access_tasks_personal(profile)
+
+
+class CanAccessDelegatedTasks(permissions.BasePermission):
+    """يتحقق من صلاحية استقبال أو توكيل المهام الموكلة (tasks_delegated / tasks_delegate)."""
+    message = 'ليس لديك صلاحية الوصول إلى المهام الموكلة.'
+
+    def has_permission(self, request, view):
+        profile = resolve_profile_from_request(request)
+        if profile is None:
+            return False
+        request.user_profile = profile
+        return can_access_delegated_tasks_tab(profile)
+
+
+class CanDelegateTasks(permissions.BasePermission):
+    """يتحقق من صلاحية توكيل وإدارة المهام الموكلة (tasks_delegate)."""
+    message = 'ليس لديك صلاحية توكيل المهام وإدارتها.'
+
+    def has_permission(self, request, view):
+        profile = resolve_profile_from_request(request)
+        if profile is None:
+            return False
+        request.user_profile = profile
+        return can_delegate_tasks(profile)
+
+
+class CanAccessAnyTasks(permissions.BasePermission):
+    """يتحقق من امتلاك أي صلاحية من صلاحيات قائمة المهام."""
+    message = 'ليس لديك صلاحية الوصول إلى قائمة المهام.'
+
+    def has_permission(self, request, view):
+        profile = resolve_profile_from_request(request)
+        if profile is None:
+            return False
+        request.user_profile = profile
+        return can_access_any_tasks(profile)
 
 
 class CanViewModelCostingProfitability(permissions.BasePermission):

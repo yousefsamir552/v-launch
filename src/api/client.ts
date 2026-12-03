@@ -54,7 +54,13 @@ import type {
   ModelRoutingResponse,
   ModelChatterItem,
   ModelChatterResponse,
-  DuplicateModelResponse
+  DuplicateModelResponse,
+  PersonalTaskItem,
+  DelegatedTaskItem,
+  TaskAssigneeOption,
+  TasksSummaryResponse,
+  TaskMediaUploadResponse,
+  TaskUrgencyMode
 } from '../types';
 
 /**
@@ -1792,5 +1798,166 @@ export const api = {
       body: JSON.stringify({ conversation_id, mode })
     }),
 
-  getChatPulse: () => request<ChatPulseResponse>('/chat/pulse/')
+  getChatPulse: () => request<ChatPulseResponse>('/chat/pulse/'),
+
+  // -------------------------------------------------------------------------
+  // Unified Tasks Hub (قائمة المهام — شخصية + موكلة + توقيف مراحل الموديلات)
+  // -------------------------------------------------------------------------
+  getTasksSummary: () => request<TasksSummaryResponse>('/tasks/summary/'),
+
+  getTaskAssignees: () => request<{ assignees: TaskAssigneeOption[] }>('/tasks/assignees/'),
+
+  getPersonalTasks: (statusFilter?: 'active' | 'completed') => {
+    const qs = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : '';
+    return request<{ results: PersonalTaskItem[]; active_count: number; completed_count: number }>(
+      `/tasks/personal/${qs}`
+    );
+  },
+
+  createPersonalTask: (payload: { title: string; notes?: string; due_at?: string | null }) =>
+    request<PersonalTaskItem>('/tasks/personal/', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }),
+
+  updatePersonalTask: (
+    id: number,
+    payload: Partial<{ title: string; notes: string; due_at: string | null; is_completed: boolean }>
+  ) =>
+    request<PersonalTaskItem>(`/tasks/personal/${id}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload)
+    }),
+
+  deletePersonalTask: (id: number) =>
+    request<void>(`/tasks/personal/${id}/`, { method: 'DELETE' }),
+
+  togglePersonalTask: (id: number) =>
+    request<PersonalTaskItem>(`/tasks/personal/${id}/toggle/`, {
+      method: 'POST',
+      body: JSON.stringify({})
+    }),
+
+  getDelegatedTasks: (params?: {
+    scope?: 'assigned_to_me' | 'delegated_by_me' | 'pending_approval' | 'completed' | 'all';
+    model_id?: string;
+  }) => {
+    const sp = new URLSearchParams();
+    if (params?.scope) sp.set('scope', params.scope);
+    if (params?.model_id) sp.set('model_id', params.model_id);
+    const qs = sp.toString() ? `?${sp.toString()}` : '';
+    return request<{
+      results: DelegatedTaskItem[];
+      counts: {
+        assigned_to_me: number;
+        delegated_by_me: number;
+        pending_approval: number;
+        completed: number;
+      };
+    }>(`/tasks/delegated/${qs}`);
+  },
+
+  createDelegatedTask: (payload: {
+    title: string;
+    description?: string;
+    assignee_id: string;
+    urgency_mode: TaskUrgencyMode;
+    due_date?: string | null;
+    requires_ack?: boolean;
+    requires_manager_approval?: boolean;
+    linked_model_id?: string | null;
+    blocks_model_progression?: boolean;
+    blocked_stage_code?: string;
+    blocked_routing_step_id?: number | null;
+    image_url?: string;
+    image_key?: string;
+    audio_url?: string;
+    audio_key?: string;
+    audio_duration_sec?: number | null;
+  }) =>
+    request<DelegatedTaskItem>('/tasks/delegated/', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }),
+
+  updateDelegatedTask: (
+    id: number,
+    payload: Partial<{
+      title: string;
+      description: string;
+      assignee_id: string;
+      urgency_mode: TaskUrgencyMode;
+      due_date: string | null;
+      requires_ack: boolean;
+      requires_manager_approval: boolean;
+      linked_model_id: string | null;
+      blocks_model_progression: boolean;
+      blocked_stage_code: string;
+      blocked_routing_step_id: number | null;
+      image_url: string;
+      image_key: string;
+      audio_url: string;
+      audio_key: string;
+      audio_duration_sec: number | null;
+    }>
+  ) =>
+    request<DelegatedTaskItem>(`/tasks/delegated/${id}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload)
+    }),
+
+  deleteDelegatedTask: (id: number) =>
+    request<{ ok: boolean; task: DelegatedTaskItem }>(`/tasks/delegated/${id}/`, {
+      method: 'DELETE'
+    }),
+
+  acknowledgeDelegatedTask: (id: number) =>
+    request<DelegatedTaskItem>(`/tasks/delegated/${id}/acknowledge/`, {
+      method: 'POST',
+      body: JSON.stringify({})
+    }),
+
+  completeDelegatedTask: (id: number, completion_note?: string) =>
+    request<DelegatedTaskItem>(`/tasks/delegated/${id}/complete/`, {
+      method: 'POST',
+      body: JSON.stringify({ completion_note: completion_note || '' })
+    }),
+
+  approveDelegatedTask: (id: number) =>
+    request<DelegatedTaskItem>(`/tasks/delegated/${id}/approve/`, {
+      method: 'POST',
+      body: JSON.stringify({})
+    }),
+
+  rejectDelegatedTask: (id: number, rejection_note: string) =>
+    request<DelegatedTaskItem>(`/tasks/delegated/${id}/reject/`, {
+      method: 'POST',
+      body: JSON.stringify({ rejection_note })
+    }),
+
+  overrideDelegatedTaskGate: (id: number, reason?: string) =>
+    request<DelegatedTaskItem>(`/tasks/delegated/${id}/override-gate/`, {
+      method: 'POST',
+      body: JSON.stringify({ reason: reason || '' })
+    }),
+
+  uploadTaskMedia: (
+    file: File | Blob,
+    mediaType: 'image' | 'voice',
+    audioDurationSec?: number
+  ) => {
+    const form = new FormData();
+    const filename =
+      file instanceof File
+        ? file.name
+        : mediaType === 'voice'
+          ? 'task-voice-note.webm'
+          : 'task-image.jpg';
+    form.append('file', file, filename);
+    form.append('media_type', mediaType);
+    if (audioDurationSec !== undefined) {
+      form.append('audio_duration_sec', String(Math.round(audioDurationSec)));
+    }
+    return requestForm<TaskMediaUploadResponse>('/tasks/upload-media/', form);
+  }
 };
