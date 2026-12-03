@@ -1311,8 +1311,8 @@ def pwa_manifest_view(request):
         'orientation': 'any',
         'dir': 'rtl',
         'lang': 'ar',
-        'theme_color': '#0f172a',
-        'background_color': '#f8f9fa',
+        'theme_color': '#4f46e5',
+        'background_color': '#131314',
         'icons': icons,
     }
 

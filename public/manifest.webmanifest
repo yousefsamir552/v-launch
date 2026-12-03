@@ -1,0 +1,28 @@
+{
+  "id": "/",
+  "name": "Joneer ERP",
+  "short_name": "Joneer",
+  "description": "Joneer ERP — نظام إدارة مصانع الملابس الجاهزة المتكامل",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "dir": "rtl",
+  "lang": "ar",
+  "theme_color": "#4f46e5",
+  "background_color": "#131314",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

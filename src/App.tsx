@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from './context/AppContext';
+import { useChat } from './context/ChatContext';
 import { HRSectionKey, ReadinessStageKey } from './types';
 import {
   initRootNavHistory,
@@ -41,6 +42,8 @@ import { TasksHubView } from './components/TasksHubView';
 import { ModelCostingProfitabilityView } from './components/ModelCostingProfitabilityView';
 import { IncomingRingOverlay } from './components/IncomingRingOverlay';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
+import { NotificationToastStack } from './components/NotificationToastStack';
+import { NotificationSoundSettingsModal } from './components/NotificationSoundSettingsModal';
 
 export const App: React.FC = () => {
   const {
@@ -64,6 +67,7 @@ export const App: React.FC = () => {
     globalSettings,
     uiPreferences
   } = useApp();
+  const { openChatModal } = useChat();
 
   const [currentTab, setCurrentTab] = useState<string>(() =>
     uiPreferences.nav_mode === 'cards' ? 'nav_cards' : 'dashboard'
@@ -262,6 +266,57 @@ export const App: React.FC = () => {
       replaceNavHistory('dashboard', '');
     }
   }, [currentTab, uiPreferences.nav_mode]);
+
+  // Deep-link routing for Web Push notification clicks (?tab=tasks, ?chat=<id>)
+  // both on cold-start URL load and via Service Worker postMessage when tab is already open.
+  useEffect(() => {
+    if (!currentUser) return;
+
+    const routeFromNotificationUrl = (rawUrl: string) => {
+      try {
+        const parsed = new URL(rawUrl, window.location.origin);
+        const chatParam = parsed.searchParams.get('chat');
+        const tabParam = parsed.searchParams.get('tab');
+        if (chatParam) {
+          const convId = Number(chatParam);
+          openChatModal(Number.isFinite(convId) && convId > 0 ? convId : undefined);
+          return true;
+        }
+        if (tabParam && canAccessTabRef.current(tabParam)) {
+          setCurrentTab(tabParam);
+          pushNavHistory(tabParam, '');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return true;
+        }
+      } catch {
+        // ignore malformed notification URLs
+      }
+      return false;
+    };
+
+    // 1) Check initial URL query params on cold open from an OS push notification
+    if (window.location.search && routeFromNotificationUrl(window.location.href)) {
+      try {
+        window.history.replaceState(window.history.state, '', window.location.pathname);
+      } catch {
+        // ignore
+      }
+    }
+
+    // 2) Listen for Service Worker notificationclick postMessage when an existing tab is focused
+    const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined;
+    if (!sw) return;
+    const onSwMessage = (event: MessageEvent) => {
+      const msg = event.data;
+      if (msg && msg.type === 'JONEER_NOTIFICATION_CLICK' && typeof msg.url === 'string') {
+        routeFromNotificationUrl(msg.url);
+      }
+    };
+    sw.addEventListener('message', onSwMessage);
+    return () => {
+      sw.removeEventListener('message', onSwMessage);
+    };
+  }, [Boolean(currentUser), openChatModal]);
 
   if (!currentUser) {
     return (
@@ -574,6 +629,12 @@ export const App: React.FC = () => {
           </p>
         </div>
       </footer>
+
+      {/* بانر الإشعارات المرئي الفوري داخل الموقع */}
+      <NotificationToastStack onNavigate={(tab) => handleNavigate(tab)} />
+
+      {/* نافذة إعدادات الإشعارات والأصوات */}
+      <NotificationSoundSettingsModal />
 
       {/* نافذة استقبال الرنة (Incoming Ring Overlay) فوق جميع صفحات النظام */}
       <IncomingRingOverlay />

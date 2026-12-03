@@ -2,9 +2,11 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './App';
 import { AppProvider } from './context/AppContext';
+import { NotificationCenterProvider } from './context/NotificationCenterContext';
 import { ChatProvider } from './context/ChatContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { installGlobalLatinDigitNormalizer } from './utils/latinDigits';
+import { registerServiceWorker } from './utils/webPushClient';
 import './index.css';
 
 installGlobalLatinDigitNormalizer();
@@ -13,9 +15,11 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
     <ThemeProvider>
       <AppProvider>
-        <ChatProvider>
-          <App />
-        </ChatProvider>
+        <NotificationCenterProvider>
+          <ChatProvider>
+            <App />
+          </ChatProvider>
+        </NotificationCenterProvider>
       </AppProvider>
     </ThemeProvider>
   </React.StrictMode>
@@ -23,10 +27,6 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker
-      .register('/sw.js', { scope: '/' })
-      .catch(() => {
-        // Ignore service worker registration errors in unsupported/restricted environments.
-      });
+    registerServiceWorker();
   });
 }

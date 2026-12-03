@@ -60,7 +60,12 @@ import type {
   TaskAssigneeOption,
   TasksSummaryResponse,
   TaskMediaUploadResponse,
-  TaskUrgencyMode
+  TaskUrgencyMode,
+  UserNotificationPreference,
+  WebPushConfigResponse,
+  WebPushSubscribeResponse,
+  WebPushUnsubscribeResponse,
+  WebPushTestResponse
 } from '../types';
 
 /**
@@ -1959,5 +1964,42 @@ export const api = {
       form.append('audio_duration_sec', String(Math.round(audioDurationSec)));
     }
     return requestForm<TaskMediaUploadResponse>('/tasks/upload-media/', form);
-  }
+  },
+
+  // -------------------------------------------------------------------------
+  // Web Push (VAPID) + User Notification & Sound Preferences
+  // -------------------------------------------------------------------------
+  getPushConfig: () => request<WebPushConfigResponse>('/push/config/'),
+
+  subscribeWebPush: (payload: {
+    endpoint: string;
+    p256dh?: string;
+    auth?: string;
+    keys?: { p256dh: string; auth: string };
+    user_agent?: string;
+  }) =>
+    request<WebPushSubscribeResponse>('/push/subscribe/', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }),
+
+  unsubscribeWebPush: (payload: { endpoint?: string; all?: boolean }) =>
+    request<WebPushUnsubscribeResponse>('/push/unsubscribe/', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }),
+
+  sendTestWebPush: () =>
+    request<WebPushTestResponse>('/push/test/', {
+      method: 'POST',
+      body: JSON.stringify({})
+    }),
+
+  getPushPreferences: () => request<UserNotificationPreference>('/push/preferences/'),
+
+  updatePushPreferences: (patch: Partial<UserNotificationPreference>) =>
+    request<UserNotificationPreference>('/push/preferences/', {
+      method: 'PATCH',
+      body: JSON.stringify(patch)
+    })
 };

@@ -45,6 +45,7 @@ from .permissions import (
 )
 from .serializers import get_ext_id, resolve_by_id
 from .services import ensure_initial_seed
+from .services_push import send_push_to_owner
 from .services_tasks import (
     STAGE_GATE_LABELS,
     create_task_notification,
@@ -768,6 +769,18 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
                 target_name=actor_name,
                 expected_date=task.due_date,
             )
+            try:
+                send_push_to_owner(
+                    task.assignee_key,
+                    title=f'📋 مهمة جديدة موكلة لك: {task.title}',
+                    body=f'قام [{actor_name}] بتوكيل مهمة لك: [{task.title}]{gate_note}',
+                    url='/?tab=tasks',
+                    tag=f'task-assigned-{task.pk}',
+                    category='task',
+                    require_interaction=(task.urgency_mode == TASK_URGENCY_URGENT),
+                )
+            except Exception:
+                pass
 
         return Response(_serialize_delegated_task(task), status=status.HTTP_201_CREATED)
 
@@ -977,6 +990,7 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
             user=profile,
         )
 
+        actor_key = task_user_key(profile)
         if task.status == TASK_STATUS_PENDING_APPROVAL:
             create_task_notification(
                 task.created_by,
@@ -988,6 +1002,32 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
                 model_item=task.linked_model,
                 target_name=actor_name,
             )
+            if task.created_by_key and task.created_by_key != actor_key:
+                try:
+                    send_push_to_owner(
+                        task.created_by_key,
+                        title=f'⏳ مهمة بانتظار موافقتك: {task.title}',
+                        body=f'أنهى [{actor_name}] تنفيذ المهمة [{task.title}] وهي بانتظار موافقتك.',
+                        url='/?tab=tasks',
+                        tag=f'task-pending-approval-{task.pk}',
+                        category='task',
+                        require_interaction=False,
+                    )
+                except Exception:
+                    pass
+        elif task.created_by_key and task.created_by_key != actor_key:
+            try:
+                send_push_to_owner(
+                    task.created_by_key,
+                    title=f'✅ تم إتمام المهمة: {task.title}',
+                    body=f'أنهى [{actor_name}] تنفيذ المهمة [{task.title}].',
+                    url='/?tab=tasks',
+                    tag=f'task-completed-{task.pk}',
+                    category='task',
+                    require_interaction=False,
+                )
+            except Exception:
+                pass
 
         return Response(_serialize_delegated_task(task))
 
@@ -1057,6 +1097,19 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
             model_item=task.linked_model,
             target_name=actor_name,
         )
+        if task.assignee_key and task.assignee_key != task_user_key(profile):
+            try:
+                send_push_to_owner(
+                    task.assignee_key,
+                    title=f'✅ تمت الموافقة على المهمة: {task.title}',
+                    body=f'وافق [{actor_name}] على إتمام وإغلاق المهمة [{task.title}].',
+                    url='/?tab=tasks',
+                    tag=f'task-approved-{task.pk}',
+                    category='task',
+                    require_interaction=False,
+                )
+            except Exception:
+                pass
 
         return Response(_serialize_delegated_task(task))
 
@@ -1107,16 +1160,30 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
             user=profile,
         )
 
+        reject_tag = f'task-rejected-{task.pk}-{int(timezone.now().timestamp())}'
         create_task_notification(
             task.assignee,
             task.assignee_key,
-            notification_key=f'task-rejected-{task.pk}-{int(timezone.now().timestamp())}',
+            notification_key=reject_tag,
             title=f'↩️ إرجاع مهمة للتعديل: {task.title}',
             message=f'أرجع [{actor_name}] المهمة [{task.title}] للتعديل' + (f': {note}' if note else '.'),
             urgency='overdue',
             model_item=task.linked_model,
             target_name=actor_name,
         )
+        if task.assignee_key and task.assignee_key != task_user_key(profile):
+            try:
+                send_push_to_owner(
+                    task.assignee_key,
+                    title=f'↩️ إرجاع مهمة للتعديل: {task.title}',
+                    body=f'أرجع [{actor_name}] المهمة [{task.title}] للتعديل' + (f': {note}' if note else '.'),
+                    url='/?tab=tasks',
+                    tag=reject_tag,
+                    category='task',
+                    require_interaction=True,
+                )
+            except Exception:
+                pass
 
         return Response(_serialize_delegated_task(task))
 

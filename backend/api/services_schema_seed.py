@@ -1063,6 +1063,62 @@ def ensure_schema_columns():
                     'ON api_delegatedtask (linked_model_id, blocks_model_progression, status);'
                 )
                 table_names.append('api_delegatedtask')
+
+            # إشعارات الدفع (Web Push VAPID) وتفضيلات الأصوات والإشعارات لكل مستخدم (بما في ذلك Sudo)
+            if 'api_webpushconfig' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_webpushconfig (
+                        id {pk_def},
+                        public_key text NOT NULL DEFAULT '',
+                        private_key text NOT NULL DEFAULT '',
+                        claims_email varchar(255) NOT NULL DEFAULT 'mailto:admin@joneer.app',
+                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                ''')
+                table_names.append('api_webpushconfig')
+
+            if 'api_webpushsubscription' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_webpushsubscription (
+                        id {pk_def},
+                        owner_key varchar(120) NOT NULL,
+                        user_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                        endpoint text NOT NULL UNIQUE,
+                        p256dh varchar(255) NOT NULL,
+                        auth varchar(255) NOT NULL,
+                        user_agent varchar(255) NOT NULL DEFAULT '',
+                        is_active boolean NOT NULL DEFAULT {bool_true},
+                        last_used_at {dt_type} NULL,
+                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                ''')
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_webpushsubscription_owner_key_idx '
+                    'ON api_webpushsubscription (owner_key);'
+                )
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_webpushsubscription_is_active_idx '
+                    'ON api_webpushsubscription (is_active);'
+                )
+                table_names.append('api_webpushsubscription')
+
+            if 'api_usernotificationpreference' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_usernotificationpreference (
+                        id {pk_def},
+                        owner_key varchar(120) NOT NULL UNIQUE,
+                        chat_sound varchar(40) NOT NULL DEFAULT 'double_ping',
+                        task_sound varchar(40) NOT NULL DEFAULT 'crystal_chime',
+                        buzz_sound varchar(40) NOT NULL DEFAULT 'classic_ring',
+                        volume smallint NOT NULL DEFAULT 85,
+                        show_in_app_toasts boolean NOT NULL DEFAULT {bool_true},
+                        push_enabled boolean NOT NULL DEFAULT {bool_true},
+                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                ''')
+                table_names.append('api_usernotificationpreference')
         # Only mark as done after a fully successful pass so transient failures retry.
         _SCHEMA_ENSURED = True
     except Exception:

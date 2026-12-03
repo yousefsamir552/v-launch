@@ -226,3 +226,13 @@ R2_IMAGE_TARGET_BYTES = int(
     os.environ.get('R2_IMAGE_TARGET_BYTES', str(3 * 1024 * 1024))
 )
 R2_IMAGE_MAX_DIMENSION = int(os.environ.get('R2_IMAGE_MAX_DIMENSION', '4096'))
+
+# ---------------------------------------------------------------------------
+# Web Push (VAPID) Configuration — env override with zero-config DB fallback.
+# ---------------------------------------------------------------------------
+VAPID_PUBLIC_KEY = os.environ.get('VAPID_PUBLIC_KEY', '').strip()
+VAPID_PRIVATE_KEY = os.environ.get('VAPID_PRIVATE_KEY', '').strip()
+VAPID_CLAIMS_EMAIL = (
+    os.environ.get('VAPID_CLAIMS_EMAIL', 'mailto:admin@joneer.app').strip()
+    or 'mailto:admin@joneer.app'
+)

@@ -505,17 +505,9 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
   };
 
   const canAccessSettings = (): boolean => {
-    if (!currentUser) return false;
-    if (currentUser.username?.toLowerCase() === 'sudo' || currentUser.is_sudo) return true;
-    return (
-      canManagePermissions() ||
-      canManageUsers() ||
-      canManageSuppliers() ||
-      canManageSizes() ||
-      canViewAuditLogs() ||
-      canViewGlobalSettings() ||
-      canCustomizeNavigation()
-    );
+    // كل مستخدم مسجّل الدخول يمكنه الوصول لشاشة الإعدادات لتخصيص إعدادات الإشعارات والأصوات الشخصية،
+    // بينما تبقى جميع التبويبات الإدارية داخل SettingsView محمية بصلاحياتها المخصصة.
+    return Boolean(currentUser);
   };
 
   // Human Resources (HR) Permission Checker

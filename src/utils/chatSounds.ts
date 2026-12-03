@@ -1,128 +1,32 @@
 /**
- * أدوات الصوت والتنبيهات للشات الداخلي عبر Web Audio API (بدون ملفات mp3 خارجية)
- * بالإضافة إلى دعم إشعارات المتصفح (Browser Desktop Notifications).
+ * أدوات الصوت وإشعارات المتصفح للشات الداخلي — موحّدة فوق محرك notificationSounds.ts
+ * مع دعم إزالة التكرار عبر tag (لتفادي تكرار الإشعار مع Web Push).
  */
-
-let sharedAudioCtx: AudioContext | null = null;
-let ringIntervalId: number | null = null;
-let activeRingOscillators: OscillatorNode[] = [];
-
-function getAudioContext(): AudioContext | null {
-  if (typeof window === 'undefined') return null;
-  const Ctor =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!Ctor) return null;
-  if (!sharedAudioCtx) {
-    try {
-      sharedAudioCtx = new Ctor();
-    } catch {
-      return null;
-    }
-  }
-  if (sharedAudioCtx.state === 'suspended') {
-    sharedAudioCtx.resume().catch(() => {});
-  }
-  return sharedAudioCtx;
-}
+import {
+  playCategoryNotificationSound,
+  startBuzzRingtone,
+  stopBuzzRingtone,
+  unlockNotificationAudio
+} from './notificationSounds';
 
 /** فتح/تنشيط AudioContext عند أول تفاعل للمستخدم لتفادي حظر المتصفح للصوت التلقائي. */
 export function unlockChatAudio(): void {
-  getAudioContext();
+  unlockNotificationAudio();
 }
 
-/** تشغيل نغمة تنبيه واضحة ومميزة عند وصول رسالة جديدة (نغمتين صافيتين). */
+/** تشغيل نغمة الشات المختارة من إعدادات المستخدم. */
 export function playMessageNotificationSound(): void {
-  const ctx = getAudioContext();
-  if (!ctx) return;
-  try {
-    const now = ctx.currentTime;
-    const notes = [
-      { freq: 659.25, start: 0, dur: 0.14, gain: 0.16 }, // E5
-      { freq: 987.77, start: 0.12, dur: 0.22, gain: 0.18 } // B5
-    ];
-
-    for (const note of notes) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(note.freq, now + note.start);
-
-      gain.gain.setValueAtTime(0.0001, now + note.start);
-      gain.gain.exponentialRampToValueAtTime(note.gain, now + note.start + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + note.start + note.dur);
-
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now + note.start);
-      osc.stop(now + note.start + note.dur + 0.02);
-    }
-  } catch {
-    // Ignore audio errors when browser policy blocks autoplay before interaction
-  }
+  playCategoryNotificationSound('chat');
 }
 
-function playSingleRingBurst(): void {
-  const ctx = getAudioContext();
-  if (!ctx) return;
-  try {
-    const now = ctx.currentTime;
-    // نمط رنة هاتف كلاسيكية واضحة (نبضتان متتاليتان بتردد مزدوج 440Hz + 523Hz)
-    const bursts = [
-      { offset: 0, dur: 0.42 },
-      { offset: 0.56, dur: 0.42 }
-    ];
-    for (const b of bursts) {
-      for (const freq of [440, 523.25]) {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, now + b.offset);
-
-        gain.gain.setValueAtTime(0.0001, now + b.offset);
-        gain.gain.exponentialRampToValueAtTime(0.14, now + b.offset + 0.03);
-        gain.gain.setValueAtTime(0.14, now + b.offset + b.dur - 0.05);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + b.offset + b.dur);
-
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now + b.offset);
-        osc.stop(now + b.offset + b.dur + 0.02);
-        activeRingOscillators.push(osc);
-        osc.onended = () => {
-          activeRingOscillators = activeRingOscillators.filter((o) => o !== osc);
-        };
-      }
-    }
-  } catch {
-    // ignore
-  }
-}
-
-/** تشغيل رنة هاتف متكررة وواضحة حتى يتم إيقافها صراحةً. */
+/** تشغيل رنة الاستدعاء (Buzz) المتكررة حسب نغمة المستخدم ومستوى صوته. */
 export function startIncomingRingtone(): void {
-  if (typeof window === 'undefined') return;
-  if (ringIntervalId !== null) return;
-  playSingleRingBurst();
-  ringIntervalId = window.setInterval(() => {
-    playSingleRingBurst();
-  }, 2100);
+  startBuzzRingtone();
 }
 
-/** إيقاف رنة الهاتف فوراً. */
+/** إيقاف رنة الاستدعاء فوراً. */
 export function stopIncomingRingtone(): void {
-  if (ringIntervalId !== null && typeof window !== 'undefined') {
-    window.clearInterval(ringIntervalId);
-    ringIntervalId = null;
-  }
-  for (const osc of activeRingOscillators) {
-    try {
-      osc.stop();
-    } catch {
-      // already stopped
-    }
-  }
-  activeRingOscillators = [];
+  stopBuzzRingtone();
 }
 
 export function getBrowserNotificationPermission(): NotificationPermission | 'unsupported' {
@@ -148,11 +52,15 @@ export async function requestBrowserNotificationPermission(): Promise<
   }
 }
 
-/** عرض إشعار سطح المكتب (Browser Desktop Notification) عندما يكون التاب في الخلفية. */
+/**
+ * عرض إشعار متصفح أصلي عندما يكون التاب في الخلفية (document.hidden === true)
+ * مع تمرير tag مطابق لـ Web Push حتى يقوم المتصفح/النظام بإزالة أي تكرار تلقائياً.
+ */
 export function showDesktopMessageNotification(
   title: string,
   body: string,
-  onClick?: () => void
+  onClick?: () => void,
+  options?: { tag?: string; requireInteraction?: boolean }
 ): void {
   if (typeof window === 'undefined' || !('Notification' in window)) return;
   if (Notification.permission !== 'granted') return;
@@ -162,7 +70,8 @@ export function showDesktopMessageNotification(
       icon: '/icons/icon-192.png',
       dir: 'rtl',
       lang: 'ar',
-      tag: 'factory-chat-msg'
+      tag: options?.tag || 'factory-chat-msg',
+      requireInteraction: Boolean(options?.requireInteraction)
     });
     notif.onclick = () => {
       try {
@@ -174,6 +83,6 @@ export function showDesktopMessageNotification(
       onClick?.();
     };
   } catch {
-    // ignore environments where Notification constructor is restricted
+    // ignore environments where Notification constructor is restricted (e.g. mobile browsers requiring SW)
   }
 }

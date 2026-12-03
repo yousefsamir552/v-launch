@@ -357,10 +357,11 @@ def process_task_escalations() -> dict:
             continue
 
         escalated_ids.append(task.pk)
+        esc_tag = f'task-escalation-{task.pk}-{today.isoformat()}'
         create_task_notification(
             task.created_by,
             task.created_by_key,
-            notification_key=f'task-escalation-{task.pk}-{today.isoformat()}',
+            notification_key=esc_tag,
             title=notif_title,
             message=notif_message,
             urgency='overdue',
@@ -368,6 +369,21 @@ def process_task_escalations() -> dict:
             target_name=task.assignee_name or '',
             expected_date=notif_date,
         )
+        try:
+            from .services_push import send_push_to_owner
+            target_owner = task.created_by_key or (task_user_key(task.created_by) if task.created_by_id else '')
+            if target_owner:
+                send_push_to_owner(
+                    target_owner,
+                    title=notif_title,
+                    body=notif_message,
+                    url='/?tab=tasks',
+                    tag=esc_tag,
+                    category='task',
+                    require_interaction=True,
+                )
+        except Exception:
+            logger.warning('Failed to dispatch task escalation push (task=%s)', task.pk, exc_info=True)
 
     return {
         'escalated_count': len(escalated_ids),

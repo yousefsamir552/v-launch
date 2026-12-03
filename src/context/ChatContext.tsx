@@ -9,6 +9,7 @@ import React, {
 } from 'react';
 import { api } from '../api/client';
 import { useApp } from './AppContext';
+import { useNotificationCenter } from './NotificationCenterContext';
 import type { ChatIncomingRing, ChatPulseResponse, ChatTypingEntry } from '../types';
 import {
   playMessageNotificationSound,
@@ -32,6 +33,8 @@ interface ChatContextValue {
   activeRing: ChatIncomingRing | null;
   isChatModalOpen: boolean;
   targetConversationId: number | null;
+  activeConversationId: number | null;
+  setActiveConversationId: (conversationId: number | null) => void;
   openChatModal: (conversationId?: number | null) => void;
   closeChatModal: () => void;
   clearTargetConversationId: () => void;
@@ -45,6 +48,7 @@ const PULSE_INTERVAL_MS = 4500;
 
 export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { currentUser } = useApp();
+  const { pushInAppToast, dismissToast } = useNotificationCenter();
 
   const [totalUnreadCount, setTotalUnreadCount] = useState<number>(0);
   const [unreadMentionsCount, setUnreadMentionsCount] = useState<number>(0);
@@ -60,12 +64,18 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [incomingRings, setIncomingRings] = useState<ChatIncomingRing[]>([]);
   const [isChatModalOpen, setIsChatModalOpen] = useState<boolean>(false);
   const [targetConversationId, setTargetConversationId] = useState<number | null>(null);
+  const [activeConversationId, setActiveConversationId] = useState<number | null>(null);
 
   const dismissedRingIdsRef = useRef<Set<number>>(new Set());
+  const notifiedRingIdsRef = useRef<Set<number>>(new Set());
   const lastAlertedMessageIdRef = useRef<number | null>(null);
   const initializedPulseRef = useRef<boolean>(false);
   const currentUserIdRef = useRef<string>('');
   currentUserIdRef.current = currentUser?.id || '';
+  const isChatModalOpenRef = useRef<boolean>(isChatModalOpen);
+  isChatModalOpenRef.current = isChatModalOpen;
+  const activeConversationIdRef = useRef<number | null>(activeConversationId);
+  activeConversationIdRef.current = activeConversationId;
 
   // Unlock Web Audio API on the user's first pointer/key interaction
   useEffect(() => {
@@ -139,23 +149,45 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
           alertableMsg.sender_key && alertableMsg.sender_key !== currentUserIdRef.current;
 
         if (isFromOther) {
+          const isViewingSameRoom =
+            isChatModalOpenRef.current &&
+            activeConversationIdRef.current != null &&
+            activeConversationIdRef.current === alertableMsg.conversation_id &&
+            !(typeof document !== 'undefined' && document.hidden);
+
           playMessageNotificationSound();
+
+          const title = alertableMsg.mentions_me
+            ? `🔔 منشن من ${alertableMsg.sender_name || 'زميلك'}`
+            : `💬 رسالة جديدة من ${alertableMsg.sender_name || 'زميلك'}`;
+          const body = alertableMsg.preview || 'لديك رسالة جديدة في الشات الداخلي';
+          const msgTag = `chat-msg-${alertableMsg.id}`;
+
+          if (!isViewingSameRoom) {
+            pushInAppToast({
+              id: msgTag,
+              tag: msgTag,
+              category: 'chat',
+              title,
+              body,
+              conversationId: alertableMsg.conversation_id
+            });
+          }
+
           if (typeof document !== 'undefined' && document.hidden) {
-            const title = alertableMsg.mentions_me
-              ? `🔔 منشن من ${alertableMsg.sender_name || 'زميلك'}`
-              : `💬 رسالة جديدة من ${alertableMsg.sender_name || 'زميلك'}`;
             showDesktopMessageNotification(
               title,
-              alertableMsg.preview || 'لديك رسالة جديدة في الشات الداخلي',
+              body,
               () => {
                 openChatModal(alertableMsg.conversation_id);
-              }
+              },
+              { tag: msgTag }
             );
           }
         }
       }
     },
-    [openChatModal]
+    [openChatModal, pushInAppToast]
   );
 
   const refreshPulse = useCallback(async () => {
@@ -174,6 +206,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
       initializedPulseRef.current = false;
       lastAlertedMessageIdRef.current = null;
       dismissedRingIdsRef.current.clear();
+      notifiedRingIdsRef.current.clear();
       setTotalUnreadCount(0);
       setUnreadMentionsCount(0);
       setPerConversationUnread({});
@@ -186,6 +219,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setIncomingRings([]);
       setIsChatModalOpen(false);
       setTargetConversationId(null);
+      setActiveConversationId(null);
       stopIncomingRingtone();
       return;
     }
@@ -204,11 +238,34 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [currentUser?.id, refreshPulse]);
 
-  // Play repeating Web Audio phone ringtone while there is an active incoming ring
+  // Play repeating Web Audio phone ringtone + visual/desktop alert while there is an active incoming ring
   const activeRing = incomingRings.length > 0 ? incomingRings[0] : null;
   useEffect(() => {
     if (activeRing) {
       startIncomingRingtone();
+      if (!notifiedRingIdsRef.current.has(activeRing.id)) {
+        notifiedRingIdsRef.current.add(activeRing.id);
+        const ringTag = `chat-ring-${activeRing.id}`;
+        const ringTitle = `🔔 ${activeRing.sender_name || 'زميلك'} بيرن عليك!`;
+        const ringBody = 'يطلب انتباهك الفوري في المراسلات الداخلية للمصنع';
+        pushInAppToast({
+          id: ringTag,
+          tag: ringTag,
+          category: 'buzz',
+          title: ringTitle,
+          body: ringBody,
+          sticky: true,
+          conversationId: activeRing.conversation_id
+        });
+        if (typeof document !== 'undefined' && document.hidden) {
+          showDesktopMessageNotification(
+            ringTitle,
+            ringBody,
+            () => openChatModal(activeRing.conversation_id),
+            { tag: ringTag, requireInteraction: true }
+          );
+        }
+      }
     } else {
       stopIncomingRingtone();
     }
@@ -217,18 +274,19 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
         stopIncomingRingtone();
       }
     };
-  }, [activeRing]);
+  }, [activeRing, openChatModal, pushInAppToast]);
 
   const dismissRing = useCallback(async (ringId: number) => {
     dismissedRingIdsRef.current.add(ringId);
     stopIncomingRingtone();
+    dismissToast(`chat-ring-${ringId}`);
     setIncomingRings((prev) => prev.filter((r) => r.id !== ringId));
     try {
       await api.dismissChatRing(ringId);
     } catch {
       // Already dismissed/expired on server
     }
-  }, []);
+  }, [dismissToast]);
 
   const onlineUserKeys = useMemo(() => new Set(onlineUserKeysList), [onlineUserKeysList]);
   const mutedConversationIds = useMemo(() => new Set(mutedConvIdsList), [mutedConvIdsList]);
@@ -248,6 +306,8 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
       activeRing,
       isChatModalOpen,
       targetConversationId,
+      activeConversationId,
+      setActiveConversationId,
       openChatModal,
       closeChatModal,
       clearTargetConversationId,
@@ -268,6 +328,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
       activeRing,
       isChatModalOpen,
       targetConversationId,
+      activeConversationId,
       openChatModal,
       closeChatModal,
       clearTargetConversationId,

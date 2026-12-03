@@ -132,6 +132,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
     typingMap,
     targetConversationId,
     clearTargetConversationId,
+    setActiveConversationId,
     refreshPulse
   } = useChat();
 
@@ -143,6 +144,13 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
   const [contacts, setContacts] = useState<ChatContact[]>([]);
   const [selectedConvId, setSelectedConvId] = useState<number | null>(null);
+
+  useEffect(() => {
+    setActiveConversationId(isOpen ? selectedConvId : null);
+    return () => {
+      setActiveConversationId(null);
+    };
+  }, [isOpen, selectedConvId, setActiveConversationId]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [pinnedMessages, setPinnedMessages] = useState<ChatMessage[]>([]);
   const [activePinIndex, setActivePinIndex] = useState<number>(0);

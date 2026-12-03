@@ -9,3 +9,5 @@ from .views_accounting import *
 from .views_executive import *
 from .views_chat import *
 from .views_tasks import *
+from .views_push import *
+

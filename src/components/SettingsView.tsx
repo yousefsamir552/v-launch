@@ -28,7 +28,8 @@ import {
   PanelLeft,
   Palette,
   Search,
-  Keyboard
+  Keyboard,
+  Bell
 } from 'lucide-react';
 import {
   NavigationMode,
@@ -41,6 +42,7 @@ import { EditUserModal } from './EditUserModal';
 import { RoleManagementSection, DEFAULT_PERMISSIONS } from './RoleManagementSection';
 import { AccessoryGroupsManager } from './AccessoryGroupsManager';
 import { FactoryBrandsSection } from './FactoryBrandsSection';
+import { NotificationSoundSettingsPanel } from './NotificationSoundSettingsPanel';
 
 interface SettingsViewProps {
   onOpenLogs: () => void;
@@ -49,6 +51,7 @@ interface SettingsViewProps {
 }
 
 type SettingsTab =
+  | 'notifications_sound'
   | 'users'
   | 'roles'
   | 'global_settings'
@@ -121,6 +124,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const hasSizesOrSuppliersPerm = canManageSizes() || canManageSuppliers();
   const hasAuditLogsPerm = canViewAuditLogs();
   const hasNavCustomizePerm = canCustomizeNavigation();
+  const hasAnyAdminSettingsPerm =
+    hasUsersPerm ||
+    hasRolesPerm ||
+    hasGlobalSettingsPerm ||
+    hasSizesOrSuppliersPerm ||
+    hasAuditLogsPerm ||
+    hasNavCustomizePerm;
 
   const [activeTab, setActiveTab] = useState<SettingsTab>(() => {
     if (canManageUsers()) return 'users';
@@ -128,7 +138,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (canViewGlobalSettings()) return 'global_settings';
     if (canManageSizes() || canManageSuppliers()) return 'sizes_suppliers';
     if (canCustomizeNavigation()) return 'nav_customization';
-    return 'users';
+    return 'notifications_sound';
   });
 
   // Navigation & UI Customization Form State
@@ -625,6 +635,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         {/* Top Settings Tabs */}
         <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setActiveTab('notifications_sound')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              activeTab === 'notifications_sound'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-indigo-700 dark:text-indigo-300 hover:text-indigo-900 dark:hover:text-indigo-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/50'
+            }`}
+          >
+            <Bell className="w-3.5 h-3.5" />
+            <span>الإشعارات والأصوات</span>
+          </button>
+
           {hasUsersPerm && (
             <button
               onClick={() => setActiveTab('users')}
@@ -722,7 +745,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </div>
 
-      {/* Backup & Selective Factory Reset */}
+      {/* Backup & Selective Factory Reset (Admin Settings Only) */}
+      {hasAnyAdminSettingsPerm && (
       <div className="grid gap-4 lg:grid-cols-2">
         {/* Full backup (permission-aware) */}
         <div className="bg-white dark:bg-slate-900 rounded-3xl border border-emerald-200 dark:border-emerald-800/60 shadow-xs p-5 space-y-3">
@@ -909,6 +933,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         )}
       </div>
+      )}
+
+      {/* Personal Notifications & Sound Center (Visible to all logged-in users & Sudo) */}
+      {activeTab === 'notifications_sound' && <NotificationSoundSettingsPanel />}
 
       {/* Tab 1: Roles Management */}
       {activeTab === 'roles' && hasRolesPerm && <RoleManagementSection />}

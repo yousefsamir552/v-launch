@@ -54,6 +54,7 @@ import { SNOOZE_OPTIONS } from '../types';
 import { computeAccessoryShortages } from '../utils/accessoryShortages';
 import { useModalBackHandler } from '../utils/mobileBackNav';
 import { useChat } from '../context/ChatContext';
+import { useNotificationCenter } from '../context/NotificationCenterContext';
 import { useTheme } from '../context/ThemeContext';
 import { toLatinDigits } from '../utils/latinDigits';
 
@@ -110,6 +111,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     openChatModal,
     closeChatModal
   } = useChat();
+  const { openNotificationSettings } = useNotificationCenter();
   const { isDark, toggleTheme } = useTheme();
   const unreadMessagesCount = chatUnreadCount > 0 ? chatUnreadCount : legacyUnreadMessagesCount;
   const setMessagesModalOpen = (open: boolean) => {
@@ -2067,6 +2069,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                   className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition cursor-pointer"
                 >
                   ↺ استعادة ({snoozedNotificationsCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotificationsOpen(false);
+                    openNotificationSettings();
+                  }}
+                  title="إعدادات الإشعارات والأصوات"
+                  aria-label="إعدادات الإشعارات والأصوات"
+                  className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 border border-slate-200 dark:border-slate-700 transition cursor-pointer"
+                >
+                  <Settings className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>

@@ -58,6 +58,11 @@ from .views import (
     TaskAssigneesView,
     TaskUploadMediaView,
     TaskLocalMediaServeView,
+    PushConfigView,
+    PushSubscribeView,
+    PushUnsubscribeView,
+    PushTestView,
+    PushPreferencesView,
 )
 from .hr_reports import HRReportsViewSet
 
@@ -180,5 +185,11 @@ urlpatterns = [
     path('tasks/assignees/', TaskAssigneesView.as_view(), name='tasks-assignees'),
     path('tasks/upload-media/', TaskUploadMediaView.as_view(), name='tasks-upload-media'),
     path('tasks/local-media/<path:key>', TaskLocalMediaServeView.as_view(), name='tasks-local-media'),
+    # إشعارات الدفع (Web Push VAPID) وتفضيلات الأصوات والإشعارات
+    path('push/config/', PushConfigView.as_view(), name='push-config'),
+    path('push/subscribe/', PushSubscribeView.as_view(), name='push-subscribe'),
+    path('push/unsubscribe/', PushUnsubscribeView.as_view(), name='push-unsubscribe'),
+    path('push/test/', PushTestView.as_view(), name='push-test'),
+    path('push/preferences/', PushPreferencesView.as_view(), name='push-preferences'),
     path('', include(router.urls)),
 ]

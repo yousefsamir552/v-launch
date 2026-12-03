@@ -3844,3 +3844,70 @@ export interface TaskMediaUploadResponse {
   storage?: 'r2' | 'local';
   audio_duration_sec?: number;
 }
+
+// ============================================================================
+// Phase 2: Web Push (VAPID) + Custom Notification Sound Center
+// ============================================================================
+
+export type NotificationSoundKey =
+  | 'crystal_chime'
+  | 'double_ping'
+  | 'sharp_bell'
+  | 'urgent_alert'
+  | 'classic_ring'
+  | 'silent';
+
+export type NotificationSoundCategory = 'chat' | 'task' | 'buzz';
+
+export interface UserNotificationPreference {
+  owner_key?: string;
+  chat_sound: NotificationSoundKey;
+  task_sound: NotificationSoundKey;
+  buzz_sound: NotificationSoundKey;
+  volume: number;
+  show_in_app_toasts: boolean;
+  push_enabled: boolean;
+  updated_at?: string | null;
+}
+
+export interface WebPushConfigResponse {
+  enabled: boolean;
+  vapid_public_key: string;
+  subscribed_count: number;
+}
+
+export interface WebPushSubscribeResponse {
+  ok: boolean;
+  id: number;
+  owner_key: string;
+  subscribed_count: number;
+}
+
+export interface WebPushUnsubscribeResponse {
+  ok: boolean;
+  deactivated: number;
+  subscribed_count: number;
+}
+
+export interface WebPushTestResponse {
+  sent: number;
+  failed: number;
+  deactivated?: number;
+  subscribed_count: number;
+  detail?: string;
+}
+
+export type InAppToastCategory = 'chat' | 'task' | 'escalation' | 'buzz';
+
+export interface InAppNotificationToast {
+  id: string;
+  category: InAppToastCategory;
+  title: string;
+  body: string;
+  createdAt: number;
+  sticky?: boolean;
+  targetTab?: string;
+  conversationId?: number | null;
+  tag?: string;
+}
+

@@ -59,6 +59,7 @@ from .models_chat import (
 )
 from .permissions import IsAuthenticatedProfile
 from .serializers import get_ext_id, resolve_by_id
+from .services_push import send_push_to_owner, send_push_to_owners
 from .storage_r2 import (
     delete_chat_media_object,
     is_valid_chat_media_url,
@@ -1714,6 +1715,66 @@ class ChatConversationMessagesView(BaseChatAPIView):
             if m.pk == mem.pk:
                 m.last_read_at = msg.created_at
 
+        # إشعار Web Push غير حاجب لأعضاء المحادثة عدا المرسل (مع احترام الكتم إلا عند المنشن)
+        try:
+            mentioned_set = set(mentioned_user_keys or [])
+            mentioned_recipients = []
+            regular_recipients = []
+            for m in conv_memberships:
+                recipient_key = str(m.user_key or '').strip()
+                if not recipient_key or recipient_key == my_key or recipient_key == CHAT_SYSTEM_BOT_KEY:
+                    continue
+                is_mentioned = bool(mentions_all or recipient_key in mentioned_set)
+                if m.is_muted and not is_mentioned:
+                    continue
+                if is_mentioned:
+                    mentioned_recipients.append(recipient_key)
+                else:
+                    regular_recipients.append(recipient_key)
+
+            if mentioned_recipients or regular_recipients:
+                sender_label = msg.sender_name or 'زميلك'
+                if message_type == CHAT_MESSAGE_TYPE_IMAGE:
+                    preview_body = content[:140] if content else '📷 صورة جديدة'
+                elif message_type == CHAT_MESSAGE_TYPE_VOICE:
+                    preview_body = '🎤 رسالة صوتية'
+                elif message_type == CHAT_MESSAGE_TYPE_MODEL_CARD:
+                    model_code = (attached_model_snapshot or {}).get('model_code') or ''
+                    preview_body = f'📦 كارت موديل {model_code}'.strip()
+                else:
+                    preview_body = (content or 'لديك رسالة جديدة في الشات الداخلي')[:140]
+
+                group_suffix = (
+                    f' — {conv.title}'
+                    if conv.conversation_type == CHAT_CONVERSATION_TYPE_GROUP and conv.title
+                    else ''
+                )
+                target_url = f'/?chat={conv.pk}'
+                msg_tag = f'chat-msg-{msg.pk}'
+
+                if mentioned_recipients:
+                    send_push_to_owners(
+                        mentioned_recipients,
+                        title=f'🔔 منشن من {sender_label}{group_suffix}',
+                        body=preview_body,
+                        url=target_url,
+                        tag=msg_tag,
+                        category='chat',
+                        require_interaction=False,
+                    )
+                if regular_recipients:
+                    send_push_to_owners(
+                        regular_recipients,
+                        title=f'💬 {sender_label}{group_suffix}',
+                        body=preview_body,
+                        url=target_url,
+                        tag=msg_tag,
+                        category='chat',
+                        require_interaction=False,
+                    )
+        except Exception:
+            logger.warning('Failed to dispatch chat message push notification', exc_info=True)
+
         _touch_presence(profile, clear_typing=True, now=now)
         return Response(
             _serialize_message(
@@ -2094,6 +2155,20 @@ class ChatRingCreateView(BaseChatAPIView):
             details=f'أرسل رنة تنبيه فورية إلى {target_name}',
             user=profile,
         )
+
+        # إشعار Web Push فوري وعالي الأولوية لرنة الاستدعاء (Buzz)
+        try:
+            send_push_to_owner(
+                target_key,
+                title=f'🔔 {ring.sender_name or "زميلك"} بيرن عليك!',
+                body='يطلب انتباهك الفوري في المراسلات الداخلية للمصنع',
+                url=f'/?chat={ring.conversation_id}' if ring.conversation_id else '/?chat=1',
+                tag=f'chat-ring-{ring.pk}',
+                category='buzz',
+                require_interaction=True,
+            )
+        except Exception:
+            logger.warning('Failed to dispatch chat buzz push notification', exc_info=True)
 
         return Response(
             {
