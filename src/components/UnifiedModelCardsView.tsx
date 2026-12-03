@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpLeft,
@@ -139,8 +139,9 @@ const isModelCompleted = (status?: string): boolean => {
 };
 
 export const UnifiedModelCardsView: React.FC<{
+  initialModelId?: string;
   onNavigateToStage?: StageNavigateFn;
-}> = ({ onNavigateToStage }) => {
+}> = ({ initialModelId, onNavigateToStage }) => {
   const {
     models,
     sizeDefs,
@@ -168,7 +169,13 @@ export const UnifiedModelCardsView: React.FC<{
   const [workshopFilter, setWorkshopFilter] = useState<string>('all');
   const [shortageFilter, setShortageFilter] = useState<'all' | 'has_shortage' | 'no_shortage'>('all');
   const [completionFilter, setCompletionFilter] = useState<'all' | 'active' | 'completed'>('all');
-  const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
+  const [selectedModelId, setSelectedModelId] = useState<string | null>(initialModelId || null);
+
+  useEffect(() => {
+    if (initialModelId) {
+      setSelectedModelId(initialModelId);
+    }
+  }, [initialModelId]);
 
   useModalBackHandler(Boolean(selectedModelId), () => setSelectedModelId(null));
 

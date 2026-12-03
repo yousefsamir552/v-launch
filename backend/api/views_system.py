@@ -1,5 +1,10 @@
 from .views_common import *
-from .views_common import _truthy_permission_keys, _accessory_price_snapshot
+from .views_common import (
+    _truthy_permission_keys,
+    _accessory_price_snapshot,
+    _resolve_brand_filter,
+    _parse_iso_date,
+)
 from .throttles import ClientActionRateThrottle
 
 class NotificationViewSet(viewsets.ViewSet):
@@ -679,6 +684,87 @@ class ReportsViewSet(viewsets.ViewSet):
                 )
         return profile, None
 
+    def _owner_key_for_profile(self, profile) -> str:
+        if is_sudo_account(profile):
+            return 'sudo'
+        return f'user:{profile.id}'
+
+    def _validate_velocity_monitor_payload(self, data, existing=None):
+        dept = str(
+            data.get('department', existing.department if existing else 'cutting') or 'cutting'
+        ).strip().lower()
+        if dept not in VELOCITY_MONITOR_DEPARTMENT_LABELS:
+            return None, 'القسم غير صالح.'
+
+        unit = str(
+            data.get('unit', existing.unit if existing else 'pieces') or 'pieces'
+        ).strip().lower()
+        if unit not in VELOCITY_MONITOR_UNIT_LABELS:
+            return None, 'وحدة القياس غير صالحة.'
+        if unit == 'dozens' and dept != 'dozens':
+            unit = 'pieces'
+
+        period = str(
+            data.get('period', existing.period if existing else '30d') or '30d'
+        ).strip().lower()
+        if period not in VELOCITY_MONITOR_PERIOD_LABELS:
+            return None, 'الفترة الزمنية غير صالحة.'
+
+        granularity = str(
+            data.get('granularity', existing.granularity if existing else 'daily') or 'daily'
+        ).strip().lower()
+        if granularity not in VELOCITY_MONITOR_GRANULARITY_LABELS:
+            granularity = 'daily'
+
+        if 'brand_id' in data or 'brand' in data:
+            raw_brand = data.get('brand_id') if 'brand_id' in data else data.get('brand')
+            brand_obj, found = _resolve_brand_filter(raw_brand)
+            if raw_brand and str(raw_brand).strip().lower() not in ('all', 'null', 'none') and not found:
+                return None, 'البراند المحدد غير موجود.'
+        else:
+            brand_obj = existing.brand if existing else None
+
+        if period == 'custom':
+            raw_from = (
+                data.get('custom_date_from')
+                if 'custom_date_from' in data
+                else (data.get('date_from') if 'date_from' in data else (existing.custom_date_from if existing else None))
+            )
+            raw_to = (
+                data.get('custom_date_to')
+                if 'custom_date_to' in data
+                else (data.get('date_to') if 'date_to' in data else (existing.custom_date_to if existing else None))
+            )
+            c_from = _parse_iso_date(raw_from)
+            c_to = _parse_iso_date(raw_to)
+            if c_from and c_to and c_to < c_from:
+                c_from, c_to = c_to, c_from
+        else:
+            c_from = None
+            c_to = None
+
+        raw_title = data.get('title') if 'title' in data else (existing.title if existing else '')
+        clean_title = str(raw_title or '').strip()[:120]
+
+        sort_order = existing.sort_order if existing else 0
+        if 'sort_order' in data:
+            try:
+                sort_order = max(0, int(data.get('sort_order') or 0))
+            except (TypeError, ValueError):
+                sort_order = existing.sort_order if existing else 0
+
+        return {
+            'title': clean_title,
+            'department': dept,
+            'unit': unit,
+            'period': period,
+            'granularity': granularity,
+            'brand': brand_obj,
+            'custom_date_from': c_from,
+            'custom_date_to': c_to,
+            'sort_order': sort_order,
+        }, None
+
     @action(detail=False, methods=['get'], url_path='models')
     def models_report(self, request):
         _profile, denied = self._reports_guard(request)
@@ -691,6 +777,11 @@ class ReportsViewSet(viewsets.ViewSet):
             composition=request.query_params.get('composition'),
             model_type=request.query_params.get('model_type'),
             stage=request.query_params.get('stage'),
+            brand_id=request.query_params.get('brand_id') or request.query_params.get('factory_id'),
+            period=request.query_params.get('period'),
+            milestone=request.query_params.get('milestone'),
+            size_id=request.query_params.get('size_id'),
+            gender=request.query_params.get('gender'),
         )
         return Response(data)
 
@@ -705,6 +796,88 @@ class ReportsViewSet(viewsets.ViewSet):
             date_to=request.query_params.get('date_to'),
         )
         return Response(data)
+
+    @action(detail=False, methods=['get'], url_path='velocity-monitor')
+    def velocity_monitor(self, request):
+        _profile, denied = self._reports_guard(request)
+        if denied:
+            return denied
+        data = get_velocity_monitor_report(
+            department=request.query_params.get('department', 'cutting'),
+            unit=request.query_params.get('unit', 'pieces'),
+            period=request.query_params.get('period', '30d'),
+            granularity=request.query_params.get('granularity'),
+            date_from=request.query_params.get('date_from'),
+            date_to=request.query_params.get('date_to'),
+            brand_id=request.query_params.get('brand_id') or request.query_params.get('factory_id'),
+        )
+        return Response(data)
+
+    @action(detail=False, methods=['get', 'post'], url_path='velocity-monitors')
+    def velocity_monitors(self, request):
+        profile, denied = self._reports_guard(request)
+        if denied:
+            return denied
+        owner_key = self._owner_key_for_profile(profile)
+
+        if request.method.lower() == 'post':
+            payload = request.data if isinstance(request.data, dict) else {}
+            cleaned, err = self._validate_velocity_monitor_payload(payload)
+            if err:
+                return Response({'error': err}, status=status.HTTP_400_BAD_REQUEST)
+            if 'sort_order' not in payload:
+                last = ReportVelocityMonitor.objects.filter(owner_key=owner_key).order_by('-sort_order', '-id').first()
+                cleaned['sort_order'] = (last.sort_order + 1) if last else 0
+            monitor = ReportVelocityMonitor.objects.create(owner_key=owner_key, **cleaned)
+            return Response(
+                serialize_velocity_monitor(monitor, include_data=True),
+                status=status.HTTP_201_CREATED,
+            )
+
+        include_data = str(request.query_params.get('include_data', '1')).strip().lower() not in ('0', 'false', 'no')
+        monitors = list(
+            ReportVelocityMonitor.objects.filter(owner_key=owner_key)
+            .select_related('brand')
+            .order_by('sort_order', 'id')
+        )
+        return Response({
+            'monitors': [serialize_velocity_monitor(m, include_data=include_data) for m in monitors],
+        })
+
+    @action(
+        detail=False,
+        methods=['get', 'patch', 'delete'],
+        url_path=r'velocity-monitors/(?P<monitor_id>\d+)',
+    )
+    def velocity_monitor_detail(self, request, monitor_id=None):
+        profile, denied = self._reports_guard(request)
+        if denied:
+            return denied
+        owner_key = self._owner_key_for_profile(profile)
+        monitor = (
+            ReportVelocityMonitor.objects.filter(pk=monitor_id, owner_key=owner_key)
+            .select_related('brand')
+            .first()
+        )
+        if monitor is None:
+            return Response({'error': 'المراقبة المطلوبة غير موجودة.'}, status=status.HTTP_404_NOT_FOUND)
+
+        method = request.method.lower()
+        if method == 'delete':
+            monitor.delete()
+            return Response({'deleted': True, 'id': int(monitor_id)}, status=status.HTTP_200_OK)
+
+        if method == 'patch':
+            payload = request.data if isinstance(request.data, dict) else {}
+            cleaned, err = self._validate_velocity_monitor_payload(payload, existing=monitor)
+            if err:
+                return Response({'error': err}, status=status.HTTP_400_BAD_REQUEST)
+            for field, val in cleaned.items():
+                setattr(monitor, field, val)
+            monitor.save()
+            return Response(serialize_velocity_monitor(monitor, include_data=True))
+
+        return Response(serialize_velocity_monitor(monitor, include_data=True))
 
     @action(detail=False, methods=['get'], url_path='quality')
     def quality_report(self, request):
@@ -746,6 +919,7 @@ class ReportsViewSet(viewsets.ViewSet):
             search=request.query_params.get('search'),
             date_from=request.query_params.get('date_from'),
             date_to=request.query_params.get('date_to'),
+            sort=request.query_params.get('sort', 'rating'),
         )
         return Response(data)
 

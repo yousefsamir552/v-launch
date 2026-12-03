@@ -8,6 +8,13 @@ import type {
   DepartmentTargetsMap,
   WorkshopEvaluation,
   WorkshopEvaluationsReportResponse,
+  VelocityMonitorAnalytics,
+  PinnedVelocityMonitor,
+  VelocityDepartmentKey,
+  VelocityUnitKey,
+  VelocityPeriodKey,
+  VelocityGranularityKey,
+  ReportMilestoneKey,
   FactoryBrand,
   DozensDashboardResponse,
   DozenProductionRunItem,
@@ -1059,23 +1066,33 @@ export const api = {
     return request<any>(`/hr-reports/${suffix ? `?${suffix}` : ''}`);
   },
 
-  // التقارير والإحصائيات (Reports & Statistics v2)
+  // التقارير والإحصائيات (Reports & Statistics v3)
   getModelsReport: (params?: {
     metric?: 'models' | 'pieces';
+    period?: 'all' | 'this_month' | '30d' | 'custom';
     date_from?: string;
     date_to?: string;
+    brand_id?: string;
     composition?: string;
     model_type?: string;
     stage?: string;
+    milestone?: ReportMilestoneKey;
+    size_id?: string;
+    gender?: 'boys' | 'girls';
   }) =>
     request<ModelsReportResponse>(
       `/reports/models/${buildQuery({
         metric: params?.metric,
+        period: params?.period,
         date_from: params?.date_from,
         date_to: params?.date_to,
+        brand_id: params?.brand_id,
         composition: params?.composition,
         model_type: params?.model_type,
-        stage: params?.stage
+        stage: params?.stage,
+        milestone: params?.milestone,
+        size_id: params?.size_id,
+        gender: params?.gender
       })}`
     ),
   getProductionReport: (params?: { period?: string; date_from?: string; date_to?: string }) =>
@@ -1086,6 +1103,67 @@ export const api = {
         date_to: params?.date_to
       })}`
     ),
+  getVelocityMonitor: (params?: {
+    department?: VelocityDepartmentKey;
+    unit?: VelocityUnitKey;
+    period?: VelocityPeriodKey;
+    granularity?: VelocityGranularityKey;
+    date_from?: string;
+    date_to?: string;
+    brand_id?: string;
+  }) =>
+    request<VelocityMonitorAnalytics>(
+      `/reports/velocity-monitor/${buildQuery({
+        department: params?.department,
+        unit: params?.unit,
+        period: params?.period,
+        granularity: params?.granularity,
+        date_from: params?.date_from,
+        date_to: params?.date_to,
+        brand_id: params?.brand_id
+      })}`
+    ),
+  getVelocityMonitors: (includeData = true) =>
+    request<{ monitors: PinnedVelocityMonitor[] }>(
+      `/reports/velocity-monitors/${buildQuery({ include_data: includeData ? '1' : '0' })}`
+    ),
+  createVelocityMonitor: (data: {
+    title?: string;
+    department: VelocityDepartmentKey;
+    unit: VelocityUnitKey;
+    period: VelocityPeriodKey;
+    granularity: VelocityGranularityKey;
+    brand_id?: string;
+    custom_date_from?: string;
+    custom_date_to?: string;
+    sort_order?: number;
+  }) =>
+    request<PinnedVelocityMonitor>('/reports/velocity-monitors/', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  updateVelocityMonitor: (
+    id: number,
+    data: Partial<{
+      title: string;
+      department: VelocityDepartmentKey;
+      unit: VelocityUnitKey;
+      period: VelocityPeriodKey;
+      granularity: VelocityGranularityKey;
+      brand_id: string;
+      custom_date_from: string;
+      custom_date_to: string;
+      sort_order: number;
+    }>
+  ) =>
+    request<PinnedVelocityMonitor>(`/reports/velocity-monitors/${id}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(data)
+    }),
+  deleteVelocityMonitor: (id: number) =>
+    request<{ deleted: boolean; id: number }>(`/reports/velocity-monitors/${id}/`, {
+      method: 'DELETE'
+    }),
   getQualityReport: (params?: {
     search?: string;
     sort?: string;
@@ -1135,6 +1213,7 @@ export const api = {
   getWorkshopEvaluationsReport: (params?: {
     category?: string;
     search?: string;
+    sort?: string;
     date_from?: string;
     date_to?: string;
   }) =>
@@ -1142,6 +1221,7 @@ export const api = {
       `/reports/workshop-evaluations/${buildQuery({
         category: params?.category,
         search: params?.search,
+        sort: params?.sort,
         date_from: params?.date_from,
         date_to: params?.date_to
       })}`

@@ -460,7 +460,10 @@ export const App: React.FC = () => {
 
         {/* Unified Detailed Model Cards & Master Sheet */}
         {currentTab === 'unified_model_cards' && (
-          <UnifiedModelCardsView onNavigateToStage={handleNavigateToStage} />
+          <UnifiedModelCardsView
+            initialModelId={selectedModelId}
+            onNavigateToStage={handleNavigateToStage}
+          />
         )}
 
         {/* Executive Morning Dashboard (لوحة المتابعة الصباحية للإدارة) */}
@@ -470,7 +473,10 @@ export const App: React.FC = () => {
 
         {/* Reports & Analytics Section */}
         {currentTab === 'reports' && (
-          <ReportsView onNavigateToStage={handleNavigateToStage} />
+          <ReportsView
+            onNavigateToStage={handleNavigateToStage}
+            onOpenUnifiedModelCard={(id) => handleNavigate('unified_model_cards', id)}
+          />
         )}
 
         {/* Accounting Section (حسابات العملاء + الفواتير + تقرير التكلفة والربحية) */}

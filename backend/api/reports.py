@@ -11,6 +11,9 @@ from .models import (
     QCRecord,
     SewingDispatch,
     ModelItem,
+    ModelRoutingGroup,
+    ModelRoutingPiece,
+    ModelRoutingStep,
     ModelTimeline,
     ModelRequirement,
     ModelAccessory,
@@ -18,6 +21,8 @@ from .models import (
     Accessory,
     AccessoryTransaction,
     PackagingMaterialTransaction,
+    DozenProductionRun,
+    DozenProductionLog,
     FinishedGoodsStock,
     FactoryBrand,
     SizeDef,
@@ -28,11 +33,47 @@ from .models import (
     WORKSHOP_EVALUATION_STAGE_LABELS,
     WORKSHOP_EVALUATION_CRITERIA,
     get_workshop_criteria_defs,
+    ReportVelocityMonitor,
+    VELOCITY_MONITOR_DEPARTMENT_LABELS,
+    VELOCITY_MONITOR_UNIT_LABELS,
+    VELOCITY_MONITOR_PERIOD_LABELS,
+    VELOCITY_MONITOR_GRANULARITY_LABELS,
     GlobalSettings,
     PART_TYPE_CHOICES,
     COMPOSITION_TO_PARTS,
     GARMENT_COMPOSITION_CHOICES,
 )
+
+_ARABIC_DIACRITICS_RE = re.compile(r'[\u0617-\u061A\u064B-\u0652\u0670\u0640]')
+
+
+def _normalize_arabic(text) -> str:
+    """توحيد الحروف العربية للبحث المتسامح (أ/إ/آ -> ا، ة -> ه، ى -> ي، وحذف التشكيل)."""
+    raw = str(text or '').strip().lower()
+    if not raw:
+        return ''
+    cleaned = _ARABIC_DIACRITICS_RE.sub('', raw)
+    cleaned = (
+        cleaned.replace('أ', 'ا')
+        .replace('إ', 'ا')
+        .replace('آ', 'ا')
+        .replace('ٱ', 'ا')
+        .replace('ة', 'ه')
+        .replace('ى', 'ي')
+    )
+    return cleaned
+
+
+def _resolve_brand_filter(brand_id):
+    """يحوّل brand_id (pk أو client_id) إلى كائن FactoryBrand أو (None, found_flag)."""
+    clean = str(brand_id or '').strip()
+    if not clean or clean.lower() in ('all', 'null', 'none'):
+        return None, True
+    if clean.isdigit():
+        brand = FactoryBrand.objects.filter(Q(pk=int(clean)) | Q(client_id=clean)).first()
+    else:
+        brand = FactoryBrand.objects.filter(client_id=clean).first()
+    return brand, brand is not None
 
 def format_arabic_period_label(dt, period_type):
     """
@@ -646,22 +687,267 @@ def _current_good_pieces(model):
     return int(value or 0)
 
 
-def get_models_report(metric='models', date_from=None, date_to=None, composition=None, model_type=None, stage=None):
-    """
-    تبويب "الموديلات حسب المقاس":
-    يجمع الموديلات على فئات المقاسات (SizeDef) مع فصل ولادي/بناتي
-    (حسب عدد الموديلات أو إجمالي القطع) ويعيد تفنيد التكوين والمراحل.
+COARSE_STAGE_RANK = {key: idx for idx, (key, _lbl) in enumerate(COARSE_STAGE_LABELS)}
 
-    يدعم فلترَي التفاعل المتقاطع (Cross-Filtering):
-      - composition: فلتر التكوين من كارت "التكوين".
-      - stage: فلتر المرحلة من كارت "المراحل".
-    ويُرجع قائمة خفيفة filtered_models للموديلات المطابقة للفلاتر النشطة.
+MILESTONE_DEFS = [
+    ('design', 'التصميم'),
+    ('cut', 'اتقص بالفعل'),
+    ('printed', 'اتطبع بالفعل'),
+    ('sewn', 'اتخيط بالفعل'),
+    ('dozens', 'اتدست / الإنتاج التام'),
+]
+MILESTONE_KEYS = {k for k, _ in MILESTONE_DEFS}
+
+
+def _compute_models_milestone_flags(rows):
     """
+    يحسب إنجاز المراحل التراكمية الخمس لكل موديل (legacy + custom dynamic routing)
+    باستعلامات مجمّعة فقط (بدون N+1):
+      - design: دائماً True
+      - cut: أتم القص أو خرج منه أو له قطع مقصوصة مسجلة
+      - printed: (print_applicable, print_done) — لا يعاقب الموديلات التي ليس بها طباعة
+      - sewn: أتم الخياطة (خرج من المكن)
+      - dozens: دخل الدَست أو مخزن الإنتاج التام
+    """
+    model_ids = [r['id'] for r in rows]
+    flags = {}
+    if not model_ids:
+        return flags
+
+    cut_model_ids = set()
+    print_stats = defaultdict(lambda: {'total': 0, 'received': 0})
+    qc_stages = defaultdict(set)
+    sewing_stats = defaultdict(lambda: {'total': 0, 'received': 0})
+    dozen_run_ids = set()
+    finished_goods_ids = set()
+    dest_asm_ids = set()
+    print_skipped_ids = set()
+    routing_pieces_by_model = defaultdict(list)
+
+    custom_model_ids = [r['id'] for r in rows if (r.get('routing_mode') or 'legacy') == 'custom']
+
+    for chunk in _chunked(model_ids):
+        cut_model_ids.update(
+            CuttingRecord.objects.filter(
+                model_id__in=chunk, is_sub_cut=False, pieces_count__gt=0
+            ).values_list('model_id', flat=True).distinct()
+        )
+        for pd in PrintDispatch.objects.filter(model_id__in=chunk).values('model_id', 'status', 'received_pieces'):
+            st = print_stats[pd['model_id']]
+            st['total'] += 1
+            if pd['status'] in RECEIVED_DISPATCH_STATUSES or int(pd['received_pieces'] or 0) > 0:
+                st['received'] += 1
+        for qr in QCRecord.objects.filter(model_id__in=chunk).values('model_id', 'stage').distinct():
+            qc_stages[qr['model_id']].add(qr['stage'])
+        for sd in SewingDispatch.objects.filter(model_id__in=chunk).values('model_id', 'status', 'received_pieces'):
+            st = sewing_stats[sd['model_id']]
+            st['total'] += 1
+            if sd['status'] in RECEIVED_DISPATCH_STATUSES or int(sd['received_pieces'] or 0) > 0:
+                st['received'] += 1
+        dozen_run_ids.update(
+            DozenProductionRun.objects.filter(model_id__in=chunk).values_list('model_id', flat=True)
+        )
+        finished_goods_ids.update(
+            FinishedGoodsStock.objects.filter(
+                model_id__in=chunk, total_received_pieces__gt=0
+            ).values_list('model_id', flat=True)
+        )
+        dest_asm_ids.update(
+            AssemblyStageRecord.objects.filter(
+                model_id__in=chunk, stage='dest'
+            ).values_list('model_id', flat=True)
+        )
+        for tl in ModelTimeline.objects.filter(
+            model_id__in=chunk, stage='المطابع والتطريز'
+        ).values('model_id', 'details'):
+            det = tl.get('details')
+            if isinstance(det, dict) and det.get('phase_type') == 'printing_skipped':
+                print_skipped_ids.add(tl['model_id'])
+
+    if custom_model_ids:
+        pieces_qs = ModelRoutingPiece.objects.filter(
+            model_item_id__in=custom_model_ids
+        ).prefetch_related('steps')
+        for piece in pieces_qs:
+            steps = sorted(list(piece.steps.all()), key=lambda s: s.step_index)
+            routing_pieces_by_model[piece.model_item_id].append((piece, steps))
+
+    for row in rows:
+        mid = row['id']
+        stage_key = _coarse_stage(row.get('status'))
+        stage_rank = COARSE_STAGE_RANK.get(stage_key, 0)
+        is_custom = (row.get('routing_mode') or 'legacy') == 'custom'
+        pieces_info = routing_pieces_by_model.get(mid, []) if is_custom else []
+        total_cut = int(row.get('total_cut_pieces') or 0)
+        has_cut_output = total_cut > 0 or (mid in cut_model_ids) or bool((row.get('cut_at') or '').strip())
+        p_stat = print_stats.get(mid)
+        s_stat = sewing_stats.get(mid)
+        qc_set = qc_stages.get(mid, set())
+        part_stages = row.get('part_stages') if isinstance(row.get('part_stages'), dict) else {}
+
+        # 1) اتقص بالفعل
+        if pieces_info:
+            cutting_pieces = [
+                (pc, max(s.step_index for s in stps if s.stage_key == 'cutting'))
+                for pc, stps in pieces_info
+                if any(s.stage_key == 'cutting' for s in stps)
+            ]
+            exited_cutting = bool(cutting_pieces) and all(
+                int(pc.current_step_index or 1) > max_idx for pc, max_idx in cutting_pieces
+            )
+            cut_done = exited_cutting or stage_rank >= 2 or has_cut_output
+        else:
+            cut_done = stage_rank >= 2 or has_cut_output
+
+        # 2) اتطبع بالفعل (Dynamic Routing Aware)
+        if pieces_info:
+            print_pieces = [
+                (pc, max(s.step_index for s in stps if s.stage_key == 'printing'))
+                for pc, stps in pieces_info
+                if any(s.stage_key == 'printing' for s in stps)
+            ]
+            print_applicable = len(print_pieces) > 0
+            if print_applicable:
+                all_past_print = all(
+                    int(pc.current_step_index or 1) > max_idx for pc, max_idx in print_pieces
+                )
+                all_print_received = bool(
+                    p_stat and p_stat['total'] > 0 and p_stat['received'] >= p_stat['total']
+                )
+                print_done = all_past_print or (all_print_received and stage_rank >= 4)
+            else:
+                print_done = False
+        else:
+            has_print_dispatches = bool(p_stat and p_stat['total'] > 0)
+            has_print_evidence = (
+                has_print_dispatches
+                or ('after_print' in qc_set)
+                or int(row.get('count_after_print') or 0) > 0
+                or bool((row.get('print_house') or '').strip())
+                or bool((row.get('print_marker_url') or '').strip())
+            )
+            explicitly_skipped = (mid in print_skipped_ids) and not has_print_dispatches
+            passed_without_print = (stage_rank >= 5) and not has_print_evidence
+            print_applicable = not (explicitly_skipped or passed_without_print)
+            if print_applicable:
+                all_print_received = bool(
+                    has_print_dispatches and p_stat['received'] >= p_stat['total']
+                )
+                print_done = (
+                    stage_rank >= 4
+                    or all_print_received
+                    or ('after_print' in qc_set)
+                    or int(row.get('count_after_print') or 0) > 0
+                )
+            else:
+                print_done = False
+
+        # 3) اتخيط بالفعل
+        if pieces_info:
+            sewing_pieces = [
+                (pc, max(s.step_index for s in stps if s.stage_key == 'sewing'))
+                for pc, stps in pieces_info
+                if any(s.stage_key == 'sewing' for s in stps)
+            ]
+            if sewing_pieces:
+                all_past_sewing = all(
+                    int(pc.current_step_index or 1) > max_idx for pc, max_idx in sewing_pieces
+                )
+                sewn_done = all_past_sewing or stage_rank >= 6
+            else:
+                sewn_done = stage_rank >= 6
+        else:
+            all_sew_received = bool(
+                s_stat and s_stat['total'] > 0 and s_stat['received'] >= s_stat['total']
+            )
+            post_sew_keys = {'qc_after_sewing', 'finishing', 'ironing', 'packaging', 'dest', 'completed'}
+            part_stages_past_sew = bool(part_stages) and all(
+                str(st or '') in post_sew_keys for st in part_stages.values()
+            )
+            sewn_done = (
+                stage_rank >= 6
+                or ('after_sewing' in qc_set)
+                or int(row.get('count_after_sewing') or 0) > 0
+                or all_sew_received
+                or part_stages_past_sew
+            )
+
+        # 4) اتدست / الإنتاج التام
+        dozens_done = (
+            stage_rank >= 10
+            or (mid in dozen_run_ids)
+            or (mid in finished_goods_ids)
+            or (mid in dest_asm_ids)
+        )
+
+        flags[mid] = {
+            'design': True,
+            'cut': bool(cut_done),
+            'print_applicable': bool(print_applicable),
+            'printed': bool(print_applicable and print_done),
+            'sewn': bool(sewn_done),
+            'dozens': bool(dozens_done),
+        }
+
+    return flags
+
+
+def _resolve_models_period(period, date_from=None, date_to=None):
+    """يحسب نطاق التواريخ لفلاتر تبويب توزيع الموديلات (كل الوقت / الشهر الحالي / آخر 30 يوم / مخصص)."""
+    today = date.today()
+    clean = str(period or '').strip().lower()
+    if clean == 'this_month':
+        return today.replace(day=1), today, 'this_month'
+    if clean in ('30d', 'last_30_days'):
+        return today - timedelta(days=29), today, '30d'
+    if clean == 'custom':
+        start = _parse_iso_date(date_from)
+        end = _parse_iso_date(date_to)
+        if start and end and end < start:
+            start, end = end, start
+        return start, end, 'custom'
     start = _parse_iso_date(date_from)
     end = _parse_iso_date(date_to)
+    if start or end:
+        if start and end and end < start:
+            start, end = end, start
+        return start, end, 'custom'
+    return None, None, 'all'
+
+
+def get_models_report(
+    metric='models',
+    date_from=None,
+    date_to=None,
+    composition=None,
+    model_type=None,
+    stage=None,
+    brand_id=None,
+    period=None,
+    milestone=None,
+    size_id=None,
+    gender=None,
+):
+    """
+    تبويب "توزيع الموديلات":
+    - يجمع الموديلات على فئات المقاسات (SizeDef) مع فصل ولادي/بناتي.
+    - يحسب 5 محطات إنجاز تراكمية (التصميم / اتقص بالفعل / اتطبع بالفعل مع وعي بخط السير الديناميكي /
+      اتخيط بالفعل / اتدست والإنتاج التام) مع إمكانية الفلترة التفاعلية بها.
+    - يدعم فلاتر البراند (FactoryBrand) والفترة الزمنية والتكوين ونوع الموديل والـ drill-down.
+    """
+    start, end, resolved_period = _resolve_models_period(period, date_from, date_to)
+    brand_obj, brand_found = _resolve_brand_filter(brand_id)
+    active_milestone = str(milestone or 'design').strip().lower()
+    if active_milestone not in MILESTONE_KEYS:
+        active_milestone = 'design'
 
     # الموديلات المحذوفة (حذفاً ناعماً) لا تظهر في أي تقرير.
-    qs = ModelItem.objects.filter(is_deleted=False)
+    qs = ModelItem.objects.filter(is_deleted=False).select_related('factory')
+    if brand_id and str(brand_id).strip().lower() not in ('all', 'null', 'none'):
+        if brand_found and brand_obj is not None:
+            qs = qs.filter(factory_id=brand_obj.pk)
+        else:
+            qs = qs.none()
     if start:
         qs = qs.filter(created_at__date__gte=start)
     if end:
@@ -669,14 +955,16 @@ def get_models_report(metric='models', date_from=None, date_to=None, composition
     if model_type:
         qs = qs.filter(model_type=model_type)
 
-    # ملاحظة: فلترَا التكوين والمرحلة لا يُطبَّقان على الاستعلام نفسه حتى نستطيع
-    # حساب كل تفنيد من قاعدة مستقلة (كي لا تختفي باقي الخيارات من الكروت).
     rows = list(qs.values(
         'id', 'client_id', 'model_code', 'image',
         'size_category_id', 'model_type', 'status',
         'total_cut_pieces', 'garment_composition',
+        'routing_mode', 'cut_at', 'print_house', 'print_marker_url',
+        'count_after_print', 'count_after_sewing', 'part_stages',
+        'factory_id', 'factory__client_id', 'factory__name',
     ))
 
+    milestone_flags = _compute_models_milestone_flags(rows)
     comps = COMPOSITION_FILTER_MAP.get(composition) if composition else None
 
     def _matches_composition(row):
@@ -689,12 +977,76 @@ def get_models_report(metric='models', date_from=None, date_to=None, composition
             return True
         return _coarse_stage(row.get('status')) == stage
 
-    # تفنيد المراحل: بعد فلاتر التاريخ/النوع/التكوين فقط (بدون فلتر المرحلة).
+    def _matches_milestone(row):
+        if active_milestone == 'design':
+            return True
+        mflags = milestone_flags.get(row['id'], {})
+        return bool(mflags.get(active_milestone, False))
+
+    # أساس المحطات والمراحل: بعد فلاتر البراند/التاريخ/النوع/التكوين (بدون فلتر المحطة حتى تظل جميع المحطات مرئية).
+    milestone_base_rows = [r for r in rows if _matches_composition(r) and _matches_stage(r)]
     stage_rows = [r for r in rows if _matches_composition(r)]
-    # تفنيد التكوين: بعد فلاتر التاريخ/النوع/المرحلة فقط (بدون فلتر التكوين).
-    comp_rows = [r for r in rows if _matches_stage(r)]
-    # الفئات والإجماليات وقائمة الموديلات: بالفلترين معاً.
-    filtered_rows = [r for r in rows if _matches_composition(r) and _matches_stage(r)]
+    comp_rows = [r for r in rows if _matches_stage(r) and _matches_milestone(r)]
+    filtered_rows = [
+        r for r in rows
+        if _matches_composition(r) and _matches_stage(r) and _matches_milestone(r)
+    ]
+
+    # حساب الـ 5 محطات إنجاز تراكمية
+    total_base = len(milestone_base_rows)
+    cut_count = sum(1 for r in milestone_base_rows if milestone_flags.get(r['id'], {}).get('cut'))
+    print_applicable_count = sum(
+        1 for r in milestone_base_rows if milestone_flags.get(r['id'], {}).get('print_applicable')
+    )
+    printed_count = sum(1 for r in milestone_base_rows if milestone_flags.get(r['id'], {}).get('printed'))
+    sewn_count = sum(1 for r in milestone_base_rows if milestone_flags.get(r['id'], {}).get('sewn'))
+    dozens_count = sum(1 for r in milestone_base_rows if milestone_flags.get(r['id'], {}).get('dozens'))
+
+    def _mpct(num, denom):
+        return round((num / denom) * 100) if denom > 0 else 0
+
+    milestones = [
+        {
+            'key': 'design',
+            'label': 'التصميم',
+            'completed_count': total_base,
+            'applicable_count': total_base,
+            'total_models': total_base,
+            'percent': 100 if total_base > 0 else 0,
+        },
+        {
+            'key': 'cut',
+            'label': 'اتقص بالفعل',
+            'completed_count': cut_count,
+            'applicable_count': total_base,
+            'total_models': total_base,
+            'percent': _mpct(cut_count, total_base),
+        },
+        {
+            'key': 'printed',
+            'label': 'اتطبع بالفعل',
+            'completed_count': printed_count,
+            'applicable_count': print_applicable_count,
+            'total_models': total_base,
+            'percent': _mpct(printed_count, print_applicable_count),
+        },
+        {
+            'key': 'sewn',
+            'label': 'اتخيط بالفعل',
+            'completed_count': sewn_count,
+            'applicable_count': total_base,
+            'total_models': total_base,
+            'percent': _mpct(sewn_count, total_base),
+        },
+        {
+            'key': 'dozens',
+            'label': 'اتدست / الإنتاج التام',
+            'completed_count': dozens_count,
+            'applicable_count': total_base,
+            'total_models': total_base,
+            'percent': _mpct(dozens_count, total_base),
+        },
+    ]
 
     # فئة المقاس تُخزَّن في الموديل بالمعرف الخارجي (client_id) بينما قد يقارن
     # التقرير بالمعرف الداخلي (pk)؛ لذا نفهرس الفئتين معاً حتى لا تسقط الفئات
@@ -722,13 +1074,14 @@ def get_models_report(metric='models', date_from=None, date_to=None, composition
     for row in filtered_rows:
         size_key = str(row.get('size_category_id') or '')
         size_obj = size_defs.get(size_key)
+        canonical_size_id = (size_obj.client_id or str(size_obj.id)) if size_obj else '__none__'
         if size_obj:
-            bucket = _bucket(size_key, size_obj.name, size_obj.values)
+            bucket = _bucket(canonical_size_id, size_obj.name, size_obj.values)
         else:
             bucket = _bucket('__none__', 'بدون فئة مقاس', '')
-        gender = _normalize_gender(row.get('model_type'))
+        row_gender = _normalize_gender(row.get('model_type'))
         pieces = int(row.get('total_cut_pieces') or 0)
-        if gender == 'girls':
+        if row_gender == 'girls':
             bucket['girls_models'] += 1
             bucket['girls_pieces'] += pieces
         else:
@@ -757,30 +1110,44 @@ def get_models_report(metric='models', date_from=None, date_to=None, composition
     for row in stage_rows:
         stage_bucket = _coarse_stage(row.get('status'))
         stage_counts[stage_bucket] = stage_counts.get(stage_bucket, 0) + 1
-    # عرض جميع مراحل الإنتاج الـ 12 بالترتيب التسلسلي الكامل (حتى المراحل ذات العدد 0).
+    # الإبقاء على stage_breakdown الـ 12 للتوافقية الخلفية مع أي اختبارات أو روابط سابقة.
     stage_breakdown = [
         {'key': key, 'label': label, 'models_count': stage_counts.get(key, 0)}
         for key, label in COARSE_STAGE_LABELS
     ]
+
+    clean_size_filter = str(size_id or '').strip()
+    clean_gender_filter = str(gender or '').strip().lower()
 
     filtered_models = []
     for row in filtered_rows:
         stage_key = _coarse_stage(row.get('status'))
         size_key = str(row.get('size_category_id') or '')
         size_obj = size_defs.get(size_key)
+        canonical_size_id = (size_obj.client_id or str(size_obj.id)) if size_obj else '__none__'
+        row_gender = _normalize_gender(row.get('model_type'))
+        if clean_size_filter and canonical_size_id != clean_size_filter and size_key != clean_size_filter:
+            continue
+        if clean_gender_filter in ('boys', 'girls') and row_gender != clean_gender_filter:
+            continue
         comp_key = row.get('garment_composition') or 'two_pieces'
         filtered_models.append({
             'model_id': row.get('id'),
-            'client_id': row.get('client_id') or '',
+            'client_id': row.get('client_id') or str(row.get('id') or ''),
             'model_code': row.get('model_code') or '',
             'model_type': row.get('model_type') or '',
-            'gender': _normalize_gender(row.get('model_type')),
+            'gender': row_gender,
             'image': row.get('image') or '',
+            'brand_id': row.get('factory__client_id') or (str(row['factory_id']) if row.get('factory_id') else ''),
+            'brand_name': row.get('factory__name') or '',
+            'size_id': canonical_size_id,
             'size_category': size_obj.name if size_obj else 'بدون فئة مقاس',
             'garment_composition': comp_key,
             'composition_label': GARMENT_COMPOSITION_LABELS.get(comp_key, ''),
+            'status': row.get('status') or '',
             'stage': stage_key,
             'stage_label': COARSE_STAGE_LABEL_MAP.get(stage_key, row.get('status') or ''),
+            'routing_mode': row.get('routing_mode') or 'legacy',
             'cut_pieces': int(row.get('total_cut_pieces') or 0),
         })
     filtered_models.sort(key=lambda item: (-item['cut_pieces'], item['model_code']))
@@ -790,6 +1157,14 @@ def get_models_report(metric='models', date_from=None, date_to=None, composition
         .exclude(model_type__isnull=True).exclude(model_type='')
         .values_list('model_type', flat=True).distinct().order_by('model_type')
     )
+    brands = [
+        {
+            'id': b.client_id or str(b.id),
+            'pk': b.id,
+            'name': b.name,
+        }
+        for b in FactoryBrand.objects.filter(is_active=True).order_by('name', 'id')
+    ]
 
     totals = {
         'models': len(filtered_rows),
@@ -803,12 +1178,18 @@ def get_models_report(metric='models', date_from=None, date_to=None, composition
 
     return {
         'metric': 'pieces' if metric == 'pieces' else 'models',
+        'period': resolved_period,
         'date_from': start.isoformat() if start else '',
         'date_to': end.isoformat() if end else '',
+        'brand_id': (brand_obj.client_id or str(brand_obj.id)) if brand_obj else '',
+        'brand_name': brand_obj.name if brand_obj else '',
+        'brands': brands,
         'composition_filter': composition or '',
         'model_type_filter': model_type or '',
         'stage_filter': stage or '',
         'active_stage': stage or '',
+        'active_milestone': active_milestone,
+        'milestones': milestones,
         'size_categories': size_categories,
         'composition_breakdown': composition_breakdown,
         'stage_breakdown': stage_breakdown,
@@ -1073,6 +1454,654 @@ def get_production_departments_report(period='today', date_from=None, date_to=No
         'targets': targets,
         'generated_at': datetime.now().strftime('%Y-%m-%d %H:%M'),
     }
+
+
+# ---------------------------------------------------------------------------
+# تبويب الإنتاج والسرعة v3 — مراقبة ديناميكية متعددة الأقسام والوحدات + التثبيت
+# ---------------------------------------------------------------------------
+
+VELOCITY_UNIT_PHRASES = {
+    'pieces': 'بالقطعة',
+    'sets': 'بالطقم',
+    'models': 'بالموديل',
+    'dozens': 'بالدستة',
+}
+
+_ARABIC_MONTHS_SHORT = [
+    'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+    'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
+]
+
+
+def _clean_metric_number(value):
+    """يحوّل الأرقام الصحيحة فعلياً إلى int ويحافظ على خانتين عشريتين للكسور فقط."""
+    num = float(value or 0)
+    if abs(num - round(num)) < 1e-6:
+        return int(round(num))
+    return round(num, 2)
+
+
+def _resolve_velocity_period(period, date_from=None, date_to=None):
+    today = date.today()
+    key = str(period or '30d').strip().lower()
+    if key == 'today':
+        start = end = today
+    elif key in ('7d', 'week', 'last_7_days'):
+        key = '7d'
+        start = today - timedelta(days=6)
+        end = today
+    elif key in ('30d', 'last_30_days'):
+        key = '30d'
+        start = today - timedelta(days=29)
+        end = today
+    elif key in ('this_month', 'month'):
+        key = 'this_month'
+        start = today.replace(day=1)
+        end = today
+    elif key == 'custom':
+        start = _parse_iso_date(date_from) or (today - timedelta(days=29))
+        end = _parse_iso_date(date_to) or today
+    else:
+        key = '30d'
+        start = today - timedelta(days=29)
+        end = today
+    if end < start:
+        start, end = end, start
+    days = max(1, (end - start).days + 1)
+    return start, end, days, key
+
+
+def _resolve_velocity_granularity(granularity, period_key, days):
+    clean = str(granularity or '').strip().lower()
+    if clean in ('daily', 'weekly', 'monthly'):
+        return clean
+    if period_key in ('today', '7d', '30d', 'this_month'):
+        return 'daily'
+    if days <= 45:
+        return 'daily'
+    if days <= 180:
+        return 'weekly'
+    return 'monthly'
+
+
+def _velocity_bucket_keys(start, end, granularity):
+    """يعيد قائمة مرتبة تصاعدياً من مفاتيح وتسميات الفترات الزمنية بين start و end."""
+    buckets = []
+    seen = set()
+    if granularity == 'daily':
+        cursor = start
+        while cursor <= end:
+            key = cursor.isoformat()
+            buckets.append({
+                'key': key,
+                'label': f'{cursor.day}/{cursor.month}',
+                'full_label': format_arabic_period_label(cursor, 'daily'),
+            })
+            cursor += timedelta(days=1)
+        return buckets
+
+    if granularity == 'weekly':
+        cursor = start - timedelta(days=start.weekday())
+        while cursor <= end:
+            key = cursor.isoformat()
+            if key not in seen:
+                seen.add(key)
+                w_end = cursor + timedelta(days=6)
+                buckets.append({
+                    'key': key,
+                    'label': f'{cursor.day}/{cursor.month}',
+                    'full_label': f'{cursor.day}/{cursor.month} – {w_end.day}/{w_end.month}/{w_end.year}',
+                })
+            cursor += timedelta(days=7)
+        return buckets
+
+    # monthly
+    cursor = start.replace(day=1)
+    while cursor <= end:
+        key = cursor.isoformat()
+        if key not in seen:
+            seen.add(key)
+            m_label = f'{_ARABIC_MONTHS_SHORT[cursor.month - 1]} {cursor.year}'
+            buckets.append({
+                'key': key,
+                'label': m_label,
+                'full_label': m_label,
+            })
+        if cursor.month == 12:
+            cursor = cursor.replace(year=cursor.year + 1, month=1, day=1)
+        else:
+            cursor = cursor.replace(month=cursor.month + 1, day=1)
+    return buckets
+
+
+def _load_model_set_divisors(model_objs):
+    """
+    يحسب عدد المكونات الأساسية للطقم الواحد لكل موديل (بدون عد مزدوج للقطع الفرعية):
+    - legacy: عدد أجزاء الطقم في garment_parts / garment_composition (1، 2، أو 3).
+    - custom routing: عدد المجموعات (ModelRoutingGroup) + القطع المنفردة بلا مجموعة (ModelRoutingPiece).
+    كما يحسب عدد خانات الطباعة المتوقعة للطقم (لتفادي العد المزدوج عبر الدورات المتعددة والقطع الفرعية).
+    """
+    divisors = {}
+    print_slots = {}
+    if not model_objs:
+        return divisors, print_slots
+
+    custom_ids = [m.id for m in model_objs if (m.routing_mode or 'legacy') == 'custom']
+    legacy_ids = [m.id for m in model_objs if (m.routing_mode or 'legacy') != 'custom']
+
+    groups_count = defaultdict(int)
+    standalone_count = defaultdict(int)
+    custom_print_steps = defaultdict(int)
+
+    if custom_ids:
+        for grp in ModelRoutingGroup.objects.filter(model_item_id__in=custom_ids).values('model_item_id'):
+            groups_count[grp['model_item_id']] += 1
+        for pc in ModelRoutingPiece.objects.filter(model_item_id__in=custom_ids, group_id__isnull=True).values('model_item_id'):
+            standalone_count[pc['model_item_id']] += 1
+        for stp in ModelRoutingStep.objects.filter(
+            piece__model_item_id__in=custom_ids, stage_key='printing'
+        ).values('piece__model_item_id'):
+            custom_print_steps[stp['piece__model_item_id']] += 1
+
+    # للموديلات legacy نحسب عدد مجموعات (piece_type, cycle_number) في PrintDispatch كمقام لطباعة الطقم
+    legacy_print_pairs = defaultdict(set)
+    if legacy_ids:
+        for chunk in _chunked(legacy_ids):
+            for pd in PrintDispatch.objects.filter(model_id__in=chunk).values(
+                'model_id', 'piece_type', 'cycle_number'
+            ):
+                legacy_print_pairs[pd['model_id']].add((_part_key(pd['piece_type']), int(pd['cycle_number'] or 1)))
+
+    for m in model_objs:
+        if (m.routing_mode or 'legacy') == 'custom':
+            comp_cnt = groups_count.get(m.id, 0) + standalone_count.get(m.id, 0)
+            divisors[m.id] = max(1, comp_cnt if comp_cnt > 0 else len(_model_parts(m)))
+            p_cnt = custom_print_steps.get(m.id, 0)
+            print_slots[m.id] = max(1, p_cnt)
+        else:
+            divisors[m.id] = max(1, len(_model_parts(m)))
+            print_slots[m.id] = max(1, len(legacy_print_pairs.get(m.id, set())))
+
+    return divisors, print_slots
+
+
+def _collect_velocity_events(department, start, end, brand_obj=None):
+    """
+    يجمع الأحداث الإنتاجية الخام لقسم معيّن خلال [start, end] مع حساب دقيق لكل من
+    pieces / sets / dozens بدون عد مزدوج وبدون استعلامات N+1.
+    """
+    events = []
+
+    if department == 'cutting':
+        qs = (
+            CuttingRecord.objects.filter(
+                is_sub_cut=False,
+                model__is_deleted=False,
+                created_at__date__range=(start, end),
+            )
+            .select_related('model', 'model__factory', 'routing_group', 'routing_piece')
+            .order_by('-created_at', '-id')
+        )
+        if brand_obj is not None:
+            qs = qs.filter(model__factory_id=brand_obj.pk)
+        records = list(qs)
+        models_map = {r.model_id: r.model for r in records if r.model_id}
+        divisors, _ = _load_model_set_divisors(list(models_map.values()))
+
+        for rec in records:
+            ev_date = _record_date(rec.created_at)
+            if ev_date is None or ev_date < start or ev_date > end:
+                continue
+            pieces = int(rec.pieces_count or 0)
+            div = divisors.get(rec.model_id, 1)
+            sets_val = pieces / float(div)
+            actor = ' / '.join([x for x in [rec.cutter_name, rec.spreader_name] if x]) or 'قسم القص'
+            if rec.routing_group_id:
+                part_label = rec.routing_group.name
+            elif rec.routing_piece_id:
+                part_label = rec.routing_piece.name
+            else:
+                part_label = PART_LABELS.get(_part_key(rec.part_type), rec.part_type or '')
+            events.append({
+                'id': f'cut-{rec.id}',
+                'date': ev_date,
+                'model': rec.model,
+                'workshop_or_actor': actor,
+                'part_label': part_label,
+                'pieces': pieces,
+                'sets': sets_val,
+                'dozens': sets_val / 12.0,
+            })
+        return events
+
+    if department == 'printing':
+        qs = (
+            PrintDispatch.objects.filter(model__is_deleted=False)
+            .filter(
+                Q(received_date__range=(start, end), status__in=RECEIVED_DISPATCH_STATUSES)
+                | Q(dispatch_date__range=(start, end))
+            )
+            .select_related('model', 'model__factory', 'workshop', 'routing_piece')
+            .order_by('-created_at', '-id')
+        )
+        if brand_obj is not None:
+            qs = qs.filter(model__factory_id=brand_obj.pk)
+        records = list(qs)
+        models_map = {r.model_id: r.model for r in records if r.model_id}
+        _, print_slots = _load_model_set_divisors(list(models_map.values()))
+
+        for rec in records:
+            is_received = rec.status in RECEIVED_DISPATCH_STATUSES
+            ev_date = rec.received_date if (is_received and rec.received_date) else rec.dispatch_date
+            if ev_date is None or ev_date < start or ev_date > end:
+                continue
+            pieces = (
+                int(rec.received_pieces or 0)
+                if (is_received and int(rec.received_pieces or 0) > 0)
+                else int(rec.pieces_count or 0)
+            )
+            slots = print_slots.get(rec.model_id, 1)
+            sets_val = pieces / float(slots)
+            actor = (rec.workshop.name if rec.workshop_id else rec.print_house) or 'مطبعة'
+            part_label = (
+                rec.routing_piece.name
+                if rec.routing_piece_id
+                else (rec.piece_label or PART_LABELS.get(_part_key(rec.piece_type), rec.piece_type or ''))
+            )
+            if int(rec.cycle_number or 1) > 1:
+                part_label = f'{part_label} (دورة {rec.cycle_number})'
+            events.append({
+                'id': f'prt-{rec.id}',
+                'date': ev_date,
+                'model': rec.model,
+                'workshop_or_actor': actor,
+                'part_label': part_label,
+                'pieces': pieces,
+                'sets': sets_val,
+                'dozens': sets_val / 12.0,
+            })
+        return events
+
+    if department == 'sewing':
+        qs = (
+            SewingDispatch.objects.filter(model__is_deleted=False)
+            .filter(
+                Q(received_date__range=(start, end), status__in=RECEIVED_DISPATCH_STATUSES)
+                | Q(dispatched_date__range=(start, end))
+            )
+            .select_related('model', 'model__factory', 'workshop', 'routing_group', 'routing_piece')
+            .order_by('-created_at', '-id')
+        )
+        if brand_obj is not None:
+            qs = qs.filter(model__factory_id=brand_obj.pk)
+        records = list(qs)
+        models_map = {r.model_id: r.model for r in records if r.model_id}
+        divisors, _ = _load_model_set_divisors(list(models_map.values()))
+
+        for rec in records:
+            is_received = rec.status in RECEIVED_DISPATCH_STATUSES
+            ev_date = rec.received_date if (is_received and rec.received_date) else rec.dispatched_date
+            if ev_date is None or ev_date < start or ev_date > end:
+                continue
+            pieces = (
+                int(rec.received_pieces or 0)
+                if (is_received and int(rec.received_pieces or 0) > 0)
+                else int(rec.pieces_count or 0)
+            )
+            div = divisors.get(rec.model_id, 1)
+            sets_val = pieces / float(div)
+            actor = (rec.workshop.name if rec.workshop_id else rec.workshop_name) or 'ورشة مكن'
+            if rec.routing_group_id:
+                part_label = rec.routing_group.name
+            elif rec.routing_piece_id:
+                part_label = rec.routing_piece.name
+            else:
+                part_label = rec.piece_label or rec.get_piece_type_display() or rec.piece_type or ''
+            events.append({
+                'id': f'sew-{rec.id}',
+                'date': ev_date,
+                'model': rec.model,
+                'workshop_or_actor': actor,
+                'part_label': part_label,
+                'pieces': pieces,
+                'sets': sets_val,
+                'dozens': sets_val / 12.0,
+            })
+        return events
+
+    if department == 'finishing':
+        qs = (
+            FinishingRecord.objects.filter(
+                model__is_deleted=False,
+                actual_exit_date__range=(start, end),
+            )
+            .select_related('model', 'model__factory', 'workshop')
+            .order_by('-actual_exit_date', '-id')
+        )
+        if brand_obj is not None:
+            qs = qs.filter(model__factory_id=brand_obj.pk)
+        records = list(qs)
+        models_map = {r.model_id: r.model for r in records if r.model_id}
+        divisors, _ = _load_model_set_divisors(list(models_map.values()))
+
+        for rec in records:
+            ev_date = rec.actual_exit_date
+            if ev_date is None:
+                continue
+            pieces = _model_part_good_pieces(rec.model, rec.part_type)
+            div = 1 if rec.part_type == 'single' else divisors.get(rec.model_id, 1)
+            sets_val = pieces / float(div)
+            actor = (rec.workshop.name if rec.workshop_id else rec.vendor_name) or 'قسم التشطيب'
+            part_label = rec.piece_label or PART_LABELS.get(_part_key(rec.part_type), rec.part_type or '')
+            events.append({
+                'id': f'fin-{rec.id}',
+                'date': ev_date,
+                'model': rec.model,
+                'workshop_or_actor': actor,
+                'part_label': part_label,
+                'pieces': pieces,
+                'sets': sets_val,
+                'dozens': sets_val / 12.0,
+            })
+        return events
+
+    # dozens (الدَست): المصدر الأساسي DozenProductionLog، واحتياطياً AssemblyStageRecord(stage='dest') للموديلات القديمة بلا دفعات دست
+    dlog_qs = (
+        DozenProductionLog.objects.filter(
+            run__model__is_deleted=False,
+            recorded_at__date__range=(start, end),
+        )
+        .select_related('run', 'run__model', 'run__model__factory', 'recorded_by')
+        .order_by('-recorded_at', '-id')
+    )
+    if brand_obj is not None:
+        dlog_qs = dlog_qs.filter(run__model__factory_id=brand_obj.pk)
+    dlogs = list(dlog_qs)
+
+    models_with_dlogs = set(
+        DozenProductionLog.objects.filter(run__model__is_deleted=False)
+        .values_list('run__model_id', flat=True)
+        .distinct()
+    )
+    legacy_dest_qs = (
+        AssemblyStageRecord.objects.filter(
+            stage='dest',
+            model__is_deleted=False,
+            actual_exit_date__range=(start, end),
+        )
+        .exclude(model_id__in=models_with_dlogs)
+        .select_related('model', 'model__factory', 'workshop')
+        .order_by('-actual_exit_date', '-id')
+    )
+    if brand_obj is not None:
+        legacy_dest_qs = legacy_dest_qs.filter(model__factory_id=brand_obj.pk)
+    legacy_dests = list(legacy_dest_qs)
+
+    all_models = {lg.run.model_id: lg.run.model for lg in dlogs if lg.run_id and lg.run.model_id}
+    for rec in legacy_dests:
+        if rec.model_id:
+            all_models[rec.model_id] = rec.model
+    divisors, _ = _load_model_set_divisors(list(all_models.values()))
+
+    for lg in dlogs:
+        ev_date = _record_date(lg.recorded_at)
+        if ev_date is None or ev_date < start or ev_date > end:
+            continue
+        m = lg.run.model
+        packed_sets = int(lg.total_pieces or (int(lg.dozens_count or 0) * 12 + int(lg.extra_pieces or 0)))
+        div = divisors.get(m.id, 1)
+        pieces_val = packed_sets * div
+        dozens_val = packed_sets / 12.0
+        actor = (
+            (lg.recorded_by.full_name or lg.recorded_by.username)
+            if lg.recorded_by_id else 'قسم الدَست'
+        )
+        events.append({
+            'id': f'dlog-{lg.id}',
+            'date': ev_date,
+            'model': m,
+            'workshop_or_actor': actor,
+            'part_label': f'{int(lg.dozens_count or 0)} دستة' + (f' + {int(lg.extra_pieces or 0)} ق' if int(lg.extra_pieces or 0) else ''),
+            'pieces': pieces_val,
+            'sets': float(packed_sets),
+            'dozens': dozens_val,
+        })
+
+    for rec in legacy_dests:
+        ev_date = rec.actual_exit_date
+        if ev_date is None:
+            continue
+        m = rec.model
+        packed_sets = int(rec.completed_pieces) if rec.completed_pieces is not None else _model_total_good_pieces(m)
+        div = divisors.get(m.id, 1)
+        pieces_val = packed_sets * div
+        dozens_val = packed_sets / 12.0
+        actor = (rec.workshop.name if rec.workshop_id else rec.vendor_name) or 'قسم الدَست'
+        events.append({
+            'id': f'dest-{rec.id}',
+            'date': ev_date,
+            'model': m,
+            'workshop_or_actor': actor,
+            'part_label': 'الدَست والتعبئة',
+            'pieces': pieces_val,
+            'sets': float(packed_sets),
+            'dozens': dozens_val,
+        })
+
+    return events
+
+
+def _aggregate_velocity_total(events, unit):
+    if unit == 'models':
+        return len({ev['model'].id for ev in events if ev.get('model')})
+    if unit == 'sets':
+        return _clean_metric_number(sum(ev['sets'] for ev in events))
+    if unit == 'dozens':
+        return _clean_metric_number(sum(ev['dozens'] for ev in events))
+    return int(sum(ev['pieces'] for ev in events))
+
+
+def format_velocity_monitor_title(department, unit, period, brand_name=''):
+    dept_label = VELOCITY_MONITOR_DEPARTMENT_LABELS.get(department, department)
+    unit_phrase = VELOCITY_UNIT_PHRASES.get(unit, unit)
+    period_label = VELOCITY_MONITOR_PERIOD_LABELS.get(period, period)
+    parts = [dept_label, unit_phrase, period_label]
+    if brand_name:
+        parts.append(brand_name)
+    return ' • '.join(parts)
+
+
+def get_velocity_monitor_report(
+    department='cutting',
+    unit='pieces',
+    period='30d',
+    granularity=None,
+    date_from=None,
+    date_to=None,
+    brand_id=None,
+):
+    """
+    نقطة التحليلات المركزية لتبويب «الإنتاج والسرعة» (Dynamic Velocity Monitor):
+    تعيد ملخص الفترة (الإجمالي، المتوسط اليومي، الذروة، مقارنة بالفترة السابقة)،
+    وسلسلة زمنية مرتّبة تصاعدياً للرسم البياني، وجدول breakdown تفصيلي للـ Drill-down.
+    """
+    clean_dept = str(department or 'cutting').strip().lower()
+    if clean_dept not in VELOCITY_MONITOR_DEPARTMENT_LABELS:
+        clean_dept = 'cutting'
+
+    clean_unit = str(unit or 'pieces').strip().lower()
+    if clean_unit not in VELOCITY_MONITOR_UNIT_LABELS:
+        clean_unit = 'pieces'
+    if clean_unit == 'dozens' and clean_dept != 'dozens':
+        clean_unit = 'pieces'
+
+    start, end, days, period_key = _resolve_velocity_period(period, date_from, date_to)
+    resolved_granularity = _resolve_velocity_granularity(granularity, period_key, days)
+    brand_obj, brand_found = _resolve_brand_filter(brand_id)
+
+    today = date.today()
+    elapsed_days = max(1, (min(end, today) - start).days + 1) if start <= today else days
+    prev_start, prev_end = _previous_period(start, end)
+
+    if brand_id and str(brand_id).strip().lower() not in ('all', 'null', 'none') and not brand_found:
+        events = []
+        prev_events = []
+    else:
+        events = _collect_velocity_events(clean_dept, start, end, brand_obj=brand_obj)
+        prev_events = _collect_velocity_events(clean_dept, prev_start, prev_end, brand_obj=brand_obj)
+
+    bucket_defs = _velocity_bucket_keys(start, end, resolved_granularity)
+    bucket_acc = {
+        b['key']: {'value_raw': 0.0, 'model_ids': set()}
+        for b in bucket_defs
+    }
+
+    breakdown = []
+    distinct_model_ids = set()
+    for ev in events:
+        m = ev['model']
+        distinct_model_ids.add(m.id)
+        b_date = _record_bucket_date(ev['date'], resolved_granularity)
+        b_key = b_date.isoformat() if b_date else ev['date'].isoformat()
+        if b_key in bucket_acc:
+            bucket_acc[b_key]['model_ids'].add(m.id)
+            if clean_unit == 'pieces':
+                bucket_acc[b_key]['value_raw'] += ev['pieces']
+            elif clean_unit == 'sets':
+                bucket_acc[b_key]['value_raw'] += ev['sets']
+            elif clean_unit == 'dozens':
+                bucket_acc[b_key]['value_raw'] += ev['dozens']
+
+        if clean_unit == 'pieces':
+            disp_val = int(ev['pieces'])
+        elif clean_unit == 'sets':
+            disp_val = _clean_metric_number(ev['sets'])
+        elif clean_unit == 'dozens':
+            disp_val = _clean_metric_number(ev['dozens'])
+        else:
+            disp_val = 1
+
+        breakdown.append({
+            'id': ev['id'],
+            'date': ev['date'].isoformat(),
+            'bucket_key': b_key,
+            'model_id': m.id,
+            'model_client_id': m.client_id or str(m.id),
+            'model_code': m.model_code,
+            'model_name': m.model_type or '',
+            'brand_name': m.factory.name if m.factory_id else '',
+            'workshop_or_actor': ev['workshop_or_actor'],
+            'part_label': ev['part_label'],
+            'pieces': int(ev['pieces']),
+            'sets': _clean_metric_number(ev['sets']),
+            'dozens': _clean_metric_number(ev['dozens']),
+            'display_value': disp_val,
+        })
+
+    breakdown.sort(key=lambda r: (r['date'], r['id']), reverse=True)
+
+    series = []
+    peak = None
+    for b in bucket_defs:
+        acc = bucket_acc[b['key']]
+        m_cnt = len(acc['model_ids'])
+        val = m_cnt if clean_unit == 'models' else _clean_metric_number(acc['value_raw'])
+        point = {
+            'key': b['key'],
+            'label': b['label'],
+            'full_label': b['full_label'],
+            'value': val,
+            'models_count': m_cnt,
+        }
+        series.append(point)
+        if val > 0 and (peak is None or val > peak['value']):
+            peak = {
+                'bucket_key': b['key'],
+                'date_label': b['full_label'],
+                'short_label': b['label'],
+                'value': val,
+            }
+
+    total = _aggregate_velocity_total(events, clean_unit)
+    previous_total = _aggregate_velocity_total(prev_events, clean_unit)
+    daily_avg = _clean_metric_number(round(float(total) / float(elapsed_days), 1)) if elapsed_days else 0
+    if previous_total and float(previous_total) > 0:
+        delta_percent = round(((float(total) - float(previous_total)) / float(previous_total)) * 100.0, 1)
+    else:
+        delta_percent = None
+
+    return {
+        'department': clean_dept,
+        'department_label': VELOCITY_MONITOR_DEPARTMENT_LABELS.get(clean_dept, clean_dept),
+        'unit': clean_unit,
+        'unit_label': VELOCITY_MONITOR_UNIT_LABELS.get(clean_unit, clean_unit),
+        'unit_phrase': VELOCITY_UNIT_PHRASES.get(clean_unit, clean_unit),
+        'period': period_key,
+        'period_label': (
+            f'من {start.isoformat()} إلى {end.isoformat()}'
+            if period_key == 'custom'
+            else VELOCITY_MONITOR_PERIOD_LABELS.get(period_key, period_key)
+        ),
+        'granularity': resolved_granularity,
+        'granularity_label': VELOCITY_MONITOR_GRANULARITY_LABELS.get(resolved_granularity, resolved_granularity),
+        'date_from': start.isoformat(),
+        'date_to': end.isoformat(),
+        'brand_id': (brand_obj.client_id or str(brand_obj.id)) if brand_obj else '',
+        'brand_name': brand_obj.name if brand_obj else '',
+        'summary': {
+            'total': total,
+            'daily_average': daily_avg,
+            'peak': peak,
+            'previous_period_total': previous_total,
+            'delta_percent': delta_percent,
+            'distinct_models': len(distinct_model_ids),
+            'operations_count': len(breakdown),
+        },
+        'series': series,
+        'breakdown': breakdown,
+        'generated_at': datetime.now().strftime('%Y-%m-%d %H:%M'),
+    }
+
+
+def serialize_velocity_monitor(monitor: ReportVelocityMonitor, include_data: bool = False):
+    brand_obj = monitor.brand if monitor.brand_id else None
+    brand_id_str = (brand_obj.client_id or str(brand_obj.id)) if brand_obj else ''
+    brand_name = brand_obj.name if brand_obj else ''
+    resolved_title = (monitor.title or '').strip() or format_velocity_monitor_title(
+        monitor.department, monitor.unit, monitor.period, brand_name=brand_name
+    )
+    payload = {
+        'id': monitor.id,
+        'title': resolved_title,
+        'raw_title': monitor.title or '',
+        'department': monitor.department,
+        'department_label': VELOCITY_MONITOR_DEPARTMENT_LABELS.get(monitor.department, monitor.department),
+        'unit': monitor.unit,
+        'unit_label': VELOCITY_MONITOR_UNIT_LABELS.get(monitor.unit, monitor.unit),
+        'unit_phrase': VELOCITY_UNIT_PHRASES.get(monitor.unit, monitor.unit),
+        'period': monitor.period,
+        'period_label': VELOCITY_MONITOR_PERIOD_LABELS.get(monitor.period, monitor.period),
+        'granularity': monitor.granularity,
+        'granularity_label': VELOCITY_MONITOR_GRANULARITY_LABELS.get(monitor.granularity, monitor.granularity),
+        'brand_id': brand_id_str,
+        'brand_name': brand_name,
+        'custom_date_from': monitor.custom_date_from.isoformat() if monitor.custom_date_from else '',
+        'custom_date_to': monitor.custom_date_to.isoformat() if monitor.custom_date_to else '',
+        'sort_order': int(monitor.sort_order or 0),
+        'created_at': monitor.created_at.isoformat() if monitor.created_at else '',
+        'updated_at': monitor.updated_at.isoformat() if monitor.updated_at else '',
+    }
+    if include_data:
+        payload['analytics'] = get_velocity_monitor_report(
+            department=monitor.department,
+            unit=monitor.unit,
+            period=monitor.period,
+            granularity=monitor.granularity,
+            date_from=monitor.custom_date_from.isoformat() if monitor.custom_date_from else None,
+            date_to=monitor.custom_date_to.isoformat() if monitor.custom_date_to else None,
+            brand_id=brand_id_str or None,
+        )
+    return payload
 
 
 # ---------------------------------------------------------------------------
@@ -1683,18 +2712,19 @@ def get_model_stage_waterfall(model_id):
 # تقرير تقييم الورش (Workshop Evaluations Aggregated Report)
 # ===========================================================================
 
-def get_workshop_evaluations_report(category='all', search=None, date_from=None, date_to=None):
+def get_workshop_evaluations_report(category='all', search=None, date_from=None, date_to=None, sort='rating'):
     """
     تقرير مجمّع لتقييمات الورش والمطابع عبر الأقسام الثلاثة (مطابع / مكن / تشطيب):
     يعيد لكل ورشة متوسط كل معيار، المتوسط العام، إجمالي التشغيلات، نسبة الالتزام بالمواعيد %،
-    ونسبة العيوب/الهوالك % من سجلات الفرز المرتبطة بموديلاتها.
+    ونسبة العيوب/الهوالك % من سجلات الفرز المرتبطة بموديلاتها (مع دعم الدورات المتعددة لخط السير الديناميكي).
     """
     start = _parse_iso_date(date_from)
     end = _parse_iso_date(date_to)
     clean_category = (category or 'all').strip().lower()
     if clean_category not in ('all', 'printing', 'sewing', 'finishing'):
         clean_category = 'all'
-    clean_search = (search or '').strip().lower()
+    clean_search = _normalize_arabic(search)
+    clean_sort = (sort or 'rating').strip().lower()
 
     # فهرسة الورش المسجلة بالمعرف وبالاسم للربط السريع.
     workshops_by_id = {}
@@ -1739,6 +2769,9 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
                 'dispatched_pieces': 0,
                 'dispatch_shortage_pieces': 0,
                 'model_part_pairs': set(),
+                'routing_print_keys': set(),   # (model_id, routing_piece_id, cycle_number)
+                'routing_sewing_groups': set(),  # (model_id, routing_group_id)
+                'routing_sewing_pieces': set(),  # (model_id, routing_piece_id)
                 'recent_evaluations': [],
             }
         return rows_map[key]
@@ -1757,7 +2790,10 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
             row['total_dispatches'] += 1
             sent_pcs = int(disp.pieces_count or 0)
             row['dispatched_pieces'] += sent_pcs
-            row['model_part_pairs'].add((disp.model_id, _part_key(disp.piece_type)))
+            if disp.routing_piece_id:
+                row['routing_print_keys'].add((disp.model_id, disp.routing_piece_id, int(disp.cycle_number or 1)))
+            else:
+                row['model_part_pairs'].add((disp.model_id, _part_key(disp.piece_type)))
             is_done = disp.status in RECEIVED_DISPATCH_STATUSES
             if is_done:
                 row['completed_dispatches'] += 1
@@ -1784,7 +2820,12 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
             row['total_dispatches'] += 1
             sent_pcs = int(disp.pieces_count or 0)
             row['dispatched_pieces'] += sent_pcs
-            row['model_part_pairs'].add((disp.model_id, _part_key(disp.piece_type)))
+            if disp.routing_group_id:
+                row['routing_sewing_groups'].add((disp.model_id, disp.routing_group_id))
+            elif disp.routing_piece_id:
+                row['routing_sewing_pieces'].add((disp.model_id, disp.routing_piece_id))
+            else:
+                row['model_part_pairs'].add((disp.model_id, _part_key(disp.piece_type)))
             is_done = disp.status in RECEIVED_DISPATCH_STATUSES
             if is_done:
                 row['completed_dispatches'] += 1
@@ -1858,21 +2899,47 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
                 'created_at': ev.created_at.strftime('%Y-%m-%d %H:%M') if ev.created_at else '',
             })
 
-    # 3) حساب نسب العيوب والهوالك من سجلات الجودة (QCRecord) للموديلات/القطع المرتبطة بكل ورشة.
-    all_model_ids = sorted({mid for row in rows_map.values() for (mid, _part) in row['model_part_pairs']})
-    qc_totals = {}  # (model_id, part_key, qc_stage) -> (good, defect)
+    # 3) حساب نسب العيوب والهوالك من سجلات الجودة (QCRecord) مع دعم الدورات المتعددة في خط السير الديناميكي.
+    all_model_ids = sorted(
+        {mid for row in rows_map.values() for (mid, _p) in row['model_part_pairs']}
+        | {mid for row in rows_map.values() for (mid, _rp, _cy) in row['routing_print_keys']}
+        | {mid for row in rows_map.values() for (mid, _rg) in row['routing_sewing_groups']}
+        | {mid for row in rows_map.values() for (mid, _rp) in row['routing_sewing_pieces']}
+    )
+    qc_legacy_totals = defaultdict(lambda: [0, 0])         # (model_id, part_key, stage) -> [good, defect]
+    qc_routing_cycle_totals = defaultdict(lambda: [0, 0])  # (model_id, routing_piece_id, cycle_number, stage) -> [good, defect]
+    qc_routing_piece_totals = defaultdict(lambda: [0, 0])  # (model_id, routing_piece_id, stage) -> [good, defect]
+    group_to_piece_ids = defaultdict(set)
+
+    all_group_ids = sorted({rg for row in rows_map.values() for (_mid, rg) in row['routing_sewing_groups']})
+    if all_group_ids:
+        for pc in ModelRoutingPiece.objects.filter(group_id__in=all_group_ids).values('id', 'group_id'):
+            group_to_piece_ids[pc['group_id']].add(pc['id'])
+
     for chunk in _chunked(all_model_ids):
         for qrow in (
             QCRecord.objects.filter(model_id__in=chunk, stage__in=('after_print', 'after_sewing'))
-            .values('model_id', 'part_type', 'stage')
+            .values('model_id', 'part_type', 'stage', 'routing_piece_id', 'cycle_number')
             .annotate(good=Sum('counted_pieces'), defect=Sum('defect_pieces'))
         ):
-            k = (qrow['model_id'], _part_key(qrow['part_type']), qrow['stage'])
-            qc_totals[k] = (int(qrow['good'] or 0), int(qrow['defect'] or 0))
+            g = int(qrow['good'] or 0)
+            d = int(qrow['defect'] or 0)
+            rp_id = qrow['routing_piece_id']
+            if rp_id:
+                ck = (qrow['model_id'], rp_id, int(qrow['cycle_number'] or 1), qrow['stage'])
+                qc_routing_cycle_totals[ck][0] += g
+                qc_routing_cycle_totals[ck][1] += d
+                pk = (qrow['model_id'], rp_id, qrow['stage'])
+                qc_routing_piece_totals[pk][0] += g
+                qc_routing_piece_totals[pk][1] += d
+            else:
+                lk = (qrow['model_id'], _part_key(qrow['part_type']), qrow['stage'])
+                qc_legacy_totals[lk][0] += g
+                qc_legacy_totals[lk][1] += d
 
     items = []
     for row in rows_map.values():
-        if clean_search and clean_search not in row['workshop_name'].lower():
+        if clean_search and clean_search not in _normalize_arabic(row['workshop_name']):
             continue
         eval_count = len(row['delivery_scores'])
         avg_delivery = round(sum(row['delivery_scores']) / eval_count, 2) if eval_count else 0.0
@@ -1900,9 +2967,26 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
         defect_sum = 0
         if qc_stage:
             for (mid, part) in row['model_part_pairs']:
-                g, d = qc_totals.get((mid, part, qc_stage), (0, 0))
+                g, d = qc_legacy_totals.get((mid, part, qc_stage), (0, 0))
                 good_sum += g
                 defect_sum += d
+            if row['category'] == 'printing':
+                for (mid, rp_id, cyc) in row['routing_print_keys']:
+                    g, d = qc_routing_cycle_totals.get((mid, rp_id, cyc, 'after_print'), (0, 0))
+                    good_sum += g
+                    defect_sum += d
+            elif row['category'] == 'sewing':
+                seen_sew_pieces = set()
+                for (mid, rg_id) in row['routing_sewing_groups']:
+                    for rp_id in group_to_piece_ids.get(rg_id, set()):
+                        seen_sew_pieces.add((mid, rp_id))
+                for (mid, rp_id) in row['routing_sewing_pieces']:
+                    seen_sew_pieces.add((mid, rp_id))
+                for (mid, rp_id) in seen_sew_pieces:
+                    g, d = qc_routing_piece_totals.get((mid, rp_id, 'after_sewing'), (0, 0))
+                    good_sum += g
+                    defect_sum += d
+
         checked_total = good_sum + defect_sum
         shortage_pieces = int(row['dispatch_shortage_pieces'] or 0)
         defect_pct = round((defect_sum / checked_total) * 100.0, 1) if checked_total > 0 else 0.0
@@ -1941,9 +3025,30 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
             'recent_evaluations': row['recent_evaluations'],
         })
 
-    items.sort(key=lambda x: (-x['overall_avg'], -x['evaluations_count'], -x['total_dispatches'], x['workshop_name']))
+    # الترتيب حسب الطلب (مع إبقاء الأعلى تقييماً افتراضياً للتوافقية).
+    if clean_sort == 'least_delay':
+        items.sort(key=lambda x: (
+            1 if x['delay_percent'] is None else 0,
+            x['delay_percent'] if x['delay_percent'] is not None else 999.0,
+            -x['overall_avg'],
+            x['workshop_name'],
+        ))
+    elif clean_sort == 'least_shortage':
+        items.sort(key=lambda x: (
+            x['shortage_defect_percent'],
+            x['shortage_pieces'] + x['defect_pieces'],
+            -x['overall_avg'],
+            x['workshop_name'],
+        ))
+    elif clean_sort == 'most_dispatches':
+        items.sort(key=lambda x: (-x['total_dispatches'], -x['overall_avg'], x['workshop_name']))
+    else:
+        items.sort(key=lambda x: (-x['overall_avg'], -x['evaluations_count'], -x['total_dispatches'], x['workshop_name']))
 
-    rated_items = [item for item in items if item['evaluations_count'] > 0]
+    rated_items = sorted(
+        [item for item in items if item['evaluations_count'] > 0],
+        key=lambda x: (-x['overall_avg'], -x['evaluations_count'], -x['total_dispatches'], x['workshop_name']),
+    )
     avg_overall = (
         round(sum(item['overall_avg'] for item in rated_items) / len(rated_items), 2)
         if rated_items else 0.0
@@ -1955,6 +3060,12 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
     )
     avg_delay = round(100.0 - avg_on_time, 1) if timed_items else 0.0
 
+    delayed_items = sorted(
+        [item for item in items if (item['delay_percent'] or 0) > 0],
+        key=lambda x: (-(x['delay_percent'] or 0.0), -(x['delayed_count'] or 0), x['workshop_name']),
+    )
+    worst_delayed = delayed_items[0] if delayed_items else None
+
     criteria_definitions = {
         stage_key: [{'key': k, 'label': lbl} for k, lbl in defs]
         for stage_key, defs in WORKSHOP_EVALUATION_CRITERIA.items()
@@ -1963,6 +3074,7 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
     return {
         'category': clean_category,
         'search': search or '',
+        'sort': clean_sort,
         'date_from': start.isoformat() if start else '',
         'date_to': end.isoformat() if end else '',
         'criteria_definitions': criteria_definitions,
@@ -1975,6 +3087,11 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
             'avg_delay_percent': avg_delay,
             'top_workshop': rated_items[0]['workshop_name'] if rated_items else '—',
             'top_workshop_score': rated_items[0]['overall_avg'] if rated_items else 0.0,
+            'top_workshop_category_label': rated_items[0]['category_label'] if rated_items else '',
+            'worst_delayed_workshop': worst_delayed['workshop_name'] if worst_delayed else '',
+            'worst_delayed_percent': worst_delayed['delay_percent'] if worst_delayed else 0.0,
+            'worst_delayed_count': worst_delayed['delayed_count'] if worst_delayed else 0,
+            'worst_delayed_category_label': worst_delayed['category_label'] if worst_delayed else '',
         },
         'workshops': items,
         'generated_at': datetime.now().strftime('%Y-%m-%d %H:%M'),

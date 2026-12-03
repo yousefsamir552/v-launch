@@ -962,6 +962,31 @@ def ensure_schema_columns():
                 if connection.vendor == 'postgresql':
                     cursor.execute('ALTER TABLE api_sewingdispatch ALTER COLUMN piece_type TYPE varchar(100);')
                     cursor.execute('ALTER TABLE api_sewingdispatch ALTER COLUMN piece_label TYPE varchar(100);')
+
+            # مراقبات الإنتاج والسرعة المثبّتة في التقارير (ReportVelocityMonitor)
+            if 'api_reportvelocitymonitor' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_reportvelocitymonitor (
+                        id {pk_def},
+                        owner_key varchar(64) NOT NULL,
+                        title varchar(120) NOT NULL DEFAULT '',
+                        department varchar(24) NOT NULL DEFAULT 'cutting',
+                        unit varchar(20) NOT NULL DEFAULT 'pieces',
+                        period varchar(20) NOT NULL DEFAULT '30d',
+                        granularity varchar(16) NOT NULL DEFAULT 'daily',
+                        brand_id {fk_type} NULL REFERENCES api_factorybrand(id) ON DELETE SET NULL,
+                        custom_date_from date NULL,
+                        custom_date_to date NULL,
+                        sort_order integer NOT NULL DEFAULT 0,
+                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                ''')
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_reportvelocitymonitor_owner_key_idx '
+                    'ON api_reportvelocitymonitor (owner_key);'
+                )
+                table_names.append('api_reportvelocitymonitor')
         # Only mark as done after a fully successful pass so transient failures retry.
         _SCHEMA_ENSURED = True
     except Exception:

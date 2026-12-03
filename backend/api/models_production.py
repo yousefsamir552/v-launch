@@ -1683,6 +1683,108 @@ class DashboardAlertState(models.Model):
         return f"{self.alert_key} [{self.status}]"
 
 
+VELOCITY_MONITOR_DEPARTMENT_CHOICES = [
+    ('cutting', 'القص'),
+    ('printing', 'المطابع والتطريز'),
+    ('sewing', 'المكن والخياطة'),
+    ('finishing', 'التشطيب'),
+    ('dozens', 'الدَست'),
+]
+VELOCITY_MONITOR_DEPARTMENT_LABELS = dict(VELOCITY_MONITOR_DEPARTMENT_CHOICES)
+
+VELOCITY_MONITOR_UNIT_CHOICES = [
+    ('pieces', 'قطعة'),
+    ('sets', 'طقم'),
+    ('models', 'موديل'),
+    ('dozens', 'دستة'),
+]
+VELOCITY_MONITOR_UNIT_LABELS = dict(VELOCITY_MONITOR_UNIT_CHOICES)
+
+VELOCITY_MONITOR_PERIOD_CHOICES = [
+    ('today', 'اليوم'),
+    ('7d', 'آخر 7 أيام'),
+    ('30d', 'آخر 30 يوم'),
+    ('this_month', 'الشهر الحالي'),
+    ('custom', 'فترة مخصصة'),
+]
+VELOCITY_MONITOR_PERIOD_LABELS = dict(VELOCITY_MONITOR_PERIOD_CHOICES)
+
+VELOCITY_MONITOR_GRANULARITY_CHOICES = [
+    ('daily', 'يومي'),
+    ('weekly', 'أسبوعي'),
+    ('monthly', 'شهري'),
+]
+VELOCITY_MONITOR_GRANULARITY_LABELS = dict(VELOCITY_MONITOR_GRANULARITY_CHOICES)
+
+
+class ReportVelocityMonitor(models.Model):
+    """
+    بطاقة مراقبة إنتاج وسرعة مثبّتة في تبويب «الإنتاج والسرعة» لكل مستخدم (بما في ذلك sudo)
+    لمزامنة الإعدادات بين الموبايل والكمبيوتر تلقائياً.
+    """
+    owner_key = models.CharField(
+        max_length=64,
+        db_index=True,
+        verbose_name="مفتاح المالك",
+    )
+    title = models.CharField(
+        max_length=120,
+        blank=True,
+        default='',
+        verbose_name="عنوان المراقبة",
+    )
+    department = models.CharField(
+        max_length=24,
+        choices=VELOCITY_MONITOR_DEPARTMENT_CHOICES,
+        default='cutting',
+        verbose_name="القسم",
+    )
+    unit = models.CharField(
+        max_length=20,
+        choices=VELOCITY_MONITOR_UNIT_CHOICES,
+        default='pieces',
+        verbose_name="وحدة القياس",
+    )
+    period = models.CharField(
+        max_length=20,
+        choices=VELOCITY_MONITOR_PERIOD_CHOICES,
+        default='30d',
+        verbose_name="الفترة الزمنية",
+    )
+    granularity = models.CharField(
+        max_length=16,
+        choices=VELOCITY_MONITOR_GRANULARITY_CHOICES,
+        default='daily',
+        verbose_name="التجميع الزمني",
+    )
+    brand = models.ForeignKey(
+        FactoryBrand,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='velocity_monitors',
+        verbose_name="البراند / المصنع",
+    )
+    custom_date_from = models.DateField(null=True, blank=True, verbose_name="من تاريخ (مخصص)")
+    custom_date_to = models.DateField(null=True, blank=True, verbose_name="إلى تاريخ (مخصص)")
+    sort_order = models.PositiveIntegerField(default=0, verbose_name="ترتيب العرض")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['sort_order', 'id']
+        verbose_name = "مراقبة إنتاج مثبّتة"
+        verbose_name_plural = "مراقبات الإنتاج المثبّتة"
+
+    def save(self, *args, **kwargs):
+        if self.department != 'dozens' and self.unit == 'dozens':
+            self.unit = 'pieces'
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.title or f"{self.owner_key}: {self.department} ({self.unit})"
+
+
 # ---------------------------------------------------------------------------
 # Human Resources (HR) - الموارد البشرية
 # ---------------------------------------------------------------------------

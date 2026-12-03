@@ -1697,6 +1697,7 @@ export interface WorkshopEvaluationReportRow {
 export interface WorkshopEvaluationsReportResponse {
   category: string;
   search: string;
+  sort?: string;
   date_from: string;
   date_to: string;
   criteria_definitions?: Record<string, WorkshopCriterionDef[]>;
@@ -1709,6 +1710,11 @@ export interface WorkshopEvaluationsReportResponse {
     avg_delay_percent?: number;
     top_workshop: string;
     top_workshop_score: number;
+    top_workshop_category_label?: string;
+    worst_delayed_workshop?: string;
+    worst_delayed_percent?: number;
+    worst_delayed_count?: number;
+    worst_delayed_category_label?: string;
   };
   workshops: WorkshopEvaluationReportRow[];
   generated_at: string;
@@ -2372,6 +2378,23 @@ export interface ReportStageItem {
   models_count: number;
 }
 
+export type ReportMilestoneKey = 'design' | 'cut' | 'printed' | 'sewn' | 'dozens';
+
+export interface ReportMilestoneItem {
+  key: ReportMilestoneKey;
+  label: string;
+  completed_count: number;
+  applicable_count: number;
+  total_models: number;
+  percent: number;
+}
+
+export interface ReportBrandOption {
+  id: string;
+  pk: number;
+  name: string;
+}
+
 /** موديل خفيف داخل قائمة تفاصيل الموديلات المطابقة للفلاتر. */
 export interface FilteredModelItem {
   model_id: number;
@@ -2380,22 +2403,33 @@ export interface FilteredModelItem {
   model_type: string;
   gender: 'boys' | 'girls';
   image: string;
+  brand_id?: string;
+  brand_name?: string;
+  size_id?: string;
   size_category: string;
   garment_composition: string;
   composition_label: string;
+  status?: string;
   stage: string;
   stage_label: string;
+  routing_mode?: string;
   cut_pieces: number;
 }
 
 export interface ModelsReportResponse {
   metric: 'models' | 'pieces';
+  period?: 'all' | 'this_month' | '30d' | 'custom';
   date_from: string;
   date_to: string;
+  brand_id?: string;
+  brand_name?: string;
+  brands?: ReportBrandOption[];
   composition_filter: string;
   model_type_filter: string;
   stage_filter: string;
   active_stage: string;
+  active_milestone?: ReportMilestoneKey;
+  milestones?: ReportMilestoneItem[];
   size_categories: SizeCategoryReportRow[];
   composition_breakdown: ReportBreakdownItem[];
   stage_breakdown: ReportStageItem[];
@@ -2411,6 +2445,92 @@ export interface ModelsReportResponse {
     size_categories: number;
   };
   generated_at: string;
+}
+
+export type VelocityDepartmentKey = 'cutting' | 'printing' | 'sewing' | 'finishing' | 'dozens';
+export type VelocityUnitKey = 'pieces' | 'sets' | 'models' | 'dozens';
+export type VelocityPeriodKey = 'today' | '7d' | '30d' | 'this_month' | 'custom';
+export type VelocityGranularityKey = 'daily' | 'weekly' | 'monthly';
+
+export interface VelocitySeriesPoint {
+  key: string;
+  label: string;
+  full_label: string;
+  value: number;
+  models_count: number;
+}
+
+export interface VelocityBreakdownRow {
+  id: string;
+  date: string;
+  bucket_key: string;
+  model_id: number;
+  model_client_id: string;
+  model_code: string;
+  model_name: string;
+  brand_name: string;
+  workshop_or_actor: string;
+  part_label: string;
+  pieces: number;
+  sets: number;
+  dozens: number;
+  display_value: number;
+}
+
+export interface VelocityMonitorAnalytics {
+  department: VelocityDepartmentKey;
+  department_label: string;
+  unit: VelocityUnitKey;
+  unit_label: string;
+  unit_phrase: string;
+  period: VelocityPeriodKey;
+  period_label: string;
+  granularity: VelocityGranularityKey;
+  granularity_label: string;
+  date_from: string;
+  date_to: string;
+  brand_id: string;
+  brand_name: string;
+  summary: {
+    total: number;
+    daily_average: number;
+    peak: {
+      bucket_key: string;
+      date_label: string;
+      short_label?: string;
+      value: number;
+    } | null;
+    previous_period_total: number;
+    delta_percent: number | null;
+    distinct_models: number;
+    operations_count: number;
+  };
+  series: VelocitySeriesPoint[];
+  breakdown: VelocityBreakdownRow[];
+  generated_at: string;
+}
+
+export interface PinnedVelocityMonitor {
+  id: number;
+  title: string;
+  raw_title: string;
+  department: VelocityDepartmentKey;
+  department_label: string;
+  unit: VelocityUnitKey;
+  unit_label: string;
+  unit_phrase: string;
+  period: VelocityPeriodKey;
+  period_label: string;
+  granularity: VelocityGranularityKey;
+  granularity_label: string;
+  brand_id: string;
+  brand_name: string;
+  custom_date_from: string;
+  custom_date_to: string;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+  analytics?: VelocityMonitorAnalytics;
 }
 
 /** نقطة يومية في سلسلة قسم (تبويب الإنتاج والسرعة). */

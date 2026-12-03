@@ -80,14 +80,28 @@ const uniq = (values: Array<string | null | undefined>): string[] =>
 const normalizeCode = (value?: string | null): string => String(value || '').trim().toUpperCase();
 const safeHex = (value?: string | null): string =>
   /^#[0-9A-Fa-f]{6}$/.test(String(value || '').trim()) ? String(value).trim() : '#64748b';
+const normalizeArabic = (value?: string | number | null): string =>
+  String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\u0617-\u061A\u064B-\u0652\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي');
+
+const isGirlsModelType = (modelType?: string | null): boolean => {
+  const norm = normalizeArabic(modelType);
+  return norm.includes('بنات') || norm.includes('حريمي') || norm.includes('نسا');
+};
+
 const matchText = (query: string, values: Array<string | number | null | undefined>): boolean => {
-  const needle = query.trim().toLowerCase();
+  const needle = normalizeArabic(query);
   if (!needle) return true;
-  return values.some((value) => String(value ?? '').toLowerCase().includes(needle));
+  return values.some((value) => normalizeArabic(value).includes(needle));
 };
 
 const inputClass =
-  'w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 dark:placeholder-slate-500 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40';
+  'h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 px-3 text-sm text-slate-900 dark:text-slate-100 dark:placeholder-slate-500 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40';
 const cardClass = 'rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm';
 
 /** حركة إرجاع فائض قماش أو استرداد أو فرق تعديل بعد القص (تُخصم من الاستهلاك). */
@@ -194,6 +208,24 @@ const usePrintWindow = () => {
 
 type BreakdownItem = { label: string; qty: number; percent: number };
 
+type MaterialsQuickFilter = 'all' | 'fabric' | 'accessory' | 'low_stock';
+type MaterialsSortKey =
+  | 'most_consumed'
+  | 'most_girls'
+  | 'most_boys'
+  | 'highest_stock'
+  | 'lowest_stock'
+  | 'most_models';
+
+const MATERIALS_SORT_OPTIONS: Array<{ key: MaterialsSortKey; label: string }> = [
+  { key: 'most_consumed', label: 'الأكثر استهلاكاً (إجمالي الكيلو)' },
+  { key: 'most_girls', label: 'الأكثر استخداماً في البناتي' },
+  { key: 'most_boys', label: 'الأكثر استخداماً في الولادي' },
+  { key: 'highest_stock', label: 'الأكبر رصيداً في المخزن' },
+  { key: 'lowest_stock', label: 'الأقل رصيداً في المخزن (النواقص أولاً)' },
+  { key: 'most_models', label: 'الأكثر استخداماً في عدد الموديلات' }
+];
+
 type FabricColorAudit = {
   id: string;
   colorCode: string;
@@ -210,8 +242,11 @@ type FabricColorAudit = {
   /** عيوب القماش المسجلة عند إرجاع الفائض (لا تُضاف للرصيد ولا تُحسب استهلاكاً). */
   totalDefects: number;
   netConsumed: number;
+  girlsConsumed: number;
+  boysConsumed: number;
   remaining: number;
   reserved: number;
+  isLowStock: boolean;
   modelCodes: string[];
   sizeBreakdown: BreakdownItem[];
   typeBreakdown: BreakdownItem[];
@@ -231,8 +266,11 @@ type AccessoryAuditRow = {
   totalReceived: number;
   totalConsumed: number;
   totalReturned: number;
+  girlsConsumed: number;
+  boysConsumed: number;
   remaining: number;
   reserved: number;
+  isLowStock: boolean;
   modelCodes: string[];
   price: number | null;
   consumedValue: number | null;
@@ -354,7 +392,8 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
     accessoryItems,
     accessoryTransactions: stateAccessoryTransactions,
     canViewFabricPrices,
-    canViewAccessoryPrices
+    canViewAccessoryPrices,
+    globalSettings
   } = useApp();
   const [fullFabricTxns, setFullFabricTxns] = useState<FabricTransaction[] | null>(null);
   const [fullAccessoryTxns, setFullAccessoryTxns] = useState<typeof stateAccessoryTransactions | null>(null);
@@ -378,10 +417,16 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
   const accessoryTransactions = fullAccessoryTxns ?? stateAccessoryTransactions;
   const openPrint = usePrintWindow();
 
-  const [activeSection, setActiveSection] = useState<'fabric' | 'accessory'>('fabric');
+  const [quickFilter, setQuickFilter] = useState<MaterialsQuickFilter>('all');
+  const [sortBy, setSortBy] = useState<MaterialsSortKey>('most_consumed');
   const [search, setSearch] = useState('');
   const [supplierFilter, setSupplierFilter] = useState('all');
   const [materialFilter, setMaterialFilter] = useState('all');
+
+  const fabricLowThreshold = Number(globalSettings?.fabric_alert_threshold ?? 20);
+  const showFabricsSection = quickFilter !== 'accessory';
+  const showAccessoriesSection = quickFilter !== 'fabric';
+  const lowStockOnly = quickFilter === 'low_stock';
 
   const sizeById = useMemo(() => {
     const map = new Map<string, SizeDef>();
@@ -432,6 +477,8 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
             let returned = 0;
             let defects = 0;
             let net = 0;
+            let girlsConsumed = 0;
+            let boysConsumed = 0;
             let rawConsumedValue = 0;
             let weightedPriceNumerator = 0;
             let weightedPriceDenominator = 0;
@@ -465,6 +512,10 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
               const model = txn.model_id
                 ? modelById.get(String(txn.model_id))
                 : modelByCode.get(normalizeCode(code));
+              if (model) {
+                if (isGirlsModelType(model.model_type)) girlsConsumed += netQty;
+                else boysConsumed += netQty;
+              }
               const sizeName = model?.size_category_id
                 ? sizeById.get(String(model.size_category_id))?.name || 'فئة مقاس غير معروفة'
                 : 'بدون فئة مقاس';
@@ -502,6 +553,13 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
             const consumedValue = canViewFabricPrices()
               ? round2(Math.max(0, rawConsumedValue))
               : null;
+            const remQty = round2(color.quantity || 0);
+            const resQty = round2(color.reserved_quantity || 0);
+            const availableQty = Math.max(0, remQty - resQty);
+            const isLowStock =
+              fabricLowThreshold > 0
+                ? availableQty <= fabricLowThreshold || remQty <= fabricLowThreshold
+                : remQty <= 0;
 
             return {
               id: color.id,
@@ -518,8 +576,11 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
               totalReturned: round2(returned),
               totalDefects: round2(defects),
               netConsumed,
-              remaining: round2(color.quantity || 0),
-              reserved: round2(color.reserved_quantity || 0),
+              girlsConsumed: round2(Math.max(0, girlsConsumed)),
+              boysConsumed: round2(Math.max(0, boysConsumed)),
+              remaining: remQty,
+              reserved: resQty,
+              isLowStock,
               modelCodes: Array.from(codes).sort(),
               sizeBreakdown: buildBreakdown(sizeBucket),
               typeBreakdown: buildBreakdown(typeBucket)
@@ -538,12 +599,19 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
       });
 
     return groups;
-  }, [fabrics, fabricColors, fabricTransactions, models, sizeById, supplierById, canViewFabricPrices]);
+  }, [fabrics, fabricColors, fabricTransactions, models, sizeById, supplierById, canViewFabricPrices, fabricLowThreshold]);
 
 
 
   /* --------------------- accessories audit rows ---------------------- */
   const accessoryRows = useMemo<AccessoryAuditRow[]>(() => {
+    const modelById = new Map<string, DesignModel>();
+    const modelByCode = new Map<string, DesignModel>();
+    models.filter((model) => !model.is_deleted).forEach((model) => {
+      modelById.set(String(model.id), model);
+      modelByCode.set(normalizeCode(model.model_code), model);
+    });
+
     return accessoryItems
       .map<AccessoryAuditRow>((item) => {
         const txns = accessoryTransactions.filter(
@@ -554,6 +622,8 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
         const currentItemPrice = Number(item.price_per_unit || 0);
         let consumed = 0;
         let returned = 0;
+        let girlsConsumed = 0;
+        let boysConsumed = 0;
         let rawConsumedValue = 0;
         let weightedPriceNum = 0;
         let weightedPriceDen = 0;
@@ -563,6 +633,10 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
           const amount = Number(txn.amount || 0);
           const snapPrice = Number(txn.unit_price_snapshot || 0);
           const txnUnitPrice = snapPrice > 0 ? snapPrice : currentItemPrice;
+          const code = String(txn.model_code_ref || '').trim();
+          const model = txn.model_id
+            ? modelById.get(String(txn.model_id))
+            : modelByCode.get(normalizeCode(code));
           if (txn.operation === 'deduct') {
             consumed += amount;
             rawConsumedValue += amount * txnUnitPrice;
@@ -570,10 +644,18 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
               weightedPriceNum += amount * txnUnitPrice;
               weightedPriceDen += amount;
             }
-            if (txn.model_code_ref) codes.add(String(txn.model_code_ref).trim());
+            if (code) codes.add(code);
+            if (model) {
+              if (isGirlsModelType(model.model_type)) girlsConsumed += amount;
+              else boysConsumed += amount;
+            }
           } else if (isAccessoryReturn(txn.notes)) {
             returned += amount;
             rawConsumedValue -= amount * txnUnitPrice;
+            if (model) {
+              if (isGirlsModelType(model.model_type)) girlsConsumed -= amount;
+              else boysConsumed -= amount;
+            }
           }
         });
 
@@ -600,6 +682,12 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
             ? currentItemPrice
             : (item.price_per_unit ?? null)
           : null;
+        const remQty = round2(item.quantity || 0);
+        const resQty = round2(item.reserved_quantity || 0);
+        const minThr = Number(item.min_threshold ?? 10);
+        const availableQty = Math.max(0, remQty - resQty);
+        const isLowStock =
+          minThr > 0 ? availableQty <= minThr || remQty <= minThr : remQty <= 0;
 
         return {
           item,
@@ -608,8 +696,11 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
           totalReceived: round2(Number(item.quantity || 0) + net),
           totalConsumed: round2(consumed),
           totalReturned: round2(returned),
-          remaining: round2(item.quantity || 0),
-          reserved: round2(item.reserved_quantity || 0),
+          girlsConsumed: round2(Math.max(0, girlsConsumed)),
+          boysConsumed: round2(Math.max(0, boysConsumed)),
+          remaining: remQty,
+          reserved: resQty,
+          isLowStock,
           modelCodes: Array.from(codes).sort(),
           price,
           consumedValue: canViewAccessoryPrices() ? round2(Math.max(0, rawConsumedValue)) : null
@@ -618,7 +709,7 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
       .sort((a, b) => b.totalConsumed - a.totalConsumed);
   }, [accessoryItems, accessoryTransactions, models, supplierById, canViewAccessoryPrices]);
 
-  /* ---------------------------- filters ------------------------------ */
+  /* ---------------------------- filters & sorting -------------------- */
   const fabricMaterialOptions = useMemo(
     () => fabricGroups.map((group) => ({ id: group.fabricId, label: group.fabricName })),
     [fabricGroups]
@@ -628,12 +719,16 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
     [accessoryRows]
   );
   const supplierOptions = useMemo(() => {
-    const source =
-      activeSection === 'fabric'
+    const source = [
+      ...(showFabricsSection
         ? fabricGroups.flatMap((group) =>
             group.colors.map((color) => ({ id: color.supplierId, name: color.supplierName }))
           )
-        : accessoryRows.map((row) => ({ id: row.supplierId, name: row.supplierName }));
+        : []),
+      ...(showAccessoriesSection
+        ? accessoryRows.map((row) => ({ id: row.supplierId, name: row.supplierName }))
+        : [])
+    ];
     const map = new Map<string, string>();
     source.forEach((entry) => {
       if (entry.id) map.set(entry.id, entry.name);
@@ -641,32 +736,78 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
     return Array.from(map.entries())
       .map(([id, name]) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
-  }, [activeSection, fabricGroups, accessoryRows]);
+  }, [showFabricsSection, showAccessoriesSection, fabricGroups, accessoryRows]);
+
+  const compareFabricColor = (a: FabricColorAudit, b: FabricColorAudit): number => {
+    switch (sortBy) {
+      case 'most_girls':
+        return b.girlsConsumed - a.girlsConsumed || b.netConsumed - a.netConsumed;
+      case 'most_boys':
+        return b.boysConsumed - a.boysConsumed || b.netConsumed - a.netConsumed;
+      case 'highest_stock':
+        return b.remaining - a.remaining || b.netConsumed - a.netConsumed;
+      case 'lowest_stock':
+        return a.remaining - b.remaining || b.netConsumed - a.netConsumed;
+      case 'most_models':
+        return b.modelCodes.length - a.modelCodes.length || b.netConsumed - a.netConsumed;
+      case 'most_consumed':
+      default:
+        return b.netConsumed - a.netConsumed || b.totalConsumed - a.totalConsumed;
+    }
+  };
+
+  const groupSortMetric = (group: FabricAuditGroup): number => {
+    switch (sortBy) {
+      case 'most_girls':
+        return group.colors.reduce((s, c) => s + c.girlsConsumed, 0);
+      case 'most_boys':
+        return group.colors.reduce((s, c) => s + c.boysConsumed, 0);
+      case 'highest_stock':
+        return group.colors.reduce((s, c) => s + c.remaining, 0);
+      case 'lowest_stock':
+        return Math.min(...group.colors.map((c) => c.remaining));
+      case 'most_models':
+        return new Set(group.colors.flatMap((c) => c.modelCodes)).size;
+      case 'most_consumed':
+      default:
+        return group.colors.reduce((s, c) => s + c.netConsumed, 0);
+    }
+  };
 
   const filteredFabricGroups = useMemo(() => {
-    return fabricGroups
+    const list = fabricGroups
       .map((group) => ({
         ...group,
-        colors: group.colors.filter(
-          (color) =>
-            (materialFilter === 'all' || group.fabricId === materialFilter) &&
-            (supplierFilter === 'all' || color.supplierId === supplierFilter) &&
-            matchText(search, [
-              group.fabricName,
-              color.colorCode,
-              color.colorName,
-              color.supplierName,
-              color.modelCodes.join(' ')
-            ])
-        )
+        colors: group.colors
+          .filter(
+            (color) =>
+              (!lowStockOnly || color.isLowStock) &&
+              (quickFilter !== 'fabric' || materialFilter === 'all' || group.fabricId === materialFilter) &&
+              (supplierFilter === 'all' || color.supplierId === supplierFilter) &&
+              matchText(search, [
+                group.fabricName,
+                color.colorCode,
+                color.colorName,
+                color.supplierName,
+                color.modelCodes.join(' ')
+              ])
+          )
+          .sort(compareFabricColor)
       }))
       .filter((group) => group.colors.length > 0);
-  }, [fabricGroups, materialFilter, supplierFilter, search]);
+
+    return list.sort((a, b) => {
+      const ma = groupSortMetric(a);
+      const mb = groupSortMetric(b);
+      return sortBy === 'lowest_stock' ? ma - mb : mb - ma;
+    });
+  }, [fabricGroups, quickFilter, lowStockOnly, materialFilter, supplierFilter, search, sortBy]);
 
   const filteredAccessoryRows = useMemo(() => {
-    return accessoryRows.filter(
+    const list = accessoryRows.filter(
       (row) =>
-        (materialFilter === 'all' || row.item.type_name === materialFilter) &&
+        (!lowStockOnly || row.isLowStock) &&
+        (quickFilter !== 'accessory' || materialFilter === 'all' || row.item.type_name === materialFilter) &&
         (supplierFilter === 'all' || row.supplierId === supplierFilter) &&
         matchText(search, [
           row.item.code,
@@ -676,7 +817,34 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
           row.modelCodes.join(' ')
         ])
     );
-  }, [accessoryRows, materialFilter, supplierFilter, search]);
+
+    return [...list].sort((a, b) => {
+      switch (sortBy) {
+        case 'most_girls':
+          return b.girlsConsumed - a.girlsConsumed || b.totalConsumed - a.totalConsumed;
+        case 'most_boys':
+          return b.boysConsumed - a.boysConsumed || b.totalConsumed - a.totalConsumed;
+        case 'highest_stock':
+          return b.remaining - a.remaining || b.totalConsumed - a.totalConsumed;
+        case 'lowest_stock':
+          return a.remaining - b.remaining || b.totalConsumed - a.totalConsumed;
+        case 'most_models':
+          return b.modelCodes.length - a.modelCodes.length || b.totalConsumed - a.totalConsumed;
+        case 'most_consumed':
+        default:
+          return b.totalConsumed - a.totalConsumed;
+      }
+    });
+  }, [accessoryRows, quickFilter, lowStockOnly, materialFilter, supplierFilter, search, sortBy]);
+
+  const lowStockCount = useMemo(() => {
+    const lowFabrics = fabricGroups.reduce(
+      (sum, g) => sum + g.colors.filter((c) => c.isLowStock).length,
+      0
+    );
+    const lowAccs = accessoryRows.filter((r) => r.isLowStock).length;
+    return lowFabrics + lowAccs;
+  }, [fabricGroups, accessoryRows]);
 
   /* ---------------------------- totals ------------------------------- */
   const fabricTotals = useMemo(() => {
@@ -729,13 +897,18 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
   const printMaterialsReportRef = useRef<() => void>(() => {});
   const printMaterialsReport = () => {
     const title =
-      activeSection === 'fabric'
+      quickFilter === 'fabric'
         ? 'تقرير الخامات — الأقمشة والألوان'
-        : 'تقرير الخامات — الإكسسوارات ومستلزمات التشغيل';
+        : quickFilter === 'accessory'
+        ? 'تقرير الخامات — الإكسسوارات ومستلزمات التشغيل'
+        : quickFilter === 'low_stock'
+        ? 'تقرير الخامات — نواقص المخزون'
+        : 'تقرير الخامات والاستهلاك الشامل';
     const showFabricPrices = canViewFabricPrices();
     const showAccessoryPrices = canViewAccessoryPrices();
 
-    if (activeSection === 'fabric') {
+    let bodyParts = '';
+    if (showFabricsSection) {
       const priceHeads = showFabricPrices ? '<th>سعر الوحدة</th><th>قيمة المتبقي</th>' : '';
       const groupHtml = filteredFabricGroups
         .map((group) => {
@@ -776,62 +949,59 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
         })
         .join('');
 
-      openPrint(
-        title,
-        `<div class="cards">
+      bodyParts += `<h2>الأقمشة والألوان</h2>
+        <div class="cards">
           <div class="card">عدد الأقمشة<b>${fmt(fabricTotals.fabrics)}</b></div>
           <div class="card">عدد الألوان<b>${fmt(fabricTotals.colors)}</b></div>
           <div class="card">إجمالي المستهلك<b>${escapeHtml(formatUnitQty(fabricTotals.consumed))}</b></div>
           <div class="card">إجمالي العيوب<b>${escapeHtml(formatUnitQty(fabricTotals.defects))}</b></div>
           <div class="card">إجمالي المتبقي<b>${escapeHtml(formatUnitQty(fabricTotals.remaining))}</b></div>
         </div>
-        ${groupHtml || '<p class="muted">لا توجد بيانات مطابقة للفلاتر الحالية.</p>'}`,
-        'landscape'
-      );
-      return;
+        ${groupHtml || '<p class="muted">لا توجد أقمشة مطابقة للفلاتر الحالية.</p>'}`;
     }
 
-    const priceHeads = showAccessoryPrices ? '<th>سعر الوحدة</th><th>قيمة المستهلك</th>' : '';
-    const rows = filteredAccessoryRows
-      .map((row) => {
-        const priceCells = showAccessoryPrices
-          ? `<td class="num">${money(row.price)}</td><td class="num">${money(row.consumedValue)}</td>`
-          : '';
-        return `<tr>
-          <td>${escapeHtml(row.item.type_name)}</td>
-          <td>${escapeHtml(row.item.code)}</td>
-          <td>${escapeHtml(row.item.name)}</td>
-          <td>${escapeHtml(row.item.unit || '')}</td>
-          <td>${escapeHtml(row.supplierName)}</td>
-          <td class="num">${fmt(row.totalReceived)}</td>
-          <td class="num">${fmt(row.totalConsumed)}</td>
-          <td class="num">${fmt(row.totalReturned)}</td>
-          <td class="num">${fmt(row.remaining)}</td>
-          <td class="num">${fmt(row.reserved)}</td>
-          <td>${escapeHtml(row.modelCodes.join('، ') || '—')}</td>
-          ${priceCells}
-        </tr>`;
-      })
-      .join('');
+    if (showAccessoriesSection) {
+      const priceHeads = showAccessoryPrices ? '<th>سعر الوحدة</th><th>قيمة المستهلك</th>' : '';
+      const rows = filteredAccessoryRows
+        .map((row) => {
+          const priceCells = showAccessoryPrices
+            ? `<td class="num">${money(row.price)}</td><td class="num">${money(row.consumedValue)}</td>`
+            : '';
+          return `<tr>
+            <td>${escapeHtml(row.item.type_name)}</td>
+            <td>${escapeHtml(row.item.code)}</td>
+            <td>${escapeHtml(row.item.name)}</td>
+            <td>${escapeHtml(row.item.unit || '')}</td>
+            <td>${escapeHtml(row.supplierName)}</td>
+            <td class="num">${fmt(row.totalReceived)}</td>
+            <td class="num">${fmt(row.totalConsumed)}</td>
+            <td class="num">${fmt(row.totalReturned)}</td>
+            <td class="num">${fmt(row.remaining)}</td>
+            <td class="num">${fmt(row.reserved)}</td>
+            <td>${escapeHtml(row.modelCodes.join('، ') || '—')}</td>
+            ${priceCells}
+          </tr>`;
+        })
+        .join('');
 
-    openPrint(
-      title,
-      `<div class="cards">
-        <div class="card">عدد الإكسسوارات<b>${fmt(accessoryTotals.items)}</b></div>
-        <div class="card">إجمالي المستهلك<b>${escapeHtml(formatUnitQty(accessoryTotals.consumed))}</b></div>
-        <div class="card">إجمالي المتبقي<b>${escapeHtml(formatUnitQty(accessoryTotals.remaining))}</b></div>
-        <div class="card">المحجوز<b>${escapeHtml(formatUnitQty(accessoryTotals.reserved))}</b></div>
-      </div>
-      <table>
-        <thead><tr>
-          <th>الفئة</th><th>الكود</th><th>الاسم</th><th>الوحدة</th><th>المورد</th>
-          <th>الوارد</th><th>المستهلك</th><th>المرتجع</th><th>المتبقي</th><th>المحجوز</th>
-          <th>الموديلات المستخدمة</th>${priceHeads}
-        </tr></thead>
-        <tbody>${rows || '<tr><td colspan="13">لا توجد بيانات مطابقة للفلاتر الحالية.</td></tr>'}</tbody>
-      </table>`,
-      'landscape'
-    );
+      bodyParts += `<h2>الإكسسوارات ومستلزمات التشغيل</h2>
+        <div class="cards">
+          <div class="card">عدد الإكسسوارات<b>${fmt(accessoryTotals.items)}</b></div>
+          <div class="card">إجمالي المستهلك<b>${escapeHtml(formatUnitQty(accessoryTotals.consumed))}</b></div>
+          <div class="card">إجمالي المتبقي<b>${escapeHtml(formatUnitQty(accessoryTotals.remaining))}</b></div>
+          <div class="card">المحجوز<b>${escapeHtml(formatUnitQty(accessoryTotals.reserved))}</b></div>
+        </div>
+        <table>
+          <thead><tr>
+            <th>الفئة</th><th>الكود</th><th>الاسم</th><th>الوحدة</th><th>المورد</th>
+            <th>الوارد</th><th>المستهلك</th><th>المرتجع</th><th>المتبقي</th><th>المحجوز</th>
+            <th>الموديلات المستخدمة</th>${priceHeads}
+          </tr></thead>
+          <tbody>${rows || '<tr><td colspan="13">لا توجد بيانات مطابقة للفلاتر الحالية.</td></tr>'}</tbody>
+        </table>`;
+    }
+
+    openPrint(title, bodyParts || '<p class="muted">لا توجد بيانات.</p>', 'landscape');
   };
   printMaterialsReportRef.current = printMaterialsReport;
 
@@ -843,11 +1013,11 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
 
   return (
     <div className="space-y-5">
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="text-[11px] font-semibold tracking-wide text-emerald-700 dark:text-emerald-400">مركز تقارير الخامات</p>
-            <h2 className="mt-1 text-xl font-bold text-slate-900 dark:text-slate-100">تقارير الخامات والاستهلاك</h2>
+            <h2 className="mt-1 text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100">الخامات والاستهلاك</h2>
             <p className="mt-1 max-w-2xl text-xs leading-6 text-slate-600 dark:text-slate-300">
               متابعة الأقمشة والألوان والإكسسوارات: الوارد، الصرف للموديلات، المرتجعات، المتبقي، وتوزيع الاستهلاك
               على فئات المقاسات وأنواع الموديلات.
@@ -861,87 +1031,152 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
             <Printer size={16} /> طباعة التقرير (A4)
           </button>
         </div>
-        <div className="mt-4 inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
-          <button
-            type="button"
-            onClick={() => {
-              setActiveSection('fabric');
-              setMaterialFilter('all');
-              setSupplierFilter('all');
-            }}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
-              activeSection === 'fabric'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
-            }`}
-          >
-            <Palette size={14} /> الأقمشة والألوان
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveSection('accessory');
-              setMaterialFilter('all');
-              setSupplierFilter('all');
-            }}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
-              activeSection === 'accessory'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
-            }`}
-          >
-            <Tag size={14} /> الإكسسوارات
-          </button>
+
+        {/* Quick Filter Pills: الكل | الأقمشة | الإكسسوارات | مخزون منخفض */}
+        <div className="flex flex-wrap items-center gap-2">
+          {(
+            [
+              { key: 'all' as MaterialsQuickFilter, label: 'الكل', icon: Layers },
+              { key: 'fabric' as MaterialsQuickFilter, label: 'الأقمشة', icon: Palette },
+              { key: 'accessory' as MaterialsQuickFilter, label: 'الإكسسوارات', icon: Tag },
+              { key: 'low_stock' as MaterialsQuickFilter, label: 'مخزون منخفض', icon: AlertTriangle }
+            ] as const
+          ).map((pill) => {
+            const Icon = pill.icon;
+            const active = quickFilter === pill.key;
+            const isLow = pill.key === 'low_stock';
+            return (
+              <button
+                key={pill.key}
+                type="button"
+                onClick={() => {
+                  setQuickFilter(pill.key);
+                  setMaterialFilter('all');
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
+                  active
+                    ? isLow
+                      ? 'bg-amber-500 text-white shadow-sm'
+                      : 'bg-indigo-600 text-white shadow-sm'
+                    : isLow
+                    ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 hover:bg-amber-100 dark:hover:bg-amber-950/60'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                <Icon size={14} />
+                <span>{pill.label}</span>
+                {isLow && lowStockCount > 0 ? (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-black tabular-nums ${
+                      active
+                        ? 'bg-white/25 text-white'
+                        : 'bg-amber-200/80 dark:bg-amber-900/70 text-amber-900 dark:text-amber-200'
+                    }`}
+                  >
+                    {fmt(lowStockCount)}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
         </div>
       </div>
 
+      {/* Unified Search + Sort By + Supplier/Material Filters */}
       <div className={`${cardClass} p-4`}>
-        <div className="grid gap-3 md:grid-cols-3">
-          <label className="relative block">
-            <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="ابحث باسم الخامة أو اللون أو المورد أو كود الموديل"
-              className={`${inputClass} pr-9`}
-            />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 items-end">
+          <label className="block sm:col-span-2 lg:col-span-1">
+            <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+              بحث موحّد (خامة / لون / كود)
+            </span>
+            <div className="relative">
+              <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="اسم القماش، اللون، الكود، أو الموديل..."
+                className={`${inputClass} pr-9`}
+              />
+            </div>
           </label>
-          <select value={supplierFilter} onChange={(event) => setSupplierFilter(event.target.value)} className={inputClass}>
-            <option value="all">كل الموردين</option>
-            {supplierOptions.map((supplier) => (
-              <option key={supplier.id} value={supplier.id}>
-                {supplier.name}
-              </option>
-            ))}
-          </select>
-          <select value={materialFilter} onChange={(event) => setMaterialFilter(event.target.value)} className={inputClass}>
-            <option value="all">{activeSection === 'fabric' ? 'كل أنواع الأقمشة' : 'كل فئات الإكسسوار'}</option>
-            {activeSection === 'fabric'
-              ? fabricMaterialOptions.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.label}
-                  </option>
-                ))
-              : accessoryMaterialOptions.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-          </select>
+
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+              ترتيب حسب
+            </span>
+            <select
+              value={sortBy}
+              onChange={(event) => setSortBy(event.target.value as MaterialsSortKey)}
+              className={inputClass}
+            >
+              {MATERIALS_SORT_OPTIONS.map((opt) => (
+                <option key={opt.key} value={opt.key}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+              المورد
+            </span>
+            <select value={supplierFilter} onChange={(event) => setSupplierFilter(event.target.value)} className={inputClass}>
+              <option value="all">كل الموردين</option>
+              {supplierOptions.map((supplier) => (
+                <option key={supplier.id} value={supplier.id}>
+                  {supplier.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {(quickFilter === 'fabric' || quickFilter === 'accessory') ? (
+            <label className="block">
+              <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+                {quickFilter === 'fabric' ? 'نوع القماش' : 'فئة الإكسسوار'}
+              </span>
+              <select value={materialFilter} onChange={(event) => setMaterialFilter(event.target.value)} className={inputClass}>
+                <option value="all">{quickFilter === 'fabric' ? 'كل أنواع الأقمشة' : 'كل فئات الإكسسوار'}</option>
+                {quickFilter === 'fabric'
+                  ? fabricMaterialOptions.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.label}
+                      </option>
+                    ))
+                  : accessoryMaterialOptions.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))}
+              </select>
+            </label>
+          ) : (
+            <div className="flex h-10 items-center justify-between rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 px-3 text-xs text-slate-600 dark:text-slate-300 tabular-nums">
+              <span>{fmt(fabricTotals.colors)} لون قماش</span>
+              <span className="text-slate-300 dark:text-slate-700">|</span>
+              <span>{fmt(accessoryTotals.items)} إكسسوار</span>
+            </div>
+          )}
         </div>
+
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-          <span>
-            {activeSection === 'fabric'
+          <span className="tabular-nums">
+            {showFabricsSection && showAccessoriesSection
+              ? `${fmt(fabricTotals.fabrics)} قماش (${fmt(fabricTotals.colors)} لون) • ${fmt(accessoryTotals.items)} إكسسوار مطابق`
+              : showFabricsSection
               ? `${fmt(fabricTotals.fabrics)} قماش • ${fmt(fabricTotals.colors)} لون مطابق`
               : `${fmt(accessoryTotals.items)} إكسسوار مطابق`}
           </span>
-          {search || supplierFilter !== 'all' || materialFilter !== 'all' ? (
+          {search || supplierFilter !== 'all' || materialFilter !== 'all' || sortBy !== 'most_consumed' || quickFilter !== 'all' ? (
             <button
               type="button"
               onClick={() => {
                 setSearch('');
                 setSupplierFilter('all');
                 setMaterialFilter('all');
+                setSortBy('most_consumed');
+                setQuickFilter('all');
               }}
               className="inline-flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 px-2.5 py-1 font-semibold text-slate-700 dark:text-slate-200 transition cursor-pointer"
             >
@@ -951,9 +1186,9 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
         </div>
       </div>
 
-
+      {/* KPI Tiles */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {activeSection === 'fabric' ? (
+        {showFabricsSection && !showAccessoriesSection ? (
           <>
             <StatTile
               label="الأقمشة / الألوان"
@@ -983,7 +1218,7 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
               tone="emerald"
             />
           </>
-        ) : (
+        ) : !showFabricsSection && showAccessoriesSection ? (
           <>
             <StatTile
               label="عدد الإكسسوارات"
@@ -1013,11 +1248,42 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
               tone="emerald"
             />
           </>
+        ) : (
+          <>
+            <StatTile
+              label="الأقمشة / الألوان"
+              value={`${fmt(fabricTotals.fabrics)} / ${fmt(fabricTotals.colors)}`}
+              hint="مطابق للفلاتر الحالية"
+              icon={<Palette size={16} />}
+              tone="indigo"
+            />
+            <StatTile
+              label="صافي استهلاك القماش"
+              value={formatUnitQty(fabricTotals.consumed)}
+              hint={`المتبقي: ${formatUnitQty(fabricTotals.remaining)}`}
+              icon={<Scissors size={16} />}
+              tone="rose"
+            />
+            <StatTile
+              label="الإكسسوارات المطابقة"
+              value={fmt(accessoryTotals.items)}
+              hint={`مستهلك: ${formatUnitQty(accessoryTotals.consumed)}`}
+              icon={<Tag size={16} />}
+              tone="emerald"
+            />
+            <StatTile
+              label="أصناف مخزون منخفض"
+              value={fmt(lowStockCount)}
+              hint="أقمشة وإكسسوارات وصلت لحد التنبيه"
+              icon={<AlertTriangle size={16} />}
+              tone="amber"
+            />
+          </>
         )}
       </div>
 
-
-      {activeSection === 'fabric' ? (
+      {/* Fabrics Section */}
+      {showFabricsSection && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">تفاصيل الأقمشة والألوان</h3>
@@ -1072,9 +1338,16 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
                               <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">المورد: {color.supplierName}</p>
                             </div>
                           </div>
-                          <span className="shrink-0 rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-1 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
-                            {color.unit}
-                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {color.isLowStock && (
+                              <span className="rounded-md border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                                مخزون منخفض
+                              </span>
+                            )}
+                            <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-1 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                              {color.unit}
+                            </span>
+                          </div>
                         </div>
 
                         <div className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
@@ -1095,7 +1368,6 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
                             <AlertTriangle size={11} /> عيوب قماش مسجلة: {fmt(color.totalDefects)} {color.unit}
                           </p>
                         ) : null}
-
 
                         <div className="mt-3">
                           <p className="mb-1 text-[10px] font-semibold text-slate-500 dark:text-slate-400">الموديلات المستخدمة</p>
@@ -1126,7 +1398,10 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
             })
           )}
         </div>
-      ) : (
+      )}
+
+      {/* Accessories Section */}
+      {showAccessoriesSection && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">تفاصيل الإكسسوارات ومستلزمات التشغيل</h3>
@@ -1164,7 +1439,14 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
                         </td>
                         <td className={`${tdClass} font-semibold text-slate-500 dark:text-slate-400`}>{row.item.code}</td>
                         <td className={tdClass}>
-                          <p className="font-semibold text-slate-800 dark:text-slate-100">{row.item.name}</p>
+                          <div className="flex items-center gap-1.5">
+                            <p className="font-semibold text-slate-800 dark:text-slate-100">{row.item.name}</p>
+                            {row.isLowStock && (
+                              <span className="rounded bg-amber-100 dark:bg-amber-950/60 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-800 dark:text-amber-300">
+                                منخفض
+                              </span>
+                            )}
+                          </div>
                           <p className="text-[10px] text-slate-400">الوحدة: {row.item.unit || '—'}</p>
                         </td>
                         <td className={tdClass}>{row.supplierName}</td>
