@@ -1023,13 +1023,11 @@ class GlobalSettingsViewSet(viewsets.ViewSet):
             if 'company_name' in data and data['company_name'] is not None:
                 clean_company_name = str(data['company_name']).strip()[:120] or 'Joneer'
                 obj.company_name = clean_company_name
-                if 'site_name' not in data:
-                    obj.site_name = clean_company_name
-            if 'site_name' in data and data['site_name'] is not None:
+                obj.site_name = clean_company_name
+            elif 'site_name' in data and data['site_name'] is not None:
                 clean_site_name = str(data['site_name']).strip() or 'نظام إدارة المصنع'
                 obj.site_name = clean_site_name
-                if 'company_name' not in data:
-                    obj.company_name = clean_site_name[:120]
+                obj.company_name = clean_site_name[:120]
             if 'company_subtitle' in data and data['company_subtitle'] is not None:
                 obj.company_subtitle = str(data['company_subtitle']).strip()[:160]
             if 'company_phone' in data and data['company_phone'] is not None:
@@ -1057,6 +1055,24 @@ class GlobalSettingsViewSet(viewsets.ViewSet):
                     extracted_key = extract_r2_key_from_url(clean_url)
                     obj.company_logo = extracted_key if is_valid_public_image_key(extracted_key) else clean_url
                     obj.logo = clean_url or '🏭'
+            if 'company_logo_dark' in data and data['company_logo_dark'] is not None:
+                raw_cld = str(data['company_logo_dark']).strip()
+                if is_embedded_image(raw_cld):
+                    return Response(
+                        {'detail': 'يرجى رفع شعار الوضع الداكن عبر أداة الرفع السحابي (R2) وليس بصيغة Base64.'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                if not raw_cld:
+                    old_dark_key = (obj.company_logo_dark or '').strip()
+                    obj.company_logo_dark = ''
+                    if old_dark_key:
+                        delete_branding_logo_object(old_dark_key)
+                elif is_valid_public_image_key(raw_cld):
+                    obj.company_logo_dark = raw_cld
+                else:
+                    clean_url = clean_image_value(raw_cld, 'settings', 'شعار الوضع الداكن')
+                    extracted_key = extract_r2_key_from_url(clean_url)
+                    obj.company_logo_dark = extracted_key if is_valid_public_image_key(extracted_key) else clean_url
             if 'logo' in data and data['logo'] is not None:
                 raw_logo = str(data['logo']).strip()
                 cleaned_logo = clean_image_value(raw_logo, 'settings', 'شعار الموقع') or '🏭'
@@ -1187,13 +1203,14 @@ class PublicBrandingView(APIView):
         ver = get_cache_version('branding', ttl_seconds=60)
         stamp = obj.updated_at.isoformat() if obj.updated_at else ''
         etag = build_etag(
-            'branding-v1',
+            'branding-v2',
             ver,
             stamp,
             obj.company_name,
             obj.site_name,
             obj.company_subtitle,
             obj.company_logo,
+            obj.company_logo_dark,
             obj.logo,
             obj.company_phone,
             obj.company_address,
@@ -1243,6 +1260,12 @@ class PublicBrandingView(APIView):
         if 'company_address' in data and data['company_address'] is not None:
             obj.company_address = str(data['company_address']).strip()[:240]
 
+        if 'footer_title' in data and data['footer_title'] is not None:
+            obj.footer_title = str(data['footer_title']).strip()[:255]
+
+        if 'copyright_text' in data and data['copyright_text'] is not None:
+            obj.copyright_text = str(data['copyright_text']).strip()[:255]
+
         if 'company_logo' in data and data['company_logo'] is not None:
             raw_logo = str(data['company_logo']).strip()
             if is_embedded_image(raw_logo):
@@ -1268,6 +1291,29 @@ class PublicBrandingView(APIView):
                 extracted = extract_r2_key_from_url(clean_url)
                 obj.company_logo = extracted if is_valid_public_image_key(extracted) else clean_url
                 obj.logo = clean_url or '🏭'
+
+        if 'company_logo_dark' in data and data['company_logo_dark'] is not None:
+            raw_dark = str(data['company_logo_dark']).strip()
+            if is_embedded_image(raw_dark):
+                return Response(
+                    {'detail': 'ممنوع حفظ شعار الوضع الداكن بصيغة Base64. يرجى رفعه عبر /api/branding/logo/ إلى التخزين السحابي.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if not raw_dark:
+                old_dark_key = (obj.company_logo_dark or '').strip()
+                obj.company_logo_dark = ''
+                if old_dark_key:
+                    delete_branding_logo_object(old_dark_key)
+            elif is_valid_public_image_key(raw_dark):
+                obj.company_logo_dark = raw_dark
+            else:
+                try:
+                    clean_url = clean_image_value(raw_dark, 'settings', 'شعار الوضع الداكن')
+                except ValidationError as exc:
+                    detail = ' '.join(exc.messages) if hasattr(exc, 'messages') else str(exc)
+                    return Response({'detail': detail}, status=status.HTTP_400_BAD_REQUEST)
+                extracted = extract_r2_key_from_url(clean_url)
+                obj.company_logo_dark = extracted if is_valid_public_image_key(extracted) else clean_url
 
         if not is_sudo_account(profile):
             obj.updated_by = profile.real_name or profile.username
@@ -1303,12 +1349,26 @@ class PublicBrandingView(APIView):
 
 class BrandingLogoView(APIView):
     """
-    Admin-only factory logo management (/api/branding/logo/):
+    Admin-only dual factory logo management (/api/branding/logo/):
+      - Accepts `variant="light" | "dark"` (default "light") via form field, JSON body, or query param.
       - POST: uploads factory logo to Cloudflare R2 (never Base64 in DB), stores R2 key
-        in GlobalSettings.company_logo, invalidates ETag immediately, logs AuditLog.
-      - DELETE: removes factory logo from R2/storage and resets to default emblem.
+        in GlobalSettings.company_logo (light) or company_logo_dark (dark), invalidates ETag immediately, logs AuditLog.
+      - DELETE: removes the requested logo variant from R2/storage cleanly and bumps cache + AuditLog.
     """
     permission_classes = [IsAuthenticatedProfile]
+
+    @staticmethod
+    def _resolve_variant(request) -> str:
+        raw = ''
+        if hasattr(request, 'data') and isinstance(request.data, dict):
+            raw = str(request.data.get('variant') or '').strip().lower()
+        elif hasattr(request, 'data') and hasattr(request.data, 'get'):
+            raw = str(request.data.get('variant') or '').strip().lower()
+        if not raw:
+            raw = str(request.query_params.get('variant') or '').strip().lower()
+        if not raw:
+            return 'light'
+        return raw
 
     def post(self, request):
         ensure_initial_seed()
@@ -1317,6 +1377,13 @@ class BrandingLogoView(APIView):
             return Response(
                 {'detail': 'ليس لديك صلاحية رفع أو تعديل شعار المصنع.'},
                 status=status.HTTP_403_FORBIDDEN,
+            )
+
+        variant = self._resolve_variant(request)
+        if variant not in ('light', 'dark'):
+            return Response(
+                {'detail': 'قيمة variant غير صالحة. القيم المسموحة: light أو dark.'},
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
         uploaded = request.FILES.get('file') or request.FILES.get('logo')
@@ -1338,12 +1405,23 @@ class BrandingLogoView(APIView):
             )
 
         obj = GlobalSettings.get_solo()
-        old_key = (obj.company_logo or '').strip()
         new_key = str(uploaded_meta.get('key') or '').strip()
         new_url = str(uploaded_meta.get('url') or '').strip() or resolve_branding_logo_url(new_key)
 
-        obj.company_logo = new_key
-        obj.logo = new_url or '🏭'
+        if variant == 'dark':
+            old_key = (obj.company_logo_dark or '').strip()
+            obj.company_logo_dark = new_key
+            field_name = 'company_logo_dark'
+            field_label = 'شعار المصنع (الوضع الداكن)'
+            action_details = f'رفع وتحديث شعار الوضع الداكن للمصنع ({getattr(uploaded, "name", "logo-dark")})'
+        else:
+            old_key = (obj.company_logo or '').strip()
+            obj.company_logo = new_key
+            obj.logo = new_url or '🏭'
+            field_name = 'company_logo'
+            field_label = 'شعار المصنع (الوضع الفاتح والمطبوعات)'
+            action_details = f'رفع وتحديث شعار المصنع ({getattr(uploaded, "name", "logo")})'
+
         if not is_sudo_account(profile):
             obj.updated_by = profile.real_name or profile.username
         obj.save()
@@ -1357,24 +1435,24 @@ class BrandingLogoView(APIView):
             section='الإعدادات',
             action_type='settings',
             target_name='شعار المصنع (White-Label)',
-            details=f'رفع وتحديث شعار المصنع ({getattr(uploaded, "name", "logo")})',
+            details=action_details,
             changes=[
                 {
-                    'field': 'company_logo',
-                    'label': 'شعار المصنع',
+                    'field': field_name,
+                    'label': field_label,
                     'old': 'موجود' if old_key else 'افتراضي',
                     'new': new_key,
                 }
             ],
             user=profile,
         )
-        return Response(
-            {
-                **serialize_public_branding(obj),
-                'company_logo_key': new_key,
-            },
-            status=status.HTTP_200_OK,
-        )
+        resp_payload = {
+            **serialize_public_branding(obj),
+            'variant': variant,
+            'company_logo_key': (obj.company_logo or '').strip(),
+            'company_logo_dark_key': (obj.company_logo_dark or '').strip(),
+        }
+        return Response(resp_payload, status=status.HTTP_200_OK)
 
     def delete(self, request):
         ensure_initial_seed()
@@ -1385,19 +1463,46 @@ class BrandingLogoView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        obj = GlobalSettings.get_solo()
-        old_key = (obj.company_logo or '').strip()
-        old_logo = (obj.logo or '').strip()
-        obj.company_logo = ''
-        obj.logo = '🏭'
-        if not is_sudo_account(profile):
-            obj.updated_by = profile.real_name or profile.username
-        obj.save()
+        variant = self._resolve_variant(request)
+        if variant not in ('light', 'dark'):
+            return Response(
+                {'detail': 'قيمة variant غير صالحة. القيم المسموحة: light أو dark.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
-        if old_key:
-            delete_branding_logo_object(old_key)
-        elif old_logo and old_logo != '🏭':
-            delete_branding_logo_object(old_logo)
+        obj = GlobalSettings.get_solo()
+        if variant == 'dark':
+            old_key = (obj.company_logo_dark or '').strip()
+            obj.company_logo_dark = ''
+            if not is_sudo_account(profile):
+                obj.updated_by = profile.real_name or profile.username
+            obj.save()
+
+            if old_key:
+                delete_branding_logo_object(old_key)
+
+            field_name = 'company_logo_dark'
+            field_label = 'شعار المصنع (الوضع الداكن)'
+            old_display = old_key or 'افتراضي'
+            action_details = 'إزالة شعار الوضع الداكن للمصنع'
+        else:
+            old_key = (obj.company_logo or '').strip()
+            old_logo = (obj.logo or '').strip()
+            obj.company_logo = ''
+            obj.logo = '🏭'
+            if not is_sudo_account(profile):
+                obj.updated_by = profile.real_name or profile.username
+            obj.save()
+
+            if old_key:
+                delete_branding_logo_object(old_key)
+            elif old_logo and old_logo != '🏭':
+                delete_branding_logo_object(old_logo)
+
+            field_name = 'company_logo'
+            field_label = 'شعار المصنع (الوضع الفاتح والمطبوعات)'
+            old_display = old_key or ('موجود' if old_logo and old_logo != '🏭' else 'افتراضي')
+            action_details = 'إزالة شعار المصنع واستعادة الشعار الافتراضي'
 
         bump_cache_version('branding', 'state')
         log_action(
@@ -1405,18 +1510,24 @@ class BrandingLogoView(APIView):
             section='الإعدادات',
             action_type='settings',
             target_name='شعار المصنع (White-Label)',
-            details='إزالة شعار المصنع واستعادة الشعار الافتراضي',
+            details=action_details,
             changes=[
                 {
-                    'field': 'company_logo',
-                    'label': 'شعار المصنع',
-                    'old': old_key or ('موجود' if old_logo and old_logo != '🏭' else 'افتراضي'),
+                    'field': field_name,
+                    'label': field_label,
+                    'old': old_display,
                     'new': 'افتراضي',
                 }
             ],
             user=profile,
         )
-        return Response(serialize_public_branding(obj), status=status.HTTP_200_OK)
+        return Response(
+            {
+                **serialize_public_branding(obj),
+                'variant': variant,
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 class RoleViewSet(BasePermViewSet):

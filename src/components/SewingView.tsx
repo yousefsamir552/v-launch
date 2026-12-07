@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { makeIdempotentRequestId } from '../context/appContextTypes';
 import {
@@ -80,7 +80,17 @@ const PART_CARD_STYLES: Record<string, { accentColor: string; badgeColor: string
   }
 };
 
-export const SewingView: React.FC = () => {
+interface SewingViewProps {
+  initialModelId?: string;
+  initialModelTrigger?: number;
+  onClearInitialModel?: () => void;
+}
+
+export const SewingView: React.FC<SewingViewProps> = ({
+  initialModelId,
+  initialModelTrigger,
+  onClearInitialModel
+}) => {
   const { 
     models, 
     getModelParts,
@@ -114,7 +124,44 @@ export const SewingView: React.FC = () => {
   } | null>(null);
   const [pieceFilter, setPieceFilter] = useState<'all' | GarmentPart>('all');
   const [showCompleted, setShowCompleted] = useState(false);
-  const effectiveShowCompleted = showCompleted && canViewPreviousModels();
+  const [deepLinkCompletedOverride, setDeepLinkCompletedOverride] = useState(false);
+  const effectiveShowCompleted =
+    (showCompleted && canViewPreviousModels()) || deepLinkCompletedOverride;
+  const lastHandledSewingDeepLinkRef = useRef<string>('');
+
+  useEffect(() => {
+    const key = String(initialModelId || '').trim();
+    if (!key || !models.length) return;
+    const token = `${key}#${initialModelTrigger || 0}`;
+    if (lastHandledSewingDeepLinkRef.current === token) return;
+
+    const matched = models.find(
+      (m) =>
+        !m.is_deleted &&
+        (String(m.id) === key || String(m.model_code || '').trim() === key)
+    );
+    if (!matched) return;
+    lastHandledSewingDeepLinkRef.current = token;
+
+    const hasActiveDispatch = sewingDispatches.some(
+      (d) => d.model_id === matched.id && d.status !== 'تم الاستلام'
+    );
+    const stages = getPartStages(matched.id);
+    const hasReadyPart = getModelParts(matched.id).some(
+      (part) => (stages[part] || 'cutting') === 'sewing'
+    );
+
+    setPieceFilter('all');
+    setSearchTerm(matched.model_code);
+    if (!hasActiveDispatch && !hasReadyPart) {
+      setShowCompleted(true);
+      setDeepLinkCompletedOverride(true);
+    } else {
+      setShowCompleted(false);
+      setDeepLinkCompletedOverride(false);
+    }
+    onClearInitialModel?.();
+  }, [initialModelId, initialModelTrigger, models, sewingDispatches]);
 
   // Modal State for Dispatching to Sewing Workshop
   const [showDispatchModal, setShowDispatchModal] = useState(false);
@@ -160,6 +207,18 @@ export const SewingView: React.FC = () => {
     printAccessoryIssueOrder({
       siteName: globalSettings?.site_name,
       logo: globalSettings?.logo,
+      subBrand:
+        model.factory_name || model.factory_logo_url
+          ? {
+              name: model.factory_name,
+              logoUrl: model.factory_logo_url,
+              subtitle: model.factory_subtitle,
+              phone: model.factory_phone,
+              address: model.factory_address
+            }
+          : null,
+      modelId: model.id,
+      targetTab: 'sewing',
       modelCode: model.model_code,
       modelType: model.model_type,
       targetQuantity: model.target_cut_quantity,

@@ -2,6 +2,7 @@ import { GarmentPart, ImageCropRegion, getPartLabel } from '../types';
 import { toLatinDigits } from './latinDigits';
 import { buildModelQrUrl } from './qrCode';
 import {
+  SubBrandPrintIdentity,
   escapeHtml,
   formatCleanLatinDate,
   logClientPrintAction,
@@ -19,11 +20,13 @@ export interface ManualCountSheetOptions {
   siteName?: string;
   /** شعار المصنع من الإعدادات (رابط / Base64 / رمز) — يُعرض في رأس الورقة. */
   logo?: string;
+  /** هوية المصنع التابع / البراند المرتبط بالموديل (اختياري). */
+  subBrand?: SubBrandPrintIdentity | null;
   /** صورة الموديل — تُعرض كبيرة جداً في النصف العلوي من ورقة A4. */
   imageUrl?: string;
   /** منطقة قص مؤقتة للصورة (لا تُحفظ، للطباعة فقط). */
   imageCrop?: ImageCropRegion | null;
-  /** معرّف الموديل لإنشاء QR Code مباشر لبطاقة الموديل الشاملة. */
+  /** معرّف الموديل لإنشاء QR Code مباشر لقسم الفرز. */
   modelId?: string | number;
   modelCode: string;
   modelType?: string;
@@ -44,6 +47,7 @@ export interface QCWorkerMatrixPart {
 export interface QCWorkerMatrixSheetOptions {
   siteName?: string;
   logo?: string;
+  subBrand?: SubBrandPrintIdentity | null;
   imageUrl?: string;
   imageCrop?: ImageCropRegion | null;
   modelId?: string | number;
@@ -553,12 +557,13 @@ export const printManualCountSheet = (options: ManualCountSheetOptions): void =>
     header: {
       siteName: options.siteName,
       logo: options.logo,
+      subBrand: options.subBrand,
       title: 'ورقة العد والفرز اليدوي',
       subtitle: `قسم الفرز والجودة — ${bannerLabel}`,
       metaItems: [`الموديل: ${modelCodeText}`],
       compact: true,
       qrCode: {
-        url: buildModelQrUrl(options.modelId || options.modelCode),
+        url: buildModelQrUrl(options.modelId || options.modelCode, 'qc'),
         caption: modelCodeText,
         sizePx: 62
       }
@@ -756,11 +761,12 @@ export const printQCWorkerMatrixSheet = (options: QCWorkerMatrixSheetOptions): v
     header: {
       siteName: options.siteName,
       logo: options.logo,
+      subBrand: options.subBrand,
       title: `مصفوفة الفرز والعد — ${bannerLabel}`,
       subtitle: `قسم الفرز والكنترول والجودة — موديل ${modelCodeText}`,
       compact: true,
       qrCode: {
-        url: buildModelQrUrl(options.modelId || options.modelCode),
+        url: buildModelQrUrl(options.modelId || options.modelCode, 'qc'),
         caption: modelCodeText,
         sizePx: 62
       }

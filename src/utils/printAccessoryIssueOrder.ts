@@ -4,7 +4,10 @@
  * موحّدة بالكامل مع محرك الطباعة الموحد `printShared.ts`.
  */
 
+import { buildModelQrUrl } from './qrCode';
+import { toLatinDigits } from './latinDigits';
 import {
+  SubBrandPrintIdentity,
   escapeHtml,
   getCurrentPrintUserName,
   logClientPrintAction,
@@ -27,6 +30,9 @@ export interface AccessoryIssueOrderOptions {
   siteName?: string;
   /** شعار المصنع من الإعدادات (رابط / Base64 / رمز). */
   logo?: string;
+  subBrand?: SubBrandPrintIdentity | null;
+  modelId?: string | number;
+  targetTab?: string;
   modelCode: string;
   modelType?: string;
   targetQuantity?: number;
@@ -150,18 +156,31 @@ export const printAccessoryIssueOrder = (options: AccessoryIssueOrderOptions): v
     ${renderSignatureBar(['أمين المخزن', 'المستلم', 'اعتماد الإدارة'], true)}
   `;
 
+  const cleanModelLabel = toLatinDigits(modelLabel);
   openUnifiedPrintWindow({
-    documentTitle: `إذن صرف إكسسوارات - ${modelLabel}`,
+    documentTitle: `إذن صرف إكسسوارات - ${cleanModelLabel}`,
     mode: 'fit-single-page',
     orientation: 'portrait',
     header: {
       siteName: options.siteName,
       logo: options.logo,
+      subBrand: options.subBrand,
       title: 'إذن صرف إكسسوارات',
       subtitle: 'مخزن الإكسسوارات والمستلزمات — تسليم إكسسوارات الموديل للتشغيل',
       printedBy,
-      metaItems: [`الموديل: ${modelLabel}`],
-      compact: true
+      metaItems: [`الموديل: ${cleanModelLabel}`],
+      compact: true,
+      qrCode:
+        options.modelId || (options.modelCode && options.modelCode !== '—')
+          ? {
+              url: buildModelQrUrl(
+                options.modelId || options.modelCode,
+                options.targetTab || 'unified_cards'
+              ),
+              caption: cleanModelLabel,
+              sizePx: 58
+            }
+          : null
     },
     bodyHtml,
     extraCss: `

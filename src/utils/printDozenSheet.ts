@@ -5,11 +5,11 @@ import {
   escapeHtml,
   formatCleanLatinDate,
   formatPrintDateTime,
-  getCachedBranding,
   getCurrentPrintUserName,
   logClientPrintAction,
   openUnifiedPrintWindow,
   renderLogoHtml,
+  resolvePrintIdentity,
   safeImageSrc
 } from './printShared';
 
@@ -21,6 +21,9 @@ export interface DozenSheetOptions {
   modelImage?: string;
   factoryName?: string;
   factoryLogoUrl?: string;
+  factorySubtitle?: string;
+  factoryPhone?: string;
+  factoryAddress?: string;
   modelDescription?: string;
   modelType?: string;
   sizeCategoryName?: string;
@@ -347,7 +350,6 @@ const renderMatrixTableHtml = (
 };
 
 export const printDozenSheet = (options: DozenSheetOptions): void => {
-  const cachedBranding = getCachedBranding();
   const {
     siteName: rawSiteName,
     siteLogo: rawSiteLogo,
@@ -356,6 +358,9 @@ export const printDozenSheet = (options: DozenSheetOptions): void => {
     modelImage,
     factoryName = '',
     factoryLogoUrl = '',
+    factorySubtitle = '',
+    factoryPhone = '',
+    factoryAddress = '',
     modelDescription = '',
     modelType = '',
     sizeCategoryName = '',
@@ -368,23 +373,27 @@ export const printDozenSheet = (options: DozenSheetOptions): void => {
     notes = ''
   } = options;
 
-  const siteName =
-    (rawSiteName && rawSiteName !== 'نظام إدارة المصنع' ? rawSiteName : '') ||
-    cachedBranding.company_name ||
-    rawSiteName ||
-    'Joneer';
-  const siteLogo = cachedBranding.company_logo_url || rawSiteLogo || '🏭';
-  const contactLine = [
-    cachedBranding.company_phone ? `هاتف: ${toLatinDigits(cachedBranding.company_phone)}` : '',
-    cachedBranding.company_address || ''
-  ]
-    .filter(Boolean)
-    .join(' • ');
+  const identity = resolvePrintIdentity({
+    siteName: rawSiteName,
+    logo: rawSiteLogo,
+    subBrand:
+      factoryName || factoryLogoUrl
+        ? {
+            name: factoryName,
+            logoUrl: factoryLogoUrl,
+            subtitle: factorySubtitle,
+            phone: factoryPhone,
+            address: factoryAddress
+          }
+        : null
+  });
+  const siteName = identity.name;
+  const contactLine = identity.contactLine;
 
   const printedAt = formatPrintDateTime(new Date());
   const printedBy = getCurrentPrintUserName();
   const cleanCode = toLatinDigits(modelCode || '—');
-  const qrUrl = buildModelQrUrl(modelId || modelCode);
+  const qrUrl = buildModelQrUrl(modelId || modelCode, 'dozens');
   const qrSvgHtml = generateQrSvgMarkup(qrUrl, 62);
   const expectedText = formatDozensLabel(expectedDozens, expectedRemainderPieces);
   const actualText = toLatinDigits(`${Number(actualPieces || 0).toLocaleString('en-US')} قطعة`);
@@ -398,9 +407,7 @@ export const printDozenSheet = (options: DozenSheetOptions): void => {
   const descriptionText = modelDescription || modelType || '—';
 
   const imgSrc = safeImageSrc(modelImage);
-  const headerLogoHtml = factoryLogoUrl
-    ? renderLogoHtml(factoryLogoUrl, factoryName || siteName, 30)
-    : renderLogoHtml(siteLogo, siteName, 30);
+  const headerLogoHtml = renderLogoHtml(identity.logo, siteName, 30);
 
   const sheetHtml = `
     <div class="dz-sheet">

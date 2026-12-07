@@ -240,7 +240,12 @@ class GlobalSettings(models.Model):
     company_logo = models.TextField(
         blank=True,
         default="",
-        verbose_name="مفتاح شعار المصنع على R2"
+        verbose_name="مفتاح شعار المصنع (الوضع الفاتح والمطبوعات) على R2"
+    )
+    company_logo_dark = models.TextField(
+        blank=True,
+        default="",
+        verbose_name="مفتاح شعار المصنع (الوضع الداكن) على R2"
     )
     company_phone = models.CharField(
         max_length=60,
@@ -325,6 +330,7 @@ class GlobalSettings(models.Model):
         # الصور تُخزَّن على R2 كمفاتيح/روابط فقط (لا Base64 داخل قاعدة البيانات).
         guard_image_field(self, 'logo', 'شعار الموقع')
         guard_image_field(self, 'company_logo', 'شعار المصنع')
+        guard_image_field(self, 'company_logo_dark', 'شعار المصنع (الوضع الداكن)')
         super().save(*args, **kwargs)
 
     def __str__(self):

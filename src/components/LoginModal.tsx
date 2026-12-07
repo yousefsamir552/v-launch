@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { useBranding } from '../context/BrandingContext';
+import { useTheme } from '../context/ThemeContext';
+import { getThemeLogoUrl } from '../utils/brandingCache';
 import { Lock, User, Loader2, Factory, QrCode, Phone, MapPin } from 'lucide-react';
 import { toLatinDigits } from '../utils/latinDigits';
 
@@ -15,6 +17,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 }) => {
   const { login } = useApp();
   const { branding } = useBranding();
+  const { isDark } = useTheme();
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -23,7 +26,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
   const companyName = branding.company_name || 'Joneer';
   const companySubtitle = branding.company_subtitle || '';
-  const companyLogoUrl = branding.company_logo_url || '';
+  const companyLogoUrl = getThemeLogoUrl(branding, isDark);
   const companyPhone = branding.company_phone || '';
   const companyAddress = branding.company_address || '';
 
@@ -62,7 +65,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
         <div
           className={`w-20 h-20 rounded-2xl mx-auto mb-4 flex items-center justify-center shadow-sm overflow-hidden border ${
             companyLogoUrl
-              ? 'bg-white border-slate-200 dark:border-[#3c4043] p-2'
+              ? 'bg-white dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] p-2'
               : 'bg-indigo-600 dark:bg-[#28292c] border-indigo-600 dark:border-[#3c4043] text-white dark:text-[#8ab4f8]'
           }`}
         >

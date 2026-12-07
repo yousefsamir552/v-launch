@@ -10,11 +10,14 @@ import {
   printQCWorkerMatrixSheet
 } from '../utils/printManualCountSheet';
 
+import type { SubBrandPrintIdentity } from '../utils/printShared';
+
 export type QCPrintPreviewConfig =
   | {
       mode: 'manual';
       siteName?: string;
       logo?: string;
+      subBrand?: SubBrandPrintIdentity | null;
       imageUrl?: string;
       modelId?: string | number;
       modelCode: string;
@@ -29,6 +32,7 @@ export type QCPrintPreviewConfig =
       mode: 'worker_matrix';
       siteName?: string;
       logo?: string;
+      subBrand?: SubBrandPrintIdentity | null;
       imageUrl?: string;
       modelId?: string | number;
       modelCode: string;

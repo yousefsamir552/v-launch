@@ -241,6 +241,8 @@ export interface AppContextType {
   logout: () => void;
   refreshState: () => Promise<void>;
   isLoadingState: boolean;
+  /** True ONLY once authenticated `/api/state/` (roles, permissions, models) has finished hydrating. */
+  isStateLoaded: boolean;
   globalSettings: GlobalSiteSettings;
   updateGlobalSettings: (updates: Partial<GlobalSiteSettings>) => Promise<boolean>;
   formatSupplierWhatsappMessage: (params: {
@@ -906,12 +908,24 @@ export interface AppContextType {
   deleteWorkshop: (id: string) => void;
   addFactory: (data: {
     name: string;
+    subtitle?: string;
+    phone?: string;
+    address?: string;
+    invoice_note?: string;
     logo_url?: string;
     is_active?: boolean;
   }) => Promise<{ success: boolean; message: string; factory?: FactoryBrand }>;
   updateFactory: (
     id: string,
-    data: { name?: string; logo_url?: string; is_active?: boolean }
+    data: {
+      name?: string;
+      subtitle?: string;
+      phone?: string;
+      address?: string;
+      invoice_note?: string;
+      logo_url?: string;
+      is_active?: boolean;
+    }
   ) => Promise<{ success: boolean; message: string; factory?: FactoryBrand }>;
   deleteFactory: (id: string) => Promise<{ success: boolean; message: string }>;
   addUser: (user: Omit<User, 'id'>) => Promise<boolean>;

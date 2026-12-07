@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { useBranding } from '../context/BrandingContext';
 import { api } from '../api/client';
 import { useModalBackHandler } from '../utils/mobileBackNav';
 import { ModelRoutingBuilderModal } from './ModelRoutingBuilderModal';
@@ -27,6 +28,8 @@ interface EditModelModalProps {
 export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }) => {
   useModalBackHandler(true, onClose);
   const { sizeDefs, factories, updateDesignModelBasicInfo, canAddDesignNotes } = useApp();
+  const { branding } = useBranding();
+  const mainFactoryName = branding.company_name || 'Joneer';
   const canWriteNotes = canAddDesignNotes();
 
   const [modelCode, setModelCode] = useState(model.model_code || '');
@@ -257,12 +260,12 @@ export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }
               onChange={(e) => setFactoryId(e.target.value)}
               className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-slate-800/40"
             >
-              <option value="">-- بدون تحديد مصنع --</option>
+              <option value="">المصنع الأساسي ({mainFactoryName}) — الافتراضي</option>
               {factories
                 .filter((f) => f.is_active || f.id === factoryId)
                 .map((fac) => (
                   <option key={fac.id} value={fac.id}>
-                    {fac.name}
+                    مصنع تابع: {fac.name}
                     {!fac.is_active ? ' (معطّل)' : ''}
                   </option>
                 ))}

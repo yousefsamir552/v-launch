@@ -656,6 +656,16 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
       mode: 'worker_matrix',
       siteName: globalSettings?.site_name,
       logo: globalSettings?.logo,
+      subBrand:
+        model.factory_name || model.factory_logo_url
+          ? {
+              name: model.factory_name,
+              logoUrl: model.factory_logo_url,
+              subtitle: model.factory_subtitle,
+              phone: model.factory_phone,
+              address: model.factory_address
+            }
+          : null,
       imageUrl: model.image,
       modelId: model.id,
       modelCode: model.model_code,
@@ -701,6 +711,16 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
                 mode: 'manual',
                 siteName: globalSettings?.site_name,
                 logo: globalSettings?.logo,
+                subBrand:
+                  model.factory_name || model.factory_logo_url
+                    ? {
+                        name: model.factory_name,
+                        logoUrl: model.factory_logo_url,
+                        subtitle: model.factory_subtitle,
+                        phone: model.factory_phone,
+                        address: model.factory_address
+                      }
+                    : null,
                 imageUrl: model.image,
                 modelId: model.id,
                 modelCode: model.model_code,

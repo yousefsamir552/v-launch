@@ -771,6 +771,10 @@ class InvoiceViewSet(BasePermViewSet):
             'factory_id': get_ext_id(factory_obj) if factory_obj else None,
             'factory_name': factory_obj.name if factory_obj else '',
             'factory_logo_url': (factory_obj.logo_url or '') if factory_obj else '',
+            'factory_subtitle': (getattr(factory_obj, 'subtitle', '') or '') if factory_obj else '',
+            'factory_phone': (getattr(factory_obj, 'phone', '') or '') if factory_obj else '',
+            'factory_address': (getattr(factory_obj, 'address', '') or '') if factory_obj else '',
+            'factory_invoice_note': (getattr(factory_obj, 'invoice_note', '') or '') if factory_obj else '',
             'farsha_number': stock.farsha_number or '',
             'is_available': available > 0,
             'has_valid_price': unit_price > Decimal('0.00'),
@@ -1514,6 +1518,10 @@ class SalesReturnInvoiceViewSet(BasePermViewSet):
             'factory_id': get_ext_id(factory_obj) if factory_obj else None,
             'factory_name': factory_obj.name if factory_obj else '',
             'factory_logo_url': (factory_obj.logo_url or '') if factory_obj else '',
+            'factory_subtitle': (getattr(factory_obj, 'subtitle', '') or '') if factory_obj else '',
+            'factory_phone': (getattr(factory_obj, 'phone', '') or '') if factory_obj else '',
+            'factory_address': (getattr(factory_obj, 'address', '') or '') if factory_obj else '',
+            'factory_invoice_note': (getattr(factory_obj, 'invoice_note', '') or '') if factory_obj else '',
         })
 
     def create(self, request, *args, **kwargs):

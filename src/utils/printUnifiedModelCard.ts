@@ -23,6 +23,7 @@ import { modelPackagingPieces } from './packagingMaterials';
 import { buildModelQrUrl } from './qrCode';
 import { toLatinDigits } from './latinDigits';
 import {
+  SubBrandPrintIdentity,
   escapeHtml,
   logClientPrintAction,
   openUnifiedPrintWindow,
@@ -33,6 +34,7 @@ import {
 export interface UnifiedModelCardPrintOptions {
   siteName?: string;
   logo?: string;
+  subBrand?: SubBrandPrintIdentity | null;
   model: DesignModel;
   sizeCategoryName?: string;
   sizes?: string[];
@@ -407,6 +409,18 @@ export const printUnifiedModelCard = (opts: UnifiedModelCardPrintOptions): void 
     model.model_code
   );
 
+  const resolvedSubBrand: SubBrandPrintIdentity | null =
+    opts.subBrand ||
+    (model.factory_name || model.factory_logo_url
+      ? {
+          name: model.factory_name,
+          logoUrl: model.factory_logo_url,
+          subtitle: model.factory_subtitle,
+          phone: model.factory_phone,
+          address: model.factory_address
+        }
+      : null);
+
   openUnifiedPrintWindow({
     documentTitle: `بطاقة الموديل الشاملة - ${model.model_code}`,
     mode: 'fit-single-page',
@@ -414,12 +428,13 @@ export const printUnifiedModelCard = (opts: UnifiedModelCardPrintOptions): void 
     header: {
       siteName,
       logo,
+      subBrand: resolvedSubBrand,
       title: `بطاقة الموديل الشاملة — ${model.model_code}`,
       subtitle: 'Master Model Card (تتبع كامل لمراحل التشغيل والجودة والتغليف)',
       metaItems: [`الحالة: ${model.status || '—'}`],
       compact: true,
       qrCode: {
-        url: buildModelQrUrl(model.id),
+        url: buildModelQrUrl(model.id, 'unified_cards'),
         caption: toLatinDigits(model.model_code),
         sizePx: 60
       }

@@ -371,6 +371,8 @@ export const api = {
       company_name: string;
       company_subtitle: string;
       company_logo_url: string;
+      company_logo_light_url: string;
+      company_logo_dark_url: string;
       company_phone: string;
       company_address: string;
     }>('/branding/'),
@@ -380,39 +382,52 @@ export const api = {
     company_phone?: string;
     company_address?: string;
     company_logo?: string;
+    company_logo_dark?: string;
+    footer_title?: string;
+    copyright_text?: string;
   }) =>
     request<{
       company_name: string;
       company_subtitle: string;
       company_logo_url: string;
+      company_logo_light_url: string;
+      company_logo_dark_url: string;
       company_phone: string;
       company_address: string;
     }>('/branding/', {
       method: 'PATCH',
       body: JSON.stringify(data)
     }),
-  uploadBrandingLogo: async (file: File) => {
+  uploadBrandingLogo: async (file: File, variant: 'light' | 'dark' = 'light') => {
     const form = new FormData();
     form.append('file', file);
+    form.append('variant', variant);
     const res = await requestForm<{
       company_name: string;
       company_subtitle: string;
       company_logo_url: string;
+      company_logo_light_url: string;
+      company_logo_dark_url: string;
       company_phone: string;
       company_address: string;
+      variant?: 'light' | 'dark';
       company_logo_key?: string;
+      company_logo_dark_key?: string;
     }>('/branding/logo/', form);
     apiEtagCache.clear();
     return res;
   },
-  deleteBrandingLogo: () =>
+  deleteBrandingLogo: (variant: 'light' | 'dark' = 'light') =>
     request<{
       company_name: string;
       company_subtitle: string;
       company_logo_url: string;
+      company_logo_light_url: string;
+      company_logo_dark_url: string;
       company_phone: string;
       company_address: string;
-    }>('/branding/logo/', {
+      variant?: 'light' | 'dark';
+    }>(`/branding/logo/?variant=${encodeURIComponent(variant)}`, {
       method: 'DELETE'
     }),
 
@@ -1332,14 +1347,30 @@ export const api = {
 
   // المصانع / البراندات (Factories / Brands)
   getFactories: () => request<FactoryBrand[]>('/factories/'),
-  createFactory: (data: { name: string; logo_url?: string; is_active?: boolean }) =>
+  createFactory: (data: {
+    name: string;
+    subtitle?: string;
+    phone?: string;
+    address?: string;
+    invoice_note?: string;
+    logo_url?: string;
+    is_active?: boolean;
+  }) =>
     request<FactoryBrand>('/factories/', {
       method: 'POST',
       body: JSON.stringify(data)
     }),
   updateFactory: (
     id: string,
-    data: { name?: string; logo_url?: string; is_active?: boolean }
+    data: {
+      name?: string;
+      subtitle?: string;
+      phone?: string;
+      address?: string;
+      invoice_note?: string;
+      logo_url?: string;
+      is_active?: boolean;
+    }
   ) =>
     request<FactoryBrand>(`/factories/${id}/`, {
       method: 'PATCH',

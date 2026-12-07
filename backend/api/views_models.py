@@ -316,11 +316,19 @@ class FactoryBrandViewSet(BasePermViewSet):
                 if raw_logo not in (None, '')
                 else ''
             )
+            subtitle = str(data.get('subtitle') or '').strip()[:160]
+            phone = str(data.get('phone') or '').strip()[:60]
+            address = str(data.get('address') or '').strip()[:240]
+            invoice_note = str(data.get('invoice_note') or '').strip()[:240]
             is_active = parse_bool_flag(data.get('is_active'), default=True)
 
             obj = FactoryBrand.objects.create(
                 client_id=data.get('id') or data.get('client_id'),
                 name=name[:150],
+                subtitle=subtitle,
+                phone=phone,
+                address=address,
+                invoice_note=invoice_note,
                 logo_url=logo_url,
                 is_active=is_active,
             )
@@ -373,6 +381,19 @@ class FactoryBrandViewSet(BasePermViewSet):
                         'new': 'محدّث' if new_logo else 'محذوف',
                     })
                     obj.logo_url = new_logo
+
+            for field_key, label, max_len in (
+                ('subtitle', 'الوصف المختصر', 160),
+                ('phone', 'رقم الهاتف', 60),
+                ('address', 'العنوان', 240),
+                ('invoice_note', 'ملاحظة الفواتير', 240),
+            ):
+                if field_key in data and data.get(field_key) is not None:
+                    new_val = str(data.get(field_key) or '').strip()[:max_len]
+                    old_val = (getattr(obj, field_key, '') or '').strip()
+                    if new_val != old_val:
+                        changes.append({'field': field_key, 'label': label, 'old': old_val or '—', 'new': new_val or '—'})
+                        setattr(obj, field_key, new_val)
 
             if 'is_active' in data:
                 new_active = parse_bool_flag(data.get('is_active'), default=bool(obj.is_active))

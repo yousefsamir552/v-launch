@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { Scissors, Lock, Search } from 'lucide-react';
 import { CompletedModelsToggle, EndedModelBadge } from './CompletedModelsToggle';
@@ -10,6 +10,9 @@ import { toLatinDigits } from '../utils/latinDigits';
 
 interface CuttingViewProps {
   onOpenCuttingDetails: (modelId: string) => void;
+  initialModelId?: string;
+  initialModelTrigger?: number;
+  onClearInitialModel?: () => void;
 }
 
 type CuttingSortKey = 'newest' | 'oldest' | 'code_asc' | 'code_desc' | 'qty_desc' | 'qty_asc';
@@ -25,12 +28,31 @@ const CUTTING_SORT_OPTIONS: { value: CuttingSortKey; label: string }[] = [
 
 const DESIGN_STATUSES = ['مرحلة التصميم', 'تصميم'];
 
-export const CuttingView: React.FC<CuttingViewProps> = ({ onOpenCuttingDetails }) => {
+export const CuttingView: React.FC<CuttingViewProps> = ({
+  onOpenCuttingDetails,
+  initialModelId,
+  initialModelTrigger,
+  onClearInitialModel
+}) => {
   const { models, getModelParts, getPartStages, canViewPreviousModels } = useApp();
   const [showCompleted, setShowCompleted] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [sortBy, setSortBy] = useState<CuttingSortKey>('newest');
   const effectiveShowCompleted = showCompleted && canViewPreviousModels();
+
+  useEffect(() => {
+    const key = String(initialModelId || '').trim();
+    if (!key || !models.length) return;
+    const matched = models.find(
+      (m) =>
+        !m.is_deleted &&
+        (String(m.id) === key || String(m.model_code || '').trim() === key)
+    );
+    if (matched) {
+      onClearInitialModel?.();
+      onOpenCuttingDetails(matched.id);
+    }
+  }, [initialModelId, initialModelTrigger, models, onOpenCuttingDetails, onClearInitialModel]);
 
   const sortModels = (list: DesignModel[]): DesignModel[] =>
     [...list].sort((a, b) => {

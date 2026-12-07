@@ -1,20 +1,22 @@
 import { AccountingInvoice } from '../types';
 import { toLatinDigits } from './latinDigits';
 import {
+  SubBrandPrintIdentity,
   escapeHtml,
   formatCleanLatinDate,
   formatPrintDateTime,
-  getCachedBranding,
   getCurrentPrintUserName,
   logClientPrintAction,
   openUnifiedPrintWindow,
-  renderLogoHtml
+  renderLogoHtml,
+  resolvePrintIdentity
 } from './printShared';
 
 export interface PrintInvoiceOptions {
   invoice: AccountingInvoice;
   siteName?: string;
   siteLogo?: string;
+  subBrand?: SubBrandPrintIdentity | null;
 }
 
 const fmtMoney = (val: number | string | null | undefined): string =>
@@ -254,30 +256,35 @@ const INVOICE_PRINT_CSS = `
 `;
 
 export const printInvoice = (options: PrintInvoiceOptions): void => {
-  const cachedBranding = getCachedBranding();
-  const { invoice, siteName: rawSiteName, siteLogo: rawSiteLogo } = options;
-  const siteName =
-    (rawSiteName && rawSiteName !== 'نظام إدارة المصنع' ? rawSiteName : '') ||
-    cachedBranding.company_name ||
-    rawSiteName ||
-    'Joneer';
-  const siteLogo = cachedBranding.company_logo_url || rawSiteLogo || '🏭';
-  const companyContactLine = [
-    cachedBranding.company_phone ? `هاتف: ${toLatinDigits(cachedBranding.company_phone)}` : '',
-    cachedBranding.company_address || ''
-  ]
-    .filter(Boolean)
-    .join(' • ');
+  const { invoice, siteName: rawSiteName, siteLogo: rawSiteLogo, subBrand } = options;
+  const resolvedSub: SubBrandPrintIdentity | null =
+    subBrand ||
+    (invoice.factory_name || invoice.factory_logo_url
+      ? {
+          name: invoice.factory_name,
+          logoUrl: invoice.factory_logo_url,
+          subtitle: invoice.factory_subtitle,
+          phone: invoice.factory_phone,
+          address: invoice.factory_address,
+          invoiceNote: invoice.factory_invoice_note
+        }
+      : null);
+
+  const identity = resolvePrintIdentity({
+    siteName: rawSiteName,
+    logo: rawSiteLogo,
+    subBrand: resolvedSub
+  });
+  const factoryName = identity.name;
+  const companyContactLine = identity.contactLine;
+  const brandInvoiceNote = identity.invoiceNote;
 
   const invNumberText = toLatinDigits(String(invoice.invoice_number));
   const invDateText = toLatinDigits(invoice.invoice_date || formatCleanLatinDate());
   const printedAt = formatPrintDateTime(new Date());
   const printedBy = getCurrentPrintUserName();
 
-  const factoryName = (invoice.factory_name || '').trim() || siteName;
-  const logoHtml = invoice.factory_logo_url
-    ? renderLogoHtml(invoice.factory_logo_url, factoryName, 56)
-    : renderLogoHtml(siteLogo, siteName, 56);
+  const logoHtml = renderLogoHtml(identity.logo, factoryName, 56);
 
   const hasDiscount = Number(invoice.discount_percentage || 0) > 0;
   const discountPctLabel = toLatinDigits(
@@ -426,6 +433,11 @@ export const printInvoice = (options: PrintInvoiceOptions): void => {
       ${
         invoice.notes
           ? `<div class="inv-notes-box">ملاحظات: ${escapeHtml(invoice.notes)}</div>`
+          : ''
+      }
+      ${
+        brandInvoiceNote
+          ? `<div class="inv-notes-box">${escapeHtml(brandInvoiceNote)}</div>`
           : ''
       }
 

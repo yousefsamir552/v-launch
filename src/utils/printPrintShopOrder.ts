@@ -4,7 +4,10 @@
  */
 
 import type { ImageCropRegion } from '../types';
+import { buildModelQrUrl } from './qrCode';
+import { toLatinDigits } from './latinDigits';
 import {
+  SubBrandPrintIdentity,
   escapeHtml,
   logClientPrintAction,
   openUnifiedPrintWindow,
@@ -17,6 +20,10 @@ export interface PrintShopOrderOptions {
   siteName?: string;
   /** شعار المصنع من الإعدادات (رابط / Base64 / رمز) — يُعرض في رأس الورقة. */
   logo?: string;
+  /** هوية المصنع التابع / البراند المرتبط بالموديل (اختياري). */
+  subBrand?: SubBrandPrintIdentity | null;
+  /** معرّف الموديل لإنشاء QR Code مباشر لقسم الطباعة. */
+  modelId?: string | number;
   modelCode: string;
   modelType?: string;
   sizeCategoryName?: string;
@@ -132,17 +139,24 @@ export const printPrintShopOrder = (options: PrintShopOrderOptions): void => {
     ${renderSignatureBar(['مسؤول تسليم المطابع', 'توقيع مستلم المطبعة', 'اعتماد مشرف الإنتاج'], true)}
   `;
 
+  const cleanCode = toLatinDigits(options.modelCode || '');
   openUnifiedPrintWindow({
-    documentTitle: `أوردر مطبعة - ${options.modelCode}`,
+    documentTitle: `أوردر مطبعة - ${cleanCode}`,
     mode: 'fit-single-page',
     orientation: 'portrait',
     header: {
       siteName: options.siteName,
       logo: options.logo,
+      subBrand: options.subBrand,
       title: 'أوردر مطبعة / تطريز',
       subtitle: `قسم المطابع والتطريز — أمر تشغيل ${pieceLabel}`,
-      metaItems: [`الموديل: ${options.modelCode}`],
-      compact: true
+      metaItems: [`الموديل: ${cleanCode}`],
+      compact: true,
+      qrCode: {
+        url: buildModelQrUrl(options.modelId || options.modelCode, 'printing'),
+        caption: cleanCode,
+        sizePx: 60
+      }
     },
     bodyHtml,
     extraCss: `

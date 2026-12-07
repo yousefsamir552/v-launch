@@ -138,6 +138,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   const [isLoadingState, setIsLoadingState] = useState<boolean>(true);
+  const [isStateLoaded, setIsStateLoaded] = useState<boolean>(false);
   const [globalSettings, setGlobalSettings] = useState<GlobalSiteSettings>(DEFAULT_GLOBAL_SETTINGS);
   const [roles, setRoles] = useState<CustomRole[]>([]);
   const [users, setUsers] = useState<User[]>([]);
@@ -424,6 +425,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (state) {
         // 304 Not Modified returns the identical cached object reference — skip redundant React updates.
         if (state === lastStateObjRef.current) {
+          if (localStorage.getItem('factory_erp_auth_token')) {
+            setIsStateLoaded(true);
+          }
           return;
         }
         lastStateObjRef.current = state;
@@ -507,13 +511,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               !l.userName?.toLowerCase().includes('sudo')
           )
         );
+        if (localStorage.getItem('factory_erp_auth_token')) {
+          setIsStateLoaded(true);
+        }
       }
     } catch (err) {
       console.error('Failed to sync state from backend:', err);
     } finally {
       setIsLoadingState(false);
     }
-  }, []);
+  }, [syncBrandingFromGlobalSettings]);
 
   useEffect(() => {
     let isMounted = true;
@@ -608,6 +615,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const res = await api.login(username, password);
       localStorage.setItem('factory_erp_auth_token', res.token);
+      setIsStateLoaded(false);
+      setIsLoadingState(true);
       setCurrentUser(res.user);
       await refreshState();
       return { success: true, message: 'تم تسجيل الدخول بنجاح' };
@@ -624,6 +633,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     clearAllViewCache();
     clearApiEtagCache();
     lastStateObjRef.current = null;
+    setIsStateLoaded(false);
     setCurrentUser(null);
     // مسح كافة بيانات الجلسة من الذاكرة فوراً لمنع تسرب أي بيانات عند تبديل الحسابات.
     setRoles([]);
@@ -1483,6 +1493,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         logout,
         refreshState,
         isLoadingState,
+        isStateLoaded,
         globalSettings,
         updateGlobalSettings,
         formatSupplierWhatsappMessage,

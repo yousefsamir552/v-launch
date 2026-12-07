@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { useBranding } from '../context/BrandingContext';
 import { api } from '../api/client';
 import {
   Palette,
@@ -65,6 +66,8 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
     canViewPreviousModels,
     exportDesignModelsCsv
   } = useApp();
+  const { branding } = useBranding();
+  const mainFactoryName = branding.company_name || 'Joneer';
   const canEdit = hasPermission('design', true);
   const canWriteNotes = canAddDesignNotes();
 
@@ -829,12 +832,12 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                   onChange={(e) => setFactoryId(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
                 >
-                  <option value="">-- بدون تحديد مصنع --</option>
+                  <option value="">المصنع الأساسي ({mainFactoryName}) — الافتراضي</option>
                   {factories
                     .filter((f) => f.is_active)
                     .map((fac) => (
                       <option key={fac.id} value={fac.id}>
-                        {fac.name}
+                        مصنع تابع: {fac.name}
                       </option>
                     ))}
                 </select>

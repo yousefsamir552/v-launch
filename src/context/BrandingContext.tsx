@@ -11,13 +11,18 @@ import type { GlobalSiteSettings } from '../types';
 
 export type { PublicBranding };
 
+interface BrandingUpdatePayload extends Partial<PublicBranding> {
+  footer_title?: string;
+  copyright_text?: string;
+}
+
 interface BrandingContextValue {
   branding: PublicBranding;
   loading: boolean;
   refreshBranding: () => Promise<PublicBranding>;
-  updateBranding: (patch: Partial<PublicBranding>) => Promise<PublicBranding>;
-  uploadBrandingLogo: (file: File) => Promise<PublicBranding>;
-  removeBrandingLogo: () => Promise<PublicBranding>;
+  updateBranding: (patch: BrandingUpdatePayload) => Promise<PublicBranding>;
+  uploadBrandingLogo: (file: File, variant?: 'light' | 'dark') => Promise<PublicBranding>;
+  removeBrandingLogo: (variant?: 'light' | 'dark') => Promise<PublicBranding>;
   syncBrandingFromGlobalSettings: (settings?: Partial<GlobalSiteSettings> | null) => void;
 }
 
@@ -56,7 +61,7 @@ export const BrandingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [refreshBranding]);
 
   const updateBranding = useCallback(
-    async (patch: Partial<PublicBranding>): Promise<PublicBranding> => {
+    async (patch: BrandingUpdatePayload): Promise<PublicBranding> => {
       const updated = await api.updateBranding(patch);
       return commitBranding(updated);
     },
@@ -64,36 +69,55 @@ export const BrandingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
   const uploadBrandingLogo = useCallback(
-    async (file: File): Promise<PublicBranding> => {
-      const updated = await api.uploadBrandingLogo(file);
+    async (file: File, variant: 'light' | 'dark' = 'light'): Promise<PublicBranding> => {
+      const updated = await api.uploadBrandingLogo(file, variant);
       return commitBranding(updated);
     },
     [commitBranding]
   );
 
-  const removeBrandingLogo = useCallback(async (): Promise<PublicBranding> => {
-    const updated = await api.deleteBrandingLogo();
-    return commitBranding(updated);
-  }, [commitBranding]);
+  const removeBrandingLogo = useCallback(
+    async (variant: 'light' | 'dark' = 'light'): Promise<PublicBranding> => {
+      const updated = await api.deleteBrandingLogo(variant);
+      return commitBranding(updated);
+    },
+    [commitBranding]
+  );
 
   const syncBrandingFromGlobalSettings = useCallback(
     (settings?: Partial<GlobalSiteSettings> | null) => {
       if (!settings) return;
-      const logoCandidate =
+      const lightCandidate =
+        (settings.company_logo_light_url && isValidLogoImageUrl(settings.company_logo_light_url)
+          ? settings.company_logo_light_url
+          : '') ||
         (settings.company_logo_url && isValidLogoImageUrl(settings.company_logo_url)
           ? settings.company_logo_url
           : '') ||
         (settings.logo && isValidLogoImageUrl(settings.logo) ? settings.logo : '');
+      const darkCandidate =
+        settings.company_logo_dark_url && isValidLogoImageUrl(settings.company_logo_dark_url)
+          ? settings.company_logo_dark_url
+          : '';
       const nameCandidate =
         String(settings.company_name || '').trim() ||
         String(settings.site_name || '').trim();
-      if (!nameCandidate && !logoCandidate && !settings.company_subtitle && !settings.company_phone && !settings.company_address) {
+      if (
+        !nameCandidate &&
+        !lightCandidate &&
+        !darkCandidate &&
+        !settings.company_subtitle &&
+        !settings.company_phone &&
+        !settings.company_address
+      ) {
         return;
       }
       commitBranding({
         ...(nameCandidate ? { company_name: nameCandidate } : {}),
         company_subtitle: String(settings.company_subtitle ?? '').trim(),
-        company_logo_url: logoCandidate,
+        company_logo_url: lightCandidate || darkCandidate,
+        company_logo_light_url: lightCandidate || darkCandidate,
+        company_logo_dark_url: darkCandidate || lightCandidate,
         company_phone: String(settings.company_phone ?? '').trim(),
         company_address: String(settings.company_address ?? '').trim()
       });

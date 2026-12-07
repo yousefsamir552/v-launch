@@ -12,6 +12,10 @@ class FactoryBrand(models.Model):
     """
     client_id = models.CharField(max_length=100, blank=True, null=True, db_index=True, verbose_name="المعرف")
     name = models.CharField(max_length=150, unique=True, verbose_name="اسم المصنع / البراند")
+    subtitle = models.CharField(max_length=160, blank=True, default='', verbose_name="الوصف المختصر")
+    phone = models.CharField(max_length=60, blank=True, default='', verbose_name="رقم الهاتف")
+    address = models.CharField(max_length=240, blank=True, default='', verbose_name="العنوان")
+    invoice_note = models.CharField(max_length=240, blank=True, default='', verbose_name="ملاحظة الفواتير والمطبوعات")
     logo_url = models.TextField(blank=True, default='', verbose_name="شعار / لوجو المصنع")
     is_active = models.BooleanField(default=True, db_index=True, verbose_name="نشط")
     created_at = models.DateTimeField(auto_now_add=True)

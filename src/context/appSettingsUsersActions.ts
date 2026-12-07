@@ -300,6 +300,10 @@ export const buildSettingsUsersActions = (ctx: AppInternalContext) => {
 
   const addFactory = async (data: {
     name: string;
+    subtitle?: string;
+    phone?: string;
+    address?: string;
+    invoice_note?: string;
     logo_url?: string;
     is_active?: boolean;
   }) => {
@@ -310,6 +314,10 @@ export const buildSettingsUsersActions = (ctx: AppInternalContext) => {
     try {
       const saved = await api.createFactory({
         name: cleanName,
+        subtitle: (data.subtitle || '').trim(),
+        phone: (data.phone || '').trim(),
+        address: (data.address || '').trim(),
+        invoice_note: (data.invoice_note || '').trim(),
         logo_url: (data.logo_url || '').trim(),
         is_active: data.is_active !== false
       });
@@ -325,7 +333,15 @@ export const buildSettingsUsersActions = (ctx: AppInternalContext) => {
 
   const updateFactory = async (
     id: string,
-    data: { name?: string; logo_url?: string; is_active?: boolean }
+    data: {
+      name?: string;
+      subtitle?: string;
+      phone?: string;
+      address?: string;
+      invoice_note?: string;
+      logo_url?: string;
+      is_active?: boolean;
+    }
   ) => {
     try {
       const saved = await api.updateFactory(id, data);

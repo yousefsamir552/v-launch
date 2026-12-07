@@ -150,6 +150,18 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
     printAccessoryIssueOrder({
       siteName: globalSettings?.site_name,
       logo: globalSettings?.logo,
+      subBrand:
+        model.factory_name || model.factory_logo_url
+          ? {
+              name: model.factory_name,
+              logoUrl: model.factory_logo_url,
+              subtitle: model.factory_subtitle,
+              phone: model.factory_phone,
+              address: model.factory_address
+            }
+          : null,
+      modelId: model.id,
+      targetTab: 'unified_cards',
       modelCode: model.model_code,
       modelType: model.model_type,
       targetQuantity: model.target_cut_quantity,

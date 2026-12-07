@@ -13,7 +13,10 @@ import type {
 } from '../types';
 import { getPartLabel, PACKAGING_STEP_LABELS, PACKAGING_STEP_ORDER } from '../types';
 import { modelPackagingPieces } from './packagingMaterials';
+import { buildModelQrUrl } from './qrCode';
+import { toLatinDigits } from './latinDigits';
 import {
+  SubBrandPrintIdentity,
   escapeHtml,
   logClientPrintAction,
   openUnifiedPrintWindow,
@@ -24,6 +27,8 @@ import {
 export interface AssemblyProductionSheetOptions {
   siteName?: string;
   logo?: string;
+  subBrand?: SubBrandPrintIdentity | null;
+  targetTab?: 'finishing' | 'ironing' | 'packing' | 'dozens';
   model: DesignModel;
   sizeCategoryName?: string;
   sizes?: string[];
@@ -348,17 +353,37 @@ export const printAssemblyProductionSheet = (options: AssemblyProductionSheetOpt
     model.model_code
   );
 
+  const resolvedSubBrand: SubBrandPrintIdentity | null =
+    options.subBrand ||
+    (model.factory_name || model.factory_logo_url
+      ? {
+          name: model.factory_name,
+          logoUrl: model.factory_logo_url,
+          subtitle: model.factory_subtitle,
+          phone: model.factory_phone,
+          address: model.factory_address
+        }
+      : null);
+  const cleanCode = toLatinDigits(model.model_code);
+  const qrTargetTab = options.targetTab || 'finishing';
+
   openUnifiedPrintWindow({
-    documentTitle: `ورقة إنتاج التشطيب والتغليف والكارت - ${model.model_code}`,
+    documentTitle: `ورقة إنتاج التشطيب والتغليف والكارت - ${cleanCode}`,
     mode: 'fit-single-page',
     orientation: 'portrait',
     header: {
       siteName,
       logo,
+      subBrand: resolvedSubBrand,
       title: 'ورقة إنتاج التشطيب والتغليف والكارت',
-      subtitle: `قسم الأسمبلي والأمبالاج — موديل ${model.model_code}`,
+      subtitle: `قسم الأسمبلي والأمبالاج — موديل ${cleanCode}`,
       metaItems: [`الأطقم المتوقعة: ${fmtInt(expectedSets)} طقم`],
-      compact: true
+      compact: true,
+      qrCode: {
+        url: buildModelQrUrl(model.id, qrTargetTab),
+        caption: cleanCode,
+        sizePx: 58
+      }
     },
     bodyHtml,
     extraCss: `

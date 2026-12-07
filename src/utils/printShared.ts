@@ -19,12 +19,105 @@ export { getCachedBranding };
 export type PrintPageMode = 'fit-single-page' | 'multi-page-table';
 export type PrintOrientation = 'portrait' | 'landscape';
 
+export interface SubBrandPrintIdentity {
+  name?: string | null;
+  logoUrl?: string | null;
+  subtitle?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  invoiceNote?: string | null;
+}
+
+export interface ResolvedPrintIdentity {
+  name: string;
+  logo: string;
+  subtitle: string;
+  phone: string;
+  address: string;
+  invoiceNote: string;
+  contactLine: string;
+  isSubBrand: boolean;
+}
+
+/**
+ * Resolves white-label print identity (Name, Light/Print Logo, Subtitle, Phone, Address, Invoice Note).
+ * - Always uses the Light/Print factory logo (`company_logo_light_url`) since A4 sheets are pure #ffffff.
+ * - When a model/invoice is linked to a Sub-Brand, prefers the Sub-Brand's non-empty fields and falls back
+ *   cleanly to the Main Factory's fields whenever any Sub-Brand field is blank.
+ */
+export const resolvePrintIdentity = (options?: {
+  siteName?: string | null;
+  logo?: string | null;
+  companySubtitle?: string | null;
+  companyPhone?: string | null;
+  companyAddress?: string | null;
+  subBrand?: SubBrandPrintIdentity | null;
+}): ResolvedPrintIdentity => {
+  const cached = getCachedBranding();
+  const sub = options?.subBrand || null;
+  const subName = String(sub?.name || '').trim();
+  const subLogo = String(sub?.logoUrl || '').trim();
+  const subSubtitle = String(sub?.subtitle || '').trim();
+  const subPhone = String(sub?.phone || '').trim();
+  const subAddress = String(sub?.address || '').trim();
+  const subNote = String(sub?.invoiceNote || '').trim();
+  const isSubBrand = Boolean(subName || subLogo);
+
+  const explicitSiteName = String(options?.siteName || '').trim();
+  const mainName =
+    cached.company_name ||
+    (explicitSiteName && explicitSiteName !== 'نظام إدارة المصنع' ? explicitSiteName : '') ||
+    explicitSiteName ||
+    'Joneer';
+
+  const explicitLogo = String(options?.logo || '').trim();
+  const mainLogo =
+    cached.company_logo_light_url ||
+    cached.company_logo_url ||
+    (explicitLogo && isImageLogo(explicitLogo) ? explicitLogo : '') ||
+    explicitLogo;
+
+  const mainSubtitle =
+    String(options?.companySubtitle || '').trim() ||
+    cached.company_subtitle ||
+    '';
+  const mainPhone =
+    String(options?.companyPhone || '').trim() || cached.company_phone || '';
+  const mainAddress =
+    String(options?.companyAddress || '').trim() || cached.company_address || '';
+
+  const name = subName || mainName;
+  const logo = (subLogo && isImageLogo(subLogo) ? subLogo : '') || mainLogo;
+  const subtitle = subSubtitle || mainSubtitle;
+  const phone = subPhone || mainPhone;
+  const address = subAddress || mainAddress;
+  const contactLine = [
+    phone ? `هاتف: ${toLatinDigits(phone)}` : '',
+    address
+  ]
+    .filter(Boolean)
+    .join(' • ');
+
+  return {
+    name,
+    logo,
+    subtitle,
+    phone,
+    address,
+    invoiceNote: subNote,
+    contactLine,
+    isSubBrand
+  };
+};
+
 export interface UnifiedPrintHeaderOptions {
   siteName?: string | null;
   logo?: string | null;
   companySubtitle?: string | null;
   companyPhone?: string | null;
   companyAddress?: string | null;
+  /** Optional Sub-Brand white-label override (falls back per-field to Main Factory). */
+  subBrand?: SubBrandPrintIdentity | null;
   title: string;
   subtitle?: string | null;
   printedBy?: string | null;
@@ -233,30 +326,18 @@ export const renderLogoHtml = (
  *  - اليسار: تاريخ/وقت الطباعة + اسم المستخدم الطابع + أي بيانات إضافية.
  */
 export const renderUnifiedPrintHeader = (options: UnifiedPrintHeaderOptions): string => {
-  const cached = getCachedBranding();
-  const explicitSiteName = String(options.siteName || '').trim();
-  const siteName =
-    (explicitSiteName && explicitSiteName !== 'نظام إدارة المصنع' ? explicitSiteName : '') ||
-    cached.company_name ||
-    explicitSiteName ||
-    'Joneer';
-  const factorySubtitle =
-    String(options.companySubtitle || '').trim() ||
-    cached.company_subtitle ||
-    'نظام إدارة الإنتاج والمصنع';
-  const companyPhone = String(options.companyPhone || '').trim() || cached.company_phone || '';
-  const companyAddress = String(options.companyAddress || '').trim() || cached.company_address || '';
-  const contactParts = [
-    companyPhone ? `هاتف: ${toLatinDigits(companyPhone)}` : '',
-    companyAddress
-  ].filter(Boolean);
-  const contactLine = contactParts.join(' • ');
-
-  const explicitLogo = String(options.logo || '').trim();
-  const effectiveLogo =
-    (explicitLogo && isImageLogo(explicitLogo) ? explicitLogo : '') ||
-    cached.company_logo_url ||
-    explicitLogo;
+  const identity = resolvePrintIdentity({
+    siteName: options.siteName,
+    logo: options.logo,
+    companySubtitle: options.companySubtitle,
+    companyPhone: options.companyPhone,
+    companyAddress: options.companyAddress,
+    subBrand: options.subBrand
+  });
+  const siteName = identity.name;
+  const factorySubtitle = identity.subtitle || 'نظام إدارة الإنتاج والمصنع';
+  const contactLine = identity.contactLine;
+  const effectiveLogo = identity.logo;
 
   const printedBy = String(options.printedBy || '').trim() || getCurrentPrintUserName();
   const printedAt = String(options.printedAt || '').trim() || formatPrintDateTime();

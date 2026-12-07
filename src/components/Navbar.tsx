@@ -57,6 +57,7 @@ import { useChat } from '../context/ChatContext';
 import { useNotificationCenter } from '../context/NotificationCenterContext';
 import { useTheme } from '../context/ThemeContext';
 import { useBranding } from '../context/BrandingContext';
+import { getThemeLogoUrl } from '../utils/brandingCache';
 import { toLatinDigits } from '../utils/latinDigits';
 import { AppIcon } from './AppIcon';
 import { navTabToIconKey } from '../utils/customIconCatalog';
@@ -166,7 +167,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const siteName =
     branding.company_name || globalSettings?.company_name || globalSettings?.site_name || 'Joneer';
   const siteSubtitle = branding.company_subtitle || globalSettings?.company_subtitle || '';
-  const siteLogo = branding.company_logo_url || globalSettings?.logo || '🏭';
+  const siteLogo = getThemeLogoUrl(branding, isDark) || globalSettings?.logo || '🏭';
   const isImageLogo =
     siteLogo.startsWith('http://') ||
     siteLogo.startsWith('https://') ||

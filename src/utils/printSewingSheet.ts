@@ -8,7 +8,9 @@
 
 import type { ImageCropRegion, ModelAccessory } from '../types';
 import { toLatinDigits } from './latinDigits';
+import { buildModelQrUrl } from './qrCode';
 import {
+  SubBrandPrintIdentity,
   escapeHtml,
   logClientPrintAction,
   openUnifiedPrintWindow,
@@ -21,6 +23,10 @@ export interface SewingSheetOptions {
   siteName?: string;
   /** شعار المصنع من الإعدادات (رابط / Base64 / رمز) — يُعرض في رأس الورقة. */
   logo?: string;
+  /** هوية المصنع التابع / البراند المرتبط بالموديل (اختياري). */
+  subBrand?: SubBrandPrintIdentity | null;
+  /** معرّف الموديل لإنشاء QR Code مباشر لقسم المكن. */
+  modelId?: string | number;
   modelCode: string;
   modelType?: string;
   sizeCategoryName?: string;
@@ -178,13 +184,20 @@ const renderSheet = (options: SewingSheetOptions): string => {
         </div>`
       : '';
 
+  const cleanModelCode = toLatinDigits(options.modelCode);
   const headerHtml = renderUnifiedPrintHeader({
     siteName: options.siteName,
     logo: options.logo,
+    subBrand: options.subBrand,
     title: `أمر تشغيل ورشة المكن — ورقة ${pieceLabel}`,
     subtitle: 'قسم الخياطة والمكن',
-    metaItems: [`الموديل: ${toLatinDigits(options.modelCode)}`],
-    compact: true
+    metaItems: [`الموديل: ${cleanModelCode}`],
+    compact: true,
+    qrCode: {
+      url: buildModelQrUrl(options.modelId || options.modelCode, 'sewing'),
+      caption: cleanModelCode,
+      sizePx: 58
+    }
   });
 
   const dispatchDateText = toLatinDigits(options.dispatchDate || '—');

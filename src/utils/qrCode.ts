@@ -492,13 +492,18 @@ export const generateQrMatrix = (text: string): boolean[][] => {
 };
 
 /**
- * Builds the permission-gated deep-link URL for a garment model's Unified Model Card.
+ * Builds a department-aware, permission-gated deep-link URL for a garment model.
+ * Defaults to `unified_cards` for backwards compatibility.
  */
-export const buildModelQrUrl = (modelId: number | string): string => {
+export const buildModelQrUrl = (
+  modelId: number | string,
+  targetTab: string = 'unified_cards'
+): string => {
   const origin =
     typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
+  const cleanTab = encodeURIComponent(String(targetTab || 'unified_cards').trim() || 'unified_cards');
   const cleanId = encodeURIComponent(String(modelId ?? '').trim());
-  return `${origin}/?tab=unified_cards&model_id=${cleanId}`;
+  return `${origin}/?tab=${cleanTab}&model_id=${cleanId}`;
 };
 
 /**

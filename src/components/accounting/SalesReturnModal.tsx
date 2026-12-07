@@ -687,10 +687,12 @@ export const CreateSalesReturnModal: React.FC<CreateSalesReturnModalProps> = ({
                 onChange={(e) => setSelectedFactoryId(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 dark:focus:ring-amber-900/40 text-xs font-bold text-slate-900 dark:text-slate-100 outline-none bg-white dark:bg-slate-800/80 dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100"
               >
-                <option value="">تلقائي من الفاتورة / الموديل</option>
+                <option value="">
+                  المصنع الأساسي ({siteName || 'Joneer'}) / تلقائي من الموديل
+                </option>
                 {(factories || []).map((fac) => (
                   <option key={fac.id} value={fac.id}>
-                    {fac.name}
+                    مصنع تابع: {fac.name}
                   </option>
                 ))}
               </select>

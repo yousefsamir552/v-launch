@@ -312,7 +312,12 @@ export interface GlobalSiteSettings {
   company_name?: string;
   company_subtitle?: string;
   company_logo?: string;
+  company_logo_dark?: string;
   company_logo_url?: string;
+  company_logo_light_url?: string;
+  company_logo_dark_url?: string;
+  has_light_logo?: boolean;
+  has_dark_logo?: boolean;
   company_phone?: string;
   company_address?: string;
   footer_title: string;
@@ -638,6 +643,10 @@ export interface DesignModel {
   factory_id?: string | null;
   factory_name?: string;
   factory_logo_url?: string;
+  factory_subtitle?: string;
+  factory_phone?: string;
+  factory_address?: string;
+  factory_invoice_note?: string;
   status: ModelStatus;
   size_category_id?: string;
   main_marker_url: string;
@@ -2848,7 +2857,12 @@ export interface FactoryBrand {
   id: string;
   db_id?: number;
   name: string;
+  subtitle?: string;
+  phone?: string;
+  address?: string;
+  invoice_note?: string;
   logo_url: string;
+  logo_thumb_url?: string;
   is_active: boolean;
   created_at?: string;
 }
@@ -2887,6 +2901,10 @@ export interface DozenReadyModel {
   factory_id?: string | null;
   factory_name: string;
   factory_logo_url: string;
+  factory_subtitle?: string;
+  factory_phone?: string;
+  factory_address?: string;
+  factory_invoice_note?: string;
   actual_pieces: number;
   expected_dozens: number;
   expected_remainder_pieces: number;
@@ -2921,6 +2939,10 @@ export interface DozenProductionRunItem {
   factory_id?: string | null;
   factory_name: string;
   factory_logo_url: string;
+  factory_subtitle?: string;
+  factory_phone?: string;
+  factory_address?: string;
+  factory_invoice_note?: string;
   started_at: string;
   started_at_display: string;
   started_by_id?: string;
@@ -2966,6 +2988,10 @@ export interface FinishedGoodsStockItem {
   factory_id?: string | null;
   factory_name: string;
   factory_logo_url: string;
+  factory_subtitle?: string;
+  factory_phone?: string;
+  factory_address?: string;
+  factory_invoice_note?: string;
   description: string;
   total_received_pieces: number;
   total_sold_pieces: number;
@@ -3082,6 +3108,10 @@ export interface AccountingReturnModelLookupResult {
   factory_id?: string | null;
   factory_name: string;
   factory_logo_url: string;
+  factory_subtitle?: string;
+  factory_phone?: string;
+  factory_address?: string;
+  factory_invoice_note?: string;
 }
 
 export interface AccountingSalesReturnItem {
@@ -3107,6 +3137,10 @@ export interface AccountingSalesReturn {
   factory_id?: string | null;
   factory_name: string;
   factory_logo_url: string;
+  factory_subtitle?: string;
+  factory_phone?: string;
+  factory_address?: string;
+  factory_invoice_note?: string;
   return_date: string;
   subtotal: number;
   discount_percentage: number;
@@ -3152,6 +3186,10 @@ export interface AccountingModelLookupResult {
   factory_id?: string | null;
   factory_name: string;
   factory_logo_url: string;
+  factory_subtitle?: string;
+  factory_phone?: string;
+  factory_address?: string;
+  factory_invoice_note?: string;
   farsha_number: string;
   is_available: boolean;
   has_valid_price: boolean;
@@ -3181,6 +3219,10 @@ export interface AccountingInvoice {
   factory_id?: string | null;
   factory_name: string;
   factory_logo_url: string;
+  factory_subtitle?: string;
+  factory_phone?: string;
+  factory_address?: string;
+  factory_invoice_note?: string;
   invoice_date: string;
   subtotal: number;
   discount_percentage: number;

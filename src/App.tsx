@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from './context/AppContext';
 import { useBranding } from './context/BrandingContext';
+import { useTheme } from './context/ThemeContext';
 import { useChat } from './context/ChatContext';
+import { getThemeLogoUrl } from './utils/brandingCache';
 import { HRSectionKey, ReadinessStageKey } from './types';
 import {
   initRootNavHistory,
@@ -54,13 +56,32 @@ interface PendingDeepLink {
   modelId: string;
 }
 
+const QR_DEEP_LINK_TAB_MAP: Record<string, string> = {
+  unified_cards: 'unified_model_cards',
+  unified_model_cards: 'unified_model_cards',
+  cutting: 'cutting',
+  cutting_details: 'cutting',
+  qc: 'qc',
+  qc_details: 'qc',
+  printing: 'printing',
+  sewing: 'sewing',
+  dozens: 'dozens',
+  finishing: 'finishing',
+  ironing: 'ironing',
+  packing: 'packing',
+  assembly_packaging: 'finishing',
+  design: 'design',
+  model_details: 'design'
+};
+
 const parseModelQrDeepLink = (rawUrl: string): PendingDeepLink | null => {
   try {
     const parsed = new URL(rawUrl, window.location.origin);
-    const rawTab = (parsed.searchParams.get('tab') || '').trim();
+    const rawTab = (parsed.searchParams.get('tab') || '').trim().toLowerCase();
     const rawModelId = (parsed.searchParams.get('model_id') || '').trim();
-    if (rawTab === 'unified_cards' || rawTab === 'unified_model_cards') {
-      return { tab: 'unified_cards', modelId: rawModelId };
+    const mappedTab = QR_DEEP_LINK_TAB_MAP[rawTab];
+    if (mappedTab && (rawModelId || mappedTab === 'unified_model_cards')) {
+      return { tab: mappedTab, modelId: rawModelId };
     }
   } catch {
     // ignore malformed URLs
@@ -104,6 +125,8 @@ const clearPendingDeepLink = (): void => {
 export const App: React.FC = () => {
   const {
     currentUser,
+    isStateLoaded,
+    models,
     logout,
     addFlashMessage,
     hasPermission,
@@ -124,6 +147,7 @@ export const App: React.FC = () => {
     uiPreferences
   } = useApp();
   const { branding } = useBranding();
+  const { isDark } = useTheme();
   const { openChatModal } = useChat();
 
   const [currentTab, setCurrentTab] = useState<string>(() =>
@@ -296,15 +320,20 @@ export const App: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [Boolean(currentUser)]);
 
+  const modelsRef = useRef(models);
+  modelsRef.current = models;
+
   // If user role changes and they lose permission for the current tab, send them to dashboard.
+  // Never run before state & permissions finish hydrating!
   // HR tabs are excluded so the dedicated "no permission" guard can render instead.
   useEffect(() => {
-    if (currentUser && isHrTab(currentTab)) return;
-    if (currentUser && !canAccessTab(currentTab)) {
+    if (!currentUser || !isStateLoaded) return;
+    if (isHrTab(currentTab)) return;
+    if (!canAccessTab(currentTab)) {
       setCurrentTab('dashboard');
       replaceNavHistory('dashboard', '');
     }
-  }, [currentTab, currentUser]);
+  }, [currentTab, currentUser, isStateLoaded]);
 
   // If user switches back from cards mode to sidebar mode while on nav_cards, return to dashboard
   useEffect(() => {
@@ -314,11 +343,12 @@ export const App: React.FC = () => {
     }
   }, [currentTab, uiPreferences.nav_mode]);
 
-  // Deep-link routing for Permission-Gated Model QR Codes (?tab=unified_cards&model_id=<id>)
-  // AND Web Push notification clicks (?tab=tasks, ?chat=<id>)
-  // both on cold-start URL load, post-login redirect, and via Service Worker postMessage.
+  // Deep-link routing for Department-Aware Permission-Gated Model QR Codes (/?tab=<dept>&model_id=<id>)
+  // AND Web Push notification clicks (?tab=tasks, ?chat=<id>).
+  // CRITICAL: Holds any pending QR deep-link until `currentUser && isStateLoaded` (roles + permissions + models
+  // fully hydrated) so authorized users (including admins & Sudo) NEVER get a false "no permission" error.
   useEffect(() => {
-    if (!currentUser) return;
+    if (!currentUser || !isStateLoaded) return;
 
     const cleanUrlQueryParams = () => {
       try {
@@ -330,25 +360,46 @@ export const App: React.FC = () => {
       }
     };
 
+    const resolveModelId = (rawKey: string): string => {
+      const clean = String(rawKey || '').trim();
+      if (!clean) return '';
+      const matched = (modelsRef.current || []).find(
+        (m) =>
+          !m.is_deleted &&
+          (String(m.id) === clean || String(m.model_code || '').trim() === clean)
+      );
+      return matched ? matched.id : clean;
+    };
+
     const handleModelQrDeepLink = (target: PendingDeepLink): boolean => {
       clearPendingDeepLink();
       setHasPendingModelDeepLink(false);
       cleanUrlQueryParams();
 
-      // Strict fail-closed RBAC check: never open Unified Model Cards without permission.
-      if (!canAccessTabRef.current('unified_model_cards')) {
-        if (currentTabRef.current === 'unified_model_cards') {
+      const canonicalTab = QR_DEEP_LINK_TAB_MAP[target.tab] || 'unified_model_cards';
+
+      // Strict fail-closed RBAC check AFTER full auth + state hydration.
+      if (!canAccessTabRef.current(canonicalTab)) {
+        if (currentTabRef.current === canonicalTab) {
           setCurrentTab('dashboard');
           replaceNavHistory('dashboard', '');
         }
-        addFlashMessage('عفواً، ليس لديك صلاحية عرض بطاقة هذا الموديل', 'danger');
+        addFlashMessage('عفواً، ليس لديك صلاحية عرض هذا الموديل في هذا القسم', 'danger');
         return true;
       }
 
-      setSelectedModelId(target.modelId);
+      const resolvedModelId = resolveModelId(target.modelId);
+      const destinationTab =
+        canonicalTab === 'cutting' && resolvedModelId
+          ? 'cutting_details'
+          : canonicalTab === 'design' && resolvedModelId
+            ? 'model_details'
+            : canonicalTab;
+
+      setSelectedModelId(resolvedModelId);
       setModelOpenNonce((n) => n + 1);
-      setCurrentTab('unified_model_cards');
-      pushNavHistory('unified_model_cards', target.modelId);
+      setCurrentTab(destinationTab);
+      pushNavHistory(destinationTab, resolvedModelId);
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return true;
     };
@@ -411,7 +462,7 @@ export const App: React.FC = () => {
     return () => {
       sw.removeEventListener('message', onSwMessage);
     };
-  }, [Boolean(currentUser), openChatModal, addFlashMessage]);
+  }, [Boolean(currentUser), isStateLoaded, openChatModal, addFlashMessage]);
 
   if (!currentUser) {
     return (
@@ -533,7 +584,7 @@ export const App: React.FC = () => {
     logout();
   };
 
-  const siteLogo = branding.company_logo_url || globalSettings?.logo || '🏭';
+  const siteLogo = getThemeLogoUrl(branding, isDark) || globalSettings?.logo || '🏭';
   const companyDisplayName =
     branding.company_name || globalSettings?.company_name || globalSettings?.site_name || 'Joneer';
   const isImageLogo =
@@ -593,7 +644,12 @@ export const App: React.FC = () => {
 
         {/* Cutting View */}
         {currentTab === 'cutting' && (
-          <CuttingView onOpenCuttingDetails={(id) => handleNavigate('cutting_details', id)} />
+          <CuttingView
+            initialModelId={selectedModelId}
+            initialModelTrigger={modelOpenNonce}
+            onClearInitialModel={() => setSelectedModelId('')}
+            onOpenCuttingDetails={(id) => handleNavigate('cutting_details', id)}
+          />
         )}
 
         {currentTab === 'cutting_details' && (
@@ -605,10 +661,37 @@ export const App: React.FC = () => {
         )}
 
         {/* Production Control (Direct routes from sidebar nested sub-menu: QC / Print / Sewing) */}
-        {currentTab === 'production_control' && <ProductionControlView />}
-        {currentTab === 'qc' && <ProductionControlView initialSubTab="qc" />}
-        {currentTab === 'printing' && <ProductionControlView initialSubTab="printing" />}
-        {currentTab === 'sewing' && <ProductionControlView initialSubTab="sewing" />}
+        {currentTab === 'production_control' && (
+          <ProductionControlView
+            initialModelId={selectedModelId}
+            initialModelTrigger={modelOpenNonce}
+            onClearInitialModel={() => setSelectedModelId('')}
+          />
+        )}
+        {currentTab === 'qc' && (
+          <ProductionControlView
+            initialSubTab="qc"
+            initialModelId={selectedModelId}
+            initialModelTrigger={modelOpenNonce}
+            onClearInitialModel={() => setSelectedModelId('')}
+          />
+        )}
+        {currentTab === 'printing' && (
+          <ProductionControlView
+            initialSubTab="printing"
+            initialModelId={selectedModelId}
+            initialModelTrigger={modelOpenNonce}
+            onClearInitialModel={() => setSelectedModelId('')}
+          />
+        )}
+        {currentTab === 'sewing' && (
+          <ProductionControlView
+            initialSubTab="sewing"
+            initialModelId={selectedModelId}
+            initialModelTrigger={modelOpenNonce}
+            onClearInitialModel={() => setSelectedModelId('')}
+          />
+        )}
 
         {currentTab === 'qc_details' && (
           <QCDetailsView
@@ -620,11 +703,36 @@ export const App: React.FC = () => {
 
         {/* Finishing & Packaging Group (4 Independent Pages: Finishing, Ironing, Packing, Dozens) */}
         {(currentTab === 'assembly_packaging' || currentTab === 'finishing') && (
-          <AssemblyPackagingView fixedTab="finishing" />
+          <AssemblyPackagingView
+            fixedTab="finishing"
+            initialModelId={selectedModelId}
+            initialModelTrigger={modelOpenNonce}
+            onClearInitialModel={() => setSelectedModelId('')}
+          />
         )}
-        {currentTab === 'ironing' && <AssemblyPackagingView fixedTab="ironing" />}
-        {currentTab === 'packing' && <AssemblyPackagingView fixedTab="packaging" />}
-        {currentTab === 'dozens' && <DozensView />}
+        {currentTab === 'ironing' && (
+          <AssemblyPackagingView
+            fixedTab="ironing"
+            initialModelId={selectedModelId}
+            initialModelTrigger={modelOpenNonce}
+            onClearInitialModel={() => setSelectedModelId('')}
+          />
+        )}
+        {currentTab === 'packing' && (
+          <AssemblyPackagingView
+            fixedTab="packaging"
+            initialModelId={selectedModelId}
+            initialModelTrigger={modelOpenNonce}
+            onClearInitialModel={() => setSelectedModelId('')}
+          />
+        )}
+        {currentTab === 'dozens' && (
+          <DozensView
+            initialModelId={selectedModelId}
+            initialModelTrigger={modelOpenNonce}
+            onClearInitialModel={() => setSelectedModelId('')}
+          />
+        )}
 
         {/* Model Secondary Requirements Section (المتطلبات الثانوية للموديلات) */}
         {currentTab === 'model_secondary_requirements' && <ModelSecondaryRequirementsView />}

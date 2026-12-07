@@ -59,7 +59,17 @@ const formatFullArabicDateTime = (iso?: string | null, fallback?: string): strin
   }
 };
 
-export const DozensView: React.FC = () => {
+interface DozensViewProps {
+  initialModelId?: string;
+  initialModelTrigger?: number;
+  onClearInitialModel?: () => void;
+}
+
+export const DozensView: React.FC<DozensViewProps> = ({
+  initialModelId,
+  initialModelTrigger,
+  onClearInitialModel
+}) => {
   const {
     globalSettings,
     sizeDefs,
@@ -82,7 +92,9 @@ export const DozensView: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [sortBy, setSortBy] = useState<DozensSortKey>('newest');
   const [showCompleted, setShowCompleted] = useState(false);
-  const effectiveShowCompleted = showCompleted && canViewPreviousModels();
+  const [deepLinkCompletedOverride, setDeepLinkCompletedOverride] = useState(false);
+  const effectiveShowCompleted =
+    (showCompleted && canViewPreviousModels()) || deepLinkCompletedOverride;
 
   // Selected ready model card for preview/start
   const [selectedReadyModelId, setSelectedReadyModelId] = useState<string | null>(null);
@@ -120,6 +132,40 @@ export const DozensView: React.FC = () => {
   useEffect(() => {
     fetchDashboard();
   }, [fetchDashboard]);
+
+  const lastHandledDozenDeepLinkRef = React.useRef<string>('');
+  useEffect(() => {
+    const key = String(initialModelId || '').trim();
+    if (!key || loading) return;
+    const token = `${key}#${initialModelTrigger || 0}`;
+    if (lastHandledDozenDeepLinkRef.current === token) return;
+
+    const matchFn = (item: { model_id: string; model_code: string }) =>
+      String(item.model_id) === key || String(item.model_code || '').trim() === key;
+
+    const inReady = (dashboard.ready || []).find(matchFn);
+    const inProgress = (dashboard.in_progress || []).find(matchFn);
+    const inShelved = (dashboard.shelved || []).find(matchFn);
+    const inCompleted = (dashboard.completed || []).find(matchFn);
+
+    const matched = inReady || inProgress || inShelved || inCompleted;
+    if (!matched) return;
+    lastHandledDozenDeepLinkRef.current = token;
+
+    setSearchTerm(matched.model_code);
+    if (inReady) {
+      setShowCompleted(false);
+      setDeepLinkCompletedOverride(false);
+      setSelectedReadyModelId(inReady.model_id);
+    } else if (inCompleted && !inProgress && !inShelved) {
+      setShowCompleted(true);
+      setDeepLinkCompletedOverride(true);
+    } else {
+      setShowCompleted(false);
+      setDeepLinkCompletedOverride(false);
+    }
+    onClearInitialModel?.();
+  }, [initialModelId, initialModelTrigger, loading, dashboard, onClearInitialModel]);
 
   const matchesSearch = useCallback(
     (item: {
@@ -192,6 +238,9 @@ export const DozensView: React.FC = () => {
       modelImage: item.model_image,
       factoryName: item.factory_name,
       factoryLogoUrl: item.factory_logo_url,
+      factorySubtitle: item.factory_subtitle,
+      factoryPhone: item.factory_phone,
+      factoryAddress: item.factory_address,
       modelDescription: item.model_description,
       modelType: item.model_type,
       sizeCategoryName: sizeDef?.name || item.after_sewing_matrix?.size_category_name || '',

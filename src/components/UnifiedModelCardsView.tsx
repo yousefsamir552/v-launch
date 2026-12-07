@@ -350,14 +350,25 @@ export const UnifiedModelCardsView: React.FC<{
     const { model } = selectedSummary;
     const sizeDef = sizeDefs.find((s) => s.id === model.size_category_id);
     const matchedFactory = factories.find((f) => f.id === model.factory_id);
+    const subBrand =
+      model.factory_name || matchedFactory
+        ? {
+            name: model.factory_name || matchedFactory?.name,
+            logoUrl: model.factory_logo_url || matchedFactory?.logo_url,
+            subtitle: model.factory_subtitle || matchedFactory?.subtitle,
+            phone: model.factory_phone || matchedFactory?.phone,
+            address: model.factory_address || matchedFactory?.address
+          }
+        : null;
     printModelQrSticker({
       modelId: model.id,
       modelCode: model.model_code,
       modelName: model.model_type || '—',
-      brandName: model.factory_name || matchedFactory?.name || '—',
+      brandName: model.factory_name || matchedFactory?.name || branding.company_name || '—',
+      subBrand,
       sizeCategoryName: sizeDef?.name || '—',
       siteName: branding.company_name || globalSettings.site_name,
-      logo: branding.company_logo_url || globalSettings.logo
+      logo: branding.company_logo_light_url || branding.company_logo_url || globalSettings.logo
     });
   };
 
@@ -365,9 +376,21 @@ export const UnifiedModelCardsView: React.FC<{
     if (!selectedSummary) return;
     const { model, mCuts, mPrint, mSewing, mQc, mFin, mAsm, mReq } = selectedSummary;
     const sizeDef = sizeDefs.find((s) => s.id === model.size_category_id);
+    const matchedFactory = factories.find((f) => f.id === model.factory_id);
+    const subBrand =
+      model.factory_name || matchedFactory
+        ? {
+            name: model.factory_name || matchedFactory?.name,
+            logoUrl: model.factory_logo_url || matchedFactory?.logo_url,
+            subtitle: model.factory_subtitle || matchedFactory?.subtitle,
+            phone: model.factory_phone || matchedFactory?.phone,
+            address: model.factory_address || matchedFactory?.address
+          }
+        : null;
     printUnifiedModelCard({
       siteName: branding.company_name || globalSettings.site_name,
-      logo: branding.company_logo_url || globalSettings.logo,
+      logo: branding.company_logo_light_url || branding.company_logo_url || globalSettings.logo,
+      subBrand,
       model,
       sizeCategoryName: sizeDef?.name || '—',
       sizes: getModelSizeList(model.id),

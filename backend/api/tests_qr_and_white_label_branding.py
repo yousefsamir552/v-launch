@@ -81,11 +81,13 @@ class WhiteLabelBrandingAndQrTests(APITestCase):
         res1 = anon.get('/api/branding/')
         self.assertEqual(res1.status_code, status.HTTP_200_OK)
 
-        # Must expose ONLY the 5 safe public white-label keys (zero internal IDs / factory data).
+        # Must expose ONLY the 7 safe public white-label keys (zero internal IDs / factory data).
         expected_keys = {
             'company_name',
             'company_subtitle',
             'company_logo_url',
+            'company_logo_light_url',
+            'company_logo_dark_url',
             'company_phone',
             'company_address',
         }
@@ -311,4 +313,146 @@ class WhiteLabelBrandingAndQrTests(APITestCase):
         self.assertEqual(refreshed.data['company_subtitle'], 'الجودة أولاً')
         self.assertEqual(refreshed.data['company_phone'], '01119998877')
         self.assertEqual(refreshed.data['company_address'], 'الإسكندرية - برج العرب')
+
+    def test_dual_light_and_dark_logo_upload_fallback_removal_and_name_sync(self):
+        mock_s3 = MagicMock()
+        r2_settings = {
+            'R2_ACCOUNT_ID': 'test-account',
+            'R2_ACCESS_KEY_ID': 'test-key',
+            'R2_SECRET_ACCESS_KEY': 'test-secret',
+            'R2_BUCKET_NAME': 'test-bucket',
+            'R2_PUBLIC_BASE_URL': 'https://cdn.example.test',
+        }
+        admin_client = self._client_for('tok-wl-admin')
+        sudo_client = self._client_for('tok-wl-sudo')
+        anon = self._client_for()
+
+        with override_settings(**r2_settings), patch('api.storage_r2.get_client', return_value=mock_s3):
+            # 1) Upload ONLY light logo -> both light and dark fall back to the light URL.
+            light_file = SimpleUploadedFile('logo_light.png', _make_png_bytes(color=(15, 23, 42, 255)), content_type='image/png')
+            up_light = admin_client.post('/api/branding/logo/', {'file': light_file, 'variant': 'light'}, format='multipart')
+            self.assertEqual(up_light.status_code, status.HTTP_200_OK)
+            light_url = up_light.data['company_logo_light_url']
+            self.assertTrue(light_url.startswith('https://cdn.example.test/settings/'))
+            self.assertEqual(up_light.data['company_logo_url'], light_url)
+            self.assertEqual(up_light.data['company_logo_dark_url'], light_url)
+
+            # 2) Upload dark logo -> light and dark each return their own distinct URLs.
+            dark_file = SimpleUploadedFile('logo_dark.png', _make_png_bytes(color=(227, 227, 227, 255)), content_type='image/png')
+            up_dark = admin_client.post('/api/branding/logo/', {'file': dark_file, 'variant': 'dark'}, format='multipart')
+            self.assertEqual(up_dark.status_code, status.HTTP_200_OK)
+            dark_url = up_dark.data['company_logo_dark_url']
+            self.assertTrue(dark_url.startswith('https://cdn.example.test/settings/'))
+            self.assertNotEqual(dark_url, light_url)
+            self.assertEqual(up_dark.data['company_logo_light_url'], light_url)
+            self.assertEqual(up_dark.data['company_logo_url'], light_url)
+
+            # Base64 on company_logo_dark is strictly rejected at API & model level.
+            fake_b64 = 'data:image/png;base64,' + ('B' * 200)
+            b64_dark_res = admin_client.patch('/api/branding/', {'company_logo_dark': fake_b64}, format='json')
+            self.assertEqual(b64_dark_res.status_code, status.HTTP_400_BAD_REQUEST)
+            gs = GlobalSettings.get_solo()
+            gs.company_logo_dark = fake_b64
+            with self.assertRaises(ValidationError):
+                gs.save()
+
+            # 3) Remove light logo while dark logo still exists -> both fall back to dark logo!
+            del_light = admin_client.delete('/api/branding/logo/?variant=light')
+            self.assertEqual(del_light.status_code, status.HTTP_200_OK)
+            self.assertEqual(del_light.data['company_logo_dark_url'], dark_url)
+            self.assertEqual(del_light.data['company_logo_light_url'], dark_url)
+            self.assertEqual(del_light.data['company_logo_url'], dark_url)
+
+            # Public endpoint & GlobalSettings reflect dark fallback cleanly.
+            pub = anon.get('/api/branding/')
+            self.assertEqual(pub.status_code, status.HTTP_200_OK)
+            self.assertEqual(pub.data['company_logo_light_url'], dark_url)
+            self.assertEqual(pub.data['company_logo_dark_url'], dark_url)
+
+            gs_res = admin_client.get('/api/global-settings/')
+            self.assertEqual(gs_res.status_code, status.HTTP_200_OK)
+            self.assertFalse(gs_res.data['has_light_logo'])
+            self.assertTrue(gs_res.data['has_dark_logo'])
+
+            # 4) Remove dark logo as sudo -> both become empty.
+            del_dark = sudo_client.delete('/api/branding/logo/?variant=dark')
+            self.assertEqual(del_dark.status_code, status.HTTP_200_OK)
+            self.assertEqual(del_dark.data['company_logo_light_url'], '')
+            self.assertEqual(del_dark.data['company_logo_dark_url'], '')
+            self.assertEqual(del_dark.data['company_logo_url'], '')
+
+            # 5) Invalid variant rejected with 400.
+            bad_var = admin_client.delete('/api/branding/logo/?variant=sepia')
+            self.assertEqual(bad_var.status_code, status.HTTP_400_BAD_REQUEST)
+
+            # 6) company_name & site_name always stay synchronized across /api/branding/ and /api/global-settings/.
+            sync_res = admin_client.patch(
+                '/api/branding/',
+                {
+                    'company_name': 'مصنع التوحيد الموحد',
+                    'footer_title': 'مصنع التوحيد - ERP',
+                    'copyright_text': 'جميع الحقوق محفوظة © 2026',
+                },
+                format='json',
+            )
+            self.assertEqual(sync_res.status_code, status.HTTP_200_OK)
+            gs = GlobalSettings.get_solo()
+            self.assertEqual(gs.company_name, 'مصنع التوحيد الموحد')
+            self.assertEqual(gs.site_name, 'مصنع التوحيد الموحد')
+            self.assertEqual(gs.footer_title, 'مصنع التوحيد - ERP')
+            self.assertEqual(gs.copyright_text, 'جميع الحقوق محفوظة © 2026')
+
+    def test_factory_brand_sub_brand_white_label_fields_crud_and_state_serialization(self):
+        admin_client = self._client_for('tok-wl-admin')
+
+        create_res = admin_client.post(
+            '/api/factories/',
+            {
+                'name': 'براند النخبة للأطفال',
+                'subtitle': 'ملابس أطفال قطنية فاخرة',
+                'phone': '01099887766',
+                'address': 'المنطقة الصناعية - العاشر من رمضان',
+                'invoice_note': 'البضاعة المباعة ترد وتستبدل خلال 14 يوماً بحالتها الأصلية.',
+                'logo_url': 'https://cdn.example.test/factories/nokhba.png',
+                'is_active': True,
+            },
+            format='json',
+        )
+        self.assertEqual(create_res.status_code, status.HTTP_201_CREATED)
+        fac_id = create_res.data['id']
+        self.assertEqual(create_res.data['name'], 'براند النخبة للأطفال')
+        self.assertEqual(create_res.data['subtitle'], 'ملابس أطفال قطنية فاخرة')
+        self.assertEqual(create_res.data['phone'], '01099887766')
+        self.assertEqual(create_res.data['address'], 'المنطقة الصناعية - العاشر من رمضان')
+        self.assertEqual(
+            create_res.data['invoice_note'],
+            'البضاعة المباعة ترد وتستبدل خلال 14 يوماً بحالتها الأصلية.',
+        )
+
+        # Update sub-brand fields cleanly and verify AuditLog + StateViewSet serialization.
+        upd_res = admin_client.patch(
+            f'/api/factories/{fac_id}/',
+            {
+                'subtitle': 'خط أطفال ومواليد',
+                'phone': '01200001111',
+                'address': 'العبور - المنطقة الأولى',
+                'invoice_note': 'الأسعار شاملة التعبئة والتغليف.',
+            },
+            format='json',
+        )
+        self.assertEqual(upd_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(upd_res.data['subtitle'], 'خط أطفال ومواليد')
+        self.assertEqual(upd_res.data['phone'], '01200001111')
+        self.assertEqual(upd_res.data['address'], 'العبور - المنطقة الأولى')
+        self.assertEqual(upd_res.data['invoice_note'], 'الأسعار شاملة التعبئة والتغليف.')
+
+        state_res = admin_client.get('/api/state/')
+        self.assertEqual(state_res.status_code, status.HTTP_200_OK)
+        factories_list = state_res.data.get('factories', [])
+        matched = next((f for f in factories_list if f.get('id') == fac_id), None)
+        self.assertIsNotNone(matched)
+        self.assertEqual(matched['subtitle'], 'خط أطفال ومواليد')
+        self.assertEqual(matched['phone'], '01200001111')
+        self.assertEqual(matched['address'], 'العبور - المنطقة الأولى')
+        self.assertEqual(matched['invoice_note'], 'الأسعار شاملة التعبئة والتغليف.')
 

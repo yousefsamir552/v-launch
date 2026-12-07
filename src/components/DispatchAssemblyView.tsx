@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { toLatinDigits } from '../utils/latinDigits';
 import { useApp } from '../context/AppContext';
 import { makeIdempotentRequestId } from '../context/appContextTypes';
@@ -42,7 +42,17 @@ const PRINT_SORT_OPTIONS: { value: PrintSortKey; label: string }[] = [
   { value: 'qty_asc', label: 'الكمية (الأقل أولاً)' }
 ];
 
-export const DispatchAssemblyView: React.FC = () => {
+interface DispatchAssemblyViewProps {
+  initialModelId?: string;
+  initialModelTrigger?: number;
+  onClearInitialModel?: () => void;
+}
+
+export const DispatchAssemblyView: React.FC<DispatchAssemblyViewProps> = ({
+  initialModelId,
+  initialModelTrigger,
+  onClearInitialModel
+}) => {
   const {
     models,
     qcRecords,
@@ -72,7 +82,42 @@ export const DispatchAssemblyView: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [sortBy, setSortBy] = useState<PrintSortKey>('newest');
   const [showCompleted, setShowCompleted] = useState(false);
-  const effectiveShowCompleted = showCompleted && canSeePrevious;
+  const [deepLinkCompletedOverride, setDeepLinkCompletedOverride] = useState(false);
+  const effectiveShowCompleted = (showCompleted && canSeePrevious) || deepLinkCompletedOverride;
+  const lastHandledPrintDeepLinkRef = useRef<string>('');
+
+  useEffect(() => {
+    const key = String(initialModelId || '').trim();
+    if (!key || !models.length) return;
+    const token = `${key}#${initialModelTrigger || 0}`;
+    if (lastHandledPrintDeepLinkRef.current === token) return;
+
+    const matched = models.find(
+      (m) =>
+        !m.is_deleted &&
+        (String(m.id) === key || String(m.model_code || '').trim() === key)
+    );
+    if (!matched) return;
+    lastHandledPrintDeepLinkRef.current = token;
+
+    const hasActiveDispatch = printDispatches.some(
+      (d) => d.model_id === matched.id && d.status !== 'تم الاستلام بالمصنع'
+    );
+    const stages = getPartStages(matched.id);
+    const hasReadyPart = getModelParts(matched.id).some(
+      (part) => (stages[part] || 'cutting') === 'printing'
+    );
+
+    setSearchTerm(matched.model_code);
+    if (!hasActiveDispatch && !hasReadyPart) {
+      setShowCompleted(true);
+      setDeepLinkCompletedOverride(true);
+    } else {
+      setShowCompleted(false);
+      setDeepLinkCompletedOverride(false);
+    }
+    onClearInitialModel?.();
+  }, [initialModelId, initialModelTrigger, models, printDispatches]);
 
   type ReadyPrintCard = {
     model: DesignModel;

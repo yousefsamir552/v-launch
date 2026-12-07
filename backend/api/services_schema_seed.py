@@ -1203,10 +1203,23 @@ def ensure_schema_columns():
                     cursor.execute("ALTER TABLE api_globalsettings ADD COLUMN company_subtitle varchar(160) NOT NULL DEFAULT '';")
                 if 'company_logo' not in cols:
                     cursor.execute("ALTER TABLE api_globalsettings ADD COLUMN company_logo text NOT NULL DEFAULT '';")
+                if 'company_logo_dark' not in cols:
+                    cursor.execute("ALTER TABLE api_globalsettings ADD COLUMN company_logo_dark text NOT NULL DEFAULT '';")
                 if 'company_phone' not in cols:
                     cursor.execute("ALTER TABLE api_globalsettings ADD COLUMN company_phone varchar(60) NOT NULL DEFAULT '';")
                 if 'company_address' not in cols:
                     cursor.execute("ALTER TABLE api_globalsettings ADD COLUMN company_address varchar(240) NOT NULL DEFAULT '';")
+
+            if 'api_factorybrand' in table_names:
+                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_factorybrand')]
+                if 'subtitle' not in cols:
+                    cursor.execute("ALTER TABLE api_factorybrand ADD COLUMN subtitle varchar(160) NOT NULL DEFAULT '';")
+                if 'phone' not in cols:
+                    cursor.execute("ALTER TABLE api_factorybrand ADD COLUMN phone varchar(60) NOT NULL DEFAULT '';")
+                if 'address' not in cols:
+                    cursor.execute("ALTER TABLE api_factorybrand ADD COLUMN address varchar(240) NOT NULL DEFAULT '';")
+                if 'invoice_note' not in cols:
+                    cursor.execute("ALTER TABLE api_factorybrand ADD COLUMN invoice_note varchar(240) NOT NULL DEFAULT '';")
 
             if 'api_dismissednotificationkey' not in table_names:
                 cursor.execute(f'''

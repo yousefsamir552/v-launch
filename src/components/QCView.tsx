@@ -87,7 +87,17 @@ const QC_STAGE_TO_PART_STAGE: Record<QCStageType, string> = {
   after_sewing: 'qc_after_sewing'
 };
 
-export const QCView: React.FC = () => {
+interface QCViewProps {
+  initialModelId?: string;
+  initialModelTrigger?: number;
+  onClearInitialModel?: () => void;
+}
+
+export const QCView: React.FC<QCViewProps> = ({
+  initialModelId,
+  initialModelTrigger,
+  onClearInitialModel
+}) => {
   const {
     models,
     qcRecords,
@@ -117,7 +127,9 @@ export const QCView: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [sortBy, setSortBy] = useState<QCSortKey>('newest');
   const [showCompleted, setShowCompleted] = useState(false);
-  const effectiveShowCompleted = showCompleted && canViewPreviousModels();
+  const [deepLinkCompletedOverride, setDeepLinkCompletedOverride] = useState(false);
+  const effectiveShowCompleted =
+    (showCompleted && canViewPreviousModels()) || deepLinkCompletedOverride;
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [qcPrintPreview, setQcPrintPreview] = useState<QCPrintPreviewConfig | null>(null);
   const [countingModel, setCountingModel] = useState<Model | null>(null);
@@ -453,6 +465,64 @@ export const QCView: React.FC = () => {
     setCountingModel(model);
   };
 
+  // QR deep-link handler: navigates directly to the right QC stage tab, enables completed view if needed,
+  // and opens the exact model directly (even if completed / archived).
+  const lastHandledQcDeepLinkRef = React.useRef<string>('');
+  useEffect(() => {
+    const key = String(initialModelId || '').trim();
+    if (!key || !models.length) return;
+    const token = `${key}#${initialModelTrigger || 0}`;
+    if (lastHandledQcDeepLinkRef.current === token) return;
+
+    const matched = models.find(
+      (m) =>
+        !m.is_deleted &&
+        (String(m.id) === key || String(m.model_code || '').trim() === key)
+    );
+    if (!matched) return;
+    lastHandledQcDeepLinkRef.current = token;
+
+    const parts = getModelParts(matched.id);
+    const stages = getPartStages(matched.id);
+    const activeBeforePart = parts.find((p) => (stages[p] || 'cutting') === 'qc_before_print');
+    const activeAfterPrintPart = parts.find((p) => (stages[p] || 'cutting') === 'qc_after_print');
+    const activeAfterSewingPart = parts.find((p) => (stages[p] || 'cutting') === 'qc_after_sewing');
+
+    let targetTab: QCStageType = 'before_print';
+    let targetPart: GarmentPart = parts[0] || 'shirt';
+    let isCompletedForTab = false;
+
+    if (activeAfterSewingPart) {
+      targetTab = 'after_sewing';
+      targetPart = activeAfterSewingPart;
+    } else if (activeAfterPrintPart) {
+      targetTab = 'after_print';
+      targetPart = activeAfterPrintPart;
+    } else if (activeBeforePart) {
+      targetTab = 'before_print';
+      targetPart = activeBeforePart;
+    } else {
+      isCompletedForTab = true;
+      const modelRecs = qcRecords.filter((r) => r.model_id === matched.id);
+      if (modelRecs.some((r) => r.stage === 'after_sewing')) targetTab = 'after_sewing';
+      else if (modelRecs.some((r) => r.stage === 'after_print')) targetTab = 'after_print';
+      else targetTab = 'before_print';
+    }
+
+    setActiveTab(targetTab);
+    setSearchTerm(matched.model_code);
+    if (isCompletedForTab) {
+      setShowCompleted(true);
+      setDeepLinkCompletedOverride(true);
+    } else {
+      setDeepLinkCompletedOverride(false);
+    }
+    setModalPart(targetPart);
+    setModalRoutingTarget(null);
+    setCountingModel(matched);
+    onClearInitialModel?.();
+  }, [initialModelId, initialModelTrigger, models, qcRecords]);
+
   // Loads the matrix for the currently selected part (or routing piece + step + cycle).
   useEffect(() => {
     if (!countingModel) return;
@@ -726,6 +796,16 @@ export const QCView: React.FC = () => {
       mode: 'manual',
       siteName: globalSettings?.site_name,
       logo: globalSettings?.logo,
+      subBrand:
+        model.factory_name || model.factory_logo_url
+          ? {
+              name: model.factory_name,
+              logoUrl: model.factory_logo_url,
+              subtitle: model.factory_subtitle,
+              phone: model.factory_phone,
+              address: model.factory_address
+            }
+          : null,
       imageUrl: model.image,
       modelId: model.id,
       modelCode: model.model_code,

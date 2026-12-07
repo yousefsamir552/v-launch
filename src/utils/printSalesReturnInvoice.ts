@@ -1,20 +1,22 @@
 import { AccountingSalesReturn } from '../types';
 import { toLatinDigits } from './latinDigits';
 import {
+  SubBrandPrintIdentity,
   escapeHtml,
   formatCleanLatinDate,
   formatPrintDateTime,
-  getCachedBranding,
   getCurrentPrintUserName,
   logClientPrintAction,
   openUnifiedPrintWindow,
-  renderLogoHtml
+  renderLogoHtml,
+  resolvePrintIdentity
 } from './printShared';
 
 export interface PrintSalesReturnOptions {
   salesReturn: AccountingSalesReturn;
   siteName?: string;
   siteLogo?: string;
+  subBrand?: SubBrandPrintIdentity | null;
 }
 
 const fmtMoney = (val: number | string | null | undefined): string =>
@@ -251,30 +253,35 @@ const RETURN_PRINT_CSS = `
 `;
 
 export const printSalesReturnInvoice = (options: PrintSalesReturnOptions): void => {
-  const cachedBranding = getCachedBranding();
-  const { salesReturn, siteName: rawSiteName, siteLogo: rawSiteLogo } = options;
-  const siteName =
-    (rawSiteName && rawSiteName !== 'نظام إدارة المصنع' ? rawSiteName : '') ||
-    cachedBranding.company_name ||
-    rawSiteName ||
-    'Joneer';
-  const siteLogo = cachedBranding.company_logo_url || rawSiteLogo || '🏭';
-  const companyContactLine = [
-    cachedBranding.company_phone ? `هاتف: ${toLatinDigits(cachedBranding.company_phone)}` : '',
-    cachedBranding.company_address || ''
-  ]
-    .filter(Boolean)
-    .join(' • ');
+  const { salesReturn, siteName: rawSiteName, siteLogo: rawSiteLogo, subBrand } = options;
+  const resolvedSub: SubBrandPrintIdentity | null =
+    subBrand ||
+    (salesReturn.factory_name || salesReturn.factory_logo_url
+      ? {
+          name: salesReturn.factory_name,
+          logoUrl: salesReturn.factory_logo_url,
+          subtitle: salesReturn.factory_subtitle,
+          phone: salesReturn.factory_phone,
+          address: salesReturn.factory_address,
+          invoiceNote: salesReturn.factory_invoice_note
+        }
+      : null);
+
+  const identity = resolvePrintIdentity({
+    siteName: rawSiteName,
+    logo: rawSiteLogo,
+    subBrand: resolvedSub
+  });
+  const factoryName = identity.name;
+  const companyContactLine = identity.contactLine;
+  const brandInvoiceNote = identity.invoiceNote;
 
   const retNumberText = toLatinDigits(String(salesReturn.return_number));
   const retDateText = toLatinDigits(salesReturn.return_date || formatCleanLatinDate());
   const printedAt = formatPrintDateTime(new Date());
   const printedBy = getCurrentPrintUserName();
 
-  const factoryName = (salesReturn.factory_name || '').trim() || siteName;
-  const logoHtml = salesReturn.factory_logo_url
-    ? renderLogoHtml(salesReturn.factory_logo_url, factoryName, 56)
-    : renderLogoHtml(siteLogo, siteName, 56);
+  const logoHtml = renderLogoHtml(identity.logo, factoryName, 56);
 
   const hasDiscount = Number(salesReturn.discount_percentage || 0) > 0;
   const discountPctLabel = toLatinDigits(
@@ -428,6 +435,11 @@ export const printSalesReturnInvoice = (options: PrintSalesReturnOptions): void 
       ${
         salesReturn.notes
           ? `<div class="ret-notes-box">ملاحظات: ${escapeHtml(salesReturn.notes)}</div>`
+          : ''
+      }
+      ${
+        brandInvoiceNote
+          ? `<div class="ret-notes-box">${escapeHtml(brandInvoiceNote)}</div>`
           : ''
       }
 

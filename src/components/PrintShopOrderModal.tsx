@@ -4,7 +4,7 @@ import { useApp } from '../context/AppContext';
 import { getPartLabel, ImageCropRegion, PrintDispatch } from '../types';
 import { printPrintShopOrder, PrintShopOrderOptions } from '../utils/printPrintShopOrder';
 import { CroppedImage, ImageCropperModal } from './ImageCropperModal';
-import { isImageLogo } from '../utils/printShared';
+import { isImageLogo, resolvePrintIdentity } from '../utils/printShared';
 
 interface PrintShopOrderModalProps {
   dispatch: PrintDispatch;
@@ -50,13 +50,30 @@ export const PrintShopOrderModal: React.FC<PrintShopOrderModalProps> = ({
   const sizes = model ? getModelSizeList(model.id) : [];
   const sizeCategoryName =
     sizeDefs.find((definition) => definition.id === model?.size_category_id)?.name || '';
-  const siteName = globalSettings?.site_name || 'مصنع الملابس الجاهزة';
-  const logo = globalSettings?.logo || '';
+  const modelSubBrand =
+    model && (model.factory_name || model.factory_logo_url)
+      ? {
+          name: model.factory_name,
+          logoUrl: model.factory_logo_url,
+          subtitle: model.factory_subtitle,
+          phone: model.factory_phone,
+          address: model.factory_address
+        }
+      : null;
+  const resolvedIdentity = resolvePrintIdentity({
+    siteName: globalSettings?.company_name || globalSettings?.site_name,
+    logo: globalSettings?.company_logo_light_url || globalSettings?.company_logo_url || globalSettings?.logo,
+    subBrand: modelSubBrand
+  });
+  const siteName = resolvedIdentity.name;
+  const logo = resolvedIdentity.logo;
   const markerUrl = model?.print_marker_url || '';
 
   const options: PrintShopOrderOptions = {
     siteName,
     logo,
+    subBrand: modelSubBrand,
+    modelId: model?.id || dispatch.model_id,
     modelCode: model?.model_code || '—',
     modelType: model?.model_type,
     sizeCategoryName,

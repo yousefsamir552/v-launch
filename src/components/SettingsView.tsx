@@ -233,14 +233,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     () => Number(visibleRankOptions()[visibleRankOptions().length - 1]?.value ?? 3)
   );
 
-  // White-Label Factory Branding Form State
+  // White-Label Factory Branding Form State (Main Factory + Footer + Dual Light/Dark Logo)
   const [wlCompanyName, setWlCompanyName] = useState(branding.company_name || 'Joneer');
   const [wlCompanySubtitle, setWlCompanySubtitle] = useState(branding.company_subtitle || '');
   const [wlCompanyPhone, setWlCompanyPhone] = useState(branding.company_phone || '');
   const [wlCompanyAddress, setWlCompanyAddress] = useState(branding.company_address || '');
+  const [wlFooterTitle, setWlFooterTitle] = useState(globalSettings.footer_title || '');
+  const [wlCopyrightText, setWlCopyrightText] = useState(globalSettings.copyright_text || '');
   const [wlSaving, setWlSaving] = useState(false);
-  const [wlLogoUploading, setWlLogoUploading] = useState(false);
-  const [wlLogoRemoving, setWlLogoRemoving] = useState(false);
+  const [wlUploadingVariant, setWlUploadingVariant] = useState<'light' | 'dark' | null>(null);
+  const [wlRemovingVariant, setWlRemovingVariant] = useState<'light' | 'dark' | null>(null);
   const [wlLogoError, setWlLogoError] = useState('');
 
   useEffect(() => {
@@ -249,6 +251,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setWlCompanyPhone(branding.company_phone || '');
     setWlCompanyAddress(branding.company_address || '');
   }, [branding]);
+
+  useEffect(() => {
+    setWlFooterTitle(globalSettings.footer_title || '');
+    setWlCopyrightText(globalSettings.copyright_text || '');
+  }, [globalSettings.footer_title, globalSettings.copyright_text]);
+
+  const hasExplicitLightLogo = Boolean(
+    globalSettings.has_light_logo ?? globalSettings.company_logo ?? branding.company_logo_light_url
+  );
+  const hasExplicitDarkLogo = Boolean(
+    globalSettings.has_dark_logo ?? globalSettings.company_logo_dark
+  );
 
   const handleSaveWhiteLabelBranding = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -260,13 +274,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
     setWlSaving(true);
     try {
-      const updated = await updateBranding({
+      await updateBranding({
         company_name: cleanName,
         company_subtitle: wlCompanySubtitle.trim(),
         company_phone: toLatinDigits(wlCompanyPhone).trim(),
-        company_address: wlCompanyAddress.trim()
+        company_address: wlCompanyAddress.trim(),
+        footer_title: wlFooterTitle.trim(),
+        copyright_text: wlCopyrightText.trim()
       });
-      setSiteName(updated.company_name);
       addFlashMessage('تم حفظ هوية المصنع وتطبيقها في كامل النظام والمطبوعات بنجاح', 'success');
       refreshState();
     } catch (err: any) {
@@ -276,53 +291,54 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
-  const handleUploadWhiteLabelLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file || !canEditHeaderSettings()) return;
-    setWlLogoError('');
-    setWlLogoUploading(true);
-    try {
-      const updated = await uploadBrandingLogo(file);
-      if (updated.company_logo_url) {
-        setSiteLogo(updated.company_logo_url);
+  const handleUploadWhiteLabelLogo =
+    (variant: 'light' | 'dark') => async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file || !canEditHeaderSettings()) return;
+      setWlLogoError('');
+      setWlUploadingVariant(variant);
+      try {
+        await uploadBrandingLogo(file, variant);
+        addFlashMessage(
+          variant === 'dark'
+            ? 'تم رفع وتحديث شعار الوضع الداكن على السحابة بنجاح'
+            : 'تم رفع وتحديث شعار الوضع الفاتح والمطبوعات على السحابة بنجاح',
+          'success'
+        );
+        refreshState();
+      } catch (err: any) {
+        const msg = err?.message || 'فشل رفع شعار المصنع. يرجى المحاولة مرة أخرى.';
+        setWlLogoError(msg);
+        addFlashMessage(msg, 'danger');
+      } finally {
+        setWlUploadingVariant(null);
       }
-      addFlashMessage('تم رفع وتحديث شعار المصنع على السحابة بنجاح', 'success');
-      refreshState();
-    } catch (err: any) {
-      const msg = err?.message || 'فشل رفع شعار المصنع. يرجى المحاولة مرة أخرى.';
-      setWlLogoError(msg);
-      addFlashMessage(msg, 'danger');
-    } finally {
-      setWlLogoUploading(false);
-    }
-  };
+    };
 
-  const handleRemoveWhiteLabelLogo = async () => {
-    if (!canEditHeaderSettings() || wlLogoRemoving) return;
+  const handleRemoveWhiteLabelLogo = async (variant: 'light' | 'dark') => {
+    if (!canEditHeaderSettings() || wlRemovingVariant || wlUploadingVariant) return;
     setWlLogoError('');
-    setWlLogoRemoving(true);
+    setWlRemovingVariant(variant);
     try {
-      await removeBrandingLogo();
-      setSiteLogo('🏭');
-      addFlashMessage('تمت إزالة شعار المصنع واستعادة الشعار الافتراضي', 'info');
+      await removeBrandingLogo(variant);
+      addFlashMessage(
+        variant === 'dark'
+          ? 'تمت إزالة شعار الوضع الداكن (سيُستخدم الشعار الفاتح تلقائياً إن وُجد)'
+          : 'تمت إزالة شعار الوضع الفاتح والمطبوعات',
+        'info'
+      );
       refreshState();
     } catch (err: any) {
       const msg = err?.message || 'تعذر إزالة شعار المصنع';
       setWlLogoError(msg);
       addFlashMessage(msg, 'danger');
     } finally {
-      setWlLogoRemoving(false);
+      setWlRemovingVariant(null);
     }
   };
 
-  // Global Settings Form State (Task 3 + Favorite Accessories)
-  const [siteName, setSiteName] = useState(globalSettings.site_name);
-  const [siteLogo, setSiteLogo] = useState(globalSettings.logo);
-  const [logoUploading, setLogoUploading] = useState(false);
-  const [logoUploadError, setLogoUploadError] = useState('');
-  const [footerTitle, setFooterTitle] = useState(globalSettings.footer_title);
-  const [copyrightText, setCopyrightText] = useState(globalSettings.copyright_text);
+  // Default Message & Sewing Instructions Templates State
   const [whatsappTemplate, setWhatsappTemplate] = useState(globalSettings.whatsapp_supplier_template);
   const [sewingInstructions, setSewingInstructions] = useState(globalSettings.default_sewing_instructions);
   const [internalTemplates, setInternalTemplates] = useState<string[]>(
@@ -331,10 +347,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [newInternalTemplate, setNewInternalTemplate] = useState('');
 
   useEffect(() => {
-    setSiteName(globalSettings.site_name || 'نظام إدارة المصنع');
-    setSiteLogo(globalSettings.logo || '🏭');
-    setFooterTitle(globalSettings.footer_title || '');
-    setCopyrightText(globalSettings.copyright_text || '');
     setWhatsappTemplate(globalSettings.whatsapp_supplier_template || '');
     setSewingInstructions(globalSettings.default_sewing_instructions || '');
     setInternalTemplates(globalSettings.internal_message_templates || []);
@@ -487,23 +499,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
-  const handleLogoFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-
-    setLogoUploadError('');
-    setLogoUploading(true);
-    try {
-      const uploaded = await api.uploadImage(file, 'settings');
-      setSiteLogo(uploaded.url);
-    } catch (err: any) {
-      setLogoUploadError(err?.message || 'فشل رفع الشعار. يرجى المحاولة مرة أخرى.');
-    } finally {
-      setLogoUploading(false);
-    }
-  };
-
   const handleAddInternalTemplate = () => {
     if (!newInternalTemplate.trim()) return;
     setInternalTemplates((prev) => [...prev, newInternalTemplate.trim()]);
@@ -514,24 +509,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setInternalTemplates((prev) => prev.filter((_, idx) => idx !== index));
   };
 
-  const handleSaveGlobalSettings = async (e: React.FormEvent) => {
+  const handleSaveMessageTemplates = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canEditMessageTemplates()) return;
     await updateGlobalSettings({
-      site_name: siteName.trim() || 'نظام إدارة المصنع',
-      logo: siteLogo.trim() || '🏭',
-      footer_title: footerTitle.trim(),
-      copyright_text: copyrightText.trim(),
       whatsapp_supplier_template: whatsappTemplate,
       default_sewing_instructions: sewingInstructions,
       internal_message_templates: internalTemplates
     });
   };
-
-  const isImageLogo =
-    siteLogo.startsWith('http://') ||
-    siteLogo.startsWith('https://') ||
-    siteLogo.startsWith('data:image/') ||
-    siteLogo.startsWith('/');
 
   // -------------------------------------------------------------------------
   // Suspension/Deletion cascade: أي حساب أنشأه هذا المستخدم يُوقف/يُحذف معه.
@@ -904,46 +890,44 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Tab 2: Global Site Settings & General Tools */}
       {activeTab === 'global_settings' && hasGlobalSettingsPerm && (
         <div className="space-y-6">
-          {/* Section 0: White-Label Factory Branding (تخصيص هوية المصنع) */}
-          <form
-            onSubmit={handleSaveWhiteLabelBranding}
-            className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/80 dark:border-[#3c4043] shadow-xs p-4 sm:p-6 space-y-5"
-          >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-[#3c4043] pb-4">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="p-2.5 rounded-2xl bg-indigo-50 dark:bg-[#8ab4f8]/15 text-indigo-600 dark:text-[#8ab4f8] border border-indigo-200 dark:border-[#8ab4f8]/30 shrink-0">
-                  <Factory className="w-5 h-5" />
+          {/* Section 0: Unified White-Label Factory Branding (Main Factory + Dual Light/Dark Logo + Nested Sub-Brands) */}
+          <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/80 dark:border-[#3c4043] shadow-xs p-4 sm:p-6 space-y-6">
+            {/* Section A: Main Factory Identity */}
+            <form onSubmit={handleSaveWhiteLabelBranding} className="space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-[#3c4043] pb-4">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="p-2.5 rounded-2xl bg-indigo-50 dark:bg-[#8ab4f8]/15 text-indigo-600 dark:text-[#8ab4f8] border border-indigo-200 dark:border-[#8ab4f8]/30 shrink-0">
+                    <Factory className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-[#e3e3e3]">
+                      هوية المصنع (White-Label Branding)
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-[#c4c7c5] mt-0.5">
+                      المصنع الأساسي — يظهر في الموقع والهيدر والفوتر وشاشة الدخول، وكافتراضي في جميع المطبوعات والفواتير.
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-[#e3e3e3]">
-                    هوية المصنع (White-Label Branding)
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-[#c4c7c5] mt-0.5">
-                    تُطبَّق تلقائياً على شاشة الدخول، الشريط الجانبي، عنوان المتصفح، وجميع أوراق ومطبوعات A4 والفواتير وكشوف الرواتب.
-                  </p>
-                </div>
+
+                {canEditHeaderSettings() ? (
+                  <button
+                    type="submit"
+                    disabled={wlSaving || Boolean(wlUploadingVariant) || Boolean(wlRemovingVariant)}
+                    className="w-full sm:w-auto justify-center px-6 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-black text-xs shadow-sm transition flex items-center gap-2 cursor-pointer shrink-0"
+                  >
+                    {wlSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                    <span>{wlSaving ? 'جارٍ الحفظ...' : 'حفظ هوية المصنع'}</span>
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 text-[11px] font-bold shrink-0">
+                    <Lock className="w-3.5 h-3.5" />
+                    للعرض فقط
+                  </span>
+                )}
               </div>
 
-              {canEditHeaderSettings() ? (
-                <button
-                  type="submit"
-                  disabled={wlSaving || wlLogoUploading || wlLogoRemoving}
-                  className="w-full sm:w-auto justify-center px-6 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-black text-xs shadow-sm transition flex items-center gap-2 cursor-pointer shrink-0"
-                >
-                  {wlSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                  <span>{wlSaving ? 'جارٍ الحفظ...' : 'حفظ الهوية'}</span>
-                </button>
-              ) : (
-                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 text-[11px] font-bold shrink-0">
-                  <Lock className="w-3.5 h-3.5" />
-                  للعرض فقط
-                </span>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-              {/* Branding Text Inputs */}
-              <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* Section A Fields: Name, Subtitle, Phone, Address, Footer Title, Copyright */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div className="min-w-0">
                   <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1.5">
                     اسم المصنع / النظام *
@@ -978,7 +962,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="min-w-0">
                   <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1.5 flex items-center gap-1.5">
                     <Phone className="w-3.5 h-3.5 text-slate-400 dark:text-[#8e918f]" />
-                    <span>رقم الهاتف (يظهر في المطبوعات والفواتير)</span>
+                    <span>رقم الهاتف (في المطبوعات والفواتير)</span>
                   </label>
                   <input
                     type="text"
@@ -995,7 +979,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="min-w-0">
                   <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1.5 flex items-center gap-1.5">
                     <MapPin className="w-3.5 h-3.5 text-slate-400 dark:text-[#8e918f]" />
-                    <span>العنوان (يظهر في المطبوعات والفواتير)</span>
+                    <span>العنوان (في المطبوعات والفواتير)</span>
                   </label>
                   <input
                     type="text"
@@ -1007,71 +991,196 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-semibold text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#8e918f] focus:ring-2 focus:ring-indigo-500 dark:focus:ring-[#8ab4f8] focus:outline-hidden disabled:opacity-60"
                   />
                 </div>
+
+                <div className="min-w-0">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1.5">
+                    النص التعريفي في الفوتر
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={255}
+                    disabled={!canEditHeaderSettings() || wlSaving}
+                    value={wlFooterTitle}
+                    onChange={(e) => setWlFooterTitle(e.target.value)}
+                    placeholder="نظام إدارة المصنع المتكامل - مصانع الملابس الجاهزة"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-semibold text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#8e918f] focus:ring-2 focus:ring-indigo-500 dark:focus:ring-[#8ab4f8] focus:outline-hidden disabled:opacity-60"
+                  />
+                </div>
+
+                <div className="min-w-0">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1.5">
+                    جملة حقوق الملكية في الفوتر
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={255}
+                    disabled={!canEditHeaderSettings() || wlSaving}
+                    value={wlCopyrightText}
+                    onChange={(e) => setWlCopyrightText(e.target.value)}
+                    placeholder={`تم التطوير لدعم دورة الإنتاج الشاملة © ${new Date().getFullYear()}`}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-semibold text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#8e918f] focus:ring-2 focus:ring-indigo-500 dark:focus:ring-[#8ab4f8] focus:outline-hidden disabled:opacity-60"
+                  />
+                </div>
               </div>
 
-              {/* Factory Logo Upload + Live Light & Dark Mode Preview */}
-              <div className="rounded-2xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-4 flex flex-col justify-between gap-3">
-                <div>
-                  <span className="block text-xs font-black text-slate-800 dark:text-[#e3e3e3] mb-2">
-                    لوجو المصنع (معاينة في الوضع الفاتح والداكن)
+              {/* Dual Light / Dark Logo Upload Cards Side-by-Side */}
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-black text-slate-800 dark:text-[#e3e3e3]">
+                    رفع اللوجو (فاتح / داكن)
                   </span>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    {/* Light Mode Preview Tile */}
-                    <div
-                      className="rounded-xl border border-slate-200 p-3 flex flex-col items-center justify-center gap-1.5"
-                      style={{ backgroundColor: '#ffffff', color: '#0f172a' }}
-                    >
-                      <div className="w-12 h-12 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden p-1">
-                        {branding.company_logo_url ? (
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-[#c4c7c5]">
+                    إذا رفعت شعاراً واحداً فقط سيتم استخدامه تلقائياً في الوضعين
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Light Mode & Print Logo Card */}
+                  <div className="rounded-2xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-4 flex flex-col justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div
+                        className="w-16 h-16 rounded-xl border border-slate-200 flex items-center justify-center overflow-hidden p-1.5 shrink-0"
+                        style={{ backgroundColor: '#ffffff', color: '#0f172a' }}
+                      >
+                        {branding.company_logo_light_url ? (
                           <img
-                            src={branding.company_logo_url}
-                            alt={wlCompanyName}
+                            src={branding.company_logo_light_url}
+                            alt={`${wlCompanyName} (فاتح)`}
                             className="w-full h-full object-contain"
                           />
                         ) : (
-                          <Factory className="w-6 h-6 text-indigo-600" />
+                          <Factory className="w-7 h-7 text-indigo-600" />
                         )}
                       </div>
-                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-500">
-                        <Sun className="w-3 h-3" />
-                        فاتح
-                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 text-xs font-black text-slate-900 dark:text-[#e3e3e3]">
+                          <Sun className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                          <span>لوجو الوضع الفاتح والمطبوعات</span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 dark:text-[#c4c7c5] mt-1 leading-relaxed">
+                          يظهر في الوضع النهاري ودائماً على أوراق الطباعة A4 والفواتير (خلفية بيضاء).
+                        </p>
+                      </div>
                     </div>
 
-                    {/* Dark Mode Preview Tile */}
-                    <div
-                      className="rounded-xl border p-3 flex flex-col items-center justify-center gap-1.5"
-                      style={{
-                        backgroundColor: '#1e1f20',
-                        borderColor: '#3c4043',
-                        color: '#e3e3e3'
-                      }}
-                    >
+                    {canEditHeaderSettings() && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label
+                          className={`flex-1 justify-center px-3 py-2 rounded-xl text-white text-xs font-bold cursor-pointer flex items-center gap-1.5 transition ${
+                            wlUploadingVariant === 'light'
+                              ? 'bg-slate-400 dark:bg-slate-600 cursor-wait'
+                              : 'bg-indigo-600 hover:bg-indigo-700'
+                          }`}
+                        >
+                          {wlUploadingVariant === 'light' ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Upload className="w-3.5 h-3.5" />
+                          )}
+                          <span>{wlUploadingVariant === 'light' ? 'جارٍ الرفع...' : 'رفع لوجو فاتح'}</span>
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/gif"
+                            onChange={handleUploadWhiteLabelLogo('light')}
+                            disabled={Boolean(wlUploadingVariant) || Boolean(wlRemovingVariant)}
+                            className="hidden"
+                          />
+                        </label>
+
+                        {hasExplicitLightLogo && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveWhiteLabelLogo('light')}
+                            disabled={Boolean(wlUploadingVariant) || Boolean(wlRemovingVariant)}
+                            className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/70 text-xs font-bold flex items-center gap-1 transition cursor-pointer disabled:opacity-50"
+                            title="إزالة شعار الوضع الفاتح"
+                          >
+                            {wlRemovingVariant === 'light' ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <ImageOff className="w-3.5 h-3.5" />
+                            )}
+                            <span>إزالة</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Dark Mode Logo Card (Optional) */}
+                  <div className="rounded-2xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-4 flex flex-col justify-between gap-3">
+                    <div className="flex items-center gap-3">
                       <div
-                        className="w-12 h-12 rounded-xl border flex items-center justify-center overflow-hidden p-1"
+                        className="w-16 h-16 rounded-xl border flex items-center justify-center overflow-hidden p-1.5 shrink-0"
                         style={{
-                          backgroundColor: branding.company_logo_url ? '#ffffff' : '#28292c',
-                          borderColor: '#3c4043'
+                          backgroundColor: '#1e1f20',
+                          borderColor: '#3c4043',
+                          color: '#e3e3e3'
                         }}
                       >
-                        {branding.company_logo_url ? (
+                        {branding.company_logo_dark_url ? (
                           <img
-                            src={branding.company_logo_url}
-                            alt={wlCompanyName}
+                            src={branding.company_logo_dark_url}
+                            alt={`${wlCompanyName} (داكن)`}
                             className="w-full h-full object-contain"
                           />
                         ) : (
-                          <Factory className="w-6 h-6" style={{ color: '#8ab4f8' }} />
+                          <Factory className="w-7 h-7" style={{ color: '#8ab4f8' }} />
                         )}
                       </div>
-                      <span
-                        className="inline-flex items-center gap-1 text-[10px] font-bold"
-                        style={{ color: '#c4c7c5' }}
-                      >
-                        <Moon className="w-3 h-3" />
-                        داكن
-                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 text-xs font-black text-slate-900 dark:text-[#e3e3e3]">
+                          <Moon className="w-3.5 h-3.5 text-indigo-500 dark:text-[#8ab4f8] shrink-0" />
+                          <span>لوجو الوضع الداكن (اختياري)</span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 dark:text-[#c4c7c5] mt-1 leading-relaxed">
+                          إذا رفعت شعاراً واحداً فقط سيتم استخدامه تلقائياً في الوضعين.
+                        </p>
+                      </div>
                     </div>
+
+                    {canEditHeaderSettings() && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label
+                          className={`flex-1 justify-center px-3 py-2 rounded-xl text-white text-xs font-bold cursor-pointer flex items-center gap-1.5 transition ${
+                            wlUploadingVariant === 'dark'
+                              ? 'bg-slate-400 dark:bg-slate-600 cursor-wait'
+                              : 'bg-indigo-600 hover:bg-indigo-700'
+                          }`}
+                        >
+                          {wlUploadingVariant === 'dark' ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Upload className="w-3.5 h-3.5" />
+                          )}
+                          <span>{wlUploadingVariant === 'dark' ? 'جارٍ الرفع...' : 'رفع لوجو داكن'}</span>
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/gif"
+                            onChange={handleUploadWhiteLabelLogo('dark')}
+                            disabled={Boolean(wlUploadingVariant) || Boolean(wlRemovingVariant)}
+                            className="hidden"
+                          />
+                        </label>
+
+                        {hasExplicitDarkLogo && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveWhiteLabelLogo('dark')}
+                            disabled={Boolean(wlUploadingVariant) || Boolean(wlRemovingVariant)}
+                            className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/70 text-xs font-bold flex items-center gap-1 transition cursor-pointer disabled:opacity-50"
+                            title="إزالة شعار الوضع الداكن"
+                          >
+                            {wlRemovingVariant === 'dark' ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <ImageOff className="w-3.5 h-3.5" />
+                            )}
+                            <span>إزالة</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -1080,52 +1189,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     {wlLogoError}
                   </p>
                 )}
-
-                {canEditHeaderSettings() && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <label
-                      className={`flex-1 justify-center px-3 py-2 rounded-xl text-white text-xs font-bold cursor-pointer flex items-center gap-1.5 transition ${
-                        wlLogoUploading
-                          ? 'bg-slate-400 dark:bg-slate-600 cursor-wait'
-                          : 'bg-indigo-600 hover:bg-indigo-700'
-                      }`}
-                    >
-                      {wlLogoUploading ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Upload className="w-3.5 h-3.5" />
-                      )}
-                      <span>{wlLogoUploading ? 'جارٍ الرفع...' : 'رفع لوجو المصنع'}</span>
-                      <input
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp,image/gif"
-                        onChange={handleUploadWhiteLabelLogo}
-                        disabled={wlLogoUploading || wlLogoRemoving}
-                        className="hidden"
-                      />
-                    </label>
-
-                    {branding.company_logo_url && (
-                      <button
-                        type="button"
-                        onClick={handleRemoveWhiteLabelLogo}
-                        disabled={wlLogoRemoving || wlLogoUploading}
-                        className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/70 text-xs font-bold flex items-center gap-1 transition cursor-pointer disabled:opacity-50"
-                        title="إزالة الشعار واستعادة الافتراضي"
-                      >
-                        {wlLogoRemoving ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <ImageOff className="w-3.5 h-3.5" />
-                        )}
-                        <span>إزالة</span>
-                      </button>
-                    )}
-                  </div>
-                )}
               </div>
-            </div>
-          </form>
+            </form>
+
+            {/* Section B: Nested Sub-Brands inside Unified White-Label Area */}
+            <FactoryBrandsSection embedded />
+          </div>
 
           {/* Section 1: Backups (Excel ZIP + Full Restorable Database Snapshot side-by-side) */}
           <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/80 dark:border-[#3c4043] shadow-xs p-5 space-y-4">
@@ -1212,153 +1281,41 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
 
-        <form onSubmit={handleSaveGlobalSettings} className="space-y-6">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
+        {/* Section 2: Default Message & Sewing Instructions Templates (Clean Dedicated Card) */}
+        <form onSubmit={handleSaveMessageTemplates} className="space-y-6">
+          <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-4 sm:p-6 border border-slate-200/80 dark:border-[#3c4043] shadow-xs space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-[#3c4043] pb-4">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="p-2.5 rounded-2xl bg-emerald-600 text-white shadow-xs shrink-0">
-                  <Globe className="w-5 h-5" />
+                <div className="p-2.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 shrink-0">
+                  <MessageCircle className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100">
-                    الإعدادات والأدوات العامة
+                  <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-[#e3e3e3]">
+                    قوالب النصوص والتعليمات الافتراضية
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    تحكم ديناميكي في هوية الموقع، الشعار، الفوتر، ونصوص الرسائل الجاهزة.
+                  <p className="text-xs text-slate-500 dark:text-[#c4c7c5]">
+                    تحكم في قوالب رسائل الواتساب للموردين، تعليمات طباعة أوامر المكن للورش، والرسائل الداخلية الجاهزة.
                   </p>
                 </div>
               </div>
 
-              <button
-                type="submit"
-                disabled={logoUploading || (!canEditHeaderSettings() && !canEditMessageTemplates())}
-                className="w-full sm:w-auto justify-center px-6 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-black text-xs shadow-sm transition flex items-center gap-2 cursor-pointer shrink-0"
-              >
-                <Save className="w-4 h-4" />
-                <span>حفظ وتطبيق الإعدادات العامة</span>
-              </button>
+              {canEditMessageTemplates() ? (
+                <button
+                  type="submit"
+                  className="w-full sm:w-auto justify-center px-6 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-sm transition flex items-center gap-2 cursor-pointer shrink-0"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>حفظ القوالب والتعليمات</span>
+                </button>
+              ) : (
+                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 text-[11px] font-bold shrink-0">
+                  <Lock className="w-3.5 h-3.5" />
+                  للعرض فقط (يتطلب صلاحية تعديل الرسائل)
+                </span>
+              )}
             </div>
 
-            {/* Part A: Header, Logo & Footer Settings (Controlled by edit_header_settings) */}
-            <div className="bg-slate-50/70 dark:bg-slate-800/50 rounded-3xl p-4 sm:p-5 border border-slate-200/90 dark:border-slate-800 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="font-extrabold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                  <span>🏢 هوية الموقع والهيدر والفوتر (Header, Logo & Footer)</span>
-                </h4>
-                {!canEditHeaderSettings() && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 text-[10px] font-bold">
-                    <Lock className="w-3 h-3" />
-                    للعرض فقط (يتطلب صلاحية تعديل الهيدر)
-                  </span>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="min-w-0">
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
-                    اسم الموقع / المصنع (يظهر في القائمة والمطبوعات) *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    disabled={!canEditHeaderSettings()}
-                    value={siteName}
-                    onChange={(e) => setSiteName(e.target.value)}
-                    placeholder="مثال: مصنع النور للملابس الجاهزة"
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-bold focus:ring-2 focus:ring-emerald-500 focus:outline-hidden disabled:opacity-60 text-slate-900 dark:text-slate-100"
-                  />
-                </div>
-
-                <div className="min-w-0">
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
-                    شعار الموقع (Logo — رابط صورة، رفع ملف، أو رمز)
-                  </label>
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                    <div className="flex items-center gap-2 flex-1 min-w-0">
-                      <div className="w-11 h-11 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 flex items-center justify-center shrink-0 overflow-hidden shadow-2xs">
-                        {isImageLogo ? (
-                          <img src={siteLogo} alt="Logo Preview" className="w-full h-full object-contain p-1" />
-                        ) : (
-                          <span className="text-xl">{siteLogo || '🏭'}</span>
-                        )}
-                      </div>
-                      <input
-                        type="text"
-                        disabled={!canEditHeaderSettings()}
-                        value={siteLogo}
-                        onChange={(e) => setSiteLogo(e.target.value)}
-                        placeholder="رابط الشعار أو رمز (🏭)"
-                        className="flex-1 min-w-0 w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden disabled:opacity-60 text-slate-900 dark:text-slate-100"
-                      />
-                    </div>
-                    {canEditHeaderSettings() && (
-                      <label
-                        className={`w-full sm:w-auto justify-center px-3.5 py-2.5 rounded-xl text-white text-xs font-bold cursor-pointer flex items-center gap-1.5 shrink-0 transition ${
-                          logoUploading ? 'bg-slate-400 dark:bg-slate-600 cursor-wait' : 'bg-indigo-600 hover:bg-indigo-700'
-                        }`}
-                      >
-                        <Upload className="w-3.5 h-3.5" />
-                        <span>{logoUploading ? 'جارٍ الرفع...' : 'رفع شعار'}</span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={handleLogoFileUpload}
-                          disabled={logoUploading}
-                          className="hidden"
-                        />
-                      </label>
-                    )}
-                  </div>
-                  {logoUploadError && (
-                    <p className="text-[10px] font-bold text-rose-600 dark:text-rose-400 mt-1">{logoUploadError}</p>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
-                    النص التعريفي في الفوتر (Footer Title)
-                  </label>
-                  <input
-                    type="text"
-                    disabled={!canEditHeaderSettings()}
-                    value={footerTitle}
-                    onChange={(e) => setFooterTitle(e.target.value)}
-                    placeholder="🏭 نظام إدارة المصنع المتكامل - مصانع الملابس الجاهزة"
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-hidden disabled:opacity-60 text-slate-900 dark:text-slate-100"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
-                    جملة حقوق الملكية في الفوتر (Copyright Text) *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    disabled={!canEditHeaderSettings()}
-                    value={copyrightText}
-                    onChange={(e) => setCopyrightText(e.target.value)}
-                    placeholder="تم التطوير لدعم دورة الإنتاج الشاملة © 2026"
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-hidden disabled:opacity-60 text-slate-900 dark:text-slate-100"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Part C: Message Templates & Default Sewing Print Instructions */}
-            <div className="bg-emerald-50/40 dark:bg-emerald-950/40 rounded-3xl p-4 sm:p-5 border border-emerald-200/90 dark:border-emerald-800/60 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="font-extrabold text-sm text-emerald-950 dark:text-emerald-200 flex items-center gap-2">
-                  <MessageCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>💬 نصوص الرسائل الجاهزة وتعليمات طباعة المكن الافتراضية</span>
-                </h4>
-                {!canEditMessageTemplates() && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 text-[10px] font-bold">
-                    <Lock className="w-3 h-3" />
-                    للعرض فقط (يتطلب صلاحية تعديل الرسائل)
-                  </span>
-                )}
-              </div>
+            <div className="space-y-5">
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 {/* WhatsApp Supplier Message Template */}
@@ -1486,7 +1443,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
         </form>
-        <FactoryBrandsSection />
         <CustomIconsManagerSection />
 
         {/* Advanced Admin Maintenance Tools (Refund Deleted Inventory + Sudo Factory Reset) */}

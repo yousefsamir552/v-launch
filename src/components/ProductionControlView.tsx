@@ -8,6 +8,9 @@ export type ProductionControlTab = 'qc' | 'printing' | 'sewing';
 
 interface ProductionControlViewProps {
   initialSubTab?: ProductionControlTab;
+  initialModelId?: string;
+  initialModelTrigger?: number;
+  onClearInitialModel?: () => void;
 }
 
 /**
@@ -15,7 +18,10 @@ interface ProductionControlViewProps {
  * تم نقل التبديل بالكامل إلى القائمة الجانبية المنسدلة «متابعة الإنتاج» وإزالة شريط التبويب العلوي.
  */
 export const ProductionControlView: React.FC<ProductionControlViewProps> = ({
-  initialSubTab
+  initialSubTab,
+  initialModelId,
+  initialModelTrigger,
+  onClearInitialModel
 }) => {
   const { hasPermission } = useApp();
 
@@ -29,9 +35,27 @@ export const ProductionControlView: React.FC<ProductionControlViewProps> = ({
 
   return (
     <div className="animate-in fade-in duration-200">
-      {resolvedTab === 'qc' && <QCView />}
-      {resolvedTab === 'printing' && <DispatchAssemblyView />}
-      {resolvedTab === 'sewing' && <SewingView />}
+      {resolvedTab === 'qc' && (
+        <QCView
+          initialModelId={initialModelId}
+          initialModelTrigger={initialModelTrigger}
+          onClearInitialModel={onClearInitialModel}
+        />
+      )}
+      {resolvedTab === 'printing' && (
+        <DispatchAssemblyView
+          initialModelId={initialModelId}
+          initialModelTrigger={initialModelTrigger}
+          onClearInitialModel={onClearInitialModel}
+        />
+      )}
+      {resolvedTab === 'sewing' && (
+        <SewingView
+          initialModelId={initialModelId}
+          initialModelTrigger={initialModelTrigger}
+          onClearInitialModel={onClearInitialModel}
+        />
+      )}
     </div>
   );
 };

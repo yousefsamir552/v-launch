@@ -467,6 +467,18 @@ export const AccessoriesWarehouseView: React.FC = () => {
     printAccessoryIssueOrder({
       siteName: globalSettings?.site_name,
       logo: globalSettings?.logo,
+      subBrand:
+        group.model.factory_name || group.model.factory_logo_url
+          ? {
+              name: group.model.factory_name,
+              logoUrl: group.model.factory_logo_url,
+              subtitle: group.model.factory_subtitle,
+              phone: group.model.factory_phone,
+              address: group.model.factory_address
+            }
+          : null,
+      modelId: group.model.id,
+      targetTab: 'unified_cards',
       modelCode: group.model.model_code,
       modelType: group.model.model_type,
       targetQuantity: group.model.target_cut_quantity,

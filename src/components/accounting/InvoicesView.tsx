@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../api/client';
 import { useApp } from '../../context/AppContext';
+import { useBranding } from '../../context/BrandingContext';
 import { toLatinDigits } from '../../utils/latinDigits';
 import { printInvoice } from '../../utils/printInvoice';
 import { printSalesReturnInvoice } from '../../utils/printSalesReturnInvoice';
@@ -104,6 +105,7 @@ export const InvoicesView: React.FC = () => {
     canCancelAccountingInvoice,
     addFlashMessage
   } = useApp();
+  const { branding } = useBranding();
 
   const [invoices, setInvoices] = useState<AccountingInvoice[]>([]);
   const [salesReturns, setSalesReturns] = useState<AccountingSalesReturn[]>([]);
@@ -227,17 +229,19 @@ export const InvoicesView: React.FC = () => {
     }
     return {
       id: '',
-      name: globalSettings?.site_name || 'نظام إدارة المصنع',
+      name: branding.company_name || globalSettings?.company_name || globalSettings?.site_name || 'Joneer',
       logo_url:
-        globalSettings?.logo &&
+        branding.company_logo_light_url ||
+        branding.company_logo_url ||
+        (globalSettings?.logo &&
         (globalSettings.logo.startsWith('http://') ||
           globalSettings.logo.startsWith('https://') ||
           globalSettings.logo.startsWith('data:image/') ||
           globalSettings.logo.startsWith('/'))
           ? globalSettings.logo
-          : ''
+          : '')
     };
-  }, [selectedFactoryId, factories, rows, globalSettings]);
+  }, [selectedFactoryId, factories, rows, globalSettings, branding]);
 
   const focusInput = (refMap: React.MutableRefObject<Record<string, HTMLInputElement | null>>, rowId: string) => {
     window.setTimeout(() => {
@@ -1303,10 +1307,12 @@ export const InvoicesView: React.FC = () => {
                     onChange={(e) => setSelectedFactoryId(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40 text-xs font-bold text-slate-900 dark:text-slate-100 outline-none bg-white dark:bg-slate-800/80 dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100"
                   >
-                    <option value="">تلقائي من أول موديل</option>
+                    <option value="">
+                      المصنع الأساسي ({branding.company_name || 'Joneer'}) / تلقائي من الموديل
+                    </option>
                     {(factories || []).map((fac) => (
                       <option key={fac.id} value={fac.id}>
-                        {fac.name}
+                        مصنع تابع: {fac.name}
                       </option>
                     ))}
                   </select>

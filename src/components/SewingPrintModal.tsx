@@ -184,8 +184,17 @@ export const SewingPrintModal: React.FC<SewingPrintModalProps> = ({
       designNotes: model.design_notes || '',
       pieceNotes: dispatch?.notes || fallbackNotes || '',
       fixedInstructions: instructions,
-      siteName: globalSettings.site_name || 'مصنع الملابس الجاهزة',
-      logo: globalSettings.logo || ''
+      siteName:
+        model.factory_name ||
+        globalSettings.company_name ||
+        globalSettings.site_name ||
+        'Joneer',
+      logo:
+        model.factory_logo_url ||
+        globalSettings.company_logo_light_url ||
+        globalSettings.company_logo_url ||
+        globalSettings.logo ||
+        ''
     };
   };
 
@@ -195,11 +204,23 @@ export const SewingPrintModal: React.FC<SewingPrintModalProps> = ({
       : [tab];
 
   const handlePrint = () => {
+    const subBrand =
+      model.factory_name || model.factory_logo_url
+        ? {
+            name: model.factory_name,
+            logoUrl: model.factory_logo_url,
+            subtitle: model.factory_subtitle,
+            phone: model.factory_phone,
+            address: model.factory_address
+          }
+        : null;
     const sheets: SewingSheetOptions[] = sheetParts.map((piece) => {
       const sheet = buildSheet(piece);
       return {
         siteName: sheet.siteName,
         logo: sheet.logo,
+        subBrand,
+        modelId: model.id,
         modelCode: sheet.modelCode,
         modelType: sheet.modelType,
         sizeCategoryName: sheet.sizeCategoryName,

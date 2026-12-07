@@ -306,9 +306,18 @@ const ModelHeader: React.FC<{ model: DesignModel }> = ({ model }) => {
 
   const handlePrintProductionSheet = () => {
     const sizeDef = sizeDefs.find((s) => s.id === model.size_category_id);
+    const inferredTargetTab =
+      model.status === 'في المكواة'
+        ? 'ironing'
+        : model.status === 'في التعبئة والتغليف'
+          ? 'packing'
+          : model.status === 'جاهز للدَست'
+            ? 'dozens'
+            : 'finishing';
     printAssemblyProductionSheet({
       siteName: globalSettings.site_name,
       logo: globalSettings.logo,
+      targetTab: inferredTargetTab,
       model,
       sizeCategoryName: sizeDef?.name || '—',
       sizes: getModelSizeList(model.id),
@@ -1683,6 +1692,9 @@ const DestCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({ model, c
 export interface AssemblyPackagingViewProps {
   /** عند التحديد تعرض الصفحة مرحلة واحدة مستقلة بدون أزرار تبديل داخلية */
   fixedTab?: 'finishing' | 'ironing' | 'packaging';
+  initialModelId?: string;
+  initialModelTrigger?: number;
+  onClearInitialModel?: () => void;
 }
 
 const STAGE_PAGE_META: Record<
@@ -1713,7 +1725,10 @@ const STAGE_PAGE_META: Record<
 };
 
 export const AssemblyPackagingView: React.FC<AssemblyPackagingViewProps> = ({
-  fixedTab = 'finishing'
+  fixedTab = 'finishing',
+  initialModelId,
+  initialModelTrigger,
+  onClearInitialModel
 }) => {
   const {
     models,
@@ -1733,7 +1748,9 @@ export const AssemblyPackagingView: React.FC<AssemblyPackagingViewProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [sortBy, setSortBy] = useState<AssemblySortKey>('code_asc');
   const [showCompleted, setShowCompleted] = useState(false);
-  const effectiveShowCompleted = showCompleted && canViewPreviousModels();
+  const [deepLinkCompletedOverride, setDeepLinkCompletedOverride] = useState(false);
+  const effectiveShowCompleted =
+    (showCompleted && canViewPreviousModels()) || deepLinkCompletedOverride;
 
   const eligibleModels = useMemo(() => {
     const withRecords = new Set<string>([
@@ -1805,6 +1822,32 @@ export const AssemblyPackagingView: React.FC<AssemblyPackagingViewProps> = ({
 
   const completedCountForTab = (tab: TabKey) =>
     visibleModels.filter((model) => isDoneForTab(model, tab)).length;
+
+  const lastHandledAssemblyDeepLinkRef = React.useRef<string>('');
+  useEffect(() => {
+    const key = String(initialModelId || '').trim();
+    if (!key || !models.length) return;
+    const token = `${key}#${initialModelTrigger || 0}`;
+    if (lastHandledAssemblyDeepLinkRef.current === token) return;
+
+    const matched = models.find(
+      (m) =>
+        !m.is_deleted &&
+        (String(m.id) === key || String(m.model_code || '').trim() === key)
+    );
+    if (!matched) return;
+    lastHandledAssemblyDeepLinkRef.current = token;
+
+    setSearchTerm(matched.model_code);
+    if (isDoneForTab(matched, activeTab)) {
+      setShowCompleted(true);
+      setDeepLinkCompletedOverride(true);
+    } else {
+      setShowCompleted(false);
+      setDeepLinkCompletedOverride(false);
+    }
+    onClearInitialModel?.();
+  }, [initialModelId, initialModelTrigger, models, activeTab, onClearInitialModel]);
 
   const sortedModels = useMemo(() => {
     return visibleModels

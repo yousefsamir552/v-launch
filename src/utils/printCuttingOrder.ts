@@ -3,7 +3,10 @@
  * تحتوي على هيدر المصنع الموحد + بيانات الموديل + جدول تسجيل الرقات يدوياً + التوقيعات.
  */
 
+import { buildModelQrUrl } from './qrCode';
+import { toLatinDigits } from './latinDigits';
 import {
+  SubBrandPrintIdentity,
   escapeHtml,
   logClientPrintAction,
   openUnifiedPrintWindow,
@@ -15,6 +18,10 @@ export interface CuttingOrderOptions {
   siteName?: string;
   /** شعار المصنع من الإعدادات (رابط / Base64 / رمز) — يُعرض في رأس الورقة. */
   logo?: string;
+  /** هوية المصنع التابع / البراند المرتبط بالموديل (اختياري). */
+  subBrand?: SubBrandPrintIdentity | null;
+  /** معرّف الموديل لإنشاء QR Code مباشر لقسم القص. */
+  modelId?: string | number;
   modelCode: string;
   modelType?: string;
   targetQuantity?: number;
@@ -109,17 +116,24 @@ export const printCuttingOrder = (options: CuttingOrderOptions): void => {
     ${renderSignatureBar(['توقيع القصاص', 'توقيع الفراش', 'اعتماد مشرف القص'], true)}
   `;
 
+  const cleanCode = toLatinDigits(options.modelCode || '');
   openUnifiedPrintWindow({
-    documentTitle: `أوردر قص - ${options.modelCode}`,
+    documentTitle: `أوردر قص - ${cleanCode}`,
     mode: 'fit-single-page',
     orientation: 'portrait',
     header: {
       siteName: options.siteName,
       logo: options.logo,
+      subBrand: options.subBrand,
       title: 'أوردر قص رسمي',
       subtitle: 'قسم القص — ورقة تسجيل الرقات (الورشة)',
-      metaItems: [`الموديل: ${options.modelCode}`],
-      compact: true
+      metaItems: [`الموديل: ${cleanCode}`],
+      compact: true,
+      qrCode: {
+        url: buildModelQrUrl(options.modelId || options.modelCode, 'cutting'),
+        caption: cleanCode,
+        sizePx: 60
+      }
     },
     bodyHtml,
     extraCss: `

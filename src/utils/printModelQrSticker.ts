@@ -1,12 +1,13 @@
 import { buildModelQrUrl, generateQrSvgMarkup } from './qrCode';
 import { toLatinDigits } from './latinDigits';
 import {
+  SubBrandPrintIdentity,
   escapeHtml,
   formatCleanLatinDate,
-  getCachedBranding,
   logClientPrintAction,
   openUnifiedPrintWindow,
-  renderLogoHtml
+  renderLogoHtml,
+  resolvePrintIdentity
 } from './printShared';
 
 export interface PrintModelQrStickerOptions {
@@ -14,6 +15,7 @@ export interface PrintModelQrStickerOptions {
   modelCode: string;
   modelName?: string;
   brandName?: string;
+  subBrand?: SubBrandPrintIdentity | null;
   sizeCategoryName?: string;
   siteName?: string;
   logo?: string;
@@ -134,14 +136,18 @@ const QR_STICKER_CSS = `
  * Opens an ink-saving pure black-on-white printable QR sticker/card for a garment model.
  */
 export const printModelQrSticker = (options: PrintModelQrStickerOptions): void => {
-  const branding = getCachedBranding();
-  const factoryName = (options.siteName || branding.company_name || 'Joneer').trim();
-  const factoryLogo = options.logo || branding.company_logo_url || '';
-  const factorySubtitle = branding.company_subtitle || '';
-  const contactLine = [branding.company_phone, branding.company_address].filter(Boolean).join(' • ');
+  const identity = resolvePrintIdentity({
+    siteName: options.siteName,
+    logo: options.logo,
+    subBrand: options.subBrand
+  });
+  const factoryName = identity.name;
+  const factoryLogo = identity.logo;
+  const factorySubtitle = identity.subtitle;
+  const contactLine = identity.contactLine;
 
   const cleanCode = toLatinDigits(options.modelCode || '—');
-  const qrUrl = buildModelQrUrl(options.modelId);
+  const qrUrl = buildModelQrUrl(options.modelId, 'unified_cards');
   const qrSvg = generateQrSvgMarkup(qrUrl, 176);
   const printedDate = formatCleanLatinDate(new Date());
 

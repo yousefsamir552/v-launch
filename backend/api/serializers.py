@@ -159,16 +159,29 @@ def resolve_effective_company_name(instance) -> str:
 
 
 def serialize_public_branding(instance) -> dict:
-    """Returns ONLY non-sensitive public white-label branding fields (zero internal IDs or factory data)."""
+    """Returns ONLY non-sensitive public white-label branding fields (zero internal IDs or factory data).
+
+    Dual Light/Dark Logo Automatic Fallback Rule:
+      - company_logo_light_url = resolved company_logo (falls back to company_logo_dark if only dark uploaded)
+      - company_logo_dark_url  = resolved company_logo_dark (falls back to company_logo if only light uploaded)
+      - company_logo_url       = company_logo_light_url (backwards compatibility & A4 print)
+    """
     company_name = resolve_effective_company_name(instance)
-    company_logo_url = resolve_branding_logo_url(
+    raw_light_url = resolve_branding_logo_url(
         getattr(instance, 'company_logo', ''),
         legacy_logo=getattr(instance, 'logo', ''),
     )
+    raw_dark_url = resolve_branding_logo_url(
+        getattr(instance, 'company_logo_dark', ''),
+    )
+    company_logo_light_url = raw_light_url or raw_dark_url
+    company_logo_dark_url = raw_dark_url or raw_light_url
     return {
         'company_name': company_name,
         'company_subtitle': (getattr(instance, 'company_subtitle', '') or '').strip(),
-        'company_logo_url': company_logo_url,
+        'company_logo_url': company_logo_light_url,
+        'company_logo_light_url': company_logo_light_url,
+        'company_logo_dark_url': company_logo_dark_url,
         'company_phone': (getattr(instance, 'company_phone', '') or '').strip(),
         'company_address': (getattr(instance, 'company_address', '') or '').strip(),
     }
@@ -198,14 +211,26 @@ class GlobalSettingsSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         branding = serialize_public_branding(instance)
+        raw_light_url = resolve_branding_logo_url(
+            getattr(instance, 'company_logo', ''),
+            legacy_logo=getattr(instance, 'logo', ''),
+        )
+        raw_dark_url = resolve_branding_logo_url(
+            getattr(instance, 'company_logo_dark', ''),
+        )
         return {
             'id': str(instance.id),
-            'site_name': instance.site_name or branding['company_name'] or 'نظام إدارة المصنع',
-            'logo': instance.logo or branding['company_logo_url'] or '🏭',
+            'site_name': branding['company_name'] or instance.site_name or 'Joneer',
+            'logo': instance.logo or branding['company_logo_light_url'] or '🏭',
             'company_name': branding['company_name'],
             'company_subtitle': branding['company_subtitle'],
             'company_logo': (instance.company_logo or '').strip(),
+            'company_logo_dark': (getattr(instance, 'company_logo_dark', '') or '').strip(),
             'company_logo_url': branding['company_logo_url'],
+            'company_logo_light_url': branding['company_logo_light_url'],
+            'company_logo_dark_url': branding['company_logo_dark_url'],
+            'has_light_logo': bool(raw_light_url),
+            'has_dark_logo': bool(raw_dark_url),
             'company_phone': branding['company_phone'],
             'company_address': branding['company_address'],
             'footer_title': instance.footer_title or '🏭 نظام إدارة المصنع المتكامل - مصانع الملابس الجاهزة (ERP v2.0)',
@@ -969,6 +994,10 @@ class ModelItemSerializer(serializers.ModelSerializer):
             'factory_id': factory_ext_id,
             'factory_name': factory_obj.name if factory_obj else '',
             'factory_logo_url': factory_logo,
+            'factory_subtitle': (getattr(factory_obj, 'subtitle', '') or '') if factory_obj else '',
+            'factory_phone': (getattr(factory_obj, 'phone', '') or '') if factory_obj else '',
+            'factory_address': (getattr(factory_obj, 'address', '') or '') if factory_obj else '',
+            'factory_invoice_note': (getattr(factory_obj, 'invoice_note', '') or '') if factory_obj else '',
             'status': instance.status,
             'size_category_id': instance.size_category_id or '',
             'main_marker_url': instance.main_marker_url or '',
@@ -2065,6 +2094,10 @@ class FactoryBrandSerializer(serializers.ModelSerializer):
             'id': get_ext_id(instance),
             'db_id': instance.pk,
             'name': instance.name,
+            'subtitle': (getattr(instance, 'subtitle', '') or '').strip(),
+            'phone': (getattr(instance, 'phone', '') or '').strip(),
+            'address': (getattr(instance, 'address', '') or '').strip(),
+            'invoice_note': (getattr(instance, 'invoice_note', '') or '').strip(),
             'logo_url': clean_logo,
             'logo_thumb_url': thumb_url_for_image_url(clean_logo),
             'is_active': bool(instance.is_active),
@@ -2132,6 +2165,10 @@ class DozenProductionRunSerializer(serializers.ModelSerializer):
             'factory_id': get_ext_id(factory_obj) if factory_obj else None,
             'factory_name': factory_obj.name if factory_obj else '',
             'factory_logo_url': (factory_obj.logo_url or '') if factory_obj else '',
+            'factory_subtitle': (getattr(factory_obj, 'subtitle', '') or '') if factory_obj else '',
+            'factory_phone': (getattr(factory_obj, 'phone', '') or '') if factory_obj else '',
+            'factory_address': (getattr(factory_obj, 'address', '') or '') if factory_obj else '',
+            'factory_invoice_note': (getattr(factory_obj, 'invoice_note', '') or '') if factory_obj else '',
             'started_at': instance.started_at.isoformat() if instance.started_at else '',
             'started_at_display': (
                 timezone.localtime(instance.started_at).strftime('%Y-%m-%d %H:%M')
@@ -2326,6 +2363,10 @@ class InvoiceSerializer(serializers.ModelSerializer):
             'factory_id': get_ext_id(factory) if factory else None,
             'factory_name': factory.name if factory else '',
             'factory_logo_url': (factory.logo_url or '') if factory else '',
+            'factory_subtitle': (getattr(factory, 'subtitle', '') or '') if factory else '',
+            'factory_phone': (getattr(factory, 'phone', '') or '') if factory else '',
+            'factory_address': (getattr(factory, 'address', '') or '') if factory else '',
+            'factory_invoice_note': (getattr(factory, 'invoice_note', '') or '') if factory else '',
             'invoice_date': to_date_str(instance.invoice_date),
             'subtotal': float(instance.subtotal or Decimal('0.00')),
             'discount_percentage': float(instance.discount_percentage or Decimal('0.00')),
@@ -2448,6 +2489,10 @@ class SalesReturnInvoiceSerializer(serializers.ModelSerializer):
             'factory_id': get_ext_id(factory) if factory else None,
             'factory_name': factory.name if factory else '',
             'factory_logo_url': (factory.logo_url or '') if factory else '',
+            'factory_subtitle': (getattr(factory, 'subtitle', '') or '') if factory else '',
+            'factory_phone': (getattr(factory, 'phone', '') or '') if factory else '',
+            'factory_address': (getattr(factory, 'address', '') or '') if factory else '',
+            'factory_invoice_note': (getattr(factory, 'invoice_note', '') or '') if factory else '',
             'return_date': to_date_str(instance.return_date),
             'subtotal': float(_q2(instance.subtotal or Decimal('0.00'))),
             'discount_percentage': float(_q2(instance.discount_percentage or Decimal('0.00'))),
