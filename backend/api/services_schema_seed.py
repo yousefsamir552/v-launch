@@ -1195,6 +1195,19 @@ def ensure_schema_columns():
                 )
                 table_names.append('api_customuiicon')
 
+            if 'api_globalsettings' in table_names:
+                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_globalsettings')]
+                if 'company_name' not in cols:
+                    cursor.execute("ALTER TABLE api_globalsettings ADD COLUMN company_name varchar(120) NOT NULL DEFAULT 'Joneer';")
+                if 'company_subtitle' not in cols:
+                    cursor.execute("ALTER TABLE api_globalsettings ADD COLUMN company_subtitle varchar(160) NOT NULL DEFAULT '';")
+                if 'company_logo' not in cols:
+                    cursor.execute("ALTER TABLE api_globalsettings ADD COLUMN company_logo text NOT NULL DEFAULT '';")
+                if 'company_phone' not in cols:
+                    cursor.execute("ALTER TABLE api_globalsettings ADD COLUMN company_phone varchar(60) NOT NULL DEFAULT '';")
+                if 'company_address' not in cols:
+                    cursor.execute("ALTER TABLE api_globalsettings ADD COLUMN company_address varchar(240) NOT NULL DEFAULT '';")
+
             if 'api_dismissednotificationkey' not in table_names:
                 cursor.execute(f'''
                     CREATE TABLE IF NOT EXISTS api_dismissednotificationkey (

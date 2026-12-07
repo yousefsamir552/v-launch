@@ -20,6 +20,8 @@ import type {
 } from '../types';
 import { getPartLabel, partsForComposition } from '../types';
 import { modelPackagingPieces } from './packagingMaterials';
+import { buildModelQrUrl } from './qrCode';
+import { toLatinDigits } from './latinDigits';
 import {
   escapeHtml,
   logClientPrintAction,
@@ -415,7 +417,12 @@ export const printUnifiedModelCard = (opts: UnifiedModelCardPrintOptions): void 
       title: `بطاقة الموديل الشاملة — ${model.model_code}`,
       subtitle: 'Master Model Card (تتبع كامل لمراحل التشغيل والجودة والتغليف)',
       metaItems: [`الحالة: ${model.status || '—'}`],
-      compact: true
+      compact: true,
+      qrCode: {
+        url: buildModelQrUrl(model.id),
+        caption: toLatinDigits(model.model_code),
+        sizePx: 60
+      }
     },
     bodyHtml,
     extraCss: `

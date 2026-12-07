@@ -31,6 +31,13 @@
             document.documentElement.classList.remove('dark');
             document.documentElement.style.colorScheme = 'light';
           }
+          var rawBrand = localStorage.getItem('factory_erp_branding_cache');
+          if (rawBrand) {
+            var brand = JSON.parse(rawBrand);
+            if (brand && brand.company_name) {
+              document.title = String(brand.company_name);
+            }
+          }
         } catch (e) {}
       })();
     </script>

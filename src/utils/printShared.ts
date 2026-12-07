@@ -1,5 +1,9 @@
 import { api } from '../api/client';
 import { toLatinDigits } from './latinDigits';
+import { getCachedBranding } from './brandingCache';
+import { generateQrSvgMarkup } from './qrCode';
+
+export { getCachedBranding };
 
 /**
  * محرك الطباعة الموحد (Unified A4 Print Engine):
@@ -18,12 +22,21 @@ export type PrintOrientation = 'portrait' | 'landscape';
 export interface UnifiedPrintHeaderOptions {
   siteName?: string | null;
   logo?: string | null;
+  companySubtitle?: string | null;
+  companyPhone?: string | null;
+  companyAddress?: string | null;
   title: string;
   subtitle?: string | null;
   printedBy?: string | null;
   printedAt?: string | null;
   metaItems?: string[];
   compact?: boolean;
+  /** Optional local pure black-on-white QR code embedded in the top header corner. */
+  qrCode?: {
+    url: string;
+    caption?: string;
+    sizePx?: number;
+  } | null;
 }
 
 export interface UnifiedPrintDocumentOptions {
@@ -220,32 +233,71 @@ export const renderLogoHtml = (
  *  - اليسار: تاريخ/وقت الطباعة + اسم المستخدم الطابع + أي بيانات إضافية.
  */
 export const renderUnifiedPrintHeader = (options: UnifiedPrintHeaderOptions): string => {
-  const siteName = String(options.siteName || '').trim() || 'مصنع الملابس الجاهزة';
+  const cached = getCachedBranding();
+  const explicitSiteName = String(options.siteName || '').trim();
+  const siteName =
+    (explicitSiteName && explicitSiteName !== 'نظام إدارة المصنع' ? explicitSiteName : '') ||
+    cached.company_name ||
+    explicitSiteName ||
+    'Joneer';
+  const factorySubtitle =
+    String(options.companySubtitle || '').trim() ||
+    cached.company_subtitle ||
+    'نظام إدارة الإنتاج والمصنع';
+  const companyPhone = String(options.companyPhone || '').trim() || cached.company_phone || '';
+  const companyAddress = String(options.companyAddress || '').trim() || cached.company_address || '';
+  const contactParts = [
+    companyPhone ? `هاتف: ${toLatinDigits(companyPhone)}` : '',
+    companyAddress
+  ].filter(Boolean);
+  const contactLine = contactParts.join(' • ');
+
+  const explicitLogo = String(options.logo || '').trim();
+  const effectiveLogo =
+    (explicitLogo && isImageLogo(explicitLogo) ? explicitLogo : '') ||
+    cached.company_logo_url ||
+    explicitLogo;
+
   const printedBy = String(options.printedBy || '').trim() || getCurrentPrintUserName();
   const printedAt = String(options.printedAt || '').trim() || formatPrintDateTime();
   const logoSize = options.compact ? 36 : 42;
   const extraMeta = (options.metaItems || [])
     .map((item) => String(item || '').trim())
     .filter(Boolean)
-    .map((item) => `<div class="ph-meta-line">${escapeHtml(item)}</div>`)
+    .map((item) => `<div class="ph-meta-line">${escapeHtml(toLatinDigits(item))}</div>`)
     .join('');
+
+  const qrBlock = options.qrCode?.url
+    ? `<div class="ph-qr-box">
+        <div class="ph-qr-svg">${generateQrSvgMarkup(options.qrCode.url, options.qrCode.sizePx || 60)}</div>
+        ${
+          options.qrCode.caption
+            ? `<div class="ph-qr-cap" dir="ltr">${escapeHtml(toLatinDigits(options.qrCode.caption))}</div>`
+            : ''
+        }
+      </div>`
+    : '';
 
   return `<header class="print-header${options.compact ? ' is-compact' : ''}">
     <div class="ph-brand">
-      <div class="ph-logo">${renderLogoHtml(options.logo, siteName, logoSize)}</div>
+      <div class="ph-logo">${renderLogoHtml(effectiveLogo, siteName, logoSize)}</div>
       <div class="ph-factory">
         <div class="ph-factory-name">${escapeHtml(siteName)}</div>
-        <div class="ph-factory-tag">نظام إدارة الإنتاج والمصنع</div>
+        <div class="ph-factory-tag">${escapeHtml(factorySubtitle)}</div>
+        ${contactLine ? `<div class="ph-factory-contact">${escapeHtml(contactLine)}</div>` : ''}
       </div>
     </div>
     <div class="ph-center">
       <h1 class="ph-title">${escapeHtml(options.title)}</h1>
       ${options.subtitle ? `<div class="ph-subtitle">${escapeHtml(options.subtitle)}</div>` : ''}
     </div>
-    <div class="ph-meta">
-      <div class="ph-meta-line"><span class="ph-k">تاريخ الطباعة:</span> <strong class="num"><span dir="ltr" style="unicode-bidi: isolate;">${escapeHtml(printedAt)}</span></strong></div>
-      <div class="ph-meta-line"><span class="ph-k">طُبع بواسطة:</span> <strong>${escapeHtml(printedBy)}</strong></div>
-      ${extraMeta}
+    <div class="ph-right-meta">
+      <div class="ph-meta">
+        <div class="ph-meta-line"><span class="ph-k">تاريخ الطباعة:</span> <strong class="num"><span dir="ltr" style="unicode-bidi: isolate;">${escapeHtml(printedAt)}</span></strong></div>
+        <div class="ph-meta-line"><span class="ph-k">طُبع بواسطة:</span> <strong>${escapeHtml(printedBy)}</strong></div>
+        ${extraMeta}
+      </div>
+      ${qrBlock}
     </div>
   </header>`;
 };
@@ -339,18 +391,25 @@ const buildBasePrintCss = (mode: PrintPageMode, orientation: PrintOrientation): 
     }
     .ph-factory-tag {
       font-size: 9px;
-      color: #64748b;
+      color: #000000;
+      font-weight: 700;
+    }
+    .ph-factory-contact {
+      font-size: 8px;
+      color: #000000;
       font-weight: 600;
+      margin-top: 1px;
+      line-height: 1.25;
     }
     .ph-center {
-      flex: 1 1 40%;
+      flex: 1 1 36%;
       text-align: center;
       min-width: 0;
     }
     .ph-title {
       font-size: 15px;
       font-weight: 800;
-      color: #0f172a;
+      color: #000000;
       margin: 0;
       line-height: 1.25;
     }
@@ -360,17 +419,52 @@ const buildBasePrintCss = (mode: PrintPageMode, orientation: PrintOrientation): 
     .ph-subtitle {
       font-size: 10.5px;
       font-weight: 700;
-      color: #334155;
+      color: #000000;
       margin-top: 2px;
       line-height: 1.25;
     }
+    .ph-right-meta {
+      flex: 0 1 34%;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      min-width: 0;
+    }
     .ph-meta {
-      flex: 0 1 30%;
       text-align: left;
       font-size: 9px;
-      color: #334155;
+      color: #000000;
       line-height: 1.45;
       min-width: 0;
+    }
+    .ph-qr-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid #000000;
+      border-radius: 4px;
+      padding: 2px;
+      background: #ffffff;
+      flex-shrink: 0;
+    }
+    .ph-qr-svg {
+      display: block;
+      line-height: 0;
+      background: #ffffff;
+    }
+    .ph-qr-cap {
+      font-size: 7.5px;
+      font-weight: 900;
+      color: #000000;
+      margin-top: 1px;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+      max-width: 68px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .ph-meta-line {
       white-space: nowrap;

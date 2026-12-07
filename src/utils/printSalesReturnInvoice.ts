@@ -4,6 +4,7 @@ import {
   escapeHtml,
   formatCleanLatinDate,
   formatPrintDateTime,
+  getCachedBranding,
   getCurrentPrintUserName,
   logClientPrintAction,
   openUnifiedPrintWindow,
@@ -250,7 +251,20 @@ const RETURN_PRINT_CSS = `
 `;
 
 export const printSalesReturnInvoice = (options: PrintSalesReturnOptions): void => {
-  const { salesReturn, siteName = 'نظام إدارة المصنع', siteLogo = '🏭' } = options;
+  const cachedBranding = getCachedBranding();
+  const { salesReturn, siteName: rawSiteName, siteLogo: rawSiteLogo } = options;
+  const siteName =
+    (rawSiteName && rawSiteName !== 'نظام إدارة المصنع' ? rawSiteName : '') ||
+    cachedBranding.company_name ||
+    rawSiteName ||
+    'Joneer';
+  const siteLogo = cachedBranding.company_logo_url || rawSiteLogo || '🏭';
+  const companyContactLine = [
+    cachedBranding.company_phone ? `هاتف: ${toLatinDigits(cachedBranding.company_phone)}` : '',
+    cachedBranding.company_address || ''
+  ]
+    .filter(Boolean)
+    .join(' • ');
 
   const retNumberText = toLatinDigits(String(salesReturn.return_number));
   const retDateText = toLatinDigits(salesReturn.return_date || formatCleanLatinDate());
@@ -419,6 +433,7 @@ export const printSalesReturnInvoice = (options: PrintSalesReturnOptions): void 
 
       <div class="ret-footer">
         <div>طُبعت بواسطة: ${escapeHtml(printedBy)}</div>
+        ${companyContactLine ? `<div>${escapeHtml(companyContactLine)}</div>` : ''}
         <div>وقت الطباعة: <span dir="ltr">${escapeHtml(printedAt)}</span></div>
       </div>
     </div>

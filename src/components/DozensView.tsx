@@ -187,6 +187,7 @@ export const DozensView: React.FC = () => {
     printDozenSheet({
       siteName: globalSettings.site_name,
       siteLogo: globalSettings.logo,
+      modelId: item.model_id,
       modelCode: item.model_code,
       modelImage: item.model_image,
       factoryName: item.factory_name,

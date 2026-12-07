@@ -1370,3 +1370,125 @@ def read_user_custom_sound_bytes(key: str):
 def delete_user_sound_object(key):
     """Deletes a private per-user custom sound strictly within user_sounds/."""
     return delete_object_by_key(key, allowed_prefixes=USER_SOUND_ALLOWED_STORAGE_PREFIXES)
+
+
+# ---------------------------------------------------------------------------
+# White-Label Factory Branding Logo (R2 key storage + safe local test fallback)
+# ---------------------------------------------------------------------------
+BRANDING_LOGO_ALLOWED_PREFIXES = ('settings/', 'thumbs/settings/')
+BRANDING_LOGO_MAX_BYTES = 5 * 1024 * 1024  # 5 MB
+
+
+def resolve_branding_logo_url(raw_value, legacy_logo='') -> str:
+    """Resolves a stored R2 key or public URL into a browser-safe logo URL.
+
+    Never returns raw Base64 data or emojis. Returns empty string when unset.
+    """
+    from urllib.parse import quote
+
+    raw = str(raw_value or '').strip()
+    if raw and not is_embedded_image(raw):
+        lower = raw.lower()
+        if lower.startswith(('http://', 'https://')):
+            return clean_public_image_url(raw)
+        if raw.startswith('/') and not raw.startswith('//') and '..' not in raw and '\\' not in raw:
+            return raw
+        if is_valid_public_image_key(raw):
+            base = (_setting('R2_PUBLIC_BASE_URL', '') or '').strip().rstrip('/')
+            if base:
+                return f'{base}/{raw.lstrip("/")}'
+            return f'/api/media/image/?key={quote(raw)}'
+
+    legacy = str(legacy_logo or '').strip()
+    if legacy and not is_embedded_image(legacy):
+        lower_leg = legacy.lower()
+        if lower_leg.startswith(('http://', 'https://')):
+            return clean_public_image_url(legacy)
+        if legacy.startswith('/') and not legacy.startswith('//') and '..' not in legacy and '\\' not in legacy:
+            return legacy
+        if is_valid_public_image_key(legacy):
+            base = (_setting('R2_PUBLIC_BASE_URL', '') or '').strip().rstrip('/')
+            if base:
+                return f'{base}/{legacy.lstrip("/")}'
+            return f'/api/media/image/?key={quote(legacy)}'
+    return ''
+
+
+def upload_branding_logo_file(uploaded_file):
+    """Validates and uploads a factory branding logo to R2 under ``settings/`` (with local fallback).
+
+    Returns ``{key, url, size, content_type, storage}``.
+    """
+    from urllib.parse import quote
+
+    if uploaded_file is None:
+        raise ValidationError('لم يتم إرسال ملف الشعار.')
+    reported_size = getattr(uploaded_file, 'size', None)
+    if reported_size and reported_size > BRANDING_LOGO_MAX_BYTES:
+        raise ValidationError('حجم شعار المصنع أكبر من الحد المسموح (5 ميجابايت).')
+
+    raw = uploaded_file.read()
+    if not raw:
+        raise ValidationError('ملف الشعار فارغ.')
+    if len(raw) > BRANDING_LOGO_MAX_BYTES:
+        raise ValidationError('حجم شعار المصنع أكبر من الحد المسموح (5 ميجابايت).')
+
+    orig_bytes, content_type, extension = validate_original_image(raw)
+
+    if r2_is_configured():
+        result = upload_dual_asset_bytes(orig_bytes, content_type, extension, folder='settings')
+        result['storage'] = 'r2'
+        return result
+
+    # Safe local fallback for automated tests and local development without R2 credentials.
+    key = build_object_key('settings', extension)
+    local_path = resolve_local_chat_media_path(key)
+    if local_path is None:
+        raise ValidationError('تعذر تحديد مسار التخزين المحلي للشعار.')
+    local_path.parent.mkdir(parents=True, exist_ok=True)
+    local_path.write_bytes(orig_bytes)
+
+    return {
+        'key': key,
+        'url': f'/api/media/image/?key={quote(key)}',
+        'size': len(orig_bytes),
+        'content_type': content_type,
+        'storage': 'local',
+    }
+
+
+def delete_branding_logo_object(key) -> bool:
+    """Deletes a branding logo object (and its sibling thumbnail) strictly under ``settings/``."""
+    clean = str(key or '').strip().lstrip('/')
+    if not clean:
+        return False
+    # If a full R2 URL was passed, extract its R2 key first.
+    if clean.lower().startswith(('http://', 'https://')):
+        clean = extract_r2_key_from_url(clean)
+    if not clean or not clean.startswith('settings/'):
+        return False
+    deleted_orig = delete_object_by_key(clean, allowed_prefixes=BRANDING_LOGO_ALLOWED_PREFIXES)
+    deleted_thumb = delete_object_by_key(
+        thumb_key_for_key(clean),
+        allowed_prefixes=BRANDING_LOGO_ALLOWED_PREFIXES,
+    )
+    return bool(deleted_orig or deleted_thumb)
+
+
+def read_local_public_image_bytes(key: str):
+    """Reads a local-fallback public image under ``settings/`` when R2 is unconfigured."""
+    clean = str(key or '').strip().lstrip('/')
+    if not clean.startswith('settings/') or '..' in clean or '\\' in clean:
+        raise FileNotFoundError(clean)
+    local_path = resolve_local_chat_media_path(clean)
+    if local_path is None or not local_path.is_file():
+        raise FileNotFoundError(clean)
+    ext = clean.rsplit('.', 1)[-1].lower() if '.' in clean else ''
+    ct_map = {
+        'png': 'image/png',
+        'jpg': 'image/jpeg',
+        'jpeg': 'image/jpeg',
+        'webp': 'image/webp',
+        'gif': 'image/gif',
+    }
+    return local_path.read_bytes(), ct_map.get(ext, 'application/octet-stream')

@@ -727,6 +727,7 @@ export const QCView: React.FC = () => {
       siteName: globalSettings?.site_name,
       logo: globalSettings?.logo,
       imageUrl: model.image,
+      modelId: model.id,
       modelCode: model.model_code,
       modelType: model.model_type,
       stageLabel: getStageTitle(activeTab) || '',

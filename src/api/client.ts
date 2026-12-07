@@ -365,6 +365,57 @@ export const api = {
     }>('/upload-image/', form);
   },
 
+  // هوية المصنع (White-Label Public Branding)
+  getPublicBranding: () =>
+    requestWithEtag<{
+      company_name: string;
+      company_subtitle: string;
+      company_logo_url: string;
+      company_phone: string;
+      company_address: string;
+    }>('/branding/'),
+  updateBranding: (data: {
+    company_name?: string;
+    company_subtitle?: string;
+    company_phone?: string;
+    company_address?: string;
+    company_logo?: string;
+  }) =>
+    request<{
+      company_name: string;
+      company_subtitle: string;
+      company_logo_url: string;
+      company_phone: string;
+      company_address: string;
+    }>('/branding/', {
+      method: 'PATCH',
+      body: JSON.stringify(data)
+    }),
+  uploadBrandingLogo: async (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    const res = await requestForm<{
+      company_name: string;
+      company_subtitle: string;
+      company_logo_url: string;
+      company_phone: string;
+      company_address: string;
+      company_logo_key?: string;
+    }>('/branding/logo/', form);
+    apiEtagCache.clear();
+    return res;
+  },
+  deleteBrandingLogo: () =>
+    request<{
+      company_name: string;
+      company_subtitle: string;
+      company_logo_url: string;
+      company_phone: string;
+      company_address: string;
+    }>('/branding/logo/', {
+      method: 'DELETE'
+    }),
+
   // الإعدادات العامة للموقع (Global Settings)
   getGlobalSettings: () => request<any>('/global-settings/'),
   updateGlobalSettings: (data: any) =>

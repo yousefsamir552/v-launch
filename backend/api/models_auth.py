@@ -224,7 +224,35 @@ class GlobalSettings(models.Model):
     logo = models.TextField(
         blank=True,
         default="🏭",
-        verbose_name="شعار الموقع (رابط صورة أو Base64 أو رمز)"
+        verbose_name="شعار الموقع (رابط صورة أو رمز)"
+    )
+    company_name = models.CharField(
+        max_length=120,
+        default="Joneer",
+        verbose_name="اسم المصنع / النظام"
+    )
+    company_subtitle = models.CharField(
+        max_length=160,
+        blank=True,
+        default="",
+        verbose_name="الوصف المختصر للمصنع"
+    )
+    company_logo = models.TextField(
+        blank=True,
+        default="",
+        verbose_name="مفتاح شعار المصنع على R2"
+    )
+    company_phone = models.CharField(
+        max_length=60,
+        blank=True,
+        default="",
+        verbose_name="رقم هاتف المصنع"
+    )
+    company_address = models.CharField(
+        max_length=240,
+        blank=True,
+        default="",
+        verbose_name="عنوان المصنع"
     )
     footer_title = models.CharField(
         max_length=255,
@@ -294,12 +322,13 @@ class GlobalSettings(models.Model):
         return obj
 
     def save(self, *args, **kwargs):
-        # الصور تُخزَّن على R2 كروابط فقط (لا Base64 داخل قاعدة البيانات).
+        # الصور تُخزَّن على R2 كمفاتيح/روابط فقط (لا Base64 داخل قاعدة البيانات).
         guard_image_field(self, 'logo', 'شعار الموقع')
+        guard_image_field(self, 'company_logo', 'شعار المصنع')
         super().save(*args, **kwargs)
 
     def __str__(self):
-        return self.site_name
+        return self.company_name or self.site_name
 
 
 class CustomUiIcon(models.Model):

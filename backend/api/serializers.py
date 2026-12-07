@@ -30,6 +30,7 @@ from .models import (
 from .storage_r2 import (
     clean_public_image_url,
     normalize_image_field,
+    resolve_branding_logo_url,
     thumb_url_for_image_url,
 )
 from .hr_employee_io import compute_employee_missing_fields
@@ -144,6 +145,35 @@ def viewer_can_view(context, *permission_keys) -> bool:
     return any(profile.has_perm(key) for key in permission_keys)
 
 
+def resolve_effective_company_name(instance) -> str:
+    raw_company = (getattr(instance, 'company_name', '') or '').strip()
+    raw_site = (getattr(instance, 'site_name', '') or '').strip()
+    if raw_company and (
+        raw_company != 'Joneer'
+        or raw_site in ('', 'نظام إدارة المصنع', 'Joneer')
+    ):
+        return raw_company
+    if raw_site:
+        return raw_site
+    return 'Joneer'
+
+
+def serialize_public_branding(instance) -> dict:
+    """Returns ONLY non-sensitive public white-label branding fields (zero internal IDs or factory data)."""
+    company_name = resolve_effective_company_name(instance)
+    company_logo_url = resolve_branding_logo_url(
+        getattr(instance, 'company_logo', ''),
+        legacy_logo=getattr(instance, 'logo', ''),
+    )
+    return {
+        'company_name': company_name,
+        'company_subtitle': (getattr(instance, 'company_subtitle', '') or '').strip(),
+        'company_logo_url': company_logo_url,
+        'company_phone': (getattr(instance, 'company_phone', '') or '').strip(),
+        'company_address': (getattr(instance, 'company_address', '') or '').strip(),
+    }
+
+
 class GlobalSettingsSerializer(serializers.ModelSerializer):
     class Meta:
         model = GlobalSettings
@@ -167,10 +197,17 @@ class GlobalSettingsSerializer(serializers.ModelSerializer):
         return []
 
     def to_representation(self, instance):
+        branding = serialize_public_branding(instance)
         return {
             'id': str(instance.id),
-            'site_name': instance.site_name or 'نظام إدارة المصنع',
-            'logo': instance.logo or '🏭',
+            'site_name': instance.site_name or branding['company_name'] or 'نظام إدارة المصنع',
+            'logo': instance.logo or branding['company_logo_url'] or '🏭',
+            'company_name': branding['company_name'],
+            'company_subtitle': branding['company_subtitle'],
+            'company_logo': (instance.company_logo or '').strip(),
+            'company_logo_url': branding['company_logo_url'],
+            'company_phone': branding['company_phone'],
+            'company_address': branding['company_address'],
             'footer_title': instance.footer_title or '🏭 نظام إدارة المصنع المتكامل - مصانع الملابس الجاهزة (ERP v2.0)',
             'copyright_text': instance.copyright_text or f'تم التطوير لدعم دورة الإنتاج الشاملة والصلاحيات المتقدمة © {instance.updated_at.year if instance.updated_at else 2026}',
             'whatsapp_supplier_template': instance.whatsapp_supplier_template or '',

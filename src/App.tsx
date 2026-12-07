@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from './context/AppContext';
+import { useBranding } from './context/BrandingContext';
 import { useChat } from './context/ChatContext';
 import { HRSectionKey, ReadinessStageKey } from './types';
 import {
@@ -46,6 +47,60 @@ import { NotificationToastStack } from './components/NotificationToastStack';
 import { NotificationSoundSettingsModal } from './components/NotificationSoundSettingsModal';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
 
+const PENDING_DEEP_LINK_KEY = 'joneer_pending_deep_link';
+
+interface PendingDeepLink {
+  tab: string;
+  modelId: string;
+}
+
+const parseModelQrDeepLink = (rawUrl: string): PendingDeepLink | null => {
+  try {
+    const parsed = new URL(rawUrl, window.location.origin);
+    const rawTab = (parsed.searchParams.get('tab') || '').trim();
+    const rawModelId = (parsed.searchParams.get('model_id') || '').trim();
+    if (rawTab === 'unified_cards' || rawTab === 'unified_model_cards') {
+      return { tab: 'unified_cards', modelId: rawModelId };
+    }
+  } catch {
+    // ignore malformed URLs
+  }
+  return null;
+};
+
+const readStoredPendingDeepLink = (): PendingDeepLink | null => {
+  try {
+    const raw = sessionStorage.getItem(PENDING_DEEP_LINK_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.tab === 'string') {
+      return {
+        tab: parsed.tab,
+        modelId: String(parsed.modelId || '').trim()
+      };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+};
+
+const savePendingDeepLink = (target: PendingDeepLink): void => {
+  try {
+    sessionStorage.setItem(PENDING_DEEP_LINK_KEY, JSON.stringify(target));
+  } catch {
+    // ignore storage errors
+  }
+};
+
+const clearPendingDeepLink = (): void => {
+  try {
+    sessionStorage.removeItem(PENDING_DEEP_LINK_KEY);
+  } catch {
+    // ignore storage errors
+  }
+};
+
 export const App: React.FC = () => {
   const {
     currentUser,
@@ -68,6 +123,7 @@ export const App: React.FC = () => {
     globalSettings,
     uiPreferences
   } = useApp();
+  const { branding } = useBranding();
   const { openChatModal } = useChat();
 
   const [currentTab, setCurrentTab] = useState<string>(() =>
@@ -97,42 +153,27 @@ export const App: React.FC = () => {
   const isSudo =
     currentUser?.username?.toLowerCase() === 'sudo' || Boolean(currentUser?.is_sudo);
 
-  // Dynamically sync browser title, favicon, and apple-touch-icon with globalSettings
-  useEffect(() => {
-    const title = (globalSettings?.site_name || '').trim() || 'نظام إدارة المصنع - ERP';
-    document.title = title;
-
-    const rawLogo = (globalSettings?.logo || '').trim();
-    const isValidImageUrl =
-      rawLogo.startsWith('http://') ||
-      rawLogo.startsWith('https://') ||
-      rawLogo.startsWith('data:image/') ||
-      (rawLogo.startsWith('/') && rawLogo.length > 1);
-    const iconHref = isValidImageUrl ? rawLogo : '/icons/icon-192.png';
-
-    const upsertLink = (rel: string, href: string) => {
-      let el = document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`);
-      if (!el) {
-        el = document.createElement('link');
-        el.rel = rel;
-        document.head.appendChild(el);
-      }
-      el.href = href;
-    };
-
-    upsertLink('icon', iconHref);
-    upsertLink('apple-touch-icon', iconHref);
-
-    let appleTitle = document.querySelector<HTMLMetaElement>(
-      'meta[name="apple-mobile-web-app-title"]'
-    );
-    if (!appleTitle) {
-      appleTitle = document.createElement('meta');
-      appleTitle.name = 'apple-mobile-web-app-title';
-      document.head.appendChild(appleTitle);
+  // Preserve QR deep-link target (?tab=unified_cards&model_id=<id>) when unauthenticated
+  // so login never bypasses authentication and redirects seamlessly after sign-in.
+  const [hasPendingModelDeepLink, setHasPendingModelDeepLink] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const fromUrl = parseModelQrDeepLink(window.location.href);
+    if (fromUrl) {
+      savePendingDeepLink(fromUrl);
+      return true;
     }
-    appleTitle.content = title;
-  }, [globalSettings?.site_name, globalSettings?.logo]);
+    return Boolean(readStoredPendingDeepLink());
+  });
+
+  useEffect(() => {
+    if (currentUser) return;
+    if (typeof window === 'undefined') return;
+    const fromUrl = parseModelQrDeepLink(window.location.href);
+    if (fromUrl) {
+      savePendingDeepLink(fromUrl);
+      setHasPendingModelDeepLink(true);
+    }
+  }, [currentUser]);
 
   const HR_TAB_SECTIONS: Record<string, HRSectionKey> = {
     hr_jobs: 'jobs',
@@ -199,7 +240,7 @@ export const App: React.FC = () => {
         hasPermission('reports')
       );
     }
-    if (tab === 'unified_model_cards') {
+    if (tab === 'unified_model_cards' || tab === 'unified_cards') {
       return hasPermission('models_tracking') || hasPermission('reports');
     }
     if (
@@ -223,7 +264,7 @@ export const App: React.FC = () => {
     if (isHrTab(tab)) {
       return canAccessHrTab(tab);
     }
-    return true;
+    return false;
   };
 
   // Initialize browser history root state once logged in & listen to hardware/browser Back button
@@ -273,13 +314,51 @@ export const App: React.FC = () => {
     }
   }, [currentTab, uiPreferences.nav_mode]);
 
-  // Deep-link routing for Web Push notification clicks (?tab=tasks, ?chat=<id>)
-  // both on cold-start URL load and via Service Worker postMessage when tab is already open.
+  // Deep-link routing for Permission-Gated Model QR Codes (?tab=unified_cards&model_id=<id>)
+  // AND Web Push notification clicks (?tab=tasks, ?chat=<id>)
+  // both on cold-start URL load, post-login redirect, and via Service Worker postMessage.
   useEffect(() => {
     if (!currentUser) return;
 
+    const cleanUrlQueryParams = () => {
+      try {
+        if (window.location.search) {
+          window.history.replaceState(window.history.state, '', window.location.pathname);
+        }
+      } catch {
+        // ignore
+      }
+    };
+
+    const handleModelQrDeepLink = (target: PendingDeepLink): boolean => {
+      clearPendingDeepLink();
+      setHasPendingModelDeepLink(false);
+      cleanUrlQueryParams();
+
+      // Strict fail-closed RBAC check: never open Unified Model Cards without permission.
+      if (!canAccessTabRef.current('unified_model_cards')) {
+        if (currentTabRef.current === 'unified_model_cards') {
+          setCurrentTab('dashboard');
+          replaceNavHistory('dashboard', '');
+        }
+        addFlashMessage('عفواً، ليس لديك صلاحية عرض بطاقة هذا الموديل', 'danger');
+        return true;
+      }
+
+      setSelectedModelId(target.modelId);
+      setModelOpenNonce((n) => n + 1);
+      setCurrentTab('unified_model_cards');
+      pushNavHistory('unified_model_cards', target.modelId);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return true;
+    };
+
     const routeFromNotificationUrl = (rawUrl: string) => {
       try {
+        const qrLink = parseModelQrDeepLink(rawUrl);
+        if (qrLink) {
+          return handleModelQrDeepLink(qrLink);
+        }
         const parsed = new URL(rawUrl, window.location.origin);
         const chatParam = parsed.searchParams.get('chat');
         const tabParam = parsed.searchParams.get('tab');
@@ -308,13 +387,15 @@ export const App: React.FC = () => {
       return false;
     };
 
-    // 1) Check initial URL query params on cold open from an OS push notification
-    if (window.location.search && routeFromNotificationUrl(window.location.href)) {
-      try {
-        window.history.replaceState(window.history.state, '', window.location.pathname);
-      } catch {
-        // ignore
-      }
+    // 1) Check initial URL query params or preserved post-login QR deep-link
+    const pendingFromUrl = window.location.search ? parseModelQrDeepLink(window.location.href) : null;
+    const pendingFromStorage = readStoredPendingDeepLink();
+    if (pendingFromUrl) {
+      handleModelQrDeepLink(pendingFromUrl);
+    } else if (pendingFromStorage) {
+      handleModelQrDeepLink(pendingFromStorage);
+    } else if (window.location.search && routeFromNotificationUrl(window.location.href)) {
+      cleanUrlQueryParams();
     }
 
     // 2) Listen for Service Worker notificationclick postMessage when an existing tab is focused
@@ -330,12 +411,16 @@ export const App: React.FC = () => {
     return () => {
       sw.removeEventListener('message', onSwMessage);
     };
-  }, [Boolean(currentUser), openChatModal]);
+  }, [Boolean(currentUser), openChatModal, addFlashMessage]);
 
   if (!currentUser) {
     return (
       <LoginModal
+        hasPendingModelDeepLink={hasPendingModelDeepLink}
         onSuccess={() => {
+          const hasPending =
+            Boolean(parseModelQrDeepLink(window.location.href)) ||
+            Boolean(readStoredPendingDeepLink());
           let initialTab = 'dashboard';
           try {
             const raw = localStorage.getItem('factory_erp_current_user');
@@ -345,8 +430,10 @@ export const App: React.FC = () => {
           } catch {
             // ignore
           }
-          setCurrentTab(initialTab);
-          initRootNavHistory(initialTab, '');
+          if (!hasPending && currentTabRef.current !== 'unified_model_cards') {
+            setCurrentTab(initialTab);
+            initRootNavHistory(initialTab, '');
+          }
           addFlashMessage('تم تسجيل الدخول بنجاح');
         }}
       />
@@ -446,7 +533,9 @@ export const App: React.FC = () => {
     logout();
   };
 
-  const siteLogo = globalSettings?.logo || '🏭';
+  const siteLogo = branding.company_logo_url || globalSettings?.logo || '🏭';
+  const companyDisplayName =
+    branding.company_name || globalSettings?.company_name || globalSettings?.site_name || 'Joneer';
   const isImageLogo =
     siteLogo.startsWith('http://') ||
     siteLogo.startsWith('https://') ||
@@ -653,15 +742,15 @@ export const App: React.FC = () => {
             {isImageLogo ? (
               <img
                 src={siteLogo}
-                alt={globalSettings?.site_name || 'Logo'}
-                className="w-5 h-5 rounded-md object-contain"
+                alt={companyDisplayName}
+                className="w-5 h-5 rounded-md object-contain bg-white p-0.5"
               />
             ) : (
               <span>{siteLogo}</span>
             )}
             <span>
               {globalSettings?.footer_title ||
-                `${globalSettings?.site_name || 'نظام إدارة المصنع'} - مصانع الملابس الجاهزة`}
+                `${companyDisplayName}${branding.company_subtitle ? ` — ${branding.company_subtitle}` : ''}`}
             </span>
           </div>
           <p className="text-slate-400 dark:text-slate-400">

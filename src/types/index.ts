@@ -309,6 +309,12 @@ export interface GlobalSiteSettings {
   id?: string;
   site_name: string;
   logo: string;
+  company_name?: string;
+  company_subtitle?: string;
+  company_logo?: string;
+  company_logo_url?: string;
+  company_phone?: string;
+  company_address?: string;
   footer_title: string;
   copyright_text: string;
   whatsapp_supplier_template: string;

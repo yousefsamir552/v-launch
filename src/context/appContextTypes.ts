@@ -173,6 +173,12 @@ export const patchModelPartsStage = (
 export const DEFAULT_GLOBAL_SETTINGS: GlobalSiteSettings = {
   site_name: 'نظام إدارة المصنع',
   logo: '🏭',
+  company_name: 'Joneer',
+  company_subtitle: '',
+  company_logo: '',
+  company_logo_url: '',
+  company_phone: '',
+  company_address: '',
   footer_title: '🏭 نظام إدارة المصنع المتكامل - مصانع الملابس الجاهزة (ERP v2.0)',
   copyright_text: `تم التطوير لدعم دورة الإنتاج الشاملة والصلاحيات المتقدمة © ${new Date().getFullYear()}`,
   whatsapp_supplier_template:

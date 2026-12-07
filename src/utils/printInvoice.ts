@@ -4,6 +4,7 @@ import {
   escapeHtml,
   formatCleanLatinDate,
   formatPrintDateTime,
+  getCachedBranding,
   getCurrentPrintUserName,
   logClientPrintAction,
   openUnifiedPrintWindow,
@@ -253,7 +254,20 @@ const INVOICE_PRINT_CSS = `
 `;
 
 export const printInvoice = (options: PrintInvoiceOptions): void => {
-  const { invoice, siteName = 'نظام إدارة المصنع', siteLogo = '🏭' } = options;
+  const cachedBranding = getCachedBranding();
+  const { invoice, siteName: rawSiteName, siteLogo: rawSiteLogo } = options;
+  const siteName =
+    (rawSiteName && rawSiteName !== 'نظام إدارة المصنع' ? rawSiteName : '') ||
+    cachedBranding.company_name ||
+    rawSiteName ||
+    'Joneer';
+  const siteLogo = cachedBranding.company_logo_url || rawSiteLogo || '🏭';
+  const companyContactLine = [
+    cachedBranding.company_phone ? `هاتف: ${toLatinDigits(cachedBranding.company_phone)}` : '',
+    cachedBranding.company_address || ''
+  ]
+    .filter(Boolean)
+    .join(' • ');
 
   const invNumberText = toLatinDigits(String(invoice.invoice_number));
   const invDateText = toLatinDigits(invoice.invoice_date || formatCleanLatinDate());
@@ -417,6 +431,7 @@ export const printInvoice = (options: PrintInvoiceOptions): void => {
 
       <div class="inv-footer">
         <div>طُبعت بواسطة: ${escapeHtml(printedBy)}</div>
+        ${companyContactLine ? `<div>${escapeHtml(companyContactLine)}</div>` : ''}
         <div>وقت الطباعة: <span dir="ltr">${escapeHtml(printedAt)}</span></div>
       </div>
     </div>

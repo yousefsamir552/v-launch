@@ -1,26 +1,31 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { Lock, User, Loader2 } from 'lucide-react';
+import { useBranding } from '../context/BrandingContext';
+import { Lock, User, Loader2, Factory, QrCode, Phone, MapPin } from 'lucide-react';
+import { toLatinDigits } from '../utils/latinDigits';
 
 interface LoginModalProps {
   onSuccess: () => void;
+  hasPendingModelDeepLink?: boolean;
 }
 
-export const LoginModal: React.FC<LoginModalProps> = ({ onSuccess }) => {
-  const { login, globalSettings } = useApp();
+export const LoginModal: React.FC<LoginModalProps> = ({
+  onSuccess,
+  hasPendingModelDeepLink = false
+}) => {
+  const { login } = useApp();
+  const { branding } = useBranding();
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const siteLogo = globalSettings?.logo || '🏭';
-  const isImageLogo =
-    siteLogo.startsWith('http://') ||
-    siteLogo.startsWith('https://') ||
-    siteLogo.startsWith('data:image/') ||
-    siteLogo.startsWith('/');
-  const siteName = globalSettings?.site_name || 'نظام إدارة المصنع';
+  const companyName = branding.company_name || 'Joneer';
+  const companySubtitle = branding.company_subtitle || '';
+  const companyLogoUrl = branding.company_logo_url || '';
+  const companyPhone = branding.company_phone || '';
+  const companyAddress = branding.company_address || '';
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,24 +53,48 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onSuccess }) => {
   };
 
   return (
-    <div className="min-h-screen w-full overflow-x-hidden bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-3 sm:p-4">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-8 max-w-md w-full shadow-sm border border-slate-200 dark:border-slate-800 text-center animate-in fade-in zoom-in-95 duration-200">
-        <div className="w-16 h-16 rounded-2xl bg-indigo-600 text-white flex items-center justify-center mx-auto mb-4 text-3xl shadow-sm overflow-hidden p-1.5">
-          {isImageLogo ? (
+    <div
+      className="min-h-screen w-full overflow-x-hidden bg-slate-50 dark:bg-[#131314] flex items-center justify-center p-3 sm:p-4"
+      dir="rtl"
+    >
+      <div className="bg-white dark:bg-[#1e1f20] rounded-2xl p-5 sm:p-8 max-w-md w-full shadow-sm border border-slate-200 dark:border-[#3c4043] text-center animate-in fade-in zoom-in-95 duration-200">
+        {/* Dynamic White-Label Factory Logo or Clean Emblem */}
+        <div
+          className={`w-20 h-20 rounded-2xl mx-auto mb-4 flex items-center justify-center shadow-sm overflow-hidden border ${
+            companyLogoUrl
+              ? 'bg-white border-slate-200 dark:border-[#3c4043] p-2'
+              : 'bg-indigo-600 dark:bg-[#28292c] border-indigo-600 dark:border-[#3c4043] text-white dark:text-[#8ab4f8]'
+          }`}
+        >
+          {companyLogoUrl ? (
             <img
-              src={siteLogo}
-              alt={siteName}
-              className="w-full h-full object-contain rounded-xl bg-white"
+              src={companyLogoUrl}
+              alt={companyName}
+              className="w-full h-full object-contain"
             />
           ) : (
-            <span>{siteLogo}</span>
+            <Factory className="w-9 h-9" />
           )}
         </div>
 
-        <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight mb-1">
-          تسجيل الدخول
-        </h2>
-        <p className="text-slate-500 dark:text-slate-400 text-xs mb-6">{siteName}</p>
+        <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-[#e3e3e3] tracking-tight mb-1">
+          {companyName}
+        </h1>
+        {companySubtitle ? (
+          <p className="text-slate-600 dark:text-[#c4c7c5] text-xs font-semibold mb-2">
+            {companySubtitle}
+          </p>
+        ) : null}
+        <p className="text-slate-400 dark:text-[#8e918f] text-[11px] font-bold mb-5">
+          تسجيل الدخول إلى النظام
+        </p>
+
+        {hasPendingModelDeepLink && (
+          <div className="mb-4 px-3 py-2.5 rounded-xl bg-indigo-50 dark:bg-[#8ab4f8]/10 border border-indigo-200 dark:border-[#8ab4f8]/30 text-indigo-800 dark:text-[#8ab4f8] text-xs font-bold flex items-center justify-center gap-2">
+            <QrCode className="w-4 h-4 shrink-0" />
+            <span>سجّل الدخول للانتقال مباشرةً إلى بطاقة الموديل المطلوبة</span>
+          </div>
+        )}
 
         {error && (
           <div className="mb-4 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-800 dark:text-rose-300 text-xs font-bold">
@@ -82,9 +111,9 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onSuccess }) => {
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="اسم المستخدم"
-              className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-hidden pe-10 disabled:opacity-60 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 bg-white dark:bg-slate-800/80"
+              className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-[#3c4043] text-sm focus:ring-2 focus:ring-indigo-500 dark:focus:ring-[#8ab4f8] focus:outline-hidden pe-10 disabled:opacity-60 text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#8e918f] bg-white dark:bg-[#28292c]"
             />
-            <User className="w-4 h-4 text-slate-400 absolute end-3.5 top-1/2 -translate-y-1/2" />
+            <User className="w-4 h-4 text-slate-400 dark:text-[#8e918f] absolute end-3.5 top-1/2 -translate-y-1/2" />
           </div>
 
           <div className="relative">
@@ -95,9 +124,9 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onSuccess }) => {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="كلمة المرور"
-              className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-hidden pe-10 disabled:opacity-60 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 bg-white dark:bg-slate-800/80"
+              className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-[#3c4043] text-sm focus:ring-2 focus:ring-indigo-500 dark:focus:ring-[#8ab4f8] focus:outline-hidden pe-10 disabled:opacity-60 text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#8e918f] bg-white dark:bg-[#28292c]"
             />
-            <Lock className="w-4 h-4 text-slate-400 absolute end-3.5 top-1/2 -translate-y-1/2" />
+            <Lock className="w-4 h-4 text-slate-400 dark:text-[#8e918f] absolute end-3.5 top-1/2 -translate-y-1/2" />
           </div>
 
           <button
@@ -115,6 +144,23 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onSuccess }) => {
             )}
           </button>
         </form>
+
+        {(companyPhone || companyAddress) && (
+          <div className="mt-5 pt-4 border-t border-slate-100 dark:border-[#3c4043] flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] font-semibold text-slate-500 dark:text-[#8e918f]">
+            {companyPhone && (
+              <span className="inline-flex items-center gap-1" dir="ltr">
+                <Phone className="w-3 h-3 shrink-0" />
+                <span>{toLatinDigits(companyPhone)}</span>
+              </span>
+            )}
+            {companyAddress && (
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="w-3 h-3 shrink-0" />
+                <span>{companyAddress}</span>
+              </span>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

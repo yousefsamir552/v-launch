@@ -4,6 +4,7 @@ import {
   escapeHtml,
   formatCleanLatinDate,
   formatPrintDateTime,
+  getCachedBranding,
   getCurrentPrintUserName,
   logClientPrintAction,
   openUnifiedPrintWindow,
@@ -218,7 +219,20 @@ const STATEMENT_PRINT_CSS = `
 `;
 
 export const printCustomerStatement = (options: PrintCustomerStatementOptions): void => {
-  const { statement, siteName = 'نظام إدارة المصنع', siteLogo = '🏭' } = options;
+  const cachedBranding = getCachedBranding();
+  const { statement, siteName: rawSiteName, siteLogo: rawSiteLogo } = options;
+  const siteName =
+    (rawSiteName && rawSiteName !== 'نظام إدارة المصنع' ? rawSiteName : '') ||
+    cachedBranding.company_name ||
+    rawSiteName ||
+    'Joneer';
+  const siteLogo = cachedBranding.company_logo_url || rawSiteLogo || '🏭';
+  const companyContactLine = [
+    cachedBranding.company_phone ? `هاتف: ${toLatinDigits(cachedBranding.company_phone)}` : '',
+    cachedBranding.company_address || ''
+  ]
+    .filter(Boolean)
+    .join(' • ');
   const { customer, summary, entries } = statement;
 
   const printedAt = formatPrintDateTime(new Date());
@@ -360,6 +374,7 @@ export const printCustomerStatement = (options: PrintCustomerStatementOptions): 
 
       <div class="stmt-footer">
         <div>طُبع بواسطة: ${escapeHtml(printedBy)}</div>
+        ${companyContactLine ? `<div>${escapeHtml(companyContactLine)}</div>` : ''}
         <div>وقت الطباعة: <span dir="ltr">${escapeHtml(printedAt)}</span></div>
       </div>
     </div>

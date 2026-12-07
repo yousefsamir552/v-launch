@@ -1,5 +1,6 @@
 import { GarmentPart, ImageCropRegion, getPartLabel } from '../types';
 import { toLatinDigits } from './latinDigits';
+import { buildModelQrUrl } from './qrCode';
 import {
   escapeHtml,
   formatCleanLatinDate,
@@ -22,6 +23,8 @@ export interface ManualCountSheetOptions {
   imageUrl?: string;
   /** منطقة قص مؤقتة للصورة (لا تُحفظ، للطباعة فقط). */
   imageCrop?: ImageCropRegion | null;
+  /** معرّف الموديل لإنشاء QR Code مباشر لبطاقة الموديل الشاملة. */
+  modelId?: string | number;
   modelCode: string;
   modelType?: string;
   stageLabel: string;
@@ -43,6 +46,7 @@ export interface QCWorkerMatrixSheetOptions {
   logo?: string;
   imageUrl?: string;
   imageCrop?: ImageCropRegion | null;
+  modelId?: string | number;
   modelCode: string;
   modelType?: string;
   stageLabel: string;
@@ -552,7 +556,12 @@ export const printManualCountSheet = (options: ManualCountSheetOptions): void =>
       title: 'ورقة العد والفرز اليدوي',
       subtitle: `قسم الفرز والجودة — ${bannerLabel}`,
       metaItems: [`الموديل: ${modelCodeText}`],
-      compact: true
+      compact: true,
+      qrCode: {
+        url: buildModelQrUrl(options.modelId || options.modelCode),
+        caption: modelCodeText,
+        sizePx: 62
+      }
     },
     bodyHtml,
     extraCss: QC_SHARED_PRINT_CSS,
@@ -749,7 +758,12 @@ export const printQCWorkerMatrixSheet = (options: QCWorkerMatrixSheetOptions): v
       logo: options.logo,
       title: `مصفوفة الفرز والعد — ${bannerLabel}`,
       subtitle: `قسم الفرز والكنترول والجودة — موديل ${modelCodeText}`,
-      compact: true
+      compact: true,
+      qrCode: {
+        url: buildModelQrUrl(options.modelId || options.modelCode),
+        caption: modelCodeText,
+        sizePx: 62
+      }
     },
     bodyHtml,
     extraCss: QC_SHARED_PRINT_CSS,

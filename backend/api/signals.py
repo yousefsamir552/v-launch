@@ -22,6 +22,9 @@ def invalidate_cache_on_api_save(sender, instance, **kwargs):
         fields_set = set(update_fields)
         if fields_set.issubset({'last_seen', 'last_active'}):
             return
+    if sender.__name__ == 'GlobalSettings':
+        bump_cache_version('branding', 'state', 'notifications', 'tasks', 'chat')
+        return
     bump_cache_version('state', 'notifications', 'tasks', 'chat')
 
 
@@ -31,6 +34,9 @@ def invalidate_cache_on_api_delete(sender, instance, **kwargs):
     if meta is None or meta.app_label != 'api':
         return
     if sender.__name__ in _IGNORED_CACHE_MODELS:
+        return
+    if sender.__name__ == 'GlobalSettings':
+        bump_cache_version('branding', 'state', 'notifications', 'tasks', 'chat')
         return
     bump_cache_version('state', 'notifications', 'tasks', 'chat')
 

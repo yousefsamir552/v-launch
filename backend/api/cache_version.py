@@ -22,6 +22,7 @@ _VERSIONS = {
     'notifications': 1,
     'tasks': 1,
     'chat': 1,
+    'branding': 1,
 }
 
 DEFAULT_SAFETY_TTL_SECONDS = 20

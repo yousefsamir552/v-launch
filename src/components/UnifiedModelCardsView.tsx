@@ -12,6 +12,7 @@ import {
   Package,
   PackageCheck,
   Printer,
+  QrCode,
   Scissors,
   Search,
   ShieldAlert,
@@ -21,7 +22,9 @@ import {
   X
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { useBranding } from '../context/BrandingContext';
 import { ThumbImage, ZoomableImage } from './ZoomableImage';
+import { ModelQrCodeBadge } from './ModelQrCodeBadge';
 import { ModelChatterPanel } from './ModelChatterPanel';
 import {
   ModelRoutingCardGroupsBreakdown,
@@ -37,6 +40,7 @@ import {
 } from '../types';
 import { modelPackagingPieces } from '../utils/packagingMaterials';
 import { printUnifiedModelCard } from '../utils/printUnifiedModelCard';
+import { printModelQrSticker } from '../utils/printModelQrSticker';
 import { toLatinDigits } from '../utils/latinDigits';
 import { SortBySelect, compareNatural, toTimestamp } from './SortBySelect';
 import { useModalBackHandler } from '../utils/mobileBackNav';
@@ -150,6 +154,8 @@ export const UnifiedModelCardsView: React.FC<{
 }> = ({ initialModelId, initialModelTrigger, onClearInitialModel, onNavigateToStage }) => {
   const {
     models,
+    isLoadingState,
+    factories,
     sizeDefs,
     fabrics,
     fabricColors,
@@ -168,6 +174,7 @@ export const UnifiedModelCardsView: React.FC<{
     hasAssemblyPackagingAccess,
     globalSettings
   } = useApp();
+  const { branding } = useBranding();
 
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<UnifiedSortKey>('newest');
@@ -324,18 +331,43 @@ export const UnifiedModelCardsView: React.FC<{
     });
   }, [modelSummaries, search, stageFilter, workshopFilter, shortageFilter, completionFilter, sortBy]);
 
-  const selectedSummary = useMemo(
-    () => modelSummaries.find((item) => item.model.id === selectedModelId) || null,
-    [modelSummaries, selectedModelId]
-  );
+  const selectedSummary = useMemo(() => {
+    if (!selectedModelId) return null;
+    const key = String(selectedModelId).trim();
+    return (
+      modelSummaries.find(
+        (item) =>
+          String(item.model.id) === key ||
+          String(item.model.model_code || '').trim() === key
+      ) || null
+    );
+  }, [modelSummaries, selectedModelId]);
+
+  const missingDeepLinkModel = Boolean(selectedModelId && !isLoadingState && !selectedSummary);
+
+  const handlePrintSelectedQr = () => {
+    if (!selectedSummary) return;
+    const { model } = selectedSummary;
+    const sizeDef = sizeDefs.find((s) => s.id === model.size_category_id);
+    const matchedFactory = factories.find((f) => f.id === model.factory_id);
+    printModelQrSticker({
+      modelId: model.id,
+      modelCode: model.model_code,
+      modelName: model.model_type || '—',
+      brandName: model.factory_name || matchedFactory?.name || '—',
+      sizeCategoryName: sizeDef?.name || '—',
+      siteName: branding.company_name || globalSettings.site_name,
+      logo: branding.company_logo_url || globalSettings.logo
+    });
+  };
 
   const handlePrintSelected = () => {
     if (!selectedSummary) return;
     const { model, mCuts, mPrint, mSewing, mQc, mFin, mAsm, mReq } = selectedSummary;
     const sizeDef = sizeDefs.find((s) => s.id === model.size_category_id);
     printUnifiedModelCard({
-      siteName: globalSettings.site_name,
-      logo: globalSettings.logo,
+      siteName: branding.company_name || globalSettings.site_name,
+      logo: branding.company_logo_url || globalSettings.logo,
       model,
       sizeCategoryName: sizeDef?.name || '—',
       sizes: getModelSizeList(model.id),
@@ -380,6 +412,35 @@ export const UnifiedModelCardsView: React.FC<{
           </div>
         </div>
       </div>
+
+      {/* Missing / Deleted Model Notice (for scanned QR deep-links) */}
+      {missingDeepLinkModel && (
+        <div
+          role="alert"
+          className="rounded-2xl bg-amber-50 dark:bg-[#2b2213] border border-amber-300 dark:border-amber-500/60 p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-sm font-black text-amber-950 dark:text-amber-100">
+                الموديل غير موجود
+              </h3>
+              <p className="text-xs font-semibold text-amber-800 dark:text-amber-200/90 mt-0.5">
+                تعذر العثور على بطاقة الموديل المطلوبة ({toLatinDigits(selectedModelId || '')}) — قد يكون الموديل محذوفاً أو غير متاح حالياً.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={closeSelectedModel}
+            className="px-3.5 py-2 rounded-xl bg-white dark:bg-[#28292c] border border-amber-300 dark:border-[#3c4043] text-amber-900 dark:text-[#e3e3e3] hover:bg-amber-100 dark:hover:bg-[#333539] text-xs font-black transition cursor-pointer shrink-0"
+          >
+            إغلاق التنبيه
+          </button>
+        </div>
+      )}
 
       {/* Search & Filters Bar */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
@@ -680,7 +741,16 @@ export const UnifiedModelCardsView: React.FC<{
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handlePrintSelectedQr}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#333539] text-xs font-black shadow-sm transition cursor-pointer"
+                    title="طباعة ملصق QR للموديل"
+                  >
+                    <QrCode className="w-4 h-4 text-indigo-600 dark:text-[#8ab4f8]" />
+                    <span>طباعة QR الموديل</span>
+                  </button>
                   <button
                     type="button"
                     onClick={handlePrintSelected}
@@ -792,6 +862,9 @@ export const UnifiedModelCardsView: React.FC<{
                         <span className="block text-[10px] font-bold text-violet-600 dark:text-violet-400">الحالة الحالية</span>
                         <strong className="font-black text-violet-900 dark:text-violet-200">{model.status || '—'}</strong>
                       </div>
+                    </div>
+                    <div className="flex flex-col items-center justify-center shrink-0 mx-auto sm:mx-0">
+                      <ModelQrCodeBadge modelId={model.id} modelCode={model.model_code} size={90} />
                     </div>
                   </div>
                   {(sizes.length > 0 || colors.length > 0) && (

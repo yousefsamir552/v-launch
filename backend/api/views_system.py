@@ -1467,16 +1467,17 @@ def pwa_manifest_view(request):
     """
     import json
 
-    site_name = 'Factory ERP'
+    site_name = 'Joneer'
     logo_val = ''
+    subtitle_val = ''
     try:
+        from .serializers import serialize_public_branding
         obj = GlobalSettings.get_solo()
-        candidate_name = str(getattr(obj, 'site_name', '') or '').strip()
-        if candidate_name:
-            site_name = candidate_name
-        logo_val = str(
-            getattr(obj, 'logo_url', '') or getattr(obj, 'logo', '') or ''
-        ).strip()
+        branding = serialize_public_branding(obj)
+        if branding.get('company_name'):
+            site_name = branding['company_name']
+        logo_val = branding.get('company_logo_url') or ''
+        subtitle_val = branding.get('company_subtitle') or ''
     except Exception:
         pass
 
@@ -1517,7 +1518,7 @@ def pwa_manifest_view(request):
         'id': '/',
         'name': site_name,
         'short_name': short_name,
-        'description': f'{site_name} — نظام إدارة مصانع الملابس الجاهزة المتكامل',
+        'description': subtitle_val or f'{site_name} — نظام إدارة مصانع الملابس الجاهزة المتكامل',
         'start_url': '/',
         'scope': '/',
         'display': 'standalone',

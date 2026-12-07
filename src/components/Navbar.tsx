@@ -56,6 +56,7 @@ import { useModalBackHandler } from '../utils/mobileBackNav';
 import { useChat } from '../context/ChatContext';
 import { useNotificationCenter } from '../context/NotificationCenterContext';
 import { useTheme } from '../context/ThemeContext';
+import { useBranding } from '../context/BrandingContext';
 import { toLatinDigits } from '../utils/latinDigits';
 import { AppIcon } from './AppIcon';
 import { navTabToIconKey } from '../utils/customIconCatalog';
@@ -117,6 +118,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   } = useChat();
   const { preferences: notifPreferences, openNotificationSettings } = useNotificationCenter();
   const { isDark, toggleTheme } = useTheme();
+  const { branding } = useBranding();
   const includeAutomatedInTaskBadge = Boolean(notifPreferences.include_automated_in_task_badge);
   const sidebarTasksBadgeCount = includeAutomatedInTaskBadge
     ? tasksActionableCount + tasksAutomatedCount
@@ -161,8 +163,10 @@ export const Navbar: React.FC<NavbarProps> = ({
   useModalBackHandler(Boolean(comingSoonModal), () => setComingSoonModal(null));
 
   const isSudo = currentUser?.username?.toLowerCase() === 'sudo' || currentUser?.is_sudo;
-  const siteName = globalSettings?.site_name || 'نظام إدارة المصنع';
-  const siteLogo = globalSettings?.logo || '🏭';
+  const siteName =
+    branding.company_name || globalSettings?.company_name || globalSettings?.site_name || 'Joneer';
+  const siteSubtitle = branding.company_subtitle || globalSettings?.company_subtitle || '';
+  const siteLogo = branding.company_logo_url || globalSettings?.logo || '🏭';
   const isImageLogo =
     siteLogo.startsWith('http://') ||
     siteLogo.startsWith('https://') ||
@@ -1587,12 +1591,19 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <img
                   src={siteLogo}
                   alt={siteName}
-                  className="w-7 h-7 rounded-lg object-contain bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-0.5 shrink-0"
+                  className="w-8 h-8 rounded-lg object-contain bg-white border border-slate-200 dark:border-[#3c4043] p-0.5 shrink-0"
                 />
               ) : (
                 <span className="text-xl shrink-0">{siteLogo || '🏭'}</span>
               )}
-              <span className="truncate max-w-[118px]">{siteName}</span>
+              <span className="flex flex-col min-w-0 text-start">
+                <span className="truncate max-w-[120px] leading-tight">{siteName}</span>
+                {siteSubtitle && (
+                  <span className="truncate max-w-[120px] text-[10px] font-semibold text-slate-500 dark:text-[#8e918f] leading-tight">
+                    {siteSubtitle}
+                  </span>
+                )}
+              </span>
             </button>
 
             <div className="flex items-center gap-1 shrink-0">

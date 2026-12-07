@@ -16,6 +16,7 @@ export type QCPrintPreviewConfig =
       siteName?: string;
       logo?: string;
       imageUrl?: string;
+      modelId?: string | number;
       modelCode: string;
       modelType?: string;
       stageLabel: string;
@@ -29,6 +30,7 @@ export type QCPrintPreviewConfig =
       siteName?: string;
       logo?: string;
       imageUrl?: string;
+      modelId?: string | number;
       modelCode: string;
       modelType?: string;
       stageLabel: string;

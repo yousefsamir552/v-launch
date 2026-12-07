@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './App';
 import { AppProvider } from './context/AppContext';
+import { BrandingProvider } from './context/BrandingContext';
 import { CustomIconsProvider } from './context/CustomIconsContext';
 import { NotificationCenterProvider } from './context/NotificationCenterContext';
 import { ChatProvider } from './context/ChatContext';
@@ -15,15 +16,17 @@ installGlobalLatinDigitNormalizer();
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
     <ThemeProvider>
-      <AppProvider>
-        <CustomIconsProvider>
-          <NotificationCenterProvider>
-            <ChatProvider>
-              <App />
-            </ChatProvider>
-          </NotificationCenterProvider>
-        </CustomIconsProvider>
-      </AppProvider>
+      <BrandingProvider>
+        <AppProvider>
+          <CustomIconsProvider>
+            <NotificationCenterProvider>
+              <ChatProvider>
+                <App />
+              </ChatProvider>
+            </NotificationCenterProvider>
+          </CustomIconsProvider>
+        </AppProvider>
+      </BrandingProvider>
     </ThemeProvider>
   </React.StrictMode>
 );

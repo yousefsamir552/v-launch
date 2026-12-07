@@ -5,16 +5,24 @@ from .throttles import ProfileUpdateRateThrottle
 from .cache_version import (
     attach_etag,
     build_etag,
+    bump_cache_version,
     etag_matches,
     get_cache_version,
     not_modified_response,
 )
 from .storage_r2 import (
     CACHE_CONTROL as R2_IMMUTABLE_CACHE_CONTROL,
+    delete_branding_logo_object,
+    extract_r2_key_from_url,
     fetch_or_generate_image_variant,
+    is_embedded_image,
     is_valid_public_image_key,
     r2_is_configured,
+    read_local_public_image_bytes,
+    resolve_branding_logo_url,
+    upload_branding_logo_file,
 )
+from .serializers import serialize_public_branding
 from django.db.models import Count as _Count
 from rest_framework.views import APIView
 
@@ -887,10 +895,15 @@ class MediaImageServeView(APIView):
             return not_modified_response(img_etag, cache_control=R2_IMMUTABLE_CACHE_CONTROL)
 
         if not r2_is_configured():
-            return Response(
-                {'detail': 'تخزين الصور السحابي غير مهيأ.'},
-                status=status.HTTP_503_SERVICE_UNAVAILABLE,
-            )
+            try:
+                data, content_type = read_local_public_image_bytes(key)
+                resp = HttpResponse(data, content_type=content_type)
+                return attach_etag(resp, img_etag, cache_control=R2_IMMUTABLE_CACHE_CONTROL)
+            except FileNotFoundError:
+                return Response(
+                    {'detail': 'تخزين الصور السحابي غير مهيأ.'},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
 
         try:
             data, content_type = fetch_or_generate_image_variant(key, variant=variant)
@@ -1007,11 +1020,57 @@ class GlobalSettingsViewSet(viewsets.ViewSet):
             obj.fabric_alert_threshold = threshold_val
 
         if can_edit_header:
+            if 'company_name' in data and data['company_name'] is not None:
+                clean_company_name = str(data['company_name']).strip()[:120] or 'Joneer'
+                obj.company_name = clean_company_name
+                if 'site_name' not in data:
+                    obj.site_name = clean_company_name
             if 'site_name' in data and data['site_name'] is not None:
-                obj.site_name = str(data['site_name']).strip() or 'نظام إدارة المصنع'
+                clean_site_name = str(data['site_name']).strip() or 'نظام إدارة المصنع'
+                obj.site_name = clean_site_name
+                if 'company_name' not in data:
+                    obj.company_name = clean_site_name[:120]
+            if 'company_subtitle' in data and data['company_subtitle'] is not None:
+                obj.company_subtitle = str(data['company_subtitle']).strip()[:160]
+            if 'company_phone' in data and data['company_phone'] is not None:
+                obj.company_phone = str(data['company_phone']).strip()[:60]
+            if 'company_address' in data and data['company_address'] is not None:
+                obj.company_address = str(data['company_address']).strip()[:240]
+            if 'company_logo' in data and data['company_logo'] is not None:
+                raw_cl = str(data['company_logo']).strip()
+                if is_embedded_image(raw_cl):
+                    return Response(
+                        {'detail': 'يرجى رفع شعار المصنع عبر أداة الرفع السحابي (R2) وليس بصيغة Base64.'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                if not raw_cl:
+                    old_key = (obj.company_logo or '').strip()
+                    obj.company_logo = ''
+                    obj.logo = '🏭'
+                    if old_key:
+                        delete_branding_logo_object(old_key)
+                elif is_valid_public_image_key(raw_cl):
+                    obj.company_logo = raw_cl
+                    obj.logo = resolve_branding_logo_url(raw_cl) or '🏭'
+                else:
+                    clean_url = clean_image_value(raw_cl, 'settings', 'شعار المصنع')
+                    extracted_key = extract_r2_key_from_url(clean_url)
+                    obj.company_logo = extracted_key if is_valid_public_image_key(extracted_key) else clean_url
+                    obj.logo = clean_url or '🏭'
             if 'logo' in data and data['logo'] is not None:
                 raw_logo = str(data['logo']).strip()
-                obj.logo = clean_image_value(raw_logo, 'settings', 'شعار الموقع') or '🏭'
+                cleaned_logo = clean_image_value(raw_logo, 'settings', 'شعار الموقع') or '🏭'
+                obj.logo = cleaned_logo
+                if 'company_logo' not in data:
+                    if cleaned_logo == '🏭' or not (
+                        cleaned_logo.startswith(('http://', 'https://', '/'))
+                    ):
+                        obj.company_logo = ''
+                    else:
+                        extracted_key = extract_r2_key_from_url(cleaned_logo)
+                        obj.company_logo = (
+                            extracted_key if is_valid_public_image_key(extracted_key) else cleaned_logo
+                        )
             if 'footer_title' in data and data['footer_title'] is not None:
                 obj.footer_title = str(data['footer_title']).strip()
             if 'copyright_text' in data and data['copyright_text'] is not None:
@@ -1085,6 +1144,7 @@ class GlobalSettingsViewSet(viewsets.ViewSet):
             obj.updated_by = str(data['updated_by'])
 
         obj.save()
+        bump_cache_version('branding', 'state')
         changes = build_field_changes(before, snapshot_instance(obj), model=GlobalSettings) + extra_changes
         log_action(
             request,
@@ -1096,6 +1156,267 @@ class GlobalSettingsViewSet(viewsets.ViewSet):
             user=profile,
         )
         return Response(GlobalSettingsSerializer(obj).data)
+
+
+def _can_manage_branding(profile) -> bool:
+    if profile is None:
+        return False
+    if is_sudo_account(profile):
+        return True
+    return bool(
+        profile.has_perm('edit_header_settings')
+        or profile.has_perm('manage_permissions')
+    )
+
+
+class PublicBrandingView(APIView):
+    """
+    White-Label Factory Branding endpoint (/api/branding/):
+      - GET (AllowAny): lightweight, ETag-cached public branding payload
+        {company_name, company_subtitle, company_logo_url, company_phone, company_address}
+        with zero internal IDs or sensitive factory data so the Login screen renders
+        the factory's identity before authentication.
+      - PATCH / PUT / POST (Admin / Sudo only): updates white-label branding fields,
+        invalidates ETag immediately, and records an AuditLog entry.
+    """
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        ensure_initial_seed()
+        obj = GlobalSettings.get_solo()
+        ver = get_cache_version('branding', ttl_seconds=60)
+        stamp = obj.updated_at.isoformat() if obj.updated_at else ''
+        etag = build_etag(
+            'branding-v1',
+            ver,
+            stamp,
+            obj.company_name,
+            obj.site_name,
+            obj.company_subtitle,
+            obj.company_logo,
+            obj.logo,
+            obj.company_phone,
+            obj.company_address,
+        )
+        if etag_matches(request, etag):
+            return not_modified_response(etag, cache_control='public, no-cache')
+
+        payload = serialize_public_branding(obj)
+        resp = Response(payload)
+        return attach_etag(resp, etag, cache_control='public, no-cache')
+
+    def _update_branding(self, request):
+        ensure_initial_seed()
+        profile = resolve_request_user_profile(request)
+        if profile is None:
+            return Response(
+                {'detail': 'مطلوب تسجيل الدخول.'},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+        request.user_profile = profile
+        if not _can_manage_branding(profile):
+            return Response(
+                {'detail': 'ليس لديك صلاحية تعديل هوية المصنع.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        data = request.data if isinstance(request.data, dict) else {}
+        obj = GlobalSettings.get_solo()
+        before = snapshot_instance(obj)
+
+        if 'company_name' in data and data['company_name'] is not None:
+            clean_name = str(data['company_name']).strip()[:120]
+            if not clean_name:
+                return Response(
+                    {'detail': 'اسم المصنع / النظام مطلوب ولا يمكن تركه فارغاً.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            obj.company_name = clean_name
+            obj.site_name = clean_name
+
+        if 'company_subtitle' in data and data['company_subtitle'] is not None:
+            obj.company_subtitle = str(data['company_subtitle']).strip()[:160]
+
+        if 'company_phone' in data and data['company_phone'] is not None:
+            obj.company_phone = str(data['company_phone']).strip()[:60]
+
+        if 'company_address' in data and data['company_address'] is not None:
+            obj.company_address = str(data['company_address']).strip()[:240]
+
+        if 'company_logo' in data and data['company_logo'] is not None:
+            raw_logo = str(data['company_logo']).strip()
+            if is_embedded_image(raw_logo):
+                return Response(
+                    {'detail': 'ممنوع حفظ الشعار بصيغة Base64. يرجى رفعه عبر /api/branding/logo/ إلى التخزين السحابي.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if not raw_logo:
+                old_key = (obj.company_logo or '').strip()
+                obj.company_logo = ''
+                obj.logo = '🏭'
+                if old_key:
+                    delete_branding_logo_object(old_key)
+            elif is_valid_public_image_key(raw_logo):
+                obj.company_logo = raw_logo
+                obj.logo = resolve_branding_logo_url(raw_logo) or '🏭'
+            else:
+                try:
+                    clean_url = clean_image_value(raw_logo, 'settings', 'شعار المصنع')
+                except ValidationError as exc:
+                    detail = ' '.join(exc.messages) if hasattr(exc, 'messages') else str(exc)
+                    return Response({'detail': detail}, status=status.HTTP_400_BAD_REQUEST)
+                extracted = extract_r2_key_from_url(clean_url)
+                obj.company_logo = extracted if is_valid_public_image_key(extracted) else clean_url
+                obj.logo = clean_url or '🏭'
+
+        if not is_sudo_account(profile):
+            obj.updated_by = profile.real_name or profile.username
+
+        try:
+            obj.save()
+        except ValidationError as exc:
+            detail = ' '.join(exc.messages) if hasattr(exc, 'messages') else str(exc)
+            return Response({'detail': detail}, status=status.HTTP_400_BAD_REQUEST)
+
+        bump_cache_version('branding', 'state')
+        changes = build_field_changes(before, snapshot_instance(obj), model=GlobalSettings)
+        log_action(
+            request,
+            section='الإعدادات',
+            action_type='settings',
+            target_name='هوية المصنع (White-Label)',
+            details=f'تحديث هوية المصنع: {obj.company_name}',
+            changes=changes,
+            user=profile,
+        )
+        return Response(serialize_public_branding(obj), status=status.HTTP_200_OK)
+
+    def patch(self, request):
+        return self._update_branding(request)
+
+    def put(self, request):
+        return self._update_branding(request)
+
+    def post(self, request):
+        return self._update_branding(request)
+
+
+class BrandingLogoView(APIView):
+    """
+    Admin-only factory logo management (/api/branding/logo/):
+      - POST: uploads factory logo to Cloudflare R2 (never Base64 in DB), stores R2 key
+        in GlobalSettings.company_logo, invalidates ETag immediately, logs AuditLog.
+      - DELETE: removes factory logo from R2/storage and resets to default emblem.
+    """
+    permission_classes = [IsAuthenticatedProfile]
+
+    def post(self, request):
+        ensure_initial_seed()
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        if not _can_manage_branding(profile):
+            return Response(
+                {'detail': 'ليس لديك صلاحية رفع أو تعديل شعار المصنع.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        uploaded = request.FILES.get('file') or request.FILES.get('logo')
+        if uploaded is None:
+            return Response(
+                {'detail': 'يرجى إرفاق ملف صورة صالح لشعار المصنع.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            uploaded_meta = upload_branding_logo_file(uploaded)
+        except ValidationError as exc:
+            detail = ' '.join(exc.messages) if hasattr(exc, 'messages') else str(exc)
+            return Response({'detail': detail}, status=status.HTTP_400_BAD_REQUEST)
+        except ImproperlyConfigured:
+            return Response(
+                {'detail': 'تخزين الصور السحابي (R2) غير مهيأ حالياً.'},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        obj = GlobalSettings.get_solo()
+        old_key = (obj.company_logo or '').strip()
+        new_key = str(uploaded_meta.get('key') or '').strip()
+        new_url = str(uploaded_meta.get('url') or '').strip() or resolve_branding_logo_url(new_key)
+
+        obj.company_logo = new_key
+        obj.logo = new_url or '🏭'
+        if not is_sudo_account(profile):
+            obj.updated_by = profile.real_name or profile.username
+        obj.save()
+
+        if old_key and old_key != new_key:
+            delete_branding_logo_object(old_key)
+
+        bump_cache_version('branding', 'state')
+        log_action(
+            request,
+            section='الإعدادات',
+            action_type='settings',
+            target_name='شعار المصنع (White-Label)',
+            details=f'رفع وتحديث شعار المصنع ({getattr(uploaded, "name", "logo")})',
+            changes=[
+                {
+                    'field': 'company_logo',
+                    'label': 'شعار المصنع',
+                    'old': 'موجود' if old_key else 'افتراضي',
+                    'new': new_key,
+                }
+            ],
+            user=profile,
+        )
+        return Response(
+            {
+                **serialize_public_branding(obj),
+                'company_logo_key': new_key,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    def delete(self, request):
+        ensure_initial_seed()
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        if not _can_manage_branding(profile):
+            return Response(
+                {'detail': 'ليس لديك صلاحية حذف شعار المصنع.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        obj = GlobalSettings.get_solo()
+        old_key = (obj.company_logo or '').strip()
+        old_logo = (obj.logo or '').strip()
+        obj.company_logo = ''
+        obj.logo = '🏭'
+        if not is_sudo_account(profile):
+            obj.updated_by = profile.real_name or profile.username
+        obj.save()
+
+        if old_key:
+            delete_branding_logo_object(old_key)
+        elif old_logo and old_logo != '🏭':
+            delete_branding_logo_object(old_logo)
+
+        bump_cache_version('branding', 'state')
+        log_action(
+            request,
+            section='الإعدادات',
+            action_type='settings',
+            target_name='شعار المصنع (White-Label)',
+            details='إزالة شعار المصنع واستعادة الشعار الافتراضي',
+            changes=[
+                {
+                    'field': 'company_logo',
+                    'label': 'شعار المصنع',
+                    'old': old_key or ('موجود' if old_logo and old_logo != '🏭' else 'افتراضي'),
+                    'new': 'افتراضي',
+                }
+            ],
+            user=profile,
+        )
+        return Response(serialize_public_branding(obj), status=status.HTTP_200_OK)
 
 
 class RoleViewSet(BasePermViewSet):

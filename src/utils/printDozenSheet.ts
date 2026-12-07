@@ -1,9 +1,11 @@
 import { AfterSewingMatrix } from '../types';
 import { toLatinDigits } from './latinDigits';
+import { buildModelQrUrl, generateQrSvgMarkup } from './qrCode';
 import {
   escapeHtml,
   formatCleanLatinDate,
   formatPrintDateTime,
+  getCachedBranding,
   getCurrentPrintUserName,
   logClientPrintAction,
   openUnifiedPrintWindow,
@@ -14,6 +16,7 @@ import {
 export interface DozenSheetOptions {
   siteName?: string;
   siteLogo?: string;
+  modelId?: string | number;
   modelCode: string;
   modelImage?: string;
   factoryName?: string;
@@ -93,6 +96,12 @@ const DOZEN_SHEET_CSS = `
     color: #000000;
     margin-top: 1px;
   }
+  .dz-header-right-pack {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
   .dz-header-meta {
     text-align: left;
     font-size: 9px;
@@ -100,6 +109,34 @@ const DOZEN_SHEET_CSS = `
     color: #000000;
     line-height: 1.4;
     white-space: nowrap;
+  }
+  .dz-header-qr {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #000000;
+    border-radius: 4px;
+    padding: 2px;
+    background: #ffffff;
+    flex-shrink: 0;
+  }
+  .dz-header-qr-cap {
+    font-size: 7.5px;
+    font-weight: 900;
+    color: #000000;
+    line-height: 1.1;
+    margin-top: 1px;
+    max-width: 68px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dz-header-contact {
+    font-size: 8px;
+    font-weight: 700;
+    color: #000000;
+    margin-top: 1px;
   }
   .dz-hero-box {
     width: 100%;
@@ -310,9 +347,11 @@ const renderMatrixTableHtml = (
 };
 
 export const printDozenSheet = (options: DozenSheetOptions): void => {
+  const cachedBranding = getCachedBranding();
   const {
-    siteName = 'نظام إدارة المصنع',
-    siteLogo = '🏭',
+    siteName: rawSiteName,
+    siteLogo: rawSiteLogo,
+    modelId,
     modelCode,
     modelImage,
     factoryName = '',
@@ -329,9 +368,24 @@ export const printDozenSheet = (options: DozenSheetOptions): void => {
     notes = ''
   } = options;
 
+  const siteName =
+    (rawSiteName && rawSiteName !== 'نظام إدارة المصنع' ? rawSiteName : '') ||
+    cachedBranding.company_name ||
+    rawSiteName ||
+    'Joneer';
+  const siteLogo = cachedBranding.company_logo_url || rawSiteLogo || '🏭';
+  const contactLine = [
+    cachedBranding.company_phone ? `هاتف: ${toLatinDigits(cachedBranding.company_phone)}` : '',
+    cachedBranding.company_address || ''
+  ]
+    .filter(Boolean)
+    .join(' • ');
+
   const printedAt = formatPrintDateTime(new Date());
   const printedBy = getCurrentPrintUserName();
   const cleanCode = toLatinDigits(modelCode || '—');
+  const qrUrl = buildModelQrUrl(modelId || modelCode);
+  const qrSvgHtml = generateQrSvgMarkup(qrUrl, 62);
   const expectedText = formatDozensLabel(expectedDozens, expectedRemainderPieces);
   const actualText = toLatinDigits(`${Number(actualPieces || 0).toLocaleString('en-US')} قطعة`);
   const effectiveSizes =
@@ -358,12 +412,19 @@ export const printDozenSheet = (options: DozenSheetOptions): void => {
             <div class="dz-header-sub">
               ${escapeHtml(siteName)}${factoryName ? ` • المصنع / البراند: ${escapeHtml(factoryName)}` : ''}
             </div>
+            ${contactLine ? `<div class="dz-header-contact">${escapeHtml(contactLine)}</div>` : ''}
           </div>
         </div>
-        <div class="dz-header-meta">
-          <div>التاريخ: <span dir="ltr">${escapeHtml(formatCleanLatinDate())}</span></div>
-          <div>وقت الطباعة: <span dir="ltr">${escapeHtml(printedAt)}</span></div>
-          <div>المستخدم: ${escapeHtml(printedBy)}</div>
+        <div class="dz-header-right-pack">
+          <div class="dz-header-meta">
+            <div>التاريخ: <span dir="ltr">${escapeHtml(formatCleanLatinDate())}</span></div>
+            <div>وقت الطباعة: <span dir="ltr">${escapeHtml(printedAt)}</span></div>
+            <div>المستخدم: ${escapeHtml(printedBy)}</div>
+          </div>
+          <div class="dz-header-qr">
+            <div>${qrSvgHtml}</div>
+            <div class="dz-header-qr-cap" dir="ltr">${escapeHtml(cleanCode)}</div>
+          </div>
         </div>
       </div>
 

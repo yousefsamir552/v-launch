@@ -1,5 +1,6 @@
 import { api, auditContextHeaders, clearApiEtagCache } from '../api/client';
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useBranding } from './BrandingContext';
 import { clearAllViewCache } from '../utils/viewDataCache';
 import {
   User,
@@ -112,6 +113,7 @@ const hasKnownPartPrefix = (value?: string | null): boolean => {
 };
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { syncBrandingFromGlobalSettings } = useBranding();
   useEffect(() => {
     try {
       LEGACY_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
@@ -426,10 +428,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
         lastStateObjRef.current = state;
         if (state.globalSettings) {
-          setGlobalSettings({
+          const mergedSettings = {
             ...DEFAULT_GLOBAL_SETTINGS,
             ...state.globalSettings
-          });
+          };
+          setGlobalSettings(mergedSettings);
+          syncBrandingFromGlobalSettings(mergedSettings);
         }
         if (state.notificationStates) {
           setReadNotificationIds(
@@ -726,7 +730,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setGlobalSettings(optimistic);
     try {
       const saved = await api.updateGlobalSettings(updates);
-      setGlobalSettings({ ...DEFAULT_GLOBAL_SETTINGS, ...saved });
+      const mergedSaved = { ...DEFAULT_GLOBAL_SETTINGS, ...saved };
+      setGlobalSettings(mergedSaved);
+      syncBrandingFromGlobalSettings(mergedSaved);
       logAction('إعدادات الموقع العامة', 'تحديث إعدادات الموقع والرسائل الجاهزة');
       addFlashMessage('تم حفظ الإعدادات العامة للموقع بنجاح');
       return true;
