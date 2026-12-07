@@ -36,6 +36,12 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
+  // Never cache version.json — always fetch fresh from network with cache bypass for instant update detection.
+  if (url.pathname === '/version.json') {
+    event.respondWith(fetch(request, { cache: 'no-store' }));
+    return;
+  }
+
   // Always fetch API calls and manifest fresh from network (NEVER cache /api/* responses so live ERP data is never stale).
   if (url.pathname.startsWith('/api/') || url.pathname === '/manifest.webmanifest') {
     event.respondWith(fetch(request));

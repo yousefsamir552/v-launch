@@ -76,7 +76,7 @@ import { NOTIFICATION_STAGE_PERMISSION, FlashMessage, modelPartsOf, seedModelPar
 
 export const buildPermissionHelpers = (ctx: AppInternalContext) => {
   const {
-    currentUser, setCurrentUser, setCurrentUserState, isLoadingState, setIsLoadingState, globalSettings, setGlobalSettings, roles, setRoles, users, setUsers, onlineUsers, setOnlineUsers, sizeDefs, setSizeDefs, suppliers, setSuppliers, workshops, setWorkshops, fabrics, setFabrics, fabricColorsRaw, setFabricColors, fabricColors, fabricTransactions, setFabricTransactions, models, setModels, requirements, setRequirements, accessories, setAccessories, accessoryTypes, setAccessoryTypes, accessoryItemsRaw, setAccessoryItems, accessoryItems, accessoryTransactions, setAccessoryTransactions, cuttingRecords, setCuttingRecords, qcRecords, setQcRecords, printDispatches, setPrintDispatches, sewingDispatches, setSewingDispatches, packagingRequirements, setPackagingRequirements, finishingRecords, setFinishingRecords, assemblyStageRecords, setAssemblyStageRecords, packagingMaterialRules, setPackagingMaterialRules, internalMessages, setInternalMessages, auditLogs, setAuditLogs, flashMessages, setFlashMessages, readNotificationIds, setReadNotificationIds, snoozedNotifications, setSnoozedNotifications, designModelIdsSet, removeFlashMessage, addFlashMessage, refreshState, login, logout, logAction, updateGlobalSettings, formatSupplierWhatsappMessage, openWhatsAppOrder, addModelTimelineEvent, addRole, updateRole, deleteRole, sendInternalMessage, markMessageRead, normalizePartKey, getModelParts, getModelColorList, getModelSizeList, getPackagingRequirement, getPartStages, isPackagingReady, addModelAccessory
+    currentUser, setCurrentUser, setCurrentUserState, isLoadingState, setIsLoadingState, isStateLoaded, bootCachedPermissions, bootCachedRole, globalSettings, setGlobalSettings, roles, setRoles, users, setUsers, onlineUsers, setOnlineUsers, sizeDefs, setSizeDefs, suppliers, setSuppliers, workshops, setWorkshops, fabrics, setFabrics, fabricColorsRaw, setFabricColors, fabricColors, fabricTransactions, setFabricTransactions, models, setModels, requirements, setRequirements, accessories, setAccessories, accessoryTypes, setAccessoryTypes, accessoryItemsRaw, setAccessoryItems, accessoryItems, accessoryTransactions, setAccessoryTransactions, cuttingRecords, setCuttingRecords, qcRecords, setQcRecords, printDispatches, setPrintDispatches, sewingDispatches, setSewingDispatches, packagingRequirements, setPackagingRequirements, finishingRecords, setFinishingRecords, assemblyStageRecords, setAssemblyStageRecords, packagingMaterialRules, setPackagingMaterialRules, internalMessages, setInternalMessages, auditLogs, setAuditLogs, flashMessages, setFlashMessages, readNotificationIds, setReadNotificationIds, snoozedNotifications, setSnoozedNotifications, designModelIdsSet, removeFlashMessage, addFlashMessage, refreshState, login, logout, logAction, updateGlobalSettings, formatSupplierWhatsappMessage, openWhatsAppOrder, addModelTimelineEvent, addRole, updateRole, deleteRole, sendInternalMessage, markMessageRead, normalizePartKey, getModelParts, getModelColorList, getModelSizeList, getPackagingRequirement, getPartStages, isPackagingReady, addModelAccessory
   } = ctx;
 
   const getUserPermissionsObject = (): RolePermissions | null => {
@@ -174,6 +174,12 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
     } else {
       const roleByName = roles.find((r) => r.name === currentUser.role);
       if (roleByName?.permissions) baseRolePerms = { ...roleByName.permissions };
+    }
+
+    // Boot-only UI continuity fallback: until authoritative /api/state/ loads roles,
+    // use the user/session-keyed permissions snapshot so Sidebar & Settings render intact at 0ms.
+    if (!isStateLoaded && roles.length === 0 && bootCachedPermissions) {
+      baseRolePerms = { ...bootCachedPermissions };
     }
 
     // Merge user-level custom_permissions on top of role permissions so any permission can be granted to any user!
@@ -641,9 +647,10 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
     (currentUser?.delegatable_permissions || []).forEach((key) => {
       if (key) keys.add(String(key));
     });
-    const ownRole = roles.find(
-      (r) => (currentUser?.role_id && r.id === currentUser.role_id) || r.name === currentUser?.role
-    );
+    const ownRole =
+      roles.find(
+        (r) => (currentUser?.role_id && r.id === currentUser.role_id) || r.name === currentUser?.role
+      ) || (!isStateLoaded && roles.length === 0 ? bootCachedRole : null);
     (ownRole?.delegatable_permissions || []).forEach((key) => {
       if (key) keys.add(String(key));
     });

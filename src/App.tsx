@@ -48,6 +48,8 @@ import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { NotificationToastStack } from './components/NotificationToastStack';
 import { NotificationSoundSettingsModal } from './components/NotificationSoundSettingsModal';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
+import { AppUpdateBanner } from './components/AppUpdateBanner';
+import { Factory, Loader2 } from 'lucide-react';
 
 const PENDING_DEEP_LINK_KEY = 'joneer_pending_deep_link';
 
@@ -126,6 +128,7 @@ export const App: React.FC = () => {
   const {
     currentUser,
     isStateLoaded,
+    isAwaitingInitialPermissions,
     models,
     logout,
     addFlashMessage,
@@ -466,28 +469,82 @@ export const App: React.FC = () => {
 
   if (!currentUser) {
     return (
-      <LoginModal
-        hasPendingModelDeepLink={hasPendingModelDeepLink}
-        onSuccess={() => {
-          const hasPending =
-            Boolean(parseModelQrDeepLink(window.location.href)) ||
-            Boolean(readStoredPendingDeepLink());
-          let initialTab = 'dashboard';
-          try {
-            const raw = localStorage.getItem('factory_erp_current_user');
-            if (raw && JSON.parse(raw)?.ui_preferences?.nav_mode === 'cards') {
-              initialTab = 'nav_cards';
+      <>
+        <AppUpdateBanner />
+        <LoginModal
+          hasPendingModelDeepLink={hasPendingModelDeepLink}
+          onSuccess={() => {
+            const hasPending =
+              Boolean(parseModelQrDeepLink(window.location.href)) ||
+              Boolean(readStoredPendingDeepLink());
+            let initialTab = 'dashboard';
+            try {
+              const raw = localStorage.getItem('factory_erp_current_user');
+              if (raw && JSON.parse(raw)?.ui_preferences?.nav_mode === 'cards') {
+                initialTab = 'nav_cards';
+              }
+            } catch {
+              // ignore
             }
-          } catch {
-            // ignore
-          }
-          if (!hasPending && currentTabRef.current !== 'unified_model_cards') {
-            setCurrentTab(initialTab);
-            initRootNavHistory(initialTab, '');
-          }
-          addFlashMessage('تم تسجيل الدخول بنجاح');
-        }}
-      />
+            if (!hasPending && currentTabRef.current !== 'unified_model_cards') {
+              setCurrentTab(initialTab);
+              initRootNavHistory(initialTab, '');
+            }
+            addFlashMessage('تم تسجيل الدخول بنجاح');
+          }}
+        />
+      </>
+    );
+  }
+
+  // Brand-new browser/device before first permission sync: show a clean centered loading
+  // skeleton with the factory's cached branding logo instead of a broken half-empty sidebar.
+  if (isAwaitingInitialPermissions) {
+    const bootLogoUrl = getThemeLogoUrl(branding, isDark);
+    const bootCompanyName =
+      branding.company_name || globalSettings?.company_name || globalSettings?.site_name || 'Joneer';
+    return (
+      <div
+        className="min-h-screen w-full overflow-x-hidden bg-slate-50 dark:bg-[#131314] text-slate-900 dark:text-[#e3e3e3] flex items-center justify-center p-4"
+        dir="rtl"
+      >
+        <AppUpdateBanner />
+        <FlashAlerts />
+        <div className="w-full max-w-sm bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl shadow-sm p-6 sm:p-8 text-center space-y-5 animate-in fade-in duration-200">
+          <div
+            className={`w-20 h-20 rounded-2xl mx-auto flex items-center justify-center shadow-xs overflow-hidden border ${
+              bootLogoUrl
+                ? 'bg-white dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] p-2'
+                : 'bg-indigo-600 dark:bg-[#28292c] border-indigo-600 dark:border-[#3c4043] text-white dark:text-[#8ab4f8]'
+            }`}
+          >
+            {bootLogoUrl ? (
+              <img
+                src={bootLogoUrl}
+                alt={bootCompanyName}
+                className="w-full h-full object-contain"
+              />
+            ) : (
+              <Factory className="w-9 h-9" />
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            <h1 className="text-lg font-black text-slate-900 dark:text-[#e3e3e3] truncate">
+              {bootCompanyName}
+            </h1>
+            <div className="inline-flex items-center justify-center gap-2 text-xs font-bold text-slate-500 dark:text-[#c4c7c5]">
+              <Loader2 className="w-4 h-4 animate-spin text-indigo-600 dark:text-[#8ab4f8]" />
+              <span>جاري تهيئة صلاحيات الحساب والقائمة...</span>
+            </div>
+          </div>
+
+          <div className="space-y-2 pt-1" aria-hidden="true">
+            <div className="h-2.5 w-3/4 mx-auto rounded-full bg-slate-200/80 dark:bg-[#28292c] animate-pulse" />
+            <div className="h-2.5 w-1/2 mx-auto rounded-full bg-slate-200/60 dark:bg-[#28292c]/80 animate-pulse" />
+          </div>
+        </div>
+      </div>
     );
   }
 
@@ -609,6 +666,7 @@ export const App: React.FC = () => {
         onLogout={handleLogout}
       />
 
+      <AppUpdateBanner />
       <FlashAlerts />
 
       <main className="flex-grow min-w-0 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6">

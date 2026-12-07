@@ -3,6 +3,12 @@ import React, { createContext, useContext, useState, useEffect, useMemo, useCall
 import { useBranding } from './BrandingContext';
 import { clearAllViewCache } from '../utils/viewDataCache';
 import {
+  buildAuthSessionUserKey,
+  clearCachedPermissions,
+  readCachedPermissions,
+  writeCachedPermissions
+} from '../utils/authSessionCache';
+import {
   User,
   AuditLog,
   SizeDef,
@@ -122,20 +128,59 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, []);
 
-  const [currentUser, setCurrentUserState] = useState<User | null>(() => {
+  const [bootSessionSeed] = useState<{
+    user: User | null;
+    permissions: (Partial<RolePermissions> & Record<string, any>) | null;
+    role: CustomRole | null;
+  }>(() => {
     try {
       const token = localStorage.getItem('factory_erp_auth_token');
       const storedUser = localStorage.getItem('factory_erp_current_user');
       if (!token || !storedUser) {
         localStorage.removeItem('factory_erp_current_user');
         localStorage.removeItem('factory_erp_auth_token');
-        return null;
+        clearCachedPermissions();
+        return { user: null, permissions: null, role: null };
       }
-      return JSON.parse(storedUser);
+      const parsedUser: User = JSON.parse(storedUser);
+      const userKey = buildAuthSessionUserKey(parsedUser?.id, token);
+      const cached = userKey ? readCachedPermissions(userKey) : null;
+      if (cached) {
+        const snap = cached.profileSnapshot;
+        const seededUser: User = {
+          ...parsedUser,
+          ...(snap
+            ? {
+                real_name: snap.real_name || parsedUser.real_name,
+                role: snap.role || parsedUser.role,
+                role_id: snap.role_id ?? parsedUser.role_id,
+                rank_level: snap.rank_level ?? parsedUser.rank_level,
+                avatar: snap.avatar ?? parsedUser.avatar,
+                ui_preferences: snap.ui_preferences ?? parsedUser.ui_preferences,
+                delegatable_permissions:
+                  snap.delegatable_permissions ?? parsedUser.delegatable_permissions
+              }
+            : {}),
+          is_sudo: cached.isSudo || parsedUser.is_sudo
+        };
+        return {
+          user: seededUser,
+          permissions: cached.permissions || null,
+          role: cached.roleSnapshot ?? null
+        };
+      }
+      return { user: parsedUser, permissions: null, role: null };
     } catch {
-      return null;
+      clearCachedPermissions();
+      return { user: null, permissions: null, role: null };
     }
   });
+
+  const [currentUser, setCurrentUserState] = useState<User | null>(bootSessionSeed.user);
+  const [bootCachedPermissions, setBootCachedPermissions] = useState<
+    (Partial<RolePermissions> & Record<string, any>) | null
+  >(bootSessionSeed.permissions);
+  const [bootCachedRole, setBootCachedRole] = useState<CustomRole | null>(bootSessionSeed.role);
 
   const [isLoadingState, setIsLoadingState] = useState<boolean>(true);
   const [isStateLoaded, setIsStateLoaded] = useState<boolean>(false);
@@ -273,6 +318,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } else {
         localStorage.removeItem('factory_erp_current_user');
         localStorage.removeItem('factory_erp_auth_token');
+        clearCachedPermissions();
+        setBootCachedPermissions(null);
+        setBootCachedRole(null);
       }
     } catch {
       // ignore
@@ -403,6 +451,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       prevUserIdForCacheRef.current = nextId;
       clearAllViewCache();
       clearApiEtagCache();
+      clearCachedPermissions();
+      setBootCachedPermissions(null);
+      setBootCachedRole(null);
       lastStateObjRef.current = null;
       if (nextId) {
         try {
@@ -515,12 +566,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setIsStateLoaded(true);
         }
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to sync state from backend:', err);
+      if (err?.status === 401) {
+        clearCachedPermissions();
+        setBootCachedPermissions(null);
+        setBootCachedRole(null);
+        setIsStateLoaded(false);
+        setCurrentUser(null);
+      }
     } finally {
       setIsLoadingState(false);
     }
-  }, [syncBrandingFromGlobalSettings]);
+  }, [syncBrandingFromGlobalSettings, setCurrentUser]);
 
   useEffect(() => {
     let isMounted = true;
@@ -613,6 +671,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     password: string
   ): Promise<{ success: boolean; message: string }> => {
     try {
+      clearCachedPermissions();
+      setBootCachedPermissions(null);
+      setBootCachedRole(null);
       const res = await api.login(username, password);
       localStorage.setItem('factory_erp_auth_token', res.token);
       setIsStateLoaded(false);
@@ -632,6 +693,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     api.logout().catch(() => {});
     clearAllViewCache();
     clearApiEtagCache();
+    clearCachedPermissions();
+    setBootCachedPermissions(null);
+    setBootCachedRole(null);
     lastStateObjRef.current = null;
     setIsStateLoaded(false);
     setCurrentUser(null);
@@ -1152,9 +1216,49 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [currentUser, addFlashMessage]
   );
 
-  const baseCtx: any = { currentUser, setCurrentUser, setCurrentUserState, isLoadingState, setIsLoadingState, globalSettings, setGlobalSettings, roles, setRoles, users, setUsers, onlineUsers, setOnlineUsers, sizeDefs, setSizeDefs, suppliers, setSuppliers, workshops, setWorkshops, factories, setFactories, fabrics, setFabrics, fabricColorsRaw, setFabricColors, fabricColors, fabricTransactions, setFabricTransactions, models, setModels, requirements, setRequirements, accessories, setAccessories, accessoryTypes, setAccessoryTypes, accessoryItemsRaw, setAccessoryItems, accessoryItems, accessoryTransactions, setAccessoryTransactions, purchaseRequests, setPurchaseRequests, cuttingRecords, setCuttingRecords, qcRecords, setQcRecords, printDispatches, setPrintDispatches, sewingDispatches, setSewingDispatches, packagingRequirements, setPackagingRequirements, finishingRecords, setFinishingRecords, assemblyStageRecords, setAssemblyStageRecords, workshopEvaluations, setWorkshopEvaluations, submitWorkshopEvaluation, packagingMaterialRules, setPackagingMaterialRules, internalMessages, setInternalMessages, auditLogs, setAuditLogs, flashMessages, setFlashMessages, readNotificationIds, setReadNotificationIds, dismissedNotificationIds, setDismissedNotificationIds, setServerTaskNotifications, snoozedNotifications, setSnoozedNotifications, designModelIdsSet, removeFlashMessage, addFlashMessage, refreshState, login, logout, logAction, updateGlobalSettings, formatSupplierWhatsappMessage, openWhatsAppOrder, addModelTimelineEvent, sendInternalMessage, markMessageRead, normalizePartKey, getModelParts, getModelColorList, getModelSizeList, getPackagingRequirement, getPartStages, isPackagingReady };
+  const baseCtx: any = { currentUser, setCurrentUser, setCurrentUserState, isLoadingState, setIsLoadingState, isStateLoaded, bootCachedPermissions, bootCachedRole, globalSettings, setGlobalSettings, roles, setRoles, users, setUsers, onlineUsers, setOnlineUsers, sizeDefs, setSizeDefs, suppliers, setSuppliers, workshops, setWorkshops, factories, setFactories, fabrics, setFabrics, fabricColorsRaw, setFabricColors, fabricColors, fabricTransactions, setFabricTransactions, models, setModels, requirements, setRequirements, accessories, setAccessories, accessoryTypes, setAccessoryTypes, accessoryItemsRaw, setAccessoryItems, accessoryItems, accessoryTransactions, setAccessoryTransactions, purchaseRequests, setPurchaseRequests, cuttingRecords, setCuttingRecords, qcRecords, setQcRecords, printDispatches, setPrintDispatches, sewingDispatches, setSewingDispatches, packagingRequirements, setPackagingRequirements, finishingRecords, setFinishingRecords, assemblyStageRecords, setAssemblyStageRecords, workshopEvaluations, setWorkshopEvaluations, submitWorkshopEvaluation, packagingMaterialRules, setPackagingMaterialRules, internalMessages, setInternalMessages, auditLogs, setAuditLogs, flashMessages, setFlashMessages, readNotificationIds, setReadNotificationIds, dismissedNotificationIds, setDismissedNotificationIds, setServerTaskNotifications, snoozedNotifications, setSnoozedNotifications, designModelIdsSet, removeFlashMessage, addFlashMessage, refreshState, login, logout, logAction, updateGlobalSettings, formatSupplierWhatsappMessage, openWhatsAppOrder, addModelTimelineEvent, sendInternalMessage, markMessageRead, normalizePartKey, getModelParts, getModelColorList, getModelSizeList, getPackagingRequirement, getPartStages, isPackagingReady };
   const permHelpers = buildPermissionHelpers(baseCtx);
   const { getUserPermissionsObject, hasSpecificPermission, hasPermission, ASSEMBLY_ACCESS_KEYS, hasAssemblyPackagingAccess, canManagePermissions, canManageUsers, canManageSuppliers, canManageSizes, canViewAuditLogs, canViewGlobalSettings, canEditHeaderSettings, canEditMessageTemplates, canAccessSettings, isCurrentUserSudo, canAccessHRSection, canManageHR, canAccessReadinessStage, canAccessAnyReadiness, canViewPreviousModels, canCustomizeNavigation, canRollbackModelStage, canAccessModelSecondaryRequirements, canAccessDozensPacking, canAccessFinishedGoodsWarehouse, canManageFinishedGoodsPrices, canViewFinishedGoodsPrices, canManageFactories, canAccessAccountingCustomers, canAccessAccountingInvoices, canCancelAccountingInvoice, canAccessAccounting, canAccessExecutiveDashboard, canAccessTasksPersonal, canAccessTasksAutomated, canAccessTasksDelegated, canDelegateTasks, canAccessTasksHub, canViewModelCostingProfitability, currentUserRank, visibleRankLevels, visibleRankOptions, rankLabelFor, isRankVisibleToActor, clampRankToVisible, getEffectiveDelegatablePermissions, canDelegatePermission, getRoleEnabledPermissionKeys, isRoleAssignable, getCreatedDescendants, canAddDesignNotes, canAddCuttingNotes, canAddQCBeforePrintNotes, canAddQCAfterPrintNotes, canAddSewingNotes, canAddPrintingNotes, canViewFabricPrices, canEditFabricPrices, canViewAccessoryPrices, canEditAccessoryPrices, canViewPrintingPrices, canEditPrintingPrices, canViewPrintingCosts, canEditPrintingCosts, canViewSewingPrices, canEditSewingPrices, canViewAssemblyPrices, canEditAssemblyPrices, canSendWhatsApp, canSendMessages } = permHelpers;
+
+  // Authoritative permissions persistence: once `/api/state/` hydrates, discard boot-only cache fallback
+  // and write the fresh server-authoritative permissions snapshot keyed by (userId + token fingerprint).
+  useEffect(() => {
+    if (!currentUser || !isStateLoaded) return;
+    setBootCachedPermissions(null);
+    setBootCachedRole(null);
+    const token = localStorage.getItem('factory_erp_auth_token');
+    const userKey = buildAuthSessionUserKey(currentUser.id, token);
+    if (!userKey) return;
+    const effectivePerms = getUserPermissionsObject() || {};
+    const matchedRole =
+      (currentUser.role_id ? roles.find((r) => r.id === currentUser.role_id) : undefined) ||
+      roles.find((r) => r.name === currentUser.role) ||
+      null;
+    writeCachedPermissions(userKey, {
+      profileSnapshot: {
+        id: currentUser.id,
+        username: currentUser.username,
+        real_name: currentUser.real_name,
+        role: currentUser.role,
+        role_id: currentUser.role_id,
+        rank_level: currentUser.rank_level,
+        avatar: currentUser.avatar,
+        ui_preferences: currentUser.ui_preferences,
+        delegatable_permissions: currentUser.delegatable_permissions
+      },
+      permissions: { ...effectivePerms },
+      roleSnapshot: matchedRole,
+      isSudo: isCurrentUserSudo()
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser, roles, isStateLoaded]);
+
+  const isAwaitingInitialPermissions =
+    Boolean(currentUser) &&
+    !isStateLoaded &&
+    !bootCachedPermissions &&
+    !isCurrentUserSudo() &&
+    isLoadingState;
 
   const canAccessTasks = canAccessTasksHub();
 
@@ -1494,6 +1598,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         refreshState,
         isLoadingState,
         isStateLoaded,
+        isAwaitingInitialPermissions,
         globalSettings,
         updateGlobalSettings,
         formatSupplierWhatsappMessage,

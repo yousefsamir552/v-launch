@@ -243,6 +243,8 @@ export interface AppContextType {
   isLoadingState: boolean;
   /** True ONLY once authenticated `/api/state/` (roles, permissions, models) has finished hydrating. */
   isStateLoaded: boolean;
+  /** True only during cold boot on a device with no cached permissions yet while initial `/api/state/` is loading. */
+  isAwaitingInitialPermissions: boolean;
   globalSettings: GlobalSiteSettings;
   updateGlobalSettings: (updates: Partial<GlobalSiteSettings>) => Promise<boolean>;
   formatSupplierWhatsappMessage: (params: {
@@ -982,6 +984,8 @@ export const LEGACY_STORAGE_KEYS = [
 export interface AppInternalContext extends AppContextType {
   setCurrentUserState: React.Dispatch<React.SetStateAction<User | null>>;
   setIsLoadingState: React.Dispatch<React.SetStateAction<boolean>>;
+  bootCachedPermissions?: (Partial<RolePermissions> & Record<string, any>) | null;
+  bootCachedRole?: CustomRole | null;
   setGlobalSettings: React.Dispatch<React.SetStateAction<GlobalSiteSettings>>;
   setRoles: React.Dispatch<React.SetStateAction<CustomRole[]>>;
   setUsers: React.Dispatch<React.SetStateAction<User[]>>;

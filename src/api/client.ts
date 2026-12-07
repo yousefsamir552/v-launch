@@ -1,4 +1,5 @@
 import { auditContextHeaders } from '../utils/completedModels';
+import { clearCachedPermissions } from '../utils/authSessionCache';
 import type {
   ModelsReportResponse,
   ProductionDepartmentsResponse,
@@ -163,6 +164,9 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   });
 
   if (!res.ok) {
+    if (res.status === 401 && !endpoint.startsWith('/auth/login')) {
+      clearCachedPermissions();
+    }
     const errData = await res.json().catch(() => ({}));
     const err = new Error(
       errData.detail || errData.error || errData.message || `خطأ في الاتصال بالسيرفر (${res.status})`
@@ -208,6 +212,9 @@ async function requestWithEtag<T>(endpoint: string): Promise<T> {
   }
 
   if (!res.ok) {
+    if (res.status === 401 && !endpoint.startsWith('/auth/login')) {
+      clearCachedPermissions();
+    }
     const errData = await res.json().catch(() => ({}));
     const err = new Error(
       errData.detail || errData.error || errData.message || `خطأ في الاتصال بالسيرفر (${res.status})`
@@ -248,6 +255,9 @@ async function readErrorMessage(res: Response): Promise<string> {
 async function requestBlob(endpoint: string): Promise<Blob> {
   const res = await fetch(`${BASE_URL}${endpoint}`, { headers: buildAuthHeaders() });
   if (!res.ok) {
+    if (res.status === 401) {
+      clearCachedPermissions();
+    }
     throw new Error(await readErrorMessage(res));
   }
   return await res.blob();
@@ -282,6 +292,9 @@ async function requestForm<T>(endpoint: string, form: FormData): Promise<T> {
   }
 
   if (!res.ok) {
+    if (res.status === 401) {
+      clearCachedPermissions();
+    }
     throw new Error(await readErrorMessage(res));
   }
   apiEtagCache.clear();
