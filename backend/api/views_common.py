@@ -19,7 +19,7 @@ import secrets
 import urllib.parse
 
 from .models import (
-    SystemSetting, GlobalSettings, Role, UserProfile, SizeDef, Supplier, Workshop,
+    SystemSetting, GlobalSettings, CustomUiIcon, Role, UserProfile, SizeDef, Supplier, Workshop,
     WORKSHOP_TYPE_KEYS,
     Fabric, FabricColor, FabricTransaction,
     AccessoryType, Accessory, AccessoryTransaction,

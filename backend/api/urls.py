@@ -25,6 +25,10 @@ from .views import (
     WorkshopEvaluationViewSet,
     FactoryResetViewSet,
     GlobalSearchView,
+    DatabaseBackupView,
+    CustomIconsListView,
+    CustomIconsResetAllView,
+    CustomIconDetailView,
     pwa_manifest_view,
     ChatContactsView,
     ChatConversationListCreateView,
@@ -65,6 +69,9 @@ from .views import (
     PushUnsubscribeView,
     PushTestView,
     PushPreferencesView,
+    PushUploadCustomSoundView,
+    PushDeleteCustomSoundView,
+    PushServeCustomSoundView,
 )
 from .hr_reports import HRReportsViewSet
 
@@ -197,5 +204,13 @@ urlpatterns = [
     path('push/unsubscribe/', PushUnsubscribeView.as_view(), name='push-unsubscribe'),
     path('push/test/', PushTestView.as_view(), name='push-test'),
     path('push/preferences/', PushPreferencesView.as_view(), name='push-preferences'),
+    path('push/preferences/upload-sound/', PushUploadCustomSoundView.as_view(), name='push-upload-sound'),
+    path('push/preferences/delete-sound/<str:slot>/', PushDeleteCustomSoundView.as_view(), name='push-delete-sound'),
+    path('push/preferences/sound/<str:slot>/', PushServeCustomSoundView.as_view(), name='push-serve-sound'),
+    # النسخ الاحتياطي الكامل لقاعدة البيانات وتخصيص أيقونات الموقع (SVG)
+    path('settings/database-backup/', DatabaseBackupView.as_view(), name='settings-database-backup'),
+    path('settings/custom-icons/', CustomIconsListView.as_view(), name='settings-custom-icons-list'),
+    path('settings/custom-icons/reset-all/', CustomIconsResetAllView.as_view(), name='settings-custom-icons-reset-all'),
+    path('settings/custom-icons/<str:icon_key>/', CustomIconDetailView.as_view(), name='settings-custom-icons-detail'),
     path('', include(router.urls)),
 ]

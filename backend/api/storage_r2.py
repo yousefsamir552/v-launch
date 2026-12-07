@@ -1098,3 +1098,275 @@ def upload_task_media_file(uploaded_file, media_kind='image'):
 def delete_task_media_object(key):
     """Deletes a task media object strictly within task_images/ or task_voice/."""
     return delete_object_by_key(key, allowed_prefixes=TASK_ALLOWED_STORAGE_PREFIXES)
+
+
+# ---------------------------------------------------------------------------
+# Per-User Custom Notification & Ringtone Audio (private R2 + local fallback)
+# ---------------------------------------------------------------------------
+USER_SOUND_ALLOWED_STORAGE_PREFIXES = ('user_sounds/',)
+
+USER_SOUND_SLOT_CONFIG = {
+    'short': {
+        'max_bytes': 2 * 1024 * 1024,   # 2 MB
+        'max_mb_label': '2',
+        'max_duration_sec': 10.5,       # 10s (+0.5s encoding tolerance)
+        'max_duration_label': '10',
+    },
+    'ring': {
+        'max_bytes': 5 * 1024 * 1024,   # 5 MB
+        'max_mb_label': '5',
+        'max_duration_sec': 60.5,       # 60s (+0.5s encoding tolerance)
+        'max_duration_label': '60',
+    },
+}
+
+USER_SOUND_ALLOWED_FORMATS = {
+    'mp3': ('audio/mpeg', 'mp3'),
+    'wav': ('audio/wav', 'wav'),
+    'ogg': ('audio/ogg', 'ogg'),
+    'm4a': ('audio/mp4', 'm4a'),
+    'webm': ('audio/webm', 'webm'),
+}
+
+USER_SOUND_EXT_TO_CONTENT_TYPE = {
+    'mp3': 'audio/mpeg',
+    'wav': 'audio/wav',
+    'ogg': 'audio/ogg',
+    'm4a': 'audio/mp4',
+    'webm': 'audio/webm',
+}
+
+_SAFE_OWNER_FOLDER_RE = re.compile(r'[^a-zA-Z0-9_-]+')
+
+
+def is_valid_user_sound_key(key) -> bool:
+    """Validates a private per-user sound storage key under user_sounds/ without path traversal."""
+    raw = str(key or '').strip()
+    if not raw or raw.startswith('/') or '\\' in raw or '..' in raw:
+        return False
+    return raw.startswith('user_sounds/') and len(raw) > len('user_sounds/')
+
+
+def _detect_user_sound_magic(raw_bytes: bytes):
+    """
+    Inspects leading magic bytes for strictly allowed audio formats:
+      - MP3: ID3 tag or MPEG Layer-3 frame sync (0xFF 0xFB / 0xF3 / 0xF2 / 0xFA / 0xE3 / 0xE2)
+      - WAV: RIFF....WAVE
+      - OGG: OggS
+      - M4A/MP4: ftyp box at offset 4
+      - WebM: EBML header (0x1A 0x45 0xDF 0xA3)
+    Returns canonical format key ('mp3' | 'wav' | 'ogg' | 'm4a' | 'webm') or None.
+    """
+    if not raw_bytes or len(raw_bytes) < 4:
+        return None
+    # Explicit early rejection for executable / archive / HTML / script headers
+    head_lower = raw_bytes[:64].lstrip().lower()
+    if (
+        raw_bytes.startswith(b'MZ')
+        or raw_bytes.startswith(b'\x7fELF')
+        or raw_bytes.startswith(b'PK\x03\x04')
+        or raw_bytes.startswith(b'%PDF-')
+        or head_lower.startswith((b'<script', b'<html', b'<!doctype', b'<svg', b'<?xml', b'<?php', b'#!'))
+    ):
+        return None
+
+    # WebM / Matroska
+    if raw_bytes.startswith(b'\x1a\x45\xdf\xa3'):
+        return 'webm'
+    # Ogg
+    if raw_bytes.startswith(b'OggS'):
+        return 'ogg'
+    # WAV (RIFF....WAVE)
+    if len(raw_bytes) >= 12 and raw_bytes[:4] == b'RIFF' and raw_bytes[8:12] == b'WAVE':
+        return 'wav'
+    # M4A / MP4 (ISO BMFF ftyp box at offset 4)
+    if len(raw_bytes) >= 12 and raw_bytes[4:8] == b'ftyp':
+        return 'm4a'
+    # MP3 with ID3 tag or valid MPEG sync header
+    if raw_bytes.startswith(b'ID3'):
+        return 'mp3'
+    if raw_bytes[0] == 0xFF and raw_bytes[1] in (0xFB, 0xF3, 0xF2, 0xFA, 0xE3, 0xE2):
+        return 'mp3'
+    return None
+
+
+def _inspect_wav_duration_seconds(raw_bytes: bytes):
+    """Computes WAV audio duration from RIFF/WAVE header on the backend; returns float or None."""
+    import wave
+
+    try:
+        with wave.open(io.BytesIO(raw_bytes), 'rb') as wf:
+            frames = wf.getnframes()
+            rate = wf.getframerate()
+            if rate and rate > 0:
+                return float(frames) / float(rate)
+    except Exception:
+        return None
+    return None
+
+
+def validate_user_custom_sound(raw_bytes: bytes, slot: str, filename: str = '', reported_duration=None):
+    """
+    Strictly validates a per-user custom notification/ringtone audio file.
+    Returns ``(raw_bytes, content_type, ext)`` or raises ``ValidationError`` with Arabic feedback.
+    """
+    slot_key = str(slot or '').strip().lower()
+    if slot_key not in USER_SOUND_SLOT_CONFIG:
+        raise ValidationError('نوع النغمة غير صالح. المسموح فقط: short أو ring.')
+
+    cfg = USER_SOUND_SLOT_CONFIG[slot_key]
+    if not raw_bytes:
+        raise ValidationError('الملف الصوتي فارغ.')
+    if len(raw_bytes) > cfg['max_bytes']:
+        raise ValidationError(
+            f"حجم الملف الصوتي يتجاوز الحد الأقصى المسموح ({cfg['max_mb_label']} ميجابايت)."
+        )
+
+    ext_part = ''
+    if filename and '.' in str(filename):
+        ext_part = str(filename).rsplit('.', 1)[-1].strip().lower()
+    if ext_part and ext_part not in USER_SOUND_ALLOWED_FORMATS:
+        raise ValidationError(
+            'امتداد الملف الصوتي غير مدعوم. الصيغ المسموحة فقط: .mp3, .wav, .ogg, .m4a, .webm.'
+        )
+
+    detected = _detect_user_sound_magic(raw_bytes)
+    if detected is None:
+        raise ValidationError(
+            'تم رفض الملف أمنياً: محتوى الملف لا يطابق صيغة صوتية سليمة (MP3 / WAV / OGG / M4A / WebM).'
+        )
+
+    if ext_part and ext_part != detected:
+        raise ValidationError(
+            'تم رفض الملف أمنياً: امتداد الملف لا يطابق المحتوى الصوتي الفعلي للملف.'
+        )
+
+    # Backend WAV duration verification
+    if detected == 'wav':
+        wav_dur = _inspect_wav_duration_seconds(raw_bytes)
+        if wav_dur is not None and wav_dur > cfg['max_duration_sec']:
+            raise ValidationError(
+                f"مدة الملف الصوتي ({wav_dur:.1f} ثانية) تتجاوز الحد المسموح ({cfg['max_duration_label']} ثانية)."
+            )
+
+    # Validate client-reported duration when supplied
+    if reported_duration not in (None, ''):
+        try:
+            dur_val = float(reported_duration)
+        except (TypeError, ValueError):
+            raise ValidationError('مدة الملف الصوتي المرسلة غير صالحة.')
+        if dur_val < 0 or dur_val > cfg['max_duration_sec']:
+            raise ValidationError(
+                f"مدة الملف الصوتي تتجاوز الحد الأقصى المسموح ({cfg['max_duration_label']} ثانية)."
+            )
+
+    content_type, ext = USER_SOUND_ALLOWED_FORMATS[detected]
+    return raw_bytes, content_type, ext
+
+
+def upload_user_custom_sound_file(uploaded_file, owner_key: str, slot: str, reported_duration=None):
+    """
+    Validates and uploads a private per-user custom audio file to R2
+    under ``user_sounds/<owner_key>/<slot>_<uuid>.<ext>`` (with safe local fallback).
+    """
+    if uploaded_file is None:
+        raise ValidationError('لم يتم إرسال أي ملف صوتي.')
+
+    slot_key = str(slot or '').strip().lower()
+    if slot_key not in USER_SOUND_SLOT_CONFIG:
+        raise ValidationError('نوع النغمة غير صالح. المسموح فقط: short أو ring.')
+
+    cfg = USER_SOUND_SLOT_CONFIG[slot_key]
+    reported_size = getattr(uploaded_file, 'size', None)
+    if reported_size and reported_size > cfg['max_bytes']:
+        raise ValidationError(
+            f"حجم الملف الصوتي يتجاوز الحد الأقصى المسموح ({cfg['max_mb_label']} ميجابايت)."
+        )
+
+    raw = uploaded_file.read()
+    filename = getattr(uploaded_file, 'name', '') or ''
+    data, content_type, ext = validate_user_custom_sound(
+        raw,
+        slot=slot_key,
+        filename=filename,
+        reported_duration=reported_duration,
+    )
+
+    safe_owner = _SAFE_OWNER_FOLDER_RE.sub('_', str(owner_key or '').strip())[:80] or 'user'
+    key = f'user_sounds/{safe_owner}/{slot_key}_{uuid.uuid4().hex}.{ext}'
+
+    if r2_is_configured():
+        client = get_client()
+        bucket = (_setting('R2_BUCKET_NAME', '') or '').strip()
+        if not bucket:
+            raise ImproperlyConfigured('R2_BUCKET_NAME غير مضبوط.')
+        try:
+            client.put_object(
+                Bucket=bucket,
+                Key=key,
+                Body=data,
+                ContentType=content_type,
+                CacheControl='private, max-age=86400',
+            )
+        except Exception as exc:
+            logger.exception('Failed to upload custom user sound to R2 (key=%s)', key)
+            raise ValidationError('تعذر حفظ الملف الصوتي على التخزين السحابي. يرجى المحاولة مرة أخرى.') from exc
+        storage_backend = 'r2'
+    else:
+        local_path = resolve_local_chat_media_path(key)
+        if local_path is None:
+            raise ValidationError('تعذر تحديد مسار التخزين المحلي للملف الصوتي.')
+        local_path.parent.mkdir(parents=True, exist_ok=True)
+        local_path.write_bytes(data)
+        storage_backend = 'local'
+
+    clean_name = os.path.basename(str(filename or f'custom_{slot_key}.{ext}').replace('\\', '/')).strip()[:120]
+    if not clean_name:
+        clean_name = f'custom_{slot_key}.{ext}'
+
+    return {
+        'key': key,
+        'filename': clean_name,
+        'size': len(data),
+        'content_type': content_type,
+        'storage': storage_backend,
+    }
+
+
+def read_user_custom_sound_bytes(key: str):
+    """
+    Fetches private per-user custom sound bytes from R2 (or local fallback).
+    Returns ``(raw_bytes, content_type)`` or raises ``FileNotFoundError``.
+    """
+    clean_key = str(key or '').strip().lstrip('/')
+    if not is_valid_user_sound_key(clean_key):
+        raise FileNotFoundError('Invalid user sound key')
+
+    ext = clean_key.rsplit('.', 1)[-1].lower() if '.' in clean_key else ''
+    fallback_ct = USER_SOUND_EXT_TO_CONTENT_TYPE.get(ext, 'application/octet-stream')
+
+    if r2_is_configured():
+        bucket = (_setting('R2_BUCKET_NAME', '') or '').strip()
+        if bucket:
+            try:
+                client = get_client()
+                resp = client.get_object(Bucket=bucket, Key=clean_key)
+                body = resp['Body'].read()
+                ct = resp.get('ContentType') or fallback_ct
+                return body, ct
+            except Exception as exc:
+                # Try local fallback before failing
+                local_path = resolve_local_chat_media_path(clean_key)
+                if local_path is not None and local_path.is_file():
+                    return local_path.read_bytes(), fallback_ct
+                raise FileNotFoundError(clean_key) from exc
+
+    local_path = resolve_local_chat_media_path(clean_key)
+    if local_path is not None and local_path.is_file():
+        return local_path.read_bytes(), fallback_ct
+    raise FileNotFoundError(clean_key)
+
+
+def delete_user_sound_object(key):
+    """Deletes a private per-user custom sound strictly within user_sounds/."""
+    return delete_object_by_key(key, allowed_prefixes=USER_SOUND_ALLOWED_STORAGE_PREFIXES)

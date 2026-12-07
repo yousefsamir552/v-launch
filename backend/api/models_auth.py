@@ -302,6 +302,39 @@ class GlobalSettings(models.Model):
         return self.site_name
 
 
+class CustomUiIcon(models.Model):
+    """
+    أيقونات SVG مخصصة (مصممة بـ Illustrator) لكل زر أو قسم في واجهة الموقع،
+    تُحفظ بعد التعقيم الكامل على الخادم (XSS/XXE-safe) مع دعم التكيّف مع الوضع الليلي والنهاري.
+    """
+    icon_key = models.CharField(
+        max_length=80,
+        unique=True,
+        db_index=True,
+        verbose_name='مفتاح الأيقونة',
+    )
+    svg_content = models.TextField(verbose_name='محتوى SVG المعقّم')
+    use_current_color = models.BooleanField(
+        default=True,
+        verbose_name='تكييف اللون تلقائياً مع الثيم (currentColor)',
+    )
+    updated_by_name = models.CharField(
+        max_length=150,
+        blank=True,
+        default='',
+        verbose_name='آخر تعديل بواسطة',
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['icon_key']
+        verbose_name = 'أيقونة واجهة مخصصة (SVG)'
+        verbose_name_plural = 'أيقونات الواجهة المخصصة (SVG)'
+
+    def __str__(self):
+        return f'CustomUiIcon({self.icon_key})'
+
+
 # مفاتيح صلاحية "الأسمبلي والأمبالاج" المعتمدة: المفتاح الحالي + البدائل القديمة/الفرعية.
 # تُستخدم لتوحيد أي دور محفوظ بمفتاح قديم (assembly / packaging) أو بصلاحية فرعية
 # حتى لا تختفي الشاشة عن الحسابات المحفوظة مسبقاً.

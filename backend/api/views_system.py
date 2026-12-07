@@ -536,8 +536,8 @@ class AuditLogViewSet(BasePermViewSet):
         profile = getattr(self.request, 'user_profile', None) or resolve_request_user_profile(self.request)
         sudo_filter = Q(user_id_ref='user-sudo') | Q(user_name__icontains='sudo')
         if is_sudo_account(profile):
-            # M-05: إظهار العمليات الحرجة (تصفير / تراجع / مسح نهائي / فشل دخول) التي نفّذها أو استهدفت Sudo لـ Sudo نفسه.
-            critical_sudo_actions = Q(action_type__in=['reset', 'rollback', 'chat_hard_delete', 'login_failed'])
+            # M-05: إظهار العمليات الحرجة (تصفير / تراجع / مسح نهائي / فشل دخول / نسخة قاعدة البيانات) التي نفّذها أو استهدفت Sudo لـ Sudo نفسه.
+            critical_sudo_actions = Q(action_type__in=['reset', 'rollback', 'chat_hard_delete', 'login_failed', 'database_backup_downloaded'])
             return AuditLog.objects.filter(~sudo_filter | critical_sudo_actions)
         return AuditLog.objects.exclude(sudo_filter)
 
@@ -1745,4 +1745,329 @@ class GlobalSearchView(APIView):
                 })
 
         return Response(results)
+
+
+# ---------------------------------------------------------------------------
+# Full Database Backup Download (GET / POST /api/settings/database-backup/)
+# ---------------------------------------------------------------------------
+def _can_download_database_backup(profile) -> bool:
+    if profile is None:
+        return False
+    if is_sudo_account(profile):
+        return True
+    return bool(profile.has_perm('manage_permissions'))
+
+
+def _can_manage_custom_icons(profile) -> bool:
+    if profile is None:
+        return False
+    if is_sudo_account(profile):
+        return True
+    return bool(profile.has_perm('edit_header_settings') or profile.has_perm('manage_permissions'))
+
+
+class DatabaseBackupView(APIView):
+    """
+    GET / POST /api/settings/database-backup/
+    تحميل نسخة احتياطية كاملة وقابلة للاسترجاع لقاعدة البيانات.
+    - مقيّدة حصراً بـ Sudo أو من يملك صلاحية manage_permissions (ترجع 403 لغير ذلك).
+    - تحاول pg_dump (--format=custom --no-owner --no-acl) إن توفر على الخادم مع PostgreSQL ونجح بلا خطأ.
+    - وإلا (مثل اختلاف إصدار pg_dump عن Neon Postgres 18 على Render أو بيئة SQLite)
+      تنتقل بسلاسة إلى لقطة Django dumpdata مضغوطة بـ gzip (.json.gz) تشمل 100% من جداول المصنع.
+    - تُسجَّل دائماً في سجل التدقيق (database_backup_downloaded).
+    """
+
+    permission_classes = [IsAuthenticatedProfile]
+
+    def get(self, request):
+        return self._generate_backup(request)
+
+    def post(self, request):
+        return self._generate_backup(request)
+
+    def _try_pg_dump(self):
+        import os
+        import shutil
+        import subprocess
+        import tempfile
+        from django.db import connection
+
+        if connection.vendor != 'postgresql':
+            return None
+        pg_dump_bin = shutil.which('pg_dump')
+        if not pg_dump_bin:
+            return None
+        db_url = str(os.environ.get('DATABASE_URL') or '').strip()
+        if not db_url:
+            return None
+
+        tmp_path = None
+        try:
+            with tempfile.NamedTemporaryFile(prefix='joneer_pg_', suffix='.dump', delete=False) as tmp:
+                tmp_path = tmp.name
+            proc = subprocess.run(
+                [
+                    pg_dump_bin,
+                    '--format=custom',
+                    '--no-owner',
+                    '--no-acl',
+                    '--file',
+                    tmp_path,
+                    db_url,
+                ],
+                capture_output=True,
+                timeout=45,
+                check=False,
+            )
+            if proc.returncode == 0 and os.path.isfile(tmp_path) and os.path.getsize(tmp_path) > 0:
+                with open(tmp_path, 'rb') as fh:
+                    return fh.read()
+            return None
+        except Exception:
+            # Never leak DATABASE_URL or credentials in logs/responses.
+            return None
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+
+    def _django_dumpdata_gz(self) -> bytes:
+        import gzip
+        import io
+        from django.core.management import call_command
+
+        buf = io.StringIO()
+        call_command(
+            'dumpdata',
+            natural_foreign=True,
+            natural_primary=True,
+            exclude=['contenttypes', 'auth.permission'],
+            stdout=buf,
+        )
+        raw_json = buf.getvalue().encode('utf-8')
+        return gzip.compress(raw_json, compresslevel=6)
+
+    def _generate_backup(self, request):
+        ensure_initial_seed()
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        if not _can_download_database_backup(profile):
+            return Response(
+                {'detail': 'ليس لديك صلاحية تحميل نسخة قاعدة البيانات الكاملة (مخصصة لمدير النظام فقط).'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        stamp = timezone.localtime().strftime('%Y-%m-%d_%H%M')
+        pg_bytes = self._try_pg_dump()
+        if pg_bytes:
+            payload = pg_bytes
+            filename = f'joneer_db_backup_{stamp}.dump'
+            content_type = 'application/octet-stream'
+            backup_format = 'pg-custom-dump'
+        else:
+            try:
+                payload = self._django_dumpdata_gz()
+            except Exception:
+                return Response(
+                    {'detail': 'تعذر إنشاء نسخة احتياطية لقاعدة البيانات حالياً. يرجى المحاولة مرة أخرى.'},
+                    status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                )
+            filename = f'joneer_db_backup_{stamp}.json.gz'
+            content_type = 'application/gzip'
+            backup_format = 'django-json-gz'
+
+        size_kb = max(1, round(len(payload) / 1024))
+        log_action(
+            request,
+            section='الإعدادات',
+            action_type='database_backup_downloaded',
+            target_name=filename,
+            details=f'تحميل نسخة احتياطية كاملة لقاعدة البيانات ({backup_format} • {size_kb} KB)',
+            changes=[],
+            user=profile,
+            include_sudo=True,
+        )
+
+        resp = HttpResponse(payload, content_type=content_type)
+        resp['Content-Disposition'] = f'attachment; filename="{filename}"'
+        resp['X-Backup-Format'] = backup_format
+        resp['Cache-Control'] = 'no-store'
+        resp['X-Content-Type-Options'] = 'nosniff'
+        return resp
+
+
+# ---------------------------------------------------------------------------
+# Custom Illustrator SVG UI Icons (/api/settings/custom-icons/)
+# ---------------------------------------------------------------------------
+class CustomIconsListView(APIView):
+    """GET /api/settings/custom-icons/ — إرجاع جميع الأيقونات المخصصة المعقّمة (ETag-cached)."""
+
+    permission_classes = [IsAuthenticatedProfile]
+
+    def get(self, request):
+        ensure_initial_seed()
+        ver = get_cache_version('custom_icons', ttl_seconds=300)
+        etag = build_etag('custom-icons-v1', ver)
+        if etag_matches(request, etag):
+            return not_modified_response(etag)
+
+        icons = {}
+        for row in CustomUiIcon.objects.all().order_by('icon_key'):
+            icons[row.icon_key] = {
+                'svg': row.svg_content,
+                'use_current_color': bool(row.use_current_color),
+                'updated_by_name': row.updated_by_name or '',
+                'updated_at': row.updated_at.isoformat() if row.updated_at else None,
+            }
+        resp = Response({'icons': icons})
+        return attach_etag(resp, etag, cache_control='private, no-cache')
+
+
+class CustomIconsResetAllView(APIView):
+    """POST /api/settings/custom-icons/reset-all/ — استعادة كل الأيقونات الافتراضية (أدمن / Sudo)."""
+
+    permission_classes = [IsAuthenticatedProfile]
+
+    def post(self, request):
+        ensure_initial_seed()
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        if not _can_manage_custom_icons(profile):
+            return Response(
+                {'detail': 'ليس لديك صلاحية تعديل أو استعادة أيقونات الموقع.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        deleted_count, _ = CustomUiIcon.objects.all().delete()
+        bump_cache_version('custom_icons')
+        log_action(
+            request,
+            section='الإعدادات',
+            action_type='settings',
+            target_name='أيقونات الموقع (SVG)',
+            details=f'استعادة جميع أيقونات الموقع الافتراضية ({deleted_count} أيقونة)',
+            user=profile,
+        )
+        return Response({'ok': True, 'deleted_count': int(deleted_count), 'icons': {}})
+
+
+class CustomIconDetailView(APIView):
+    """
+    POST /api/settings/custom-icons/<icon_key>/ — رفع وتعقيم أيقونة SVG وحفظها.
+    DELETE /api/settings/custom-icons/<icon_key>/ — استعادة أيقونة واحدة للافتراضي.
+    """
+
+    permission_classes = [IsAuthenticatedProfile]
+
+    def post(self, request, icon_key):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from .services_svg_sanitizer import sanitize_svg_content, validate_icon_key
+
+        ensure_initial_seed()
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        if not _can_manage_custom_icons(profile):
+            return Response(
+                {'detail': 'ليس لديك صلاحية تخصيص أيقونات الموقع.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        try:
+            clean_key = validate_icon_key(icon_key)
+        except DjangoValidationError as exc:
+            msg = exc.messages[0] if getattr(exc, 'messages', None) else str(exc)
+            return Response({'detail': msg}, status=status.HTTP_400_BAD_REQUEST)
+
+        use_current_color = parse_bool_flag(
+            request.data.get('use_current_color'),
+            default=True,
+        )
+
+        uploaded = request.FILES.get('file') or request.FILES.get('svg')
+        raw_payload = None
+        if uploaded is not None:
+            reported_size = getattr(uploaded, 'size', None)
+            if reported_size and reported_size > 100 * 1024:
+                return Response(
+                    {'detail': 'حجم ملف الأيقونة (SVG) يتجاوز الحد الأقصى المسموح (100 كيلوبايت).'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            raw_payload = uploaded.read()
+        elif isinstance(request.data.get('svg'), str) and request.data.get('svg').strip():
+            raw_payload = request.data.get('svg')
+        else:
+            return Response(
+                {'detail': 'يرجى إرسال ملف SVG صالح.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            sanitized_svg = sanitize_svg_content(
+                raw_payload,
+                use_current_color=use_current_color,
+            )
+        except DjangoValidationError as exc:
+            msg = exc.messages[0] if getattr(exc, 'messages', None) else str(exc)
+            return Response({'detail': msg}, status=status.HTTP_400_BAD_REQUEST)
+
+        actor_name = str(
+            getattr(profile, 'real_name', '') or getattr(profile, 'username', '') or ''
+        ).strip()[:150]
+        row, _ = CustomUiIcon.objects.update_or_create(
+            icon_key=clean_key,
+            defaults={
+                'svg_content': sanitized_svg,
+                'use_current_color': use_current_color,
+                'updated_by_name': actor_name,
+            },
+        )
+        bump_cache_version('custom_icons')
+        log_action(
+            request,
+            section='الإعدادات',
+            action_type='settings',
+            target_name=f'أيقونة {clean_key}',
+            details=f'تخصيص أيقونة الموقع ({clean_key}) بملف SVG معقّم',
+            user=profile,
+        )
+        return Response(
+            {
+                'icon_key': row.icon_key,
+                'svg': row.svg_content,
+                'use_current_color': bool(row.use_current_color),
+                'updated_by_name': row.updated_by_name or '',
+                'updated_at': row.updated_at.isoformat() if row.updated_at else None,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    def delete(self, request, icon_key):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from .services_svg_sanitizer import validate_icon_key
+
+        ensure_initial_seed()
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        if not _can_manage_custom_icons(profile):
+            return Response(
+                {'detail': 'ليس لديك صلاحية استعادة أيقونات الموقع.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        try:
+            clean_key = validate_icon_key(icon_key)
+        except DjangoValidationError as exc:
+            msg = exc.messages[0] if getattr(exc, 'messages', None) else str(exc)
+            return Response({'detail': msg}, status=status.HTTP_400_BAD_REQUEST)
+
+        deleted_count, _ = CustomUiIcon.objects.filter(icon_key=clean_key).delete()
+        bump_cache_version('custom_icons')
+        log_action(
+            request,
+            section='الإعدادات',
+            action_type='settings',
+            target_name=f'أيقونة {clean_key}',
+            details=f'استعادة الأيقونة الافتراضية ({clean_key})',
+            user=profile,
+        )
+        return Response({'ok': True, 'icon_key': clean_key, 'deleted': bool(deleted_count)})
+
 

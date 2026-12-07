@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './App';
 import { AppProvider } from './context/AppContext';
+import { CustomIconsProvider } from './context/CustomIconsContext';
 import { NotificationCenterProvider } from './context/NotificationCenterContext';
 import { ChatProvider } from './context/ChatContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -15,11 +16,13 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
     <ThemeProvider>
       <AppProvider>
-        <NotificationCenterProvider>
-          <ChatProvider>
-            <App />
-          </ChatProvider>
-        </NotificationCenterProvider>
+        <CustomIconsProvider>
+          <NotificationCenterProvider>
+            <ChatProvider>
+              <App />
+            </ChatProvider>
+          </NotificationCenterProvider>
+        </CustomIconsProvider>
       </AppProvider>
     </ThemeProvider>
   </React.StrictMode>

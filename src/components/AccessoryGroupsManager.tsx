@@ -32,6 +32,8 @@ interface AccessoryGroupsManagerProps {
   open: boolean;
   /** إغلاق المودال. */
   onClose: () => void;
+  /** وضع العرض: نافذة منبثقة (الافتراضي) أو مضمّن داخل تبويب الإعدادات. */
+  mode?: 'modal' | 'inline';
 }
 
 type ManagerTab = 'groups' | 'favorites';
@@ -94,8 +96,10 @@ const StockBadges: React.FC<{ item: AccessoryItem }> = ({ item }) => {
  */
 export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
   open,
-  onClose
+  onClose,
+  mode = 'modal'
 }) => {
+  const isInline = mode === 'inline';
   const {
     globalSettings,
     accessoryItems,
@@ -172,11 +176,13 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
         setSimpleDeleteTarget(null);
         return;
       }
-      onClose();
+      if (!isInline) {
+        onClose();
+      }
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [open, onClose, resolutionUsage, simpleDeleteTarget, deletingGroup]);
+  }, [open, onClose, isInline, resolutionUsage, simpleDeleteTarget, deletingGroup]);
 
   const pickerItems = useMemo(
     () => accessoryItems.filter((item) => accessoryMatches(item, itemSearch)),
@@ -459,7 +465,7 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
         accessory_groups: groups,
         favorite_accessory_ids: favoriteIds
       });
-      if (ok) onClose();
+      if (ok && !isInline) onClose();
     } finally {
       setSaving(false);
     }
@@ -468,28 +474,42 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
-      <div className="bg-white dark:bg-slate-900 rounded-3xl w-[95vw] sm:w-full max-w-5xl max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+    <div
+      className={
+        isInline
+          ? 'animate-in fade-in duration-150'
+          : 'fixed inset-0 z-[60] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in'
+      }
+    >
+      <div
+        className={
+          isInline
+            ? 'bg-white dark:bg-[#1e1f20] rounded-3xl w-full flex flex-col shadow-xs border border-slate-200/80 dark:border-[#3c4043] overflow-hidden'
+            : 'bg-white dark:bg-slate-900 rounded-3xl w-[95vw] sm:w-full max-w-5xl max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden'
+        }
+      >
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h3 className="font-black text-sm sm:text-base text-slate-900 dark:text-slate-100 flex items-center gap-2">
               <Layers className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-              <span>إدارة الأدوات العامة ومجموعات الإكسسوارات</span>
+              <span>إدارة مجموعات الإكسسوارات والأدوات السريعة</span>
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               أنشئ مجموعات جاهزة (مثل تيكتات بيبي مقاسات 2-5) تُضاف بضغطة واحدة في شاشة
               التصميم، وحدد الإكسسوارات المفضلة كأزرار فردية سريعة.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 cursor-pointer shrink-0"
-            title="إغلاق"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          {!isInline && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-8 h-8 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 cursor-pointer shrink-0"
+              title="إغلاق"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
         {/* Tabs */}
@@ -924,13 +944,15 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
               : 'لا تملك صلاحية تعديل الإعدادات العامة، لذلك لا يمكن الحفظ.'}
           </p>
           <div className="flex items-center justify-end gap-2 flex-wrap w-full sm:w-auto">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs cursor-pointer"
-            >
-              إلغاء
-            </button>
+            {!isInline && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs cursor-pointer"
+              >
+                إلغاء
+              </button>
+            )}
             <button
               type="button"
               onClick={handleSave}

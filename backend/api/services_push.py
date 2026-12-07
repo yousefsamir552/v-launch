@@ -184,6 +184,10 @@ def serialize_notification_preference(pref: UserNotificationPreference) -> dict:
         'show_in_app_toasts': bool(pref.show_in_app_toasts),
         'push_enabled': bool(pref.push_enabled),
         'include_automated_in_task_badge': bool(pref.include_automated_in_task_badge),
+        'has_custom_short_sound': bool(pref.custom_short_sound_key),
+        'custom_short_sound_name': pref.custom_short_sound_name or '',
+        'has_custom_ring_sound': bool(pref.custom_ring_sound_key),
+        'custom_ring_sound_name': pref.custom_ring_sound_name or '',
         'updated_at': pref.updated_at.isoformat() if pref.updated_at else None,
     }
 

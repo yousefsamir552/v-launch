@@ -178,7 +178,7 @@ CORS_ALLOW_HEADERS = [
     # ترويسة التحقق الشرطي (ETag / 304 Not Modified) لتقليل استهلاك الباندويث.
     'if-none-match',
 ]
-CORS_EXPOSE_HEADERS = ['ETag']
+CORS_EXPOSE_HEADERS = ['ETag', 'Content-Disposition', 'X-Backup-Format']
 
 # ---------------------------------------------------------------------------
 # Upload limits (protects memory against oversized / malformed uploads).

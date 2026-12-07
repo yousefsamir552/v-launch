@@ -64,6 +64,7 @@ ACTION_TYPE_LABELS = {
     'logout': 'تسجيل خروج',
     'upload': 'رفع ملف',
     'model_stage_rollback': 'تراجع عن مرحلة موديل',
+    'database_backup_downloaded': 'تحميل نسخة قاعدة البيانات',
     'custom': 'إجراء',
 }
 

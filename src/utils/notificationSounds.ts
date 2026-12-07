@@ -5,10 +5,12 @@
  * مع تحكم دقيق في مستوى الصوت (0–100) وتوافق تام مع قيود التشغيل التلقائي للمتصفحات.
  */
 import type {
+  CustomSoundSlot,
   NotificationSoundCategory,
   NotificationSoundKey,
   UserNotificationPreference
 } from '../types';
+import { api } from '../api/client';
 
 export interface NotificationSoundOption {
   key: NotificationSoundKey;
@@ -56,17 +58,112 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: UserNotificationPreference = {
   volume: 85,
   show_in_app_toasts: true,
   push_enabled: true,
-  include_automated_in_task_badge: false
+  include_automated_in_task_badge: false,
+  has_custom_short_sound: false,
+  custom_short_sound_name: '',
+  has_custom_ring_sound: false,
+  custom_ring_sound_name: ''
 };
 
-const VALID_SOUND_KEYS = new Set<NotificationSoundKey>(
-  NOTIFICATION_SOUND_OPTIONS.map((o) => o.key)
-);
+const VALID_SOUND_KEYS = new Set<NotificationSoundKey>([
+  ...NOTIFICATION_SOUND_OPTIONS.map((o) => o.key),
+  'custom_short',
+  'custom_ring'
+]);
+
+const CUSTOM_SLOT_MAX_PLAY_MS: Record<CustomSoundSlot, number> = {
+  short: 10_500,
+  ring: 60_500
+};
 
 let sharedAudioCtx: AudioContext | null = null;
 let cachedPreferences: UserNotificationPreference = { ...DEFAULT_NOTIFICATION_PREFERENCES };
 let buzzLoopIntervalId: number | null = null;
 let activeBuzzNodes: OscillatorNode[] = [];
+let activeBuzzAudioEl: HTMLAudioElement | null = null;
+let activeBuzzAudioStopTimer: number | null = null;
+let activePreviewAudioEl: HTMLAudioElement | null = null;
+let activePreviewStopTimer: number | null = null;
+
+const customSoundBlobCache: Record<CustomSoundSlot, { url: string; tag: string } | null> = {
+  short: null,
+  ring: null
+};
+const customSoundInFlight: Partial<Record<CustomSoundSlot, Promise<string | null>>> = {};
+
+export function invalidateCustomSoundCache(slot?: CustomSoundSlot): void {
+  const slots: CustomSoundSlot[] = slot ? [slot] : ['short', 'ring'];
+  for (const s of slots) {
+    const existing = customSoundBlobCache[s];
+    if (existing?.url) {
+      try {
+        URL.revokeObjectURL(existing.url);
+      } catch {
+        // ignore
+      }
+    }
+    customSoundBlobCache[s] = null;
+    delete customSoundInFlight[s];
+  }
+}
+
+export function stopPreviewCustomAudio(): void {
+  if (activePreviewStopTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(activePreviewStopTimer);
+    activePreviewStopTimer = null;
+  }
+  if (activePreviewAudioEl) {
+    try {
+      activePreviewAudioEl.pause();
+      activePreviewAudioEl.currentTime = 0;
+    } catch {
+      // ignore
+    }
+    activePreviewAudioEl = null;
+  }
+}
+
+async function getCustomSoundBlobUrl(slot: CustomSoundSlot): Promise<string | null> {
+  if (typeof window === 'undefined') return null;
+  const tag = `${cachedPreferences.owner_key || ''}:${
+    slot === 'short'
+      ? cachedPreferences.custom_short_sound_name || ''
+      : cachedPreferences.custom_ring_sound_name || ''
+  }:${cachedPreferences.updated_at || ''}`;
+
+  const cached = customSoundBlobCache[slot];
+  if (cached && cached.tag === tag) {
+    return cached.url;
+  }
+
+  if (customSoundInFlight[slot]) {
+    return customSoundInFlight[slot]!;
+  }
+
+  const req = (async () => {
+    try {
+      const blob = await api.fetchCustomNotificationSoundBlob(slot);
+      if (!blob || blob.size === 0) return null;
+      if (customSoundBlobCache[slot]?.url) {
+        try {
+          URL.revokeObjectURL(customSoundBlobCache[slot]!.url);
+        } catch {
+          // ignore
+        }
+      }
+      const url = URL.createObjectURL(blob);
+      customSoundBlobCache[slot] = { url, tag };
+      return url;
+    } catch {
+      return null;
+    } finally {
+      delete customSoundInFlight[slot];
+    }
+  })();
+
+  customSoundInFlight[slot] = req;
+  return req;
+}
 
 export function normalizeSoundKey(
   raw: string | undefined | null,
@@ -99,6 +196,10 @@ export function normalizeNotificationPreferences(
       raw?.include_automated_in_task_badge !== undefined
         ? Boolean(raw.include_automated_in_task_badge)
         : DEFAULT_NOTIFICATION_PREFERENCES.include_automated_in_task_badge,
+    has_custom_short_sound: Boolean(raw?.has_custom_short_sound),
+    custom_short_sound_name: String(raw?.custom_short_sound_name || ''),
+    has_custom_ring_sound: Boolean(raw?.has_custom_ring_sound),
+    custom_ring_sound_name: String(raw?.custom_ring_sound_name || ''),
     updated_at: raw?.updated_at ?? null
   };
 }
@@ -106,14 +207,21 @@ export function normalizeNotificationPreferences(
 export function setCachedNotificationPreferences(
   prefs: Partial<UserNotificationPreference> | null
 ): UserNotificationPreference {
+  const prevOwner = cachedPreferences.owner_key;
   cachedPreferences = normalizeNotificationPreferences({
     ...cachedPreferences,
     ...(prefs || {})
   });
+  if (prevOwner && cachedPreferences.owner_key && prevOwner !== cachedPreferences.owner_key) {
+    invalidateCustomSoundCache();
+  }
   return cachedPreferences;
 }
 
 export function resetCachedNotificationPreferences(): void {
+  stopPreviewCustomAudio();
+  stopBuzzRingtone();
+  invalidateCustomSoundCache();
   cachedPreferences = { ...DEFAULT_NOTIFICATION_PREFERENCES };
 }
 
@@ -381,16 +489,10 @@ function synthesizeSound(
   }
 }
 
-/** تشغيل نغمة محددة فوراً (مثلاً عند الضغط على زر "▶ تجربة"). */
-export function playNotificationSound(
-  soundKey: NotificationSoundKey,
-  volumeOverride?: number
-): void {
-  if (soundKey === 'silent') return;
+function playSynthesizedBuiltIn(soundKey: NotificationSoundKey, vol: number): void {
+  if (soundKey === 'silent' || soundKey === 'custom_short' || soundKey === 'custom_ring') return;
   const ctx = getAudioContext();
-  if (!ctx) return;
-  const vol = volumeOverride !== undefined ? volumeOverride : cachedPreferences.volume;
-  if (vol <= 0) return;
+  if (!ctx || vol <= 0) return;
 
   const run = () => {
     try {
@@ -407,6 +509,88 @@ export function playNotificationSound(
   }
 }
 
+function playCustomAudioOnce(
+  slot: CustomSoundSlot,
+  vol: number,
+  fallbackBuiltIn: NotificationSoundKey
+): void {
+  if (typeof window === 'undefined' || vol <= 0) return;
+  const clampedVol = Math.max(0, Math.min(1, vol / 100));
+  const maxPlayMs = CUSTOM_SLOT_MAX_PLAY_MS[slot];
+
+  stopPreviewCustomAudio();
+
+  getCustomSoundBlobUrl(slot)
+    .then((blobUrl) => {
+      if (!blobUrl) {
+        playSynthesizedBuiltIn(fallbackBuiltIn, vol);
+        return;
+      }
+      const audio = new Audio(blobUrl);
+      audio.volume = clampedVol;
+      activePreviewAudioEl = audio;
+
+      const cleanup = () => {
+        if (activePreviewStopTimer !== null) {
+          window.clearTimeout(activePreviewStopTimer);
+          activePreviewStopTimer = null;
+        }
+        if (activePreviewAudioEl === audio) {
+          activePreviewAudioEl = null;
+        }
+      };
+
+      audio.onended = cleanup;
+      audio.onerror = () => {
+        cleanup();
+        playSynthesizedBuiltIn(fallbackBuiltIn, vol);
+      };
+
+      activePreviewStopTimer = window.setTimeout(() => {
+        try {
+          audio.pause();
+          audio.currentTime = 0;
+        } catch {
+          // ignore
+        }
+        cleanup();
+      }, maxPlayMs);
+
+      const p = audio.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          cleanup();
+          playSynthesizedBuiltIn(fallbackBuiltIn, vol);
+        });
+      }
+    })
+    .catch(() => {
+      playSynthesizedBuiltIn(fallbackBuiltIn, vol);
+    });
+}
+
+/** تشغيل نغمة محددة فوراً (مثلاً عند الضغط على زر "▶ تجربة"). */
+export function playNotificationSound(
+  soundKey: NotificationSoundKey,
+  volumeOverride?: number,
+  fallbackBuiltIn?: NotificationSoundKey
+): void {
+  if (soundKey === 'silent') return;
+  const vol = volumeOverride !== undefined ? volumeOverride : cachedPreferences.volume;
+  if (vol <= 0) return;
+
+  if (soundKey === 'custom_short') {
+    playCustomAudioOnce('short', vol, fallbackBuiltIn || 'double_ping');
+    return;
+  }
+  if (soundKey === 'custom_ring') {
+    playCustomAudioOnce('ring', vol, fallbackBuiltIn || 'classic_ring');
+    return;
+  }
+
+  playSynthesizedBuiltIn(soundKey, vol);
+}
+
 /** تشغيل النغمة المحفوظة للمستخدم حسب الفئة (chat | task | buzz). */
 export function playCategoryNotificationSound(category: NotificationSoundCategory): void {
   const prefs = cachedPreferences;
@@ -416,30 +600,75 @@ export function playCategoryNotificationSound(category: NotificationSoundCategor
       : category === 'buzz'
         ? prefs.buzz_sound
         : prefs.task_sound;
-  playNotificationSound(key, prefs.volume);
+  const fallback: NotificationSoundKey =
+    category === 'chat' ? 'double_ping' : category === 'buzz' ? 'classic_ring' : 'crystal_chime';
+  playNotificationSound(key, prefs.volume, fallback);
 }
 
 /** تشغيل رنة الاستدعاء (Buzz) بشكل متكرر حتى يتم إيقافها صراحةً. */
 export function startBuzzRingtone(): void {
   if (typeof window === 'undefined') return;
-  if (buzzLoopIntervalId !== null) return;
+  if (buzzLoopIntervalId !== null || activeBuzzAudioEl !== null) return;
   const prefs = cachedPreferences;
   if (prefs.buzz_sound === 'silent' || prefs.volume <= 0) return;
 
-  const playBurst = () => {
-    const currentPrefs = cachedPreferences;
-    if (currentPrefs.buzz_sound === 'silent' || currentPrefs.volume <= 0) return;
-    const ctx = getAudioContext();
-    if (!ctx) return;
-    try {
-      synthesizeSound(ctx, currentPrefs.buzz_sound, currentPrefs.volume, true);
-    } catch {
-      // ignore
-    }
+  const startBuiltInBuzzLoop = (toneKey: NotificationSoundKey) => {
+    if (buzzLoopIntervalId !== null) return;
+    const playBurst = () => {
+      const currentPrefs = cachedPreferences;
+      if (currentPrefs.buzz_sound === 'silent' || currentPrefs.volume <= 0) return;
+      const ctx = getAudioContext();
+      if (!ctx) return;
+      const effectiveKey =
+        toneKey === 'custom_ring' || toneKey === 'custom_short' ? 'classic_ring' : toneKey;
+      try {
+        synthesizeSound(ctx, effectiveKey, currentPrefs.volume, true);
+      } catch {
+        // ignore
+      }
+    };
+    playBurst();
+    buzzLoopIntervalId = window.setInterval(playBurst, 2000);
   };
 
-  playBurst();
-  buzzLoopIntervalId = window.setInterval(playBurst, 2000);
+  if (prefs.buzz_sound === 'custom_ring' || prefs.buzz_sound === 'custom_short') {
+    const slot: CustomSoundSlot = prefs.buzz_sound === 'custom_ring' ? 'ring' : 'short';
+    const maxPlayMs = CUSTOM_SLOT_MAX_PLAY_MS[slot];
+    getCustomSoundBlobUrl(slot)
+      .then((blobUrl) => {
+        if (!blobUrl) {
+          startBuiltInBuzzLoop('classic_ring');
+          return;
+        }
+        const audio = new Audio(blobUrl);
+        audio.loop = true;
+        audio.volume = Math.max(0, Math.min(1, prefs.volume / 100));
+        activeBuzzAudioEl = audio;
+
+        // Safety clamp: stop custom ringtone loop automatically after max allowed duration
+        activeBuzzAudioStopTimer = window.setTimeout(() => {
+          stopBuzzRingtone();
+        }, maxPlayMs);
+
+        audio.onerror = () => {
+          stopBuzzRingtone();
+          startBuiltInBuzzLoop('classic_ring');
+        };
+        const p = audio.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => {
+            stopBuzzRingtone();
+            startBuiltInBuzzLoop('classic_ring');
+          });
+        }
+      })
+      .catch(() => {
+        startBuiltInBuzzLoop('classic_ring');
+      });
+    return;
+  }
+
+  startBuiltInBuzzLoop(prefs.buzz_sound);
 }
 
 /** إيقاف رنة الاستدعاء المتكررة فوراً. */
@@ -447,6 +676,19 @@ export function stopBuzzRingtone(): void {
   if (buzzLoopIntervalId !== null && typeof window !== 'undefined') {
     window.clearInterval(buzzLoopIntervalId);
     buzzLoopIntervalId = null;
+  }
+  if (activeBuzzAudioStopTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(activeBuzzAudioStopTimer);
+    activeBuzzAudioStopTimer = null;
+  }
+  if (activeBuzzAudioEl) {
+    try {
+      activeBuzzAudioEl.pause();
+      activeBuzzAudioEl.currentTime = 0;
+    } catch {
+      // ignore
+    }
+    activeBuzzAudioEl = null;
   }
   for (const osc of activeBuzzNodes) {
     try {

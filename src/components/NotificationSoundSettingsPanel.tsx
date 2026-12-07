@@ -11,16 +11,79 @@ import {
   Volume2,
   VolumeX,
   CheckSquare,
-  AlertTriangle
+  AlertTriangle,
+  Music,
+  Upload,
+  Trash2,
+  Loader2,
+  Square
 } from 'lucide-react';
 import { useNotificationCenter } from '../context/NotificationCenterContext';
 import { useApp } from '../context/AppContext';
 import {
   NOTIFICATION_SOUND_OPTIONS,
-  playNotificationSound
+  playNotificationSound,
+  stopPreviewCustomAudio
 } from '../utils/notificationSounds';
-import type { NotificationSoundKey } from '../types';
+import type { CustomSoundSlot, NotificationSoundKey } from '../types';
 import { toLatinDigits } from '../utils/latinDigits';
+
+const ALLOWED_AUDIO_EXTENSIONS = new Set(['mp3', 'wav', 'ogg', 'm4a', 'webm']);
+const CUSTOM_SOUND_LIMITS: Record<
+  CustomSoundSlot,
+  { maxBytes: number; maxMb: number; maxSeconds: number }
+> = {
+  short: { maxBytes: 2 * 1024 * 1024, maxMb: 2, maxSeconds: 10 },
+  ring: { maxBytes: 5 * 1024 * 1024, maxMb: 5, maxSeconds: 60 }
+};
+
+async function inspectAudioDurationSeconds(file: File): Promise<number | null> {
+  // 1) Try HTMLAudioElement metadata first (fast, low memory)
+  const viaElement = await new Promise<number | null>((resolve) => {
+    if (typeof window === 'undefined') {
+      resolve(null);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const audio = new Audio();
+    audio.preload = 'metadata';
+    let settled = false;
+    const finish = (val: number | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      URL.revokeObjectURL(url);
+      resolve(val);
+    };
+    const timer = window.setTimeout(() => finish(null), 4000);
+    audio.onloadedmetadata = () => {
+      const d = audio.duration;
+      finish(Number.isFinite(d) && d > 0 ? d : null);
+    };
+    audio.onerror = () => finish(null);
+    audio.src = url;
+  });
+
+  if (viaElement !== null) return viaElement;
+
+  // 2) Fallback: AudioContext.decodeAudioData
+  try {
+    const Ctor =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return null;
+    const ctx = new Ctor();
+    try {
+      const arr = await file.arrayBuffer();
+      const decoded = await ctx.decodeAudioData(arr.slice(0));
+      return Number.isFinite(decoded.duration) && decoded.duration > 0 ? decoded.duration : null;
+    } finally {
+      ctx.close().catch(() => {});
+    }
+  } catch {
+    return null;
+  }
+}
 
 interface NotificationSoundSettingsPanelProps {
   compact?: boolean;
@@ -35,6 +98,8 @@ export const NotificationSoundSettingsPanel: React.FC<NotificationSoundSettingsP
     isLoadingPreferences,
     isSavingPreferences,
     updatePreferences,
+    uploadCustomSound,
+    deleteCustomSound,
     pushStatus,
     pushSubscribedCount,
     pushBusy,
@@ -49,6 +114,9 @@ export const NotificationSoundSettingsPanel: React.FC<NotificationSoundSettingsP
     type: 'success' | 'warning' | 'danger';
     text: string;
   } | null>(null);
+  const [uploadingSlot, setUploadingSlot] = useState<CustomSoundSlot | null>(null);
+  const [deletingSlot, setDeletingSlot] = useState<CustomSoundSlot | null>(null);
+  const [customSoundError, setCustomSoundError] = useState<string>('');
   const volumeSaveTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -118,6 +186,91 @@ export const NotificationSoundSettingsPanel: React.FC<NotificationSoundSettingsP
       return;
     }
     playNotificationSound(soundKey, volumeDraft);
+  };
+
+  const handleUploadCustomSound = async (
+    slot: CustomSoundSlot,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setCustomSoundError('');
+    const limits = CUSTOM_SOUND_LIMITS[slot];
+    const ext = file.name.includes('.') ? file.name.split('.').pop()?.toLowerCase() || '' : '';
+    if (!ALLOWED_AUDIO_EXTENSIONS.has(ext)) {
+      const msg = 'صيغة الملف غير مدعومة. الصيغ المسموحة فقط: .mp3, .wav, .ogg, .m4a, .webm';
+      setCustomSoundError(msg);
+      addFlashMessage(msg, 'warning');
+      return;
+    }
+
+    if (file.size > limits.maxBytes) {
+      const msg = `حجم الملف يتجاوز الحد الأقصى المسموح (${toLatinDigits(limits.maxMb)} MB).`;
+      setCustomSoundError(msg);
+      addFlashMessage(msg, 'warning');
+      return;
+    }
+
+    setUploadingSlot(slot);
+    try {
+      const durationSec = await inspectAudioDurationSeconds(file);
+      if (durationSec !== null && durationSec > limits.maxSeconds + 0.4) {
+        const msg = `مدة الملف الصوتي (${toLatinDigits(durationSec.toFixed(1))} ثانية) تتجاوز الحد المسموح (${toLatinDigits(limits.maxSeconds)} ثانية). يرجى اختيار مقطع أقصر.`;
+        setCustomSoundError(msg);
+        addFlashMessage(msg, 'warning');
+        return;
+      }
+
+      await uploadCustomSound(slot, file, durationSec ?? undefined);
+      const slotLabel = slot === 'short' ? 'نغمة الإشعارات المخصصة' : 'رنة الاستدعاء المخصصة (Buzz)';
+      addFlashMessage(`تم رفع وحفظ ${slotLabel} بنجاح — يمكنك الآن اختيارها من القائمة أعلاه`, 'success');
+    } catch (err: any) {
+      const msg = err?.message || 'تعذر رفع الملف الصوتي المخصص.';
+      setCustomSoundError(msg);
+      addFlashMessage(msg, 'danger');
+    } finally {
+      setUploadingSlot(null);
+    }
+  };
+
+  const handleDeleteCustomSound = async (slot: CustomSoundSlot) => {
+    const slotLabel = slot === 'short' ? 'نغمة الإشعارات المخصصة' : 'رنة الاستدعاء المخصصة (Buzz)';
+    if (!window.confirm(`هل أنت متأكد من حذف ${slotLabel}؟`)) return;
+    setCustomSoundError('');
+    setDeletingSlot(slot);
+    try {
+      await deleteCustomSound(slot);
+      addFlashMessage(`تم حذف ${slotLabel} بنجاح`, 'info');
+    } catch (err: any) {
+      const msg = err?.message || 'تعذر حذف الملف الصوتي.';
+      setCustomSoundError(msg);
+      addFlashMessage(msg, 'danger');
+    } finally {
+      setDeletingSlot(null);
+    }
+  };
+
+  const getToneOptionsForField = (field: 'chat_sound' | 'task_sound' | 'buzz_sound') => {
+    const opts = NOTIFICATION_SOUND_OPTIONS.map((o) => ({ key: o.key, label: o.label }));
+    const hasShort = Boolean(preferences.has_custom_short_sound);
+    const hasRing = Boolean(preferences.has_custom_ring_sound);
+    const shortName = preferences.custom_short_sound_name
+      ? `🎵 نغمتي المخصصة (${preferences.custom_short_sound_name})`
+      : '🎵 نغمة إشعار مخصصة';
+    const ringName = preferences.custom_ring_sound_name
+      ? `🎵 رنتي المخصصة (${preferences.custom_ring_sound_name})`
+      : '🎵 رنة استدعاء مخصصة';
+
+    if (field === 'buzz_sound') {
+      if (hasRing) opts.unshift({ key: 'custom_ring', label: ringName });
+      if (hasShort) opts.push({ key: 'custom_short', label: shortName });
+    } else {
+      if (hasShort) opts.unshift({ key: 'custom_short', label: shortName });
+      if (hasRing) opts.push({ key: 'custom_ring', label: ringName });
+    }
+    return opts;
   };
 
   const statusPill = (() => {
@@ -415,7 +568,7 @@ export const NotificationSoundSettingsPanel: React.FC<NotificationSoundSettingsP
                     }}
                     className="flex-1 sm:w-52 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
                   >
-                    {NOTIFICATION_SOUND_OPTIONS.map((opt) => (
+                    {getToneOptionsForField(row.field).map((opt) => (
                       <option key={opt.key} value={opt.key}>
                         {opt.label}
                       </option>
@@ -434,6 +587,147 @@ export const NotificationSoundSettingsPanel: React.FC<NotificationSoundSettingsP
               </div>
             );
           })}
+        </div>
+
+        {/* Custom Per-User Audio Uploads Card */}
+        <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] space-y-3">
+          <div className="flex items-start justify-between gap-2 flex-wrap">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <div className="p-2 rounded-xl bg-indigo-50 dark:bg-[#8ab4f8]/15 border border-indigo-200 dark:border-[#8ab4f8]/30 text-indigo-600 dark:text-[#8ab4f8] shrink-0">
+                <Music className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
+                  أصواتك المخصصة (رفع ملف صوتي)
+                </h4>
+                <p className="text-[11px] text-slate-500 dark:text-[#c4c7c5] mt-0.5 leading-relaxed">
+                  ارفع نغماتك الخاصة (MP3, WAV, OGG, M4A, WebM) محفوظة لحسابك الشخصي فقط، ثم اخترها من القوائم أعلاه.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={stopPreviewCustomAudio}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] text-[10px] font-bold text-slate-600 dark:text-[#c4c7c5] hover:bg-slate-100 dark:hover:bg-[#333539] transition cursor-pointer shrink-0"
+              title="إيقاف معاينة الصوت المخصص"
+            >
+              <Square className="w-3 h-3" />
+              <span>إيقاف المعاينة</span>
+            </button>
+          </div>
+
+          {customSoundError && (
+            <div className="flex items-start gap-2 p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-[11px] font-bold text-rose-700 dark:text-rose-300">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{customSoundError}</span>
+            </div>
+          )}
+
+          <div className="space-y-2.5">
+            {(
+              [
+                {
+                  slot: 'short' as CustomSoundSlot,
+                  soundKey: 'custom_short' as NotificationSoundKey,
+                  title: 'نغمة إشعار مخصصة (للشات / المهام)',
+                  subtitle: 'حتى 10 ثواني · حد أقصى 2 MB',
+                  hasFile: Boolean(preferences.has_custom_short_sound),
+                  fileName: preferences.custom_short_sound_name || ''
+                },
+                {
+                  slot: 'ring' as CustomSoundSlot,
+                  soundKey: 'custom_ring' as NotificationSoundKey,
+                  title: 'رنة استدعاء مخصصة (Buzz)',
+                  subtitle: 'حتى 60 ثانية · حد أقصى 5 MB',
+                  hasFile: Boolean(preferences.has_custom_ring_sound),
+                  fileName: preferences.custom_ring_sound_name || ''
+                }
+              ] as const
+            ).map((item) => {
+              const isUploading = uploadingSlot === item.slot;
+              const isDeleting = deletingSlot === item.slot;
+              const busy = isUploading || isDeleting;
+              return (
+                <div
+                  key={item.slot}
+                  className="p-3 rounded-xl bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-black text-slate-900 dark:text-[#e3e3e3]">
+                      {item.title}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-[#8e918f] mt-0.5">
+                      {item.subtitle}
+                    </p>
+                    {item.hasFile && (
+                      <span className="inline-flex items-center gap-1.5 mt-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 max-w-full truncate">
+                        <Music className="w-3 h-3 shrink-0" />
+                        <span className="truncate">{item.fileName || 'ملف صوتي مخصص'}</span>
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center flex-wrap gap-2 shrink-0">
+                    <label
+                      className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black text-white transition cursor-pointer ${
+                        busy
+                          ? 'bg-slate-400 dark:bg-slate-600 cursor-wait'
+                          : 'bg-indigo-600 hover:bg-indigo-700'
+                      }`}
+                    >
+                      {isUploading ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {isUploading
+                          ? 'جارٍ الرفع...'
+                          : item.hasFile
+                            ? 'تغيير الملف'
+                            : 'رفع ملف صوتي'}
+                      </span>
+                      <input
+                        type="file"
+                        accept=".mp3,.wav,.ogg,.m4a,.webm,audio/*"
+                        disabled={busy}
+                        onChange={(e) => handleUploadCustomSound(item.slot, e)}
+                        className="hidden"
+                      />
+                    </label>
+
+                    {item.hasFile && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleTestSound(item.soundKey)}
+                          className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition cursor-pointer disabled:opacity-50"
+                          title="تجربة الصوت المخصص"
+                        >
+                          <span>▶ تجربة</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleDeleteCustomSound(item.slot)}
+                          className="inline-flex items-center justify-center p-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/70 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800/60 transition cursor-pointer disabled:opacity-50"
+                          title="حذف الصوت المخصص"
+                        >
+                          {isDeleting ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Trash2 className="w-4 h-4" />
+                          )}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
 
         {/* In-App Visual Toast Banner Toggle */}

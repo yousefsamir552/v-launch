@@ -22,14 +22,17 @@ import {
   Pencil,
   Check,
   X,
-  Star,
   Factory,
   LayoutGrid,
   PanelLeft,
   Palette,
   Search,
   Keyboard,
-  Bell
+  Bell,
+  Database,
+  Download,
+  Layers,
+  Loader2
 } from 'lucide-react';
 import {
   NavigationMode,
@@ -43,6 +46,8 @@ import { RoleManagementSection, DEFAULT_PERMISSIONS } from './RoleManagementSect
 import { AccessoryGroupsManager } from './AccessoryGroupsManager';
 import { FactoryBrandsSection } from './FactoryBrandsSection';
 import { NotificationSoundSettingsPanel } from './NotificationSoundSettingsPanel';
+import { CustomIconsManagerSection } from './CustomIconsManagerSection';
+import { toLatinDigits } from '../utils/latinDigits';
 
 interface SettingsViewProps {
   onOpenLogs: () => void;
@@ -55,6 +60,7 @@ type SettingsTab =
   | 'users'
   | 'roles'
   | 'global_settings'
+  | 'accessory_groups'
   | 'sizes_suppliers'
   | 'nav_customization'
   | 'search_shortcuts';
@@ -124,13 +130,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const hasSizesOrSuppliersPerm = canManageSizes() || canManageSuppliers();
   const hasAuditLogsPerm = canViewAuditLogs();
   const hasNavCustomizePerm = canCustomizeNavigation();
-  const hasAnyAdminSettingsPerm =
-    hasUsersPerm ||
-    hasRolesPerm ||
-    hasGlobalSettingsPerm ||
-    hasSizesOrSuppliersPerm ||
-    hasAuditLogsPerm ||
-    hasNavCustomizePerm;
 
   const [activeTab, setActiveTab] = useState<SettingsTab>(() => {
     if (canManageUsers()) return 'users';
@@ -235,8 +234,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     globalSettings.internal_message_templates || []
   );
   const [newInternalTemplate, setNewInternalTemplate] = useState('');
-  // مدير الأدوات العامة (مجموعات الإكسسوارات + المفضلة) يُفتح كمودال مستقل.
-  const [accessoryManagerOpen, setAccessoryManagerOpen] = useState(false);
 
   useEffect(() => {
     setSiteName(globalSettings.site_name || 'نظام إدارة المصنع');
@@ -478,9 +475,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   // -------------------------------------------------------------------------
-  // تصدير نسخة احتياطية كاملة (ZIP يضم كل أوراق Excel المتاحة للمستخدم)
+  // تصدير نسخة احتياطية كاملة (Excel / ZIP + Full Database Backup)
   // -------------------------------------------------------------------------
   const [backupBusy, setBackupBusy] = useState(false);
+  const [dbBackupBusy, setDbBackupBusy] = useState(false);
 
   const handleExportFullBackup = async () => {
     setBackupBusy(true);
@@ -488,6 +486,35 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       await exportFullBackupZip();
     } finally {
       setBackupBusy(false);
+    }
+  };
+
+  const handleDownloadDatabaseBackup = async () => {
+    if (dbBackupBusy) return;
+    setDbBackupBusy(true);
+    try {
+      const { blob, filename, format } = await api.downloadDatabaseBackup();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+      const sizeKb = Math.max(1, Math.round(blob.size / 1024));
+      const formatLabel = format === 'pg-custom-dump' ? 'PostgreSQL Dump' : 'Django JSON GZip';
+      addFlashMessage(
+        `تم تحميل النسخة الاحتياطية الكاملة لقاعدة البيانات بنجاح (${filename} • ${toLatinDigits(sizeKb)} KB • ${formatLabel})`,
+        'success'
+      );
+    } catch (err: any) {
+      addFlashMessage(
+        err?.message || 'تعذر تحميل النسخة الاحتياطية لقاعدة البيانات.',
+        'danger'
+      );
+    } finally {
+      setDbBackupBusy(false);
     }
   };
 
@@ -693,6 +720,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </button>
           )}
 
+          {hasGlobalSettingsPerm && (
+            <button
+              onClick={() => setActiveTab('accessory_groups')}
+              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                activeTab === 'accessory_groups'
+                  ? 'bg-amber-600 text-white shadow-xs'
+                  : 'text-amber-700 dark:text-amber-300 hover:text-amber-900 dark:hover:text-amber-200 hover:bg-amber-50 dark:hover:bg-amber-950/50 font-bold'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>مجموعات الإكسسوارات</span>
+              <span
+                className={`px-1.5 py-0.2 text-[10px] rounded-full font-mono ${
+                  activeTab === 'accessory_groups'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200'
+                }`}
+              >
+                {toLatinDigits((globalSettings.accessory_groups || []).length)}
+              </span>
+            </button>
+          )}
+
           {hasSizesOrSuppliersPerm && (
             <button
               onClick={() => setActiveTab('sizes_suppliers')}
@@ -745,198 +795,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </div>
 
-      {/* Backup & Selective Factory Reset (Admin Settings Only) */}
-      {hasAnyAdminSettingsPerm && (
-      <div className="grid gap-4 lg:grid-cols-2">
-        {/* Full backup (permission-aware) */}
-        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-emerald-200 dark:border-emerald-800/60 shadow-xs p-5 space-y-3">
-          <div className="flex items-start gap-3">
-            <div className="p-2.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
-              <FileText className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">نسخة احتياطية كاملة (Excel / ZIP)</h3>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 leading-relaxed mt-1">
-                تنزيل حزمة ZIP تضم كل الأقسام المتاحة لك كملفات CSV تُفتح في Excel. أعمدة الأسعار
-                والرواتب تُخفى تلقائياً بحسب صلاحياتك.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={handleExportFullBackup}
-            disabled={backupBusy}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-black shadow-xs transition disabled:opacity-60 cursor-pointer"
-          >
-            <FileText className="w-4 h-4" />
-            <span>{backupBusy ? 'جارٍ تجهيز النسخة...' : '📊 تصدير نسخة احتياطية كاملة'}</span>
-          </button>
-        </div>
-
-        {/* فحص واسترداد خامات الموديلات المحذوفة سابقاً — sudo / مدير النظام */}
-        {(isSudo || canManagePermissions()) && (
-          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-indigo-200 dark:border-indigo-800/60 shadow-xs p-5 space-y-3">
-            <div className="flex items-start gap-3">
-              <div className="p-2.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400">
-                <RotateCcw className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">
-                  استرداد خامات الموديلات المحذوفة سابقاً
-                </h3>
-                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 leading-relaxed mt-1">
-                  فحص آمن للموديلات المحذوفة سابقاً وإعادة ما صُرف فعلياً من قماش وإكسسوارات
-                  إلى المخزن. لا يُكرَّر الاسترداد أبداً حتى عند الضغط أكثر من مرة.
-                </p>
-              </div>
-            </div>
-
-            {refundReport && (
-              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 p-3 space-y-2 max-h-60 overflow-y-auto">
-                <p className="text-[11px] font-black text-slate-700 dark:text-slate-200">
-                  نتيجة الفحص: {refundReport.total_models_refunded ?? 0} موديل تم استرداد أرصدته
-                  {Number(refundReport.total_deleted_models ?? 0) > 0
-                    ? ` (من إجمالي ${refundReport.total_deleted_models} موديل محذوف)`
-                    : ''}
-                </p>
-                {(refundReport.refunded_models || []).map((m: any) => (
-                  <div
-                    key={m.model_id || m.model_code}
-                    className="border border-slate-200 dark:border-slate-800 rounded-lg p-2 space-y-0.5"
-                  >
-                    <p className="text-[11px] font-black text-slate-800 dark:text-slate-100">{m.model_code}</p>
-                    {(m.fabric_details || []).map((f: any) => (
-                      <p
-                        key={`fab-${m.model_code}-${f.color_id}`}
-                        className="text-[10px] font-semibold text-slate-600 dark:text-slate-300"
-                      >
-                        قماش: {f.fabric_name} ({f.color_code}) +{f.quantity} {f.unit}
-                      </p>
-                    ))}
-                    {(m.accessory_details || []).map((a: any) => (
-                      <p
-                        key={`acc-${m.model_code}-${a.accessory_id}`}
-                        className="text-[10px] font-semibold text-slate-600 dark:text-slate-300"
-                      >
-                        إكسسوار: {a.accessory_name} ({a.accessory_code}) +{a.quantity} {a.unit}
-                      </p>
-                    ))}
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={handleRefundDeletedInventory}
-              disabled={refundBusy}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-md transition disabled:opacity-60 cursor-pointer"
-            >
-              <RotateCcw className="w-4 h-4" />
-              <span>
-                {refundBusy
-                  ? 'جارٍ الفحص والاسترداد...'
-                  : '↩️ فحص واسترداد خامات الموديلات المحذوفة سابقاً'}
-              </span>
-            </button>
-          </div>
-        )}
-
-        {/* Selective factory reset — sudo only */}
-        {isSudo && (
-          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-rose-200 dark:border-rose-800/60 shadow-xs p-5 space-y-3">
-            <div className="flex items-start gap-3">
-              <div className="p-2.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400">
-                <RotateCcw className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">تصفير بيانات المصنع (Sudo فقط)</h3>
-                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 leading-relaxed mt-1">
-                  حذف نهائي وانتقائي للبيانات المحددة داخل معاملة واحدة. لا يمكن التراجع — خذ نسخة
-                  احتياطية أولاً.
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-2 max-h-64 overflow-y-auto pe-1">
-              <label className="flex items-center gap-2 text-[11px] font-black text-slate-700 dark:text-slate-200 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={resetSections.length === FACTORY_RESET_OPTIONS.length}
-                  onChange={(e) =>
-                    setResetSections(
-                      e.target.checked ? FACTORY_RESET_OPTIONS.map((option) => option.key) : []
-                    )
-                  }
-                  className="w-3.5 h-3.5 accent-rose-600"
-                />
-                تحديد الكل ({FACTORY_RESET_OPTIONS.length} أقسام)
-              </label>
-              {FACTORY_RESET_OPTIONS.map((option) => (
-                <label
-                  key={option.key}
-                  className="flex items-start gap-2 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition cursor-pointer"
-                >
-                  <input
-                    type="checkbox"
-                    checked={resetSections.includes(option.key)}
-                    onChange={() => toggleResetSection(option.key)}
-                    className="mt-0.5 w-3.5 h-3.5 accent-rose-600"
-                  />
-                  <span>
-                    <span className="block text-[11px] font-black text-slate-800 dark:text-slate-100">{option.label}</span>
-                    <span className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400">{option.hint}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-black text-slate-700 dark:text-slate-200 mb-1">
-                للتأكيد اكتب كلمة «تأكيد»
-              </label>
-              <input
-                type="text"
-                value={resetConfirmText}
-                onChange={(e) => setResetConfirmText(e.target.value)}
-                placeholder="تأكيد"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-rose-200 dark:border-rose-800/60 bg-rose-50/40 dark:bg-rose-950/40 text-xs font-black text-rose-800 dark:text-rose-300 focus:ring-2 focus:ring-rose-200 dark:focus:ring-rose-900/40 focus:outline-hidden"
-              />
-            </div>
-
-            {resetSummary && (
-              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 p-3 space-y-1">
-                <p className="text-[11px] font-black text-slate-700 dark:text-slate-200">نتيجة آخر تصفير:</p>
-                {Object.entries(resetSummary).map(([label, count]) => (
-                  <p
-                    key={label}
-                    className="text-[10px] font-semibold text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2"
-                  >
-                    <span>{label}</span>
-                    <span className="font-black text-slate-900 dark:text-slate-100">{count}</span>
-                  </p>
-                ))}
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={handleFactoryReset}
-              disabled={
-                resetBusy || resetSections.length === 0 || resetConfirmText.trim() !== 'تأكيد'
-              }
-              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-black shadow-md transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-            >
-              <Lock className="w-4 h-4" />
-              <span>{resetBusy ? 'جارٍ التنفيذ...' : '🗑️ تنفيذ التصفير المحدد'}</span>
-            </button>
-          </div>
-        )}
-      </div>
-      )}
-
       {/* Personal Notifications & Sound Center (Visible to all logged-in users & Sudo) */}
       {activeTab === 'notifications_sound' && <NotificationSoundSettingsPanel />}
+
+      {/* Tab: Accessory Groups & Quick Favorites (Dedicated Tab) */}
+      {activeTab === 'accessory_groups' && hasGlobalSettingsPerm && (
+        <AccessoryGroupsManager open mode="inline" onClose={() => {}} />
+      )}
 
       {/* Tab 1: Roles Management */}
       {activeTab === 'roles' && hasRolesPerm && <RoleManagementSection />}
@@ -944,6 +809,91 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Tab 2: Global Site Settings & General Tools */}
       {activeTab === 'global_settings' && hasGlobalSettingsPerm && (
         <div className="space-y-6">
+          {/* Section 1: Backups (Excel ZIP + Full Restorable Database Snapshot side-by-side) */}
+          <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/80 dark:border-[#3c4043] shadow-xs p-5 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 shrink-0">
+                <Database className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-[#e3e3e3]">
+                  النسخ الاحتياطية (Backups)
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-[#c4c7c5] mt-0.5">
+                  احتفظ بنسخة Excel للمراجعة السريعة أو حمّل لقطة كاملة وقابلة للاسترجاع لجميع جداول قاعدة البيانات بضغطة واحدة.
+                </p>
+              </div>
+            </div>
+
+            <div className={`grid gap-4 ${isSudo || canManagePermissions() ? 'md:grid-cols-2' : 'grid-cols-1'}`}>
+              {/* Existing Excel / ZIP Backup */}
+              <div className="rounded-2xl bg-slate-50 dark:bg-[#28292c] border border-emerald-200/80 dark:border-[#3c4043] p-4 flex flex-col justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 shrink-0">
+                    <FileText className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
+                      نسخة احتياطية كاملة (Excel / ZIP)
+                    </h4>
+                    <p className="text-[11px] font-semibold text-slate-500 dark:text-[#c4c7c5] leading-relaxed mt-1">
+                      تنزيل حزمة ZIP تضم كل الأقسام المتاحة لك كملفات CSV تُفتح في Excel. أعمدة الأسعار والرواتب تُخفى تلقائياً بحسب صلاحياتك.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleExportFullBackup}
+                  disabled={backupBusy}
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-[#1e1f20] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-100 dark:hover:bg-[#333539] text-xs font-black shadow-2xs transition disabled:opacity-60 cursor-pointer"
+                >
+                  {backupBusy ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <FileText className="w-4 h-4" />
+                  )}
+                  <span>{backupBusy ? 'جارٍ تجهيز النسخة...' : '📊 تصدير نسخة احتياطية كاملة (Excel)'}</span>
+                </button>
+              </div>
+
+              {/* New Full Database Backup Download (Sudo / Full Admin only) */}
+              {(isSudo || canManagePermissions()) && (
+                <div className="rounded-2xl bg-slate-50 dark:bg-[#28292c] border border-indigo-200/90 dark:border-[#8ab4f8]/30 p-4 flex flex-col justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <div className="p-2 rounded-xl bg-indigo-50 dark:bg-[#8ab4f8]/15 text-indigo-600 dark:text-[#8ab4f8] shrink-0">
+                      <Database className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
+                        نسخة احتياطية كاملة لقاعدة البيانات (Database Backup)
+                      </h4>
+                      <p className="text-[11px] font-semibold text-slate-500 dark:text-[#c4c7c5] leading-relaxed mt-1">
+                        تنزيل لقطة كاملة وقابلة للاسترجاع لـ 100% من جداول قاعدة البيانات (PostgreSQL Dump أو Django GZip Snapshot) وتسجيل العملية تلقائياً في سجل التدقيق.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleDownloadDatabaseBackup}
+                    disabled={dbBackupBusy}
+                    className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-sm transition disabled:opacity-60 cursor-pointer"
+                  >
+                    {dbBackupBusy ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Download className="w-4 h-4" />
+                    )}
+                    <span>
+                      {dbBackupBusy
+                        ? 'جارٍ إنشاء وتحميل نسخة الداتابيز...'
+                        : 'تحميل نسخة كاملة للداتابيز (Database Backup)'}
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
         <form onSubmit={handleSaveGlobalSettings} className="space-y-6">
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
@@ -953,10 +903,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
                 <div className="min-w-0">
                   <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100">
-                    الإعدادات والأدوات العامة (Global Settings & General Tools)
+                    الإعدادات والأدوات العامة
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    تحكم ديناميكي في هوية الموقع، نصوص الرسائل، واختيار الإكسسوارات المفضلة/الدائمة للاستخدام السريع في التصميم.
+                    تحكم ديناميكي في هوية الموقع، الشعار، الفوتر، ونصوص الرسائل الجاهزة.
                   </p>
                 </div>
               </div>
@@ -1075,34 +1025,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   />
                 </div>
               </div>
-            </div>
-
-            {/* Part B: General Tools - entry point to the dedicated manager (groups + favorites) */}
-            <div className="bg-amber-50/40 dark:bg-amber-950/40 rounded-3xl p-5 border border-amber-200/90 dark:border-amber-800/60 space-y-4">
-              <div className="flex items-center justify-between flex-wrap gap-2">
-                <div>
-                  <h4 className="font-extrabold text-sm text-amber-950 dark:text-amber-200 flex items-center gap-2">
-                    <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
-                    <span>🛠️ الأدوات العامة ومجموعات الإكسسوارات</span>
-                  </h4>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-                    أدِر الإكسسوارات المفضلة (الأزرار السريعة) ومجموعات الأدوات الجاهزة (مثل تيكتات بيبي مقاسات 2-5) من شاشة مخصصة واحدة، لتظهر كأزرار إضافة سريعة داخل شاشة التصميم.
-                  </p>
-                </div>
-                <span className="px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-800/60 text-xs font-black">
-                  {(globalSettings.accessory_groups || []).length} مجموعة •{' '}
-                  {(globalSettings.favorite_accessory_ids || []).length} أداة مفضلة
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setAccessoryManagerOpen(true)}
-                className="w-full sm:w-auto px-5 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Sliders className="w-4 h-4" />
-                <span>فتح مدير الأدوات العامة والمجموعات</span>
-              </button>
             </div>
 
             {/* Part C: Message Templates & Default Sewing Print Instructions */}
@@ -1247,14 +1169,172 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </form>
         <FactoryBrandsSection />
+        <CustomIconsManagerSection />
+
+        {/* Advanced Admin Maintenance Tools (Refund Deleted Inventory + Sudo Factory Reset) */}
+        {(isSudo || canManagePermissions()) && (
+          <div className="grid gap-4 lg:grid-cols-2">
+            {/* فحص واسترداد خامات الموديلات المحذوفة سابقاً — sudo / مدير النظام */}
+            <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-indigo-200 dark:border-[#3c4043] shadow-xs p-5 space-y-3">
+              <div className="flex items-start gap-3">
+                <div className="p-2.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-[#8ab4f8]">
+                  <RotateCcw className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
+                    استرداد خامات الموديلات المحذوفة سابقاً
+                  </h3>
+                  <p className="text-[11px] font-semibold text-slate-500 dark:text-[#c4c7c5] leading-relaxed mt-1">
+                    فحص آمن للموديلات المحذوفة سابقاً وإعادة ما صُرف فعلياً من قماش وإكسسوارات
+                    إلى المخزن. لا يُكرَّر الاسترداد أبداً حتى عند الضغط أكثر من مرة.
+                  </p>
+                </div>
+              </div>
+
+              {refundReport && (
+                <div className="rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-3 space-y-2 max-h-60 overflow-y-auto">
+                  <p className="text-[11px] font-black text-slate-700 dark:text-[#e3e3e3]">
+                    نتيجة الفحص: {toLatinDigits(refundReport.total_models_refunded ?? 0)} موديل تم استرداد أرصدته
+                    {Number(refundReport.total_deleted_models ?? 0) > 0
+                      ? ` (من إجمالي ${toLatinDigits(refundReport.total_deleted_models)} موديل محذوف)`
+                      : ''}
+                  </p>
+                  {(refundReport.refunded_models || []).map((m: any) => (
+                    <div
+                      key={m.model_id || m.model_code}
+                      className="border border-slate-200 dark:border-[#3c4043] rounded-lg p-2 space-y-0.5"
+                    >
+                      <p className="text-[11px] font-black text-slate-800 dark:text-[#e3e3e3]">{m.model_code}</p>
+                      {(m.fabric_details || []).map((f: any) => (
+                        <p
+                          key={`fab-${m.model_code}-${f.color_id}`}
+                          className="text-[10px] font-semibold text-slate-600 dark:text-[#c4c7c5]"
+                        >
+                          قماش: {f.fabric_name} ({f.color_code}) +{toLatinDigits(f.quantity)} {f.unit}
+                        </p>
+                      ))}
+                      {(m.accessory_details || []).map((a: any) => (
+                        <p
+                          key={`acc-${m.model_code}-${a.accessory_id}`}
+                          className="text-[10px] font-semibold text-slate-600 dark:text-[#c4c7c5]"
+                        >
+                          إكسسوار: {a.accessory_name} ({a.accessory_code}) +{toLatinDigits(a.quantity)} {a.unit}
+                        </p>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={handleRefundDeletedInventory}
+                disabled={refundBusy}
+                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-md transition disabled:opacity-60 cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>
+                  {refundBusy
+                    ? 'جارٍ الفحص والاسترداد...'
+                    : '↩️ فحص واسترداد خامات الموديلات المحذوفة سابقاً'}
+                </span>
+              </button>
+            </div>
+
+            {/* Selective factory reset — sudo only */}
+            {isSudo && (
+              <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-rose-200 dark:border-rose-800/60 shadow-xs p-5 space-y-3">
+                <div className="flex items-start gap-3">
+                  <div className="p-2.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400">
+                    <RotateCcw className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">تصفير بيانات المصنع (Sudo فقط)</h3>
+                    <p className="text-[11px] font-semibold text-slate-500 dark:text-[#c4c7c5] leading-relaxed mt-1">
+                      حذف نهائي وانتقائي للبيانات المحددة داخل معاملة واحدة. لا يمكن التراجع — خذ نسخة
+                      احتياطية أولاً.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-2 max-h-64 overflow-y-auto pe-1">
+                  <label className="flex items-center gap-2 text-[11px] font-black text-slate-700 dark:text-[#e3e3e3] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={resetSections.length === FACTORY_RESET_OPTIONS.length}
+                      onChange={(e) =>
+                        setResetSections(
+                          e.target.checked ? FACTORY_RESET_OPTIONS.map((option) => option.key) : []
+                        )
+                      }
+                      className="w-3.5 h-3.5 accent-rose-600"
+                    />
+                    تحديد الكل ({toLatinDigits(FACTORY_RESET_OPTIONS.length)} أقسام)
+                  </label>
+                  {FACTORY_RESET_OPTIONS.map((option) => (
+                    <label
+                      key={option.key}
+                      className="flex items-start gap-2 rounded-xl border border-slate-200 dark:border-[#3c4043] p-2.5 hover:bg-slate-50 dark:hover:bg-[#28292c] transition cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={resetSections.includes(option.key)}
+                        onChange={() => toggleResetSection(option.key)}
+                        className="mt-0.5 w-3.5 h-3.5 accent-rose-600"
+                      />
+                      <span>
+                        <span className="block text-[11px] font-black text-slate-800 dark:text-[#e3e3e3]">{option.label}</span>
+                        <span className="block text-[10px] font-semibold text-slate-500 dark:text-[#c4c7c5]">{option.hint}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-black text-slate-700 dark:text-[#e3e3e3] mb-1">
+                    للتأكيد اكتب كلمة «تأكيد»
+                  </label>
+                  <input
+                    type="text"
+                    value={resetConfirmText}
+                    onChange={(e) => setResetConfirmText(e.target.value)}
+                    placeholder="تأكيد"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-rose-200 dark:border-rose-800/60 bg-rose-50/40 dark:bg-rose-950/40 text-xs font-black text-rose-800 dark:text-rose-300 focus:ring-2 focus:ring-rose-200 dark:focus:ring-rose-900/40 focus:outline-hidden"
+                  />
+                </div>
+
+                {resetSummary && (
+                  <div className="rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-3 space-y-1">
+                    <p className="text-[11px] font-black text-slate-700 dark:text-[#e3e3e3]">نتيجة آخر تصفير:</p>
+                    {Object.entries(resetSummary).map(([label, count]) => (
+                      <p
+                        key={label}
+                        className="text-[10px] font-semibold text-slate-600 dark:text-[#c4c7c5] flex items-center justify-between gap-2"
+                      >
+                        <span>{label}</span>
+                        <span className="font-black text-slate-900 dark:text-[#e3e3e3]">{toLatinDigits(count)}</span>
+                      </p>
+                    ))}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleFactoryReset}
+                  disabled={
+                    resetBusy || resetSections.length === 0 || resetConfirmText.trim() !== 'تأكيد'
+                  }
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-black shadow-md transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  <Lock className="w-4 h-4" />
+                  <span>{resetBusy ? 'جارٍ التنفيذ...' : '🗑️ تنفيذ التصفير المحدد'}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
         </div>
       )}
-
-      {/* مدير الأدوات العامة (مجموعات الإكسسوارات + الإكسسوارات المفضلة) */}
-      <AccessoryGroupsManager
-        open={accessoryManagerOpen}
-        onClose={() => setAccessoryManagerOpen(false)}
-      />
 
       {/* Tab 3: Users Management */}
       {activeTab === 'users' && hasUsersPerm && (

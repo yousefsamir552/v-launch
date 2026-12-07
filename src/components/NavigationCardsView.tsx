@@ -28,6 +28,8 @@ import {
   reconcileCardsLayout
 } from '../utils/navCatalog';
 import { computeAccessoryShortages } from '../utils/accessoryShortages';
+import { AppIcon } from './AppIcon';
+import { navTabToIconKey } from '../utils/customIconCatalog';
 
 interface NavigationCardsViewProps {
   onNavigate: (tab: string) => void;
@@ -531,7 +533,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
           {/* Right side: Title & Greeting */}
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
-              <LayoutGrid className="w-6 h-6" />
+              <AppIcon iconKey="nav_cards" fallback={LayoutGrid} className="w-6 h-6" />
             </div>
             <div className="min-w-0">
               <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight truncate">
@@ -1048,7 +1050,11 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                             <div
                               className={`w-11 h-11 rounded-2xl ${sec.iconBg} dark:bg-slate-800 flex items-center justify-center shadow-2xs group-hover:scale-105 transition-transform`}
                             >
-                              <Icon className={`w-5 h-5 ${sec.iconColor}`} />
+                              <AppIcon
+                                iconKey={navTabToIconKey(sec.id)}
+                                fallback={Icon}
+                                className={`w-5 h-5 ${sec.iconColor}`}
+                              />
                             </div>
 
                             <div className="mt-3.5 space-y-1 w-full">
@@ -1084,7 +1090,11 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                             <div
                               className={`w-9 h-9 rounded-xl ${sec.iconBg} dark:bg-slate-800 flex items-center justify-center shrink-0`}
                             >
-                              <Icon className={`w-4 h-4 ${sec.iconColor}`} />
+                              <AppIcon
+                                iconKey={navTabToIconKey(sec.id)}
+                                fallback={Icon}
+                                className={`w-4 h-4 ${sec.iconColor}`}
+                              />
                             </div>
                             <span
                               className="p-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-400"

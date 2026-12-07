@@ -63,6 +63,11 @@ import type {
   TaskMediaUploadResponse,
   TaskUrgencyMode,
   UserNotificationPreference,
+  CustomSoundSlot,
+  CustomSoundUploadResponse,
+  CustomSoundDeleteResponse,
+  CustomUiIconItem,
+  CustomUiIconsResponse,
   WebPushConfigResponse,
   WebPushSubscribeResponse,
   WebPushUnsubscribeResponse,
@@ -2040,5 +2045,77 @@ export const api = {
     request<UserNotificationPreference>('/push/preferences/', {
       method: 'PATCH',
       body: JSON.stringify(patch)
-    })
+    }),
+
+  uploadCustomNotificationSound: (slot: CustomSoundSlot, file: File, durationSec?: number) => {
+    const form = new FormData();
+    form.append('slot', slot);
+    form.append('file', file, file.name);
+    if (durationSec !== undefined && Number.isFinite(durationSec)) {
+      form.append('duration_sec', String(Number(durationSec.toFixed(2))));
+    }
+    return requestForm<CustomSoundUploadResponse>('/push/preferences/upload-sound/', form);
+  },
+
+  deleteCustomNotificationSound: (slot: CustomSoundSlot) =>
+    request<CustomSoundDeleteResponse>(`/push/preferences/delete-sound/${slot}/`, {
+      method: 'DELETE'
+    }),
+
+  fetchCustomNotificationSoundBlob: (slot: CustomSoundSlot) =>
+    requestBlob(`/push/preferences/sound/${slot}/`),
+
+  // -------------------------------------------------------------------------
+  // Full Database Backup Download + Custom Illustrator SVG UI Icons
+  // -------------------------------------------------------------------------
+  downloadDatabaseBackup: async (): Promise<{
+    blob: Blob;
+    filename: string;
+    format: string;
+  }> => {
+    const res = await fetch(`${BASE_URL}/settings/database-backup/`, {
+      method: 'GET',
+      headers: buildAuthHeaders({ Accept: '*/*' })
+    });
+    if (!res.ok) {
+      throw new Error(await readErrorMessage(res));
+    }
+    const blob = await res.blob();
+    const disp = res.headers.get('Content-Disposition') || res.headers.get('content-disposition') || '';
+    const match = disp.match(/filename="?([^";\n]+)"?/i);
+    const format = res.headers.get('X-Backup-Format') || res.headers.get('x-backup-format') || '';
+    const fallbackName = format === 'pg-custom-dump' ? 'joneer_db_backup.dump' : 'joneer_db_backup.json.gz';
+    return {
+      blob,
+      filename: match?.[1]?.trim() || fallbackName,
+      format
+    };
+  },
+
+  getCustomIcons: () => requestWithEtag<CustomUiIconsResponse>('/settings/custom-icons/'),
+
+  uploadCustomIcon: (iconKey: string, file: File, useCurrentColor = true) => {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    form.append('use_current_color', useCurrentColor ? 'true' : 'false');
+    return requestForm<CustomUiIconItem & { icon_key: string }>(
+      `/settings/custom-icons/${encodeURIComponent(iconKey)}/`,
+      form
+    );
+  },
+
+  deleteCustomIcon: (iconKey: string) =>
+    request<{ ok: boolean; icon_key: string; deleted: boolean }>(
+      `/settings/custom-icons/${encodeURIComponent(iconKey)}/`,
+      { method: 'DELETE' }
+    ),
+
+  resetAllCustomIcons: () =>
+    request<{ ok: boolean; deleted_count: number; icons: Record<string, never> }>(
+      '/settings/custom-icons/reset-all/',
+      {
+        method: 'POST',
+        body: JSON.stringify({})
+      }
+    )
 };

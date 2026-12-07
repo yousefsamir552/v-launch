@@ -11,6 +11,7 @@ import { api } from '../api/client';
 import { useApp } from './AppContext';
 import type {
   AppNotification,
+  CustomSoundSlot,
   FiredPersonalReminder,
   InAppNotificationToast,
   InAppToastCategory,
@@ -19,10 +20,11 @@ import type {
 } from '../types';
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
-  normalizeNotificationPreferences,
+  invalidateCustomSoundCache,
   playCategoryNotificationSound,
   resetCachedNotificationPreferences,
   setCachedNotificationPreferences,
+  stopPreviewCustomAudio,
   unlockNotificationAudio
 } from '../utils/notificationSounds';
 import { showDesktopMessageNotification } from '../utils/chatSounds';
@@ -42,6 +44,12 @@ interface NotificationCenterContextValue {
   updatePreferences: (
     patch: Partial<UserNotificationPreference>
   ) => Promise<UserNotificationPreference>;
+  uploadCustomSound: (
+    slot: CustomSoundSlot,
+    file: File,
+    durationSec?: number
+  ) => Promise<UserNotificationPreference>;
+  deleteCustomSound: (slot: CustomSoundSlot) => Promise<UserNotificationPreference>;
   pushStatus: DevicePushStatus;
   pushSubscribedCount: number;
   pushBusy: boolean;
@@ -445,6 +453,44 @@ export const NotificationCenterProvider: React.FC<{ children: React.ReactNode }>
     [currentUser?.id]
   );
 
+  const uploadCustomSound = useCallback(
+    async (
+      slot: CustomSoundSlot,
+      file: File,
+      durationSec?: number
+    ): Promise<UserNotificationPreference> => {
+      setIsSavingPreferences(true);
+      try {
+        const res = await api.uploadCustomNotificationSound(slot, file, durationSec);
+        stopPreviewCustomAudio();
+        invalidateCustomSoundCache(slot);
+        const normalized = setCachedNotificationPreferences(res.preferences);
+        setPreferences(normalized);
+        return normalized;
+      } finally {
+        setIsSavingPreferences(false);
+      }
+    },
+    []
+  );
+
+  const deleteCustomSound = useCallback(
+    async (slot: CustomSoundSlot): Promise<UserNotificationPreference> => {
+      setIsSavingPreferences(true);
+      try {
+        const res = await api.deleteCustomNotificationSound(slot);
+        stopPreviewCustomAudio();
+        invalidateCustomSoundCache(slot);
+        const normalized = setCachedNotificationPreferences(res.preferences);
+        setPreferences(normalized);
+        return normalized;
+      } finally {
+        setIsSavingPreferences(false);
+      }
+    },
+    []
+  );
+
   const enableDevicePush = useCallback(async () => {
     setPushBusy(true);
     try {
@@ -509,6 +555,8 @@ export const NotificationCenterProvider: React.FC<{ children: React.ReactNode }>
       isLoadingPreferences,
       isSavingPreferences,
       updatePreferences,
+      uploadCustomSound,
+      deleteCustomSound,
       pushStatus,
       pushSubscribedCount,
       pushBusy,
@@ -529,6 +577,8 @@ export const NotificationCenterProvider: React.FC<{ children: React.ReactNode }>
       isLoadingPreferences,
       isSavingPreferences,
       updatePreferences,
+      uploadCustomSound,
+      deleteCustomSound,
       pushStatus,
       pushSubscribedCount,
       pushBusy,

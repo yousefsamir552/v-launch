@@ -1,13 +1,21 @@
 from urllib.parse import urlparse
 
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .cache_version import attach_etag, build_etag, etag_matches, not_modified_response
 from .models_auth import UserProfile
 from .models_push import (
     NOTIFICATION_SOUND_KEYS,
+    SOUND_CLASSIC_RING,
+    SOUND_CRYSTAL_CHIME,
+    SOUND_CUSTOM_RING,
+    SOUND_CUSTOM_SHORT,
+    SOUND_DOUBLE_PING,
     WebPushSubscription,
     push_owner_key,
 )
@@ -18,6 +26,11 @@ from .services_push import (
     get_or_create_vapid_config,
     send_push_to_owner,
     serialize_notification_preference,
+)
+from .storage_r2 import (
+    delete_user_sound_object,
+    read_user_custom_sound_bytes,
+    upload_user_custom_sound_file,
 )
 from .views_common import parse_bool_flag, resolve_request_user_profile
 
@@ -247,6 +260,16 @@ class PushPreferencesView(APIView):
                         },
                         status=status.HTTP_400_BAD_REQUEST,
                     )
+                if raw_val == SOUND_CUSTOM_SHORT and not pref.custom_short_sound_key:
+                    return Response(
+                        {'detail': 'يرجى رفع نغمة إشعار مخصصة أولاً قبل اختيارها.'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                if raw_val == SOUND_CUSTOM_RING and not pref.custom_ring_sound_key:
+                    return Response(
+                        {'detail': 'يرجى رفع رنة استدعاء مخصصة أولاً قبل اختيارها.'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
                 setattr(pref, field_name, raw_val)
                 update_fields.append(field_name)
 
@@ -292,3 +315,182 @@ class PushPreferencesView(APIView):
             pref.save(update_fields=update_fields)
 
         return Response(serialize_notification_preference(pref))
+
+
+class PushUploadCustomSoundView(APIView):
+    """
+    POST /api/push/preferences/upload-sound/
+    رفع ملف صوتي مخصص للمستخدم الحالي أو Sudo (مع فحص Magic Bytes والمدة والحجم على الخادم).
+    - slot='short': نغمة الشات/المهام (<= 2MB, <= 10s)
+    - slot='ring': رنة الاستدعاء Buzz (<= 5MB, <= 60s)
+    """
+
+    permission_classes = [IsAuthenticatedProfile]
+
+    def post(self, request):
+        ensure_initial_seed()
+        _, owner_key = _resolve_actor_and_owner_key(request)
+        if not owner_key:
+            return Response({'detail': 'مطلوب تسجيل الدخول.'}, status=status.HTTP_401_UNAUTHORIZED)
+
+        slot = str(request.data.get('slot') or '').strip().lower()
+        if slot not in ('short', 'ring'):
+            return Response(
+                {'detail': 'نوع الصوت غير صالح. يجب تحديد slot بقيمة short أو ring.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        uploaded = request.FILES.get('file') or request.FILES.get('audio')
+        if uploaded is None:
+            return Response(
+                {'detail': 'يرجى اختيار ملف صوتي للرفع.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        reported_duration = request.data.get('duration_sec') or request.data.get('duration')
+        try:
+            result = upload_user_custom_sound_file(
+                uploaded,
+                owner_key=owner_key,
+                slot=slot,
+                reported_duration=reported_duration,
+            )
+        except DjangoValidationError as exc:
+            msg = exc.messages[0] if getattr(exc, 'messages', None) else str(exc)
+            return Response({'detail': msg}, status=status.HTTP_400_BAD_REQUEST)
+
+        pref = get_or_create_notification_preference(owner_key)
+        if slot == 'short':
+            old_key = pref.custom_short_sound_key
+            pref.custom_short_sound_key = result['key']
+            pref.custom_short_sound_name = result['filename']
+            pref.save(update_fields=['custom_short_sound_key', 'custom_short_sound_name', 'updated_at'])
+        else:
+            old_key = pref.custom_ring_sound_key
+            pref.custom_ring_sound_key = result['key']
+            pref.custom_ring_sound_name = result['filename']
+            pref.save(update_fields=['custom_ring_sound_key', 'custom_ring_sound_name', 'updated_at'])
+
+        if old_key and old_key != result['key']:
+            delete_user_sound_object(old_key)
+
+        return Response(
+            {
+                'ok': True,
+                'slot': slot,
+                'filename': result['filename'],
+                'size': result['size'],
+                'preferences': serialize_notification_preference(pref),
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class PushDeleteCustomSoundView(APIView):
+    """DELETE /api/push/preferences/delete-sound/<slot>/ — حذف الصوت المخصص للمستخدم الحالي أو Sudo."""
+
+    permission_classes = [IsAuthenticatedProfile]
+
+    def delete(self, request, slot):
+        ensure_initial_seed()
+        _, owner_key = _resolve_actor_and_owner_key(request)
+        if not owner_key:
+            return Response({'detail': 'مطلوب تسجيل الدخول.'}, status=status.HTTP_401_UNAUTHORIZED)
+
+        slot_key = str(slot or '').strip().lower()
+        if slot_key not in ('short', 'ring'):
+            return Response(
+                {'detail': 'نوع الصوت غير صالح. المسموح فقط: short أو ring.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        pref = get_or_create_notification_preference(owner_key)
+        update_fields = []
+        if slot_key == 'short':
+            old_key = pref.custom_short_sound_key
+            pref.custom_short_sound_key = ''
+            pref.custom_short_sound_name = ''
+            update_fields.extend(['custom_short_sound_key', 'custom_short_sound_name'])
+            if pref.chat_sound == SOUND_CUSTOM_SHORT:
+                pref.chat_sound = SOUND_DOUBLE_PING
+                update_fields.append('chat_sound')
+            if pref.task_sound == SOUND_CUSTOM_SHORT:
+                pref.task_sound = SOUND_CRYSTAL_CHIME
+                update_fields.append('task_sound')
+            if pref.buzz_sound == SOUND_CUSTOM_SHORT:
+                pref.buzz_sound = SOUND_CLASSIC_RING
+                update_fields.append('buzz_sound')
+        else:
+            old_key = pref.custom_ring_sound_key
+            pref.custom_ring_sound_key = ''
+            pref.custom_ring_sound_name = ''
+            update_fields.extend(['custom_ring_sound_key', 'custom_ring_sound_name'])
+            if pref.buzz_sound == SOUND_CUSTOM_RING:
+                pref.buzz_sound = SOUND_CLASSIC_RING
+                update_fields.append('buzz_sound')
+            if pref.chat_sound == SOUND_CUSTOM_RING:
+                pref.chat_sound = SOUND_DOUBLE_PING
+                update_fields.append('chat_sound')
+            if pref.task_sound == SOUND_CUSTOM_RING:
+                pref.task_sound = SOUND_CRYSTAL_CHIME
+                update_fields.append('task_sound')
+
+        update_fields.append('updated_at')
+        pref.save(update_fields=update_fields)
+        if old_key:
+            delete_user_sound_object(old_key)
+
+        return Response({
+            'ok': True,
+            'slot': slot_key,
+            'preferences': serialize_notification_preference(pref),
+        })
+
+
+class PushServeCustomSoundView(APIView):
+    """
+    GET /api/push/preferences/sound/<slot>/
+    تقديم الملف الصوتي المخصص لصاحب الحساب المصادق عليه فقط (عزل تام لكل مستخدم و Sudo)
+    مع Cache-Control: private, max-age=86400 و ETag.
+    """
+
+    permission_classes = [IsAuthenticatedProfile]
+
+    def get(self, request, slot):
+        ensure_initial_seed()
+        _, owner_key = _resolve_actor_and_owner_key(request)
+        if not owner_key:
+            return Response({'detail': 'مطلوب تسجيل الدخول.'}, status=status.HTTP_401_UNAUTHORIZED)
+
+        slot_key = str(slot or '').strip().lower()
+        if slot_key not in ('short', 'ring'):
+            return Response(
+                {'detail': 'نوع الصوت غير صالح.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        pref = get_or_create_notification_preference(owner_key)
+        storage_key = pref.custom_short_sound_key if slot_key == 'short' else pref.custom_ring_sound_key
+        if not storage_key:
+            return Response(
+                {'detail': 'لا يوجد ملف صوتي مخصص مرفوع لهذا الحساب.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        etag = build_etag('user-sound-v1', owner_key, slot_key, storage_key)
+        if etag_matches(request, etag):
+            resp_304 = not_modified_response(etag)
+            resp_304['Cache-Control'] = 'private, max-age=86400'
+            return resp_304
+
+        try:
+            raw_bytes, content_type = read_user_custom_sound_bytes(storage_key)
+        except FileNotFoundError:
+            return Response(
+                {'detail': 'تعذر العثور على الملف الصوتي المخصص.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        resp = HttpResponse(raw_bytes, content_type=content_type)
+        resp['X-Content-Type-Options'] = 'nosniff'
+        return attach_etag(resp, etag, cache_control='private, max-age=86400')

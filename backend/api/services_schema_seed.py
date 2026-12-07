@@ -1153,6 +1153,10 @@ def ensure_schema_columns():
                         show_in_app_toasts boolean NOT NULL DEFAULT {bool_true},
                         push_enabled boolean NOT NULL DEFAULT {bool_true},
                         include_automated_in_task_badge boolean NOT NULL DEFAULT {bool_false},
+                        custom_short_sound_key varchar(255) NOT NULL DEFAULT '',
+                        custom_short_sound_name varchar(120) NOT NULL DEFAULT '',
+                        custom_ring_sound_key varchar(255) NOT NULL DEFAULT '',
+                        custom_ring_sound_name varchar(120) NOT NULL DEFAULT '',
                         updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
                     );
                 ''')
@@ -1163,6 +1167,33 @@ def ensure_schema_columns():
                     cursor.execute(
                         f'ALTER TABLE api_usernotificationpreference ADD COLUMN include_automated_in_task_badge boolean NOT NULL DEFAULT {bool_false};'
                     )
+                for col_name, col_len in (
+                    ('custom_short_sound_key', 255),
+                    ('custom_short_sound_name', 120),
+                    ('custom_ring_sound_key', 255),
+                    ('custom_ring_sound_name', 120),
+                ):
+                    if col_name not in cols:
+                        cursor.execute(
+                            f"ALTER TABLE api_usernotificationpreference ADD COLUMN {col_name} varchar({col_len}) NOT NULL DEFAULT '';"
+                        )
+
+            if 'api_customuiicon' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_customuiicon (
+                        id {pk_def},
+                        icon_key varchar(80) NOT NULL UNIQUE,
+                        svg_content text NOT NULL DEFAULT '',
+                        use_current_color boolean NOT NULL DEFAULT {bool_true},
+                        updated_by_name varchar(150) NOT NULL DEFAULT '',
+                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                ''')
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_customuiicon_icon_key_idx '
+                    'ON api_customuiicon (icon_key);'
+                )
+                table_names.append('api_customuiicon')
 
             if 'api_dismissednotificationkey' not in table_names:
                 cursor.execute(f'''

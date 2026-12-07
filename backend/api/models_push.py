@@ -10,6 +10,8 @@ SOUND_SHARP_BELL = 'sharp_bell'
 SOUND_URGENT_ALERT = 'urgent_alert'
 SOUND_CLASSIC_RING = 'classic_ring'
 SOUND_SILENT = 'silent'
+SOUND_CUSTOM_SHORT = 'custom_short'
+SOUND_CUSTOM_RING = 'custom_ring'
 
 NOTIFICATION_SOUND_CHOICES = [
     (SOUND_CRYSTAL_CHIME, 'نغمة كريستال واضحة'),
@@ -18,6 +20,8 @@ NOTIFICATION_SOUND_CHOICES = [
     (SOUND_URGENT_ALERT, 'تنبيه عاجل قوي'),
     (SOUND_CLASSIC_RING, 'رنة استدعاء طويلة'),
     (SOUND_SILENT, 'صامت (بدون صوت)'),
+    (SOUND_CUSTOM_SHORT, 'نغمة إشعار مخصصة'),
+    (SOUND_CUSTOM_RING, 'رنة استدعاء مخصصة'),
 ]
 NOTIFICATION_SOUND_KEYS = [key for key, _ in NOTIFICATION_SOUND_CHOICES]
 NOTIFICATION_SOUND_LABELS = dict(NOTIFICATION_SOUND_CHOICES)
@@ -138,6 +142,30 @@ class UserNotificationPreference(models.Model):
     include_automated_in_task_badge = models.BooleanField(
         default=False,
         verbose_name='تضمين المهام التلقائية في عدّاد الشريط الجانبي',
+    )
+    custom_short_sound_key = models.CharField(
+        max_length=255,
+        blank=True,
+        default='',
+        verbose_name='مفتاح ملف النغمة المخصصة (للشات والمهام)',
+    )
+    custom_short_sound_name = models.CharField(
+        max_length=120,
+        blank=True,
+        default='',
+        verbose_name='اسم ملف النغمة المخصصة',
+    )
+    custom_ring_sound_key = models.CharField(
+        max_length=255,
+        blank=True,
+        default='',
+        verbose_name='مفتاح ملف رنة الاستدعاء المخصصة (Buzz)',
+    )
+    custom_ring_sound_name = models.CharField(
+        max_length=120,
+        blank=True,
+        default='',
+        verbose_name='اسم ملف رنة الاستدعاء المخصصة',
     )
     updated_at = models.DateTimeField(auto_now=True)
 

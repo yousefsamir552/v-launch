@@ -3941,9 +3941,12 @@ export type NotificationSoundKey =
   | 'sharp_bell'
   | 'urgent_alert'
   | 'classic_ring'
-  | 'silent';
+  | 'silent'
+  | 'custom_short'
+  | 'custom_ring';
 
 export type NotificationSoundCategory = 'chat' | 'task' | 'buzz';
+export type CustomSoundSlot = 'short' | 'ring';
 
 export interface UserNotificationPreference {
   owner_key?: string;
@@ -3954,7 +3957,38 @@ export interface UserNotificationPreference {
   show_in_app_toasts: boolean;
   push_enabled: boolean;
   include_automated_in_task_badge: boolean;
+  has_custom_short_sound?: boolean;
+  custom_short_sound_name?: string;
+  has_custom_ring_sound?: boolean;
+  custom_ring_sound_name?: string;
   updated_at?: string | null;
+}
+
+export interface CustomSoundUploadResponse {
+  ok: boolean;
+  slot: CustomSoundSlot;
+  filename: string;
+  size: number;
+  preferences: UserNotificationPreference;
+}
+
+export interface CustomSoundDeleteResponse {
+  ok: boolean;
+  slot: CustomSoundSlot;
+  preferences: UserNotificationPreference;
+}
+
+export interface CustomUiIconItem {
+  svg: string;
+  use_current_color: boolean;
+  updated_by_name?: string;
+  updated_at?: string | null;
+}
+
+export type CustomUiIconsMap = Record<string, CustomUiIconItem>;
+
+export interface CustomUiIconsResponse {
+  icons: CustomUiIconsMap;
 }
 
 export interface WebPushConfigResponse {

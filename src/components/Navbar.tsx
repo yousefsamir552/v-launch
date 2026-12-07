@@ -57,6 +57,8 @@ import { useChat } from '../context/ChatContext';
 import { useNotificationCenter } from '../context/NotificationCenterContext';
 import { useTheme } from '../context/ThemeContext';
 import { toLatinDigits } from '../utils/latinDigits';
+import { AppIcon } from './AppIcon';
+import { navTabToIconKey } from '../utils/customIconCatalog';
 
 interface NavbarProps {
   currentTab: string;
@@ -929,7 +931,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 title={tasksTooltipLabel}
                 aria-label="قائمة المهام"
               >
-                <ListTodo className="w-4 h-4" />
+                <AppIcon iconKey="tasks" fallback={ListTodo} className="w-4 h-4" />
                 {sidebarTasksBadgeCount > 0 && (
                   <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 bg-indigo-600 dark:bg-[#8ab4f8] text-white dark:text-[#131314] rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white dark:ring-[#1e1f20]">
                     {toLatinDigits(sidebarTasksBadgeCount > 99 ? '99+' : sidebarTasksBadgeCount)}
@@ -967,7 +969,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               title="صفحة كروت التنقل"
               aria-label="صفحة كروت التنقل"
             >
-              <LayoutGrid className="w-4 h-4" />
+              <AppIcon iconKey="nav_cards" fallback={LayoutGrid} className="w-4 h-4" />
             </button>
 
             {onOpenGlobalSearch && (
@@ -978,7 +980,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 title="بحث سريع (Cmd+K / Ctrl+K)"
                 aria-label="بحث سريع"
               >
-                <Search className="w-4 h-4" />
+                <AppIcon iconKey="search" fallback={Search} className="w-4 h-4" />
               </button>
             )}
 
@@ -995,7 +997,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
               title="الرسائل الداخلية"
             >
-              <MessageSquare className="w-4 h-4" />
+              <AppIcon iconKey="chat" fallback={MessageSquare} className="w-4 h-4" />
               {unreadMessagesCount > 0 && (
                 <span className="absolute -top-1 -end-1 min-w-[17px] h-[17px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white dark:ring-slate-900">
                   {toLatinDigits(unreadMessagesCount)}
@@ -1013,7 +1015,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
               title="التنبيهات"
             >
-              <Bell className="w-4 h-4" />
+              <AppIcon iconKey="notifications" fallback={Bell} className="w-4 h-4" />
               {unreadNotificationsCount > 0 && (
                 <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center animate-pulse">
                   {toLatinDigits(unreadNotificationsCount)}
@@ -1093,7 +1095,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 title={tasksTooltipLabel}
                 aria-label="قائمة المهام"
               >
-                <ListTodo className="w-4 h-4" />
+                <AppIcon iconKey="tasks" fallback={ListTodo} className="w-4 h-4" />
                 {sidebarTasksBadgeCount > 0 && (
                   <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 bg-indigo-600 dark:bg-[#8ab4f8] text-white dark:text-[#131314] rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white dark:ring-[#1e1f20]">
                     {toLatinDigits(sidebarTasksBadgeCount > 99 ? '99+' : sidebarTasksBadgeCount)}
@@ -1133,7 +1135,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
               title="المراسلات والمحادثات الداخلية"
             >
-              <MessageSquare className="w-4 h-4" />
+              <AppIcon iconKey="chat" fallback={MessageSquare} className="w-4 h-4" />
               {unreadMessagesCount > 0 && (
                 <span className="absolute -top-1 -end-1 min-w-[17px] h-[17px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white dark:ring-slate-900">
                   {toLatinDigits(unreadMessagesCount)}
@@ -1151,7 +1153,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
               title="التنبيهات والإشعارات"
             >
-              <Bell className="w-4 h-4" />
+              <AppIcon iconKey="notifications" fallback={Bell} className="w-4 h-4" />
               {unreadNotificationsCount > 0 && (
                 <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center animate-pulse">
                   {toLatinDigits(unreadNotificationsCount)}
@@ -1232,7 +1234,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               title="بحث سريع (Cmd+K / Ctrl+K)"
               className="w-10 h-10 rounded-2xl border bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 flex items-center justify-center transition cursor-pointer shrink-0"
             >
-              <Search className="w-4 h-4" />
+              <AppIcon iconKey="search" fallback={Search} className="w-4 h-4" />
             </button>
           )}
 
@@ -1252,7 +1254,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
             }`}
           >
-            <MessageSquare className="w-4 h-4" />
+            <AppIcon iconKey="chat" fallback={MessageSquare} className="w-4 h-4" />
             {unreadMessagesCount > 0 && (
               <span className="absolute -top-1 -end-1 min-w-[17px] h-[17px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white dark:ring-slate-900">
                 {toLatinDigits(unreadMessagesCount)}
@@ -1273,7 +1275,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
             }`}
           >
-            <Bell className="w-4 h-4" />
+            <AppIcon iconKey="notifications" fallback={Bell} className="w-4 h-4" />
             {unreadNotificationsCount > 0 && (
               <span className="absolute -top-1 -end-1 min-w-[17px] h-[17px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center animate-pulse">
                 {toLatinDigits(unreadNotificationsCount)}
@@ -1295,7 +1297,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   : 'bg-indigo-50/80 dark:bg-[#28292c] text-indigo-700 dark:text-[#8ab4f8] border-indigo-200/80 dark:border-[#3c4043] hover:bg-indigo-100 dark:hover:bg-[#333539]'
               }`}
             >
-              <ListTodo className="w-4 h-4" />
+              <AppIcon iconKey="tasks" fallback={ListTodo} className="w-4 h-4" />
               {sidebarTasksBadgeCount > 0 && (
                 <span className="absolute -top-1 -end-1 min-w-[17px] h-[17px] px-1 bg-indigo-600 dark:bg-[#8ab4f8] text-white dark:text-[#131314] rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white dark:ring-[#1e1f20]">
                   {toLatinDigits(sidebarTasksBadgeCount > 99 ? '99+' : sidebarTasksBadgeCount)}
@@ -1324,7 +1326,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 : 'bg-indigo-50 dark:bg-slate-800 text-indigo-700 dark:text-[#8ab4f8] border-indigo-200 dark:border-slate-700 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 dark:hover:bg-[#8ab4f8]/15 dark:hover:text-[#8ab4f8] dark:hover:border-[#8ab4f8]/30'
             }`}
           >
-            <LayoutGrid className="w-5 h-5" />
+            <AppIcon iconKey="nav_cards" fallback={LayoutGrid} className="w-5 h-5" />
           </button>
 
           {/* 6. Theme Toggle + Logout at Bottom */}
@@ -1416,7 +1418,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
             }`}
           >
-            <Bell className="w-4 h-4" />
+            <AppIcon iconKey="notifications" fallback={Bell} className="w-4 h-4" />
             {unreadNotificationsCount > 0 && (
               <span className="absolute -top-1 -end-1 min-w-[15px] h-[15px] px-0.5 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center animate-pulse">
                 {toLatinDigits(unreadNotificationsCount)}
@@ -1439,7 +1441,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
             }`}
           >
-            <MessageSquare className="w-4 h-4" />
+            <AppIcon iconKey="chat" fallback={MessageSquare} className="w-4 h-4" />
             {unreadMessagesCount > 0 && (
               <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white dark:ring-slate-900">
                 {toLatinDigits(unreadMessagesCount)}
@@ -1456,7 +1458,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               title="بحث سريع (Cmd+K / Ctrl+K)"
               className="w-9 h-9 rounded-xl border bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 flex items-center justify-center transition cursor-pointer shrink-0"
             >
-              <Search className="w-4 h-4" />
+              <AppIcon iconKey="search" fallback={Search} className="w-4 h-4" />
             </button>
           )}
 
@@ -1490,7 +1492,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                           : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100'
                       }`}
                     >
-                      <Icon
+                      <AppIcon
+                        iconKey={navTabToIconKey(item.id)}
+                        fallback={Icon}
                         className={`w-4 h-4 ${
                           active
                             ? item.accent === 'emerald'
@@ -1601,7 +1605,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     aria-label="بحث سريع شامل"
                     className="p-2 rounded-full border bg-indigo-50 dark:bg-[#28292c] border-indigo-200 dark:border-[#3c4043] text-indigo-700 dark:text-[#8ab4f8] hover:bg-indigo-100 dark:hover:bg-[#333539] transition cursor-pointer"
                   >
-                    <Search className="w-4 h-4" />
+                    <AppIcon iconKey="search" fallback={Search} className="w-4 h-4" />
                   </button>
                 </Tooltip>
               )}
@@ -1621,7 +1625,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       : 'bg-slate-100 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-200/80 dark:hover:bg-[#333539]'
                   }`}
                 >
-                  <MessageSquare className="w-4 h-4" />
+                  <AppIcon iconKey="chat" fallback={MessageSquare} className="w-4 h-4" />
                   {unreadMessagesCount > 0 && (
                     <span className="absolute -top-1 -end-1 min-w-[17px] h-[17px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white dark:ring-[#1e1f20]">
                       {toLatinDigits(unreadMessagesCount)}
@@ -1642,7 +1646,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       : 'bg-slate-100 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-200/80 dark:hover:bg-[#333539]'
                   }`}
                 >
-                  <Bell className="w-4 h-4" />
+                  <AppIcon iconKey="notifications" fallback={Bell} className="w-4 h-4" />
                   {unreadNotificationsCount > 0 && (
                     <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center animate-pulse">
                       {toLatinDigits(unreadNotificationsCount)}
@@ -1722,7 +1726,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       : 'bg-indigo-50/90 dark:bg-[#28292c] border-indigo-200/90 dark:border-[#3c4043] text-indigo-700 dark:text-[#8ab4f8] hover:bg-indigo-100 dark:hover:bg-[#333539]'
                   }`}
                 >
-                  <ListTodo className="w-5 h-5" />
+                  <AppIcon iconKey="tasks" fallback={ListTodo} className="w-5 h-5" />
                   {sidebarTasksBadgeCount > 0 && (
                     <span className="absolute -top-1.5 -end-1.5 min-w-[18px] h-[18px] px-1 bg-indigo-600 dark:bg-[#8ab4f8] text-white dark:text-[#131314] rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white dark:ring-[#1e1f20]">
                       {toLatinDigits(sidebarTasksBadgeCount > 99 ? '99+' : sidebarTasksBadgeCount)}
@@ -1755,7 +1759,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
             >
               <div className="flex items-center gap-2.5">
-                <Factory
+                <AppIcon
+                  iconKey="production"
+                  fallback={Factory}
                   className={`w-4 h-4 ${
                     isAnyProductionActive
                       ? 'text-white dark:text-[#8ab4f8]'
@@ -1801,7 +1807,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                           }`}
                         >
                           <span className="flex items-center gap-2.5 min-w-0">
-                            <GroupIcon className={`w-4 h-4 shrink-0 ${entry.color}`} />
+                            <AppIcon
+                              iconKey={navTabToIconKey(entry.id)}
+                              fallback={GroupIcon}
+                              className={`w-4 h-4 shrink-0 ${entry.color}`}
+                            />
                             <span className="truncate">{entry.label}</span>
                             {groupAlertCount > 0 && (
                               <span
@@ -1843,7 +1853,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                                   }`}
                                 >
                                   <span className="flex items-center gap-2 min-w-0">
-                                    <ChildIcon
+                                    <AppIcon
+                                      iconKey={navTabToIconKey(child.id)}
+                                      fallback={ChildIcon}
                                       className={`w-3.5 h-3.5 shrink-0 ${
                                         isChildActive
                                           ? 'text-white dark:text-[#8ab4f8]'
@@ -1898,7 +1910,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                           : 'text-slate-700 dark:text-slate-300 border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'
                       }`}
                     >
-                      <Icon
+                      <AppIcon
+                        iconKey={navTabToIconKey(entry.id)}
+                        fallback={Icon}
                         className={`w-4 h-4 shrink-0 ${
                           isActive ? 'text-white dark:text-[#8ab4f8]' : entry.color
                         }`}
@@ -1924,7 +1938,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
             >
               <div className="flex items-center gap-2.5">
-                <Calculator
+                <AppIcon
+                  iconKey="accounting"
+                  fallback={Calculator}
                   className={`w-4 h-4 ${
                     isAnyAccountingActive
                       ? 'text-white dark:text-emerald-300'
@@ -1954,7 +1970,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                           : 'text-slate-700 dark:text-slate-300 border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'
                       }`}
                     >
-                      <Icon
+                      <AppIcon
+                        iconKey={navTabToIconKey(item.id)}
+                        fallback={Icon}
                         className={`w-4 h-4 shrink-0 ${
                           isActive ? 'text-white dark:text-emerald-300' : item.color
                         }`}
@@ -1981,7 +1999,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
             >
               <div className="flex items-center gap-2.5">
-                <Users
+                <AppIcon
+                  iconKey="hr"
+                  fallback={Users}
                   className={`w-4 h-4 ${
                     isAnyHrActive
                       ? 'text-white dark:text-[#8ab4f8]'
@@ -2010,7 +2030,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                           : 'text-slate-700 dark:text-slate-300 border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'
                       }`}
                     >
-                      <Icon
+                      <AppIcon
+                        iconKey={navTabToIconKey(item.id)}
+                        fallback={Icon}
                         className={`w-4 h-4 shrink-0 ${
                           isActive ? 'text-white dark:text-[#8ab4f8]' : item.color
                         }`}
@@ -2040,7 +2062,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       : 'text-slate-600 dark:text-[#e3e3e3] border-transparent hover:bg-slate-100 dark:hover:bg-[#333539]'
                   }`}
                 >
-                  <Settings className="w-4 h-4" />
+                  <AppIcon iconKey="settings" fallback={Settings} className="w-4 h-4" />
                 </button>
               </Tooltip>
             )}
@@ -2057,7 +2079,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       : 'text-rose-600 dark:text-rose-400 border-transparent hover:bg-rose-50 dark:hover:bg-rose-950/40'
                   }`}
                 >
-                  <RotateCcw className="w-4 h-4" />
+                  <AppIcon iconKey="rollback" fallback={RotateCcw} className="w-4 h-4" />
                 </button>
               </Tooltip>
             )}
