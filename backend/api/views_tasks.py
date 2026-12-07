@@ -1,5 +1,7 @@
+import hmac
 import mimetypes
 from datetime import datetime, time
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
@@ -9,6 +11,7 @@ from django.utils.dateparse import parse_date, parse_datetime
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -44,12 +47,13 @@ from .permissions import (
     can_delegate_tasks,
 )
 from .serializers import get_ext_id, resolve_by_id
-from .services import ensure_initial_seed
+from .services import ensure_initial_seed, ensure_schema_columns
 from .services_push import send_push_to_owner
 from .services_tasks import (
     STAGE_GATE_LABELS,
     create_task_notification,
     normalize_gate_stage_code,
+    process_personal_task_reminders,
     process_task_escalations,
     stage_gate_label,
 )
@@ -114,6 +118,7 @@ def _serialize_personal_task(task: PersonalTask) -> dict:
         'title': task.title,
         'notes': task.notes or '',
         'due_at': task.due_at.isoformat() if task.due_at else None,
+        'reminded_at': task.reminded_at.isoformat() if task.reminded_at else None,
         'is_completed': bool(task.is_completed),
         'completed_at': task.completed_at.isoformat() if task.completed_at else None,
         'created_at': task.created_at.isoformat() if task.created_at else None,
@@ -228,7 +233,7 @@ class TasksSummaryView(APIView):
         profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
         my_key = task_user_key(profile)
 
-        # تصعيد تلقائي متكرر وآمن (Idempotent)
+        # تصعيد تلقائي متكرر وآمن (Idempotent) + فحص تذكيرات المهام الشخصية للمستخدم الحالي
         process_task_escalations()
 
         has_personal = can_access_tasks_personal(profile)
@@ -236,8 +241,14 @@ class TasksSummaryView(APIView):
         has_delegated = can_access_tasks_delegated(profile)
         has_delegate = can_delegate_tasks(profile)
 
+        fired_personal_reminders = []
         personal_open = 0
         if has_personal:
+            try:
+                rem_res = process_personal_task_reminders(owner_key=my_key)
+                fired_personal_reminders = rem_res.get('reminders') or []
+            except Exception:
+                fired_personal_reminders = []
             personal_open = PersonalTask.objects.filter(owner_key=my_key, is_completed=False).count()
 
         assigned_open = 0
@@ -293,6 +304,7 @@ class TasksSummaryView(APIView):
             'delegated_open_count': delegated_attention,
             'automated_open_count': automated_open,
             'total_open_count': total_open,
+            'fired_personal_reminders': fired_personal_reminders,
         })
 
 
@@ -348,6 +360,16 @@ class PersonalTaskViewSet(viewsets.ViewSet):
         return obj
 
     def list(self, request):
+        ensure_schema_columns()
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        my_key = task_user_key(profile)
+        fired_reminders = []
+        try:
+            rem_res = process_personal_task_reminders(owner_key=my_key)
+            fired_reminders = rem_res.get('reminders') or []
+        except Exception:
+            fired_reminders = []
+
         qs = self._owner_queryset(request)
         status_filter = str(request.query_params.get('status') or '').strip().lower()
         if status_filter == 'active':
@@ -359,6 +381,7 @@ class PersonalTaskViewSet(viewsets.ViewSet):
             'results': items,
             'active_count': self._owner_queryset(request).filter(is_completed=False).count(),
             'completed_count': self._owner_queryset(request).filter(is_completed=True).count(),
+            'fired_reminders': fired_reminders,
         })
 
     def retrieve(self, request, pk=None):
@@ -404,9 +427,13 @@ class PersonalTaskViewSet(viewsets.ViewSet):
             task.notes = str(data.get('notes') or '').strip()
         if 'due_at' in data:
             try:
-                task.due_at = _parse_optional_datetime(data.get('due_at'))
+                new_due_at = _parse_optional_datetime(data.get('due_at'))
             except ValueError as exc:
                 return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            if new_due_at != task.due_at:
+                task.due_at = new_due_at
+                # إعادة تسليح التذكير تلقائياً عند تغيير الموعد (مثل التأجيل لموعد مستقبلي جديد)
+                task.reminded_at = None
         if 'is_completed' in data:
             completed = parse_bool_flag(data.get('is_completed'), default=False)
             task.is_completed = completed
@@ -1348,3 +1375,112 @@ class TaskLocalMediaServeView(APIView):
             raise Http404
         content_type, _ = mimetypes.guess_type(str(local_path))
         return FileResponse(open(local_path, 'rb'), content_type=content_type or 'application/octet-stream')
+
+
+class PersonalTaskCheckRemindersView(APIView):
+    """
+    GET / POST /api/tasks/personal/check-reminders/
+    نقطة خفيفة للمتصفح المفتوح (كل 30 ثانية وعند التركيز) لفحص تذكيرات المهام الشخصية
+    المستحقة للمستخدم الحالي (عادي أو Sudo) وإرجاع التذكيرات التي انطلقت للتو فقط.
+    """
+
+    permission_classes = [IsAuthenticatedProfile]
+
+    def _run(self, request):
+        ensure_schema_columns()
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        if profile is None or not can_access_tasks_personal(profile):
+            return Response({
+                'ok': True,
+                'reminders_sent': 0,
+                'reminders': [],
+                'checked_at': timezone.now().isoformat(),
+            })
+        res = process_personal_task_reminders(owner_key=task_user_key(profile))
+        return Response({
+            'ok': True,
+            'reminders_sent': int(res.get('reminders_sent', 0)),
+            'reminders': res.get('reminders') or [],
+            'checked_at': timezone.now().isoformat(),
+        })
+
+    def get(self, request):
+        return self._run(request)
+
+    def post(self, request):
+        return self._run(request)
+
+
+def _extract_cron_secret(request) -> str:
+    header_secret = str(
+        request.headers.get('X-Cron-Secret')
+        or request.META.get('HTTP_X_CRON_SECRET')
+        or ''
+    ).strip()
+    if header_secret:
+        return header_secret
+
+    auth_header = str(
+        request.headers.get('Authorization')
+        or request.META.get('HTTP_AUTHORIZATION')
+        or ''
+    ).strip()
+    if auth_header.lower().startswith('bearer '):
+        bearer_token = auth_header[7:].strip()
+        if bearer_token:
+            return bearer_token
+
+    query_token = str(request.query_params.get('token') or '').strip()
+    if query_token:
+        return query_token
+
+    return ''
+
+
+class TasksCronDispatchRemindersView(APIView):
+    """
+    GET / POST /api/tasks/cron/dispatch-reminders/
+    نقطة Cron محمية لـ Render Keep-Alive وإرسال تذكيرات المهام الشخصية وتصعيدات المهام الموكلة
+    حتى عندما يكون الموقع مغلقاً. محمية بمقارنة زمنية ثابتة (hmac.compare_digest) ضد settings.CRON_SECRET.
+    """
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def _dispatch(self, request):
+        expected_secret = str(getattr(settings, 'CRON_SECRET', '') or '').strip()
+        if not expected_secret:
+            return Response(
+                {'ok': False, 'detail': 'Cron dispatcher is not configured.'},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        provided_secret = _extract_cron_secret(request)
+        if not provided_secret or not hmac.compare_digest(
+            provided_secret.encode('utf-8'),
+            expected_secret.encode('utf-8'),
+        ):
+            return Response(
+                {'ok': False, 'detail': 'Forbidden.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        ensure_schema_columns()
+        reminders_res = process_personal_task_reminders()
+        escalations_res = process_task_escalations()
+
+        return Response(
+            {
+                'ok': True,
+                'reminders_sent': int(reminders_res.get('reminders_sent', 0)),
+                'escalations_sent': int(escalations_res.get('escalated_count', 0)),
+                'checked_at': timezone.now().isoformat(),
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    def get(self, request):
+        return self._dispatch(request)
+
+    def post(self, request):
+        return self._dispatch(request)

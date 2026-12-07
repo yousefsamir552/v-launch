@@ -11,6 +11,7 @@ import { api } from '../api/client';
 import { useApp } from './AppContext';
 import type {
   AppNotification,
+  FiredPersonalReminder,
   InAppNotificationToast,
   InAppToastCategory,
   UserNotificationPreference,
@@ -77,7 +78,7 @@ function resolveNotificationTargetTab(notif: AppNotification): string {
 export const NotificationCenterProvider: React.FC<{ children: React.ReactNode }> = ({
   children
 }) => {
-  const { currentUser, appNotifications, isLoadingState } = useApp();
+  const { currentUser, appNotifications, isLoadingState, canAccessTasksPersonal } = useApp();
 
   const [preferences, setPreferences] = useState<UserNotificationPreference>({
     ...DEFAULT_NOTIFICATION_PREFERENCES
@@ -97,6 +98,8 @@ export const NotificationCenterProvider: React.FC<{ children: React.ReactNode }>
 
   const toastTimersRef = useRef<Map<string, number>>(new Map());
   const seenNotifIdsRef = useRef<Set<string>>(new Set());
+  const seenPersonalReminderKeysRef = useRef<Set<string>>(new Set());
+  const reminderCheckInFlightRef = useRef<boolean>(false);
   const baselineReadyRef = useRef<boolean>(false);
   const baselineTimerRef = useRef<number | null>(null);
 
@@ -193,6 +196,7 @@ export const NotificationCenterProvider: React.FC<{ children: React.ReactNode }>
       setSettingsModalOpen(false);
       clearAllToasts();
       seenNotifIdsRef.current.clear();
+      seenPersonalReminderKeysRef.current.clear();
       baselineReadyRef.current = false;
       if (baselineTimerRef.current !== null) {
         window.clearTimeout(baselineTimerRef.current);
@@ -203,6 +207,7 @@ export const NotificationCenterProvider: React.FC<{ children: React.ReactNode }>
 
     let cancelled = false;
     seenNotifIdsRef.current.clear();
+    seenPersonalReminderKeysRef.current.clear();
     baselineReadyRef.current = false;
     setIsLoadingPreferences(true);
 
@@ -288,6 +293,7 @@ export const NotificationCenterProvider: React.FC<{ children: React.ReactNode }>
         String(notif.id || '').startsWith('task-escalation-') ||
         String(notif.title || '').includes('تصعيد') ||
         notif.urgency === 'critical';
+      const isPersonalReminder = String(notif.id || '').startsWith('personal-task-');
       const category: InAppToastCategory = isEscalation ? 'escalation' : 'task';
       const targetTab = resolveNotificationTargetTab(notif);
 
@@ -297,8 +303,9 @@ export const NotificationCenterProvider: React.FC<{ children: React.ReactNode }>
         category,
         title: notif.title || 'إشعار جديد',
         body: notif.message || 'لديك تحديث جديد في النظام',
-        sticky: isEscalation,
-        targetTab
+        sticky: isEscalation || isPersonalReminder,
+        targetTab,
+        targetSubTab: isPersonalReminder ? 'personal' : undefined
       });
 
       if (typeof document !== 'undefined' && document.hidden) {
@@ -306,11 +313,106 @@ export const NotificationCenterProvider: React.FC<{ children: React.ReactNode }>
           notif.title || 'إشعار جديد — Joneer ERP',
           notif.message || 'لديك تحديث جديد',
           undefined,
-          { tag: notif.id, requireInteraction: isEscalation }
+          { tag: notif.id, requireInteraction: isEscalation || isPersonalReminder }
         );
       }
     }
   }, [appNotifications, currentUser?.id, isLoadingState, pushInAppToast]);
+
+  // 30-second lightweight live checker for due Personal Task Reminders (for both regular users & Sudo)
+  const checkPersonalReminders = useCallback(async () => {
+    if (!currentUser?.id || !canAccessTasksPersonal()) return;
+    if (reminderCheckInFlightRef.current) return;
+    reminderCheckInFlightRef.current = true;
+    try {
+      const res = await api.checkPersonalTaskReminders();
+      const reminders = Array.isArray(res?.reminders) ? res.reminders : [];
+      if (reminders.length === 0) return;
+
+      const fresh: FiredPersonalReminder[] = [];
+      for (const rem of reminders) {
+        if (!rem || rem.id == null) continue;
+        const baseTag = `personal-task-${rem.id}`;
+        const dedupKey = rem.reminded_at ? `${baseTag}:${rem.reminded_at}` : baseTag;
+        if (seenPersonalReminderKeysRef.current.has(dedupKey)) continue;
+        seenPersonalReminderKeysRef.current.add(dedupKey);
+        // Prevent duplicate toast/sound if /api/notifications/ poll also returns this reminder
+        seenNotifIdsRef.current.add(baseTag);
+        fresh.push(rem);
+      }
+
+      if (fresh.length === 0) return;
+
+      // Play user's configured task_sound at their saved volume
+      playCategoryNotificationSound('task');
+
+      for (const rem of fresh.slice(0, MAX_VISIBLE_TOASTS)) {
+        const tag = `personal-task-${rem.id}`;
+        const bodyText = (rem.notes || 'حان موعد مهمتك الشخصية').trim();
+        pushInAppToast({
+          id: `${tag}-${rem.reminded_at || Date.now()}`,
+          tag,
+          category: 'task',
+          title: `تذكير: ${rem.title}`,
+          body: bodyText,
+          sticky: true,
+          targetTab: 'tasks',
+          targetSubTab: 'personal'
+        });
+
+        if (typeof document !== 'undefined' && document.hidden) {
+          showDesktopMessageNotification(
+            `تذكير: ${rem.title}`,
+            bodyText,
+            undefined,
+            { tag, requireInteraction: true }
+          );
+        }
+      }
+
+      // Broadcast live update so open TasksHubView immediately reflects the "تم التذكير" badge
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('joneer:personal-reminders-fired', { detail: { reminders: fresh } })
+        );
+      }
+    } catch {
+      // Ignore transient network errors during background polling
+    } finally {
+      reminderCheckInFlightRef.current = false;
+    }
+  }, [currentUser?.id, canAccessTasksPersonal, pushInAppToast]);
+
+  useEffect(() => {
+    if (!currentUser?.id || !canAccessTasksPersonal()) return;
+
+    const initialTimer = window.setTimeout(() => {
+      checkPersonalReminders();
+    }, 1500);
+
+    const intervalId = window.setInterval(() => {
+      checkPersonalReminders();
+    }, 30000);
+
+    const handleFocus = () => {
+      checkPersonalReminders();
+    };
+    const handleVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        checkPersonalReminders();
+      }
+    };
+
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.clearTimeout(initialTimer);
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [currentUser?.id, canAccessTasksPersonal, checkPersonalReminders]);
 
   const updatePreferences = useCallback(
     async (patch: Partial<UserNotificationPreference>): Promise<UserNotificationPreference> => {

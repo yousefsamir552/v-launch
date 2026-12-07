@@ -73,6 +73,10 @@ export const App: React.FC = () => {
     uiPreferences.nav_mode === 'cards' ? 'nav_cards' : 'dashboard'
   );
   const [selectedModelId, setSelectedModelId] = useState<string>('');
+  const [tasksSubTab, setTasksSubTab] = useState<'delegated' | 'automated' | 'personal' | undefined>(
+    undefined
+  );
+  const [tasksSubTabNonce, setTasksSubTabNonce] = useState<number>(0);
   const [globalSearchOpen, setGlobalSearchOpen] = useState<boolean>(false);
 
   // اختصار لوحة المفاتيح الشامل Cmd+K (Mac) / Ctrl+K (Windows) لفتح البحث السريع من أي صفحة
@@ -277,12 +281,20 @@ export const App: React.FC = () => {
         const parsed = new URL(rawUrl, window.location.origin);
         const chatParam = parsed.searchParams.get('chat');
         const tabParam = parsed.searchParams.get('tab');
+        const subParam = parsed.searchParams.get('sub');
         if (chatParam) {
           const convId = Number(chatParam);
           openChatModal(Number.isFinite(convId) && convId > 0 ? convId : undefined);
           return true;
         }
         if (tabParam && canAccessTabRef.current(tabParam)) {
+          if (
+            tabParam === 'tasks' &&
+            (subParam === 'personal' || subParam === 'automated' || subParam === 'delegated')
+          ) {
+            setTasksSubTab(subParam);
+            setTasksSubTabNonce((n) => n + 1);
+          }
           setCurrentTab(tabParam);
           pushNavHistory(tabParam, '');
           window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -523,7 +535,11 @@ export const App: React.FC = () => {
 
         {/* Unified Tasks Hub (قائمة المهام — الموكلة / التلقائية / الشخصية) */}
         {(currentTab === 'tasks' || currentTab === 'executive_dashboard') && canAccessTasksHub() && (
-          <TasksHubView onNavigate={(tab, id) => handleNavigate(tab, id)} />
+          <TasksHubView
+            onNavigate={(tab, id) => handleNavigate(tab, id)}
+            initialSubTab={tasksSubTab}
+            subTabTrigger={tasksSubTabNonce}
+          />
         )}
 
         {/* Reports & Analytics Section */}
@@ -631,7 +647,18 @@ export const App: React.FC = () => {
       </footer>
 
       {/* بانر الإشعارات المرئي الفوري داخل الموقع */}
-      <NotificationToastStack onNavigate={(tab) => handleNavigate(tab)} />
+      <NotificationToastStack
+        onNavigate={(tab, subTab) => {
+          if (
+            tab === 'tasks' &&
+            (subTab === 'personal' || subTab === 'automated' || subTab === 'delegated')
+          ) {
+            setTasksSubTab(subTab);
+            setTasksSubTabNonce((n) => n + 1);
+          }
+          handleNavigate(tab);
+        }}
+      />
 
       {/* نافذة إعدادات الإشعارات والأصوات */}
       <NotificationSoundSettingsModal />

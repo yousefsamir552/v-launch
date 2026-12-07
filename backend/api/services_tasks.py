@@ -8,6 +8,7 @@ from .models_auth import UserProfile
 from .models_production import AppNotification, ModelItem, ModelRoutingPiece, ModelRoutingStep
 from .models_tasks import (
     DelegatedTask,
+    PersonalTask,
     TASK_BLOCKING_STATUSES,
     TASK_STATUS_IN_PROGRESS,
     TASK_STATUS_LABELS,
@@ -296,6 +297,92 @@ def create_task_notification(
     except Exception:
         logger.warning('Failed to create task notification (key=%s)', notification_key, exc_info=True)
         return None
+
+
+def process_personal_task_reminders(owner_key=None) -> dict:
+    """
+    محرك تذكيرات المهام الشخصية الآمن والمتكرر (Idempotent & Race-Safe):
+    - يبحث عن المهام غير المكتملة التي حان موعدها (due_at <= now) ولم يُرسل تذكيرها بعد (reminded_at is None).
+    - يحجز كل مهمة ذرياً عبر UPDATE ... WHERE reminded_at IS NULL لمنع أي إرسال مكرر تحت التزامن.
+    - ينشئ تنبيه AppNotification للمستخدمين العاديين (عند وجود UserProfile مطابق) ويرسل إشعار
+      Web Push حقيقي عبر send_push_to_owner لكل من المستخدمين العاديين و Sudo.
+    """
+    now = timezone.now()
+    qs = PersonalTask.objects.filter(
+        is_completed=False,
+        due_at__isnull=False,
+        due_at__lte=now,
+        reminded_at__isnull=True,
+    ).order_by('due_at', 'id')
+
+    if owner_key is not None:
+        clean_owner = str(owner_key).strip()
+        if not clean_owner:
+            return {'reminders_sent': 0, 'reminders': []}
+        qs = qs.filter(owner_key=clean_owner)
+
+    candidates = list(qs)
+    fired = []
+
+    for task in candidates:
+        # حجز ذري يمنع إرسال أي تذكير مرتين حتى لو تزامن أكثر من تبويب أو طلب Cron.
+        updated = PersonalTask.objects.filter(
+            pk=task.pk,
+            reminded_at__isnull=True,
+            is_completed=False,
+        ).update(reminded_at=now)
+        if updated != 1:
+            continue
+
+        body_text = (task.notes or 'حان موعد مهمتك الشخصية').strip()
+        due_local_date = (
+            timezone.localtime(task.due_at).date()
+            if task.due_at is not None
+            else timezone.localdate(now)
+        )
+        notif_key = f'personal-task-{task.pk}'
+
+        create_task_notification(
+            None,
+            task.owner_key,
+            notification_key=notif_key,
+            title=f'تذكير مهمة شخصية: {task.title}',
+            message=body_text[:500],
+            urgency='today',
+            target_name='المهام الشخصية',
+            expected_date=due_local_date,
+        )
+
+        try:
+            from .services_push import send_push_to_owner
+            send_push_to_owner(
+                task.owner_key,
+                title=f'تذكير: {task.title}',
+                body=body_text[:160],
+                url='/?tab=tasks&sub=personal',
+                tag=f'personal-task-{task.id}',
+                category='task',
+                require_interaction=True,
+            )
+        except Exception:
+            logger.warning(
+                'Failed to dispatch personal task reminder push (task=%s)',
+                task.pk,
+                exc_info=True,
+            )
+
+        fired.append({
+            'id': task.pk,
+            'title': task.title,
+            'notes': task.notes or '',
+            'due_at': task.due_at.isoformat() if task.due_at else None,
+            'reminded_at': now.isoformat(),
+        })
+
+    return {
+        'reminders_sent': len(fired),
+        'reminders': fired,
+    }
 
 
 def process_task_escalations() -> dict:

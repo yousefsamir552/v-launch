@@ -56,6 +56,7 @@ import type {
   ModelChatterResponse,
   DuplicateModelResponse,
   PersonalTaskItem,
+  PersonalReminderCheckResponse,
   DelegatedTaskItem,
   TaskAssigneeOption,
   TasksSummaryResponse,
@@ -1809,6 +1810,9 @@ export const api = {
   // Unified Tasks Hub (قائمة المهام — شخصية + موكلة + توقيف مراحل الموديلات)
   // -------------------------------------------------------------------------
   getTasksSummary: () => request<TasksSummaryResponse>('/tasks/summary/'),
+
+  checkPersonalTaskReminders: () =>
+    request<PersonalReminderCheckResponse>('/tasks/personal/check-reminders/'),
 
   getTaskAssignees: () => request<{ assignees: TaskAssigneeOption[] }>('/tasks/assignees/'),
 

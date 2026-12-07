@@ -53,8 +53,10 @@ from .views import (
     ChatTypingView,
     ChatPulseView,
     PersonalTaskViewSet,
+    PersonalTaskCheckRemindersView,
     DelegatedTaskViewSet,
     TasksSummaryView,
+    TasksCronDispatchRemindersView,
     TaskAssigneesView,
     TaskUploadMediaView,
     TaskLocalMediaServeView,
@@ -180,8 +182,10 @@ urlpatterns = [
     path('chat/ring/<int:pk>/dismiss/', ChatRingDismissView.as_view(), name='chat-ring-dismiss'),
     path('chat/typing/', ChatTypingView.as_view(), name='chat-typing'),
     path('chat/pulse/', ChatPulseView.as_view(), name='chat-pulse'),
-    # قائمة المهام الموحدة — الملخص وقائمة الموظفين ووسائط المهام
+    # قائمة المهام الموحدة — الملخص وقائمة الموظفين ووسائط المهام وتذكيرات المهام والـ Cron
     path('tasks/summary/', TasksSummaryView.as_view(), name='tasks-summary'),
+    path('tasks/personal/check-reminders/', PersonalTaskCheckRemindersView.as_view(), name='tasks-personal-check-reminders'),
+    path('tasks/cron/dispatch-reminders/', TasksCronDispatchRemindersView.as_view(), name='tasks-cron-dispatch-reminders'),
     path('tasks/assignees/', TaskAssigneesView.as_view(), name='tasks-assignees'),
     path('tasks/upload-media/', TaskUploadMediaView.as_view(), name='tasks-upload-media'),
     path('tasks/local-media/<path:key>', TaskLocalMediaServeView.as_view(), name='tasks-local-media'),

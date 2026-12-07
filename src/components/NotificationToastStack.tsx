@@ -12,7 +12,7 @@ import { useChat } from '../context/ChatContext';
 import type { InAppNotificationToast, InAppToastCategory } from '../types';
 
 interface NotificationToastStackProps {
-  onNavigate: (tab: string) => void;
+  onNavigate: (tab: string, subTab?: string) => void;
 }
 
 function categoryVisuals(category: InAppToastCategory) {
@@ -70,10 +70,10 @@ export const NotificationToastStack: React.FC<NotificationToastStackProps> = ({ 
       return;
     }
     if (toast.targetTab) {
-      onNavigate(toast.targetTab);
+      onNavigate(toast.targetTab, toast.targetSubTab);
       return;
     }
-    onNavigate('tasks');
+    onNavigate('tasks', toast.targetSubTab);
   };
 
   const stack = (

@@ -33,11 +33,21 @@ class NotificationViewSet(viewsets.ViewSet):
     def list(self, request):
         ensure_initial_seed()
         profile = resolve_request_user_profile(request)
-        from .services_tasks import get_user_task_notifications, process_task_escalations
+        from .models_tasks import task_user_key
+        from .services_tasks import (
+            get_user_task_notifications,
+            process_personal_task_reminders,
+            process_task_escalations,
+        )
         try:
             process_task_escalations()
         except Exception:
             pass
+        if profile is not None:
+            try:
+                process_personal_task_reminders(owner_key=task_user_key(profile))
+            except Exception:
+                pass
         notifs = generate_smart_delivery_notifications()
         notifs.extend(generate_assembly_delivery_notifications())
         notifs = filter_notifications_by_permission(notifs, profile)

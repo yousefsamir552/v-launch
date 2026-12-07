@@ -70,6 +70,7 @@ class PersonalTask(models.Model):
     title = models.CharField(max_length=255, verbose_name='عنوان المهمة')
     notes = models.TextField(blank=True, default='', verbose_name='ملاحظات')
     due_at = models.DateTimeField(null=True, blank=True, db_index=True, verbose_name='تاريخ/وقت التذكير')
+    reminded_at = models.DateTimeField(null=True, blank=True, db_index=True, verbose_name='وقت إرسال التذكير')
     is_completed = models.BooleanField(default=False, db_index=True, verbose_name='مكتملة')
     completed_at = models.DateTimeField(null=True, blank=True, verbose_name='وقت الإتمام')
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)

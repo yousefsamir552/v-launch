@@ -997,6 +997,7 @@ def ensure_schema_columns():
                         title varchar(255) NOT NULL,
                         notes text NOT NULL DEFAULT '',
                         due_at {dt_type} NULL,
+                        reminded_at {dt_type} NULL,
                         is_completed boolean NOT NULL DEFAULT {bool_false},
                         completed_at {dt_type} NULL,
                         created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -1007,7 +1008,26 @@ def ensure_schema_columns():
                     'CREATE INDEX IF NOT EXISTS api_personaltask_owner_key_idx '
                     'ON api_personaltask (owner_key);'
                 )
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_personaltask_reminded_at_idx '
+                    'ON api_personaltask (reminded_at);'
+                )
                 table_names.append('api_personaltask')
+            else:
+                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_personaltask')]
+                if 'reminded_at' not in cols:
+                    if is_pg:
+                        cursor.execute(
+                            f'ALTER TABLE api_personaltask ADD COLUMN IF NOT EXISTS reminded_at {dt_type} NULL;'
+                        )
+                    else:
+                        cursor.execute(
+                            f'ALTER TABLE api_personaltask ADD COLUMN reminded_at {dt_type} NULL;'
+                        )
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_personaltask_reminded_at_idx '
+                    'ON api_personaltask (reminded_at);'
+                )
 
             if 'api_delegatedtask' not in table_names:
                 cursor.execute(f'''

@@ -46,10 +46,21 @@ import { resolveChatMediaUrl } from '../utils/chatMedia';
 
 interface TasksHubViewProps {
   onNavigate: (tab: string, modelId?: string) => void;
+  initialSubTab?: MainTab;
+  subTabTrigger?: number;
 }
 
 type MainTab = 'delegated' | 'automated' | 'personal';
 type DelegatedScope = 'assigned_to_me' | 'delegated_by_me' | 'pending_approval' | 'completed';
+
+/** تحويل تاريخ ISO إلى صيغة محلية (YYYY-MM-DDTHH:mm) لحقل datetime-local بدون انزياح منطقة زمنية. */
+function toLocalDateTimeInputValue(iso?: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 /** عرض صورة مرفق المهمة (تدعم روابط R2 المباشرة وأيضاً /api/tasks/local-media/ بمصادقة). */
 const TaskImageThumb: React.FC<{ src: string; alt: string; onZoom: (resolved: string) => void }> = ({
@@ -109,7 +120,11 @@ const TaskImageThumb: React.FC<{ src: string; alt: string; onZoom: (resolved: st
   );
 };
 
-export const TasksHubView: React.FC<TasksHubViewProps> = ({ onNavigate }) => {
+export const TasksHubView: React.FC<TasksHubViewProps> = ({
+  onNavigate,
+  initialSubTab,
+  subTabTrigger
+}) => {
   const {
     currentUser,
     canAccessTasksPersonal,
@@ -137,12 +152,22 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({ onNavigate }) => {
     return tabs;
   }, [allowDelegated, allowAutomated, allowPersonal]);
 
-  const [mainTab, setMainTab] = useState<MainTab>(() => availableTabs[0] || 'personal');
+  const [mainTab, setMainTab] = useState<MainTab>(() =>
+    initialSubTab && availableTabs.includes(initialSubTab)
+      ? initialSubTab
+      : availableTabs[0] || 'personal'
+  );
   useEffect(() => {
     if (availableTabs.length > 0 && !availableTabs.includes(mainTab)) {
       setMainTab(availableTabs[0]);
     }
   }, [availableTabs, mainTab]);
+
+  useEffect(() => {
+    if (initialSubTab && availableTabs.includes(initialSubTab)) {
+      setMainTab(initialSubTab);
+    }
+  }, [initialSubTab, subTabTrigger, availableTabs]);
 
   // Summary counts
   const [summary, setSummary] = useState<TasksSummaryResponse | null>(null);
@@ -250,6 +275,36 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({ onNavigate }) => {
       loadDelegated(delegatedScope);
     }
   }, [delegatedScope, mainTab, allowDelegated, loadDelegated]);
+
+  // Live sync when the 30s background reminder checker fires personal reminders
+  useEffect(() => {
+    if (!allowPersonal || typeof window === 'undefined') return;
+    const onRemindersFired = (event: Event) => {
+      const detail = (event as CustomEvent)?.detail;
+      const fired: Array<{ id: number; reminded_at?: string | null }> = Array.isArray(
+        detail?.reminders
+      )
+        ? detail.reminders
+        : [];
+      if (fired.length === 0) return;
+      const byId = new Map<number, string | null>();
+      for (const r of fired) {
+        if (r && typeof r.id === 'number') {
+          byId.set(r.id, r.reminded_at ?? new Date().toISOString());
+        }
+      }
+      if (byId.size === 0) return;
+      setPersonalTasks((prev) =>
+        prev.map((t) =>
+          byId.has(t.id) ? { ...t, reminded_at: byId.get(t.id) ?? t.reminded_at } : t
+        )
+      );
+    };
+    window.addEventListener('joneer:personal-reminders-fired', onRemindersFired);
+    return () => {
+      window.removeEventListener('joneer:personal-reminders-fired', onRemindersFired);
+    };
+  }, [allowPersonal]);
 
   // Filtered Delegated Tasks
   const filteredDelegated = useMemo(() => {
@@ -1131,15 +1186,36 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({ onNavigate }) => {
                             {item.notes}
                           </p>
                         )}
-                        <div className="flex flex-wrap items-center gap-3 mt-1 text-[10px] text-slate-400 font-mono">
-                          {item.due_at && (
-                            <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 font-bold">
+                        <div className="flex flex-wrap items-center gap-2 mt-1.5 text-[10px] text-slate-400">
+                          {item.due_at && !item.is_completed && item.reminded_at && (
+                            <>
+                              <span
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 text-[10px] font-black"
+                                title={`تم إرسال التذكير: ${formatLatinDateTime(item.reminded_at)}`}
+                              >
+                                <BellRing className="w-3 h-3" />
+                                <span>تم التذكير</span>
+                              </span>
+                              <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                                <Clock className="w-3 h-3" />
+                                {formatLatinDateTime(item.due_at)}
+                              </span>
+                            </>
+                          )}
+                          {item.due_at && !item.is_completed && !item.reminded_at && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[10px] font-bold font-mono tabular-nums">
+                              <Clock className="w-3 h-3" />
+                              <span>تذكير: {formatLatinDateTime(item.due_at)}</span>
+                            </span>
+                          )}
+                          {item.due_at && item.is_completed && (
+                            <span className="inline-flex items-center gap-1 text-slate-400 dark:text-slate-500 font-mono tabular-nums">
                               <Clock className="w-3 h-3" />
                               تذكير: {formatLatinDateTime(item.due_at)}
                             </span>
                           )}
                           {item.completed_at && (
-                            <span className="text-emerald-600 dark:text-emerald-400">
+                            <span className="text-emerald-600 dark:text-emerald-400 font-mono tabular-nums">
                               أُتمّت: {formatLatinDateTime(item.completed_at)}
                             </span>
                           )}
@@ -1155,7 +1231,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({ onNavigate }) => {
                             setEditingPersonalId(item.id);
                             setEditPersonalTitle(item.title);
                             setEditPersonalNotes(item.notes || '');
-                            setEditPersonalDue(item.due_at ? item.due_at.slice(0, 16) : '');
+                            setEditPersonalDue(toLocalDateTimeInputValue(item.due_at));
                           }}
                           className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
                           title="تعديل"

@@ -169,6 +169,7 @@ CORS_ALLOW_HEADERS = [
     'x-user-username',
     'x-current-user',
     'x-auth-token',
+    'x-cron-secret',
     # ترويسات سياق تدقيق الموديلات المنتهية (تُرسل من الواجهة).
     'x-audit-context',
     'x-audit-section',
@@ -236,3 +237,8 @@ VAPID_CLAIMS_EMAIL = (
     os.environ.get('VAPID_CLAIMS_EMAIL', 'mailto:admin@joneer.app').strip()
     or 'mailto:admin@joneer.app'
 )
+
+# ---------------------------------------------------------------------------
+# Protected Cron Dispatcher Secret (Render Keep-Alive & Closed-Site Reminders)
+# ---------------------------------------------------------------------------
+CRON_SECRET = os.environ.get('CRON_SECRET', '').strip()

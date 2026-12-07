@@ -3754,10 +3754,26 @@ export interface PersonalTaskItem {
   title: string;
   notes: string;
   due_at: string | null;
+  reminded_at: string | null;
   is_completed: boolean;
   completed_at: string | null;
   created_at: string | null;
   updated_at: string | null;
+}
+
+export interface FiredPersonalReminder {
+  id: number;
+  title: string;
+  notes: string;
+  due_at: string | null;
+  reminded_at: string | null;
+}
+
+export interface PersonalReminderCheckResponse {
+  ok: boolean;
+  reminders_sent: number;
+  reminders: FiredPersonalReminder[];
+  checked_at: string;
 }
 
 export interface DelegatedTaskItem {
@@ -3833,6 +3849,7 @@ export interface TasksSummaryResponse {
   delegated_open_count: number;
   automated_open_count: number;
   total_open_count: number;
+  fired_personal_reminders?: FiredPersonalReminder[];
 }
 
 export interface TaskMediaUploadResponse {
@@ -3907,6 +3924,7 @@ export interface InAppNotificationToast {
   createdAt: number;
   sticky?: boolean;
   targetTab?: string;
+  targetSubTab?: string;
   conversationId?: number | null;
   tag?: string;
 }
