@@ -100,6 +100,7 @@ export const NotificationCenterProvider: React.FC<{ children: React.ReactNode }>
   const seenNotifIdsRef = useRef<Set<string>>(new Set());
   const seenPersonalReminderKeysRef = useRef<Set<string>>(new Set());
   const reminderCheckInFlightRef = useRef<boolean>(false);
+  const lastReminderCheckAtRef = useRef<number>(0);
   const baselineReadyRef = useRef<boolean>(false);
   const baselineTimerRef = useRef<number | null>(null);
 
@@ -319,11 +320,12 @@ export const NotificationCenterProvider: React.FC<{ children: React.ReactNode }>
     }
   }, [appNotifications, currentUser?.id, isLoadingState, pushInAppToast]);
 
-  // 30-second lightweight live checker for due Personal Task Reminders (for both regular users & Sudo)
+  // 60-second lightweight live checker for due Personal Task Reminders (paused when tab is hidden)
   const checkPersonalReminders = useCallback(async () => {
     if (!currentUser?.id || !canAccessTasksPersonal()) return;
     if (reminderCheckInFlightRef.current) return;
     reminderCheckInFlightRef.current = true;
+    lastReminderCheckAtRef.current = Date.now();
     try {
       const res = await api.checkPersonalTaskReminders();
       const reminders = Array.isArray(res?.reminders) ? res.reminders : [];
@@ -387,29 +389,34 @@ export const NotificationCenterProvider: React.FC<{ children: React.ReactNode }>
     if (!currentUser?.id || !canAccessTasksPersonal()) return;
 
     const initialTimer = window.setTimeout(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       checkPersonalReminders();
     }, 1500);
 
+    // 60s interval, paused when tab is hidden (Web Push handles background/closed alerts)
     const intervalId = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       checkPersonalReminders();
-    }, 30000);
+    }, 60000);
 
-    const handleFocus = () => {
+    const checkIfStaleOnReturn = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (Date.now() - lastReminderCheckAtRef.current < 15000) return;
       checkPersonalReminders();
     };
     const handleVisibilityChange = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        checkPersonalReminders();
+        checkIfStaleOnReturn();
       }
     };
 
-    window.addEventListener('focus', handleFocus);
+    window.addEventListener('focus', checkIfStaleOnReturn);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       window.clearTimeout(initialTimer);
       window.clearInterval(intervalId);
-      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('focus', checkIfStaleOnReturn);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [currentUser?.id, canAccessTasksPersonal, checkPersonalReminders]);

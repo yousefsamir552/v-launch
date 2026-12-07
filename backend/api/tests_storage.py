@@ -131,11 +131,15 @@ class NormalizeImageFieldTests(TestCase):
         self.assertTrue(url.endswith('.jpg'))
 
         client = get_client.return_value
-        client.put_object.assert_called_once()
-        kwargs = client.put_object.call_args.kwargs
-        self.assertEqual(kwargs['Bucket'], 'test-bucket')
-        self.assertEqual(kwargs['ContentType'], 'image/jpeg')
-        self.assertIn('immutable', kwargs['CacheControl'])
+        # Dual-asset upload stores 100% original untouched + sibling WebP thumbnail.
+        self.assertEqual(client.put_object.call_count, 2)
+        orig_kwargs = client.put_object.call_args_list[0].kwargs
+        thumb_kwargs = client.put_object.call_args_list[1].kwargs
+        self.assertEqual(orig_kwargs['Bucket'], 'test-bucket')
+        self.assertEqual(orig_kwargs['ContentType'], 'image/jpeg')
+        self.assertIn('immutable', orig_kwargs['CacheControl'])
+        self.assertTrue(thumb_kwargs['Key'].startswith('thumbs/models/'))
+        self.assertIn('immutable', thumb_kwargs['CacheControl'])
 
     def test_model_guard_rejects_new_base64(self):
         with self.assertRaises(ValidationError):
@@ -202,9 +206,10 @@ class ImageUploadEndpointTests(TestCase):
         self.assertEqual(response.status_code, 201, response.content)
         payload = response.json()
         self.assertTrue(payload['url'].startswith('https://cdn.example.com/models/'))
+        self.assertTrue(payload['thumb_url'].startswith('https://cdn.example.com/thumbs/models/'))
         self.assertEqual(payload['content_type'], 'image/jpeg')
         self.assertGreater(payload['size'], 0)
-        get_client.return_value.put_object.assert_called_once()
+        self.assertEqual(get_client.return_value.put_object.call_count, 2)
 
     def test_unconfigured_storage_fails_closed(self):
         self.client.credentials(HTTP_AUTHORIZATION='Bearer token-uploader')

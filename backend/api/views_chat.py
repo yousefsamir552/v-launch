@@ -6,7 +6,7 @@ import mimetypes
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Q
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
@@ -15,6 +15,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .audit_utils import get_client_ip, log_action
+from .cache_version import attach_etag, build_etag, etag_matches, not_modified_response
+from .storage_r2 import generate_thumbnail
 from .models_auth import UserProfile
 from .models_production import AuditLog, ModelItem
 from .models_chat import (
@@ -2054,8 +2056,20 @@ class ChatLocalMediaServeView(BaseChatAPIView):
         local_path = resolve_local_chat_media_path(clean_key)
         if local_path is None or not local_path.is_file():
             raise Http404
+        variant = str(request.query_params.get('variant') or 'original').strip().lower()
+        media_etag = build_etag('chat-local-media-v1', clean_key, variant, local_path.stat().st_mtime_ns)
+        if etag_matches(request, media_etag):
+            return not_modified_response(media_etag, cache_control='private, max-age=86400')
+        if variant == 'thumb' and clean_key.startswith('chat_images/'):
+            try:
+                thumb_bytes, thumb_ct, _ = generate_thumbnail(local_path.read_bytes())
+                resp = HttpResponse(thumb_bytes, content_type=thumb_ct)
+                return attach_etag(resp, media_etag, cache_control='private, max-age=86400')
+            except Exception:
+                pass
         content_type, _ = mimetypes.guess_type(str(local_path))
-        return FileResponse(open(local_path, 'rb'), content_type=content_type or 'application/octet-stream')
+        resp = FileResponse(open(local_path, 'rb'), content_type=content_type or 'application/octet-stream')
+        return attach_etag(resp, media_etag, cache_control='private, max-age=86400')
 
 
 # ---------------------------------------------------------------------------

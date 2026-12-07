@@ -3,6 +3,8 @@ import { useApp } from '../context/AppContext';
 import { api } from '../api/client';
 import { useModalBackHandler } from '../utils/mobileBackNav';
 import { ModelRoutingBuilderModal } from './ModelRoutingBuilderModal';
+import { getOriginalImageUrl } from '../utils/mediaUrl';
+import { ThumbImage } from './ZoomableImage';
 import { X, Upload, Layers, FileText, Lock, Image as ImageIcon, Building2 } from 'lucide-react';
 import {
   DesignModel,
@@ -31,8 +33,9 @@ export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }
   const [modelType, setModelType] = useState(model.model_type || 'أولادي');
   const [factoryId, setFactoryId] = useState(model.factory_id || model.factory || '');
   const [sizeCategoryId, setSizeCategoryId] = useState(model.size_category_id || '');
-  const [imageUrl, setImageUrl] = useState(model.image || '');
-  const [imagePreview, setImagePreview] = useState<string | null>(model.image || null);
+  const initialCleanImage = getOriginalImageUrl(model.image);
+  const [imageUrl, setImageUrl] = useState(initialCleanImage);
+  const [imagePreview, setImagePreview] = useState<string | null>(initialCleanImage || null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imageError, setImageError] = useState('');
   const [targetCutQuantity, setTargetCutQuantity] = useState<number>(
@@ -145,9 +148,10 @@ export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }
                 </div>
               ) : imagePreview ? (
                 <div className="flex flex-col items-center gap-1">
-                  <img
+                  <ThumbImage
                     src={imagePreview}
                     alt={model.model_code}
+                    placeholderVariant="model"
                     className="w-28 h-28 object-contain bg-white dark:bg-slate-800 mx-auto rounded-xl border border-slate-200 dark:border-slate-700 p-1"
                   />
                   <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">

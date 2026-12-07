@@ -1,5 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api/client';
+import { fetchWithCache, getCached, isCacheStale } from '../utils/viewDataCache';
+
+const MATERIALS_SWR_TTL_MS = 45_000;
+const MATERIALS_TXNS_CACHE_KEY = 'reports:materials:txns';
 import {
   AlertTriangle,
   ArrowUpLeft,
@@ -395,18 +399,46 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
     canViewAccessoryPrices,
     globalSettings
   } = useApp();
-  const [fullFabricTxns, setFullFabricTxns] = useState<FabricTransaction[] | null>(null);
-  const [fullAccessoryTxns, setFullAccessoryTxns] = useState<typeof stateAccessoryTransactions | null>(null);
+  const cachedTxns = getCached<{
+    fabric: FabricTransaction[] | null;
+    accessory: typeof stateAccessoryTransactions | null;
+  }>(MATERIALS_TXNS_CACHE_KEY)?.data;
+  const [fullFabricTxns, setFullFabricTxns] = useState<FabricTransaction[] | null>(
+    () => cachedTxns?.fabric ?? null
+  );
+  const [fullAccessoryTxns, setFullAccessoryTxns] = useState<
+    typeof stateAccessoryTransactions | null
+  >(() => cachedTxns?.accessory ?? null);
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      api.getFabricTransactions().catch(() => null),
-      api.getAccessoryTransactions().catch(() => null)
-    ]).then(([fTxns, aTxns]) => {
+    const force = refreshTick > 0;
+    const cached = getCached<{
+      fabric: FabricTransaction[] | null;
+      accessory: typeof stateAccessoryTransactions | null;
+    }>(MATERIALS_TXNS_CACHE_KEY);
+    if (cached && !force && !isCacheStale(MATERIALS_TXNS_CACHE_KEY, MATERIALS_SWR_TTL_MS)) {
+      setFullFabricTxns(cached.data.fabric);
+      setFullAccessoryTxns(cached.data.accessory);
+      return;
+    }
+    fetchWithCache(
+      MATERIALS_TXNS_CACHE_KEY,
+      async () => {
+        const [fTxns, aTxns] = await Promise.all([
+          api.getFabricTransactions().catch(() => null),
+          api.getAccessoryTransactions().catch(() => null)
+        ]);
+        return {
+          fabric: Array.isArray(fTxns) ? fTxns : null,
+          accessory: Array.isArray(aTxns) ? aTxns : null
+        };
+      },
+      { force }
+    ).then((res) => {
       if (!active) return;
-      if (Array.isArray(fTxns)) setFullFabricTxns(fTxns);
-      if (Array.isArray(aTxns)) setFullAccessoryTxns(aTxns);
+      if (res.fabric) setFullFabricTxns(res.fabric);
+      if (res.accessory) setFullAccessoryTxns(res.accessory);
     });
     return () => {
       active = false;
@@ -1575,18 +1607,46 @@ export const ModelConsumptionReportSection: React.FC<{
     canViewSewingPrices,
     canViewAssemblyPrices
   } = useApp();
-  const [fullFabricTxns, setFullFabricTxns] = useState<FabricTransaction[] | null>(null);
-  const [fullAccessoryTxns, setFullAccessoryTxns] = useState<typeof stateAccessoryTransactions | null>(null);
+  const cachedTxns = getCached<{
+    fabric: FabricTransaction[] | null;
+    accessory: typeof stateAccessoryTransactions | null;
+  }>(MATERIALS_TXNS_CACHE_KEY)?.data;
+  const [fullFabricTxns, setFullFabricTxns] = useState<FabricTransaction[] | null>(
+    () => cachedTxns?.fabric ?? null
+  );
+  const [fullAccessoryTxns, setFullAccessoryTxns] = useState<
+    typeof stateAccessoryTransactions | null
+  >(() => cachedTxns?.accessory ?? null);
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      api.getFabricTransactions().catch(() => null),
-      api.getAccessoryTransactions().catch(() => null)
-    ]).then(([fTxns, aTxns]) => {
+    const force = refreshTick > 0;
+    const cached = getCached<{
+      fabric: FabricTransaction[] | null;
+      accessory: typeof stateAccessoryTransactions | null;
+    }>(MATERIALS_TXNS_CACHE_KEY);
+    if (cached && !force && !isCacheStale(MATERIALS_TXNS_CACHE_KEY, MATERIALS_SWR_TTL_MS)) {
+      setFullFabricTxns(cached.data.fabric);
+      setFullAccessoryTxns(cached.data.accessory);
+      return;
+    }
+    fetchWithCache(
+      MATERIALS_TXNS_CACHE_KEY,
+      async () => {
+        const [fTxns, aTxns] = await Promise.all([
+          api.getFabricTransactions().catch(() => null),
+          api.getAccessoryTransactions().catch(() => null)
+        ]);
+        return {
+          fabric: Array.isArray(fTxns) ? fTxns : null,
+          accessory: Array.isArray(aTxns) ? aTxns : null
+        };
+      },
+      { force }
+    ).then((res) => {
       if (!active) return;
-      if (Array.isArray(fTxns)) setFullFabricTxns(fTxns);
-      if (Array.isArray(aTxns)) setFullAccessoryTxns(aTxns);
+      if (res.fabric) setFullFabricTxns(res.fabric);
+      if (res.accessory) setFullAccessoryTxns(res.accessory);
     });
     return () => {
       active = false;

@@ -125,8 +125,22 @@ export const BASE_URL = getBaseUrl();
  */
 const modelPlanQueues = new Map<string, Promise<unknown>>();
 
+/**
+ * Client-side conditional-GET ETag cache (ETag / 304 Not Modified).
+ * Reduces Neon egress to 0 bytes on unchanged `/state/`, `/notifications/`,
+ * and `/tasks/summary/` polls, and invalidates immediately on any write or logout.
+ */
+const apiEtagCache = new Map<string, { etag: string; data: any }>();
+
+export function clearApiEtagCache(): void {
+  apiEtagCache.clear();
+}
+
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const token = localStorage.getItem('factory_erp_auth_token') || '';
+  const method = String(options.method || 'GET').toUpperCase();
 
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -150,11 +164,57 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     throw err;
   }
 
+  if (MUTATING_METHODS.has(method)) {
+    apiEtagCache.clear();
+  }
+
   if (res.status === 204) {
     return {} as T;
   }
 
   return await res.json();
+}
+
+/**
+ * Conditional GET with ETag / If-None-Match -> 304 Not Modified (0 bytes).
+ * Returns the cached response object reference when the server replies 304.
+ */
+async function requestWithEtag<T>(endpoint: string): Promise<T> {
+  const token = localStorage.getItem('factory_erp_auth_token') || '';
+  const cacheKey = `${token ? token.slice(0, 12) : 'anon'}:${endpoint}`;
+  const cached = apiEtagCache.get(cacheKey);
+
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}`, 'X-Auth-Token': token } : {}),
+    ...(cached?.etag ? { 'If-None-Match': cached.etag } : {})
+  };
+
+  const res = await fetch(`${BASE_URL}${endpoint}`, {
+    method: 'GET',
+    headers
+  });
+
+  if (res.status === 304 && cached) {
+    return cached.data as T;
+  }
+
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    const err = new Error(
+      errData.detail || errData.error || errData.message || `خطأ في الاتصال بالسيرفر (${res.status})`
+    ) as Error & { data?: any; status?: number };
+    err.data = errData;
+    err.status = res.status;
+    throw err;
+  }
+
+  const data = (await res.json()) as T;
+  const etag = res.headers.get('ETag') || res.headers.get('etag');
+  if (etag) {
+    apiEtagCache.set(cacheKey, { etag, data });
+  }
+  return data;
 }
 
 function buildAuthHeaders(extra: Record<string, string> = {}): Record<string, string> {
@@ -216,6 +276,7 @@ async function requestForm<T>(endpoint: string, form: FormData): Promise<T> {
   if (!res.ok) {
     throw new Error(await readErrorMessage(res));
   }
+  apiEtagCache.clear();
   if (res.status === 204) {
     return {} as T;
   }
@@ -235,106 +296,10 @@ function buildQuery(params: Record<string, string | number | undefined | null>):
 }
 
 /**
- * ضغط ذكي عالي الدقة في المتصفح قبل الرفع:
- * - أي ملف ليس صورة أو حجمه <= 2.2MB يُرفع كما هو بكامل بكسلاته ودقته (بدون أي تدخل).
- * - الملفات الأكبر فقط تُعاد بناؤها على Canvas بأقصى بُعد 4096px للحفاظ على أدق
- *   تفاصيل الرسمة/الطباعة عند التكبير (Zoom) في ملفات PDF للمطبعة، مع جودة عالية
- *   تبدأ من 0.92 وتنخفض تدريجياً حتى الوصول لحد الحجم المستهدف.
+ * رفع الصور الأصلية بدون أي ضغط مفقِد (100% Full Original Quality):
+ * يضمن وصول صور الموديلات للمطابع (Printshops) بكامل الدقة الأصلية لفحص أدق تفاصيل الطباعة والتطريز،
+ * بينما يولّد الباك إند تلقائياً نسخة مصغّرة سريعة (420px WebP) لعرض البطاقات والقوائم.
  */
-const TARGET_MAX_BYTES = 2.2 * 1024 * 1024;
-const MAX_DIMENSION = 4096;
-
-async function compressImageClientSide(file: File): Promise<File> {
-  // قاعدة عدم اللمس: الملفات الصغيرة أو غير الصور تبقى كما هي تماماً.
-  if (!file.type.startsWith('image/') || file.size <= TARGET_MAX_BYTES) {
-    return file;
-  }
-
-  const loadImage = () =>
-    new Promise<HTMLImageElement>((resolve, reject) => {
-      const objectUrl = URL.createObjectURL(file);
-      const image = new Image();
-      image.onload = () => {
-        URL.revokeObjectURL(objectUrl);
-        resolve(image);
-      };
-      image.onerror = () => {
-        URL.revokeObjectURL(objectUrl);
-        reject(new Error('تعذر قراءة الصورة في المتصفح.'));
-      };
-      image.src = objectUrl;
-    });
-
-  const drawToCanvas = (
-    source: HTMLImageElement | HTMLCanvasElement,
-    width: number,
-    height: number
-  ): HTMLCanvasElement => {
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      throw new Error('تعذر تهيئة Canvas لضغط الصورة.');
-    }
-    // خلفية بيضاء حتى لا تتحول الشفافية إلى أسود عند تحويلها إلى JPEG.
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, width, height);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(source, 0, 0, width, height);
-    return canvas;
-  };
-
-  const canvasToJpegBlob = (canvas: HTMLCanvasElement, quality: number) =>
-    new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(
-        (blob) => (blob ? resolve(blob) : reject(new Error('تعذر ضغط الصورة.'))),
-        'image/jpeg',
-        quality
-      );
-    });
-
-  const toJpegFile = (blob: Blob) =>
-    new File([blob], file.name.replace(/\.[^.]+$/, '.jpg'), { type: 'image/jpeg' });
-
-  try {
-    const image = await loadImage();
-    const sourceWidth = image.naturalWidth || image.width;
-    const sourceHeight = image.naturalHeight || image.height;
-    if (!sourceWidth || !sourceHeight) {
-      return file;
-    }
-
-    const longestSide = Math.max(sourceWidth, sourceHeight);
-    // إن كان أطول ضلع <= 4096 نُبقي الأبعاد الأصلية كما هي تماماً.
-    const scale = longestSide > MAX_DIMENSION ? MAX_DIMENSION / longestSide : 1;
-    const width = Math.max(1, Math.round(sourceWidth * scale));
-    const height = Math.max(1, Math.round(sourceHeight * scale));
-
-    let canvas = drawToCanvas(image, width, height);
-
-    // تدرج جودة عالٍ: نتوقف عند أول جودة تُنتج ملفاً في حدود الحجم المستهدف.
-    for (const quality of [0.92, 0.88, 0.84, 0.78]) {
-      const blob = await canvasToJpegBlob(canvas, quality);
-      if (blob.size <= TARGET_MAX_BYTES) {
-        return toJpegFile(blob);
-      }
-    }
-
-    // ما زال كبيراً بعد جودة 0.78: تصغير واحد بنسبة 0.85 ثم إخراج بجودة 0.85.
-    canvas = drawToCanvas(
-      canvas,
-      Math.max(1, Math.round(width * 0.85)),
-      Math.max(1, Math.round(height * 0.85))
-    );
-    const finalBlob = await canvasToJpegBlob(canvas, 0.85);
-    return toJpegFile(finalBlob);
-  } catch {
-    // أي خطأ غير متوقع في Canvas: نرفع الملف الأصلي بدلاً من إفشال الرفع.
-    return file;
-  }
-}
 
 export const api = {
   // المصادقة والجلسات (Authentication)
@@ -373,19 +338,23 @@ export const api = {
   heartbeat: () => request<{ onlineUsers: any[] }>('/auth/heartbeat/'),
   logout: () => request<{ status: string }>('/auth/logout/', { method: 'POST' }),
 
-  // جلب الحالة الكاملة للنظام من قاعدة البيانات المركزية
-  getState: () => request<any>('/state/'),
+  // جلب الحالة الكاملة للنظام من قاعدة البيانات المركزية (مع دعم ETag / 304 Not Modified)
+  getState: () => requestWithEtag<any>('/state/'),
 
-  // رفع صورة إلى التخزين السحابي (Cloudflare R2) وإرجاع رابطها العام فقط
+  // رفع الصورة الأصلية 100% بدون أي ضغط مفقِد إلى Cloudflare R2 (ويولّد السيرفر مصغّرة 420px تلقائياً)
   uploadImage: async (file: File, folder: string = 'general') => {
-    const preparedFile = await compressImageClientSide(file);
     const form = new FormData();
-    form.append('file', preparedFile);
+    form.append('file', file);
     form.append('folder', folder);
-    return requestForm<{ url: string; key: string; size: number; content_type: string }>(
-      '/upload-image/',
-      form
-    );
+    return requestForm<{
+      url: string;
+      key: string;
+      size: number;
+      content_type: string;
+      thumb_url?: string;
+      thumb_key?: string;
+      thumb_size?: number;
+    }>('/upload-image/', form);
   },
 
   // الإعدادات العامة للموقع (Global Settings)
@@ -839,7 +808,7 @@ export const api = {
     }),
 
   // التنبيهات، الرسائل الداخلية، وسجل المراقبة
-  getNotifications: () => request<any>('/notifications/'),
+  getNotifications: () => requestWithEtag<any>('/notifications/'),
   getNotificationPreferences: () => request<{ readIds: string[]; snoozed: Record<string, string> }>('/notifications/preferences/'),
   markNotificationRead: (notificationKey: string, meta?: Record<string, any>) =>
     request<{ readIds: string[]; snoozed: Record<string, string> }>('/notifications/mark-read/', {
@@ -1809,7 +1778,7 @@ export const api = {
   // -------------------------------------------------------------------------
   // Unified Tasks Hub (قائمة المهام — شخصية + موكلة + توقيف مراحل الموديلات)
   // -------------------------------------------------------------------------
-  getTasksSummary: () => request<TasksSummaryResponse>('/tasks/summary/'),
+  getTasksSummary: () => requestWithEtag<TasksSummaryResponse>('/tasks/summary/'),
 
   checkPersonalTaskReminders: () =>
     request<PersonalReminderCheckResponse>('/tasks/personal/check-reminders/'),

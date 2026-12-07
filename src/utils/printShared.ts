@@ -158,6 +158,15 @@ export const safeHttpUrl = (value: unknown): string => {
 export const safeImageSrc = (value: unknown): string => {
   const raw = String(value ?? '').trim();
   if (!raw) return '';
+  const lower = raw.toLowerCase();
+  // منع أي روابط صور افتراضية قديمة (stock placeholders) في أوراق الطباعة.
+  if (
+    lower.includes('photo-1521572267360-ee0c2909d518') ||
+    lower.includes('photo-1579783900882-c0d3dad7b119') ||
+    lower.includes('images.unsplash.com')
+  ) {
+    return '';
+  }
   if (/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(raw)) return raw;
   if (raw.startsWith('/') && !raw.startsWith('//')) return raw;
   return safeHttpUrl(raw);

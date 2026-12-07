@@ -50,8 +50,52 @@ MIN_RESIZE_EDGE = 320
 
 CACHE_CONTROL = 'public, max-age=31536000, immutable'
 
+# Dual-resolution thumbnail settings: fast card previews (~25-55 KB) while
+# originals stay 100% full resolution and untouched for printshops & zoom.
+THUMB_MAX_EDGE = 420
+THUMB_QUALITY = 80
+THUMB_PREFIX = 'thumbs/'
+
+PUBLIC_IMAGE_FOLDERS = (
+    'models',
+    'accessories',
+    'fabrics',
+    'factories',
+    'settings',
+    'avatars',
+    'hr',
+    'model-accessories',
+    'purchase-requests',
+    'general',
+)
+
+# Stock placeholder URLs (bearded man on models + flower on accessories) that
+# must NEVER be saved to PostgreSQL or served to the frontend.
+STOCK_PLACEHOLDER_PATTERNS = (
+    'photo-1521572267360-ee0c2909d518',
+    'photo-1579783900882-c0d3dad7b119',
+)
+
 DATA_URL_RE = re.compile(r'^data:(image/[a-zA-Z0-9.+-]+);base64,', re.IGNORECASE)
 FOLDER_RE = re.compile(r'^[a-z0-9][a-z0-9_-]{0,39}$')
+
+
+def is_stock_placeholder_url(value) -> bool:
+    """True when ``value`` is one of the removed legacy stock placeholder URLs."""
+    if not isinstance(value, str):
+        return False
+    lower = value.strip().lower()
+    if not lower:
+        return False
+    return any(pat in lower for pat in STOCK_PLACEHOLDER_PATTERNS)
+
+
+def clean_public_image_url(value) -> str:
+    """Returns empty string for empty or legacy stock placeholder URLs."""
+    text = str(value or '').strip()
+    if not text or is_stock_placeholder_url(text):
+        return ''
+    return text
 
 # Base64 prefixes of the image formats browsers can render. Matching on the
 # magic bytes encoded in Base64 avoids treating long plain text as an image.
@@ -372,8 +416,137 @@ def public_url_for_key(key):
     return '{}/{}'.format(public_base_url(), key.lstrip('/'))
 
 
+def thumb_key_for_key(original_key: str) -> str:
+    """Deterministic sibling thumbnail key in R2 (e.g. thumbs/models/2026/12/abc.jpg.webp)."""
+    clean = str(original_key or '').strip().lstrip('/')
+    if clean.startswith(THUMB_PREFIX):
+        return clean
+    return f'{THUMB_PREFIX}{clean}.webp'
+
+
+def is_valid_public_image_key(key) -> bool:
+    """Validates a public R2 object key (forbids traversal and private chat/task folders)."""
+    clean = str(key or '').strip()
+    if not clean or clean.startswith('/') or '\\' in clean or '..' in clean:
+        return False
+    if clean.startswith(THUMB_PREFIX):
+        clean = clean[len(THUMB_PREFIX):]
+    for folder in PUBLIC_IMAGE_FOLDERS:
+        prefix = f'{folder}/'
+        if clean.startswith(prefix) and len(clean) > len(prefix):
+            return True
+    return False
+
+
+def extract_r2_key_from_url(url) -> str:
+    """Extracts the R2 object key from a public URL when it belongs to R2_PUBLIC_BASE_URL."""
+    clean = clean_public_image_url(url)
+    if not clean:
+        return ''
+    base = (_setting('R2_PUBLIC_BASE_URL', '') or '').strip().rstrip('/')
+    if not base or not clean.startswith(f'{base}/'):
+        return ''
+    key = clean[len(base) + 1:].split('?', 1)[0].strip().lstrip('/')
+    if not key or '..' in key or '\\' in key:
+        return ''
+    return key
+
+
+def thumb_url_for_image_url(url) -> str:
+    """Returns the deterministic R2 thumbnail URL for an R2 image URL, or empty string."""
+    clean = clean_public_image_url(url)
+    if not clean:
+        return ''
+    key = extract_r2_key_from_url(clean)
+    if not key or not is_valid_public_image_key(key):
+        return ''
+    base = (_setting('R2_PUBLIC_BASE_URL', '') or '').strip().rstrip('/')
+    return f'{base}/{thumb_key_for_key(key)}'
+
+
+def validate_original_image(raw_bytes):
+    """Validates an image WITHOUT lossy compression, returning ``(bytes, content_type, ext)``.
+
+    System-Wide Invariant: Original uploaded model/accessory/brand photos are
+    stored at 100% full original resolution and quality (exact bytes for JPEG,
+    PNG, WEBP, GIF) so printshops (المطابع) can download/zoom fine details.
+    """
+    if not raw_bytes:
+        raise ValidationError('ملف الصورة فارغ.')
+    if len(raw_bytes) > max_upload_bytes():
+        limit_mb = max_upload_bytes() / (1024 * 1024)
+        raise ValidationError(
+            'حجم الصورة أكبر من الحد المسموح ({:.0f} ميجابايت).'.format(limit_mb)
+        )
+
+    Image, ImageOps = _pillow()
+    Image.MAX_IMAGE_PIXELS = 80_000_000
+
+    try:
+        with Image.open(io.BytesIO(raw_bytes)) as probe:
+            fmt = (probe.format or '').upper()
+            _ = probe.size
+    except Exception as exc:
+        logger.info('Rejected unreadable image upload: %s', exc)
+        raise ValidationError(
+            'تعذر قراءة ملف الصورة. يرجى رفع صورة بصيغة JPG أو PNG أو WEBP.'
+        ) from exc
+
+    if fmt in PASSTHROUGH_FORMATS:
+        content_type, extension = PASSTHROUGH_FORMATS[fmt]
+        return raw_bytes, content_type, extension
+
+    # Exotic browser-unfriendly formats (e.g. BMP/TIFF): lossless PNG conversion.
+    try:
+        with Image.open(io.BytesIO(raw_bytes)) as image:
+            image.load()
+            work = ImageOps.exif_transpose(image) or image
+            if work.mode not in ('RGB', 'RGBA'):
+                work = work.convert('RGBA' if _has_alpha(work) else 'RGB')
+            png_bytes = _encode(work, 'PNG')
+            return png_bytes, 'image/png', 'png'
+    except Exception as exc:
+        logger.warning('Failed lossless conversion for uploaded image: %s', exc)
+        raise ValidationError('تعذر معالجة الصورة المرفوعة. يرجى تجربة صورة أخرى.') from exc
+
+
+def generate_thumbnail(raw_bytes, max_edge: int = THUMB_MAX_EDGE, quality: int = THUMB_QUALITY):
+    """Generates a fast WebP (or JPEG fallback) thumbnail (max 420px longest edge).
+
+    Returns ``(thumb_bytes, content_type, ext)``.
+    """
+    Image, ImageOps = _pillow()
+    Image.MAX_IMAGE_PIXELS = 80_000_000
+
+    with Image.open(io.BytesIO(raw_bytes)) as image:
+        fmt = (image.format or '').upper()
+        if fmt == 'JPEG' and max(image.size) > max_edge * 2:
+            try:
+                image.draft('RGB', (max_edge * 2, max_edge * 2))
+            except Exception:
+                pass
+        image.load()
+        work = ImageOps.exif_transpose(image) or image
+        if max(work.size) > max_edge:
+            work = work.copy()
+            work.thumbnail((max_edge, max_edge), Image.LANCZOS)
+
+        has_alpha = _has_alpha(work)
+        target_mode = 'RGBA' if has_alpha else 'RGB'
+        if work.mode != target_mode:
+            work = work.convert(target_mode)
+
+        try:
+            thumb_bytes = _encode(work, 'WEBP', quality=quality, method=4)
+            return thumb_bytes, 'image/webp', 'webp'
+        except Exception:
+            rgb = work.convert('RGB')
+            thumb_bytes = _encode(rgb, 'JPEG', quality=quality, optimize=True, progressive=True)
+            return thumb_bytes, 'image/jpeg', 'jpg'
+
+
 def upload_bytes(raw_bytes, content_type, extension, folder='general'):
-    """Puts processed bytes into R2 and returns ``{url, key, size, content_type}``."""
+    """Puts bytes into R2 and returns ``{url, key, size, content_type}``."""
     key = build_object_key(folder, extension)
     client = get_client()
     bucket = (_setting('R2_BUCKET_NAME', '') or '').strip()
@@ -402,8 +575,92 @@ def upload_bytes(raw_bytes, content_type, extension, folder='general'):
     }
 
 
+def upload_dual_asset_bytes(raw_bytes, content_type, extension, folder='general'):
+    """Stores 100% original untouched in R2 AND stores a fast 420px WebP sibling thumbnail."""
+    result = upload_bytes(raw_bytes, content_type, extension, folder=folder)
+    orig_key = result['key']
+    t_key = thumb_key_for_key(orig_key)
+    bucket = (_setting('R2_BUCKET_NAME', '') or '').strip()
+    client = get_client()
+
+    try:
+        thumb_bytes, thumb_ct, _thumb_ext = generate_thumbnail(raw_bytes)
+        client.put_object(
+            Bucket=bucket,
+            Key=t_key,
+            Body=thumb_bytes,
+            ContentType=thumb_ct,
+            CacheControl=CACHE_CONTROL,
+        )
+        result['thumb_url'] = public_url_for_key(t_key)
+        result['thumb_key'] = t_key
+        result['thumb_size'] = len(thumb_bytes)
+        result['thumb_content_type'] = thumb_ct
+    except Exception as exc:
+        logger.warning('Thumbnail generation/upload failed for %s: %s', orig_key, exc)
+        result['thumb_url'] = result['url']
+        result['thumb_key'] = ''
+        result['thumb_size'] = result['size']
+
+    return result
+
+
+def fetch_or_generate_image_variant(key: str, variant: str = 'original'):
+    """Fetches ``original`` or ``thumb`` from R2, generating + caching thumb on the fly if missing.
+
+    Returns ``(bytes, content_type)`` or raises ``FileNotFoundError``.
+    """
+    clean_key = str(key or '').strip().lstrip('/')
+    if not is_valid_public_image_key(clean_key):
+        raise FileNotFoundError('Invalid image key')
+
+    client = get_client()
+    bucket = (_setting('R2_BUCKET_NAME', '') or '').strip()
+    if not bucket:
+        raise ImproperlyConfigured('R2_BUCKET_NAME غير مضبوط.')
+
+    def _get_r2(obj_key):
+        resp = client.get_object(Bucket=bucket, Key=obj_key)
+        body = resp['Body'].read()
+        ct = resp.get('ContentType') or 'application/octet-stream'
+        return body, ct
+
+    want_thumb = str(variant or 'original').strip().lower() == 'thumb'
+    if not want_thumb:
+        try:
+            return _get_r2(clean_key)
+        except Exception as exc:
+            raise FileNotFoundError(clean_key) from exc
+
+    t_key = thumb_key_for_key(clean_key)
+    try:
+        return _get_r2(t_key)
+    except Exception:
+        pass
+
+    # Thumbnail does not exist yet in R2: fetch original, generate thumb, write back to R2.
+    try:
+        orig_bytes, _orig_ct = _get_r2(clean_key)
+    except Exception as exc:
+        raise FileNotFoundError(clean_key) from exc
+
+    thumb_bytes, thumb_ct, _thumb_ext = generate_thumbnail(orig_bytes)
+    try:
+        client.put_object(
+            Bucket=bucket,
+            Key=t_key,
+            Body=thumb_bytes,
+            ContentType=thumb_ct,
+            CacheControl=CACHE_CONTROL,
+        )
+    except Exception as exc:
+        logger.warning('R2 write-back cache for thumbnail %s failed: %s', t_key, exc)
+
+    return thumb_bytes, thumb_ct
+
+
 def upload_image_file(uploaded_file, folder='general'):
-    """Processes and uploads a Django ``UploadedFile``."""
+    """Validates and uploads a Django ``UploadedFile`` untouched + generates a fast thumbnail."""
     if uploaded_file is None:
         raise ValidationError('لم يتم إرسال ملف الصورة.')
     size = getattr(uploaded_file, 'size', None)
@@ -413,15 +670,15 @@ def upload_image_file(uploaded_file, folder='general'):
             'حجم الصورة أكبر من الحد المسموح ({:.0f} ميجابايت).'.format(limit_mb)
         )
     raw = uploaded_file.read()
-    processed, content_type, extension = process_image(raw)
-    return upload_bytes(processed, content_type, extension, folder)
+    orig_bytes, content_type, extension = validate_original_image(raw)
+    return upload_dual_asset_bytes(orig_bytes, content_type, extension, folder)
 
 
 def upload_embedded_image(value, folder='general'):
-    """Decodes a legacy Base64 value, processes it and uploads it to R2."""
+    """Decodes a legacy Base64 value, uploads 100% original untouched + fast thumbnail to R2."""
     raw = decode_embedded_image(value)
-    processed, content_type, extension = process_image(raw)
-    return upload_bytes(processed, content_type, extension, folder)
+    orig_bytes, content_type, extension = validate_original_image(raw)
+    return upload_dual_asset_bytes(orig_bytes, content_type, extension, folder)
 
 
 # ---------------------------------------------------------------------------
@@ -431,8 +688,9 @@ def normalize_image_field(value, folder='general', field_label='الصورة'):
     """Normalises an image field to a URL before it is written to the database.
 
     * ``None`` / empty  -> ``''``
+    * stock placeholder -> ``''`` (never persist removed stock placeholder URLs)
     * public URL / path -> returned unchanged (legacy emoji logos too)
-    * Base64 payload    -> uploaded to R2, the public URL is returned
+    * Base64 payload    -> uploaded to R2 (full original + thumb), public URL returned
     """
     if value is None:
         return ''
@@ -440,7 +698,7 @@ def normalize_image_field(value, folder='general', field_label='الصورة'):
         raise ValidationError('{}: قيمة غير صالحة.'.format(field_label))
 
     text = value.strip()
-    if not text:
+    if not text or is_stock_placeholder_url(text):
         return ''
 
     if is_embedded_image(text):

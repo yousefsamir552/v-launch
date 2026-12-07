@@ -69,6 +69,7 @@ INSTALLED_APPS = [
 # 2. CorsMiddleware يجب أن يكون في أعلى قائمة الـ MIDDLEWARE
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
+    'django.middleware.gzip.GZipMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -76,6 +77,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'api.cache_version.CacheVersionMutationMiddleware',
 ]
 
 ROOT_URLCONF = 'core.urls'
@@ -173,7 +175,10 @@ CORS_ALLOW_HEADERS = [
     # ترويسات سياق تدقيق الموديلات المنتهية (تُرسل من الواجهة).
     'x-audit-context',
     'x-audit-section',
+    # ترويسة التحقق الشرطي (ETag / 304 Not Modified) لتقليل استهلاك الباندويث.
+    'if-none-match',
 ]
+CORS_EXPOSE_HEADERS = ['ETag']
 
 # ---------------------------------------------------------------------------
 # Upload limits (protects memory against oversized / malformed uploads).

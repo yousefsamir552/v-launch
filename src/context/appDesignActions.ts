@@ -122,9 +122,7 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
       factory_name: selectedFactory?.name || '',
       factory_logo_url: selectedFactory?.logo_url || '',
       size_category_id: data.sizeCategoryId,
-      image:
-        data.imageUrl ||
-        'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?w=500&auto=format&fit=crop&q=60',
+      image: data.imageUrl || '',
       status: 'مرحلة التصميم',
       main_marker_url: '',
       print_marker_url: '',

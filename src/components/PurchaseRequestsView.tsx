@@ -36,6 +36,7 @@ import {
 } from '../types';
 import { computeAccessoryShortages } from '../utils/accessoryShortages';
 import { ZoomableImage } from './ZoomableImage';
+import { hasRealImageUrl } from '../utils/mediaUrl';
 import {
   escapeHtml,
   logClientPrintAction,
@@ -1191,8 +1192,7 @@ export const PurchaseRequestsView: React.FC = () => {
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                 {filteredAccessoryShortages.map(({ item, supplier, available, threshold, deficit }) => {
                   const isCustom = item.usage_type === 'custom_model';
-                  const hasRealImage =
-                    Boolean(item.image) && !String(item.image).includes('unsplash.com');
+                  const hasRealImage = hasRealImageUrl(item.image);
 
                   return (
                     <div

@@ -2,20 +2,41 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Download, X } from 'lucide-react';
 import { useModalBackHandler } from '../utils/mobileBackNav';
-
-/** صورة بديلة موحّدة تُستخدم عند فشل تحميل صورة الموديل (نفس الصورة المستخدمة في الشاشات الحالية). */
-export const FALLBACK_MODEL_IMAGE =
-  'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?w=500&auto=format&fit=crop&q=60';
+import {
+  getOriginalImageUrl,
+  getThumbnailFallbackUrl,
+  getThumbnailUrl,
+  hasRealImageUrl
+} from '../utils/mediaUrl';
+import { MediaPlaceholder, type MediaPlaceholderVariant } from './MediaPlaceholder';
 
 interface ZoomableImageProps {
-  /** رابط الصورة الأصلي. */
-  src: string;
+  /** رابط الصورة الأصلي (100% دقة كاملة). */
+  src?: string | null;
+  /** رابط المصغّرة الصريح إن وُجد (وإلا يُشتق تلقائياً من R2). */
+  thumbSrc?: string | null;
   /** نص بديل / اسم الموديل. */
   alt?: string;
   /** كلاسات الصورة المصغّرة كما هي في التصميم الحالي. */
   className?: string;
   /** اسم الملف عند تحميل الصورة (افتراضياً اسم الموديل). */
   downloadName?: string;
+  /** نوع الأيقونة البديلة عند غياب الصورة أو فشل تحميلها. */
+  placeholderVariant?: MediaPlaceholderVariant;
+  /** وضع مضغوط للأيقونات الصغيرة (يخفي النص أسفل SVG). */
+  compactPlaceholder?: boolean;
+  /** تحميل فوري بدون lazy للصور الرئيسية فوق الطية إن لزم. */
+  eager?: boolean;
+}
+
+interface ThumbImageProps {
+  src?: string | null;
+  thumbSrc?: string | null;
+  alt?: string;
+  className?: string;
+  placeholderVariant?: MediaPlaceholderVariant;
+  compactPlaceholder?: boolean;
+  eager?: boolean;
 }
 
 interface FullscreenImageProps {
@@ -26,11 +47,100 @@ interface FullscreenImageProps {
 }
 
 /**
- * عارض صورة بملء الشاشة.
- *
- * الصورة عنصر <img> حقيقي ومباشر بدون أي طبقة شفافة فوقه، لذلك تعمل قائمة
- * الكليك يمين الطبيعية في المتصفح ("حفظ الصورة باسم" / فتحها في تبويب جديد)
- * بنسبة 100% دون أن تُغلق النافذة.
+ * Smart dual-resolution source cascade hook for fast card/grid previews:
+ * 1) R2 direct sibling thumbnail (`.../thumbs/<key>.webp`) — ~35KB edge-cached
+ * 2) Backend on-the-fly thumb endpoint (`/api/media/image/?key=<key>&variant=thumb`) — writes back to R2
+ * 3) Original full-res URL
+ * 4) Inline `<MediaPlaceholder />` if broken or empty
+ */
+function useThumbnailCascade(src?: string | null, thumbSrc?: string | null) {
+  const originalUrl = getOriginalImageUrl(src);
+  const directThumb = getThumbnailUrl(src, thumbSrc);
+  const backendThumb = getThumbnailFallbackUrl(src);
+
+  const [stage, setStage] = useState<'thumb' | 'backend' | 'original' | 'broken'>(() => {
+    if (!originalUrl) return 'broken';
+    if (directThumb && directThumb !== originalUrl) return 'thumb';
+    return 'original';
+  });
+
+  useEffect(() => {
+    if (!originalUrl) {
+      setStage('broken');
+    } else if (directThumb && directThumb !== originalUrl) {
+      setStage('thumb');
+    } else {
+      setStage('original');
+    }
+  }, [originalUrl, directThumb]);
+
+  const currentSrc =
+    stage === 'thumb'
+      ? directThumb
+      : stage === 'backend'
+        ? backendThumb
+        : stage === 'original'
+          ? originalUrl
+          : '';
+
+  const handleError = useCallback(() => {
+    setStage((prev) => {
+      if (prev === 'thumb') {
+        return backendThumb ? 'backend' : 'original';
+      }
+      if (prev === 'backend') {
+        return 'original';
+      }
+      return 'broken';
+    });
+  }, [backendThumb]);
+
+  return {
+    originalUrl,
+    currentSrc,
+    isBroken: stage === 'broken' || !currentSrc,
+    handleError
+  };
+}
+
+/**
+ * Non-zoomable fast thumbnail image with dual-resolution cascade + inline SVG placeholder.
+ */
+export const ThumbImage: React.FC<ThumbImageProps> = ({
+  src,
+  thumbSrc,
+  alt = '',
+  className = '',
+  placeholderVariant = 'model',
+  compactPlaceholder = false,
+  eager = false
+}) => {
+  const { currentSrc, isBroken, handleError } = useThumbnailCascade(src, thumbSrc);
+
+  if (!hasRealImageUrl(src) || isBroken) {
+    return (
+      <MediaPlaceholder
+        variant={placeholderVariant}
+        compact={compactPlaceholder}
+        className={className}
+      />
+    );
+  }
+
+  return (
+    <img
+      src={currentSrc}
+      alt={alt}
+      loading={eager ? 'eager' : 'lazy'}
+      decoding="async"
+      className={className}
+      onError={handleError}
+    />
+  );
+};
+
+/**
+ * عارض صورة بملء الشاشة — يعرض ويُحمّل دائماً النسخة الأصلية 100% بكامل الدقة (للمطابع والتفاصيل).
  */
 const FullscreenImage: React.FC<FullscreenImageProps> = ({
   src,
@@ -72,10 +182,8 @@ const FullscreenImage: React.FC<FullscreenImageProps> = ({
       document.body.appendChild(link);
       link.click();
       link.remove();
-      // نؤجل الإلغاء حتى يبدأ المتصفح التنزيل فعلياً.
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
-      // صور خارجية (R2) قد تمنع fetch بسبب CORS — نفتحها في تبويب جديد ليحفظها المستخدم.
       window.open(src, '_blank', 'noopener,noreferrer');
     }
   };
@@ -96,10 +204,10 @@ const FullscreenImage: React.FC<FullscreenImageProps> = ({
             type="button"
             onClick={handleDownload}
             className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-white/25 cursor-pointer"
-            title="تحميل الصورة"
+            title="تحميل الصورة الأصلية بكامل الدقة"
           >
             <Download className="h-4 w-4" />
-            <span>تحميل</span>
+            <span>تحميل الأصل</span>
           </button>
           <button
             type="button"
@@ -113,7 +221,7 @@ const FullscreenImage: React.FC<FullscreenImageProps> = ({
         </div>
       </div>
 
-      {/* منطقة الصورة: <img> مباشر غير مغطّى بأي طبقة تفاعلية */}
+      {/* منطقة الصورة: <img> مباشر بالرابط الأصلي 100% */}
       <div
         className="flex min-h-0 flex-1 items-center justify-center p-4 sm:p-6"
         onClick={closeOnBackdrop}
@@ -121,7 +229,8 @@ const FullscreenImage: React.FC<FullscreenImageProps> = ({
         <img
           src={src}
           alt={alt || 'صورة الموديل'}
-          className="max-h-[92vh] max-w-[95vw] rounded-2xl bg-white dark:bg-slate-900 object-contain shadow-2xl"
+          decoding="async"
+          className="max-h-[92vh] max-w-[95vw] rounded-2xl bg-white dark:bg-[#1e1f20] object-contain shadow-2xl"
         />
       </div>
     </div>
@@ -129,30 +238,45 @@ const FullscreenImage: React.FC<FullscreenImageProps> = ({
 };
 
 /**
- * صورة موديل قابلة للتكبير بملء الشاشة بضغطة واحدة.
- * تُستخدم بدل <img> مباشرة مع الحفاظ على نفس كلاسات التصميم الحالية.
+ * صورة قابلة للتكبير بملء الشاشة بضغطة واحدة:
+ * - تعرض المصغّرة السريعة (~35KB) مع `loading="lazy"` و`decoding="async"` داخل البطاقات.
+ * - عند الضغط للتكبير أو التحميل، تعرض وتُحمّل دائماً الصورة الأصلية 100% بكامل الدقة.
+ * - عند عدم وجود صورة أو تعذر التحميل، تعرض مكوّن `<MediaPlaceholder />` بدون أي روابط صور جاهزة.
  */
 export const ZoomableImage: React.FC<ZoomableImageProps> = ({
   src,
+  thumbSrc,
   alt = '',
   className = '',
-  downloadName
+  downloadName,
+  placeholderVariant = 'model',
+  compactPlaceholder,
+  eager = false
 }) => {
   const [open, setOpen] = useState(false);
-  const [resolvedSrc, setResolvedSrc] = useState(src);
-
-  // مزامنة الرابط عند تغيّر الموديل/الصورة.
-  useEffect(() => {
-    setResolvedSrc(src);
-  }, [src]);
+  const { originalUrl, currentSrc, isBroken, handleError } = useThumbnailCascade(src, thumbSrc);
 
   const close = useCallback(() => setOpen(false), []);
+
+  // Auto-detect compact mode for tiny avatar/table thumbnails if caller didn't specify
+  const isCompact =
+    compactPlaceholder ?? /\b(w-(?:6|7|8|9|10|11|12|14|16)|h-(?:6|7|8|9|10|11|12|14|16))\b/.test(className);
+
+  if (!hasRealImageUrl(src) || isBroken) {
+    return (
+      <MediaPlaceholder
+        variant={placeholderVariant}
+        compact={isCompact}
+        className={className}
+      />
+    );
+  }
 
   const fullscreen =
     open && typeof document !== 'undefined'
       ? createPortal(
           <FullscreenImage
-            src={resolvedSrc}
+            src={originalUrl}
             alt={alt}
             downloadName={downloadName}
             onClose={close}
@@ -164,18 +288,17 @@ export const ZoomableImage: React.FC<ZoomableImageProps> = ({
   return (
     <>
       <img
-        src={resolvedSrc}
+        src={currentSrc}
         alt={alt}
+        loading={eager ? 'eager' : 'lazy'}
+        decoding="async"
         className={`${className} cursor-zoom-in`}
-        title="اضغط لتكبير الصورة"
+        title="اضغط لتكبير الصورة الأصلية"
         onClick={(event) => {
-          // منع تفعيل أي إجراء خاص بالبطاقة/الصف الحاضن عند تكبير الصورة فقط.
           event.stopPropagation();
           setOpen(true);
         }}
-        onError={() => {
-          if (resolvedSrc !== FALLBACK_MODEL_IMAGE) setResolvedSrc(FALLBACK_MODEL_IMAGE);
-        }}
+        onError={handleError}
       />
       {fullscreen}
     </>

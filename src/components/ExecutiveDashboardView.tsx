@@ -34,10 +34,22 @@ import {
   formatLatinNumber,
   toLatinDigits
 } from '../utils/latinDigits';
+import {
+  fetchWithCache,
+  getCached,
+  invalidateCache,
+  isCacheStale
+} from '../utils/viewDataCache';
+import { hasRealImageUrl } from '../utils/mediaUrl';
+import { ThumbImage } from './ZoomableImage';
+
+const AUTOMATED_CACHE_KEY = 'tasks:automated';
+const AUTOMATED_SWR_TTL_MS = 30_000;
 
 interface ExecutiveDashboardViewProps {
   onNavigate: (tab: string, modelId?: string) => void;
   embedded?: boolean;
+  refreshTick?: number;
   onAlertChanged?: () => void;
 }
 
@@ -59,12 +71,14 @@ const RESOLVE_PRESET_NOTES = [
 export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
   onNavigate,
   embedded = false,
+  refreshTick = 0,
   onAlertChanged
 }) => {
   const { addFlashMessage } = useApp();
 
-  const [data, setData] = useState<ExecutiveDashboardPayload | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const cachedInitial = getCached<ExecutiveDashboardPayload>(AUTOMATED_CACHE_KEY)?.data ?? null;
+  const [data, setData] = useState<ExecutiveDashboardPayload | null>(cachedInitial);
+  const [loading, setLoading] = useState<boolean>(() => !cachedInitial);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
 
@@ -84,31 +98,40 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
   });
   const [submittingKey, setSubmittingKey] = useState<string>('');
 
-  const loadDashboard = useCallback(
-    async (silent = false) => {
-      if (silent) {
-        setRefreshing(true);
-      } else {
-        setLoading(true);
+  const loadDashboard = useCallback(async (opts?: { force?: boolean; silent?: boolean }) => {
+    const cached = getCached<ExecutiveDashboardPayload>(AUTOMATED_CACHE_KEY);
+    if (cached) {
+      setData(cached.data);
+      setLoading(false);
+      if (!opts?.force && !isCacheStale(AUTOMATED_CACHE_KEY, AUTOMATED_SWR_TTL_MS)) {
+        return;
       }
-      setError('');
-      try {
-        const res = await api.getExecutiveDashboard();
-        setData(res);
-      } catch (err: any) {
+      setRefreshing(true);
+    } else if (opts?.silent) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+    setError('');
+    try {
+      const res = await fetchWithCache(AUTOMATED_CACHE_KEY, () => api.getExecutiveDashboard(), {
+        force: Boolean(opts?.force)
+      });
+      setData(res);
+    } catch (err: any) {
+      if (!cached) {
         const msg = err?.message || 'تعذر تحميل بيانات لوحة المتابعة الصباحية.';
         setError(msg);
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
       }
-    },
-    []
-  );
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
 
   useEffect(() => {
-    loadDashboard(false);
-  }, [loadDashboard]);
+    loadDashboard({ force: refreshTick > 0 });
+  }, [loadDashboard, refreshTick]);
 
   const openActionModal = (item: ExecutiveAlertItem, mode: 'resolve' | 'snooze' | 'dismiss') => {
     setActionModal({ item, mode });
@@ -152,13 +175,16 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
       addFlashMessage(msgMap[action], 'success');
       closeActionModal();
 
+      invalidateCache(AUTOMATED_CACHE_KEY);
+      invalidateCache('tasks:summary');
+
       if (opts?.navigateAfter && item.target_tab) {
         const modelId = 'model_id' in item ? item.model_id : undefined;
         onNavigate(item.target_tab, modelId);
         return;
       }
 
-      await loadDashboard(true);
+      await loadDashboard({ force: true, silent: true });
       onAlertChanged?.();
     } catch (err: any) {
       addFlashMessage(err?.message || 'حدث خطأ أثناء تنفيذ الإجراء على التنبيه.', 'danger');
@@ -325,10 +351,12 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
       }`}
     >
       <div className="flex items-start gap-3">
-        {item.model_image ? (
-          <img
+        {hasRealImageUrl(item.model_image) ? (
+          <ThumbImage
             src={item.model_image}
             alt={item.model_code}
+            placeholderVariant="model"
+            compactPlaceholder
             className="w-16 h-16 rounded-2xl object-cover border border-slate-200 dark:border-slate-800 shrink-0 bg-slate-50 dark:bg-slate-800/70"
           />
         ) : (
@@ -416,10 +444,12 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
       }`}
     >
       <div className="flex items-start gap-3">
-        {item.model_image ? (
-          <img
+        {hasRealImageUrl(item.model_image) ? (
+          <ThumbImage
             src={item.model_image}
             alt={item.model_code}
+            placeholderVariant="model"
+            compactPlaceholder
             className="w-14 h-14 rounded-2xl object-cover border border-slate-200 dark:border-slate-800 shrink-0 bg-slate-50 dark:bg-slate-800/70"
           />
         ) : (
@@ -659,7 +689,7 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
           </div>
           <button
             type="button"
-            onClick={() => loadDashboard(true)}
+            onClick={() => loadDashboard({ force: true, silent: true })}
             disabled={refreshing}
             className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-xs transition cursor-pointer disabled:opacity-60"
           >
@@ -674,7 +704,7 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
           <span>{error}</span>
           <button
             type="button"
-            onClick={() => loadDashboard(false)}
+            onClick={() => loadDashboard({ force: true })}
             className="px-3 py-1 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black transition cursor-pointer"
           >
             إعادة المحاولة
@@ -777,7 +807,7 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
           )}
           <button
             type="button"
-            onClick={() => loadDashboard(true)}
+            onClick={() => loadDashboard({ force: true, silent: true })}
             disabled={refreshing}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold transition cursor-pointer disabled:opacity-50"
           >

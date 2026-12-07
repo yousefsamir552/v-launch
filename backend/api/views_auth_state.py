@@ -2,6 +2,21 @@ from .views_common import *
 from .views_common import _truthy_permission_keys, _accessory_price_snapshot
 from .models_auth import normalize_ui_preferences, CUSTOMIZE_NAVIGATION_PERM_KEY
 from .throttles import ProfileUpdateRateThrottle
+from .cache_version import (
+    attach_etag,
+    build_etag,
+    etag_matches,
+    get_cache_version,
+    not_modified_response,
+)
+from .storage_r2 import (
+    CACHE_CONTROL as R2_IMMUTABLE_CACHE_CONTROL,
+    fetch_or_generate_image_variant,
+    is_valid_public_image_key,
+    r2_is_configured,
+)
+from django.db.models import Count as _Count
+from rest_framework.views import APIView
 
 import logging
 
@@ -440,156 +455,240 @@ class StateViewSet(viewsets.ViewSet):
         # وكتابة على كامل جداول الألوان والإكسسوارات مع كل تحديث للصفحة.
         req_ctx = {'request': request}
 
-        # Heartbeat: keep the current user's ONLINE marker fresh on every state sync.
+        # Heartbeat: keep the current user's ONLINE marker fresh (throttled to 1 write/min).
         current_profile = resolve_request_user_profile(request)
+        now_dt = timezone.now()
         if current_profile:
             # Attach the resolved profile so rank scoping/serializers see the viewer.
             request.user_profile = current_profile
-            UserProfile.objects.filter(pk=current_profile.pk).update(last_seen=timezone.now())
+            if not current_profile.last_seen or (now_dt - current_profile.last_seen).total_seconds() >= 60:
+                UserProfile.objects.filter(pk=current_profile.pk).update(last_seen=now_dt)
+
+        viewer_rank = get_viewer_rank(request)
+        viewer_is_sudo = bool(current_profile and is_sudo_profile(current_profile))
+        allowed_sections = visible_sections_for(current_profile)
+
+        # Conditional GET (ETag / 304 Not Modified) — 0 bytes & 0 heavy SQL queries when unchanged.
+        state_etag = build_etag(
+            'state-v2',
+            current_profile.pk if current_profile else 0,
+            current_profile.role_id if current_profile else 0,
+            viewer_rank,
+            int(viewer_is_sudo),
+            get_cache_version('state', ttl_seconds=20),
+            timezone.localdate().isoformat(),
+        )
+        if etag_matches(request, state_etag):
+            return not_modified_response(state_etag)
+
+        def _section_allowed(payload_key: str) -> bool:
+            if allowed_sections is None:
+                return True
+            req_sections = STATE_SECTION_KEYS.get(payload_key)
+            if not req_sections:
+                return True
+            return bool(allowed_sections & set(req_sections))
 
         visible_users = UserProfile.objects.select_related('role', 'created_by').exclude(username__iexact='sudo').exclude(is_sudo=True)
-        viewer_rank = get_viewer_rank(request)
         visible_ranks = visible_rank_levels(viewer_rank)
-        if current_profile is not None and not is_sudo_profile(current_profile):
+        if current_profile is not None and not viewer_is_sudo:
             # الرتب المرئية + الحساب الشخصي دائماً.
             visible_users = (
                 visible_users.filter(rank_level__in=visible_ranks)
                 | visible_users.filter(pk=current_profile.pk)
             ).distinct()
+        visible_users_list = list(visible_users)
         visible_roles = Role.objects.exclude(rank_level=RANK_SUDO).filter(rank_level__in=visible_ranks)
-        if current_profile is not None and not is_sudo_profile(current_profile) and current_profile.role_id:
+        if current_profile is not None and not viewer_is_sudo and current_profile.role_id:
             # نُدرج دور المستخدم نفسه حتى تعمل وراثة الصلاحيات و delegatable_permissions لرتبتَي 1 و 2.
             visible_roles = (
                 visible_roles | Role.objects.filter(pk=current_profile.role_id)
             ).distinct()
-        online_since = timezone.now() - timedelta(minutes=5)
-        online_users = visible_users.filter(last_seen__gte=online_since)
-        visible_logs = AuditLog.objects.exclude(user_id_ref='user-sudo').exclude(user_name__icontains='sudo')[:200]
+        visible_roles = visible_roles.annotate(
+            _users_count=_Count(
+                'users',
+                filter=~Q(users__username__iexact='sudo') & Q(users__is_sudo=False),
+                distinct=True,
+            )
+        )
+        online_since = now_dt - timedelta(minutes=5)
+        online_users_list = [
+            u for u in visible_users_list
+            if u.last_seen is not None and u.last_seen >= online_since
+        ]
         can_view_logs = bool(
             current_profile is not None
             and (
-                is_sudo_profile(current_profile)
+                viewer_is_sudo
                 or current_profile.has_perm('view_audit_logs')
                 or current_profile.has_perm('manage_permissions')
             )
         )
-        if not can_view_logs:
+        if can_view_logs:
+            visible_logs = AuditLog.objects.exclude(user_id_ref='user-sudo').exclude(user_name__icontains='sudo')[:200]
+        else:
             visible_logs = AuditLog.objects.none()
-        visible_messages = InternalMessage.objects.select_related('sender', 'receiver').exclude(
-            sender__username__iexact='sudo'
-        ).exclude(receiver__username__iexact='sudo')
+
         if current_profile is None:
             visible_messages = InternalMessage.objects.none()
-        elif not (is_sudo_profile(current_profile) or (current_profile.username or '').lower() == 'sudo'):
-            # كل مستخدم يرى محادثاته فقط (المرسل أو المستلم) — لا تُسرَّب محادثات الآخرين.
-            visible_messages = visible_messages.filter(
-                Q(sender=current_profile) | Q(receiver=current_profile)
-            )
+        else:
+            visible_messages = InternalMessage.objects.select_related('sender', 'receiver').exclude(
+                sender__username__iexact='sudo'
+            ).exclude(receiver__username__iexact='sudo')
+            if not (viewer_is_sudo or (current_profile.username or '').lower() == 'sudo'):
+                # كل مستخدم يرى محادثاته فقط (المرسل أو المستلم) — لا تُسرَّب محادثات الآخرين.
+                visible_messages = visible_messages.filter(
+                    Q(sender=current_profile) | Q(receiver=current_profile)
+                )
 
         # حالة التنبيهات المحفوظة للمستخدم الحالي في قاعدة البيانات (AppNotification)
         notif_read_ids = []
         notif_snoozed = {}
         if current_profile is not None:
-            now_dt = timezone.now()
-            user_notifs = AppNotification.objects.filter(
-                user=current_profile
-            ).exclude(notification_key='')
+            user_notifs = (
+                AppNotification.objects.filter(user=current_profile)
+                .exclude(notification_key='')
+                .only('notification_key', 'is_read', 'snoozed_until')
+            )
             for row in user_notifs:
                 if row.is_read:
                     notif_read_ids.append(row.notification_key)
                 if row.snoozed_until and row.snoozed_until > now_dt:
                     notif_snoozed[row.notification_key] = row.snoozed_until.isoformat()
 
-        # احتساب الكميات المحجوزة الحية من قاعدة البيانات (لضمان دقة المحجوز حتى لمستخدمي المخازن بدون صلاحية التصميم)
+        # احتساب الكميات المحجوزة الحية من قاعدة البيانات (فقط عند حاجة المستخدم لبيانات الألوان أو الإكسسوارات)
         from django.db.models import Sum as _Sum
-        live_fabric_reserved = {
-            row['color_id']: round(float(row['total'] or 0), 2)
-            for row in ModelRequirement.objects.filter(
-                model__is_deleted=False,
-                model__status__in=('مرحلة التصميم', 'تصميم'),
-            ).values('color_id').annotate(total=_Sum('planned_quantity'))
-        }
-        live_acc_reserved = {}
-        for row in (
-            ModelAccessory.objects.filter(
-                model__is_deleted=False,
-                is_issued=False,
+        need_fabric_colors = _section_allowed('fabricColors')
+        need_accessory_items = _section_allowed('accessoryItems')
+
+        fabric_colors_data = []
+        if need_fabric_colors:
+            live_fabric_reserved = {
+                row['color_id']: round(float(row['total'] or 0), 2)
+                for row in ModelRequirement.objects.filter(
+                    model__is_deleted=False,
+                    model__status__in=('مرحلة التصميم', 'تصميم'),
+                ).values('color_id').annotate(total=_Sum('planned_quantity'))
+            }
+            fabric_colors_qs = list(FabricColor.objects.select_related('fabric').all())
+            for col in fabric_colors_qs:
+                col.reserved_quantity = live_fabric_reserved.get(col.pk, 0.0)
+            fabric_colors_data = FabricColorSerializer(fabric_colors_qs, many=True, context=req_ctx).data
+
+        accessory_items_data = []
+        if need_accessory_items:
+            live_acc_reserved = {}
+            for row in (
+                ModelAccessory.objects.filter(
+                    model__is_deleted=False,
+                    is_issued=False,
+                )
+                .exclude(accessory_id_ref__isnull=True)
+                .exclude(accessory_id_ref='')
+                .values('accessory_id_ref')
+                .annotate(total=_Sum('planned_quantity'))
+            ):
+                ref = str(row['accessory_id_ref'] or '').strip()
+                if ref:
+                    live_acc_reserved[ref] = round(float(row['total'] or 0), 3)
+
+            accessory_items_qs = list(Accessory.objects.all())
+            for acc in accessory_items_qs:
+                ext_key = get_ext_id(acc)
+                pk_key = str(acc.pk)
+                reserved_val = live_acc_reserved.get(ext_key, 0.0)
+                if ext_key != pk_key:
+                    reserved_val = round(reserved_val + live_acc_reserved.get(pk_key, 0.0), 3)
+                acc.reserved_quantity = reserved_val
+            accessory_items_data = AccessorySerializer(accessory_items_qs, many=True, context=req_ctx).data
+
+        need_models = _section_allowed('models')
+        need_cutting = _section_allowed('cuttingRecords') or need_models
+        need_qc = _section_allowed('qcRecords') or need_models
+        need_print = _section_allowed('printDispatches') or need_models
+        need_sewing = _section_allowed('sewingDispatches') or need_models
+
+        cutting_records_list = (
+            list(
+                CuttingRecord.objects.select_related('model', 'routing_group', 'routing_piece')
+                .prefetch_related('color_layers__spread')
+                .filter(model__is_deleted=False)
             )
-            .exclude(accessory_id_ref__isnull=True)
-            .exclude(accessory_id_ref='')
-            .values('accessory_id_ref')
-            .annotate(total=_Sum('planned_quantity'))
-        ):
-            ref = str(row['accessory_id_ref'] or '').strip()
-            if ref:
-                live_acc_reserved[ref] = round(float(row['total'] or 0), 3)
-
-        fabric_colors_qs = list(FabricColor.objects.select_related('fabric').all())
-        for col in fabric_colors_qs:
-            col.reserved_quantity = live_fabric_reserved.get(col.pk, 0.0)
-
-        accessory_items_qs = list(Accessory.objects.all())
-        for acc in accessory_items_qs:
-            ext_key = get_ext_id(acc)
-            pk_key = str(acc.pk)
-            reserved_val = live_acc_reserved.get(ext_key, 0.0)
-            if ext_key != pk_key:
-                reserved_val = round(reserved_val + live_acc_reserved.get(pk_key, 0.0), 3)
-            acc.reserved_quantity = reserved_val
-
-        cutting_records_list = list(
-            CuttingRecord.objects.select_related('model', 'routing_group', 'routing_piece')
-            .prefetch_related('color_layers')
-            .filter(model__is_deleted=False)
+            if need_cutting
+            else []
         )
-        qc_records_list = list(
-            QCRecord.objects.select_related('model', 'routing_piece', 'routing_piece__group')
-            .filter(model__is_deleted=False)
-        )
-        print_dispatches_list = list(
-            PrintDispatch.objects.select_related('model', 'routing_piece', 'routing_piece__group')
-            .filter(model__is_deleted=False)
-        )
-        sewing_dispatches_list = list(
-            SewingDispatch.objects.select_related('model', 'routing_group', 'routing_piece')
-            .filter(model__is_deleted=False)
-        )
-
-        routing_cuts_by_model = {}
-        for rec in cutting_records_list:
-            routing_cuts_by_model.setdefault(rec.model_id, []).append(rec)
-        routing_qcs_by_model = {}
-        for rec in qc_records_list:
-            routing_qcs_by_model.setdefault(rec.model_id, []).append(rec)
-        routing_prints_by_model = {}
-        for rec in print_dispatches_list:
-            routing_prints_by_model.setdefault(rec.model_id, []).append(rec)
-        routing_sewings_by_model = {}
-        for rec in sewing_dispatches_list:
-            routing_sewings_by_model.setdefault(rec.model_id, []).append(rec)
-
-        from .models_tasks import DelegatedTask, TASK_BLOCKING_STATUSES
-        blocking_tasks_by_model = {}
-        for bt in (
-            DelegatedTask.objects.filter(
-                linked_model__isnull=False,
-                blocks_model_progression=True,
-                gate_overridden_at__isnull=True,
-                status__in=TASK_BLOCKING_STATUSES,
+        qc_records_list = (
+            list(
+                QCRecord.objects.select_related('model', 'routing_piece', 'routing_piece__group')
+                .filter(model__is_deleted=False)
             )
-            .select_related('blocked_routing_step', 'blocked_routing_step__piece')
-            .order_by('-created_at', '-id')
-        ):
-            blocking_tasks_by_model.setdefault(bt.linked_model_id, []).append(bt)
+            if need_qc
+            else []
+        )
+        print_dispatches_list = (
+            list(
+                PrintDispatch.objects.select_related('model', 'workshop', 'routing_piece', 'routing_piece__group')
+                .filter(model__is_deleted=False)
+            )
+            if need_print
+            else []
+        )
+        sewing_dispatches_list = (
+            list(
+                SewingDispatch.objects.select_related('model', 'workshop', 'routing_group', 'routing_piece')
+                .filter(model__is_deleted=False)
+            )
+            if need_sewing
+            else []
+        )
 
-        models_ctx = {
-            **req_ctx,
-            'routing_cuts_by_model': routing_cuts_by_model,
-            'routing_qcs_by_model': routing_qcs_by_model,
-            'routing_prints_by_model': routing_prints_by_model,
-            'routing_sewings_by_model': routing_sewings_by_model,
-            'blocking_tasks_by_model': blocking_tasks_by_model,
-        }
+        models_data = []
+        if need_models:
+            routing_cuts_by_model = {}
+            for rec in cutting_records_list:
+                routing_cuts_by_model.setdefault(rec.model_id, []).append(rec)
+            routing_qcs_by_model = {}
+            for rec in qc_records_list:
+                routing_qcs_by_model.setdefault(rec.model_id, []).append(rec)
+            routing_prints_by_model = {}
+            for rec in print_dispatches_list:
+                routing_prints_by_model.setdefault(rec.model_id, []).append(rec)
+            routing_sewings_by_model = {}
+            for rec in sewing_dispatches_list:
+                routing_sewings_by_model.setdefault(rec.model_id, []).append(rec)
+
+            from .models_tasks import DelegatedTask, TASK_BLOCKING_STATUSES
+            blocking_tasks_by_model = {}
+            for bt in (
+                DelegatedTask.objects.filter(
+                    linked_model__isnull=False,
+                    blocks_model_progression=True,
+                    gate_overridden_at__isnull=True,
+                    status__in=TASK_BLOCKING_STATUSES,
+                )
+                .select_related('blocked_routing_step', 'blocked_routing_step__piece')
+                .order_by('-created_at', '-id')
+            ):
+                blocking_tasks_by_model.setdefault(bt.linked_model_id, []).append(bt)
+
+            models_ctx = {
+                **req_ctx,
+                'routing_cuts_by_model': routing_cuts_by_model,
+                'routing_qcs_by_model': routing_qcs_by_model,
+                'routing_prints_by_model': routing_prints_by_model,
+                'routing_sewings_by_model': routing_sewings_by_model,
+                'blocking_tasks_by_model': blocking_tasks_by_model,
+            }
+            models_data = ModelItemSerializer(
+                ModelItem.objects.filter(is_deleted=False)
+                .select_related('factory', 'secondary_requirement', 'packaging_requirement')
+                .prefetch_related(
+                    'timeline', 'accessories__model', 'requirements', 'requirements__color',
+                    'routing_groups', 'routing_pieces', 'routing_pieces__group', 'routing_pieces__steps',
+                ),
+                many=True,
+                context=models_ctx,
+            ).data
 
         payload = {
             'globalSettings': GlobalSettingsSerializer(GlobalSettings.get_solo()).data,
@@ -598,62 +697,196 @@ class StateViewSet(viewsets.ViewSet):
                 'snoozed': notif_snoozed,
             },
             'roles': RoleSerializer(visible_roles, many=True, context=req_ctx).data,
-            'users': UserProfileSerializer(visible_users, many=True, context=req_ctx).data,
-            'onlineUsers': UserProfileSerializer(online_users, many=True, context=req_ctx).data,
+            'users': UserProfileSerializer(visible_users_list, many=True, context=req_ctx).data,
+            'onlineUsers': UserProfileSerializer(online_users_list, many=True, context=req_ctx).data,
             'sizeDefs': SizeDefSerializer(SizeDef.objects.all(), many=True).data,
             'suppliers': SupplierSerializer(Supplier.objects.all(), many=True).data,
             'workshops': WorkshopSerializer(Workshop.objects.all(), many=True).data,
             'factories': FactoryBrandSerializer(FactoryBrand.objects.all(), many=True).data,
-            'fabrics': FabricSerializer(Fabric.objects.filter(is_deleted=False), many=True, context=req_ctx).data,
-            'fabricColors': FabricColorSerializer(fabric_colors_qs, many=True, context=req_ctx).data,
-            'fabricTransactions': FabricTransactionSerializer(FabricTransaction.objects.select_related('color', 'fabric', 'model').all()[:300], many=True, context=req_ctx).data,
-            'accessoryTypes': AccessoryTypeSerializer(AccessoryType.objects.all(), many=True).data,
-            'accessoryItems': AccessorySerializer(accessory_items_qs, many=True, context=req_ctx).data,
-            'accessoryTransactions': AccessoryTransactionSerializer(AccessoryTransaction.objects.select_related('accessory', 'model').all()[:300], many=True, context=req_ctx).data,
-            'purchaseRequests': PurchaseRequestSerializer(
-                PurchaseRequest.objects.select_related('model', 'supplier').all(),
-                many=True, context=req_ctx
-            ).data,
-            'models': ModelItemSerializer(
-                ModelItem.objects.filter(is_deleted=False).select_related('factory').prefetch_related(
-                    'timeline', 'accessories', 'requirements', 'requirements__color',
-                    'routing_groups', 'routing_pieces', 'routing_pieces__steps',
-                ),
-                many=True, context=models_ctx
-            ).data,
-            'requirements': ModelRequirementSerializer(ModelRequirement.objects.select_related('model', 'color').filter(model__is_deleted=False), many=True, context=req_ctx).data,
-            'accessories': ModelAccessorySerializer(ModelAccessory.objects.select_related('model').filter(model__is_deleted=False), many=True, context=req_ctx).data,
-            'cuttingRecords': CuttingRecordSerializer(cutting_records_list, many=True).data,
-            'qcRecords': QCRecordSerializer(qc_records_list, many=True).data,
-            'printDispatches': PrintDispatchSerializer(print_dispatches_list, many=True, context=req_ctx).data,
-            'sewingDispatches': SewingDispatchSerializer(sewing_dispatches_list, many=True, context=req_ctx).data,
-            'packagingRequirements': PackagingRequirementSerializer(PackagingRequirement.objects.select_related('model').filter(model__is_deleted=False), many=True).data,
-            'modelSecondaryRequirements': ModelSecondaryRequirementSerializer(ModelSecondaryRequirement.objects.select_related('model').filter(model__is_deleted=False), many=True).data,
-            'finishingRecords': FinishingRecordSerializer(FinishingRecord.objects.select_related('model').filter(model__is_deleted=False), many=True, context=req_ctx).data,
-            'assemblyStageRecords': AssemblyStageRecordSerializer(AssemblyStageRecord.objects.select_related('model').filter(model__is_deleted=False), many=True, context=req_ctx).data,
-            'workshopEvaluations': WorkshopEvaluationSerializer(
-                WorkshopEvaluation.objects.select_related(
-                    'workshop', 'model', 'print_dispatch', 'sewing_dispatch', 'finishing_record'
-                ).filter(model__is_deleted=False),
-                many=True, context=req_ctx
-            ).data,
-            'packagingMaterialRules': PackagingMaterialRuleSerializer(
-                PackagingMaterialRule.objects.prefetch_related(
-                    'size_rules', 'size_rules__rule', 'size_rules__supplier',
-                    'size_rules__transactions'
-                ).all(),
-                many=True, context=req_ctx
-            ).data,
-            'packagingMaterialTransactions': PackagingMaterialTransactionSerializer(
-                PackagingMaterialTransaction.objects.select_related('size_rule').all()[:300],
-                many=True, context=req_ctx
-            ).data,
+            'fabrics': (
+                FabricSerializer(Fabric.objects.filter(is_deleted=False), many=True, context=req_ctx).data
+                if _section_allowed('fabrics')
+                else []
+            ),
+            'fabricColors': fabric_colors_data,
+            'fabricTransactions': (
+                FabricTransactionSerializer(
+                    FabricTransaction.objects.select_related('color', 'fabric', 'model', 'supplier').all()[:300],
+                    many=True, context=req_ctx
+                ).data
+                if _section_allowed('fabricTransactions')
+                else []
+            ),
+            'accessoryTypes': (
+                AccessoryTypeSerializer(AccessoryType.objects.all(), many=True).data
+                if _section_allowed('accessoryTypes')
+                else []
+            ),
+            'accessoryItems': accessory_items_data,
+            'accessoryTransactions': (
+                AccessoryTransactionSerializer(
+                    AccessoryTransaction.objects.select_related('accessory', 'model', 'supplier').all()[:300],
+                    many=True, context=req_ctx
+                ).data
+                if _section_allowed('accessoryTransactions')
+                else []
+            ),
+            'purchaseRequests': (
+                PurchaseRequestSerializer(
+                    PurchaseRequest.objects.select_related('model', 'supplier').all(),
+                    many=True, context=req_ctx
+                ).data
+                if _section_allowed('purchaseRequests')
+                else []
+            ),
+            'models': models_data,
+            'requirements': (
+                ModelRequirementSerializer(
+                    ModelRequirement.objects.select_related('model', 'color').filter(model__is_deleted=False),
+                    many=True, context=req_ctx
+                ).data
+                if _section_allowed('requirements')
+                else []
+            ),
+            'accessories': (
+                ModelAccessorySerializer(
+                    ModelAccessory.objects.select_related('model').filter(model__is_deleted=False),
+                    many=True, context=req_ctx
+                ).data
+                if _section_allowed('accessories')
+                else []
+            ),
+            'cuttingRecords': (
+                CuttingRecordSerializer(cutting_records_list, many=True).data
+                if _section_allowed('cuttingRecords')
+                else []
+            ),
+            'qcRecords': (
+                QCRecordSerializer(qc_records_list, many=True).data
+                if _section_allowed('qcRecords')
+                else []
+            ),
+            'printDispatches': (
+                PrintDispatchSerializer(print_dispatches_list, many=True, context=req_ctx).data
+                if _section_allowed('printDispatches')
+                else []
+            ),
+            'sewingDispatches': (
+                SewingDispatchSerializer(sewing_dispatches_list, many=True, context=req_ctx).data
+                if _section_allowed('sewingDispatches')
+                else []
+            ),
+            'packagingRequirements': (
+                PackagingRequirementSerializer(
+                    PackagingRequirement.objects.select_related('model').filter(model__is_deleted=False),
+                    many=True
+                ).data
+                if _section_allowed('packagingRequirements')
+                else []
+            ),
+            'modelSecondaryRequirements': (
+                ModelSecondaryRequirementSerializer(
+                    ModelSecondaryRequirement.objects.select_related('model').filter(model__is_deleted=False),
+                    many=True
+                ).data
+                if _section_allowed('modelSecondaryRequirements')
+                else []
+            ),
+            'finishingRecords': (
+                FinishingRecordSerializer(
+                    FinishingRecord.objects.select_related('model', 'workshop').filter(model__is_deleted=False),
+                    many=True, context=req_ctx
+                ).data
+                if _section_allowed('finishingRecords')
+                else []
+            ),
+            'assemblyStageRecords': (
+                AssemblyStageRecordSerializer(
+                    AssemblyStageRecord.objects.select_related('model', 'workshop').filter(model__is_deleted=False),
+                    many=True, context=req_ctx
+                ).data
+                if _section_allowed('assemblyStageRecords')
+                else []
+            ),
+            'workshopEvaluations': (
+                WorkshopEvaluationSerializer(
+                    WorkshopEvaluation.objects.select_related(
+                        'workshop', 'model', 'print_dispatch', 'sewing_dispatch', 'finishing_record'
+                    ).filter(model__is_deleted=False),
+                    many=True, context=req_ctx
+                ).data
+                if _section_allowed('workshopEvaluations')
+                else []
+            ),
+            'packagingMaterialRules': (
+                PackagingMaterialRuleSerializer(
+                    PackagingMaterialRule.objects.prefetch_related(
+                        'size_rules', 'size_rules__rule', 'size_rules__supplier',
+                        'size_rules__transactions'
+                    ).all(),
+                    many=True, context=req_ctx
+                ).data
+                if _section_allowed('packagingMaterialRules')
+                else []
+            ),
+            'packagingMaterialTransactions': (
+                PackagingMaterialTransactionSerializer(
+                    PackagingMaterialTransaction.objects.select_related('size_rule').all()[:300],
+                    many=True, context=req_ctx
+                ).data
+                if _section_allowed('packagingMaterialTransactions')
+                else []
+            ),
             'internalMessages': InternalMessageSerializer(visible_messages, many=True).data,
             'auditLogs': AuditLogSerializer(visible_logs, many=True, context=req_ctx).data,
             'canViewPreviousModels': can_view_previous_models(current_profile),
         }
-        # كل قسم لا يملك المستخدم صلاحية عرضه يُعاد كقائمة فارغة (نفس الشكل، بلا بيانات).
-        return Response(filter_state_by_sections(payload, visible_sections_for(current_profile)))
+        resp = Response(filter_state_by_sections(payload, allowed_sections))
+        return attach_etag(resp, state_etag, cache_control='private, no-cache')
+
+
+class MediaImageServeView(APIView):
+    """GET /api/media/image/?key=<r2_key>&variant=original|thumb
+
+    Serves public R2 images with immutable caching headers and supports
+    on-the-fly 420px WebP thumbnail generation + R2 write-back caching for
+    existing images that were uploaded before dual-asset thumbnails existed.
+    Strictly forbids private chat/task folders and path traversal.
+    """
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        key = str(request.query_params.get('key') or '').strip().lstrip('/')
+        variant = str(request.query_params.get('variant') or 'original').strip().lower()
+        if variant not in ('original', 'thumb'):
+            variant = 'original'
+
+        if not is_valid_public_image_key(key):
+            raise Http404
+
+        img_etag = build_etag('r2-media-v1', key, variant)
+        if etag_matches(request, img_etag):
+            return not_modified_response(img_etag, cache_control=R2_IMMUTABLE_CACHE_CONTROL)
+
+        if not r2_is_configured():
+            return Response(
+                {'detail': 'تخزين الصور السحابي غير مهيأ.'},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        try:
+            data, content_type = fetch_or_generate_image_variant(key, variant=variant)
+        except FileNotFoundError:
+            raise Http404
+        except ImproperlyConfigured:
+            return Response(
+                {'detail': 'تخزين الصور السحابي غير مهيأ.'},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        resp = HttpResponse(data, content_type=content_type)
+        return attach_etag(resp, img_etag, cache_control=R2_IMMUTABLE_CACHE_CONTROL)
 
 
 class ImageUploadViewSet(viewsets.ViewSet):

@@ -1,7 +1,7 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from .views import (
-    AuthViewSet, StateViewSet, ImageUploadViewSet, GlobalSettingsViewSet,
+    AuthViewSet, StateViewSet, ImageUploadViewSet, MediaImageServeView, GlobalSettingsViewSet,
     RoleViewSet, UserProfileViewSet, SizeDefViewSet, SupplierViewSet,
     WorkshopViewSet,
     FabricViewSet, FabricColorViewSet, FabricTransactionViewSet,
@@ -127,6 +127,7 @@ router.register(r'tasks/delegated', DelegatedTaskViewSet, basename='tasks-delega
 
 urlpatterns = [
     path('manifest.webmanifest', pwa_manifest_view, name='pwa-manifest'),
+    path('media/image/', MediaImageServeView.as_view(), name='media-image'),
     path('global-search/', GlobalSearchView.as_view(), name='global-search'),
     # نقاط نهاية مختصرة لقالب الحضور ومراجعة أكواد البصمة غير المعروفة (متطابقة مع HRAttendanceRecordViewSet)
     path(

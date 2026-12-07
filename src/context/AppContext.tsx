@@ -1,5 +1,6 @@
-import { api, auditContextHeaders } from '../api/client';
-import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import { api, auditContextHeaders, clearApiEtagCache } from '../api/client';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { clearAllViewCache } from '../utils/viewDataCache';
 import {
   User,
   AuditLog,
@@ -383,10 +384,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [currentUser, setCurrentUser]
   );
 
+  const lastStateObjRef = useRef<any>(null);
+  const lastStateFetchAtRef = useRef<number>(0);
+  const lastHeartbeatAtRef = useRef<number>(0);
+  const lastNotifPollAtRef = useRef<number>(0);
+  const prevUserIdForCacheRef = useRef<string | null>(currentUser?.id ?? null);
+
+  useEffect(() => {
+    const nextId = currentUser?.id ?? null;
+    if (prevUserIdForCacheRef.current !== nextId) {
+      prevUserIdForCacheRef.current = nextId;
+      clearAllViewCache();
+      clearApiEtagCache();
+      lastStateObjRef.current = null;
+    }
+  }, [currentUser?.id]);
+
   const refreshState = useCallback(async () => {
+    lastStateFetchAtRef.current = Date.now();
     try {
       const state = await api.getState();
       if (state) {
+        // 304 Not Modified returns the identical cached object reference — skip redundant React updates.
+        if (state === lastStateObjRef.current) {
+          return;
+        }
+        lastStateObjRef.current = state;
         if (state.globalSettings) {
           setGlobalSettings({
             ...DEFAULT_GLOBAL_SETTINGS,
@@ -492,28 +515,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     bootstrap();
 
-    const handleFocus = () => {
-      if (localStorage.getItem('factory_erp_auth_token')) {
-        refreshState();
+    const maybeRefreshOnReturn = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (!localStorage.getItem('factory_erp_auth_token')) return;
+      if (Date.now() - lastStateFetchAtRef.current < 15000) return;
+      refreshState();
+    };
+    const handleVisibilityChange = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        maybeRefreshOnReturn();
       }
     };
-    window.addEventListener('focus', handleFocus);
+    window.addEventListener('focus', maybeRefreshOnReturn);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       isMounted = false;
-      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('focus', maybeRefreshOnReturn);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [refreshState, setCurrentUser]);
 
-  // Live ONLINE heartbeat: keeps `last_seen` fresh and refreshes the online users list.
+  // Live ONLINE heartbeat: keeps `last_seen` fresh and refreshes online users (paused when tab hidden).
   useEffect(() => {
     if (!currentUser) {
       setOnlineUsers([]);
       return;
     }
     let cancelled = false;
-    const tick = async () => {
+    const tick = async (force = false) => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       if (!localStorage.getItem('factory_erp_auth_token')) return;
+      if (!force && Date.now() - lastHeartbeatAtRef.current < 15000) return;
+      lastHeartbeatAtRef.current = Date.now();
       try {
         const res = await api.heartbeat();
         if (cancelled) return;
@@ -525,11 +559,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         // Silently ignore heartbeat errors (offline / session expired handled elsewhere)
       }
     };
-    tick();
-    const intervalId = window.setInterval(tick, 45000);
+    tick(true);
+    const intervalId = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      tick(true);
+    }, 45000);
+    const onVisibility = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        tick(false);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       cancelled = true;
       window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [currentUser]);
 
@@ -553,6 +597,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const logout = useCallback(() => {
     api.logout().catch(() => {});
+    clearAllViewCache();
+    clearApiEtagCache();
+    lastStateObjRef.current = null;
     setCurrentUser(null);
     // مسح كافة بيانات الجلسة من الذاكرة فوراً لمنع تسرب أي بيانات عند تبديل الحسابات.
     setRoles([]);
@@ -1076,6 +1123,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setServerTaskNotifications([]);
       return;
     }
+    lastNotifPollAtRef.current = Date.now();
     if (canAccessTasks) {
       try {
         const res = await api.getTasksSummary();
@@ -1097,6 +1145,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [currentUser, canAccessTasks]);
 
+  // Notifications & Tasks Summary polling: 45s active, paused when document.hidden, throttled 15s on return.
   useEffect(() => {
     if (!currentUser) {
       setTasksOpenCount(0);
@@ -1105,9 +1154,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     refreshTasksSummary();
     const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       refreshTasksSummary();
-    }, 60000);
-    return () => window.clearInterval(timer);
+    }, 45000);
+    const onVisibility = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        if (Date.now() - lastNotifPollAtRef.current >= 15000) {
+          refreshTasksSummary();
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [currentUser, refreshTasksSummary]);
   // Dynamic Role Management
   const addRole = (data: Omit<CustomRole, 'id'>) => {

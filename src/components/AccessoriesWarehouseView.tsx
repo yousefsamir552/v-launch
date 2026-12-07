@@ -39,6 +39,7 @@ import {
 import { printAccessoryIssueOrder } from '../utils/printAccessoryIssueOrder';
 import { SortBySelect, compareNatural, toTimestamp } from './SortBySelect';
 import { useModalBackHandler } from '../utils/mobileBackNav';
+import { ZoomableImage } from './ZoomableImage';
 
 type AccSortKey = 'code_asc' | 'code_desc' | 'qty_desc' | 'qty_asc' | 'avail_desc' | 'avail_asc';
 type PermitSortKey = 'code_asc' | 'code_desc' | 'lines_desc' | 'lines_asc' | 'newest' | 'oldest';
@@ -1288,18 +1289,13 @@ export const AccessoriesWarehouseView: React.FC = () => {
             >
               <div>
                 <div className="h-40 w-full overflow-hidden bg-slate-100 dark:bg-slate-800 border-b border-slate-100 dark:border-slate-800 relative">
-                  {item.image ? (
-                    <img
-                      src={item.image}
-                      alt={item.name}
-                      className="w-full h-full object-contain bg-white dark:bg-slate-900 p-2 group-hover:scale-105 transition-transform duration-300"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 gap-1 bg-slate-50 dark:bg-slate-800/70">
-                      <ImageIcon className="w-8 h-8 text-slate-300" />
-                      <span className="text-[11px] text-slate-400">لا توجد صورة</span>
-                    </div>
-                  )}
+                  <ZoomableImage
+                    src={item.image}
+                    alt={item.name}
+                    downloadName={`${item.code || item.name}.jpg`}
+                    placeholderVariant="accessory"
+                    className="w-full h-full object-contain bg-white dark:bg-slate-900 p-2 group-hover:scale-105 transition-transform duration-300"
+                  />
 
                   {/* Top Badges */}
                   <div className="absolute top-2 start-2 flex flex-col gap-1 items-start">

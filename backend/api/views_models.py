@@ -600,8 +600,7 @@ class ModelItemViewSet(BasePermViewSet):
                 factory=factory_obj,
                 size_category_id=data.get('size_category_id') or data.get('sizeCategoryId') or '',
                 image=clean_image_value(
-                    data.get('image') or data.get('imageUrl')
-                    or 'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?w=500&auto=format&fit=crop&q=60',
+                    data.get('image') or data.get('imageUrl') or '',
                     'models',
                     'صورة الموديل',
                 ),

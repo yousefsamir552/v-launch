@@ -27,7 +27,11 @@ from .models import (
     coerce_rank_level, rank_visibility_label, SALARY_PERMISSION_KEYS,
     normalize_ui_preferences,
 )
-from .storage_r2 import normalize_image_field
+from .storage_r2 import (
+    clean_public_image_url,
+    normalize_image_field,
+    thumb_url_for_image_url,
+)
 from .hr_employee_io import compute_employee_missing_fields
 
 
@@ -190,6 +194,9 @@ class RoleSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
     def get_users_count(self, obj):
+        annotated = getattr(obj, '_users_count', None)
+        if annotated is not None:
+            return int(annotated)
         return obj.users.exclude(username__iexact='sudo').exclude(is_sudo=True).count()
 
     def to_representation(self, instance):
@@ -299,13 +306,15 @@ class FabricSerializer(serializers.ModelSerializer):
         return normalize_image_field(value, 'fabrics', 'صورة الخامة')
 
     def to_representation(self, instance):
+        clean_img = clean_public_image_url(instance.image)
         return {
             'id': get_ext_id(instance),
             'name': instance.name,
             'description': instance.description or '',
             'unit': instance.unit or 'كيلو',
             'supplier_id': instance.supplier_id_ref or '',
-            'image': instance.image or '',
+            'image': clean_img,
+            'image_thumb': thumb_url_for_image_url(clean_img),
             'is_deleted': bool(instance.is_deleted),
         }
 
@@ -381,13 +390,15 @@ class AccessorySerializer(serializers.ModelSerializer):
         return normalize_image_field(value, 'accessories', 'صورة الصنف')
 
     def to_representation(self, instance):
+        clean_img = clean_public_image_url(instance.image)
         return {
             'id': get_ext_id(instance),
             'type_id': instance.type_id_ref or 'type-1',
             'type_name': instance.type_name or 'عام',
             'code': instance.code or f"ACC-{instance.id}",
             'name': instance.name,
-            'image': instance.image or 'https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?w=500&auto=format&fit=crop&q=60',
+            'image': clean_img,
+            'image_thumb': thumb_url_for_image_url(clean_img),
             'unit': instance.unit or 'قطعة',
             'quantity': round(float(instance.current_stock or 0), 3),
             'reserved_quantity': round(float(instance.reserved_quantity or 0), 3),
@@ -535,7 +546,7 @@ class ModelAccessorySerializer(serializers.ModelSerializer):
             'accessory_code': instance.accessory_code or '',
             'accessory_name': instance.accessory_name,
             'unit': instance.unit or 'قطعة',
-            'image': instance.image or '',
+            'image': clean_public_image_url(instance.image),
             # حالة صرف الإكسسوار الفعلي من مخزن الإكسسوارات.
             'is_issued': bool(instance.is_issued),
             'issued_quantity': round(float(instance.issued_quantity or 0), 3),
@@ -907,15 +918,18 @@ class ModelItemSerializer(serializers.ModelSerializer):
         }
         factory_obj = getattr(instance, 'factory', None)
         factory_ext_id = get_ext_id(factory_obj) if factory_obj else None
+        clean_img = clean_public_image_url(instance.image)
+        factory_logo = clean_public_image_url(factory_obj.logo_url) if factory_obj else ''
         return {
             'id': get_ext_id(instance),
             'model_code': instance.model_code,
-            'image': instance.image or 'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?w=500&auto=format&fit=crop&q=60',
+            'image': clean_img,
+            'image_thumb': thumb_url_for_image_url(clean_img),
             'model_type': instance.model_type or 'أولادي',
             'factory': factory_ext_id,
             'factory_id': factory_ext_id,
             'factory_name': factory_obj.name if factory_obj else '',
-            'factory_logo_url': (factory_obj.logo_url or '') if factory_obj else '',
+            'factory_logo_url': factory_logo,
             'status': instance.status,
             'size_category_id': instance.size_category_id or '',
             'main_marker_url': instance.main_marker_url or '',
@@ -1991,11 +2005,13 @@ class FactoryBrandSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
     def to_representation(self, instance):
+        clean_logo = clean_public_image_url(instance.logo_url)
         return {
             'id': get_ext_id(instance),
             'db_id': instance.pk,
             'name': instance.name,
-            'logo_url': instance.logo_url or '',
+            'logo_url': clean_logo,
+            'logo_thumb_url': thumb_url_for_image_url(clean_logo),
             'is_active': bool(instance.is_active),
             'created_at': instance.created_at.isoformat() if instance.created_at else '',
         }

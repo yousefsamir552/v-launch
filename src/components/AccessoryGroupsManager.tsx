@@ -13,6 +13,7 @@ import {
   X
 } from 'lucide-react';
 import { AccessoryGroup, AccessoryGroupItem, AccessoryItem } from '../types';
+import { ThumbImage } from './ZoomableImage';
 
 interface AccessoryGroupsManagerProps {
   /** هل المودال مفتوح؟ */
@@ -39,24 +40,19 @@ const accessoryMatches = (item: AccessoryItem, term: string): boolean => {
     .includes(q);
 };
 
-/** صورة مصغّرة للإكسسوار أو أيقونة احتياطية عند غياب الصورة. */
+/** صورة مصغّرة للإكسسوار أو أيقونة احتياطية SVG عند غياب الصورة. */
 const ItemThumb: React.FC<{ item?: AccessoryItem; size?: string }> = ({
   item,
   size = 'w-9 h-9'
-}) =>
-  item?.image ? (
-    <img
-      src={item.image}
-      alt={item.name}
-      className={`${size} rounded-xl object-cover border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0`}
-    />
-  ) : (
-    <span
-      className={`${size} rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 flex items-center justify-center shrink-0`}
-    >
-      <Package className="w-4 h-4 text-slate-400" />
-    </span>
-  );
+}) => (
+  <ThumbImage
+    src={item?.image}
+    alt={item?.name || 'إكسسوار'}
+    placeholderVariant="accessory"
+    compactPlaceholder
+    className={`${size} rounded-xl object-cover border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0`}
+  />
+);
 
 /** شارات الرصيد: المتاح للتصميم (بعد الحجز) والرصيد الفعلي بالمخزن. */
 const StockBadges: React.FC<{ item: AccessoryItem }> = ({ item }) => {

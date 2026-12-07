@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Package, Search, X } from 'lucide-react';
 import { AccessoryItem, AccessoryType } from '../types';
+import { ThumbImage } from './ZoomableImage';
 
 interface AccessoryPickerProps {
   /** أصناف مخزن الإكسسوارات المتاحة للاختيار. */
@@ -19,19 +20,16 @@ interface AccessoryGroup {
   items: AccessoryItem[];
 }
 
-/** صورة مصغرة للإكسسوار أو أيقونة افتراضية أنيقة عند غياب الصورة. */
-const AccessoryThumbnail: React.FC<{ item: AccessoryItem }> = ({ item }) =>
-  item.image ? (
-    <img
-      src={item.image}
-      alt={item.name}
-      className="w-6 h-6 rounded-md object-cover border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shrink-0"
-    />
-  ) : (
-    <span className="w-6 h-6 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0">
-      <Package className="w-3.5 h-3.5 text-slate-400" />
-    </span>
-  );
+/** صورة مصغرة للإكسسوار أو أيقونة بديلة SVG خفيفة عند غياب الصورة. */
+const AccessoryThumbnail: React.FC<{ item: AccessoryItem }> = ({ item }) => (
+  <ThumbImage
+    src={item.image}
+    alt={item.name}
+    placeholderVariant="accessory"
+    compactPlaceholder
+    className="w-6 h-6 rounded-md object-cover border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shrink-0"
+  />
+);
 
 /**
  * قائمة منسدلة ذكية قابلة للبحث لاختيار الإكسسوار من المخزن.

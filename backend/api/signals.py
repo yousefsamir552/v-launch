@@ -1,6 +1,38 @@
-from django.db.models.signals import post_save, pre_save
+from django.db.models.signals import post_delete, post_save, pre_save
 from django.dispatch import receiver
+from .cache_version import bump_cache_version
 from .models import ModelItem, ModelTimeline
+
+_IGNORED_CACHE_MODELS = frozenset({
+    'WebPushSubscription',
+    'ChatTypingStatus',
+})
+
+
+@receiver(post_save)
+def invalidate_cache_on_api_save(sender, instance, **kwargs):
+    meta = getattr(sender, '_meta', None)
+    if meta is None or meta.app_label != 'api':
+        return
+    if sender.__name__ in _IGNORED_CACHE_MODELS:
+        return
+    # Avoid busting /api/state/ on lightweight last_seen-only updates.
+    update_fields = kwargs.get('update_fields')
+    if sender.__name__ == 'UserProfile' and update_fields:
+        fields_set = set(update_fields)
+        if fields_set.issubset({'last_seen', 'last_active'}):
+            return
+    bump_cache_version('state', 'notifications', 'tasks', 'chat')
+
+
+@receiver(post_delete)
+def invalidate_cache_on_api_delete(sender, instance, **kwargs):
+    meta = getattr(sender, '_meta', None)
+    if meta is None or meta.app_label != 'api':
+        return
+    if sender.__name__ in _IGNORED_CACHE_MODELS:
+        return
+    bump_cache_version('state', 'notifications', 'tasks', 'chat')
 
 
 @receiver(pre_save, sender=ModelItem)

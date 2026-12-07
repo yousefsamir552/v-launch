@@ -43,6 +43,25 @@ import {
   toLatinDigits
 } from '../utils/latinDigits';
 import { resolveChatMediaUrl } from '../utils/chatMedia';
+import {
+  fetchWithCache,
+  getCached,
+  invalidateCache,
+  isCacheStale,
+  setCached
+} from '../utils/viewDataCache';
+
+const TASKS_SWR_TTL_MS = 30_000;
+
+interface DelegatedScopePayload {
+  results: DelegatedTaskItem[];
+  counts: {
+    assigned_to_me: number;
+    delegated_by_me: number;
+    pending_approval: number;
+    completed: number;
+  };
+}
 
 interface TasksHubViewProps {
   onNavigate: (tab: string, modelId?: string) => void;
@@ -169,21 +188,32 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
     }
   }, [initialSubTab, subTabTrigger, availableTabs]);
 
-  // Summary counts
-  const [summary, setSummary] = useState<TasksSummaryResponse | null>(null);
+  // Summary counts (hydrated synchronously from SWR cache for 0ms tab switching)
+  const [summary, setSummary] = useState<TasksSummaryResponse | null>(
+    () => getCached<TasksSummaryResponse>('tasks:summary')?.data ?? null
+  );
 
   // Delegated state
   const [delegatedScope, setDelegatedScope] = useState<DelegatedScope>('assigned_to_me');
-  const [delegatedTasks, setDelegatedTasks] = useState<DelegatedTaskItem[]>([]);
-  const [delegatedCounts, setDelegatedCounts] = useState({
-    assigned_to_me: 0,
-    delegated_by_me: 0,
-    pending_approval: 0,
-    completed: 0
-  });
+  const initialDelegatedCache = getCached<DelegatedScopePayload>('tasks:delegated:assigned_to_me')?.data;
+  const [delegatedTasks, setDelegatedTasks] = useState<DelegatedTaskItem[]>(
+    () => initialDelegatedCache?.results ?? []
+  );
+  const [delegatedCounts, setDelegatedCounts] = useState(
+    () =>
+      initialDelegatedCache?.counts ?? {
+        assigned_to_me: 0,
+        delegated_by_me: 0,
+        pending_approval: 0,
+        completed: 0
+      }
+  );
   const [delegatedSearch, setDelegatedSearch] = useState('');
-  const [loadingDelegated, setLoadingDelegated] = useState(false);
-  const [assignees, setAssignees] = useState<TaskAssigneeOption[]>([]);
+  const [loadingDelegated, setLoadingDelegated] = useState<boolean>(() => !initialDelegatedCache);
+  const [revalidatingDelegated, setRevalidatingDelegated] = useState<boolean>(false);
+  const [assignees, setAssignees] = useState<TaskAssigneeOption[]>(
+    () => getCached<TaskAssigneeOption[]>('tasks:assignees')?.data ?? []
+  );
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<DelegatedTaskItem | null>(null);
   const [busyTaskId, setBusyTaskId] = useState<number | null>(null);
@@ -196,10 +226,15 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
   const [promptText, setPromptText] = useState('');
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
 
-  // Personal state
-  const [personalTasks, setPersonalTasks] = useState<PersonalTaskItem[]>([]);
+  // Personal state (hydrated synchronously from SWR cache)
+  const initialPersonalCache = getCached<PersonalTaskItem[]>('tasks:personal')?.data;
+  const [personalTasks, setPersonalTasks] = useState<PersonalTaskItem[]>(
+    () => initialPersonalCache ?? []
+  );
   const [personalFilter, setPersonalFilter] = useState<'active' | 'completed'>('active');
-  const [loadingPersonal, setLoadingPersonal] = useState(false);
+  const [loadingPersonal, setLoadingPersonal] = useState<boolean>(() => !initialPersonalCache);
+  const [revalidatingPersonal, setRevalidatingPersonal] = useState<boolean>(false);
+  const [automatedRefreshTick, setAutomatedRefreshTick] = useState<number>(0);
   const [newPersonalTitle, setNewPersonalTitle] = useState('');
   const [newPersonalDue, setNewPersonalDue] = useState('');
   const [newPersonalNotes, setNewPersonalNotes] = useState('');
@@ -209,55 +244,139 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
   const [editPersonalNotes, setEditPersonalNotes] = useState('');
   const [editPersonalDue, setEditPersonalDue] = useState('');
 
-  const loadSummary = useCallback(async () => {
-    try {
-      const res = await api.getTasksSummary();
-      setSummary(res);
-    } catch {
-      // ignore
-    }
-    refreshTasksSummary();
-  }, [refreshTasksSummary]);
+  const loadSummary = useCallback(
+    async (opts?: { force?: boolean }) => {
+      const cacheKey = 'tasks:summary';
+      const cached = getCached<TasksSummaryResponse>(cacheKey);
+      if (cached) {
+        setSummary(cached.data);
+        if (!opts?.force && !isCacheStale(cacheKey, TASKS_SWR_TTL_MS)) {
+          return;
+        }
+      }
+      try {
+        const res = await fetchWithCache(cacheKey, () => api.getTasksSummary(), {
+          force: Boolean(opts?.force)
+        });
+        setSummary(res);
+      } catch {
+        // ignore
+      }
+      if (opts?.force) {
+        refreshTasksSummary();
+      }
+    },
+    [refreshTasksSummary]
+  );
 
   const loadDelegated = useCallback(
-    async (scope: DelegatedScope = delegatedScope) => {
+    async (scope: DelegatedScope = delegatedScope, opts?: { force?: boolean }) => {
       if (!allowDelegated) return;
-      setLoadingDelegated(true);
+      const cacheKey = `tasks:delegated:${scope}`;
+      const cached = getCached<DelegatedScopePayload>(cacheKey);
+
+      if (cached) {
+        // Instant 0ms render from cache — NO loading spinner!
+        setDelegatedTasks(cached.data.results);
+        setDelegatedCounts(cached.data.counts);
+        setLoadingDelegated(false);
+        if (!opts?.force && !isCacheStale(cacheKey, TASKS_SWR_TTL_MS)) {
+          return;
+        }
+        setRevalidatingDelegated(true);
+      } else {
+        // True cold first load only
+        setLoadingDelegated(true);
+      }
+
       try {
-        const res = await api.getDelegatedTasks({ scope });
-        setDelegatedTasks(res.results || []);
-        if (res.counts) setDelegatedCounts(res.counts);
+        const res = await fetchWithCache<DelegatedScopePayload>(
+          cacheKey,
+          async () => {
+            const raw = await api.getDelegatedTasks({ scope });
+            return {
+              results: raw.results || [],
+              counts: raw.counts || {
+                assigned_to_me: 0,
+                delegated_by_me: 0,
+                pending_approval: 0,
+                completed: 0
+              }
+            };
+          },
+          { force: Boolean(opts?.force) }
+        );
+        setDelegatedTasks(res.results);
+        setDelegatedCounts(res.counts);
       } catch (err: any) {
-        addFlashMessage(err?.message || 'تعذر تحميل المهام الموكلة.', 'danger');
+        if (!cached) {
+          addFlashMessage(err?.message || 'تعذر تحميل المهام الموكلة.', 'danger');
+        }
       } finally {
         setLoadingDelegated(false);
+        setRevalidatingDelegated(false);
       }
     },
     [allowDelegated, delegatedScope, addFlashMessage]
   );
 
-  const loadAssignees = useCallback(async () => {
-    if (!allowDelegate) return;
-    try {
-      const res = await api.getTaskAssignees();
-      setAssignees(res.assignees || []);
-    } catch {
-      // ignore
-    }
-  }, [allowDelegate]);
+  const loadAssignees = useCallback(
+    async (opts?: { force?: boolean }) => {
+      if (!allowDelegate) return;
+      const cacheKey = 'tasks:assignees';
+      const cached = getCached<TaskAssigneeOption[]>(cacheKey);
+      if (cached) {
+        setAssignees(cached.data);
+        if (!opts?.force && !isCacheStale(cacheKey, 120_000)) return;
+      }
+      try {
+        const list = await fetchWithCache(
+          cacheKey,
+          async () => (await api.getTaskAssignees()).assignees || [],
+          { force: Boolean(opts?.force) }
+        );
+        setAssignees(list);
+      } catch {
+        // ignore
+      }
+    },
+    [allowDelegate]
+  );
 
-  const loadPersonal = useCallback(async () => {
-    if (!allowPersonal) return;
-    setLoadingPersonal(true);
-    try {
-      const res = await api.getPersonalTasks();
-      setPersonalTasks(res.results || []);
-    } catch (err: any) {
-      addFlashMessage(err?.message || 'تعذر تحميل المهام الشخصية.', 'danger');
-    } finally {
-      setLoadingPersonal(false);
-    }
-  }, [allowPersonal, addFlashMessage]);
+  const loadPersonal = useCallback(
+    async (opts?: { force?: boolean }) => {
+      if (!allowPersonal) return;
+      const cacheKey = 'tasks:personal';
+      const cached = getCached<PersonalTaskItem[]>(cacheKey);
+      if (cached) {
+        // Instant 0ms render from cache — NO loading spinner!
+        setPersonalTasks(cached.data);
+        setLoadingPersonal(false);
+        if (!opts?.force && !isCacheStale(cacheKey, TASKS_SWR_TTL_MS)) {
+          return;
+        }
+        setRevalidatingPersonal(true);
+      } else {
+        setLoadingPersonal(true);
+      }
+      try {
+        const list = await fetchWithCache(
+          cacheKey,
+          async () => (await api.getPersonalTasks()).results || [],
+          { force: Boolean(opts?.force) }
+        );
+        setPersonalTasks(list);
+      } catch (err: any) {
+        if (!cached) {
+          addFlashMessage(err?.message || 'تعذر تحميل المهام الشخصية.', 'danger');
+        }
+      } finally {
+        setLoadingPersonal(false);
+        setRevalidatingPersonal(false);
+      }
+    },
+    [allowPersonal, addFlashMessage]
+  );
 
   useEffect(() => {
     loadSummary();
@@ -273,8 +392,10 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
   useEffect(() => {
     if (allowDelegated && mainTab === 'delegated') {
       loadDelegated(delegatedScope);
+    } else if (allowPersonal && mainTab === 'personal') {
+      loadPersonal();
     }
-  }, [delegatedScope, mainTab, allowDelegated, loadDelegated]);
+  }, [delegatedScope, mainTab, allowDelegated, allowPersonal, loadDelegated, loadPersonal]);
 
   // Live sync when the 30s background reminder checker fires personal reminders
   useEffect(() => {
@@ -294,11 +415,13 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
         }
       }
       if (byId.size === 0) return;
-      setPersonalTasks((prev) =>
-        prev.map((t) =>
+      setPersonalTasks((prev) => {
+        const next = prev.map((t) =>
           byId.has(t.id) ? { ...t, reminded_at: byId.get(t.id) ?? t.reminded_at } : t
-        )
-      );
+        );
+        setCached('tasks:personal', next);
+        return next;
+      });
     };
     window.addEventListener('joneer:personal-reminders-fired', onRemindersFired);
     return () => {
@@ -320,13 +443,18 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
     );
   }, [delegatedTasks, delegatedSearch]);
 
-  // Delegated actions
+  // Delegated actions — immediately invalidate SWR cache after every local write
   const handleAcknowledge = async (task: DelegatedTaskItem) => {
     setBusyTaskId(task.id);
     try {
       await api.acknowledgeDelegatedTask(task.id);
+      invalidateCache('tasks:delegated:');
+      invalidateCache('tasks:summary');
       addFlashMessage('تم تأكيد استلام المهمة وبدء التنفيذ.', 'success');
-      await Promise.all([loadDelegated(delegatedScope), loadSummary()]);
+      await Promise.all([
+        loadDelegated(delegatedScope, { force: true }),
+        loadSummary({ force: true })
+      ]);
     } catch (err: any) {
       addFlashMessage(err?.message || 'تعذر تأكيد استلام المهمة.', 'danger');
     } finally {
@@ -338,8 +466,14 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
     setBusyTaskId(task.id);
     try {
       await api.approveDelegatedTask(task.id);
+      invalidateCache('tasks:delegated:');
+      invalidateCache('tasks:summary');
       addFlashMessage('تمت الموافقة وإغلاق المهمة وفك أي إيقاف مرتبط بها.', 'success');
-      await Promise.all([loadDelegated(delegatedScope), loadSummary(), refreshState()]);
+      await Promise.all([
+        loadDelegated(delegatedScope, { force: true }),
+        loadSummary({ force: true }),
+        refreshState()
+      ]);
     } catch (err: any) {
       addFlashMessage(err?.message || 'تعذر اعتماد المهمة.', 'danger');
     } finally {
@@ -367,9 +501,15 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
         await api.overrideDelegatedTaskGate(task.id, promptText.trim());
         addFlashMessage('تم فك إيقاف الموديل اضطرارياً وتسجيل الإجراء في سجل التدقيق.', 'warning');
       }
+      invalidateCache('tasks:delegated:');
+      invalidateCache('tasks:summary');
       setPromptState(null);
       setPromptText('');
-      await Promise.all([loadDelegated(delegatedScope), loadSummary(), refreshState()]);
+      await Promise.all([
+        loadDelegated(delegatedScope, { force: true }),
+        loadSummary({ force: true }),
+        refreshState()
+      ]);
     } catch (err: any) {
       addFlashMessage(err?.message || 'تعذر تنفيذ الإجراء.', 'danger');
     } finally {
@@ -377,7 +517,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
     }
   };
 
-  // Personal actions
+  // Personal actions — immediately update/invalidate SWR cache after every local write
   const handleAddPersonal = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = newPersonalTitle.trim();
@@ -389,11 +529,16 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
         notes: newPersonalNotes.trim(),
         due_at: newPersonalDue ? new Date(newPersonalDue).toISOString() : null
       });
-      setPersonalTasks((prev) => [created, ...prev]);
+      setPersonalTasks((prev) => {
+        const next = [created, ...prev];
+        setCached('tasks:personal', next);
+        return next;
+      });
+      invalidateCache('tasks:summary');
       setNewPersonalTitle('');
       setNewPersonalNotes('');
       setNewPersonalDue('');
-      loadSummary();
+      loadSummary({ force: true });
     } catch (err: any) {
       addFlashMessage(err?.message || 'تعذر إضافة المهمة الشخصية.', 'danger');
     } finally {
@@ -404,8 +549,13 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
   const handleTogglePersonal = async (task: PersonalTaskItem) => {
     try {
       const updated = await api.togglePersonalTask(task.id);
-      setPersonalTasks((prev) => prev.map((t) => (t.id === task.id ? updated : t)));
-      loadSummary();
+      setPersonalTasks((prev) => {
+        const next = prev.map((t) => (t.id === task.id ? updated : t));
+        setCached('tasks:personal', next);
+        return next;
+      });
+      invalidateCache('tasks:summary');
+      loadSummary({ force: true });
     } catch (err: any) {
       addFlashMessage(err?.message || 'تعذر تحديث المهمة.', 'danger');
     }
@@ -420,7 +570,11 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
         notes: editPersonalNotes.trim(),
         due_at: editPersonalDue ? new Date(editPersonalDue).toISOString() : null
       });
-      setPersonalTasks((prev) => prev.map((t) => (t.id === taskId ? updated : t)));
+      setPersonalTasks((prev) => {
+        const next = prev.map((t) => (t.id === taskId ? updated : t));
+        setCached('tasks:personal', next);
+        return next;
+      });
       setEditingPersonalId(null);
       addFlashMessage('تم تعديل المهمة الشخصية.', 'success');
     } catch (err: any) {
@@ -431,8 +585,13 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
   const handleDeletePersonal = async (taskId: number) => {
     try {
       await api.deletePersonalTask(taskId);
-      setPersonalTasks((prev) => prev.filter((t) => t.id !== taskId));
-      loadSummary();
+      setPersonalTasks((prev) => {
+        const next = prev.filter((t) => t.id !== taskId);
+        setCached('tasks:personal', next);
+        return next;
+      });
+      invalidateCache('tasks:summary');
+      loadSummary({ force: true });
     } catch (err: any) {
       addFlashMessage(err?.message || 'تعذر حذف المهمة.', 'danger');
     }
@@ -489,13 +648,19 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
           <button
             type="button"
             onClick={() => {
-              loadSummary();
-              if (mainTab === 'delegated') loadDelegated(delegatedScope);
-              if (mainTab === 'personal') loadPersonal();
+              invalidateCache('tasks:');
+              loadSummary({ force: true });
+              if (mainTab === 'delegated') loadDelegated(delegatedScope, { force: true });
+              if (mainTab === 'personal') loadPersonal({ force: true });
+              if (mainTab === 'automated') setAutomatedRefreshTick((t) => t + 1);
             }}
             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
           >
-            <RefreshCw className="w-3.5 h-3.5" />
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${
+                revalidatingDelegated || revalidatingPersonal ? 'animate-spin' : ''
+              }`}
+            />
             <span>تحديث</span>
           </button>
         </div>
@@ -1005,8 +1170,12 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
       {mainTab === 'automated' && allowAutomated && (
         <ExecutiveDashboardView
           embedded
+          refreshTick={automatedRefreshTick}
           onNavigate={onNavigate}
-          onAlertChanged={loadSummary}
+          onAlertChanged={() => {
+            invalidateCache('tasks:summary');
+            loadSummary({ force: true });
+          }}
         />
       )}
 
@@ -1266,8 +1435,10 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
           setEditingTask(null);
         }}
         onSaved={() => {
-          loadDelegated(delegatedScope);
-          loadSummary();
+          invalidateCache('tasks:delegated:');
+          invalidateCache('tasks:summary');
+          loadDelegated(delegatedScope, { force: true });
+          loadSummary({ force: true });
           refreshState();
         }}
       />

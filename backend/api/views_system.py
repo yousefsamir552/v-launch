@@ -6,6 +6,13 @@ from .views_common import (
     _parse_iso_date,
 )
 from .throttles import ClientActionRateThrottle
+from .cache_version import (
+    attach_etag,
+    build_etag,
+    etag_matches,
+    get_cache_version,
+    not_modified_response,
+)
 
 class NotificationViewSet(viewsets.ViewSet):
     """
@@ -23,7 +30,11 @@ class NotificationViewSet(viewsets.ViewSet):
         now_dt = timezone.now()
         read_ids = []
         snoozed = {}
-        for row in AppNotification.objects.filter(user=profile).exclude(notification_key=''):
+        for row in (
+            AppNotification.objects.filter(user=profile)
+            .exclude(notification_key='')
+            .only('notification_key', 'is_read', 'snoozed_until')
+        ):
             if row.is_read:
                 read_ids.append(row.notification_key)
             if row.snoozed_until and row.snoozed_until > now_dt:
@@ -48,6 +59,20 @@ class NotificationViewSet(viewsets.ViewSet):
                 process_personal_task_reminders(owner_key=task_user_key(profile))
             except Exception:
                 pass
+
+        viewer_is_sudo = bool(profile and is_sudo_profile(profile))
+        notif_etag = build_etag(
+            'notifs-v2',
+            profile.pk if profile else 0,
+            profile.role_id if profile else 0,
+            int(viewer_is_sudo),
+            get_cache_version('notifications', ttl_seconds=20),
+            get_cache_version('state', ttl_seconds=20),
+            timezone.localtime().strftime('%Y-%m-%d:%H:%M'),
+        )
+        if etag_matches(request, notif_etag):
+            return not_modified_response(notif_etag)
+
         notifs = generate_smart_delivery_notifications()
         notifs.extend(generate_assembly_delivery_notifications())
         notifs = filter_notifications_by_permission(notifs, profile)
@@ -55,7 +80,7 @@ class NotificationViewSet(viewsets.ViewSet):
         urgency_weights = {'critical': 0, 'overdue': 1, 'today': 2, 'tomorrow': 3}
         notifs.sort(key=lambda n: urgency_weights.get(n.get('urgency'), 4))
         states = self._user_notification_states(profile)
-        return Response({
+        resp = Response({
             'notifications': notifs,
             'total_count': len(notifs),
             'overdue_count': sum(1 for n in notifs if n['urgency'] == 'overdue'),
@@ -63,6 +88,7 @@ class NotificationViewSet(viewsets.ViewSet):
             'tomorrow_count': sum(1 for n in notifs if n['urgency'] == 'tomorrow'),
             'states': states,
         })
+        return attach_etag(resp, notif_etag, cache_control='private, no-cache')
 
     @action(detail=False, methods=['get'])
     def preferences(self, request):

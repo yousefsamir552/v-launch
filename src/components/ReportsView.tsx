@@ -57,6 +57,15 @@ import type {
   WorkshopEvaluationsReportResponse
 } from '../types';
 import { WORKSHOP_EVALUATION_CRITERIA } from '../types';
+import {
+  fetchWithCache,
+  getCached,
+  invalidateCache,
+  isCacheStale
+} from '../utils/viewDataCache';
+import { ThumbImage } from './ZoomableImage';
+
+const REPORTS_SWR_TTL_MS = 45_000;
 
 /* ------------------------------------------------------------------ */
 /* Types & constants                                                   */
@@ -330,6 +339,7 @@ export const ReportsView: React.FC<{
   const [activeMilestone, setActiveMilestone] = useState<ReportMilestoneKey>('design');
   const [modelsReport, setModelsReport] = useState<ModelsReportResponse | null>(null);
   const [modelsLoading, setModelsLoading] = useState(false);
+  const [modelsRevalidating, setModelsRevalidating] = useState(false);
   const [modelsError, setModelsError] = useState('');
   const [drilldownBucket, setDrilldownBucket] = useState<{
     sizeId: string;
@@ -346,6 +356,7 @@ export const ReportsView: React.FC<{
   const [evalSort, setEvalSort] = useState<EvalSortKey>('rating');
   const [evalReport, setEvalReport] = useState<WorkshopEvaluationsReportResponse | null>(null);
   const [evalLoading, setEvalLoading] = useState(false);
+  const [evalRevalidating, setEvalRevalidating] = useState(false);
   const [evalError, setEvalError] = useState('');
   const [expandedWorkshopKey, setExpandedWorkshopKey] = useState<string | null>(null);
 
@@ -354,11 +365,9 @@ export const ReportsView: React.FC<{
     return () => window.clearTimeout(timer);
   }, [evalSearch]);
 
-  const loadModels = useCallback(async () => {
-    setModelsLoading(true);
-    setModelsError('');
-    try {
-      const data = await api.getModelsReport({
+  const loadModels = useCallback(
+    async (opts?: { force?: boolean }) => {
+      const params = {
         metric,
         brand_id: brandId === 'all' ? undefined : brandId,
         period: modelsPeriod,
@@ -367,42 +376,88 @@ export const ReportsView: React.FC<{
         composition: composition === 'all' ? undefined : composition,
         model_type: modelType === 'all' ? undefined : modelType,
         milestone: activeMilestone
-      });
-      setModelsReport(data);
-    } catch (error) {
-      setModelsError(error instanceof Error ? error.message : 'تعذّر تحميل تقرير الموديلات.');
-    } finally {
-      setModelsLoading(false);
-    }
-  }, [
-    metric,
-    brandId,
-    modelsPeriod,
-    modelsFrom,
-    modelsTo,
-    composition,
-    modelType,
-    activeMilestone
-  ]);
+      };
+      const cacheKey = `reports:models:${JSON.stringify(params)}`;
+      const cached = getCached<ModelsReportResponse>(cacheKey);
 
-  const loadWorkshopEvaluations = useCallback(async () => {
-    setEvalLoading(true);
-    setEvalError('');
-    try {
-      const data = await api.getWorkshopEvaluationsReport({
+      if (cached) {
+        setModelsReport(cached.data);
+        setModelsLoading(false);
+        if (!opts?.force && !isCacheStale(cacheKey, REPORTS_SWR_TTL_MS)) {
+          return;
+        }
+        setModelsRevalidating(true);
+      } else {
+        setModelsLoading(true);
+      }
+      setModelsError('');
+      try {
+        const data = await fetchWithCache(cacheKey, () => api.getModelsReport(params), {
+          force: Boolean(opts?.force)
+        });
+        setModelsReport(data);
+      } catch (error) {
+        if (!cached) {
+          setModelsError(error instanceof Error ? error.message : 'تعذّر تحميل تقرير الموديلات.');
+        }
+      } finally {
+        setModelsLoading(false);
+        setModelsRevalidating(false);
+      }
+    },
+    [
+      metric,
+      brandId,
+      modelsPeriod,
+      modelsFrom,
+      modelsTo,
+      composition,
+      modelType,
+      activeMilestone
+    ]
+  );
+
+  const loadWorkshopEvaluations = useCallback(
+    async (opts?: { force?: boolean }) => {
+      const params = {
         category: evalCategory === 'all' ? undefined : evalCategory,
         search: debouncedEvalSearch || undefined,
         sort: evalSort,
         date_from: evalFrom || undefined,
         date_to: evalTo || undefined
-      });
-      setEvalReport(data);
-    } catch (error) {
-      setEvalError(error instanceof Error ? error.message : 'تعذّر تحميل تقرير تقييم الورش.');
-    } finally {
-      setEvalLoading(false);
-    }
-  }, [debouncedEvalSearch, evalCategory, evalSort, evalFrom, evalTo]);
+      };
+      const cacheKey = `reports:workshop_evaluations:${JSON.stringify(params)}`;
+      const cached = getCached<WorkshopEvaluationsReportResponse>(cacheKey);
+
+      if (cached) {
+        setEvalReport(cached.data);
+        setEvalLoading(false);
+        if (!opts?.force && !isCacheStale(cacheKey, REPORTS_SWR_TTL_MS)) {
+          return;
+        }
+        setEvalRevalidating(true);
+      } else {
+        setEvalLoading(true);
+      }
+      setEvalError('');
+      try {
+        const data = await fetchWithCache(
+          cacheKey,
+          () => api.getWorkshopEvaluationsReport(params),
+          { force: Boolean(opts?.force) }
+        );
+        setEvalReport(data);
+      } catch (error) {
+        if (!cached) {
+          setEvalError(error instanceof Error ? error.message : 'تعذّر تحميل تقرير تقييم الورش.');
+        }
+      } finally {
+        setEvalLoading(false);
+        setEvalRevalidating(false);
+      }
+    },
+    [debouncedEvalSearch, evalCategory, evalSort, evalFrom, evalTo]
+  );
 
   useEffect(() => {
     if (!canViewReports || activeTab !== 'models') return;
@@ -440,10 +495,17 @@ export const ReportsView: React.FC<{
   };
 
   const refreshActiveTab = () => {
-    if (activeTab === 'models') void loadModels();
-    else if (activeTab === 'production') setVelocityRefreshTick((n) => n + 1);
-    else if (activeTab === 'workshop_evaluations') void loadWorkshopEvaluations();
-    else {
+    if (activeTab === 'models') {
+      invalidateCache('reports:models:');
+      void loadModels({ force: true });
+    } else if (activeTab === 'production') {
+      invalidateCache('reports:velocity:');
+      setVelocityRefreshTick((n) => n + 1);
+    } else if (activeTab === 'workshop_evaluations') {
+      invalidateCache('reports:workshop_evaluations:');
+      void loadWorkshopEvaluations({ force: true });
+    } else {
+      invalidateCache('reports:materials:');
       void refreshState();
       setMaterialsRefreshTick((n) => n + 1);
     }
@@ -736,7 +798,9 @@ export const ReportsView: React.FC<{
             onClick={refreshActiveTab}
             className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 transition cursor-pointer"
           >
-            <RefreshCw className="h-4 w-4" />
+            <RefreshCw
+              className={`h-4 w-4 ${modelsRevalidating || evalRevalidating ? 'animate-spin' : ''}`}
+            />
             <span>تحديث</span>
           </button>
           <button
@@ -1853,17 +1917,13 @@ export const ReportsView: React.FC<{
                         className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/50 p-3"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          {item.image ? (
-                            <img
-                              src={item.image}
-                              alt={item.model_code}
-                              className="h-12 w-12 shrink-0 rounded-xl object-cover border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
-                            />
-                          ) : (
-                            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-200/70 dark:bg-slate-800 text-slate-400">
-                              <Shirt className="h-5 w-5" />
-                            </span>
-                          )}
+                          <ThumbImage
+                            src={item.image}
+                            alt={item.model_code}
+                            placeholderVariant="model"
+                            compactPlaceholder
+                            className="h-12 w-12 shrink-0 rounded-xl object-cover border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                          />
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="text-sm font-black text-slate-900 dark:text-slate-100">

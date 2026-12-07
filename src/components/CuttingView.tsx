@@ -151,18 +151,13 @@ export const CuttingView: React.FC<CuttingViewProps> = ({ onOpenCuttingDetails }
               className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md hover:border-indigo-300 dark:hover:border-indigo-500/50 transition-all duration-200 overflow-hidden flex flex-col justify-between group"
             >
               <div className="h-56 w-full overflow-hidden bg-slate-50 dark:bg-slate-800/80 relative">
-                {model.image ? (
-                  <ZoomableImage
-                    src={model.image}
-                    alt={model.model_code}
-                    downloadName={`${model.model_code}.jpg`}
-                    className="w-full h-full object-contain bg-white dark:bg-slate-800/80 group-hover:scale-105 transition-transform duration-300"
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center text-slate-400 dark:text-slate-500">
-                    بدون صورة
-                  </div>
-                )}
+                <ZoomableImage
+                  src={model.image}
+                  alt={model.model_code}
+                  downloadName={`${model.model_code}.jpg`}
+                  placeholderVariant="model"
+                  className="w-full h-full object-contain bg-white dark:bg-slate-800/80 group-hover:scale-105 transition-transform duration-300"
+                />
                 <span className="absolute top-3 end-3 px-3 py-1 rounded-full text-xs font-bold bg-rose-600 text-white shadow-xs">
                   على بنك القص
                 </span>
@@ -218,18 +213,13 @@ export const CuttingView: React.FC<CuttingViewProps> = ({ onOpenCuttingDetails }
                   className="bg-slate-50/90 dark:bg-slate-900/70 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 shadow-sm overflow-hidden flex flex-col justify-between"
                 >
                   <div className="h-44 w-full overflow-hidden bg-slate-100 dark:bg-slate-800/80 relative">
-                    {model.image ? (
-                      <ZoomableImage
-                        src={model.image}
-                        alt={model.model_code}
-                        downloadName={`${model.model_code}.jpg`}
-                        className="w-full h-full object-contain bg-white dark:bg-slate-800/80 grayscale-[55%] opacity-90"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-slate-400 dark:text-slate-500 text-xs">
-                        بدون صورة
-                      </div>
-                    )}
+                    <ZoomableImage
+                      src={model.image}
+                      alt={model.model_code}
+                      downloadName={`${model.model_code}.jpg`}
+                      placeholderVariant="model"
+                      className="w-full h-full object-contain bg-white dark:bg-slate-800/80 grayscale-[55%] opacity-90"
+                    />
                     <span className="absolute top-3 end-3 px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-700 dark:bg-slate-800 text-white dark:text-slate-200 border border-slate-600 dark:border-slate-700">
                       {model.status}
                     </span>

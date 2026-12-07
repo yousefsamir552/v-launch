@@ -52,6 +52,16 @@ import type {
   VelocityPeriodKey,
   VelocityUnitKey
 } from '../types';
+import {
+  fetchWithCache,
+  getCached,
+  invalidateCache,
+  isCacheStale,
+  setCached
+} from '../utils/viewDataCache';
+
+const VELOCITY_SWR_TTL_MS = 45_000;
+const VELOCITY_PINNED_CACHE_KEY = 'reports:velocity:pinned';
 
 /* ------------------------------------------------------------------ */
 /* Constants & Helpers                                                 */
@@ -665,9 +675,10 @@ export const VelocityMonitorsTab: React.FC<{
     [factories]
   );
 
-  // Pinned monitors state
-  const [monitors, setMonitors] = useState<PinnedVelocityMonitor[]>([]);
-  const [monitorsLoading, setMonitorsLoading] = useState(true);
+  // Pinned monitors state (hydrated synchronously from SWR cache for 0ms tab switching)
+  const initialPinnedCache = getCached<PinnedVelocityMonitor[]>(VELOCITY_PINNED_CACHE_KEY)?.data;
+  const [monitors, setMonitors] = useState<PinnedVelocityMonitor[]>(() => initialPinnedCache ?? []);
+  const [monitorsLoading, setMonitorsLoading] = useState<boolean>(() => !initialPinnedCache);
   const [monitorsError, setMonitorsError] = useState('');
 
   // Live Explorer state
@@ -684,46 +695,76 @@ export const VelocityMonitorsTab: React.FC<{
   const [modalSaving, setModalSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
-  const loadPinnedMonitors = useCallback(async () => {
-    setMonitorsLoading(true);
+  const loadPinnedMonitors = useCallback(async (force = false) => {
+    const cached = getCached<PinnedVelocityMonitor[]>(VELOCITY_PINNED_CACHE_KEY);
+    if (cached) {
+      setMonitors(cached.data);
+      setMonitorsLoading(false);
+      if (!force && !isCacheStale(VELOCITY_PINNED_CACHE_KEY, VELOCITY_SWR_TTL_MS)) {
+        return;
+      }
+    } else {
+      setMonitorsLoading(true);
+    }
     setMonitorsError('');
     try {
-      const res = await api.getVelocityMonitors(true);
-      setMonitors(res.monitors || []);
-    } catch (error) {
-      setMonitorsError(
-        error instanceof Error ? error.message : 'تعذّر تحميل المراقبات المثبّتة.'
+      const list = await fetchWithCache(
+        VELOCITY_PINNED_CACHE_KEY,
+        async () => (await api.getVelocityMonitors(true)).monitors || [],
+        { force }
       );
+      setMonitors(list);
+    } catch (error) {
+      if (!cached) {
+        setMonitorsError(
+          error instanceof Error ? error.message : 'تعذّر تحميل المراقبات المثبّتة.'
+        );
+      }
     } finally {
       setMonitorsLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadPinnedMonitors();
+    void loadPinnedMonitors(refreshTick > 0);
   }, [loadPinnedMonitors, refreshTick]);
 
   // Show live explorer automatically when user has 0 pinned monitors
   const showExplorer = explorerOpen || (!monitorsLoading && monitors.length === 0);
 
-  const loadExplorer = useCallback(async () => {
-    setExplorerLoading(true);
+  const loadExplorer = useCallback(async (force = false) => {
+    const params = {
+      department: explorerForm.department,
+      unit: explorerForm.unit,
+      period: explorerForm.period,
+      granularity: explorerForm.granularity,
+      date_from: explorerForm.period === 'custom' ? explorerForm.custom_date_from || undefined : undefined,
+      date_to: explorerForm.period === 'custom' ? explorerForm.custom_date_to || undefined : undefined,
+      brand_id: explorerForm.brand_id || undefined
+    };
+    const cacheKey = `reports:velocity:explorer:${JSON.stringify(params)}`;
+    const cached = getCached<VelocityMonitorAnalytics>(cacheKey);
+    if (cached) {
+      setExplorerData(cached.data);
+      setExplorerLoading(false);
+      if (!force && !isCacheStale(cacheKey, VELOCITY_SWR_TTL_MS)) {
+        return;
+      }
+    } else {
+      setExplorerLoading(true);
+    }
     try {
-      const data = await api.getVelocityMonitor({
-        department: explorerForm.department,
-        unit: explorerForm.unit,
-        period: explorerForm.period,
-        granularity: explorerForm.granularity,
-        date_from: explorerForm.period === 'custom' ? explorerForm.custom_date_from || undefined : undefined,
-        date_to: explorerForm.period === 'custom' ? explorerForm.custom_date_to || undefined : undefined,
-        brand_id: explorerForm.brand_id || undefined
+      const data = await fetchWithCache(cacheKey, () => api.getVelocityMonitor(params), {
+        force
       });
       setExplorerData(data);
     } catch (error) {
-      addFlashMessage(
-        error instanceof Error ? error.message : 'تعذّر تحميل بيانات الاستكشاف الفوري.',
-        'danger'
-      );
+      if (!cached) {
+        addFlashMessage(
+          error instanceof Error ? error.message : 'تعذّر تحميل بيانات الاستكشاف الفوري.',
+          'danger'
+        );
+      }
     } finally {
       setExplorerLoading(false);
     }
@@ -731,7 +772,7 @@ export const VelocityMonitorsTab: React.FC<{
 
   useEffect(() => {
     if (!showExplorer) return;
-    void loadExplorer();
+    void loadExplorer(refreshTick > 0);
   }, [showExplorer, loadExplorer, refreshTick]);
 
   const handleExplorerChange = <K extends keyof MonitorFormState>(
@@ -767,7 +808,11 @@ export const VelocityMonitorsTab: React.FC<{
         custom_date_to:
           explorerForm.period === 'custom' ? explorerForm.custom_date_to || undefined : undefined
       });
-      setMonitors((prev) => [...prev, created]);
+      setMonitors((prev) => {
+        const next = [...prev, created];
+        setCached(VELOCITY_PINNED_CACHE_KEY, next);
+        return next;
+      });
       setExplorerOpen(false);
       addFlashMessage('تم تثبيت المراقبة ومزامنتها مع حسابك بنجاح.', 'success');
     } catch (error) {
@@ -837,11 +882,20 @@ export const VelocityMonitorsTab: React.FC<{
       };
       if (editingMonitor) {
         const updated = await api.updateVelocityMonitor(editingMonitor.id, payload);
-        setMonitors((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
+        setMonitors((prev) => {
+          const next = prev.map((m) => (m.id === updated.id ? updated : m));
+          setCached(VELOCITY_PINNED_CACHE_KEY, next);
+          return next;
+        });
+        invalidateCache('reports:velocity:explorer:');
         addFlashMessage('تم تحديث المراقبة المثبّتة.', 'success');
       } else {
         const created = await api.createVelocityMonitor(payload);
-        setMonitors((prev) => [...prev, created]);
+        setMonitors((prev) => {
+          const next = [...prev, created];
+          setCached(VELOCITY_PINNED_CACHE_KEY, next);
+          return next;
+        });
         addFlashMessage('تمت إضافة وتثبيت المراقبة الجديدة بنجاح.', 'success');
       }
       setModalOpen(false);
@@ -859,7 +913,11 @@ export const VelocityMonitorsTab: React.FC<{
     setDeletingId(mon.id);
     try {
       await api.deleteVelocityMonitor(mon.id);
-      setMonitors((prev) => prev.filter((m) => m.id !== mon.id));
+      setMonitors((prev) => {
+        const next = prev.filter((m) => m.id !== mon.id);
+        setCached(VELOCITY_PINNED_CACHE_KEY, next);
+        return next;
+      });
       addFlashMessage('تم حذف المراقبة.', 'success');
     } catch (error) {
       addFlashMessage(

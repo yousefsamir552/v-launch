@@ -11,12 +11,39 @@
 """
 import functools
 import json
+import re
 import urllib.parse
 
 from django.apps import apps
 from django.utils import timezone
 
 from .models import AuditLog
+from .storage_r2 import is_embedded_image
+
+IMAGE_OMITTED_TOKEN = '[image_omitted]'
+_BASE64_DATA_URI_RE = re.compile(
+    r'data:image/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=\s]+',
+    re.IGNORECASE,
+)
+
+
+def strip_base64_images(value):
+    """Recursively replaces any ``data:image/...;base64,...`` or raw Base64 image blobs with ``[image_omitted]``."""
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    if isinstance(value, str):
+        if is_embedded_image(value):
+            return IMAGE_OMITTED_TOKEN
+        if 'data:image/' in value.lower() and ';base64,' in value.lower():
+            return _BASE64_DATA_URI_RE.sub(IMAGE_OMITTED_TOKEN, value)
+        return value
+    if isinstance(value, list):
+        return [strip_base64_images(v) for v in value]
+    if isinstance(value, tuple):
+        return [strip_base64_images(v) for v in value]
+    if isinstance(value, dict):
+        return {k: strip_base64_images(v) for k, v in value.items()}
+    return value
 
 
 # ---------------------------------------------------------------------------
@@ -560,7 +587,7 @@ PRIVATE_MODEL_FIELDS = {
 
 
 def snapshot_instance(instance) -> dict:
-    """لقطة من كل حقول الكائن الفعلية (بدون الحقول التقنية/الرموز/الخاصة)."""
+    """لقطة من كل حقول الكائن الفعلية (بدون الحقول التقنية/الرموز/الخاصة وبلا Base64)."""
     if instance is None:
         return {}
     private_fields = PRIVATE_MODEL_FIELDS.get(instance.__class__.__name__, set())
@@ -573,7 +600,7 @@ def snapshot_instance(instance) -> dict:
             value = getattr(instance, field.attname if field.is_relation else name)
         except Exception:
             continue
-        data[name] = value
+        data[name] = strip_base64_images(value)
     return data
 
 
@@ -703,6 +730,7 @@ def _format_value(model, key, value) -> str:
     if hasattr(value, 'hour') and hasattr(value, 'minute') and hasattr(value, 'strftime'):
         return value.strftime('%H:%M')
     text = str(value)
+    text = strip_base64_images(text)
     text = text.strip()
     if not text:
         return '—'
@@ -934,7 +962,9 @@ def log_action(
         if not user_name:
             user_name = 'مستخدم'
 
-        changes_list = _jsonable(changes) if isinstance(changes, list) else []
+        changes_list = strip_base64_images(_jsonable(changes)) if isinstance(changes, list) else []
+        clean_details = strip_base64_images(str(details or ''))
+        clean_target = strip_base64_images(str(target_name or ''))[:255]
 
         return AuditLog.objects.create(
             user_id_ref=_ext_id(profile),
@@ -943,8 +973,8 @@ def log_action(
             section=str(section or ''),
             action_type=str(action_type or ''),
             action=ACTION_TYPE_LABELS.get(action_type, str(action_type or 'إجراء')),
-            target_name=str(target_name or '')[:255],
-            details=str(details or ''),
+            target_name=clean_target,
+            details=clean_details,
             changes=changes_list,
             ip_address=get_client_ip(request),
             # التوقيت المحلي للمصنع (Africa/Cairo) وليس UTC.

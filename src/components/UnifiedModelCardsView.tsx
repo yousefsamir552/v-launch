@@ -21,7 +21,7 @@ import {
   X
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { ZoomableImage } from './ZoomableImage';
+import { ThumbImage, ZoomableImage } from './ZoomableImage';
 import { ModelChatterPanel } from './ModelChatterPanel';
 import { ModelRoutingLiveTrackerPanel } from './ModelRoutingLiveTrackerSection';
 import {
@@ -504,16 +504,13 @@ export const UnifiedModelCardsView: React.FC<{
                 )}
                 <div className="flex items-start gap-3">
                   <div className="w-16 h-16 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 p-1 shrink-0 overflow-hidden flex items-center justify-center">
-                    {model.image ? (
-                      <img
-                        src={model.image}
-                        alt={model.model_code}
-                        className="w-full h-full object-contain"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <Shirt className="w-7 h-7 text-slate-300 dark:text-slate-600" />
-                    )}
+                    <ThumbImage
+                      src={model.image}
+                      alt={model.model_code}
+                      placeholderVariant="model"
+                      compactPlaceholder
+                      className="w-full h-full object-contain rounded-lg"
+                    />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">

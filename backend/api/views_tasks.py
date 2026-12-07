@@ -4,8 +4,8 @@ from datetime import datetime, time
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Q
-from django.http import FileResponse, Http404
+from django.db.models import Count, Q
+from django.http import FileResponse, Http404, HttpResponse
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 from rest_framework import status, viewsets
@@ -57,10 +57,20 @@ from .services_tasks import (
     process_task_escalations,
     stage_gate_label,
 )
+from .cache_version import (
+    attach_etag,
+    build_etag,
+    etag_matches,
+    get_cache_version,
+    not_modified_response,
+)
 from .storage_r2 import (
+    clean_public_image_url,
+    generate_thumbnail,
     is_valid_task_media_url,
     is_valid_task_storage_key,
     resolve_local_chat_media_path,
+    thumb_url_for_image_url,
     upload_task_media_file,
 )
 from .views_common import (
@@ -176,7 +186,8 @@ def _serialize_delegated_task(task: DelegatedTask) -> dict:
         'linked_model_id': get_ext_id(model) if model is not None else None,
         'linked_model_pk': model.pk if model is not None else None,
         'linked_model_code': model.model_code if model is not None else '',
-        'linked_model_image': (model.image or '') if model is not None else '',
+        'linked_model_image': clean_public_image_url(model.image) if model is not None else '',
+        'linked_model_image_thumb': thumb_url_for_image_url(model.image) if model is not None else '',
         'linked_model_routing_mode': (model.routing_mode or 'legacy') if model is not None else 'legacy',
         'blocks_model_progression': bool(task.blocks_model_progression),
         'blocked_stage_code': stage_code,
@@ -242,37 +253,62 @@ class TasksSummaryView(APIView):
         has_delegate = can_delegate_tasks(profile)
 
         fired_personal_reminders = []
-        personal_open = 0
         if has_personal:
             try:
                 rem_res = process_personal_task_reminders(owner_key=my_key)
                 fired_personal_reminders = rem_res.get('reminders') or []
             except Exception:
                 fired_personal_reminders = []
-            personal_open = PersonalTask.objects.filter(owner_key=my_key, is_completed=False).count()
+
+        # Conditional GET (ETag / 304 Not Modified) when no new personal reminder just fired.
+        summary_etag = build_etag(
+            'tasks-summary-v2',
+            profile.pk if profile else 0,
+            int(has_personal),
+            int(has_automated),
+            int(has_delegated),
+            int(has_delegate),
+            int(is_sudo_profile(profile)),
+            get_cache_version('tasks', ttl_seconds=20),
+            get_cache_version('state', ttl_seconds=20),
+            timezone.localtime().strftime('%Y-%m-%d:%H:%M'),
+            len(fired_personal_reminders),
+        )
+        if not fired_personal_reminders and etag_matches(request, summary_etag):
+            return not_modified_response(summary_etag)
+
+        personal_open = (
+            PersonalTask.objects.filter(owner_key=my_key, is_completed=False).count()
+            if has_personal
+            else 0
+        )
 
         assigned_open = 0
         delegated_by_me_open = 0
         pending_approval_count = 0
         if has_delegated or has_delegate:
             open_statuses = (TASK_STATUS_OPEN, TASK_STATUS_IN_PROGRESS)
-            assigned_qs = DelegatedTask.objects.filter(
-                Q(assignee_key=my_key) | Q(assignee_id=profile.pk)
-            )
-            assigned_open = assigned_qs.filter(status__in=open_statuses).count()
-
+            assigned_q = Q(assignee_key=my_key) | Q(assignee_id=profile.pk)
             if has_delegate:
                 if is_sudo_profile(profile):
-                    created_qs = DelegatedTask.objects.all()
-                else:
-                    created_qs = DelegatedTask.objects.filter(
-                        Q(created_by_key=my_key) | Q(created_by_id=profile.pk)
+                    agg = DelegatedTask.objects.aggregate(
+                        assigned_open=Count('id', filter=assigned_q & Q(status__in=open_statuses)),
+                        delegated_by_me_open=Count('id', filter=Q(status__in=TASK_BLOCKING_STATUSES)),
+                        pending_approval=Count('id', filter=Q(status=TASK_STATUS_PENDING_APPROVAL)),
                     )
-                delegated_by_me_open = created_qs.filter(
-                    status__in=TASK_BLOCKING_STATUSES
-                ).count()
-                pending_approval_count = created_qs.filter(
-                    status=TASK_STATUS_PENDING_APPROVAL
+                else:
+                    created_q = Q(created_by_key=my_key) | Q(created_by_id=profile.pk)
+                    agg = DelegatedTask.objects.filter(assigned_q | created_q).aggregate(
+                        assigned_open=Count('id', filter=assigned_q & Q(status__in=open_statuses)),
+                        delegated_by_me_open=Count('id', filter=created_q & Q(status__in=TASK_BLOCKING_STATUSES)),
+                        pending_approval=Count('id', filter=created_q & Q(status=TASK_STATUS_PENDING_APPROVAL)),
+                    )
+                assigned_open = int(agg.get('assigned_open') or 0)
+                delegated_by_me_open = int(agg.get('delegated_by_me_open') or 0)
+                pending_approval_count = int(agg.get('pending_approval') or 0)
+            else:
+                assigned_open = DelegatedTask.objects.filter(
+                    assigned_q, status__in=open_statuses
                 ).count()
 
         automated_open = 0
@@ -290,7 +326,7 @@ class TasksSummaryView(APIView):
         delegated_attention = assigned_open + pending_approval_count
         total_open = personal_open + delegated_attention + automated_open
 
-        return Response({
+        resp = Response({
             'permissions': {
                 'tasks_personal': has_personal,
                 'tasks_automated': has_automated,
@@ -306,6 +342,7 @@ class TasksSummaryView(APIView):
             'total_open_count': total_open,
             'fired_personal_reminders': fired_personal_reminders,
         })
+        return attach_etag(resp, summary_etag, cache_control='private, no-cache')
 
 
 class TaskAssigneesView(APIView):
@@ -370,7 +407,12 @@ class PersonalTaskViewSet(viewsets.ViewSet):
         except Exception:
             fired_reminders = []
 
-        qs = self._owner_queryset(request)
+        base_qs = self._owner_queryset(request)
+        counts_agg = base_qs.aggregate(
+            active_count=Count('id', filter=Q(is_completed=False)),
+            completed_count=Count('id', filter=Q(is_completed=True)),
+        )
+        qs = base_qs
         status_filter = str(request.query_params.get('status') or '').strip().lower()
         if status_filter == 'active':
             qs = qs.filter(is_completed=False)
@@ -379,8 +421,8 @@ class PersonalTaskViewSet(viewsets.ViewSet):
         items = [_serialize_personal_task(t) for t in qs]
         return Response({
             'results': items,
-            'active_count': self._owner_queryset(request).filter(is_completed=False).count(),
-            'completed_count': self._owner_queryset(request).filter(is_completed=True).count(),
+            'active_count': int(counts_agg.get('active_count') or 0),
+            'completed_count': int(counts_agg.get('completed_count') or 0),
             'fired_reminders': fired_reminders,
         })
 
@@ -692,25 +734,30 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
         is_sudo = is_sudo_profile(profile)
         can_del = can_delegate_tasks(profile)
 
-        assigned_base = qs.filter(Q(assignee_key=my_key) | Q(assignee_id=profile.pk))
+        assigned_q = Q(assignee_key=my_key) | Q(assignee_id=profile.pk)
+        assigned_base = qs.filter(assigned_q)
         if is_sudo:
+            delegated_by_me_q = Q()
             delegated_by_me_base = qs
         elif can_del:
-            delegated_by_me_base = qs.filter(Q(created_by_key=my_key) | Q(created_by_id=profile.pk))
+            delegated_by_me_q = Q(created_by_key=my_key) | Q(created_by_id=profile.pk)
+            delegated_by_me_base = qs.filter(delegated_by_me_q)
         else:
+            delegated_by_me_q = Q(pk__in=[])
             delegated_by_me_base = qs.none()
 
+        active_statuses = (TASK_STATUS_OPEN, TASK_STATUS_IN_PROGRESS, TASK_STATUS_PENDING_APPROVAL)
+        counts_agg = qs.aggregate(
+            assigned_to_me=Count('id', filter=assigned_q & Q(status__in=active_statuses)),
+            delegated_by_me=Count('id', filter=delegated_by_me_q & Q(status__in=active_statuses)) if can_del else Count('id', filter=Q(pk__in=[])),
+            pending_approval=Count('id', filter=delegated_by_me_q & Q(status=TASK_STATUS_PENDING_APPROVAL)) if can_del else Count('id', filter=Q(pk__in=[])),
+            completed=Count('id', filter=Q(status__in=(TASK_STATUS_COMPLETED, TASK_STATUS_CANCELLED))),
+        )
         counts = {
-            'assigned_to_me': assigned_base.filter(
-                status__in=(TASK_STATUS_OPEN, TASK_STATUS_IN_PROGRESS, TASK_STATUS_PENDING_APPROVAL)
-            ).count(),
-            'delegated_by_me': delegated_by_me_base.filter(
-                status__in=(TASK_STATUS_OPEN, TASK_STATUS_IN_PROGRESS, TASK_STATUS_PENDING_APPROVAL)
-            ).count() if can_del else 0,
-            'pending_approval': delegated_by_me_base.filter(
-                status=TASK_STATUS_PENDING_APPROVAL
-            ).count() if can_del else 0,
-            'completed': qs.filter(status__in=(TASK_STATUS_COMPLETED, TASK_STATUS_CANCELLED)).count(),
+            'assigned_to_me': int(counts_agg.get('assigned_to_me') or 0),
+            'delegated_by_me': int(counts_agg.get('delegated_by_me') or 0) if can_del else 0,
+            'pending_approval': int(counts_agg.get('pending_approval') or 0) if can_del else 0,
+            'completed': int(counts_agg.get('completed') or 0),
         }
 
         if scope == 'assigned_to_me':
@@ -1373,8 +1420,20 @@ class TaskLocalMediaServeView(APIView):
         local_path = resolve_local_chat_media_path(clean_key)
         if local_path is None or not local_path.is_file():
             raise Http404
+        variant = str(request.query_params.get('variant') or 'original').strip().lower()
+        media_etag = build_etag('task-local-media-v1', clean_key, variant, local_path.stat().st_mtime_ns)
+        if etag_matches(request, media_etag):
+            return not_modified_response(media_etag, cache_control='private, max-age=86400')
+        if variant == 'thumb' and clean_key.startswith('task_images/'):
+            try:
+                thumb_bytes, thumb_ct, _ = generate_thumbnail(local_path.read_bytes())
+                resp = HttpResponse(thumb_bytes, content_type=thumb_ct)
+                return attach_etag(resp, media_etag, cache_control='private, max-age=86400')
+            except Exception:
+                pass
         content_type, _ = mimetypes.guess_type(str(local_path))
-        return FileResponse(open(local_path, 'rb'), content_type=content_type or 'application/octet-stream')
+        resp = FileResponse(open(local_path, 'rb'), content_type=content_type or 'application/octet-stream')
+        return attach_etag(resp, media_etag, cache_control='private, max-age=86400')
 
 
 class PersonalTaskCheckRemindersView(APIView):

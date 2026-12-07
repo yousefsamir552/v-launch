@@ -448,9 +448,7 @@ export const buildWarehouseActions = (ctx: AppInternalContext) => {
       type_name: matchedType?.name || data.type_name || 'عام',
       code: cleanCode,
       name: data.name.trim(),
-      image:
-        data.image ||
-        'https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?w=500&auto=format&fit=crop&q=60',
+      image: data.image || '',
       unit: data.unit,
       quantity: Math.max(0, data.quantity),
       reserved_quantity: 0,

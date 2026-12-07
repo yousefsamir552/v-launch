@@ -13,6 +13,7 @@ import {
   Lock
 } from 'lucide-react';
 import type { FactoryBrand } from '../types';
+import { ThumbImage } from './ZoomableImage';
 
 /**
  * قسم إدارة المصانع / البراندات داخل الإعدادات (البيانات العامة):
@@ -289,15 +290,13 @@ export const FactoryBrandsSection: React.FC = () => {
                   >
                     <td className="px-4 py-2.5 text-center">
                       <div className="w-10 h-10 mx-auto rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center overflow-hidden">
-                        {(isEditing ? editLogoUrl : fac.logo_url) ? (
-                          <img
-                            src={isEditing ? editLogoUrl : fac.logo_url}
-                            alt={fac.name}
-                            className="w-full h-full object-contain p-0.5"
-                          />
-                        ) : (
-                          <Building2 className="w-4 h-4 text-slate-400" />
-                        )}
+                        <ThumbImage
+                          src={isEditing ? editLogoUrl : fac.logo_url}
+                          alt={fac.name}
+                          placeholderVariant="brand"
+                          compactPlaceholder
+                          className="w-full h-full object-contain p-0.5"
+                        />
                       </div>
                     </td>
 

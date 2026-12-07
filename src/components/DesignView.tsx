@@ -360,19 +360,13 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
             >
               {/* Model Image */}
               <div className="h-60 w-full overflow-hidden bg-slate-50 dark:bg-slate-800/80 relative">
-                {model.image ? (
-                  <ZoomableImage
-                    src={model.image}
-                    alt={model.model_code}
-                    downloadName={`${model.model_code}.jpg`}
-                    className="w-full h-full object-contain bg-white dark:bg-slate-800/80 group-hover:scale-105 transition-transform duration-300"
-                  />
-                ) : (
-                  <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 dark:text-slate-500">
-                    <ImageIcon className="w-10 h-10 mb-1 stroke-1" />
-                    <span className="text-xs">بدون صورة</span>
-                  </div>
-                )}
+                <ZoomableImage
+                  src={model.image}
+                  alt={model.model_code}
+                  downloadName={`${model.model_code}.jpg`}
+                  placeholderVariant="model"
+                  className="w-full h-full object-contain bg-white dark:bg-slate-800/80 group-hover:scale-105 transition-transform duration-300"
+                />
                 <div className="absolute top-3 end-3 flex flex-col items-end gap-1">
                   <span className="px-3 py-1 rounded-full text-xs font-bold bg-white/90 dark:bg-slate-900/90 backdrop-blur-xs text-slate-800 dark:text-slate-100 border border-slate-200/70 dark:border-slate-700 shadow-xs">
                     {model.model_type || 'أولادي'}
@@ -499,19 +493,13 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                   className="bg-slate-50/90 dark:bg-slate-900/70 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 shadow-sm overflow-hidden flex flex-col justify-between"
                 >
                   <div className="h-44 w-full overflow-hidden bg-slate-100 dark:bg-slate-800/80 relative">
-                    {model.image ? (
-                      <ZoomableImage
-                        src={model.image}
-                        alt={model.model_code}
-                        downloadName={`${model.model_code}.jpg`}
-                        className="w-full h-full object-contain bg-white dark:bg-slate-800/80 grayscale-[55%] opacity-90"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 dark:text-slate-500">
-                        <ImageIcon className="w-8 h-8 mb-1 stroke-1" />
-                        <span className="text-xs">بدون صورة</span>
-                      </div>
-                    )}
+                    <ZoomableImage
+                      src={model.image}
+                      alt={model.model_code}
+                      downloadName={`${model.model_code}.jpg`}
+                      placeholderVariant="model"
+                      className="w-full h-full object-contain bg-white dark:bg-slate-800/80 grayscale-[55%] opacity-90"
+                    />
                     <span className="absolute top-3 start-3 px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-700 dark:bg-slate-800 text-white dark:text-slate-200 border border-slate-600 dark:border-slate-700">
                       {model.status}
                     </span>
