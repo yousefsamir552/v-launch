@@ -44,6 +44,7 @@ import { IncomingRingOverlay } from './components/IncomingRingOverlay';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { NotificationToastStack } from './components/NotificationToastStack';
 import { NotificationSoundSettingsModal } from './components/NotificationSoundSettingsModal';
+import { ScrollToTopButton } from './components/ScrollToTopButton';
 
 export const App: React.FC = () => {
   const {
@@ -73,6 +74,7 @@ export const App: React.FC = () => {
     uiPreferences.nav_mode === 'cards' ? 'nav_cards' : 'dashboard'
   );
   const [selectedModelId, setSelectedModelId] = useState<string>('');
+  const [modelOpenNonce, setModelOpenNonce] = useState<number>(0);
   const [tasksSubTab, setTasksSubTab] = useState<'delegated' | 'automated' | 'personal' | undefined>(
     undefined
   );
@@ -365,6 +367,9 @@ export const App: React.FC = () => {
     pushNavHistory(tab, nextModelId);
     if (modelId !== undefined) {
       setSelectedModelId(modelId);
+      setModelOpenNonce((n) => n + 1);
+    } else {
+      setSelectedModelId('');
     }
     setCurrentTab(tab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -414,6 +419,24 @@ export const App: React.FC = () => {
     }
     if (canAccessTab('unified_model_cards')) {
       handleNavigate('unified_model_cards', modelId);
+      return true;
+    }
+    return false;
+  };
+
+  // Cmd+K / Ctrl+K يفتح مباشرة «بطاقة الموديل الشاملة» على الموديل المحدد
+  const handleOpenModelFromGlobalSearch = (modelId: string): boolean => {
+    if (!modelId) return false;
+    if (canAccessTab('unified_model_cards')) {
+      handleNavigate('unified_model_cards', modelId);
+      return true;
+    }
+    if (canAccessTab('model_details')) {
+      handleNavigate('model_details', modelId);
+      return true;
+    }
+    if (canAccessTab('cutting_details')) {
+      handleNavigate('cutting_details', modelId);
       return true;
     }
     return false;
@@ -529,6 +552,8 @@ export const App: React.FC = () => {
         {currentTab === 'unified_model_cards' && (
           <UnifiedModelCardsView
             initialModelId={selectedModelId}
+            initialModelTrigger={modelOpenNonce}
+            onClearInitialModel={() => setSelectedModelId('')}
             onNavigateToStage={handleNavigateToStage}
           />
         )}
@@ -671,8 +696,11 @@ export const App: React.FC = () => {
         isOpen={globalSearchOpen}
         onClose={() => setGlobalSearchOpen(false)}
         onNavigate={(tab, id) => handleNavigate(tab, id)}
-        onOpenModel={handleOpenModelFromChat}
+        onOpenModel={handleOpenModelFromGlobalSearch}
       />
+
+      {/* زر العودة السلس للأعلى في جميع الصفحات */}
+      <ScrollToTopButton resetKey={currentTab} />
     </div>
   );
 };

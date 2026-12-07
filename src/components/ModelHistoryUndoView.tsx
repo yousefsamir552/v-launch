@@ -14,7 +14,9 @@ import {
   Filter,
   ShieldAlert,
   FileJson,
-  ArrowLeft
+  ArrowLeft,
+  GitBranch,
+  Lock
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { api } from '../api/client';
@@ -76,6 +78,48 @@ interface RollbackPreviewRoutingPiece {
   steps_count: number;
 }
 
+interface RollbackablePieceStep {
+  step_index: number;
+  stage_key: string;
+  cycle_number: number;
+  label: string;
+  is_current: boolean;
+  is_completed: boolean;
+}
+
+interface RollbackablePieceTarget {
+  target_step_index: number | null;
+  stage: string;
+  stage_key: string;
+  cycle_number: number;
+  label: string;
+  steps_back: number;
+  blocked_reason: string;
+  impact: RollbackTargetOption['impact'];
+}
+
+interface RollbackablePieceItem {
+  scope_type: 'routing_piece' | 'legacy_part';
+  piece_key: string;
+  routing_piece_id: number | null;
+  part_type: string | null;
+  piece_name: string;
+  group_id: number | null;
+  group_name: string;
+  group_garment_type?: string;
+  current_step_index: number | null;
+  steps_count: number | null;
+  current_stage_key: string;
+  current_stage_label: string;
+  current_step_label: string;
+  current_cycle_number: number;
+  is_completed: boolean;
+  can_rollback: boolean;
+  blocked_reason: string;
+  steps: RollbackablePieceStep[];
+  available_targets: RollbackablePieceTarget[];
+}
+
 interface RollbackPreviewData {
   model_id: string;
   model_code: string;
@@ -83,6 +127,8 @@ interface RollbackPreviewData {
   image?: string;
   routing_mode?: 'legacy' | 'custom';
   routing_pieces?: RollbackPreviewRoutingPiece[];
+  supports_piece_rollback?: boolean;
+  rollbackable_pieces?: RollbackablePieceItem[];
   current_status: string;
   current_stage: string;
   current_stage_label: string;
@@ -95,6 +141,17 @@ interface RollbackLogRow {
   id: string;
   model_id: string;
   model_code: string;
+  scope?: 'model' | 'piece';
+  scope_type?: string;
+  routing_piece_id?: number | null;
+  part_type?: string;
+  piece_name?: string;
+  group_name?: string;
+  target_scope_label?: string;
+  from_step_index?: number | null;
+  to_step_index?: number | null;
+  from_step_label?: string;
+  to_step_label?: string;
   from_stage: string;
   from_stage_label: string;
   to_stage: string;
@@ -200,6 +257,9 @@ export const ModelHistoryUndoView: React.FC = () => {
   const [preview, setPreview] = useState<RollbackPreviewData | null>(null);
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
   const [previewError, setPreviewError] = useState('');
+  const [rollbackScope, setRollbackScope] = useState<'piece' | 'model'>('piece');
+  const [selectedPieceKey, setSelectedPieceKey] = useState('');
+  const [selectedPieceTargetKey, setSelectedPieceTargetKey] = useState('');
   const [selectedTargetStage, setSelectedTargetStage] = useState('');
   const [rollbackReason, setRollbackReason] = useState('');
   const [isRollingBack, setIsRollingBack] = useState(false);
@@ -290,19 +350,62 @@ export const ModelHistoryUndoView: React.FC = () => {
     });
   }, [enrichedModels, searchTerm, stageFilter, typeFilter, sizeFilter]);
 
+  const getPieceTargetKey = (t: RollbackablePieceTarget) =>
+    t.target_step_index !== null && t.target_step_index !== undefined
+      ? `step:${t.target_step_index}`
+      : `stage:${t.stage}`;
+
+  const syncSelectionFromPreview = (
+    res: RollbackPreviewData | null,
+    preferredPieceKey?: string
+  ) => {
+    const pieces = Array.isArray(res?.rollbackable_pieces) ? res!.rollbackable_pieces! : [];
+    const modelTargets = Array.isArray(res?.available_targets) ? res!.available_targets : [];
+    setSelectedTargetStage(modelTargets[0]?.stage || '');
+
+    const hasRollbackablePiece = pieces.some((p) => p.can_rollback);
+    const shouldPreferPiece =
+      pieces.length > 0 &&
+      (res?.routing_mode === 'custom' || pieces.length > 1 || hasRollbackablePiece);
+
+    if (shouldPreferPiece) {
+      setRollbackScope(hasRollbackablePiece ? 'piece' : 'model');
+      const matchedPreferred = preferredPieceKey
+        ? pieces.find((p) => p.piece_key === preferredPieceKey)
+        : undefined;
+      const chosenPiece =
+        (matchedPreferred && matchedPreferred.can_rollback ? matchedPreferred : null) ||
+        pieces.find((p) => p.can_rollback) ||
+        matchedPreferred ||
+        pieces[0];
+      if (chosenPiece) {
+        setSelectedPieceKey(chosenPiece.piece_key);
+        const firstUnlocked = chosenPiece.available_targets.find((t) => !t.blocked_reason);
+        setSelectedPieceTargetKey(firstUnlocked ? getPieceTargetKey(firstUnlocked) : '');
+      } else {
+        setSelectedPieceKey('');
+        setSelectedPieceTargetKey('');
+      }
+    } else {
+      setRollbackScope('model');
+      setSelectedPieceKey('');
+      setSelectedPieceTargetKey('');
+    }
+  };
+
   const openModelPreview = async (model: Model) => {
     setSelectedModel(model);
     setPreview(null);
     setPreviewError('');
     setSelectedTargetStage('');
+    setSelectedPieceKey('');
+    setSelectedPieceTargetKey('');
     setRollbackReason('');
     setIsLoadingPreview(true);
     try {
       const res = await api.getModelRollbackPreview(model.id);
       setPreview(res);
-      if (Array.isArray(res?.available_targets) && res.available_targets.length > 0) {
-        setSelectedTargetStage(res.available_targets[0].stage);
-      }
+      syncSelectionFromPreview(res);
     } catch (err: any) {
       setPreviewError(err?.message || 'تعذر تحميل تفاصيل المراحل لهذا الموديل');
     } finally {
@@ -315,27 +418,116 @@ export const ModelHistoryUndoView: React.FC = () => {
     return preview.available_targets.find((t) => t.stage === selectedTargetStage) || null;
   }, [preview, selectedTargetStage]);
 
+  const rollbackablePieces = useMemo(
+    () => (Array.isArray(preview?.rollbackable_pieces) ? preview!.rollbackable_pieces! : []),
+    [preview]
+  );
+
+  const groupedRollbackablePieces = useMemo(() => {
+    const groups: Array<{ groupLabel: string; pieces: RollbackablePieceItem[] }> = [];
+    const idxMap = new Map<string, number>();
+    rollbackablePieces.forEach((p) => {
+      const label =
+        p.scope_type === 'routing_piece'
+          ? p.group_name || 'قطع منفردة (بدون مجموعة)'
+          : 'أجزاء / قطع الموديل';
+      let gIdx = idxMap.get(label);
+      if (gIdx === undefined) {
+        gIdx = groups.length;
+        idxMap.set(label, gIdx);
+        groups.push({ groupLabel: label, pieces: [] });
+      }
+      groups[gIdx].pieces.push(p);
+    });
+    return groups;
+  }, [rollbackablePieces]);
+
+  const selectedPieceObj = useMemo(() => {
+    if (!selectedPieceKey) return null;
+    return rollbackablePieces.find((p) => p.piece_key === selectedPieceKey) || null;
+  }, [rollbackablePieces, selectedPieceKey]);
+
+  const selectedPieceTargetObj = useMemo(() => {
+    if (!selectedPieceObj || !selectedPieceTargetKey) return null;
+    return (
+      selectedPieceObj.available_targets.find(
+        (t) => getPieceTargetKey(t) === selectedPieceTargetKey && !t.blocked_reason
+      ) || null
+    );
+  }, [selectedPieceObj, selectedPieceTargetKey]);
+
+  const handleSelectPiece = (piece: RollbackablePieceItem) => {
+    setSelectedPieceKey(piece.piece_key);
+    const firstUnlocked = piece.available_targets.find((t) => !t.blocked_reason);
+    setSelectedPieceTargetKey(firstUnlocked ? getPieceTargetKey(firstUnlocked) : '');
+  };
+
+  const canSubmitRollback =
+    Boolean(selectedModel) &&
+    Boolean(rollbackReason.trim()) &&
+    !isRollingBack &&
+    (rollbackScope === 'piece'
+      ? Boolean(selectedPieceObj && selectedPieceTargetObj && !selectedPieceTargetObj.blocked_reason)
+      : Boolean(selectedTargetStage && selectedTargetObj));
+
   const handleConfirmRollback = async () => {
-    if (!selectedModel || !selectedTargetStage || !rollbackReason.trim() || isRollingBack) return;
+    if (!selectedModel || !canSubmitRollback) return;
     setIsRollingBack(true);
     try {
-      const res = await api.rollbackModelStage(selectedModel.id, {
-        target_stage: selectedTargetStage,
-        reason: rollbackReason.trim()
-      });
-      const toLabel =
-        res?.rollback_log?.to_stage_label || ALL_STAGE_LABELS[selectedTargetStage] || selectedTargetStage;
-      addFlashMessage(
-        `تم التراجع بالموديل ${selectedModel.model_code} إلى مرحلة «${toLabel}» بنجاح وحفظ نسخة السجلات في الأرشيف الدائم`,
-        'success'
-      );
+      let res: any;
+      if (rollbackScope === 'piece' && selectedPieceObj && selectedPieceTargetObj) {
+        const payload =
+          selectedPieceObj.scope_type === 'routing_piece'
+            ? {
+                scope: 'piece' as const,
+                routing_piece_id: selectedPieceObj.routing_piece_id ?? undefined,
+                target_step_index: selectedPieceTargetObj.target_step_index ?? undefined,
+                target_stage: selectedPieceTargetObj.stage,
+                reason: rollbackReason.trim()
+              }
+            : {
+                scope: 'piece' as const,
+                part_type: selectedPieceObj.part_type ?? undefined,
+                target_stage: selectedPieceTargetObj.stage,
+                reason: rollbackReason.trim()
+              };
+        res = await api.rollbackModelStage(selectedModel.id, payload);
+        const pieceLabel = selectedPieceObj.group_name
+          ? `${selectedPieceObj.group_name} ← ${selectedPieceObj.piece_name}`
+          : selectedPieceObj.piece_name;
+        const toLabel =
+          res?.rollback_log?.to_step_label ||
+          selectedPieceTargetObj.label ||
+          res?.rollback_log?.to_stage_label ||
+          '';
+        addFlashMessage(
+          `تم التراجع بالقطعة «${pieceLabel}» في الموديل ${selectedModel.model_code} إلى «${toLabel}» بنجاح دون المساس بباقي القطع`,
+          'success'
+        );
+      } else {
+        res = await api.rollbackModelStage(selectedModel.id, {
+          scope: 'model',
+          target_stage: selectedTargetStage,
+          reason: rollbackReason.trim()
+        });
+        const toLabel =
+          res?.rollback_log?.to_stage_label || ALL_STAGE_LABELS[selectedTargetStage] || selectedTargetStage;
+        addFlashMessage(
+          `تم التراجع بالموديل ${selectedModel.model_code} إلى مرحلة «${toLabel}» بنجاح وحفظ نسخة السجلات في الأرشيف الدائم`,
+          'success'
+        );
+      }
+
       await refreshState();
       if (res?.model) {
         setSelectedModel(res.model);
       }
       if (res?.preview) {
         setPreview(res.preview);
-        setSelectedTargetStage(res.preview.available_targets?.[0]?.stage || '');
+        syncSelectionFromPreview(
+          res.preview,
+          rollbackScope === 'piece' ? selectedPieceKey : undefined
+        );
       } else {
         setSelectedModel(null);
         setPreview(null);
@@ -603,6 +795,7 @@ export const ModelHistoryUndoView: React.FC = () => {
               <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-700">
                 <tr>
                   <th className="px-5 py-3.5">الموديل</th>
+                  <th className="px-5 py-3.5">نطاق التراجع / القطعة</th>
                   <th className="px-5 py-3.5">الانتقال (من ⬅️ إلى)</th>
                   <th className="px-5 py-3.5">المنفّذ</th>
                   <th className="px-5 py-3.5 text-center">التاريخ والتوقيت</th>
@@ -613,7 +806,7 @@ export const ModelHistoryUndoView: React.FC = () => {
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {isLoadingLogs ? (
                   <tr>
-                    <td colSpan={6} className="px-5 py-10 text-center text-slate-400 font-bold">
+                    <td colSpan={7} className="px-5 py-10 text-center text-slate-400 font-bold">
                       جارٍ تحميل سجل التراجعات...
                     </td>
                   </tr>
@@ -624,20 +817,49 @@ export const ModelHistoryUndoView: React.FC = () => {
                       (s: number, v: any) => s + (Number(v) || 0),
                       0
                     );
+                    const isPieceScope =
+                      row.scope === 'piece' || row.deleted_records_snapshot?.scope === 'piece';
+                    const scopeBadgeLabel =
+                      row.target_scope_label ||
+                      row.deleted_records_snapshot?.target_scope_label ||
+                      (isPieceScope
+                        ? row.group_name
+                          ? `${row.group_name} ← ${row.piece_name}`
+                          : row.piece_name || 'قطعة محددة'
+                        : 'الموديل بالكامل');
+                    const fromDisplay = row.from_step_label || row.from_stage_label || row.from_stage;
+                    const toDisplay = row.to_step_label || row.to_stage_label || row.to_stage;
                     return (
                       <tr key={row.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition">
                         <td className="px-5 py-3.5 font-black text-slate-900 dark:text-slate-100 font-mono text-sm">
                           {row.model_code}
                         </td>
                         <td className="px-5 py-3.5">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black border ${
+                              isPieceScope
+                                ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/60'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                            }`}
+                          >
+                            {isPieceScope ? <GitBranch className="w-3 h-3 shrink-0" /> : <Layers className="w-3 h-3 shrink-0" />}
+                            <span>{scopeBadgeLabel}</span>
+                          </span>
+                        </td>
+                        <td className="px-5 py-3.5">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="px-2.5 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 font-black text-[11px]">
-                              {row.from_stage_label || row.from_stage}
+                              {fromDisplay}
                             </span>
                             <ArrowLeft className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                             <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 font-black text-[11px]">
-                              {row.to_stage_label || row.to_stage}
+                              {toDisplay}
                             </span>
+                            {row.from_step_index != null && row.to_step_index != null && (
+                              <span className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400">
+                                (خطوة {row.from_step_index} ⬅️ {row.to_step_index})
+                              </span>
+                            )}
                           </div>
                         </td>
                         <td className="px-5 py-3.5 font-bold text-slate-800 dark:text-slate-200">
@@ -667,7 +889,7 @@ export const ModelHistoryUndoView: React.FC = () => {
                   })
                 ) : (
                   <tr>
-                    <td colSpan={6} className="px-5 py-10 text-center text-slate-400 font-bold">
+                    <td colSpan={7} className="px-5 py-10 text-center text-slate-400 font-bold">
                       لا توجد عمليات تراجع مسجلة حتى الآن.
                     </td>
                   </tr>
@@ -738,216 +960,505 @@ export const ModelHistoryUndoView: React.FC = () => {
                 </div>
               ) : preview ? (
                 <>
-                  {/* Current Stage & Timeline */}
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between">
+                  {/* Rollback Scope Selector (قطعة محددة vs الموديل بالكامل) */}
+                  {rollbackablePieces.length > 0 && (
+                    <div className="space-y-2">
                       <h4 className="font-black text-xs text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                        <Clock className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                        <span>المسار الزمني للمراحل التي مر بها الموديل</span>
+                        <GitBranch className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                        <span>نطاق التراجع (Rollback Scope)</span>
                       </h4>
-                      <span className="px-3 py-1 rounded-full bg-indigo-600 text-white text-[11px] font-black">
-                        المرحلة الحالية: {preview.current_stage_label}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap gap-2 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
-                      {preview.timeline.map((step) => (
-                        <div
-                          key={step.stage}
-                          className={`px-3 py-2 rounded-xl border text-xs ${
-                            step.is_current
-                              ? 'bg-indigo-600 text-white border-indigo-700 font-black shadow-xs'
-                              : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700 font-bold'
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setRollbackScope('piece')}
+                          className={`text-right p-3.5 rounded-2xl border-2 transition cursor-pointer ${
+                            rollbackScope === 'piece'
+                              ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/40 shadow-xs'
+                              : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:border-slate-300 dark:hover:border-slate-600'
                           }`}
                         >
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-[10px] opacity-80">#{step.order + 1}</span>
-                            <span>{step.label}</span>
-                          </div>
-                          <div
-                            className={`text-[10px] mt-0.5 ${
-                              step.is_current ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'
-                            }`}
-                          >
-                            {step.summary}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Custom Dynamic Routing Pieces Positions */}
-                  {preview.routing_mode === 'custom' &&
-                    Array.isArray(preview.routing_pieces) &&
-                    preview.routing_pieces.length > 0 && (
-                      <div className="p-3.5 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 space-y-2">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-xs font-black text-indigo-900 dark:text-indigo-200">
-                            🔀 موقف قطع خط السير الديناميكي حالياً ({preview.routing_pieces.length} قطعة)
-                          </span>
-                          <span className="text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
-                            يتم الاحتفاظ بمخطط خط السير وإعادة ضبط خطوة كل قطعة بدقة
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {preview.routing_pieces.map((rp) => (
-                            <span
-                              key={rp.piece_id}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/60 text-[11px] font-bold text-slate-800 dark:text-slate-200"
-                            >
-                              <span className="font-black text-indigo-700 dark:text-indigo-300">
-                                {rp.group_name ? `${rp.group_name} / ` : ''}
-                                {rp.piece_name}
-                              </span>
-                              <span>• {rp.current_step_label}</span>
-                              <span className="font-mono text-[10px] text-slate-500">
-                                ({Math.min(rp.current_step_index, rp.steps_count)}/{rp.steps_count})
-                              </span>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-black text-xs sm:text-sm text-slate-900 dark:text-slate-100">
+                              قطعة محددة (موصى به)
                             </span>
+                            <span className="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black font-mono">
+                              {rollbackablePieces.length} قطعة
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-600 dark:text-slate-300 font-semibold mt-1">
+                            إرجاع قطعة / جزء واحد فقط إلى خطوة سابقة دون المساس بباقي قطع الموديل.
+                          </p>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setRollbackScope('model')}
+                          className={`text-right p-3.5 rounded-2xl border-2 transition cursor-pointer ${
+                            rollbackScope === 'model'
+                              ? 'border-rose-600 bg-rose-50/70 dark:bg-rose-950/40 shadow-xs'
+                              : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:border-slate-300 dark:hover:border-slate-600'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-black text-xs sm:text-sm text-slate-900 dark:text-slate-100">
+                              الموديل بالكامل
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[10px] font-black">
+                              تراجع شامل
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-600 dark:text-slate-300 font-semibold mt-1">
+                            إرجاع جميع قطع وسجلات الموديل معاً (بما فيها الرجوع للتصميم واسترداد القماش).
+                          </p>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* PIECE-LEVEL ROLLBACK PANEL */}
+                  {rollbackScope === 'piece' && rollbackablePieces.length > 0 ? (
+                    <div className="space-y-4">
+                      {/* Grouped Piece Picker */}
+                      <div className="space-y-2.5">
+                        <h4 className="font-black text-xs text-slate-800 dark:text-slate-200">
+                          اختر القطعة المحددة المراد التراجع بها:
+                        </h4>
+                        <div className="space-y-2.5">
+                          {groupedRollbackablePieces.map((grp) => (
+                            <div
+                              key={grp.groupLabel}
+                              className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-black text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
+                                  <Layers className="w-3.5 h-3.5 shrink-0" />
+                                  <span>{grp.groupLabel}</span>
+                                </span>
+                                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 font-mono">
+                                  {grp.pieces.length} {grp.pieces.length === 1 ? 'قطعة' : 'قطع'}
+                                </span>
+                              </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                {grp.pieces.map((pc) => {
+                                  const isPicked = selectedPieceKey === pc.piece_key;
+                                  return (
+                                    <button
+                                      key={pc.piece_key}
+                                      type="button"
+                                      onClick={() => handleSelectPiece(pc)}
+                                      className={`text-right p-3 rounded-xl border-2 transition cursor-pointer ${
+                                        isPicked
+                                          ? 'border-indigo-600 bg-white dark:bg-slate-900 shadow-xs'
+                                          : 'border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/70 hover:border-indigo-300 dark:hover:border-indigo-500/60'
+                                      }`}
+                                    >
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="font-black text-xs text-slate-900 dark:text-slate-100 truncate">
+                                          {pc.group_name ? `${pc.group_name} ← ${pc.piece_name}` : pc.piece_name}
+                                        </span>
+                                        {pc.steps_count ? (
+                                          <span className="font-mono text-[10px] font-black px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
+                                            {Math.min(pc.current_step_index || 1, pc.steps_count)}/{pc.steps_count}
+                                          </span>
+                                        ) : null}
+                                      </div>
+                                      <div className="flex flex-wrap items-center justify-between gap-1 mt-1.5">
+                                        <span className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                                          الحالية: {pc.current_step_label}
+                                        </span>
+                                        {pc.can_rollback ? (
+                                          <span className="text-[10px] font-black text-emerald-700 dark:text-emerald-400">
+                                            قابل للتراجع
+                                          </span>
+                                        ) : (
+                                          <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-slate-400">
+                                            <Lock className="w-3 h-3" />
+                                            {pc.available_targets.length === 0 ? 'أول خطوة' : 'مقفل'}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
                           ))}
                         </div>
                       </div>
-                    )}
 
-                  {/* Available Target Stages */}
-                  {preview.available_targets.length === 0 ? (
-                    <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-center space-y-1">
-                      <CheckCircle2 className="w-7 h-7 text-slate-400 mx-auto" />
-                      <p className="text-sm font-black text-slate-700 dark:text-slate-200">
-                        الموديل حالياً في أول مرحلة (مرحلة التصميم)
-                      </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        لا توجد مراحل سابقة للتراجع إليها.
-                      </p>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="space-y-2.5">
-                        <h4 className="font-black text-xs text-slate-800 dark:text-slate-200">
-                          اختر المرحلة المستهدفة للرجوع إليها:
-                        </h4>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          {preview.available_targets.map((opt) => {
-                            const isSelected = selectedTargetStage === opt.stage;
-                            return (
-                              <button
-                                key={opt.stage}
-                                type="button"
-                                onClick={() => setSelectedTargetStage(opt.stage)}
-                                className={`text-right p-3.5 rounded-2xl border-2 transition cursor-pointer ${
-                                  isSelected
-                                    ? 'border-rose-600 bg-rose-50/70 dark:bg-rose-950/40 shadow-xs'
-                                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:border-slate-300 dark:hover:border-slate-600'
-                                }`}
-                              >
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="font-black text-sm text-slate-900 dark:text-slate-100">
-                                    {opt.label}
-                                  </span>
-                                  <span className="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black">
-                                    رجوع {opt.steps_back}{' '}
-                                    {opt.steps_back === 1
-                                      ? 'خطوة'
-                                      : opt.steps_back === 2
-                                        ? 'خطوتين'
-                                        : 'خطوات'}
-                                  </span>
-                                </div>
-                                <p className="text-[11px] text-slate-600 dark:text-slate-300 font-bold mt-1">
-                                  سجلات سيتم التراجع عنها: <strong className="text-rose-700 dark:text-rose-400 font-mono">{opt.impact.total_records}</strong>
-                                </p>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* Warning Impact Preview */}
-                      {selectedTargetObj && (
-                        <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border-2 border-amber-300 dark:border-amber-800/70 space-y-3">
-                          <div className="flex items-start gap-2.5">
-                            <AlertTriangle className="w-5 h-5 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
-                            <div>
-                              <h5 className="font-black text-sm text-amber-950 dark:text-amber-200">
-                                معاينة تحذيرية قبل التنفيذ: الرجوع إلى «{selectedTargetObj.label}»
-                              </h5>
-                              <p className="text-xs text-amber-900 dark:text-amber-300 font-semibold mt-0.5">
-                                سيتم حفظ نسخة كاملة (Snapshot) من جميع البيانات التالية في الأرشيف الدائم وسجل المراقبة قبل مسح السجلات التشغيلية للمراحل اللاحقة:
+                      {/* Selected Piece Steps Strip & Prior Targets */}
+                      {selectedPieceObj && (
+                        <div className="space-y-3">
+                          {selectedPieceObj.steps.length > 0 && (
+                            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-1.5">
+                              <p className="text-[11px] font-black text-slate-700 dark:text-slate-200">
+                                مسار خطوات «{selectedPieceObj.piece_name}»:
                               </p>
-                            </div>
-                          </div>
-
-                          {selectedTargetObj.impact.items.length > 0 ? (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                              {selectedTargetObj.impact.items.map((item) => (
-                                <div
-                                  key={item.key}
-                                  className="flex items-center justify-between px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800/60 text-xs"
-                                >
-                                  <span className="font-bold text-slate-800 dark:text-slate-200">{item.label}</span>
-                                  <span className="px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 font-black font-mono">
-                                    {item.count}
+                              <div className="flex flex-wrap gap-1.5">
+                                {selectedPieceObj.steps.map((st) => (
+                                  <span
+                                    key={st.step_index}
+                                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold ${
+                                      st.is_current
+                                        ? 'bg-indigo-600 text-white border-indigo-600 font-black'
+                                        : st.is_completed
+                                        ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+                                        : 'bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                                    }`}
+                                  >
+                                    <span className="font-mono">#{st.step_index}</span>
+                                    <span>{st.label}</span>
+                                    {st.is_completed && <span>✓</span>}
                                   </span>
-                                </div>
-                              ))}
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {selectedPieceObj.available_targets.length === 0 ? (
+                            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-center text-xs font-bold text-slate-500 dark:text-slate-400">
+                              القطعة «{selectedPieceObj.piece_name}» حالياً في أول خطوة ولا توجد خطوة سابقة للتراجع إليها.
                             </div>
                           ) : (
-                            <p className="text-xs font-bold text-amber-900 dark:text-amber-200 bg-white/70 dark:bg-slate-900/70 rounded-xl px-3 py-2 border border-amber-200 dark:border-amber-800/60">
-                              لا توجد سجلات تشغيلية لاحقة ستمسح — سيتم إرجاع حالة الموديل ومراحله فقط إلى «{selectedTargetObj.label}».
-                            </p>
-                          )}
-
-                          {selectedTargetObj.impact.fabric_refunds.length > 0 && (
-                            <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800/60 text-xs text-emerald-950 dark:text-emerald-200 space-y-1">
-                              <p className="font-black">
-                                ♻️ سيتم استرداد كميات القماش التالية بأمان إلى مخزن القماش:
-                              </p>
-                              <ul className="list-disc pr-5 space-y-0.5 font-bold">
-                                {selectedTargetObj.impact.fabric_refunds.map((f, idx) => (
-                                  <li key={idx}>
-                                    {f.fabric_name} — {f.color_name} ({f.color_code}):{' '}
-                                    <span className="font-mono">
-                                      +{f.quantity} {f.unit}
-                                    </span>
-                                  </li>
-                                ))}
-                              </ul>
+                            <div className="space-y-2">
+                              <h4 className="font-black text-xs text-slate-800 dark:text-slate-200">
+                                اختر الخطوة / المرحلة المستهدفة للقطعة «{selectedPieceObj.piece_name}»:
+                              </h4>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                {selectedPieceObj.available_targets.map((opt) => {
+                                  const tKey = getPieceTargetKey(opt);
+                                  const isPicked = selectedPieceTargetKey === tKey && !opt.blocked_reason;
+                                  const isBlocked = Boolean(opt.blocked_reason);
+                                  return (
+                                    <button
+                                      key={tKey}
+                                      type="button"
+                                      disabled={isBlocked}
+                                      onClick={() => setSelectedPieceTargetKey(tKey)}
+                                      className={`text-right p-3.5 rounded-2xl border-2 transition ${
+                                        isBlocked
+                                          ? 'border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-800/40 opacity-75 cursor-not-allowed'
+                                          : isPicked
+                                          ? 'border-rose-600 bg-rose-50/70 dark:bg-rose-950/40 shadow-xs cursor-pointer'
+                                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:border-slate-300 dark:hover:border-slate-600 cursor-pointer'
+                                      }`}
+                                    >
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="font-black text-xs sm:text-sm text-slate-900 dark:text-slate-100">
+                                          {opt.target_step_index != null ? `خطوة #${opt.target_step_index}: ` : ''}
+                                          {opt.label}
+                                        </span>
+                                        <span
+                                          className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
+                                            isBlocked
+                                              ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                                              : 'bg-indigo-600 text-white'
+                                          }`}
+                                        >
+                                          {isBlocked
+                                            ? 'مقفل'
+                                            : `رجوع ${opt.steps_back} ${
+                                                opt.steps_back === 1
+                                                  ? 'خطوة'
+                                                  : opt.steps_back === 2
+                                                  ? 'خطوتين'
+                                                  : 'خطوات'
+                                              }`}
+                                        </span>
+                                      </div>
+                                      {isBlocked ? (
+                                        <p className="text-[11px] text-amber-800 dark:text-amber-300 font-bold mt-1.5 flex items-start gap-1">
+                                          <Lock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                          <span>{opt.blocked_reason}</span>
+                                        </p>
+                                      ) : (
+                                        <p className="text-[11px] text-slate-600 dark:text-slate-300 font-bold mt-1">
+                                          سجلات هذه القطعة المتأثرة:{' '}
+                                          <strong className="text-rose-700 dark:text-rose-400 font-mono">
+                                            {opt.impact.total_records}
+                                          </strong>
+                                        </p>
+                                      )}
+                                    </button>
+                                  );
+                                })}
+                              </div>
                             </div>
                           )}
 
-                          {selectedTargetObj.impact.packaging_material_refunds.length > 0 && (
-                            <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800/60 text-xs text-emerald-950 dark:text-emerald-200 space-y-1">
-                              <p className="font-black">
-                                ♻️ سيتم استرداد خامات التغليف التالية بأمان إلى المخزن:
-                              </p>
-                              <ul className="list-disc pr-5 space-y-0.5 font-bold">
-                                {selectedTargetObj.impact.packaging_material_refunds.map((p, idx) => (
-                                  <li key={idx}>
-                                    {p.material_name} ({p.size_label}):{' '}
-                                    <span className="font-mono">
-                                      +{p.quantity} {p.unit}
-                                    </span>
-                                  </li>
-                                ))}
-                              </ul>
+                          {/* Piece-Level Impact Preview */}
+                          {selectedPieceTargetObj && (
+                            <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border-2 border-amber-300 dark:border-amber-800/70 space-y-3">
+                              <div className="flex items-start gap-2.5">
+                                <AlertTriangle className="w-5 h-5 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
+                                <div>
+                                  <h5 className="font-black text-sm text-amber-950 dark:text-amber-200">
+                                    معاينة تراجع قطعة محددة: «
+                                    {selectedPieceObj.group_name
+                                      ? `${selectedPieceObj.group_name} ← ${selectedPieceObj.piece_name}`
+                                      : selectedPieceObj.piece_name}
+                                    » ⬅️ «{selectedPieceTargetObj.label}»
+                                  </h5>
+                                  <p className="text-xs text-amber-900 dark:text-amber-300 font-semibold mt-0.5">
+                                    سيتم التراجع عن سجلات وخطوة هذه القطعة فقط مع حفظ نسخة (Snapshot) دائمة — باقي قطع الموديل لن تتأثر نهائياً.
+                                  </p>
+                                </div>
+                              </div>
+
+                              {selectedPieceTargetObj.impact.items.length > 0 ? (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                  {selectedPieceTargetObj.impact.items.map((item) => (
+                                    <div
+                                      key={item.key}
+                                      className="flex items-center justify-between px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800/60 text-xs"
+                                    >
+                                      <span className="font-bold text-slate-800 dark:text-slate-200">{item.label}</span>
+                                      <span className="px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 font-black font-mono">
+                                        {item.count}
+                                      </span>
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : (
+                                <p className="text-xs font-bold text-amber-900 dark:text-amber-200 bg-white/70 dark:bg-slate-900/70 rounded-xl px-3 py-2 border border-amber-200 dark:border-amber-800/60">
+                                  لا توجد سجلات تشغيلية لاحقة ستمسح لهذه القطعة — سيتم إرجاع خطوة القطعة فقط إلى «{selectedPieceTargetObj.label}».
+                                </p>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Mandatory Reason for Piece Rollback */}
+                          {selectedPieceTargetObj && (
+                            <div className="space-y-1.5">
+                              <label className="block text-xs font-black text-slate-800 dark:text-slate-200">
+                                سبب التراجع (إجباري — يُسجّل باسم القطعة في سجل التراجعات وسجل المراقبة) *
+                              </label>
+                              <textarea
+                                rows={3}
+                                value={rollbackReason}
+                                onChange={(e) => setRollbackReason(e.target.value)}
+                                placeholder={`مثال: تم إدخال قطعة «${selectedPieceObj.piece_name}» بالخطأ للمرحلة التالية قبل مراجعة العدد...`}
+                                className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-xs font-bold focus:ring-2 focus:ring-rose-500 focus:outline-hidden"
+                              />
                             </div>
                           )}
                         </div>
                       )}
+                    </div>
+                  ) : (
+                    <>
+                      {/* FULL-MODEL ROLLBACK PANEL (Existing Backwards-Compatible Flow) */}
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <h4 className="font-black text-xs text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                            <Clock className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                            <span>المسار الزمني للمراحل التي مر بها الموديل</span>
+                          </h4>
+                          <span className="px-3 py-1 rounded-full bg-indigo-600 text-white text-[11px] font-black">
+                            المرحلة الحالية: {preview.current_stage_label}
+                          </span>
+                        </div>
 
-                      {/* Mandatory Reason */}
-                      <div className="space-y-1.5">
-                        <label className="block text-xs font-black text-slate-800 dark:text-slate-200">
-                          سبب التراجع (إجباري — يُسجّل في سجل التراجعات وسجل المراقبة) *
-                        </label>
-                        <textarea
-                          rows={3}
-                          value={rollbackReason}
-                          onChange={(e) => setRollbackReason(e.target.value)}
-                          placeholder="مثال: تم تحويل الموديل للمكن بالخطأ قبل إتمام تعديل أعداد الفرز بعد الطباعة..."
-                          className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-xs font-bold focus:ring-2 focus:ring-rose-500 focus:outline-hidden"
-                        />
+                        <div className="flex flex-wrap gap-2 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
+                          {preview.timeline.map((step) => (
+                            <div
+                              key={step.stage}
+                              className={`px-3 py-2 rounded-xl border text-xs ${
+                                step.is_current
+                                  ? 'bg-indigo-600 text-white border-indigo-700 font-black shadow-xs'
+                                  : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700 font-bold'
+                              }`}
+                            >
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-mono text-[10px] opacity-80">#{step.order + 1}</span>
+                                <span>{step.label}</span>
+                              </div>
+                              <div
+                                className={`text-[10px] mt-0.5 ${
+                                  step.is_current ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'
+                                }`}
+                              >
+                                {step.summary}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
                       </div>
+
+                      {/* Custom Dynamic Routing Pieces Positions */}
+                      {preview.routing_mode === 'custom' &&
+                        Array.isArray(preview.routing_pieces) &&
+                        preview.routing_pieces.length > 0 && (
+                          <div className="p-3.5 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-xs font-black text-indigo-900 dark:text-indigo-200">
+                                🔀 موقف قطع خط السير الديناميكي حالياً ({preview.routing_pieces.length} قطعة)
+                              </span>
+                              <span className="text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
+                                يتم الاحتفاظ بمخطط خط السير وإعادة ضبط خطوة كل قطعة بدقة
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {preview.routing_pieces.map((rp) => (
+                                <span
+                                  key={rp.piece_id}
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/60 text-[11px] font-bold text-slate-800 dark:text-slate-200"
+                                >
+                                  <span className="font-black text-indigo-700 dark:text-indigo-300">
+                                    {rp.group_name ? `${rp.group_name} / ` : ''}
+                                    {rp.piece_name}
+                                  </span>
+                                  <span>• {rp.current_step_label}</span>
+                                  <span className="font-mono text-[10px] text-slate-500">
+                                    ({Math.min(rp.current_step_index, rp.steps_count)}/{rp.steps_count})
+                                  </span>
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                      {/* Available Target Stages */}
+                      {preview.available_targets.length === 0 ? (
+                        <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-center space-y-1">
+                          <CheckCircle2 className="w-7 h-7 text-slate-400 mx-auto" />
+                          <p className="text-sm font-black text-slate-700 dark:text-slate-200">
+                            الموديل حالياً في أول مرحلة (مرحلة التصميم)
+                          </p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            لا توجد مراحل سابقة للتراجع إليها.
+                          </p>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="space-y-2.5">
+                            <h4 className="font-black text-xs text-slate-800 dark:text-slate-200">
+                              اختر المرحلة المستهدفة للرجوع إليها:
+                            </h4>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              {preview.available_targets.map((opt) => {
+                                const isSelected = selectedTargetStage === opt.stage;
+                                return (
+                                  <button
+                                    key={opt.stage}
+                                    type="button"
+                                    onClick={() => setSelectedTargetStage(opt.stage)}
+                                    className={`text-right p-3.5 rounded-2xl border-2 transition cursor-pointer ${
+                                      isSelected
+                                        ? 'border-rose-600 bg-rose-50/70 dark:bg-rose-950/40 shadow-xs'
+                                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:border-slate-300 dark:hover:border-slate-600'
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="font-black text-sm text-slate-900 dark:text-slate-100">
+                                        {opt.label}
+                                      </span>
+                                      <span className="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black">
+                                        رجوع {opt.steps_back}{' '}
+                                        {opt.steps_back === 1
+                                          ? 'خطوة'
+                                          : opt.steps_back === 2
+                                            ? 'خطوتين'
+                                            : 'خطوات'}
+                                      </span>
+                                    </div>
+                                    <p className="text-[11px] text-slate-600 dark:text-slate-300 font-bold mt-1">
+                                      سجلات سيتم التراجع عنها: <strong className="text-rose-700 dark:text-rose-400 font-mono">{opt.impact.total_records}</strong>
+                                    </p>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {/* Warning Impact Preview */}
+                          {selectedTargetObj && (
+                            <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border-2 border-amber-300 dark:border-amber-800/70 space-y-3">
+                              <div className="flex items-start gap-2.5">
+                                <AlertTriangle className="w-5 h-5 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
+                                <div>
+                                  <h5 className="font-black text-sm text-amber-950 dark:text-amber-200">
+                                    معاينة تحذيرية قبل التنفيذ: الرجوع إلى «{selectedTargetObj.label}»
+                                  </h5>
+                                  <p className="text-xs text-amber-900 dark:text-amber-300 font-semibold mt-0.5">
+                                    سيتم حفظ نسخة كاملة (Snapshot) من جميع البيانات التالية في الأرشيف الدائم وسجل المراقبة قبل مسح السجلات التشغيلية للمراحل اللاحقة:
+                                  </p>
+                                </div>
+                              </div>
+
+                              {selectedTargetObj.impact.items.length > 0 ? (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                  {selectedTargetObj.impact.items.map((item) => (
+                                    <div
+                                      key={item.key}
+                                      className="flex items-center justify-between px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800/60 text-xs"
+                                    >
+                                      <span className="font-bold text-slate-800 dark:text-slate-200">{item.label}</span>
+                                      <span className="px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 font-black font-mono">
+                                        {item.count}
+                                      </span>
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : (
+                                <p className="text-xs font-bold text-amber-900 dark:text-amber-200 bg-white/70 dark:bg-slate-900/70 rounded-xl px-3 py-2 border border-amber-200 dark:border-amber-800/60">
+                                  لا توجد سجلات تشغيلية لاحقة ستمسح — سيتم إرجاع حالة الموديل ومراحله فقط إلى «{selectedTargetObj.label}».
+                                </p>
+                              )}
+
+                              {selectedTargetObj.impact.fabric_refunds.length > 0 && (
+                                <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800/60 text-xs text-emerald-950 dark:text-emerald-200 space-y-1">
+                                  <p className="font-black">
+                                    ♻️ سيتم استرداد كميات القماش التالية بأمان إلى مخزن القماش:
+                                  </p>
+                                  <ul className="list-disc pr-5 space-y-0.5 font-bold">
+                                    {selectedTargetObj.impact.fabric_refunds.map((f, idx) => (
+                                      <li key={idx}>
+                                        {f.fabric_name} — {f.color_name} ({f.color_code}):{' '}
+                                        <span className="font-mono">
+                                          +{f.quantity} {f.unit}
+                                        </span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
+
+                              {selectedTargetObj.impact.packaging_material_refunds.length > 0 && (
+                                <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800/60 text-xs text-emerald-950 dark:text-emerald-200 space-y-1">
+                                  <p className="font-black">
+                                    ♻️ سيتم استرداد خامات التغليف التالية بأمان إلى المخزن:
+                                  </p>
+                                  <ul className="list-disc pr-5 space-y-0.5 font-bold">
+                                    {selectedTargetObj.impact.packaging_material_refunds.map((p, idx) => (
+                                      <li key={idx}>
+                                        {p.material_name} ({p.size_label}):{' '}
+                                        <span className="font-mono">
+                                          +{p.quantity} {p.unit}
+                                        </span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Mandatory Reason */}
+                          <div className="space-y-1.5">
+                            <label className="block text-xs font-black text-slate-800 dark:text-slate-200">
+                              سبب التراجع (إجباري — يُسجّل في سجل التراجعات وسجل المراقبة) *
+                            </label>
+                            <textarea
+                              rows={3}
+                              value={rollbackReason}
+                              onChange={(e) => setRollbackReason(e.target.value)}
+                              placeholder="مثال: تم تحويل الموديل للمكن بالخطأ قبل إتمام تعديل أعداد الفرز بعد الطباعة..."
+                              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-xs font-bold focus:ring-2 focus:ring-rose-500 focus:outline-hidden"
+                            />
+                          </div>
+                        </>
+                      )}
                     </>
                   )}
                 </>
@@ -967,21 +1478,25 @@ export const ModelHistoryUndoView: React.FC = () => {
               >
                 إغلاق
               </button>
-              {preview && preview.available_targets.length > 0 && (
-                <button
-                  type="button"
-                  disabled={!selectedTargetStage || !rollbackReason.trim() || isRollingBack}
-                  onClick={() => void handleConfirmRollback()}
-                  className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-black shadow-sm transition cursor-pointer"
-                >
-                  <RotateCcw className={`w-4 h-4 ${isRollingBack ? 'animate-spin' : ''}`} />
-                  <span>
-                    {isRollingBack
-                      ? 'جارٍ تنفيذ التراجع الذري...'
-                      : `تأكيد التراجع إلى «${selectedTargetObj?.label || ''}»`}
-                  </span>
-                </button>
-              )}
+              {preview &&
+                ((rollbackScope === 'piece' && selectedPieceObj && selectedPieceTargetObj) ||
+                  (rollbackScope === 'model' && preview.available_targets.length > 0)) && (
+                  <button
+                    type="button"
+                    disabled={!canSubmitRollback}
+                    onClick={() => void handleConfirmRollback()}
+                    className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-black shadow-sm transition cursor-pointer"
+                  >
+                    <RotateCcw className={`w-4 h-4 ${isRollingBack ? 'animate-spin' : ''}`} />
+                    <span>
+                      {isRollingBack
+                        ? 'جارٍ تنفيذ التراجع الذري...'
+                        : rollbackScope === 'piece' && selectedPieceObj && selectedPieceTargetObj
+                        ? `تأكيد تراجع «${selectedPieceObj.piece_name}» إلى «${selectedPieceTargetObj.label}»`
+                        : `تأكيد التراجع إلى «${selectedTargetObj?.label || ''}»`}
+                    </span>
+                  </button>
+                )}
             </div>
           </div>
         </div>
@@ -1002,9 +1517,14 @@ export const ModelHistoryUndoView: React.FC = () => {
                 <h3 className="font-black text-base text-slate-900 dark:text-slate-100">
                   البيانات المتراجع عنها (Snapshot) — موديل{' '}
                   <span className="font-mono">{snapshotLog.model_code}</span>
+                  {(snapshotLog.scope === 'piece' || snapshotLog.deleted_records_snapshot?.scope === 'piece') && (
+                    <span className="ms-2 inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 text-xs font-black">
+                      قطعة: {snapshotLog.target_scope_label || snapshotLog.piece_name || 'قطعة محددة'}
+                    </span>
+                  )}
                 </h3>
                 <p className="text-xs text-slate-600 dark:text-slate-400 font-bold mt-0.5">
-                  من «{snapshotLog.from_stage_label}» ⬅️ إلى «{snapshotLog.to_stage_label}» • بواسطة{' '}
+                  من «{snapshotLog.from_step_label || snapshotLog.from_stage_label}» ⬅️ إلى «{snapshotLog.to_step_label || snapshotLog.to_stage_label}» • بواسطة{' '}
                   {snapshotLog.performed_by} • <span className="font-mono">{snapshotLog.created_at}</span>
                 </p>
               </div>

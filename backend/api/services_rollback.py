@@ -37,11 +37,14 @@ from .models import (
     PART_STAGE_TO_STATUS,
 )
 from .services_pipeline import (
+    PART_LABELS,
     _resolve_refund_supplier,
     ensure_part_stages,
     get_ext_id,
     get_model_parts,
     get_part_stages,
+    normalize_part_key,
+    recompute_model_part_totals,
 )
 
 
@@ -419,8 +422,7 @@ def _collect_impact_querysets(model: ModelItem, target_stage: str) -> dict:
     }
 
 
-def _summarize_impact(model: ModelItem, target_stage: str) -> dict:
-    impact = _collect_impact_querysets(model, target_stage)
+def _summarize_impact_from_dict(model: ModelItem, impact: dict) -> dict:
     cutting_cnt = impact['cutting_records'].count()
     qc_before_cnt = impact['qc_records'].filter(stage='before_print').count()
     qc_after_print_cnt = impact['qc_records'].filter(stage='after_print').count()
@@ -479,6 +481,354 @@ def _summarize_impact(model: ModelItem, target_stage: str) -> dict:
         'fabric_refunds': fabric_refunds,
         'packaging_material_refunds': pack_refunds,
     }
+
+
+def _summarize_impact(model: ModelItem, target_stage: str) -> dict:
+    impact = _collect_impact_querysets(model, target_stage)
+    return _summarize_impact_from_dict(model, impact)
+
+
+def _check_custom_piece_rollback_lock(
+    model: ModelItem,
+    piece,
+    steps: list,
+    target_step_index: int,
+    *,
+    group_name: str = '',
+) -> str:
+    """
+    يتحقق من أمان التراجع لقطعة منفردة في خط السير الديناميكي واحترام أقفال المراحل اللاحقة
+    (مثل دمج المجموعة في المكن أو دخول التشطيب/الدَست أو القص المشترك للمجموعة).
+    """
+    prev_idx = int(piece.current_step_index or 1)
+    target_idx = int(target_step_index)
+    target_step = next((s for s in steps if int(s.step_index) == target_idx), None)
+    if target_step is None or target_idx >= prev_idx:
+        return 'الخطوة المستهدفة غير سابقة للخطوة الحالية للقطعة.'
+
+    sewing_step = next((s for s in steps if s.stage_key == 'sewing'), None)
+    sewing_step_idx = int(sewing_step.step_index) if sewing_step is not None else None
+
+    # 1) فحص دخول مراحل ما بعد المكن (التشطيب / المكواة / التعبئة / الدَست)
+    has_post_sewing = (
+        model.finishing_records.exists()
+        or model.assembly_stage_records.exists()
+    )
+    if has_post_sewing and sewing_step_idx is not None and prev_idx > sewing_step_idx and target_idx <= sewing_step_idx:
+        return (
+            f'لا يمكن التراجع بالقطعة «{piece.name}» لأن الموديل دخل بالفعل مراحل ما بعد المكن '
+            f'(التشطيب / المكواة / التعبئة / الدَست). يرجى التراجع عن مراحل ما بعد المكن أولاً.'
+        )
+
+    # 2) فحص دمج المجموعة في إرسالية مكن (خياطة) حالية أو مكتملة
+    if piece.group_id:
+        has_group_sewing = SewingDispatch.objects.filter(
+            model=model,
+            routing_group_id=piece.group_id,
+        ).exists()
+        if has_group_sewing and (
+            sewing_step_idx is None
+            or target_idx < sewing_step_idx
+            or prev_idx > sewing_step_idx
+        ):
+            grp_label = group_name or f'المجموعة #{piece.group_id}'
+            return (
+                f'لا يمكن التراجع بالقطعة «{piece.name}» لأن مجموعتها «{grp_label}» '
+                f'مرتبطة بالفعل بإرسالية مكن (خياطة) نشطة أو مكتملة. يرجى التراجع عن مرحلة المكن أولاً.'
+            )
+    else:
+        has_completed_piece_sewing = SewingDispatch.objects.filter(
+            model=model,
+            routing_piece_id=piece.pk,
+            routing_group__isnull=True,
+            status='تم الاستلام',
+        ).exists()
+        if has_completed_piece_sewing and sewing_step_idx is not None and target_idx < sewing_step_idx:
+            return (
+                f'لا يمكن التراجع بالقطعة «{piece.name}» إلى ما قبل المكن لأن إرسالية المكن الخاصة بها '
+                f'مكتملة بالفعل. يرجى التراجع عن مرحلة المكن أولاً.'
+            )
+
+    # 3) حماية فرشة القص المشتركة واستهلاك القماش عند محاولة الرجوع للتصميم لقطعة واحدة
+    if target_step.stage_key == 'design' and model.cutting_records.exists():
+        return (
+            f'لا يمكن التراجع بالقطعة «{piece.name}» وحدها إلى التصميم مع وجود فرشات قص واستهلاك قماش مسجّل. '
+            f'استخدم «الموديل بالكامل» للرجوع إلى التصميم واسترداد القماش بأمان.'
+        )
+
+    return ''
+
+
+def _collect_custom_piece_impact_querysets(model: ModelItem, piece, steps: list, target_step_index: int) -> dict:
+    """تحديد السجلات الخاصة بقطعة خط سير محددة فقط والتي سيتم مسحها عند الرجوع إلى target_step_index."""
+    from .services_routing import ROUTING_KEY_TO_QC_STAGE
+
+    target_idx = int(target_step_index)
+    affected_steps = [s for s in steps if int(s.step_index) >= target_idx]
+
+    affected_print_cycles = sorted({
+        int(s.cycle_number or 1) for s in affected_steps if s.stage_key == 'printing'
+    })
+    qc_stage_cycle_pairs = {
+        (ROUTING_KEY_TO_QC_STAGE[s.stage_key], int(s.cycle_number or 1))
+        for s in affected_steps
+        if s.stage_key in ROUTING_KEY_TO_QC_STAGE
+    }
+
+    qc_filter = Q(routing_step_index__gte=target_idx)
+    for qc_st, cyc in qc_stage_cycle_pairs:
+        qc_filter |= Q(routing_step_index__isnull=True, stage=qc_st, cycle_number=cyc)
+    qc_qs = model.qc_records.filter(routing_piece_id=piece.pk).filter(qc_filter)
+
+    print_filter = Q(routing_step_index__gte=target_idx)
+    if affected_print_cycles:
+        print_filter |= Q(routing_step_index__isnull=True, cycle_number__in=affected_print_cycles)
+    print_qs = model.dispatches.filter(routing_piece_id=piece.pk).filter(print_filter)
+
+    sewing_step = next((s for s in steps if s.stage_key == 'sewing'), None)
+    if (
+        piece.group_id is None
+        and sewing_step is not None
+        and target_idx <= int(sewing_step.step_index)
+    ):
+        sewing_qs = model.sewing_dispatches.filter(
+            routing_piece_id=piece.pk,
+            routing_group__isnull=True,
+        ).exclude(status='تم الاستلام')
+    else:
+        sewing_qs = SewingDispatch.objects.none()
+
+    return {
+        'cutting_records': CuttingRecord.objects.none(),
+        'qc_records': qc_qs,
+        'qc_stages': list({pair[0] for pair in qc_stage_cycle_pairs}),
+        'print_dispatches': print_qs,
+        'sewing_dispatches': sewing_qs,
+        'finishing_records': FinishingRecord.objects.none(),
+        'assembly_stage_records': AssemblyStageRecord.objects.none(),
+        'assembly_stages': [],
+        'packaging_requirements': PackagingRequirement.objects.none(),
+        'workshop_evaluations': WorkshopEvaluation.objects.none(),
+        'will_refund_fabric': False,
+        'will_refund_packaging_materials': False,
+    }
+
+
+def _check_legacy_part_rollback_lock(model: ModelItem, part_key: str, target_stage: str) -> str:
+    """التحقق من أمان التراجع لجزء محدد في الموديلات التقليدية (تيشرت / بنطلون / جاكيت)."""
+    t_idx = _stage_idx(target_stage)
+    if (
+        model.assembly_stage_records.filter(stage__in=['packaging', 'dest']).exists()
+        and t_idx <= _stage_idx('packaging')
+    ):
+        return (
+            'لا يمكن التراجع بقطعة واحدة لأن الموديل دخل بالفعل مرحلة التعبئة أو الدَست '
+            '(مرحلة مجمّعة لكامل الموديل). يرجى التراجع بالموديل بالكامل عن التعبئة/الدَست أولاً.'
+        )
+    if target_stage == 'design' and (len(get_model_parts(model)) > 1 or model.cutting_records.exists()):
+        return (
+            'لا يمكن التراجع بقطعة واحدة إلى التصميم لأن استهلاك القماش يُحتسب على مستوى الموديل بالكامل. '
+            'استخدم «الموديل بالكامل» للرجوع إلى التصميم واسترداد القماش.'
+        )
+    return ''
+
+
+def _collect_legacy_part_impact_querysets(model: ModelItem, part_key: str, target_stage: str) -> dict:
+    """تحديد السجلات الخاصة بجزء واحد فقط (تيشرت / بنطلون / جاكيت) في الموديل التقليدي."""
+    t_idx = _stage_idx(target_stage)
+
+    qc_stages_to_delete = []
+    if t_idx < _stage_idx('qc_before_print'):
+        qc_stages_to_delete.append('before_print')
+    if t_idx < _stage_idx('qc_after_print'):
+        qc_stages_to_delete.append('after_print')
+    if t_idx < _stage_idx('qc_after_sewing'):
+        qc_stages_to_delete.append('after_sewing')
+    qc_qs = (
+        model.qc_records.filter(part_type=part_key, stage__in=qc_stages_to_delete)
+        if qc_stages_to_delete
+        else QCRecord.objects.none()
+    )
+
+    print_qs = (
+        model.dispatches.filter(piece_type=part_key)
+        if t_idx <= _stage_idx('printing')
+        else PrintDispatch.objects.none()
+    )
+    sewing_qs = (
+        model.sewing_dispatches.filter(piece_type=part_key)
+        if t_idx <= _stage_idx('sewing')
+        else SewingDispatch.objects.none()
+    )
+    finishing_qs = (
+        model.finishing_records.filter(part_type=part_key)
+        if t_idx <= _stage_idx('finishing')
+        else FinishingRecord.objects.none()
+    )
+    assembly_qs = (
+        model.assembly_stage_records.filter(stage='ironing', part_type=part_key)
+        if t_idx <= _stage_idx('ironing')
+        else AssemblyStageRecord.objects.none()
+    )
+
+    return {
+        'cutting_records': CuttingRecord.objects.none(),
+        'qc_records': qc_qs,
+        'qc_stages': qc_stages_to_delete,
+        'print_dispatches': print_qs,
+        'sewing_dispatches': sewing_qs,
+        'finishing_records': finishing_qs,
+        'assembly_stage_records': assembly_qs,
+        'assembly_stages': ['ironing'] if t_idx <= _stage_idx('ironing') else [],
+        'packaging_requirements': PackagingRequirement.objects.none(),
+        'workshop_evaluations': WorkshopEvaluation.objects.none(),
+        'will_refund_fabric': False,
+        'will_refund_packaging_materials': False,
+    }
+
+
+def _build_rollbackable_pieces_preview(model: ModelItem) -> list:
+    """يبني قائمة القطع/الأجزاء المتاحة للتراجع المستقل مع خطواتها الحالية والأهداف المتاحة."""
+    routing_mode = getattr(model, 'routing_mode', None) or 'legacy'
+    if routing_mode == 'custom':
+        from .models_production import ModelRoutingPiece
+        from .services_routing import ROUTING_STAGE_LABELS, get_piece_current_step, get_piece_ordered_steps
+
+        pieces = list(
+            ModelRoutingPiece.objects.filter(model_item=model)
+            .select_related('group')
+            .prefetch_related('steps')
+            .order_by('sort_order', 'id')
+        )
+        out = []
+        for p in pieces:
+            steps = get_piece_ordered_steps(p)
+            cur_idx = int(p.current_step_index or 1)
+            cur_step = get_piece_current_step(p, steps=steps)
+            is_completed = cur_step is None and len(steps) > 0
+            grp_name = p.group.name if p.group_id and p.group else ''
+            grp_type = (p.group.garment_type or 'custom') if p.group_id and p.group else 'custom'
+            effective_cur = len(steps) + 1 if is_completed else cur_idx
+
+            prior_steps = [s for s in steps if int(s.step_index) < effective_cur]
+            prior_steps.sort(key=lambda s: int(s.step_index), reverse=True)
+
+            targets = []
+            for st in prior_steps:
+                t_idx = int(st.step_index)
+                lock_reason = _check_custom_piece_rollback_lock(
+                    model, p, steps, t_idx, group_name=grp_name
+                )
+                impact_qs = _collect_custom_piece_impact_querysets(model, p, steps, t_idx)
+                impact_summary = _summarize_impact_from_dict(model, impact_qs)
+                targets.append({
+                    'target_step_index': t_idx,
+                    'stage': _routing_stage_to_rollback_stage(st.stage_key),
+                    'stage_key': st.stage_key,
+                    'cycle_number': int(st.cycle_number or 1),
+                    'label': st.label or ROUTING_STAGE_LABELS.get(st.stage_key, st.stage_key),
+                    'steps_back': effective_cur - t_idx,
+                    'blocked_reason': lock_reason,
+                    'impact': impact_summary,
+                })
+
+            unlocked_targets = [t for t in targets if not t['blocked_reason']]
+            top_blocked = targets[0]['blocked_reason'] if targets and not unlocked_targets else ''
+            cur_stage_key = cur_step.stage_key if cur_step is not None else 'completed'
+            cur_step_label = (
+                cur_step.label or ROUTING_STAGE_LABELS.get(cur_step.stage_key, cur_step.stage_key)
+                if cur_step is not None
+                else 'مكتمل'
+            )
+
+            out.append({
+                'scope_type': 'routing_piece',
+                'piece_key': f'rp:{p.pk}',
+                'routing_piece_id': p.pk,
+                'part_type': None,
+                'piece_name': p.name,
+                'group_id': p.group_id,
+                'group_name': grp_name,
+                'group_garment_type': grp_type,
+                'current_step_index': cur_idx,
+                'steps_count': len(steps),
+                'current_stage_key': cur_stage_key,
+                'current_stage_label': (
+                    'مكتمل الإنتاج' if is_completed else ROUTING_STAGE_LABELS.get(cur_stage_key, cur_stage_key)
+                ),
+                'current_step_label': cur_step_label,
+                'current_cycle_number': int(cur_step.cycle_number or 1) if cur_step is not None else 1,
+                'is_completed': is_completed,
+                'can_rollback': bool(unlocked_targets),
+                'blocked_reason': top_blocked,
+                'steps': [
+                    {
+                        'step_index': int(s.step_index),
+                        'stage_key': s.stage_key,
+                        'cycle_number': int(s.cycle_number or 1),
+                        'label': s.label or ROUTING_STAGE_LABELS.get(s.stage_key, s.stage_key),
+                        'is_current': not is_completed and int(s.step_index) == cur_idx,
+                        'is_completed': is_completed or int(s.step_index) < cur_idx,
+                    }
+                    for s in steps
+                ],
+                'available_targets': targets,
+            })
+        return out
+
+    # الموديلات التقليدية (تيشرت / بنطلون / جاكيت / قطعة واحدة)
+    parts = get_model_parts(model)
+    raw_part_stages = model.part_stages if isinstance(model.part_stages, dict) else {}
+    fallback_stage = resolve_model_current_stage(model)
+    out = []
+    for part_key in parts:
+        part_stage = raw_part_stages.get(part_key) or fallback_stage
+        if part_stage not in ROLLBACK_STAGE_ORDER:
+            part_stage = fallback_stage
+        cur_idx = _stage_idx(part_stage)
+
+        targets = []
+        for idx in range(cur_idx - 1, -1, -1):
+            st = ROLLBACK_STAGE_ORDER[idx]
+            lock_reason = _check_legacy_part_rollback_lock(model, part_key, st)
+            impact_qs = _collect_legacy_part_impact_querysets(model, part_key, st)
+            impact_summary = _summarize_impact_from_dict(model, impact_qs)
+            targets.append({
+                'target_step_index': None,
+                'stage': st,
+                'stage_key': st,
+                'cycle_number': 1,
+                'label': ROLLBACK_STAGE_LABELS.get(st, st),
+                'steps_back': cur_idx - idx,
+                'blocked_reason': lock_reason,
+                'impact': impact_summary,
+            })
+
+        unlocked_targets = [t for t in targets if not t['blocked_reason']]
+        top_blocked = targets[0]['blocked_reason'] if targets and not unlocked_targets else ''
+        part_label = PART_LABELS.get(part_key, part_key)
+        out.append({
+            'scope_type': 'legacy_part',
+            'piece_key': f'part:{part_key}',
+            'routing_piece_id': None,
+            'part_type': part_key,
+            'piece_name': part_label,
+            'group_id': None,
+            'group_name': '',
+            'group_garment_type': part_key,
+            'current_step_index': None,
+            'steps_count': None,
+            'current_stage_key': part_stage,
+            'current_stage_label': ROLLBACK_STAGE_LABELS.get(part_stage, part_stage),
+            'current_step_label': ROLLBACK_STAGE_LABELS.get(part_stage, part_stage),
+            'current_cycle_number': 1,
+            'is_completed': part_stage == 'completed',
+            'can_rollback': bool(unlocked_targets),
+            'blocked_reason': top_blocked,
+            'steps': [],
+            'available_targets': targets,
+        })
+    return out
 
 
 def _stage_record_summary(model: ModelItem, stage: str) -> dict:
@@ -566,6 +916,8 @@ def build_rollback_preview(model: ModelItem) -> dict:
             'impact': impact_summary,
         })
 
+    rollbackable_pieces = _build_rollbackable_pieces_preview(model)
+
     return {
         'model_id': get_ext_id(model),
         'model_code': model.model_code,
@@ -573,6 +925,8 @@ def build_rollback_preview(model: ModelItem) -> dict:
         'image': model.image or '',
         'routing_mode': getattr(model, 'routing_mode', None) or 'legacy',
         'routing_pieces': _snapshot_custom_routing_pieces(model),
+        'supports_piece_rollback': len(rollbackable_pieces) > 0,
+        'rollbackable_pieces': rollbackable_pieces,
         'current_status': model.status,
         'current_stage': current_stage,
         'current_stage_label': ROLLBACK_STAGE_LABELS.get(current_stage, current_stage),
@@ -938,27 +1292,437 @@ def _recompute_model_counters_after_rollback(model: ModelItem, target_stage: str
     model.save()
 
 
-def execute_model_stage_rollback(model: ModelItem, target_stage: str, reason: str, request, profile):
-    """
-    تنفيذ تراجع ذري آمن (Ctrl+Z) للموديل إلى `target_stage`.
-
-    يرجع `(rollback_log, updated_model)` أو يرفع `ValueError` عند عدم صلاحية المرحلة/السبب.
-    """
-    target_stage = str(target_stage or '').strip()
-    reason_clean = str(reason or '').strip()
-    if not target_stage or target_stage not in ROLLBACK_STAGE_ORDER:
-        raise ValueError('المرحلة المستهدفة غير صالحة.')
-    if not reason_clean:
-        raise ValueError('سبب التراجع إجباري ويجب توضيحه.')
-
+def _resolve_performed_by(profile) -> str:
     performed_by = ''
     if profile is not None:
         performed_by = (
             str(getattr(profile, 'real_name', '') or '').strip()
             or str(getattr(profile, 'username', '') or '').strip()
         )
-    if not performed_by:
-        performed_by = 'النظام'
+    return performed_by or 'النظام'
+
+
+def _execute_custom_piece_rollback(
+    model: ModelItem,
+    *,
+    routing_piece_id,
+    target_step_index,
+    target_stage: str,
+    reason_clean: str,
+    request,
+    profile,
+):
+    """
+    تراجع ذري لقطعة واحدة فقط (ModelRoutingPiece) في موديل خط السير الديناميكي
+    دون المساس بأي قطعة أخرى (الكم / الصدر / البنطلون).
+    آمن لـ PostgreSQL (select_for_update بدون nullable select_related).
+    """
+    from .models_production import ModelRoutingGroup, ModelRoutingPiece, ModelRoutingStep
+    from .services_routing import ROUTING_STAGE_LABELS, sync_custom_model_status
+
+    try:
+        piece_pk = int(routing_piece_id)
+    except (TypeError, ValueError):
+        raise ValueError('معرّف القطعة المستهدفة (routing_piece_id) غير صالح.')
+
+    performed_by = _resolve_performed_by(profile)
+
+    with transaction.atomic():
+        locked_model = ModelItem.objects.select_for_update().get(pk=model.pk)
+        if (getattr(locked_model, 'routing_mode', None) or 'legacy') != 'custom':
+            raise ValueError('التراجع عبر routing_piece_id متاح فقط للموديلات ذات خط السير الديناميكي.')
+
+        try:
+            locked_piece = ModelRoutingPiece.objects.select_for_update().get(
+                pk=piece_pk,
+                model_item=locked_model,
+            )
+        except ModelRoutingPiece.DoesNotExist:
+            raise ValueError('القطعة المحددة غير موجودة ضمن خط سير هذا الموديل.')
+
+        group_name = ''
+        if locked_piece.group_id:
+            group_name = (
+                ModelRoutingGroup.objects.filter(pk=locked_piece.group_id)
+                .values_list('name', flat=True)
+                .first()
+                or ''
+            )
+
+        steps = list(ModelRoutingStep.objects.filter(piece_id=locked_piece.pk).order_by('step_index'))
+        if not steps:
+            raise ValueError(f'القطعة «{locked_piece.name}» لا تحتوي على خطوات مسجلة.')
+
+        prev_idx = int(locked_piece.current_step_index or 1)
+        cur_step = next((s for s in steps if int(s.step_index) == prev_idx), None)
+        is_completed = cur_step is None and len(steps) > 0
+        effective_cur = len(steps) + 1 if is_completed else prev_idx
+
+        if target_step_index not in (None, ''):
+            try:
+                resolved_target_idx = int(target_step_index)
+            except (TypeError, ValueError):
+                raise ValueError('رقم الخطوة المستهدفة (target_step_index) غير صالح.')
+        elif target_stage:
+            matching_prior = [
+                s for s in steps
+                if int(s.step_index) < effective_cur
+                and _routing_stage_to_rollback_stage(s.stage_key) == target_stage
+            ]
+            if not matching_prior:
+                raise ValueError(
+                    f'لا توجد خطوة سابقة للقطعة «{locked_piece.name}» تطابق المرحلة «{ROLLBACK_STAGE_LABELS.get(target_stage, target_stage)}».'
+                )
+            resolved_target_idx = int(matching_prior[-1].step_index)
+        else:
+            resolved_target_idx = effective_cur - 1
+
+        target_step = next((s for s in steps if int(s.step_index) == resolved_target_idx), None)
+        if target_step is None or resolved_target_idx >= effective_cur:
+            raise ValueError(
+                f'لا يمكن التراجع بالقطعة «{locked_piece.name}» إلى الخطوة #{resolved_target_idx} لأنها ليست سابقة للخطوة الحالية.'
+            )
+
+        lock_reason = _check_custom_piece_rollback_lock(
+            locked_model, locked_piece, steps, resolved_target_idx, group_name=group_name
+        )
+        if lock_reason:
+            raise ValueError(lock_reason)
+
+        impact = _collect_custom_piece_impact_querysets(
+            locked_model, locked_piece, steps, resolved_target_idx
+        )
+        snapshot = _serialize_model_records_snapshot(locked_model, impact)
+
+        from_stage_key = cur_step.stage_key if cur_step is not None else 'completed'
+        from_stage = _routing_stage_to_rollback_stage(from_stage_key)
+        to_stage = _routing_stage_to_rollback_stage(target_step.stage_key)
+        from_step_label = (
+            cur_step.label or ROUTING_STAGE_LABELS.get(cur_step.stage_key, cur_step.stage_key)
+            if cur_step is not None
+            else 'مكتمل الإنتاج'
+        )
+        to_step_label = target_step.label or ROUTING_STAGE_LABELS.get(target_step.stage_key, target_step.stage_key)
+        scope_label = f'{group_name} ← {locked_piece.name}' if group_name else locked_piece.name
+
+        # مسح السجلات التشغيلية الخاصة بهذه القطعة فقط
+        impact['sewing_dispatches'].delete()
+        impact['print_dispatches'].delete()
+        impact['qc_records'].delete()
+
+        # إعادة ضبط خطوة هذه القطعة فقط دون المساس بأي قطعة شقيقة
+        locked_piece.current_step_index = resolved_target_idx
+        locked_piece.save(update_fields=['current_step_index'])
+
+        routing_entry = {
+            'piece_id': locked_piece.pk,
+            'piece_name': locked_piece.name,
+            'group_id': locked_piece.group_id,
+            'group_name': group_name,
+            'previous_step_index': prev_idx,
+            'new_step_index': resolved_target_idx,
+            'previous_stage_key': from_stage_key,
+            'new_stage_key': target_step.stage_key,
+            'new_cycle_number': int(target_step.cycle_number or 1),
+            'previous_step_label': from_step_label,
+            'new_step_label': to_step_label,
+        }
+
+        snapshot['scope'] = 'piece'
+        snapshot['scope_type'] = 'routing_piece'
+        snapshot['routing_piece_id'] = locked_piece.pk
+        snapshot['piece_name'] = locked_piece.name
+        snapshot['group_id'] = locked_piece.group_id
+        snapshot['group_name'] = group_name
+        snapshot['target_scope_label'] = scope_label
+        snapshot['from_step_index'] = prev_idx
+        snapshot['to_step_index'] = resolved_target_idx
+        snapshot['from_step_label'] = from_step_label
+        snapshot['to_step_label'] = to_step_label
+        snapshot['routing_pieces_rollback'] = [routing_entry]
+        snapshot['fabric_refunds'] = []
+        snapshot['packaging_material_refunds'] = []
+
+        # تحديث عدّادات الموديل وحالته الإجمالية دون المساس بالقطع الأخرى
+        recompute_model_part_totals(locked_model)
+        sync_custom_model_status(locked_model, save=True)
+
+        ModelTimeline.objects.create(
+            model=locked_model,
+            stage=to_step_label,
+            title=f'تراجع قطعة «{scope_label}» ({from_step_label} ⬅️ {to_step_label})',
+            timestamp_str=timezone.localtime(timezone.now()).strftime('%Y-%m-%d %H:%M'),
+            user=performed_by,
+            notes=f'سبب التراجع: {reason_clean}',
+            details={
+                'scope': 'piece',
+                'routing_piece_id': locked_piece.pk,
+                'piece_name': locked_piece.name,
+                'group_name': group_name,
+                'from_stage': from_stage,
+                'to_stage': to_stage,
+                'from_step_index': prev_idx,
+                'to_step_index': resolved_target_idx,
+                'counts_summary': snapshot['counts_summary'],
+                'routing_pieces_rollback': [routing_entry],
+            },
+        )
+
+        rollback_log = ModelStageRollbackLog.objects.create(
+            model_item=locked_model,
+            model_code=locked_model.model_code,
+            from_stage=from_stage,
+            to_stage=to_stage,
+            reason=reason_clean,
+            performed_by=performed_by,
+            deleted_records_snapshot=snapshot,
+        )
+
+        counts = snapshot['counts_summary']
+        total_deleted = sum(counts.values())
+        details_text = (
+            f'تراجع قطعة «{scope_label}» في الموديل {locked_model.model_code} '
+            f'من «{from_step_label}» (خطوة {prev_idx}) إلى «{to_step_label}» (خطوة {resolved_target_idx}) '
+            f'— السبب: {reason_clean} (سجلات متراجع عنها: {total_deleted})'
+        )
+        changes_payload = [
+            {'field': 'scope', 'label': 'نطاق التراجع', 'old': '—', 'new': f'قطعة: {scope_label}'},
+            {
+                'field': f'routing_piece_{locked_piece.pk}_step_index',
+                'label': f'خطوة القطعة ({locked_piece.name})',
+                'old': f'{prev_idx} ({from_step_label})',
+                'new': f'{resolved_target_idx} ({to_step_label})',
+            },
+            {'field': 'reason', 'label': 'سبب التراجع', 'old': '—', 'new': reason_clean},
+            {'field': 'deleted_counts', 'label': 'السجلات المتراجع عنها', 'old': str(total_deleted), 'new': '0'},
+            {'field': 'rollback_log_id', 'label': 'معرف سجل التراجع', 'old': '—', 'new': get_ext_id(rollback_log)},
+        ]
+        log_action(
+            request,
+            section='سجل المراحل والتراجع',
+            action_type='model_stage_rollback',
+            target_name=locked_model.model_code,
+            details=details_text,
+            changes=changes_payload,
+            user=profile,
+            include_sudo=True,
+        )
+        if request is not None:
+            request._audit_already_logged = True
+
+        return rollback_log, locked_model
+
+
+def _execute_legacy_part_rollback(
+    model: ModelItem,
+    *,
+    part_type: str,
+    target_stage: str,
+    reason_clean: str,
+    request,
+    profile,
+):
+    """
+    تراجع ذري لجزء محدد فقط (تيشرت / بنطلون / جاكيت) في الموديلات التقليدية
+    دون المساس بباقي الأجزاء.
+    """
+    raw_part = str(part_type or '').strip()
+    if not raw_part:
+        raise ValueError('يرجى تحديد القطعة المستهدفة للتراجع (part_type).')
+    part_key = normalize_part_key(raw_part)
+
+    target_stage = str(target_stage or '').strip()
+    if not target_stage or target_stage not in ROLLBACK_STAGE_ORDER:
+        raise ValueError('المرحلة المستهدفة غير صالحة.')
+
+    performed_by = _resolve_performed_by(profile)
+
+    with transaction.atomic():
+        locked_model = ModelItem.objects.select_for_update().get(pk=model.pk)
+        parts = get_model_parts(locked_model)
+        if part_key not in parts:
+            raise ValueError(
+                f'القطعة «{PART_LABELS.get(part_key, part_key)}» غير موجودة ضمن تكوين هذا الموديل.'
+            )
+
+        raw_part_stages = locked_model.part_stages if isinstance(locked_model.part_stages, dict) else {}
+        model_cur_stage = resolve_model_current_stage(locked_model)
+        from_stage = raw_part_stages.get(part_key) or model_cur_stage
+        if from_stage not in ROLLBACK_STAGE_ORDER:
+            from_stage = model_cur_stage
+
+        if _stage_idx(target_stage) >= _stage_idx(from_stage):
+            raise ValueError(
+                f'لا يمكن التراجع بالقطعة «{PART_LABELS.get(part_key, part_key)}» إلى مرحلة '
+                f'«{ROLLBACK_STAGE_LABELS.get(target_stage, target_stage)}» لأنها ليست سابقة للمرحلة الحالية '
+                f'«{ROLLBACK_STAGE_LABELS.get(from_stage, from_stage)}».'
+            )
+
+        lock_reason = _check_legacy_part_rollback_lock(locked_model, part_key, target_stage)
+        if lock_reason:
+            raise ValueError(lock_reason)
+
+        impact = _collect_legacy_part_impact_querysets(locked_model, part_key, target_stage)
+        snapshot = _serialize_model_records_snapshot(locked_model, impact)
+
+        part_label = PART_LABELS.get(part_key, part_key)
+        from_label = ROLLBACK_STAGE_LABELS.get(from_stage, from_stage)
+        to_label = ROLLBACK_STAGE_LABELS.get(target_stage, target_stage)
+
+        # مسح سجلات هذا الجزء فقط دون المساس بالأجزاء الأخرى
+        impact['assembly_stage_records'].delete()
+        impact['finishing_records'].delete()
+        impact['sewing_dispatches'].delete()
+        impact['print_dispatches'].delete()
+        impact['qc_records'].delete()
+
+        # تحديث part_stages لهذا الجزء فقط والحفاظ على مراحل الأجزاء الأخرى
+        updated_part_stages = {
+            p: (raw_part_stages.get(p) if raw_part_stages.get(p) in ROLLBACK_STAGE_ORDER else model_cur_stage)
+            for p in parts
+        }
+        updated_part_stages[part_key] = target_stage
+        locked_model.part_stages = updated_part_stages
+
+        t_idx = _stage_idx(target_stage)
+        if t_idx <= _stage_idx('sewing'):
+            if part_key == 'shirt':
+                locked_model.sewing_shirt_workshop = None
+                locked_model.sewing_shirt_expected_date = None
+                locked_model.sewing_shirt_status = 'ready'
+                locked_model.sewing_shirt_pieces = 0
+            elif part_key == 'pants':
+                locked_model.sewing_pants_workshop = None
+                locked_model.sewing_pants_expected_date = None
+                locked_model.sewing_pants_status = 'ready'
+                locked_model.sewing_pants_pieces = 0
+
+        earliest_stage = min(updated_part_stages.values(), key=_stage_idx)
+        locked_model.status = ROLLBACK_STAGE_TO_STATUS.get(earliest_stage, locked_model.status)
+        locked_model._skip_timeline_signal = True
+        locked_model.save()
+        recompute_model_part_totals(locked_model)
+
+        snapshot['scope'] = 'piece'
+        snapshot['scope_type'] = 'legacy_part'
+        snapshot['part_type'] = part_key
+        snapshot['piece_name'] = part_label
+        snapshot['target_scope_label'] = part_label
+        snapshot['from_step_label'] = from_label
+        snapshot['to_step_label'] = to_label
+        snapshot['fabric_refunds'] = []
+        snapshot['packaging_material_refunds'] = []
+
+        ModelTimeline.objects.create(
+            model=locked_model,
+            stage=to_label,
+            title=f'تراجع قطعة «{part_label}» ({from_label} ⬅️ {to_label})',
+            timestamp_str=timezone.localtime(timezone.now()).strftime('%Y-%m-%d %H:%M'),
+            user=performed_by,
+            notes=f'سبب التراجع: {reason_clean}',
+            details={
+                'scope': 'piece',
+                'part_type': part_key,
+                'piece_name': part_label,
+                'from_stage': from_stage,
+                'to_stage': target_stage,
+                'counts_summary': snapshot['counts_summary'],
+            },
+        )
+
+        rollback_log = ModelStageRollbackLog.objects.create(
+            model_item=locked_model,
+            model_code=locked_model.model_code,
+            from_stage=from_stage,
+            to_stage=target_stage,
+            reason=reason_clean,
+            performed_by=performed_by,
+            deleted_records_snapshot=snapshot,
+        )
+
+        counts = snapshot['counts_summary']
+        total_deleted = sum(counts.values())
+        details_text = (
+            f'تراجع قطعة «{part_label}» في الموديل {locked_model.model_code} '
+            f'من «{from_label}» إلى «{to_label}» '
+            f'— السبب: {reason_clean} (سجلات متراجع عنها: {total_deleted})'
+        )
+        changes_payload = [
+            {'field': 'scope', 'label': 'نطاق التراجع', 'old': '—', 'new': f'قطعة: {part_label}'},
+            {'field': f'part_stage_{part_key}', 'label': f'مرحلة ({part_label})', 'old': from_label, 'new': to_label},
+            {'field': 'reason', 'label': 'سبب التراجع', 'old': '—', 'new': reason_clean},
+            {'field': 'deleted_counts', 'label': 'السجلات المتراجع عنها', 'old': str(total_deleted), 'new': '0'},
+            {'field': 'rollback_log_id', 'label': 'معرف سجل التراجع', 'old': '—', 'new': get_ext_id(rollback_log)},
+        ]
+        log_action(
+            request,
+            section='سجل المراحل والتراجع',
+            action_type='model_stage_rollback',
+            target_name=locked_model.model_code,
+            details=details_text,
+            changes=changes_payload,
+            user=profile,
+            include_sudo=True,
+        )
+        if request is not None:
+            request._audit_already_logged = True
+
+        return rollback_log, locked_model
+
+
+def execute_model_stage_rollback(
+    model: ModelItem,
+    target_stage: str,
+    reason: str,
+    request,
+    profile,
+    *,
+    scope: str = 'model',
+    routing_piece_id=None,
+    part_type=None,
+    target_step_index=None,
+):
+    """
+    تنفيذ تراجع ذري آمن (Ctrl+Z) للموديل بالكامل (`scope='model'`) أو لقطعة/جزء محدد (`scope='piece'`).
+
+    يرجع `(rollback_log, updated_model)` أو يرفع `ValueError` عند عدم صلاحية المرحلة/السبب/القطعة.
+    """
+    reason_clean = str(reason or '').strip()
+    if not reason_clean:
+        raise ValueError('سبب التراجع إجباري ويجب توضيحه.')
+
+    normalized_scope = str(scope or 'model').strip().lower()
+    if normalized_scope not in ('model', 'piece'):
+        raise ValueError('نطاق التراجع (scope) يجب أن يكون "model" أو "piece".')
+
+    target_stage = str(target_stage or '').strip()
+
+    if normalized_scope == 'piece':
+        if routing_piece_id not in (None, ''):
+            return _execute_custom_piece_rollback(
+                model,
+                routing_piece_id=routing_piece_id,
+                target_step_index=target_step_index,
+                target_stage=target_stage,
+                reason_clean=reason_clean,
+                request=request,
+                profile=profile,
+            )
+        if part_type not in (None, ''):
+            return _execute_legacy_part_rollback(
+                model,
+                part_type=str(part_type),
+                target_stage=target_stage,
+                reason_clean=reason_clean,
+                request=request,
+                profile=profile,
+            )
+        raise ValueError('عند اختيار التراجع لقطعة محددة يجب تحديد routing_piece_id أو part_type.')
+
+    if not target_stage or target_stage not in ROLLBACK_STAGE_ORDER:
+        raise ValueError('المرحلة المستهدفة غير صالحة.')
+
+    performed_by = _resolve_performed_by(profile)
 
     with transaction.atomic():
         locked_model = ModelItem.objects.select_for_update().get(pk=model.pk)
@@ -974,6 +1738,8 @@ def execute_model_stage_rollback(model: ModelItem, target_stage: str, reason: st
 
         impact = _collect_impact_querysets(locked_model, target_stage)
         snapshot = _serialize_model_records_snapshot(locked_model, impact)
+        snapshot['scope'] = 'model'
+        snapshot['target_scope_label'] = 'الموديل بالكامل'
 
         # عكس استهلاك القماش وخامات التغليف بأمان قبل حذف السجلات
         fabric_refunds = []
@@ -1017,6 +1783,7 @@ def execute_model_stage_rollback(model: ModelItem, target_stage: str, reason: st
             user=performed_by,
             notes=f'سبب التراجع: {reason_clean}',
             details={
+                'scope': 'model',
                 'from_stage': from_stage,
                 'to_stage': target_stage,
                 'counts_summary': snapshot['counts_summary'],

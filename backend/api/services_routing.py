@@ -1442,21 +1442,23 @@ def build_routing_live_tracker(
     prints = _load_model_prints(model_item, prefetched_prints=prefetched_prints)
     sewings = _load_model_sewings(model_item, prefetched_sewings=prefetched_sewings)
 
-    open_print_piece_ids = {
-        d.routing_piece_id
-        for d in prints
-        if d.routing_piece_id and (d.status or '') not in PRINT_RECEIVED_STATUSES
-    }
-    open_sewing_group_ids = {
-        d.routing_group_id
-        for d in sewings
-        if d.routing_group_id and (d.status or '') != 'تم الاستلام'
-    }
-    open_sewing_piece_ids = {
-        d.routing_piece_id
-        for d in sewings
-        if d.routing_piece_id and d.routing_group_id is None and (d.status or '') != 'تم الاستلام'
-    }
+    open_print_by_piece = {}
+    for d in prints:
+        if d.routing_piece_id and (d.status or '') not in PRINT_RECEIVED_STATUSES:
+            open_print_by_piece.setdefault(d.routing_piece_id, d)
+    open_print_piece_ids = set(open_print_by_piece.keys())
+
+    open_sewing_by_group = {}
+    open_sewing_by_piece = {}
+    for d in sewings:
+        if (d.status or '') == 'تم الاستلام':
+            continue
+        if d.routing_group_id:
+            open_sewing_by_group.setdefault(d.routing_group_id, d)
+        elif d.routing_piece_id:
+            open_sewing_by_piece.setdefault(d.routing_piece_id, d)
+    open_sewing_group_ids = set(open_sewing_by_group.keys())
+    open_sewing_piece_ids = set(open_sewing_by_piece.keys())
 
     tracker_pieces = []
     tracker_pieces_by_group = {}
@@ -1469,11 +1471,24 @@ def build_routing_live_tracker(
         cur_stage_key = p.get('current_stage_key') or ('completed' if is_completed else 'design')
         cycle_num = int(p.get('current_cycle_number') or 1)
         displayed_step = total_steps if is_completed else (min(cur_idx, total_steps) if total_steps > 0 else 0)
+        completed_steps = total_steps if is_completed else max(0, min(cur_idx - 1, total_steps))
         progress_pct = (
             100
             if is_completed
             else (int(round((displayed_step / float(total_steps)) * 100)) if total_steps > 0 else 0)
         )
+
+        open_print = open_print_by_piece.get(p['id'])
+        open_sewing = (
+            open_sewing_by_group.get(p['group_id'])
+            if p.get('group_id')
+            else open_sewing_by_piece.get(p['id'])
+        )
+        active_workshop = ''
+        if cur_stage_key == 'printing' and open_print is not None:
+            active_workshop = (open_print.print_house or '').strip()
+        elif cur_stage_key == 'sewing' and open_sewing is not None:
+            active_workshop = (open_sewing.workshop_name or '').strip()
 
         if is_completed:
             status_key = 'completed'
@@ -1495,6 +1510,22 @@ def build_routing_live_tracker(
             status_key = 'ready'
             status_label = 'جاهزة'
 
+        raw_steps = p.get('steps') or []
+        steps_progress = [
+            {
+                'step_index': int(st.get('step_index') or 0),
+                'stage_key': st.get('stage_key') or '',
+                'cycle_number': int(st.get('cycle_number') or 1),
+                'label': st.get('label') or ROUTING_STAGE_LABELS.get(st.get('stage_key') or '', st.get('stage_key') or ''),
+                'status': (
+                    'completed'
+                    if is_completed or int(st.get('step_index') or 0) < cur_idx
+                    else ('current' if int(st.get('step_index') or 0) == cur_idx else 'upcoming')
+                ),
+            }
+            for st in raw_steps
+        ]
+
         item = {
             'piece_id': p['id'],
             'piece_name': p['name'],
@@ -1502,6 +1533,7 @@ def build_routing_live_tracker(
             'group_name': p.get('group_name') or '',
             'current_step_index': displayed_step,
             'raw_step_index': cur_idx,
+            'completed_steps': completed_steps,
             'total_steps': total_steps,
             'progress_pct': progress_pct,
             'current_stage_key': cur_stage_key,
@@ -1515,7 +1547,11 @@ def build_routing_live_tracker(
             'is_completed': is_completed,
             'status': status_key,
             'status_label': status_label,
+            'active_workshop': active_workshop,
+            'waiting_for_siblings': False,
+            'waiting_sibling_names': [],
             'expected_quantity': int(p.get('expected_quantity') or 0),
+            'steps': steps_progress,
         }
         tracker_pieces.append(item)
         if p.get('group_id'):
@@ -1526,18 +1562,37 @@ def build_routing_live_tracker(
     tracker_groups = []
     for g in (groups_out or []):
         gp = tracker_pieces_by_group.get(g['id'], [])
-        all_at_sewing = bool(gp) and all(item['current_stage_key'] == 'sewing' for item in gp)
+        at_sewing_pieces = [item for item in gp if item['current_stage_key'] == 'sewing']
+        pending_for_sewing = [
+            item for item in gp
+            if item['current_stage_key'] != 'sewing' and not item['is_completed']
+            and ROUTING_STAGE_ORDER_MAP.get(item['current_stage_key'], 99) < ROUTING_STAGE_ORDER_MAP['sewing']
+        ]
+        all_at_sewing = bool(gp) and len(at_sewing_pieces) == len(gp)
+        is_waiting_for_convergence = bool(at_sewing_pieces) and bool(pending_for_sewing)
+        pending_names = [item['piece_name'] for item in pending_for_sewing]
+
+        if is_waiting_for_convergence:
+            for item in at_sewing_pieces:
+                item['waiting_for_siblings'] = True
+                item['waiting_sibling_names'] = pending_names
+
         all_completed = bool(gp) and all(item['is_completed'] for item in gp)
         avg_pct = (
             int(round(sum(item['progress_pct'] for item in gp) / float(len(gp))))
             if gp
             else 0
         )
+        open_grp_sew = open_sewing_by_group.get(g['id'])
         tracker_groups.append({
             'group_id': g['id'],
             'group_name': g['name'],
             'garment_type': g.get('garment_type') or 'custom',
             'is_converged_for_sewing': all_at_sewing,
+            'is_waiting_for_convergence': is_waiting_for_convergence,
+            'ready_for_sewing_count': len(at_sewing_pieces),
+            'pending_for_sewing_names': pending_names,
+            'active_sewing_workshop': (open_grp_sew.workshop_name or '').strip() if open_grp_sew is not None else '',
             'is_completed': all_completed,
             'progress_pct': avg_pct,
             'pieces': gp,

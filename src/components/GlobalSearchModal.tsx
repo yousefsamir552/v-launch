@@ -241,7 +241,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         onSelect: () => {
           const opened = onOpenModel(m.id);
           if (!opened) {
-            onNavigate('design');
+            onNavigate('unified_model_cards', m.id);
           }
           onClose();
         }

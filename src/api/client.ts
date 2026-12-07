@@ -721,7 +721,17 @@ export const api = {
   // سجل المراحل والتراجع للموديلات (History / Undo)
   getModelRollbackPreview: (modelId: string) =>
     request<any>(`/models/${encodeURIComponent(modelId)}/rollback-preview/`),
-  rollbackModelStage: (modelId: string, data: { target_stage: string; reason: string }) =>
+  rollbackModelStage: (
+    modelId: string,
+    data: {
+      target_stage?: string;
+      target_step_index?: number;
+      scope?: 'model' | 'piece';
+      routing_piece_id?: number;
+      part_type?: string;
+      reason: string;
+    }
+  ) =>
     request<any>(`/models/${encodeURIComponent(modelId)}/rollback-stage/`, {
       method: 'POST',
       body: JSON.stringify(data)

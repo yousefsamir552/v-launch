@@ -872,6 +872,14 @@ export interface ModelRoutingSewingUnits {
   in_sewing_units?: ModelRoutingSewingReadyUnit[];
 }
 
+export interface ModelRoutingLivePieceStep {
+  step_index: number;
+  stage_key: RoutingStageKey | string;
+  cycle_number: number;
+  label: string;
+  status: 'completed' | 'current' | 'upcoming';
+}
+
 export interface ModelRoutingLivePiece {
   piece_id: number;
   piece_name: string;
@@ -879,6 +887,7 @@ export interface ModelRoutingLivePiece {
   group_name: string;
   current_step_index: number;
   raw_step_index?: number;
+  completed_steps?: number;
   total_steps: number;
   progress_pct: number;
   current_stage_key: RoutingStageKey | 'completed';
@@ -888,7 +897,11 @@ export interface ModelRoutingLivePiece {
   is_completed: boolean;
   status: 'completed' | 'in_progress' | 'ready';
   status_label: string;
+  active_workshop?: string;
+  waiting_for_siblings?: boolean;
+  waiting_sibling_names?: string[];
   expected_quantity: number;
+  steps?: ModelRoutingLivePieceStep[];
 }
 
 export interface ModelRoutingLiveGroup {
@@ -896,6 +909,10 @@ export interface ModelRoutingLiveGroup {
   group_name: string;
   garment_type: string;
   is_converged_for_sewing: boolean;
+  is_waiting_for_convergence?: boolean;
+  ready_for_sewing_count?: number;
+  pending_for_sewing_names?: string[];
+  active_sewing_workshop?: string;
   is_completed: boolean;
   progress_pct: number;
   pieces: ModelRoutingLivePiece[];

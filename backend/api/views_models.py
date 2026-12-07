@@ -3316,14 +3316,34 @@ class ModelItemViewSet(BasePermViewSet):
 
     @action(detail=True, methods=['post'], url_path='rollback-stage')
     def rollback_stage(self, request, pk=None):
-        """تنفيذ التراجع الذري الآمن للموديل إلى مرحلة سابقة مع حفظ Snapshot دائم."""
+        """تنفيذ التراجع الذري الآمن للموديل بالكامل أو لقطعة/جزء محدد مع حفظ Snapshot دائم."""
         model = self.get_object()
         profile = getattr(request, 'user_profile', None)
         target_stage = request.data.get('target_stage') or request.data.get('targetStage') or ''
         reason = request.data.get('reason') or ''
+        scope = request.data.get('scope') or 'model'
+        routing_piece_id = (
+            request.data.get('routing_piece_id')
+            if request.data.get('routing_piece_id') is not None
+            else request.data.get('routingPieceId')
+        )
+        part_type = request.data.get('part_type') or request.data.get('partType')
+        target_step_index = (
+            request.data.get('target_step_index')
+            if request.data.get('target_step_index') is not None
+            else request.data.get('targetStepIndex')
+        )
         try:
             rollback_log, updated_model = execute_model_stage_rollback(
-                model, target_stage, reason, request, profile
+                model,
+                target_stage,
+                reason,
+                request,
+                profile,
+                scope=scope,
+                routing_piece_id=routing_piece_id,
+                part_type=part_type,
+                target_step_index=target_step_index,
             )
         except ValueError as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)

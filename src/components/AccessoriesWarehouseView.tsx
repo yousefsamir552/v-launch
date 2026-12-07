@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { toLatinDigits } from '../utils/latinDigits';
 import { useApp } from '../context/AppContext';
 import { makeIdempotentRequestId } from '../context/appContextTypes';
@@ -14,6 +14,8 @@ import {
   MessageCircle,
   ChevronDown,
   ChevronUp,
+  ChevronLeft,
+  ChevronRight,
   Search,
   Image as ImageIcon,
   Upload,
@@ -115,6 +117,14 @@ export const AccessoriesWarehouseView: React.FC = () => {
   const [showLowStockOnly, setShowLowStockOnly] = useState<boolean>(false);
   const [accSortBy, setAccSortBy] = useState<AccSortKey>('code_asc');
   const [permitSortBy, setPermitSortBy] = useState<PermitSortKey>('code_asc');
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [showAllItems, setShowAllItems] = useState<boolean>(false);
+  const ITEMS_PER_PAGE = 24;
+
+  // إعادة التصفح تلقائياً للصفحة 1 عند تغيير البحث أو التصنيف أو فلتر النواقص أو الترتيب
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, selectedTypeId, showLowStockOnly, accSortBy]);
 
   // Modals state
   const [showAddModal, setShowAddModal] = useState<boolean>(false);
@@ -293,6 +303,47 @@ export const AccessoriesWarehouseView: React.FC = () => {
       if (accSortBy === 'avail_asc') return availA - availB;
       return compareNatural(a.code, b.code);
     });
+
+  const totalFilteredCount = filteredAccessories.length;
+  const totalPages = Math.max(1, Math.ceil(totalFilteredCount / ITEMS_PER_PAGE));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const displayedAccessories = showAllItems
+    ? filteredAccessories
+    : filteredAccessories.slice(
+        (safeCurrentPage - 1) * ITEMS_PER_PAGE,
+        safeCurrentPage * ITEMS_PER_PAGE
+      );
+  const rangeStart =
+    totalFilteredCount === 0
+      ? 0
+      : showAllItems
+      ? 1
+      : (safeCurrentPage - 1) * ITEMS_PER_PAGE + 1;
+  const rangeEnd = showAllItems
+    ? totalFilteredCount
+    : Math.min(safeCurrentPage * ITEMS_PER_PAGE, totalFilteredCount);
+
+  const visiblePageNumbers = useMemo<Array<number | 'ellipsis'>>(() => {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, idx) => idx + 1);
+    }
+    const pages: Array<number | 'ellipsis'> = [1];
+    const start = Math.max(2, safeCurrentPage - 1);
+    const end = Math.min(totalPages - 1, safeCurrentPage + 1);
+    if (start > 2) pages.push('ellipsis');
+    for (let p = start; p <= end; p += 1) {
+      pages.push(p);
+    }
+    if (end < totalPages - 1) pages.push('ellipsis');
+    pages.push(totalPages);
+    return pages;
+  }, [totalPages, safeCurrentPage]);
+
+  const handleGoToPage = (page: number) => {
+    const clamped = Math.max(1, Math.min(totalPages, page));
+    setCurrentPage(clamped);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const totalItemsCount = accessoryItems.length;
   const totalQuantitySum = accessoryItems.reduce((acc, it) => acc + it.quantity, 0);
@@ -1245,6 +1296,26 @@ export const AccessoriesWarehouseView: React.FC = () => {
               ⚠️ النواقص فقط ({lowStockCount})
             </button>
 
+            <button
+              type="button"
+              onClick={() => {
+                setShowAllItems((prev) => !prev);
+                setCurrentPage(1);
+              }}
+              className={`px-3 py-1.5 rounded-full text-xs font-black transition shrink-0 border cursor-pointer ${
+                showAllItems
+                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'
+              }`}
+              title={
+                showAllItems
+                  ? 'العودة لعرض الإكسسوارات مقسّمة على صفحات'
+                  : 'عرض جميع الإكسسوارات في صفحة واحدة مستمرة بدون تقسيم'
+              }
+            >
+              {showAllItems ? 'تفعيل الصفحات' : 'عرض الكل (بدون صفحات)'}
+            </button>
+
             <SortBySelect
               value={accSortBy}
               onChange={(v) => setAccSortBy(v as AccSortKey)}
@@ -1265,9 +1336,31 @@ export const AccessoriesWarehouseView: React.FC = () => {
         </div>
       </div>
 
+      {/* Range & Pagination Status Bar */}
+      {totalFilteredCount > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs font-bold text-slate-600 dark:text-slate-300">
+          <span className="tabular-nums">
+            عرض{' '}
+            <strong className="font-black text-slate-900 dark:text-slate-100 font-mono">
+              {rangeStart.toLocaleString('en-US')}–{rangeEnd.toLocaleString('en-US')}
+            </strong>{' '}
+            من أصل{' '}
+            <strong className="font-black text-slate-900 dark:text-slate-100 font-mono">
+              {totalFilteredCount.toLocaleString('en-US')}
+            </strong>{' '}
+            إكسسوار
+          </span>
+          {showAllItems && totalFilteredCount > ITEMS_PER_PAGE && (
+            <span className="text-[11px] text-indigo-600 dark:text-indigo-400 font-bold">
+              وضع العرض الكامل مفعّل ({totalFilteredCount.toLocaleString('en-US')} صنف)
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Main Accessories Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-        {filteredAccessories.map((item) => {
+        {displayedAccessories.map((item) => {
           const supplier = suppliers.find((s) => s.id === item.supplier_id);
           const available = Number((item.quantity - item.reserved_quantity).toFixed(3));
           const isCustom = item.usage_type === 'custom_model';
@@ -1467,6 +1560,69 @@ export const AccessoriesWarehouseView: React.FC = () => {
           );
         })}
       </div>
+
+      {/* Pagination Controls */}
+      {!showAllItems && totalPages > 1 && (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-4 py-3 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">
+          <span className="text-xs font-bold text-slate-600 dark:text-slate-300 tabular-nums">
+            عرض{' '}
+            <strong className="font-black text-slate-900 dark:text-slate-100 font-mono">
+              {rangeStart.toLocaleString('en-US')}–{rangeEnd.toLocaleString('en-US')}
+            </strong>{' '}
+            من أصل{' '}
+            <strong className="font-black text-slate-900 dark:text-slate-100 font-mono">
+              {totalFilteredCount.toLocaleString('en-US')}
+            </strong>{' '}
+            إكسسوار
+          </span>
+
+          <div className="flex flex-wrap items-center justify-center gap-1.5">
+            <button
+              type="button"
+              disabled={safeCurrentPage <= 1}
+              onClick={() => handleGoToPage(safeCurrentPage - 1)}
+              className="flex items-center gap-1 px-3.5 py-1.5 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-700 transition cursor-pointer"
+            >
+              <ChevronRight className="w-4 h-4" />
+              <span>السابق</span>
+            </button>
+
+            {visiblePageNumbers.map((entry, idx) =>
+              entry === 'ellipsis' ? (
+                <span
+                  key={`acc-ellipsis-${idx}`}
+                  className="px-2 py-1 text-xs font-bold text-slate-400 dark:text-slate-500 select-none"
+                >
+                  …
+                </span>
+              ) : (
+                <button
+                  key={`acc-page-${entry}`}
+                  type="button"
+                  onClick={() => handleGoToPage(entry)}
+                  className={`min-w-[34px] h-[34px] px-2.5 rounded-full text-xs font-black font-mono transition cursor-pointer ${
+                    entry === safeCurrentPage
+                      ? 'bg-indigo-600 text-white shadow-xs'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  {entry.toLocaleString('en-US')}
+                </button>
+              )
+            )}
+
+            <button
+              type="button"
+              disabled={safeCurrentPage >= totalPages}
+              onClick={() => handleGoToPage(safeCurrentPage + 1)}
+              className="flex items-center gap-1 px-3.5 py-1.5 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-700 transition cursor-pointer"
+            >
+              <span>التالي</span>
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
         </>
       )}
 

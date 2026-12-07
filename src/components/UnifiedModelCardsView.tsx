@@ -23,7 +23,10 @@ import {
 import { useApp } from '../context/AppContext';
 import { ThumbImage, ZoomableImage } from './ZoomableImage';
 import { ModelChatterPanel } from './ModelChatterPanel';
-import { ModelRoutingLiveTrackerPanel } from './ModelRoutingLiveTrackerSection';
+import {
+  ModelRoutingCardGroupsBreakdown,
+  ModelRoutingLiveTrackerPanel
+} from './ModelRoutingLiveTrackerSection';
 import {
   DesignModel,
   GarmentPart,
@@ -141,8 +144,10 @@ const isModelCompleted = (status?: string): boolean => {
 
 export const UnifiedModelCardsView: React.FC<{
   initialModelId?: string;
+  initialModelTrigger?: number;
+  onClearInitialModel?: () => void;
   onNavigateToStage?: StageNavigateFn;
-}> = ({ initialModelId, onNavigateToStage }) => {
+}> = ({ initialModelId, initialModelTrigger, onClearInitialModel, onNavigateToStage }) => {
   const {
     models,
     sizeDefs,
@@ -172,13 +177,20 @@ export const UnifiedModelCardsView: React.FC<{
   const [completionFilter, setCompletionFilter] = useState<'all' | 'active' | 'completed'>('all');
   const [selectedModelId, setSelectedModelId] = useState<string | null>(initialModelId || null);
 
+  const closeSelectedModel = () => {
+    setSelectedModelId(null);
+    onClearInitialModel?.();
+  };
+
   useEffect(() => {
     if (initialModelId) {
       setSelectedModelId(initialModelId);
+    } else {
+      setSelectedModelId(null);
     }
-  }, [initialModelId]);
+  }, [initialModelId, initialModelTrigger]);
 
-  useModalBackHandler(Boolean(selectedModelId), () => setSelectedModelId(null));
+  useModalBackHandler(Boolean(selectedModelId), closeSelectedModel);
 
   const activeModels = useMemo(() => models.filter((m) => !m.is_deleted), [models]);
 
@@ -533,20 +545,9 @@ export const UnifiedModelCardsView: React.FC<{
                     </p>
                     <div className="flex flex-wrap gap-1 mt-1.5">
                       {model.routing_mode === 'custom' && model.routing_live_tracker && model.routing_live_tracker.total_pieces > 0 ? (
-                        <>
-                          <span className="px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 text-[10px] font-black">
-                            🔀 خط سير ({model.routing_live_tracker.overall_progress_pct}%)
-                          </span>
-                          {model.routing_live_tracker.pieces.slice(0, 2).map((pc) => (
-                            <span
-                              key={pc.piece_id}
-                              className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-bold"
-                            >
-                              {pc.piece_name}: {pc.current_stage_label}
-                              {pc.cycle_number > 1 ? ` 🔄${pc.cycle_number}` : ''}
-                            </span>
-                          ))}
-                        </>
+                        <span className="px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 text-[10px] font-black">
+                          خط سير ديناميكي • {fmtInt(model.routing_live_tracker.total_pieces)} قطعة ({fmtInt(model.routing_live_tracker.overall_progress_pct)}%)
+                        </span>
                       ) : (
                         parts.map((part) => (
                           <span
@@ -560,6 +561,13 @@ export const UnifiedModelCardsView: React.FC<{
                     </div>
                   </div>
                 </div>
+
+                {/* Full Group & Sub-Piece Live Breakdown for Dynamic Routing Models */}
+                {model.routing_mode === 'custom' &&
+                  model.routing_live_tracker &&
+                  model.routing_live_tracker.total_pieces > 0 && (
+                    <ModelRoutingCardGroupsBreakdown model={model} />
+                  )}
 
                 {/* Quick metrics */}
                 <div className="grid grid-cols-3 gap-1.5 text-center">
@@ -649,7 +657,7 @@ export const UnifiedModelCardsView: React.FC<{
         return (
           <div
             className="fixed inset-0 z-50 bg-slate-900/65 dark:bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
-            onClick={() => setSelectedModelId(null)}
+            onClick={closeSelectedModel}
           >
             <div
               className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-150"
@@ -683,7 +691,7 @@ export const UnifiedModelCardsView: React.FC<{
                   </button>
                   <button
                     type="button"
-                    onClick={() => setSelectedModelId(null)}
+                    onClick={closeSelectedModel}
                     className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer"
                   >
                     <X className="w-4 h-4" />
@@ -821,8 +829,8 @@ export const UnifiedModelCardsView: React.FC<{
                     </div>
                   )}
 
-                  {/* المرحلة الحالية لكل قطعة + أزرار الانتقال السريع (مقيّدة بالصلاحيات) */}
-                  {(() => {
+                  {/* المرحلة الحالية لكل قطعة + أزرار الانتقال السريع (للموديلات التقليدية؛ الموديلات الديناميكية تعرض تفصيل المجموعات والقطع الفرعية أدناه) */}
+                  {model.routing_mode !== 'custom' && (() => {
                     const partStages = getPartStages(model.id);
                     return (
                       <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
@@ -862,7 +870,7 @@ export const UnifiedModelCardsView: React.FC<{
                                   <button
                                     type="button"
                                     onClick={() => {
-                                      setSelectedModelId(null);
+                                      closeSelectedModel();
                                       onNavigateToStage?.(
                                         target.tab,
                                         target.subTab,
@@ -885,56 +893,108 @@ export const UnifiedModelCardsView: React.FC<{
                   })()}
                 </section>
 
-                {/* Dynamic Routing Live Tracker (موقف كل قطعة / خط سير الموديل حالياً) */}
+                {/* Dynamic Routing Live Tracker (موقف المجموعات وكل قطعة فرعية + الورشة النشطة + التجميع للمكن) */}
                 {model.routing_mode === 'custom' && (
-                  <ModelRoutingLiveTrackerPanel model={model} />
+                  <ModelRoutingLiveTrackerPanel
+                    model={model}
+                    onNavigateToStage={onNavigateToStage}
+                    canAccessStage={(sec) =>
+                      sec === 'assembly_packaging'
+                        ? hasAssemblyPackagingAccess()
+                        : hasPermission(sec as any)
+                    }
+                    onBeforeNavigate={closeSelectedModel}
+                  />
                 )}
 
                 {/* 2. Cutting & Fabric */}
                 <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
                   <h3 className="text-sm font-black text-slate-800 dark:text-slate-100 flex items-center gap-2">
                     <Scissors className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-                    <span>1. القص والقماش (مقسّم حسب القطعة)</span>
+                    <span>
+                      {model.routing_mode === 'custom'
+                        ? '1. القص والقماش (مقسّم حسب وحدات / مجموعات خط السير)'
+                        : '1. القص والقماش (مقسّم حسب القطعة)'}
+                    </span>
                   </h3>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                    {parts.map((part) => {
-                      const partCuts = mCuts.filter(
-                        (r) =>
-                          ((r.part_type || r.part || 'shirt') as string) === part && !r.is_sub_cut
-                      );
-                      const cutQty =
-                        Number(model.cut_summary?.[part] || 0) ||
-                        partCuts.reduce(
-                          (s, r) => s + Number(r.pieces_count || r.cut_pieces || 0),
-                          0
-                        );
-                      const layers = partCuts.reduce((s, r) => s + Number(r.layers_count || 0), 0);
-                      const weight = partCuts.reduce((s, r) => s + Number(r.layer_weight || 0), 0);
-                      const lastDate = partCuts[partCuts.length - 1]?.created_at || model.cut_at;
-                      return (
+                  {model.routing_mode === 'custom' &&
+                  Array.isArray(model.routing_cutting_units) &&
+                  model.routing_cutting_units.length > 0 ? (
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                      {model.routing_cutting_units.map((unit) => (
                         <div
-                          key={part}
-                          className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/80 p-3 space-y-1 text-xs"
+                          key={unit.unit_key}
+                          className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/80 p-3 space-y-1.5 text-xs"
                         >
-                          <div className="flex items-center justify-between">
+                          <div className="flex items-center justify-between gap-2">
                             <span className="font-black text-slate-800 dark:text-slate-100">
-                              {PART_EMOJI[part]} {getPartLabel(part)}
+                              {unit.name}
                             </span>
                             <span className="px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 font-black tabular-nums">
-                              {fmtInt(cutQty)} قطعة
+                              {fmtInt(unit.cut_pieces)} قطعة
                             </span>
                           </div>
+                          {unit.piece_names.length > 0 && (
+                            <div className="flex flex-wrap gap-1">
+                              {unit.piece_names.map((pn) => (
+                                <span
+                                  key={pn}
+                                  className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-700 dark:text-slate-200"
+                                >
+                                  {pn}
+                                </span>
+                              ))}
+                            </div>
+                          )}
                           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                            راقات: <strong className="text-slate-800 dark:text-slate-200">{fmtInt(layers)}</strong>
-                            {weight > 0 ? ` • وزن: ${fmtNum(weight)} كجم` : ''}
-                          </p>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                            تاريخ القص: <span className="font-mono">{fmtDate(lastDate)}</span>
+                            الفرشات: <strong className="font-mono text-slate-800 dark:text-slate-200">{fmtInt(unit.spreads_count)}</strong>
+                            {' • '}
+                            {unit.is_cutting_completed ? '✅ اكتمل القص' : '⏳ قيد القص'}
                           </p>
                         </div>
-                      );
-                    })}
-                  </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                      {parts.map((part) => {
+                        const partCuts = mCuts.filter(
+                          (r) =>
+                            ((r.part_type || r.part || 'shirt') as string) === part && !r.is_sub_cut
+                        );
+                        const cutQty =
+                          Number(model.cut_summary?.[part] || 0) ||
+                          partCuts.reduce(
+                            (s, r) => s + Number(r.pieces_count || r.cut_pieces || 0),
+                            0
+                          );
+                        const layers = partCuts.reduce((s, r) => s + Number(r.layers_count || 0), 0);
+                        const weight = partCuts.reduce((s, r) => s + Number(r.layer_weight || 0), 0);
+                        const lastDate = partCuts[partCuts.length - 1]?.created_at || model.cut_at;
+                        return (
+                          <div
+                            key={part}
+                            className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/80 p-3 space-y-1 text-xs"
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="font-black text-slate-800 dark:text-slate-100">
+                                {PART_EMOJI[part]} {getPartLabel(part)}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 font-black tabular-nums">
+                                {fmtInt(cutQty)} قطعة
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                              راقات: <strong className="text-slate-800 dark:text-slate-200">{fmtInt(layers)}</strong>
+                              {weight > 0 ? ` • وزن: ${fmtNum(weight)} كجم` : ''}
+                            </p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                              تاريخ القص: <span className="font-mono">{fmtDate(lastDate)}</span>
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                   <div className="rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
                     <strong className="me-1">ملخص القماش:</strong>
                     {modelReqs.length > 0 ? (
@@ -1126,58 +1186,137 @@ export const UnifiedModelCardsView: React.FC<{
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                          {(['before_print', 'after_print', 'after_sewing'] as QCStageType[]).flatMap(
-                            (stage) =>
-                              parts.map((part) => {
-                                const recs = mQc.filter(
-                                  (q) =>
-                                    q.stage === stage &&
-                                    ((q.part_type || q.partType || 'shirt') as string) === part
-                                );
-                                if (!recs.length) return null;
-                                const good = recs.reduce(
-                                  (s, r) => s + Number(r.good_qty ?? r.counted_pieces ?? 0),
-                                  0
-                                );
-                                const defect = recs.reduce(
-                                  (s, r) => s + Number(r.defect_qty ?? r.defect_pieces ?? 0),
-                                  0
-                                );
-                                const refCut =
-                                  Number(model.cut_summary?.[part] || 0) ||
-                                  recs.reduce(
-                                    (s, r) => s + Number(r.pieces_cut || r.cut_pieces_ref || 0),
-                                    0
+                          {model.routing_mode === 'custom' &&
+                          mQc.some((q) => Boolean(q.routing_piece_id || q.routing_piece_name))
+                            ? (() => {
+                                const groupedQc = new Map<
+                                  string,
+                                  {
+                                    stage: QCStageType;
+                                    pieceLabel: string;
+                                    cycle: number;
+                                    good: number;
+                                    defect: number;
+                                    refCut: number;
+                                  }
+                                >();
+                                mQc.forEach((q) => {
+                                  const st = q.stage as QCStageType;
+                                  const cyc = Number(q.cycle_number || 1);
+                                  const pLabel =
+                                    q.routing_piece_name ||
+                                    getPartLabel((q.part_type || q.partType || 'shirt') as GarmentPart);
+                                  const grpPrefix = q.routing_group_name ? `${q.routing_group_name} ← ` : '';
+                                  const fullLabel = `${grpPrefix}${pLabel}`;
+                                  const key = `${st}|${q.routing_piece_id || pLabel}|${cyc}`;
+                                  const cur = groupedQc.get(key) || {
+                                    stage: st,
+                                    pieceLabel: fullLabel,
+                                    cycle: cyc,
+                                    good: 0,
+                                    defect: 0,
+                                    refCut: 0
+                                  };
+                                  cur.good += Number(q.good_qty ?? q.counted_pieces ?? 0);
+                                  cur.defect += Number(q.defect_qty ?? q.defect_pieces ?? 0);
+                                  cur.refCut += Number(q.pieces_cut || q.cut_pieces_ref || 0);
+                                  groupedQc.set(key, cur);
+                                });
+                                return Array.from(groupedQc.entries()).map(([key, row]) => {
+                                  const shortage =
+                                    row.refCut > 0 ? Math.max(0, row.refCut - (row.good + row.defect)) : 0;
+                                  return (
+                                    <tr key={key}>
+                                      <td className="py-2 font-bold text-slate-800 dark:text-slate-200">
+                                        {QC_STAGE_LABELS[row.stage] || row.stage}
+                                        {row.cycle > 1 ? ` (دورة ${fmtInt(row.cycle)})` : ''}
+                                      </td>
+                                      <td className="py-2 font-bold text-slate-700 dark:text-slate-300">
+                                        {row.pieceLabel}
+                                      </td>
+                                      <td className="py-2 text-center font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
+                                        {fmtInt(row.good)}
+                                      </td>
+                                      <td
+                                        className={`py-2 text-center font-bold tabular-nums ${
+                                          row.defect > 0
+                                            ? 'text-rose-600 dark:text-rose-400'
+                                            : 'text-slate-500 dark:text-slate-400'
+                                        }`}
+                                      >
+                                        {fmtInt(row.defect)}
+                                      </td>
+                                      <td
+                                        className={`py-2 text-center font-bold tabular-nums ${
+                                          shortage > 0
+                                            ? 'text-rose-600 dark:text-rose-400'
+                                            : 'text-emerald-600 dark:text-emerald-400'
+                                        }`}
+                                      >
+                                        {fmtInt(shortage)}
+                                      </td>
+                                    </tr>
                                   );
-                                const shortage =
-                                  refCut > 0 ? Math.max(0, refCut - (good + defect)) : 0;
-                                return (
-                                  <tr key={`${stage}-${part}`}>
-                                    <td className="py-2 font-bold text-slate-800 dark:text-slate-200">
-                                      {QC_STAGE_LABELS[stage]}
-                                    </td>
-                                    <td className="py-2 text-slate-700 dark:text-slate-300">{getPartLabel(part)}</td>
-                                    <td className="py-2 text-center font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
-                                      {fmtInt(good)}
-                                    </td>
-                                    <td
-                                      className={`py-2 text-center font-bold tabular-nums ${
-                                        defect > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'
-                                      }`}
-                                    >
-                                      {fmtInt(defect)}
-                                    </td>
-                                    <td
-                                      className={`py-2 text-center font-bold tabular-nums ${
-                                        shortage > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'
-                                      }`}
-                                    >
-                                      {fmtInt(shortage)}
-                                    </td>
-                                  </tr>
-                                );
-                              })
-                          )}
+                                });
+                              })()
+                            : (['before_print', 'after_print', 'after_sewing'] as QCStageType[]).flatMap(
+                                (stage) =>
+                                  parts.map((part) => {
+                                    const recs = mQc.filter(
+                                      (q) =>
+                                        q.stage === stage &&
+                                        ((q.part_type || q.partType || 'shirt') as string) === part
+                                    );
+                                    if (!recs.length) return null;
+                                    const good = recs.reduce(
+                                      (s, r) => s + Number(r.good_qty ?? r.counted_pieces ?? 0),
+                                      0
+                                    );
+                                    const defect = recs.reduce(
+                                      (s, r) => s + Number(r.defect_qty ?? r.defect_pieces ?? 0),
+                                      0
+                                    );
+                                    const refCut =
+                                      Number(model.cut_summary?.[part] || 0) ||
+                                      recs.reduce(
+                                        (s, r) => s + Number(r.pieces_cut || r.cut_pieces_ref || 0),
+                                        0
+                                      );
+                                    const shortage =
+                                      refCut > 0 ? Math.max(0, refCut - (good + defect)) : 0;
+                                    return (
+                                      <tr key={`${stage}-${part}`}>
+                                        <td className="py-2 font-bold text-slate-800 dark:text-slate-200">
+                                          {QC_STAGE_LABELS[stage]}
+                                        </td>
+                                        <td className="py-2 text-slate-700 dark:text-slate-300">
+                                          {getPartLabel(part)}
+                                        </td>
+                                        <td className="py-2 text-center font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
+                                          {fmtInt(good)}
+                                        </td>
+                                        <td
+                                          className={`py-2 text-center font-bold tabular-nums ${
+                                            defect > 0
+                                              ? 'text-rose-600 dark:text-rose-400'
+                                              : 'text-slate-500 dark:text-slate-400'
+                                          }`}
+                                        >
+                                          {fmtInt(defect)}
+                                        </td>
+                                        <td
+                                          className={`py-2 text-center font-bold tabular-nums ${
+                                            shortage > 0
+                                              ? 'text-rose-600 dark:text-rose-400'
+                                              : 'text-emerald-600 dark:text-emerald-400'
+                                          }`}
+                                        >
+                                          {fmtInt(shortage)}
+                                        </td>
+                                      </tr>
+                                    );
+                                  })
+                              )}
                         </tbody>
                       </table>
                     </div>

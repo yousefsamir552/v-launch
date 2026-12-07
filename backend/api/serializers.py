@@ -1791,20 +1791,36 @@ class ModelStageRollbackLogSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         from .services_rollback import ROLLBACK_STAGE_LABELS
+        sanitized_snapshot = sanitize_rollback_snapshot(
+            instance.deleted_records_snapshot,
+            self.context,
+        )
+        snap = sanitized_snapshot if isinstance(sanitized_snapshot, dict) else {}
+        scope = snap.get('scope') or 'model'
         return {
             'id': get_ext_id(instance),
             'model_id': get_ext_id(instance.model_item) if instance.model_item else '',
             'model_code': instance.model_code or '',
+            'scope': scope,
+            'scope_type': snap.get('scope_type') or ('model' if scope == 'model' else ''),
+            'routing_piece_id': snap.get('routing_piece_id'),
+            'part_type': snap.get('part_type') or '',
+            'piece_name': snap.get('piece_name') or '',
+            'group_name': snap.get('group_name') or '',
+            'target_scope_label': snap.get('target_scope_label') or (
+                'الموديل بالكامل' if scope == 'model' else (snap.get('piece_name') or '')
+            ),
+            'from_step_index': snap.get('from_step_index'),
+            'to_step_index': snap.get('to_step_index'),
+            'from_step_label': snap.get('from_step_label') or '',
+            'to_step_label': snap.get('to_step_label') or '',
             'from_stage': instance.from_stage or '',
             'from_stage_label': ROLLBACK_STAGE_LABELS.get(instance.from_stage, instance.from_stage),
             'to_stage': instance.to_stage or '',
             'to_stage_label': ROLLBACK_STAGE_LABELS.get(instance.to_stage, instance.to_stage),
             'reason': instance.reason or '',
             'performed_by': instance.performed_by or '',
-            'deleted_records_snapshot': sanitize_rollback_snapshot(
-                instance.deleted_records_snapshot,
-                self.context,
-            ),
+            'deleted_records_snapshot': sanitized_snapshot,
             'created_at': (
                 timezone.localtime(instance.created_at).strftime('%Y-%m-%d %H:%M:%S')
                 if instance.created_at
