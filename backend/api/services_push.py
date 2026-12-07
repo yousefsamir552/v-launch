@@ -183,6 +183,7 @@ def serialize_notification_preference(pref: UserNotificationPreference) -> dict:
         'volume': int(pref.volume),
         'show_in_app_toasts': bool(pref.show_in_app_toasts),
         'push_enabled': bool(pref.push_enabled),
+        'include_automated_in_task_badge': bool(pref.include_automated_in_task_badge),
         'updated_at': pref.updated_at.isoformat() if pref.updated_at else None,
     }
 

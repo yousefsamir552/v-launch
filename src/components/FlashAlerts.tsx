@@ -1,46 +1,72 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { useApp } from '../context/AppContext';
 import { X, CheckCircle, AlertTriangle, AlertCircle, Info } from 'lucide-react';
 
+/**
+ * Global Top-Layer Error / Success / Warning / Info Portal (z-[9999]).
+ *
+ * Rendered directly into `document.body` via `createPortal` so alerts ALWAYS float
+ * cleanly above every modal, drawer, backdrop, dropdown, and lightbox across the app.
+ */
 export const FlashAlerts: React.FC = () => {
   const { flashMessages, removeFlashMessage } = useApp();
 
   if (flashMessages.length === 0) return null;
 
-  return (
-    <div className="fixed top-20 start-6 z-50 flex flex-col gap-2 max-w-md w-full pointer-events-none">
+  const content = (
+    <div
+      className="no-print fixed top-4 left-1/2 -translate-x-1/2 z-[9999] flex flex-col items-center gap-2.5 w-[calc(100vw-1.5rem)] max-w-lg pointer-events-none px-1"
+      role="region"
+      aria-label="تنبيهات النظام"
+      aria-live="assertive"
+      dir="rtl"
+    >
       {flashMessages.map((msg) => {
-        let bg =
-          'bg-emerald-50 dark:bg-emerald-950/90 border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-100';
-        let icon = <CheckCircle className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />;
+        let cardClasses =
+          'bg-emerald-600 dark:bg-[#14291f] border-emerald-700 dark:border-emerald-500/70 text-white dark:text-emerald-100 shadow-emerald-950/25';
+        let icon = (
+          <CheckCircle className="w-5 h-5 text-white dark:text-emerald-400 shrink-0" />
+        );
 
         if (msg.type === 'danger') {
-          bg =
-            'bg-rose-50 dark:bg-rose-950/90 border-rose-300 dark:border-rose-700 text-rose-900 dark:text-rose-100';
-          icon = <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0" />;
+          cardClasses =
+            'bg-rose-600 dark:bg-[#2d1619] border-rose-700 dark:border-rose-500/75 text-white dark:text-rose-100 shadow-rose-950/30';
+          icon = (
+            <AlertCircle className="w-5 h-5 text-white dark:text-rose-400 shrink-0" />
+          );
         } else if (msg.type === 'warning') {
-          bg =
-            'bg-amber-50 dark:bg-amber-950/90 border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-100';
-          icon = <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />;
+          cardClasses =
+            'bg-amber-50 dark:bg-[#2b2213] border-amber-400 dark:border-amber-500/70 text-amber-950 dark:text-amber-100 shadow-amber-950/20';
+          icon = (
+            <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+          );
         } else if (msg.type === 'info') {
-          bg =
-            'bg-blue-50 dark:bg-blue-950/90 border-blue-300 dark:border-blue-700 text-blue-900 dark:text-blue-100';
-          icon = <Info className="w-5 h-5 text-blue-600 dark:text-blue-400 shrink-0" />;
+          cardClasses =
+            'bg-slate-900 dark:bg-[#1e1f20] border-slate-700 dark:border-[#8ab4f8]/60 text-white dark:text-[#e3e3e3] shadow-slate-950/30';
+          icon = (
+            <Info className="w-5 h-5 text-sky-300 dark:text-[#8ab4f8] shrink-0" />
+          );
         }
 
         return (
           <div
             key={msg.id}
-            className={`pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border shadow-lg backdrop-blur-md transition-all transform duration-200 animate-in fade-in slide-in-from-top-2 ${bg}`}
+            role={msg.type === 'danger' ? 'alert' : 'status'}
+            className={`pointer-events-auto w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border shadow-2xl ring-1 ring-black/5 dark:ring-white/10 transition-all transform duration-200 animate-in fade-in slide-in-from-top-3 ${cardClasses}`}
           >
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
               {icon}
-              <span className="font-semibold text-sm leading-relaxed">{msg.text}</span>
+              <span className="font-bold text-xs sm:text-sm leading-relaxed break-words">
+                {msg.text}
+              </span>
             </div>
             <button
+              type="button"
               onClick={() => removeFlashMessage(msg.id)}
-              className="p-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10 text-current opacity-70 hover:opacity-100 transition cursor-pointer"
+              className="p-1.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-current opacity-85 hover:opacity-100 transition cursor-pointer shrink-0"
               title="إغلاق"
+              aria-label="إغلاق التنبيه"
             >
               <X className="w-4 h-4" />
             </button>
@@ -49,4 +75,9 @@ export const FlashAlerts: React.FC = () => {
       })}
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(content, document.body);
+  }
+  return content;
 };

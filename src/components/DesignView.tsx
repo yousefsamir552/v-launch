@@ -87,6 +87,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imageError, setImageError] = useState('');
+  const [addFormError, setAddFormError] = useState('');
   const [targetCutQuantity, setTargetCutQuantity] = useState<number>(500);
   const [designNotes, setDesignNotes] = useState('');
   const [garmentComposition, setGarmentComposition] = useState<GarmentComposition>(
@@ -226,6 +227,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
   const handleAddSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!modelCode.trim()) return;
+    setAddFormError('');
 
     const res = addDesignModel({
       modelCode: modelCode.trim(),
@@ -241,6 +243,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
 
     if (res.success) {
       setShowAddModal(false);
+      setAddFormError('');
       setModelCode('');
       setModelType('أولادي');
       setFactoryId('');
@@ -253,6 +256,8 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
       if (res.modelId) {
         onOpenModelDetails(res.modelId);
       }
+    } else if (res.message) {
+      setAddFormError(res.message);
     }
   };
 
@@ -944,6 +949,23 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                   </div>
                 </div>
               </div>
+
+              {addFormError && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200 text-xs font-bold flex items-center justify-between gap-2"
+                >
+                  <span>{addFormError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setAddFormError('')}
+                    className="p-0.5 rounded hover:bg-rose-200/60 dark:hover:bg-rose-900/60 cursor-pointer"
+                    aria-label="إغلاق رسالة الخطأ"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
 
               <div className="pt-2">
                 <button

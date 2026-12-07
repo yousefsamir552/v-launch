@@ -261,6 +261,23 @@ def ensure_schema_columns():
                     cursor.execute("ALTER TABLE api_modelaccessory ADD COLUMN issued_at varchar(100) NOT NULL DEFAULT '';")
                 if 'issued_by' not in cols:
                     cursor.execute("ALTER TABLE api_modelaccessory ADD COLUMN issued_by varchar(150) NOT NULL DEFAULT '';")
+                if 'source_group_id' not in cols:
+                    cursor.execute("ALTER TABLE api_modelaccessory ADD COLUMN source_group_id varchar(120) NOT NULL DEFAULT '';")
+                if 'source_group_name' not in cols:
+                    cursor.execute("ALTER TABLE api_modelaccessory ADD COLUMN source_group_name varchar(200) NOT NULL DEFAULT '';")
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_modelaccessory_source_group_id_idx '
+                    'ON api_modelaccessory (source_group_id);'
+                )
+
+            if 'api_appnotification' in table_names:
+                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_appnotification')]
+                if 'is_dismissed' not in cols:
+                    cursor.execute('ALTER TABLE api_appnotification ADD COLUMN is_dismissed boolean NOT NULL DEFAULT false;')
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_appnotification_is_dismissed_idx '
+                    'ON api_appnotification (is_dismissed);'
+                )
 
 
             if 'api_cuttingspreadlayer' not in table_names:
@@ -1135,10 +1152,37 @@ def ensure_schema_columns():
                         volume smallint NOT NULL DEFAULT 85,
                         show_in_app_toasts boolean NOT NULL DEFAULT {bool_true},
                         push_enabled boolean NOT NULL DEFAULT {bool_true},
+                        include_automated_in_task_badge boolean NOT NULL DEFAULT {bool_false},
                         updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
                     );
                 ''')
                 table_names.append('api_usernotificationpreference')
+            else:
+                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_usernotificationpreference')]
+                if 'include_automated_in_task_badge' not in cols:
+                    cursor.execute(
+                        f'ALTER TABLE api_usernotificationpreference ADD COLUMN include_automated_in_task_badge boolean NOT NULL DEFAULT {bool_false};'
+                    )
+
+            if 'api_dismissednotificationkey' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_dismissednotificationkey (
+                        id {pk_def},
+                        owner_key varchar(120) NOT NULL,
+                        notification_key varchar(255) NOT NULL,
+                        dismissed_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        UNIQUE (owner_key, notification_key)
+                    );
+                ''')
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_dismissednotificationkey_owner_key_idx '
+                    'ON api_dismissednotificationkey (owner_key);'
+                )
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_dismissednotificationkey_notif_key_idx '
+                    'ON api_dismissednotificationkey (notification_key);'
+                )
+                table_names.append('api_dismissednotificationkey')
         # Only mark as done after a fully successful pass so transient failures retry.
         _SCHEMA_ENSURED = True
     except Exception:
@@ -1525,13 +1569,27 @@ def get_accessory_deficits():
 # يظل السلوك متطابقاً بين الباك إند والشاشات.
 # ---------------------------------------------------------------------------
 NOTIFICATION_STAGE_PERMISSION = {
+    'design': 'design',
+    'cutting': 'cutting',
+    'qc': 'qc',
     'printing': 'printing',
     'sewing': 'sewing',
     'finishing': 'assembly_packaging',
     'ironing': 'assembly_packaging',
     'packaging': 'assembly_packaging',
-    'dest': 'assembly_packaging',
+    'dest': 'dozens_packing',
+    'dozens': 'dozens_packing',
     'materials': 'assembly_packaging',
+    'fabric_warehouse': 'fabric_warehouse',
+    'warehouse': 'fabric_warehouse',
+    'accessories_warehouse': 'accessories_warehouse',
+    'production_warehouse': 'production_warehouse',
+    'finished_goods': 'finished_goods_warehouse',
+    'purchase_requests': 'purchase_requests',
+    'hr': 'hr',
+    'accounting': 'accounting',
+    'executive': 'executive_dashboard',
+    'tasks': 'tasks',
 }
 
 
@@ -1545,22 +1603,77 @@ def attach_notification_permission_keys(notifications):
     return notifications
 
 
+def _profile_has_notification_permission(profile, permission_key: str, stage: str = '') -> bool:
+    """
+    تحقق صارم (Fail-Closed) من صلاحية القسم/المرحلة قبل إظهار أي تنبيه تلقائي أو تشغيلي:
+    - حساب Sudo يرى كل شيء.
+    - أي مستخدم عادي لا يرى إلا تنبيهات الأقسام التي يملك صلاحيتها الفعلية فقط.
+    """
+    if profile is None:
+        return False
+    if getattr(profile, 'is_sudo', False) or str(getattr(profile, 'username', '') or '').lower() == 'sudo':
+        return True
+
+    key = str(permission_key or NOTIFICATION_STAGE_PERMISSION.get(stage, '') or '').strip()
+    if not key:
+        return False
+
+    from .permissions import (
+        can_access_any_tasks,
+        can_access_dozens_packing,
+        can_access_executive_dashboard,
+        can_access_finished_goods_warehouse,
+        user_has_accounting_access,
+        user_has_hr_access,
+    )
+
+    if key == 'tasks':
+        return can_access_any_tasks(profile)
+    if key == 'hr':
+        return user_has_hr_access(profile)
+    if key == 'accounting':
+        return user_has_accounting_access(profile)
+    if key == 'dozens_packing':
+        return bool(
+            can_access_dozens_packing(profile)
+            or profile.has_perm('assembly_packaging_view')
+            or profile.has_perm('assembly_packaging_edit')
+        )
+    if key == 'finished_goods_warehouse':
+        return can_access_finished_goods_warehouse(profile)
+    if key == 'executive_dashboard':
+        return can_access_executive_dashboard(profile)
+    if key == 'assembly_packaging':
+        return bool(
+            profile.has_perm('assembly_packaging_view')
+            or profile.has_perm('assembly_packaging_edit')
+        )
+    return bool(
+        profile.has_perm(f'{key}_view')
+        or profile.has_perm(f'{key}_edit')
+        or profile.has_perm(key)
+    )
+
+
 def filter_notifications_by_permission(notifications, profile=None):
     """
-    Keeps only the notifications of sections the user may view.
+    Keeps only the notifications of sections the user actually holds permission for.
 
-    ``profile=None`` (طلب بدون توكن معروف) يحافظ على السلوك القديم فيرجع القائمة
-    كاملة، وحساب sudo يرى كل التنبيهات دائماً.
+    حساب sudo يرى كل التنبيهات دائماً، وأي مستخدم عادي يُفلتر بصرامة حسب صلاحيات الأقسام.
     """
     notifications = list(notifications)
     if profile is None:
-        return notifications
+        return []
     if getattr(profile, 'is_sudo', False) or str(getattr(profile, 'username', '')).lower() == 'sudo':
         return notifications
     allowed = []
     for notification in notifications:
-        permission_key = notification.get('permission_key')
-        if not permission_key or profile.has_perm('{}_view'.format(permission_key)):
+        permission_key = notification.get('permission_key') or NOTIFICATION_STAGE_PERMISSION.get(
+            notification.get('stage'), ''
+        )
+        if _profile_has_notification_permission(
+            profile, permission_key, stage=str(notification.get('stage') or '')
+        ):
             allowed.append(notification)
     return allowed
 

@@ -9,6 +9,7 @@ from .throttles import ClientActionRateThrottle
 from .cache_version import (
     attach_etag,
     build_etag,
+    bump_cache_version,
     etag_matches,
     get_cache_version,
     not_modified_response,
@@ -17,29 +18,100 @@ from .cache_version import (
 class NotificationViewSet(viewsets.ViewSet):
     """
     Smart In-App Notifications for Expected Delivery Dates (Printing & Sewing
-    + التشطيب/المكواة/التعبئة/الدست) مع حفظ حالة القراءة والتأجيل لكل مستخدم في قاعدة البيانات.
+    + التشطيب/المكواة/التعبئة/الدست) مع حفظ حالة القراءة والتأجيل والإخفاء الدائم
+    لكل مستخدم (وحساب Sudo) في قاعدة البيانات.
 
     التنبيهات مقيّدة بالصلاحيات: المستخدم لا يستلم إلا تنبيهات الأقسام التي يملك
     صلاحية عرضها (وحساب sudo يرى كل شيء) — بنفس منطق جرس التنبيهات في الواجهة.
     """
     permission_classes = [IsAuthenticatedProfile]
+    lookup_value_regex = r'[^/]+'
+
+    def _owner_key(self, profile) -> str:
+        from .models_tasks import task_user_key
+        return task_user_key(profile) if profile is not None else ''
 
     def _user_notification_states(self, profile):
         if profile is None:
-            return {'readIds': [], 'snoozed': {}}
+            return {'readIds': [], 'dismissedIds': [], 'snoozed': {}}
+        from .models_push import DismissedNotificationKey
         now_dt = timezone.now()
-        read_ids = []
+        read_ids = set()
+        dismissed_ids = set()
         snoozed = {}
         for row in (
             AppNotification.objects.filter(user=profile)
             .exclude(notification_key='')
-            .only('notification_key', 'is_read', 'snoozed_until')
+            .only('notification_key', 'is_read', 'is_dismissed', 'snoozed_until')
         ):
             if row.is_read:
-                read_ids.append(row.notification_key)
+                read_ids.add(row.notification_key)
+            if row.is_dismissed:
+                dismissed_ids.add(row.notification_key)
+                read_ids.add(row.notification_key)
             if row.snoozed_until and row.snoozed_until > now_dt:
                 snoozed[row.notification_key] = row.snoozed_until.isoformat()
-        return {'readIds': read_ids, 'snoozed': snoozed}
+        owner_key = self._owner_key(profile)
+        if owner_key:
+            for d_key in DismissedNotificationKey.objects.filter(
+                owner_key=owner_key
+            ).values_list('notification_key', flat=True):
+                if d_key:
+                    dismissed_ids.add(d_key)
+                    read_ids.add(d_key)
+        return {
+            'readIds': sorted(read_ids),
+            'dismissedIds': sorted(dismissed_ids),
+            'snoozed': snoozed,
+        }
+
+    def _dismiss_single_key(self, profile, raw_key: str, data: dict = None) -> list:
+        """يخفي تنبيهاً واحداً (سواء برقم PK في AppNotification أو بمفتاح نصي) للمستخدم العادي و Sudo."""
+        from .models_push import DismissedNotificationKey
+        data = data if isinstance(data, dict) else {}
+        key = str(raw_key or '').strip()
+        if not key:
+            return []
+        owner_key = self._owner_key(profile)
+        dismissed_keys = set()
+
+        # 1) إذا مُرّر رقم PK لصف AppNotification مملوك للمستخدم
+        if key.isdigit():
+            row = AppNotification.objects.filter(pk=int(key), user=profile).first()
+            if row is not None:
+                row.is_read = True
+                row.is_dismissed = True
+                row.save(update_fields=['is_read', 'is_dismissed'])
+                if row.notification_key:
+                    dismissed_keys.add(row.notification_key)
+                dismissed_keys.add(f'task-notif-{row.pk}')
+                dismissed_keys.add(str(row.pk))
+
+        # 2) معالجة المفتاح النصي (يشمل task-notif-<pk> أو notification_key مباشر أو تنبيهات تلقائية)
+        if key.startswith('task-notif-') and key[len('task-notif-'):].isdigit():
+            pk_val = int(key[len('task-notif-'):])
+            row = AppNotification.objects.filter(pk=pk_val, user=profile).first()
+            if row is not None:
+                row.is_read = True
+                row.is_dismissed = True
+                row.save(update_fields=['is_read', 'is_dismissed'])
+                if row.notification_key:
+                    dismissed_keys.add(row.notification_key)
+
+        matching_rows = AppNotification.objects.filter(user=profile, notification_key=key[:255])
+        if matching_rows.exists():
+            matching_rows.update(is_read=True, is_dismissed=True)
+        dismissed_keys.add(key[:255])
+
+        if owner_key and dismissed_keys:
+            DismissedNotificationKey.objects.bulk_create(
+                [
+                    DismissedNotificationKey(owner_key=owner_key, notification_key=k[:255])
+                    for k in dismissed_keys
+                ],
+                ignore_conflicts=True,
+            )
+        return sorted(dismissed_keys)
 
     def list(self, request):
         ensure_initial_seed()
@@ -62,7 +134,7 @@ class NotificationViewSet(viewsets.ViewSet):
 
         viewer_is_sudo = bool(profile and is_sudo_profile(profile))
         notif_etag = build_etag(
-            'notifs-v2',
+            'notifs-v3',
             profile.pk if profile else 0,
             profile.role_id if profile else 0,
             int(viewer_is_sudo),
@@ -73,13 +145,26 @@ class NotificationViewSet(viewsets.ViewSet):
         if etag_matches(request, notif_etag):
             return not_modified_response(notif_etag)
 
+        states = self._user_notification_states(profile)
+        dismissed_set = set(states['dismissedIds'])
+        snoozed_map = states['snoozed']
+
         notifs = generate_smart_delivery_notifications()
         notifs.extend(generate_assembly_delivery_notifications())
         notifs = filter_notifications_by_permission(notifs, profile)
         notifs.extend(get_user_task_notifications(profile))
+
+        # استبعاد التنبيهات المخفية/الممسوحة نهائياً أو المؤجلة حالياً
+        visible_notifs = []
+        for n in notifs:
+            nid = str(n.get('id') or '')
+            if nid in dismissed_set or nid in snoozed_map:
+                continue
+            visible_notifs.append(n)
+        notifs = visible_notifs
+
         urgency_weights = {'critical': 0, 'overdue': 1, 'today': 2, 'tomorrow': 3}
         notifs.sort(key=lambda n: urgency_weights.get(n.get('urgency'), 4))
-        states = self._user_notification_states(profile)
         resp = Response({
             'notifications': notifs,
             'total_count': len(notifs),
@@ -94,6 +179,95 @@ class NotificationViewSet(viewsets.ViewSet):
     def preferences(self, request):
         profile = resolve_request_user_profile(request)
         return Response(self._user_notification_states(profile))
+
+    @action(detail=True, methods=['post'], url_path='dismiss')
+    def dismiss(self, request, pk=None):
+        """POST /api/notifications/<id>/dismiss/ — إخفاء/مسح تنبيه فردي نهائياً لهذا المستخدم (أو Sudo)."""
+        ensure_initial_seed()
+        profile = resolve_request_user_profile(request)
+        if not profile:
+            return Response({'detail': 'مطلوب تسجيل الدخول'}, status=status.HTTP_401_UNAUTHORIZED)
+        data = request.data if isinstance(request.data, dict) else {}
+        key = str(pk or data.get('notification_key') or data.get('id') or '').strip()
+        if not key:
+            return Response({'detail': 'مفتاح التنبيه مطلوب'}, status=status.HTTP_400_BAD_REQUEST)
+        dismissed_keys = self._dismiss_single_key(profile, key, data)
+        bump_cache_version('notifications', 'state')
+        states = self._user_notification_states(profile)
+        return Response({
+            'ok': True,
+            'dismissed': dismissed_keys,
+            **states,
+        })
+
+    def _handle_dismiss_all(self, request):
+        ensure_initial_seed()
+        profile = resolve_request_user_profile(request)
+        if not profile:
+            return Response({'detail': 'مطلوب تسجيل الدخول'}, status=status.HTTP_401_UNAUTHORIZED)
+        from .models_push import DismissedNotificationKey
+        from .services_tasks import get_user_task_notifications
+
+        data = request.data if isinstance(request.data, dict) else {}
+        owner_key = self._owner_key(profile)
+
+        # 1) تعليم ومسح كل صفوف AppNotification المملوكة للمستخدم
+        user_rows = list(
+            AppNotification.objects.filter(user=profile).values_list('pk', 'notification_key')
+        )
+        AppNotification.objects.filter(user=profile).update(is_read=True, is_dismissed=True)
+
+        keys_to_dismiss = set()
+        for row_pk, row_key in user_rows:
+            if row_key:
+                keys_to_dismiss.add(str(row_key)[:255])
+            else:
+                keys_to_dismiss.add(f'task-notif-{row_pk}')
+
+        # 2) مسح كل التنبيهات التلقائية المشتقة المرئية حالياً لهذا المستخدم على السيرفر
+        derived = generate_smart_delivery_notifications()
+        derived.extend(generate_assembly_delivery_notifications())
+        derived = filter_notifications_by_permission(derived, profile)
+        derived.extend(get_user_task_notifications(profile))
+        for n in derived:
+            nid = str(n.get('id') or '').strip()
+            if nid:
+                keys_to_dismiss.add(nid[:255])
+
+        # 3) مسح أي مفاتيح إضافية مشتقة من الواجهة (مثل تنبيهات خامات التشغيل)
+        extra_keys = data.get('keys') or data.get('notification_keys') or []
+        if isinstance(extra_keys, list):
+            for raw_k in extra_keys[:500]:
+                clean_k = str(raw_k or '').strip()
+                if clean_k:
+                    keys_to_dismiss.add(clean_k[:255])
+
+        if owner_key and keys_to_dismiss:
+            DismissedNotificationKey.objects.bulk_create(
+                [
+                    DismissedNotificationKey(owner_key=owner_key, notification_key=k)
+                    for k in keys_to_dismiss
+                ],
+                ignore_conflicts=True,
+            )
+
+        bump_cache_version('notifications', 'state')
+        states = self._user_notification_states(profile)
+        return Response({
+            'ok': True,
+            'dismissed_count': len(keys_to_dismiss),
+            **states,
+        })
+
+    @action(detail=False, methods=['post'], url_path='dismiss-all')
+    def dismiss_all(self, request):
+        """POST /api/notifications/dismiss-all/ — مسح/تحديد جميع الإشعارات كمقروءة ومخفية بضغطة واحدة."""
+        return self._handle_dismiss_all(request)
+
+    @action(detail=False, methods=['post'], url_path='clear-all')
+    def clear_all(self, request):
+        """POST /api/notifications/clear-all/ — اسم بديل متوافق مع dismiss-all."""
+        return self._handle_dismiss_all(request)
 
     @action(detail=False, methods=['post'], url_path='mark-read')
     def mark_read(self, request):
@@ -121,6 +295,7 @@ class NotificationViewSet(viewsets.ViewSet):
                 'target_name': str(request.data.get('target_name') or '')[:200],
             },
         )
+        bump_cache_version('notifications', 'state')
         notif_title = str(request.data.get('title') or key)[:120]
         log_action(
             request,
@@ -153,6 +328,7 @@ class NotificationViewSet(viewsets.ViewSet):
                 'snoozed_until': until,
             },
         )
+        bump_cache_version('notifications', 'state')
         log_action(
             request,
             section='التنبيهات',
@@ -169,6 +345,7 @@ class NotificationViewSet(viewsets.ViewSet):
         if not profile:
             return Response({'detail': 'مطلوب تسجيل الدخول'}, status=status.HTTP_401_UNAUTHORIZED)
         AppNotification.objects.filter(user=profile).update(snoozed_until=None)
+        bump_cache_version('notifications', 'state')
         log_action(
             request,
             section='التنبيهات',

@@ -86,9 +86,9 @@ export const NOTIFICATION_STAGE_PERMISSION: Record<AppNotification['stage'], str
   finishing: 'assembly_packaging',
   ironing: 'assembly_packaging',
   packaging: 'assembly_packaging',
-  dest: 'assembly_packaging',
+  dest: 'dozens_packing',
   materials: 'assembly_packaging',
-  tasks: 'tasks_delegated'
+  tasks: 'tasks'
 };
 
 export const makeIdempotentRequestId = (prefix: string): string => {
@@ -325,6 +325,8 @@ export interface AppContextType {
   appNotifications: AppNotification[];
   unreadNotificationsCount: number;
   markNotificationRead: (id: string) => void;
+  dismissNotification: (id: string) => void;
+  dismissAllNotifications: () => void;
   snoozeNotification: (id: string, hours: SnoozeHours) => void;
   clearSnoozedNotifications: () => void;
   /** عدد التنبيهات المخفية حالياً بسبب التأجيل (لعرض زر الاستعادة فقط عند الحاجة). */
@@ -403,6 +405,8 @@ export interface AppContextType {
   canDelegateTasks: () => boolean;
   canAccessTasksHub: () => boolean;
   tasksOpenCount: number;
+  tasksActionableCount: number;
+  tasksAutomatedCount: number;
   refreshTasksSummary: () => Promise<void>;
   canViewModelCostingProfitability: () => boolean;
 
@@ -633,6 +637,8 @@ export interface AppContextType {
       target_type?: 'shirt' | 'pants' | 'jacket' | 'single';
       piece_consumption?: number;
       planned_quantity?: number;
+      source_group_id?: string;
+      source_group_name?: string;
       /** عند true لا تُعرض رسالة نجاح فردية (تُستخدم عند الإضافة ضمن مجموعة برسالة ملخّصة). */
       silent?: boolean;
     }
@@ -990,6 +996,9 @@ export interface AppInternalContext extends AppContextType {
   setFlashMessages: React.Dispatch<React.SetStateAction<FlashMessage[]>>;
   readNotificationIds: string[];
   setReadNotificationIds: React.Dispatch<React.SetStateAction<string[]>>;
+  dismissedNotificationIds: string[];
+  setDismissedNotificationIds: React.Dispatch<React.SetStateAction<string[]>>;
+  setServerTaskNotifications: React.Dispatch<React.SetStateAction<AppNotification[]>>;
   snoozedNotifications: Record<string, string>;
   setSnoozedNotifications: React.Dispatch<React.SetStateAction<Record<string, string>>>;
   designModelIdsSet: Set<string>;

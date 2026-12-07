@@ -1328,4 +1328,473 @@ class FinishedGoodsStockViewSet(BasePermViewSet):
             raise
 
 
+# ---------------------------------------------------------------------------
+# مجموعات الإكسسوارات الجاهزة (Accessory Groups) — فحص الاستخدام والحذف الآمن
+# ---------------------------------------------------------------------------
+
+def _load_accessory_groups() -> list:
+    setting = SystemSetting.objects.filter(key='accessory_groups').first()
+    if setting and isinstance(setting.value, dict):
+        raw = setting.value.get('groups')
+        if isinstance(raw, list):
+            return [g for g in raw if isinstance(g, dict)]
+    return []
+
+
+def _find_accessory_group(groups: list, group_id: str):
+    clean_id = str(group_id or '').strip()
+    for g in groups:
+        if str(g.get('id') or '').strip() == clean_id:
+            return g
+    return None
+
+
+def build_accessory_group_usage(group: dict) -> dict:
+    """
+    يبني تقرير الاستخدام الدقيق لمجموعة إكسسوارات محددة عبر جميع الموديلات النشطة
+    (غير المحذوفة) المرتبطة بها عبر `ModelAccessory.source_group_id`.
+    """
+    group_id = str(group.get('id') or '').strip()
+    group_name = str(group.get('name') or group_id).strip()
+    rows = list(
+        ModelAccessory.objects.filter(
+            model__is_deleted=False,
+            source_group_id=group_id,
+        )
+        .select_related('model')
+        .order_by('model__model_code', 'id')
+    )
+
+    models_map = {}
+    models_order = []
+    for m_acc in rows:
+        model = m_acc.model
+        m_pk = model.pk
+        if m_pk not in models_map:
+            m_ext_id = get_ext_id(model)
+            entry = {
+                'model_id': m_ext_id,
+                'model_pk': m_pk,
+                'model_code': model.model_code,
+                'model_name': model.model_type or model.model_code,
+                'stage': model.status or 'مرحلة التصميم',
+                'accessories_count': 0,
+                'has_issued_stock': False,
+                'accessories': [],
+            }
+            models_map[m_pk] = entry
+            models_order.append(entry)
+
+        entry = models_map[m_pk]
+        issued_qty = to_decimal(
+            m_acc.issued_quantity if m_acc.is_issued else Decimal('0'),
+            Decimal('0'),
+            places=3,
+        )
+        entry['accessories_count'] += 1
+        if m_acc.is_issued and issued_qty > 0:
+            entry['has_issued_stock'] = True
+        entry['accessories'].append({
+            'id': get_ext_id(m_acc),
+            'pk': m_acc.pk,
+            'accessory_id': m_acc.accessory_id_ref or '',
+            'accessory_name': m_acc.accessory_name or m_acc.accessory_code or 'إكسسوار',
+            'quantity_per_piece': round(float(m_acc.piece_consumption or 0), 3),
+            'planned_quantity': round(float(m_acc.planned_quantity or 0), 3),
+            'is_issued': bool(m_acc.is_issued),
+            'issued_quantity': round(float(issued_qty), 3),
+            'unit': m_acc.unit or 'قطعة',
+        })
+
+    return {
+        'group_id': group_id,
+        'group_name': group_name,
+        'is_in_use': len(models_order) > 0,
+        'models': models_order,
+    }
+
+
+class AccessoryGroupViewSet(viewsets.ViewSet):
+    """
+    إدارة مجموعات الإكسسوارات الجاهزة مع الحذف الآمن متعدد الموديلات:
+    - GET    /api/accessory-groups/
+    - POST   /api/accessory-groups/
+    - GET    /api/accessory-groups/<id>/
+    - DELETE /api/accessory-groups/<id>/                 (يرجع 409 Conflict مهيكلاً إذا كانت مستخدمة)
+    - GET    /api/accessory-groups/<id>/usage/           (الموديلات المرتبطة وتفاصيل المصروف)
+    - POST   /api/accessory-groups/<id>/resolve-and-delete/ (تنفيذ قرارات كل موديل ذرياً + إرجاع المخزون + AuditLog)
+    """
+
+    permission_classes = [IsAuthenticatedProfile]
+    lookup_value_regex = r'[^/]+'
+
+    def _can_manage(self, profile) -> bool:
+        if profile is None:
+            return False
+        if is_sudo_account(profile):
+            return True
+        return bool(
+            profile.has_perm('manage_permissions')
+            or profile.has_perm('edit_header_settings')
+            or profile.has_perm('edit_message_templates')
+            or profile.has_perm('accessories_warehouse_edit')
+        )
+
+    def _require_manage(self, request):
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        if profile is None:
+            return None, Response({'detail': 'مطلوب تسجيل الدخول'}, status=status.HTTP_401_UNAUTHORIZED)
+        if not self._can_manage(profile):
+            return profile, Response(
+                {'detail': 'ليس لديك صلاحية تعديل أو حذف مجموعات الإكسسوارات.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return profile, None
+
+    def list(self, request):
+        ensure_initial_seed()
+        return Response(_load_accessory_groups())
+
+    def retrieve(self, request, pk=None):
+        ensure_initial_seed()
+        group = _find_accessory_group(_load_accessory_groups(), pk)
+        if group is None:
+            return Response({'detail': 'مجموعة الإكسسوارات غير موجودة.'}, status=status.HTTP_404_NOT_FOUND)
+        return Response(group)
+
+    def create(self, request):
+        ensure_initial_seed()
+        profile, err = self._require_manage(request)
+        if err is not None:
+            return err
+        data = request.data if isinstance(request.data, dict) else {}
+        name = str(data.get('name') or '').strip()
+        if not name:
+            return Response({'detail': 'اسم المجموعة مطلوب.'}, status=status.HTTP_400_BAD_REQUEST)
+        raw_items = data.get('items') if isinstance(data.get('items'), list) else []
+        clean_items = []
+        for entry in raw_items:
+            if not isinstance(entry, dict):
+                continue
+            acc_id = str(entry.get('accessory_id') or '').strip()
+            if not acc_id:
+                continue
+            try:
+                cons = max(0.0, float(entry.get('piece_consumption') or 0))
+            except (TypeError, ValueError):
+                cons = 1.0
+            clean_items.append({'accessory_id': acc_id, 'piece_consumption': cons})
+
+        group_id = str(data.get('id') or '').strip() or generate_client_id('ag')
+        new_group = {
+            'id': group_id,
+            'name': name,
+            'items': clean_items,
+        }
+        desc = str(data.get('description') or '').strip()
+        if desc:
+            new_group['description'] = desc
+
+        from .cache_version import bump_cache_version
+        with transaction.atomic():
+            setting = SystemSetting.objects.select_for_update().filter(key='accessory_groups').first()
+            groups = (
+                list(setting.value.get('groups', []))
+                if setting and isinstance(setting.value, dict) and isinstance(setting.value.get('groups'), list)
+                else []
+            )
+            if _find_accessory_group(groups, group_id) is not None:
+                return Response({'detail': 'معرف المجموعة مستخدم بالفعل.'}, status=status.HTTP_400_BAD_REQUEST)
+            groups.append(new_group)
+            SystemSetting.objects.update_or_create(
+                key='accessory_groups',
+                defaults={'value': {'groups': groups}},
+            )
+        bump_cache_version('state')
+        log_action(
+            request,
+            section='الإعدادات',
+            action_type='create',
+            target_name=name,
+            details=f"أنشأ مجموعة الإكسسوارات الجاهزة «{name}» ({len(clean_items)} عنصر)",
+            user=profile,
+        )
+        return Response(new_group, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['get'], url_path='usage')
+    def usage(self, request, pk=None):
+        """GET /api/accessory-groups/<id>/usage/"""
+        ensure_initial_seed()
+        group = _find_accessory_group(_load_accessory_groups(), pk)
+        if group is None:
+            return Response({'detail': 'مجموعة الإكسسوارات غير موجودة.'}, status=status.HTTP_404_NOT_FOUND)
+        return Response(build_accessory_group_usage(group))
+
+    def destroy(self, request, pk=None):
+        """
+        DELETE /api/accessory-groups/<id>/
+        - إذا كانت المجموعة مستخدمة في أي موديل نشط: يرجع HTTP 409 Conflict مع بيانات الاستخدام كاملة (بدون حذف).
+        - إذا كانت غير مستخدمة: يحذفها بأمان ويسجّل حركة في AuditLog.
+        """
+        ensure_initial_seed()
+        profile, err = self._require_manage(request)
+        if err is not None:
+            return err
+
+        from .cache_version import bump_cache_version
+        with transaction.atomic():
+            setting = SystemSetting.objects.select_for_update().filter(key='accessory_groups').first()
+            groups = (
+                list(setting.value.get('groups', []))
+                if setting and isinstance(setting.value, dict) and isinstance(setting.value.get('groups'), list)
+                else []
+            )
+            target = _find_accessory_group(groups, pk)
+            if target is None:
+                return Response({'detail': 'مجموعة الإكسسوارات غير موجودة.'}, status=status.HTTP_404_NOT_FOUND)
+
+            usage_payload = build_accessory_group_usage(target)
+            if usage_payload['is_in_use']:
+                return Response(
+                    {
+                        'detail': (
+                            f"هذه المجموعة «{usage_payload['group_name']}» مستخدمة في "
+                            f"{len(usage_payload['models'])} موديل ولا يمكن حذفها مباشرة."
+                        ),
+                        'code': 'accessory_group_in_use',
+                        **usage_payload,
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            group_id = usage_payload['group_id']
+            group_name = usage_payload['group_name']
+            updated_groups = [g for g in groups if str(g.get('id') or '').strip() != group_id]
+            SystemSetting.objects.update_or_create(
+                key='accessory_groups',
+                defaults={'value': {'groups': updated_groups}},
+            )
+
+        bump_cache_version('state')
+        log_action(
+            request,
+            section='الإعدادات',
+            action_type='delete',
+            target_name=group_name,
+            details=f"حذف مجموعة الإكسسوارات «{group_name}» (غير مستخدمة في أي موديل)",
+            changes=[
+                {'field': 'accessory_group', 'label': 'المجموعة المحذوفة', 'old': group_name, 'new': 'محذوفة'},
+            ],
+            user=profile,
+        )
+        return Response({
+            'status': 'deleted',
+            'group_id': group_id,
+            'group_name': group_name,
+            'accessory_groups': updated_groups,
+        })
+
+    @action(detail=True, methods=['post'], url_path='resolve-and-delete')
+    def resolve_and_delete(self, request, pk=None):
+        """
+        POST /api/accessory-groups/<id>/resolve-and-delete/
+        Accepts: { "resolutions": [{ "model_id": "...", "action": "detach_keep_accessories" | "remove_and_refund" }] }
+        """
+        ensure_initial_seed()
+        profile, err = self._require_manage(request)
+        if err is not None:
+            return err
+
+        data = request.data if isinstance(request.data, dict) else {}
+        raw_resolutions = data.get('resolutions')
+        if not isinstance(raw_resolutions, list):
+            return Response(
+                {'detail': 'يجب إرسال قائمة resolutions تحدد الإجراء لكل موديل مرتبط بالمجموعة.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        allowed_actions = {'detach_keep_accessories', 'remove_and_refund'}
+        parsed_resolutions = {}
+        for item in raw_resolutions:
+            if not isinstance(item, dict):
+                return Response({'detail': 'صيغة resolutions غير صالحة.'}, status=status.HTTP_400_BAD_REQUEST)
+            m_ref = str(item.get('model_id') or '').strip()
+            act = str(item.get('action') or '').strip()
+            if not m_ref or act not in allowed_actions:
+                return Response(
+                    {
+                        'detail': 'كل عنصر في resolutions يجب أن يحتوي على model_id وإجراء صالح (detach_keep_accessories أو remove_and_refund).'
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            parsed_resolutions[m_ref] = act
+
+        from .cache_version import bump_cache_version
+        from .views_models import _apply_post_issue_accessory_stock_delta
+
+        actor_name = safe_actor_name(profile, fallback='مسؤول الإعدادات')
+        detached_models = []
+        removed_models = []
+        total_refunded_qty = Decimal('0')
+        audit_changes = []
+
+        with transaction.atomic():
+            setting = SystemSetting.objects.select_for_update().filter(key='accessory_groups').first()
+            groups = (
+                list(setting.value.get('groups', []))
+                if setting and isinstance(setting.value, dict) and isinstance(setting.value.get('groups'), list)
+                else []
+            )
+            target = _find_accessory_group(groups, pk)
+            if target is None:
+                return Response({'detail': 'مجموعة الإكسسوارات غير موجودة.'}, status=status.HTTP_404_NOT_FOUND)
+
+            group_id = str(target.get('id') or '').strip()
+            group_name = str(target.get('name') or group_id).strip()
+
+            # قفل صفوف ModelAccessory المرتبطة بالمجموعة بدون أي join قابل للـ NULL (آمن تماماً على PostgreSQL)
+            locked_m_accs = list(
+                ModelAccessory.objects.select_for_update(of=('self',))
+                .filter(model__is_deleted=False, source_group_id=group_id)
+                .order_by('id')
+            )
+
+            model_pks = sorted({ma.model_id for ma in locked_m_accs})
+            locked_models = {
+                m.pk: m
+                for m in ModelItem.objects.select_for_update().filter(pk__in=model_pks).order_by('pk')
+            }
+
+            accs_by_model = {}
+            for ma in locked_m_accs:
+                accs_by_model.setdefault(ma.model_id, []).append(ma)
+
+            # التحقق الصارم من وجود قرار صريح لكل موديل مرتبط قبل تنفيذ أي تعديل
+            model_actions = {}
+            missing_models = []
+            for m_pk in model_pks:
+                model = locked_models[m_pk]
+                ext_id = get_ext_id(model)
+                chosen = (
+                    parsed_resolutions.get(ext_id)
+                    or parsed_resolutions.get(str(model.pk))
+                    or (parsed_resolutions.get(str(model.client_id)) if model.client_id else None)
+                )
+                if not chosen:
+                    missing_models.append({'model_id': ext_id, 'model_code': model.model_code})
+                else:
+                    model_actions[m_pk] = chosen
+
+            if missing_models:
+                return Response(
+                    {
+                        'detail': 'يجب تحديد إجراء واضح لكل موديل مرتبط بهذه المجموعة قبل إتمام الحذف.',
+                        'missing_models': missing_models,
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            for m_pk in model_pks:
+                model = locked_models[m_pk]
+                m_accs = accs_by_model.get(m_pk, [])
+                chosen_action = model_actions[m_pk]
+
+                if chosen_action == 'detach_keep_accessories':
+                    for m_acc in m_accs:
+                        m_acc.source_group_id = ''
+                        m_acc.source_group_name = ''
+                        m_acc.save(update_fields=['source_group_id', 'source_group_name'])
+                    detached_models.append({
+                        'model_id': get_ext_id(model),
+                        'model_code': model.model_code,
+                        'accessories_count': len(m_accs),
+                    })
+                    audit_changes.append({
+                        'field': f'model_{model.pk}',
+                        'label': f'موديل {model.model_code}',
+                        'old': f'مرتبط بمجموعة {group_name} ({len(m_accs)} إكسسوار)',
+                        'new': 'فك الربط وإبقاء الإكسسوارات كإكسسوارات منفصلة',
+                    })
+                else:  # remove_and_refund
+                    model_refunded_qty = Decimal('0')
+                    for m_acc in m_accs:
+                        acc_label = m_acc.accessory_name or m_acc.accessory_code or 'إكسسوار'
+                        if m_acc.is_issued:
+                            refund_qty = to_decimal(
+                                m_acc.issued_quantity if m_acc.issued_quantity else m_acc.planned_quantity,
+                                Decimal('0'),
+                                places=3,
+                            )
+                            acc_wh = (
+                                resolve_by_id(Accessory, m_acc.accessory_id_ref)
+                                if m_acc.accessory_id_ref
+                                else None
+                            )
+                            if acc_wh is not None and refund_qty > 0:
+                                locked_acc = Accessory.objects.select_for_update().get(pk=acc_wh.pk)
+                                _apply_post_issue_accessory_stock_delta(
+                                    model=model,
+                                    acc_item=locked_acc,
+                                    delta_qty=-refund_qty,
+                                    acc_label=acc_label,
+                                    old_qty=refund_qty,
+                                    new_qty=Decimal('0'),
+                                    reason=f'حذف مجموعة الإكسسوارات ({group_name}) وإرجاع المستهلك للمخزن',
+                                    user_name=actor_name,
+                                )
+                                model_refunded_qty += refund_qty
+                                total_refunded_qty += refund_qty
+                        m_acc.delete()
+
+                    removed_models.append({
+                        'model_id': get_ext_id(model),
+                        'model_code': model.model_code,
+                        'accessories_removed': len(m_accs),
+                        'refunded_quantity': float(model_refunded_qty),
+                    })
+                    audit_changes.append({
+                        'field': f'model_{model.pk}',
+                        'label': f'موديل {model.model_code}',
+                        'old': f'مرتبط بمجموعة {group_name} ({len(m_accs)} إكسسوار)',
+                        'new': (
+                            f'إزالة الإكسسوارات وإرجاع {float(model_refunded_qty):g} للمخزن'
+                            if model_refunded_qty > 0
+                            else 'إزالة الإكسسوارات وتحرير الحجز'
+                        ),
+                    })
+
+            sync_reserved_quantities()
+
+            updated_groups = [g for g in groups if str(g.get('id') or '').strip() != group_id]
+            SystemSetting.objects.update_or_create(
+                key='accessory_groups',
+                defaults={'value': {'groups': updated_groups}},
+            )
+
+        bump_cache_version('state')
+        log_action(
+            request,
+            section='الإعدادات',
+            action_type='delete',
+            target_name=group_name,
+            details=(
+                f"حذف مجموعة الإكسسوارات «{group_name}» مع معالجة {len(model_pks)} موديل: "
+                f"فك ربط {len(detached_models)} موديل، وإزالة/إرجاع {len(removed_models)} موديل "
+                f"(إجمالي المرتجع للمخزن: {float(total_refunded_qty):g})"
+            ),
+            changes=audit_changes,
+            user=profile,
+        )
+        return Response({
+            'status': 'deleted',
+            'group_id': group_id,
+            'group_name': group_name,
+            'detached_models': detached_models,
+            'removed_models': removed_models,
+            'total_refunded_quantity': float(total_refunded_qty),
+            'accessory_groups': updated_groups,
+        })
+
+
+
 

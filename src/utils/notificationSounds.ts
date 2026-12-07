@@ -55,7 +55,8 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: UserNotificationPreference = {
   buzz_sound: 'classic_ring',
   volume: 85,
   show_in_app_toasts: true,
-  push_enabled: true
+  push_enabled: true,
+  include_automated_in_task_badge: false
 };
 
 const VALID_SOUND_KEYS = new Set<NotificationSoundKey>(
@@ -94,6 +95,10 @@ export function normalizeNotificationPreferences(
       raw?.push_enabled !== undefined
         ? Boolean(raw.push_enabled)
         : DEFAULT_NOTIFICATION_PREFERENCES.push_enabled,
+    include_automated_in_task_badge:
+      raw?.include_automated_in_task_badge !== undefined
+        ? Boolean(raw.include_automated_in_task_badge)
+        : DEFAULT_NOTIFICATION_PREFERENCES.include_automated_in_task_badge,
     updated_at: raw?.updated_at ?? null
   };
 }

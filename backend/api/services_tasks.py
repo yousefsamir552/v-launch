@@ -278,9 +278,11 @@ def create_task_notification(
     if urgency not in ('critical', 'overdue', 'today', 'tomorrow'):
         urgency = 'today'
     try:
+        from .models_push import DismissedNotificationKey
+        clean_key = str(notification_key)[:255]
         notif, _ = AppNotification.objects.update_or_create(
             user=recipient,
-            notification_key=str(notification_key)[:255],
+            notification_key=clean_key,
             defaults={
                 'title': str(title or '')[:255],
                 'message': str(message or ''),
@@ -290,9 +292,16 @@ def create_task_notification(
                 'target_name': str(target_name or '')[:200],
                 'expected_date': expected_date,
                 'is_read': False,
+                'is_dismissed': False,
                 'snoozed_until': None,
             },
         )
+        owner_k = task_user_key(recipient)
+        if owner_k and clean_key:
+            DismissedNotificationKey.objects.filter(
+                owner_key=owner_k,
+                notification_key=clean_key,
+            ).delete()
         return notif
     except Exception:
         logger.warning('Failed to create task notification (key=%s)', notification_key, exc_info=True)
@@ -482,27 +491,40 @@ def get_user_task_notifications(profile) -> list:
     """يرجع إشعارات المهام المحفوظة للمستخدم (AppNotification stage='tasks') لدمجها في جرس التنبيهات."""
     if profile is None:
         return []
+    from .models_push import DismissedNotificationKey
+    from .permissions import can_access_any_tasks
+    if not can_access_any_tasks(profile):
+        return []
     now = timezone.now()
+    owner_k = task_user_key(profile)
+    dismissed_keys = set(
+        DismissedNotificationKey.objects.filter(owner_key=owner_k).values_list('notification_key', flat=True)
+    ) if owner_k else set()
     rows = (
-        AppNotification.objects.filter(user=profile, stage='tasks')
+        AppNotification.objects.filter(user=profile, stage='tasks', is_dismissed=False)
         .select_related('model')
         .order_by('-created_at', '-id')[:40]
     )
     out = []
     for row in rows:
-        if row.is_read:
+        if row.is_read or row.is_dismissed:
             continue
         if row.snoozed_until and row.snoozed_until > now:
+            continue
+        notif_key = row.notification_key or f'task-notif-{row.pk}'
+        if notif_key in dismissed_keys or str(row.pk) in dismissed_keys:
             continue
         model_code = row.model.model_code if row.model else 'مهمة'
         model_ext_id = (row.model.client_id or str(row.model_id)) if row.model else ''
         out.append({
-            'id': row.notification_key or f'task-notif-{row.pk}',
+            'id': notif_key,
+            'db_id': row.pk,
             'title': row.title,
             'message': row.message,
             'urgency': row.urgency or 'today',
             'stage': 'tasks',
             'kind': 'task',
+            'permission_key': 'tasks',
             'model_code': model_code,
             'model_id': model_ext_id,
             'source_name': row.target_name or 'قائمة المهام',

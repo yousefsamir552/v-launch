@@ -85,7 +85,8 @@ export const Navbar: React.FC<NavbarProps> = ({
     canAccessAccountingCustomers,
     canAccessAccountingInvoices,
     canAccessTasksHub,
-    tasksOpenCount,
+    tasksActionableCount,
+    tasksAutomatedCount,
     canViewModelCostingProfitability,
     canManageHR,
     canAccessHRSection,
@@ -93,7 +94,8 @@ export const Navbar: React.FC<NavbarProps> = ({
     globalSettings,
     appNotifications,
     unreadNotificationsCount,
-    markNotificationRead,
+    dismissNotification,
+    dismissAllNotifications,
     snoozeNotification,
     clearSnoozedNotifications,
     snoozedNotificationsCount,
@@ -111,8 +113,16 @@ export const Navbar: React.FC<NavbarProps> = ({
     openChatModal,
     closeChatModal
   } = useChat();
-  const { openNotificationSettings } = useNotificationCenter();
+  const { preferences: notifPreferences, openNotificationSettings } = useNotificationCenter();
   const { isDark, toggleTheme } = useTheme();
+  const includeAutomatedInTaskBadge = Boolean(notifPreferences.include_automated_in_task_badge);
+  const sidebarTasksBadgeCount = includeAutomatedInTaskBadge
+    ? tasksActionableCount + tasksAutomatedCount
+    : tasksActionableCount;
+  const showAutomatedTasksDot = !includeAutomatedInTaskBadge && tasksAutomatedCount > 0;
+  const tasksTooltipLabel = showAutomatedTasksDot
+    ? `قائمة المهام (${toLatinDigits(sidebarTasksBadgeCount)} مهام فعلية • ${toLatinDigits(tasksAutomatedCount)} تنبيه تلقائي)`
+    : 'قائمة المهام';
   const unreadMessagesCount = chatUnreadCount > 0 ? chatUnreadCount : legacyUnreadMessagesCount;
   const setMessagesModalOpen = (open: boolean) => {
     if (open) openChatModal();
@@ -740,6 +750,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         icon: any;
         color: string;
         alertCount?: number;
+        secondaryMutedDot?: boolean;
         accent?: 'blue' | 'emerald' | 'purple' | 'slate';
       }>;
     }> = [];
@@ -750,6 +761,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       icon: any;
       color: string;
       alertCount?: number;
+      secondaryMutedDot?: boolean;
       accent?: 'blue' | 'emerald' | 'purple' | 'slate';
     }> = [];
 
@@ -759,10 +771,11 @@ export const Navbar: React.FC<NavbarProps> = ({
         items: [
           {
             id: 'tasks',
-            label: 'قائمة المهام',
+            label: tasksTooltipLabel,
             icon: ListTodo,
             color: 'text-indigo-600 dark:text-[#8ab4f8]',
-            alertCount: tasksOpenCount,
+            alertCount: sidebarTasksBadgeCount,
+            secondaryMutedDot: showAutomatedTasksDot,
             accent: 'blue'
           }
         ]
@@ -864,7 +877,9 @@ export const Navbar: React.FC<NavbarProps> = ({
     canAccessSettings,
     canRollbackModelStage,
     canAccessTasksHub,
-    tasksOpenCount
+    sidebarTasksBadgeCount,
+    showAutomatedTasksDot,
+    tasksTooltipLabel
   ]);
 
   const userInitial = (currentUser?.real_name || currentUser?.username || 'U')
@@ -911,14 +926,22 @@ export const Navbar: React.FC<NavbarProps> = ({
                     ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
                     : 'bg-indigo-50/80 dark:bg-[#28292c] border-indigo-200/80 dark:border-[#3c4043] text-indigo-700 dark:text-[#8ab4f8] hover:bg-indigo-100 dark:hover:bg-[#333539]'
                 }`}
-                title="قائمة المهام"
+                title={tasksTooltipLabel}
                 aria-label="قائمة المهام"
               >
                 <ListTodo className="w-4 h-4" />
-                {tasksOpenCount > 0 && (
+                {sidebarTasksBadgeCount > 0 && (
                   <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 bg-indigo-600 dark:bg-[#8ab4f8] text-white dark:text-[#131314] rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white dark:ring-[#1e1f20]">
-                    {toLatinDigits(tasksOpenCount > 99 ? '99+' : tasksOpenCount)}
+                    {toLatinDigits(sidebarTasksBadgeCount > 99 ? '99+' : sidebarTasksBadgeCount)}
                   </span>
+                )}
+                {showAutomatedTasksDot && (
+                  <span
+                    className={`absolute ${
+                      sidebarTasksBadgeCount > 0 ? '-bottom-0.5 -end-0.5' : '-top-0.5 -end-0.5'
+                    } w-2 h-2 rounded-full bg-slate-400 dark:bg-[#8e918f] ring-2 ring-white dark:ring-[#1e1f20]`}
+                    title={`${toLatinDigits(tasksAutomatedCount)} تنبيه تلقائي`}
+                  />
                 )}
               </button>
             )}
@@ -992,8 +1015,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               <Bell className="w-4 h-4" />
               {unreadNotificationsCount > 0 && (
-                <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black flex items-center justify-center animate-pulse">
-                  {unreadNotificationsCount}
+                <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center animate-pulse">
+                  {toLatinDigits(unreadNotificationsCount)}
                 </span>
               )}
             </button>
@@ -1067,14 +1090,22 @@ export const Navbar: React.FC<NavbarProps> = ({
                     ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
                     : 'bg-indigo-50/80 dark:bg-[#28292c] border-indigo-200/80 dark:border-[#3c4043] text-indigo-700 dark:text-[#8ab4f8] hover:bg-indigo-100 dark:hover:bg-[#333539]'
                 }`}
-                title="قائمة المهام"
+                title={tasksTooltipLabel}
                 aria-label="قائمة المهام"
               >
                 <ListTodo className="w-4 h-4" />
-                {tasksOpenCount > 0 && (
+                {sidebarTasksBadgeCount > 0 && (
                   <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 bg-indigo-600 dark:bg-[#8ab4f8] text-white dark:text-[#131314] rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white dark:ring-[#1e1f20]">
-                    {toLatinDigits(tasksOpenCount > 99 ? '99+' : tasksOpenCount)}
+                    {toLatinDigits(sidebarTasksBadgeCount > 99 ? '99+' : sidebarTasksBadgeCount)}
                   </span>
+                )}
+                {showAutomatedTasksDot && (
+                  <span
+                    className={`absolute ${
+                      sidebarTasksBadgeCount > 0 ? '-bottom-0.5 -end-0.5' : '-top-0.5 -end-0.5'
+                    } w-2 h-2 rounded-full bg-slate-400 dark:bg-[#8e918f] ring-2 ring-white dark:ring-[#1e1f20]`}
+                    title={`${toLatinDigits(tasksAutomatedCount)} تنبيه تلقائي`}
+                  />
                 )}
               </button>
             )}
@@ -1122,8 +1153,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               <Bell className="w-4 h-4" />
               {unreadNotificationsCount > 0 && (
-                <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black flex items-center justify-center animate-pulse">
-                  {unreadNotificationsCount}
+                <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center animate-pulse">
+                  {toLatinDigits(unreadNotificationsCount)}
                 </span>
               )}
             </button>
@@ -1244,8 +1275,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           >
             <Bell className="w-4 h-4" />
             {unreadNotificationsCount > 0 && (
-              <span className="absolute -top-1 -end-1 min-w-[17px] h-[17px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black flex items-center justify-center animate-pulse">
-                {unreadNotificationsCount}
+              <span className="absolute -top-1 -end-1 min-w-[17px] h-[17px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center animate-pulse">
+                {toLatinDigits(unreadNotificationsCount)}
               </span>
             )}
           </button>
@@ -1255,7 +1286,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={() => handleNavClick('tasks')}
-              onMouseEnter={(e) => showRailTooltip(e, 'قائمة المهام')}
+              onMouseEnter={(e) => showRailTooltip(e, tasksTooltipLabel)}
               onMouseLeave={hideRailTooltip}
               aria-label="قائمة المهام"
               className={`relative w-10 h-10 rounded-2xl flex items-center justify-center transition cursor-pointer shrink-0 border ${
@@ -1265,10 +1296,17 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
             >
               <ListTodo className="w-4 h-4" />
-              {tasksOpenCount > 0 && (
+              {sidebarTasksBadgeCount > 0 && (
                 <span className="absolute -top-1 -end-1 min-w-[17px] h-[17px] px-1 bg-indigo-600 dark:bg-[#8ab4f8] text-white dark:text-[#131314] rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white dark:ring-[#1e1f20]">
-                  {toLatinDigits(tasksOpenCount > 99 ? '99+' : tasksOpenCount)}
+                  {toLatinDigits(sidebarTasksBadgeCount > 99 ? '99+' : sidebarTasksBadgeCount)}
                 </span>
+              )}
+              {showAutomatedTasksDot && (
+                <span
+                  className={`absolute ${
+                    sidebarTasksBadgeCount > 0 ? '-bottom-0.5 -end-0.5' : '-top-0.5 -end-0.5'
+                  } w-2 h-2 rounded-full bg-slate-400 dark:bg-[#8e918f] ring-2 ring-white dark:ring-[#1e1f20]`}
+                />
               )}
             </button>
           )}
@@ -1380,8 +1418,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           >
             <Bell className="w-4 h-4" />
             {unreadNotificationsCount > 0 && (
-              <span className="absolute -top-1 -end-1 min-w-[15px] h-[15px] px-0.5 bg-rose-600 text-white rounded-full text-[9px] font-black flex items-center justify-center animate-pulse">
-                {unreadNotificationsCount}
+              <span className="absolute -top-1 -end-1 min-w-[15px] h-[15px] px-0.5 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center animate-pulse">
+                {toLatinDigits(unreadNotificationsCount)}
               </span>
             )}
           </button>
@@ -1469,6 +1507,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                         ) : (
                           <span className="absolute -top-0.5 -end-0.5 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white dark:ring-slate-900" />
                         ))}
+                      {item.secondaryMutedDot && (
+                        <span
+                          className={`absolute ${
+                            (item.alertCount || 0) > 0 ? '-bottom-0.5 -end-0.5' : '-top-0.5 -end-0.5'
+                          } w-2 h-2 rounded-full bg-slate-400 dark:bg-[#8e918f] ring-2 ring-white dark:ring-[#1e1f20]`}
+                        />
+                      )}
                     </button>
                   );
                 })}
@@ -1666,7 +1711,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             {/* Square قائمة المهام (Tasks Hub) Shortcut */}
             {canAccessTasksHub() && (
-              <Tooltip label="قائمة المهام" placement="bottom">
+              <Tooltip label={tasksTooltipLabel} placement="bottom">
                 <button
                   type="button"
                   onClick={() => handleNavClick('tasks')}
@@ -1678,10 +1723,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                   }`}
                 >
                   <ListTodo className="w-5 h-5" />
-                  {tasksOpenCount > 0 && (
+                  {sidebarTasksBadgeCount > 0 && (
                     <span className="absolute -top-1.5 -end-1.5 min-w-[18px] h-[18px] px-1 bg-indigo-600 dark:bg-[#8ab4f8] text-white dark:text-[#131314] rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white dark:ring-[#1e1f20]">
-                      {toLatinDigits(tasksOpenCount > 99 ? '99+' : tasksOpenCount)}
+                      {toLatinDigits(sidebarTasksBadgeCount > 99 ? '99+' : sidebarTasksBadgeCount)}
                     </span>
+                  )}
+                  {showAutomatedTasksDot && (
+                    <span
+                      className={`absolute ${
+                        sidebarTasksBadgeCount > 0 ? '-bottom-0.5 -end-0.5' : '-top-1 -end-1'
+                      } w-2.5 h-2.5 rounded-full bg-slate-400 dark:bg-[#8e918f] ring-2 ring-white dark:ring-[#1e1f20]`}
+                    />
                   )}
                 </button>
               </Tooltip>
@@ -2059,17 +2111,29 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </h4>
               </div>
               <div className="flex items-center gap-1 shrink-0">
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                  {appNotifications.length} إشعار
+                <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                  {toLatinDigits(appNotifications.length)} إشعار
                 </span>
-                <button
-                  type="button"
-                  onClick={clearSnoozedNotifications}
-                  title="استعادة كل التنبيهات المؤجلة"
-                  className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition cursor-pointer"
-                >
-                  ↺ استعادة ({snoozedNotificationsCount})
-                </button>
+                {snoozedNotificationsCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearSnoozedNotifications}
+                    title="استعادة كل التنبيهات المؤجلة"
+                    className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition cursor-pointer"
+                  >
+                    ↺ استعادة ({toLatinDigits(snoozedNotificationsCount)})
+                  </button>
+                )}
+                {appNotifications.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={dismissAllNotifications}
+                    title="مسح وتحديد جميع الإشعارات كمقروءة"
+                    className="text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 hover:bg-rose-100 dark:hover:bg-rose-900/60 transition cursor-pointer"
+                  >
+                    مسح الكل
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -2096,7 +2160,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <div
                       key={notif.id}
                       onClick={() => {
-                        markNotificationRead(notif.id);
+                        dismissNotification(notif.id);
                         if (notif.kind === 'task' || notif.stage === 'tasks') {
                           setCurrentTab('tasks');
                         } else if (notif.kind === 'material' || notif.stage === 'materials') {
@@ -2129,35 +2193,49 @@ export const Navbar: React.FC<NavbarProps> = ({
                           : 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-950 dark:text-blue-100 hover:bg-blue-100 dark:hover:bg-blue-900/50'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-1 flex-wrap">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-black text-[10px] ${
-                            isCritical
-                              ? 'bg-purple-700 text-white animate-pulse'
-                              : isOverdue
-                              ? 'bg-rose-600 text-white animate-pulse'
-                              : isToday
-                              ? 'bg-amber-500 text-white'
-                              : 'bg-indigo-600 text-white'
-                          }`}
+                      <div className="flex items-start justify-between gap-1.5">
+                        <div className="flex items-center gap-1 flex-wrap min-w-0 flex-1">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-black text-[10px] ${
+                              isCritical
+                                ? 'bg-purple-700 text-white animate-pulse'
+                                : isOverdue
+                                ? 'bg-rose-600 text-white animate-pulse'
+                                : isToday
+                                ? 'bg-amber-500 text-white'
+                                : 'bg-indigo-600 text-white'
+                            }`}
+                          >
+                            {isCritical && <AlertCircle className="w-3 h-3" />}
+                            {isOverdue && <AlertCircle className="w-3 h-3" />}
+                            {isToday && <Clock className="w-3 h-3" />}
+                            {!isCritical && !isOverdue && !isToday && (
+                              <Calendar className="w-3 h-3" />
+                            )}
+                            <span>{notif.title}</span>
+                          </span>
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
+                            {notif.kind === 'task'
+                              ? notif.model_code
+                                ? `مهمة • ${toLatinDigits(notif.model_code)}`
+                                : 'مهمة'
+                              : notif.kind === 'material'
+                              ? `خامة: ${notif.model_code}`
+                              : `موديل ${toLatinDigits(notif.model_code)}`}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            dismissNotification(notif.id);
+                          }}
+                          title="إخفاء / مسح الإشعار"
+                          aria-label="إخفاء الإشعار"
+                          className="p-1 rounded-lg bg-white/80 dark:bg-[#28292c] border border-slate-200/80 dark:border-[#3c4043] text-slate-500 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-300 dark:hover:border-rose-700 transition cursor-pointer shrink-0"
                         >
-                          {isCritical && <AlertCircle className="w-3 h-3" />}
-                          {isOverdue && <AlertCircle className="w-3 h-3" />}
-                          {isToday && <Clock className="w-3 h-3" />}
-                          {!isCritical && !isOverdue && !isToday && (
-                            <Calendar className="w-3 h-3" />
-                          )}
-                          <span>{notif.title}</span>
-                        </span>
-                        <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
-                          {notif.kind === 'task'
-                            ? notif.model_code
-                              ? `مهمة • ${toLatinDigits(notif.model_code)}`
-                              : 'مهمة'
-                            : notif.kind === 'material'
-                            ? `خامة: ${notif.model_code}`
-                            : `موديل ${toLatinDigits(notif.model_code)}`}
-                        </span>
+                          <X className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                       <p className="font-bold text-slate-800 dark:text-slate-200 text-[11px] leading-relaxed">
                         {notif.message}

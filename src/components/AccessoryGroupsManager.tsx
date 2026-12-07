@@ -1,19 +1,31 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { api } from '../api/client';
 import {
+  AlertTriangle,
   Check,
   Layers,
+  Loader2,
   Package,
   Pencil,
   Plus,
+  RotateCcw,
   Save,
   Search,
   Star,
   Trash2,
+  Unlink,
   X
 } from 'lucide-react';
-import { AccessoryGroup, AccessoryGroupItem, AccessoryItem } from '../types';
+import {
+  AccessoryGroup,
+  AccessoryGroupItem,
+  AccessoryGroupResolutionAction,
+  AccessoryGroupUsageResponse,
+  AccessoryItem
+} from '../types';
 import { ThumbImage } from './ZoomableImage';
+import { toLatinDigits } from '../utils/latinDigits';
 
 interface AccessoryGroupsManagerProps {
   /** هل المودال مفتوح؟ */
@@ -88,6 +100,7 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
     globalSettings,
     accessoryItems,
     updateGlobalSettings,
+    refreshState,
     addFlashMessage,
     canEditHeaderSettings,
     canEditMessageTemplates
@@ -97,6 +110,15 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
   const [groups, setGroups] = useState<AccessoryGroup[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+
+  // حالة الحذف الآمن لمجموعات الإكسسوارات (فحص الاستخدام + نافذة التأكيد / نافذة حل التعارض متعدد الموديلات)
+  const [checkingGroupId, setCheckingGroupId] = useState<string | null>(null);
+  const [simpleDeleteTarget, setSimpleDeleteTarget] = useState<AccessoryGroup | null>(null);
+  const [resolutionUsage, setResolutionUsage] = useState<AccessoryGroupUsageResponse | null>(null);
+  const [modelResolutions, setModelResolutions] = useState<
+    Record<string, AccessoryGroupResolutionAction>
+  >({});
+  const [deletingGroup, setDeletingGroup] = useState(false);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [favoritesSearch, setFavoritesSearch] = useState('');
@@ -111,6 +133,13 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
   const [splitTotal, setSplitTotal] = useState('1');
 
   const canSave = canEditHeaderSettings() || canEditMessageTemplates();
+
+  const persistedGroupIds = useMemo(() => {
+    const raw = Array.isArray(globalSettings.accessory_groups)
+      ? globalSettings.accessory_groups
+      : [];
+    return new Set(raw.map((g) => g.id));
+  }, [globalSettings.accessory_groups]);
 
   const accById = useMemo(() => {
     const map = new Map<string, AccessoryItem>();
@@ -129,15 +158,25 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
     );
   }, [open, globalSettings]);
 
-  // إغلاق المودال بمفتاح Escape.
+  // إغلاق المودال بمفتاح Escape (يغلق نافذة الحذف/التعارض الفرعية أولاً قبل إغلاق المدير).
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key !== 'Escape' || deletingGroup) return;
+      if (resolutionUsage) {
+        setResolutionUsage(null);
+        setModelResolutions({});
+        return;
+      }
+      if (simpleDeleteTarget) {
+        setSimpleDeleteTarget(null);
+        return;
+      }
+      onClose();
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [open, onClose]);
+  }, [open, onClose, resolutionUsage, simpleDeleteTarget, deletingGroup]);
 
   const pickerItems = useMemo(
     () => accessoryItems.filter((item) => accessoryMatches(item, itemSearch)),
@@ -257,9 +296,150 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
     closeEditor();
   };
 
-  const removeGroup = (id: string) => {
-    if (!window.confirm('حذف هذه المجموعة نهائياً؟')) return;
-    setGroups((prev) => prev.filter((group) => group.id !== id));
+  const openResolutionModal = (usage: AccessoryGroupUsageResponse) => {
+    const initial: Record<string, AccessoryGroupResolutionAction> = {};
+    (usage.models || []).forEach((m) => {
+      initial[m.model_id] = 'detach_keep_accessories';
+    });
+    setSimpleDeleteTarget(null);
+    setModelResolutions(initial);
+    setResolutionUsage(usage);
+  };
+
+  const applyActionToAllModels = (action: AccessoryGroupResolutionAction) => {
+    if (!resolutionUsage) return;
+    const next: Record<string, AccessoryGroupResolutionAction> = {};
+    resolutionUsage.models.forEach((m) => {
+      next[m.model_id] = action;
+    });
+    setModelResolutions(next);
+  };
+
+  /**
+   * فحص استخدام المجموعة من السيرفر قبل أي حذف (ممنوع الإزالة التفاؤلية قبل تأكيد الباك إند).
+   */
+  const initiateGroupDelete = async (group: AccessoryGroup) => {
+    if (checkingGroupId || deletingGroup) return;
+    if (!canSave) {
+      addFlashMessage('ليس لديك صلاحية حذف مجموعات الإكسسوارات.', 'danger');
+      return;
+    }
+    // مجموعة مسودة محلية لم تُحفظ بعد في السيرفر
+    if (!persistedGroupIds.has(group.id)) {
+      setSimpleDeleteTarget(group);
+      return;
+    }
+
+    setCheckingGroupId(group.id);
+    try {
+      const usage = await api.getAccessoryGroupUsage(group.id);
+      if (usage?.is_in_use && Array.isArray(usage.models) && usage.models.length > 0) {
+        openResolutionModal(usage);
+      } else {
+        setSimpleDeleteTarget(group);
+      }
+    } catch (err: any) {
+      addFlashMessage(
+        err?.message || 'تعذّر فحص ارتباطات مجموعة الإكسسوارات. يرجى المحاولة مرة أخرى.',
+        'danger'
+      );
+    } finally {
+      setCheckingGroupId(null);
+    }
+  };
+
+  /** تأكيد حذف مجموعة غير مستخدمة نهائياً من الباك إند (بدون حذف تفاؤلي). */
+  const confirmSimpleDelete = async () => {
+    if (!simpleDeleteTarget || deletingGroup) return;
+    const target = simpleDeleteTarget;
+
+    if (!persistedGroupIds.has(target.id)) {
+      setGroups((prev) => prev.filter((g) => g.id !== target.id));
+      setSimpleDeleteTarget(null);
+      addFlashMessage(`تمت إزالة المسودة «${target.name}» بنجاح`, 'success');
+      return;
+    }
+
+    setDeletingGroup(true);
+    try {
+      const res = await api.deleteAccessoryGroup(target.id);
+      if (Array.isArray(res?.accessory_groups)) {
+        setGroups(res.accessory_groups);
+      } else {
+        setGroups((prev) => prev.filter((g) => g.id !== target.id));
+      }
+      setSimpleDeleteTarget(null);
+      await refreshState();
+      addFlashMessage(`تم حذف مجموعة الإكسسوارات «${target.name}» نهائياً بنجاح`, 'success');
+    } catch (err: any) {
+      if (err?.status === 409 && err?.data?.is_in_use && Array.isArray(err?.data?.models)) {
+        openResolutionModal(err.data as AccessoryGroupUsageResponse);
+        addFlashMessage(
+          err?.message || 'هذه المجموعة أصبحت مستخدمة في موديلات؛ يرجى تحديد الإجراء لكل موديل.',
+          'warning'
+        );
+      } else {
+        addFlashMessage(err?.message || 'تعذّر حذف مجموعة الإكسسوارات من الخادم.', 'danger');
+      }
+    } finally {
+      setDeletingGroup(false);
+    }
+  };
+
+  /** تنفيذ قرارات كل موديل (فك الربط أو الإزالة وإرجاع المخزون ذرياً) ثم حذف المجموعة. */
+  const confirmResolveAndDelete = async () => {
+    if (!resolutionUsage || deletingGroup) return;
+    const missing = resolutionUsage.models.filter((m) => !modelResolutions[m.model_id]);
+    if (missing.length > 0) {
+      addFlashMessage('يرجى تحديد إجراء لكل موديل متأثر قبل إتمام الحذف.', 'warning');
+      return;
+    }
+
+    setDeletingGroup(true);
+    try {
+      const resolutions = resolutionUsage.models.map((m) => ({
+        model_id: m.model_id,
+        action: modelResolutions[m.model_id]
+      }));
+      const res = await api.resolveAndDeleteAccessoryGroup(
+        resolutionUsage.group_id,
+        resolutions
+      );
+      if (Array.isArray(res?.accessory_groups)) {
+        setGroups(res.accessory_groups);
+      } else {
+        setGroups((prev) => prev.filter((g) => g.id !== resolutionUsage.group_id));
+      }
+      const detachedCount = Array.isArray(res?.detached_models) ? res.detached_models.length : 0;
+      const removedCount = Array.isArray(res?.removed_models) ? res.removed_models.length : 0;
+      const refundedTotal = Number(res?.total_refunded_quantity || 0);
+      const summaryParts: string[] = [];
+      if (detachedCount > 0) {
+        summaryParts.push(`إبقاء إكسسوارات ${toLatinDigits(detachedCount)} موديل منفصلة`);
+      }
+      if (removedCount > 0) {
+        summaryParts.push(
+          refundedTotal > 0
+            ? `إزالة من ${toLatinDigits(removedCount)} موديل وإرجاع ${toLatinDigits(fmtNum(refundedTotal))} للمخزن`
+            : `إزالة الإكسسوارات من ${toLatinDigits(removedCount)} موديل`
+        );
+      }
+      setResolutionUsage(null);
+      setModelResolutions({});
+      await refreshState();
+      addFlashMessage(
+        `تم حذف مجموعة «${res?.group_name || resolutionUsage.group_name}» بنجاح` +
+          (summaryParts.length > 0 ? ` (${summaryParts.join(' • ')})` : ''),
+        'success'
+      );
+    } catch (err: any) {
+      addFlashMessage(
+        err?.message || 'تعذّر تنفيذ الحذف الآمن للمجموعة. لم يتم تعديل أي بيانات.',
+        'danger'
+      );
+    } finally {
+      setDeletingGroup(false);
+    }
   };
 
   const toggleFavorite = (accessoryId: string) => {
@@ -629,11 +809,16 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
                             </button>
                             <button
                               type="button"
-                              onClick={() => removeGroup(group.id)}
-                              className="w-7 h-7 rounded-lg bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800/60 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950/70 flex items-center justify-center cursor-pointer"
+                              disabled={checkingGroupId === group.id || deletingGroup}
+                              onClick={() => initiateGroupDelete(group)}
+                              className="w-7 h-7 rounded-lg bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800/60 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950/70 flex items-center justify-center cursor-pointer disabled:opacity-50"
                               title="حذف"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              {checkingGroupId === group.id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="w-3.5 h-3.5" />
+                              )}
                             </button>
                           </div>
                         </div>
@@ -758,6 +943,321 @@ export const AccessoryGroupsManager: React.FC<AccessoryGroupsManagerProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Confirmation Modal for Unused Accessory Group Deletion */}
+      {simpleDeleteTarget && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center p-3 sm:p-4 bg-slate-900/70 dark:bg-black/75 backdrop-blur-xs animate-in fade-in"
+          onClick={() => !deletingGroup && setSimpleDeleteTarget(null)}
+        >
+          <div
+            className="bg-white dark:bg-[#1e1f20] rounded-2xl w-full max-w-md border border-slate-200 dark:border-[#3c4043] shadow-2xl p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+            dir="rtl"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5 text-rose-600 dark:text-rose-400" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h4 className="font-black text-sm text-slate-900 dark:text-[#e3e3e3]">
+                  حذف المجموعة نهائياً؟
+                </h4>
+                <p className="text-xs text-slate-600 dark:text-[#c4c7c5] mt-1 leading-relaxed">
+                  هل أنت متأكد من حذف مجموعة{' '}
+                  <strong className="text-slate-900 dark:text-[#e3e3e3]">
+                    «{simpleDeleteTarget.name}»
+                  </strong>{' '}
+                  ({toLatinDigits(simpleDeleteTarget.items.length)} عنصر)؟ هذه المجموعة غير
+                  مرتبطة بأي موديل نشط حالياً.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-[#3c4043]">
+              <button
+                type="button"
+                disabled={deletingGroup}
+                onClick={() => setSimpleDeleteTarget(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#333539] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                disabled={deletingGroup}
+                onClick={confirmSimpleDelete}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {deletingGroup ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>جارٍ الحذف...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>حذف المجموعة نهائياً</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Per-Model Resolution Modal for In-Use Accessory Group Deletion */}
+      {resolutionUsage && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center p-2 sm:p-4 bg-slate-900/70 dark:bg-black/75 backdrop-blur-xs animate-in fade-in"
+          onClick={() => {
+            if (!deletingGroup) {
+              setResolutionUsage(null);
+              setModelResolutions({});
+            }
+          }}
+        >
+          <div
+            className="bg-white dark:bg-[#1e1f20] rounded-3xl w-[95vw] sm:w-full max-w-3xl max-h-[88vh] flex flex-col border border-slate-200 dark:border-[#3c4043] shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+            dir="rtl"
+          >
+            {/* Header */}
+            <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-[#3c4043] bg-amber-50/80 dark:bg-[#28292c] flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700/60 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5 text-amber-700 dark:text-amber-300" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="font-black text-sm sm:text-base text-slate-900 dark:text-[#e3e3e3]">
+                    هذه المجموعة مستخدمة في {toLatinDigits(resolutionUsage.models.length)} موديل
+                  </h4>
+                  <p className="text-xs text-slate-600 dark:text-[#c4c7c5] mt-0.5 leading-relaxed">
+                    مجموعة{' '}
+                    <strong className="text-slate-900 dark:text-[#e3e3e3]">
+                      «{resolutionUsage.group_name}»
+                    </strong>{' '}
+                    مرتبطة بالموديلات التالية. حدد الإجراء المناسب لكل موديل قبل حذف المجموعة.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={deletingGroup}
+                onClick={() => {
+                  setResolutionUsage(null);
+                  setModelResolutions({});
+                }}
+                className="w-8 h-8 rounded-full bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] text-slate-500 dark:text-[#c4c7c5] hover:bg-slate-100 dark:hover:bg-[#333539] flex items-center justify-center cursor-pointer shrink-0 disabled:opacity-50"
+                title="إغلاق"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Bulk Quick Selector */}
+            <div className="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#131314] flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-black text-slate-700 dark:text-[#e3e3e3]">
+                تطبيق على جميع الموديلات:
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={deletingGroup}
+                  onClick={() => applyActionToAllModels('detach_keep_accessories')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-[#28292c] border border-indigo-300 dark:border-[#8ab4f8]/50 text-indigo-700 dark:text-[#8ab4f8] hover:bg-indigo-50 dark:hover:bg-[#333539] text-[11px] font-black transition cursor-pointer disabled:opacity-50"
+                >
+                  <Unlink className="w-3.5 h-3.5" />
+                  <span>إبقاء الإكسسوارات منفصلة للجميع</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={deletingGroup}
+                  onClick={() => applyActionToAllModels('remove_and_refund')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-[#28292c] border border-rose-300 dark:border-rose-700/70 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-[11px] font-black transition cursor-pointer disabled:opacity-50"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>إزالة وإرجاع المستهلك للمخزن للجميع</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Affected Models List */}
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3">
+              {resolutionUsage.models.map((mod) => {
+                const selected = modelResolutions[mod.model_id];
+                return (
+                  <div
+                    key={mod.model_id}
+                    className="rounded-2xl border border-slate-200 dark:border-[#3c4043] bg-slate-50/70 dark:bg-[#28292c] p-3.5 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 flex-wrap min-w-0">
+                        <span className="font-mono text-xs font-black px-2 py-0.5 rounded-lg bg-indigo-100 dark:bg-[#8ab4f8]/15 text-indigo-800 dark:text-[#8ab4f8] border border-indigo-200 dark:border-[#8ab4f8]/30">
+                          {toLatinDigits(mod.model_code)}
+                        </span>
+                        <span className="text-xs font-black text-slate-900 dark:text-[#e3e3e3]">
+                          {mod.model_name}
+                        </span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] text-slate-600 dark:text-[#c4c7c5]">
+                          {mod.stage}
+                        </span>
+                        <span className="text-[10px] font-bold font-mono text-slate-500 dark:text-[#8e918f]">
+                          ({toLatinDigits(mod.accessories_count)} إكسسوار)
+                        </span>
+                      </div>
+
+                      {mod.has_issued_stock ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700/70">
+                          <AlertTriangle className="w-3 h-3" />
+                          <span>تم صرف رصيد فعلي من المخزن</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-[#1e1f20] text-slate-600 dark:text-[#c4c7c5] border border-slate-200 dark:border-[#3c4043]">
+                          محجوز فقط (لم يُصرف بعد)
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Linked accessories summary chips */}
+                    <div className="flex flex-wrap gap-1.5">
+                      {mod.accessories.map((acc) => (
+                        <span
+                          key={acc.id}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] text-[10px] font-bold text-slate-700 dark:text-[#c4c7c5]"
+                        >
+                          <span>{acc.accessory_name}</span>
+                          <span className="font-mono text-slate-400">·</span>
+                          <span className="font-mono text-indigo-700 dark:text-[#8ab4f8]">
+                            {toLatinDigits(fmtNum(acc.quantity_per_piece))}/قطعة
+                          </span>
+                          {acc.is_issued && acc.issued_quantity > 0 && (
+                            <span className="font-mono text-amber-700 dark:text-amber-300">
+                              (مصروف: {toLatinDigits(fmtNum(acc.issued_quantity))} {acc.unit})
+                            </span>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+
+                    {/* Per-model 2-option choice */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={deletingGroup}
+                        onClick={() =>
+                          setModelResolutions((prev) => ({
+                            ...prev,
+                            [mod.model_id]: 'detach_keep_accessories'
+                          }))
+                        }
+                        className={`p-2.5 rounded-xl border text-start transition cursor-pointer flex items-start gap-2.5 ${
+                          selected === 'detach_keep_accessories'
+                            ? 'bg-indigo-50 dark:bg-[#8ab4f8]/15 border-indigo-500 dark:border-[#8ab4f8] ring-1 ring-indigo-500/30 dark:ring-[#8ab4f8]/30'
+                            : 'bg-white dark:bg-[#1e1f20] border-slate-200 dark:border-[#3c4043] hover:border-slate-300 dark:hover:border-slate-600'
+                        }`}
+                      >
+                        <span
+                          className={`mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                            selected === 'detach_keep_accessories'
+                              ? 'border-indigo-600 dark:border-[#8ab4f8]'
+                              : 'border-slate-300 dark:border-slate-600'
+                          }`}
+                        >
+                          {selected === 'detach_keep_accessories' && (
+                            <span className="w-2 h-2 rounded-full bg-indigo-600 dark:bg-[#8ab4f8]" />
+                          )}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-xs font-black text-slate-900 dark:text-[#e3e3e3]">
+                            إبقاء الإكسسوارات في الموديل كإكسسوارات منفصلة
+                          </p>
+                          <p className="text-[10px] text-slate-500 dark:text-[#8e918f] mt-0.5">
+                            فك ارتباطها بالمجموعة فقط دون أي تعديل على مخزن الإكسسوارات.
+                          </p>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={deletingGroup}
+                        onClick={() =>
+                          setModelResolutions((prev) => ({
+                            ...prev,
+                            [mod.model_id]: 'remove_and_refund'
+                          }))
+                        }
+                        className={`p-2.5 rounded-xl border text-start transition cursor-pointer flex items-start gap-2.5 ${
+                          selected === 'remove_and_refund'
+                            ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-500 dark:border-rose-500 ring-1 ring-rose-500/30'
+                            : 'bg-white dark:bg-[#1e1f20] border-slate-200 dark:border-[#3c4043] hover:border-slate-300 dark:hover:border-slate-600'
+                        }`}
+                      >
+                        <span
+                          className={`mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                            selected === 'remove_and_refund'
+                              ? 'border-rose-600 dark:border-rose-400'
+                              : 'border-slate-300 dark:border-slate-600'
+                          }`}
+                        >
+                          {selected === 'remove_and_refund' && (
+                            <span className="w-2 h-2 rounded-full bg-rose-600 dark:bg-rose-400" />
+                          )}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-xs font-black text-slate-900 dark:text-[#e3e3e3]">
+                            إزالة الإكسسوارات من الموديل وإرجاع المستهلك للمخزن
+                          </p>
+                          <p className="text-[10px] text-slate-500 dark:text-[#8e918f] mt-0.5">
+                            {mod.has_issued_stock
+                              ? 'يحذفها من الموديل ويعيد الكميات المصروفة ذرياً لمخزن الإكسسوارات مع سجل حركة.'
+                              : 'يحذفها من الموديل ويحرّر الكميات المحجوزة تلقائياً.'}
+                          </p>
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Footer */}
+            <div className="p-4 border-t border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#131314] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingGroup}
+                onClick={() => {
+                  setResolutionUsage(null);
+                  setModelResolutions({});
+                }}
+                className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#333539] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                إلغاء (إبقاء المجموعة)
+              </button>
+              <button
+                type="button"
+                disabled={
+                  deletingGroup ||
+                  resolutionUsage.models.some((m) => !modelResolutions[m.model_id])
+                }
+                onClick={confirmResolveAndDelete}
+                className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black inline-flex items-center justify-center gap-2 shadow-sm transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {deletingGroup ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>جارٍ التنفيذ وحذف المجموعة...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-4 h-4" />
+                    <span>تنفيذ وحذف المجموعة</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -5,7 +5,7 @@ from .views import (
     RoleViewSet, UserProfileViewSet, SizeDefViewSet, SupplierViewSet,
     WorkshopViewSet,
     FabricViewSet, FabricColorViewSet, FabricTransactionViewSet,
-    AccessoryTypeViewSet, AccessoryViewSet, AccessoryTransactionViewSet,
+    AccessoryTypeViewSet, AccessoryGroupViewSet, AccessoryViewSet, AccessoryTransactionViewSet,
     PurchaseRequestViewSet,
     FactoryBrandViewSet,
     ModelItemViewSet, ModelRequirementViewSet, ModelAccessoryViewSet,
@@ -83,6 +83,7 @@ router.register(r'fabrics', FabricViewSet)
 router.register(r'fabric-colors', FabricColorViewSet)
 router.register(r'fabric-transactions', FabricTransactionViewSet)
 router.register(r'accessory-types', AccessoryTypeViewSet)
+router.register(r'accessory-groups', AccessoryGroupViewSet, basename='accessory-groups')
 router.register(r'accessories', AccessoryViewSet)
 router.register(r'accessory-transactions', AccessoryTransactionViewSet)
 router.register(r'purchase-requests', PurchaseRequestViewSet)

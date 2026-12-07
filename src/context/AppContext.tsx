@@ -168,9 +168,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [flashMessages, setFlashMessages] = useState<FlashMessage[]>([]);
   const [readNotificationIds, setReadNotificationIds] = useState<string[]>([]);
+  const [dismissedNotificationIds, setDismissedNotificationIds] = useState<string[]>([]);
   // Snoozed notifications: map of notification id → ISO date-time until it stays hidden (persisted in DB AppNotification).
   const [snoozedNotifications, setSnoozedNotifications] = useState<Record<string, string>>({});
   const [tasksOpenCount, setTasksOpenCount] = useState<number>(0);
+  const [tasksActionableCount, setTasksActionableCount] = useState<number>(0);
+  const [tasksAutomatedCount, setTasksAutomatedCount] = useState<number>(0);
   const [serverTaskNotifications, setServerTaskNotifications] = useState<AppNotification[]>([]);
 
   /**
@@ -241,9 +244,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     (text: string, type: 'success' | 'danger' | 'warning' | 'info' = 'success') => {
       const id = 'flash-' + Date.now() + Math.random().toString(36).slice(2, 6);
       setFlashMessages((prev) => [...prev, { id, type, text }]);
+      const durationMs = type === 'danger' ? 6000 : 4500;
       setTimeout(() => {
         removeFlashMessage(id);
-      }, 4500);
+      }, durationMs);
     },
     [removeFlashMessage]
   );
@@ -397,6 +401,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       clearAllViewCache();
       clearApiEtagCache();
       lastStateObjRef.current = null;
+      if (nextId) {
+        try {
+          const rawLocal = localStorage.getItem(`joneer_dismissed_notifications_${nextId}`);
+          const parsedLocal = rawLocal ? JSON.parse(rawLocal) : [];
+          setDismissedNotificationIds(Array.isArray(parsedLocal) ? parsedLocal : []);
+        } catch {
+          setDismissedNotificationIds([]);
+        }
+      } else {
+        setDismissedNotificationIds([]);
+      }
     }
   }, [currentUser?.id]);
 
@@ -420,6 +435,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setReadNotificationIds(
             Array.isArray(state.notificationStates.readIds) ? state.notificationStates.readIds : []
           );
+          if (Array.isArray(state.notificationStates.dismissedIds)) {
+            setDismissedNotificationIds((prev) =>
+              Array.from(new Set([...prev, ...state.notificationStates.dismissedIds]))
+            );
+          }
           setSnoozedNotifications(
             state.notificationStates.snoozed && typeof state.notificationStates.snoozed === 'object'
               ? state.notificationStates.snoozed
@@ -631,7 +651,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setInternalMessages([]);
     setAuditLogs([]);
     setReadNotificationIds([]);
+    setDismissedNotificationIds([]);
     setSnoozedNotifications({});
+    setTasksOpenCount(0);
+    setTasksActionableCount(0);
+    setTasksAutomatedCount(0);
+    setServerTaskNotifications([]);
   }, [setCurrentUser]);
 
   const logAction = useCallback(
@@ -1111,7 +1136,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [currentUser, addFlashMessage]
   );
 
-  const baseCtx: any = { currentUser, setCurrentUser, setCurrentUserState, isLoadingState, setIsLoadingState, globalSettings, setGlobalSettings, roles, setRoles, users, setUsers, onlineUsers, setOnlineUsers, sizeDefs, setSizeDefs, suppliers, setSuppliers, workshops, setWorkshops, factories, setFactories, fabrics, setFabrics, fabricColorsRaw, setFabricColors, fabricColors, fabricTransactions, setFabricTransactions, models, setModels, requirements, setRequirements, accessories, setAccessories, accessoryTypes, setAccessoryTypes, accessoryItemsRaw, setAccessoryItems, accessoryItems, accessoryTransactions, setAccessoryTransactions, purchaseRequests, setPurchaseRequests, cuttingRecords, setCuttingRecords, qcRecords, setQcRecords, printDispatches, setPrintDispatches, sewingDispatches, setSewingDispatches, packagingRequirements, setPackagingRequirements, finishingRecords, setFinishingRecords, assemblyStageRecords, setAssemblyStageRecords, workshopEvaluations, setWorkshopEvaluations, submitWorkshopEvaluation, packagingMaterialRules, setPackagingMaterialRules, internalMessages, setInternalMessages, auditLogs, setAuditLogs, flashMessages, setFlashMessages, readNotificationIds, setReadNotificationIds, snoozedNotifications, setSnoozedNotifications, designModelIdsSet, removeFlashMessage, addFlashMessage, refreshState, login, logout, logAction, updateGlobalSettings, formatSupplierWhatsappMessage, openWhatsAppOrder, addModelTimelineEvent, sendInternalMessage, markMessageRead, normalizePartKey, getModelParts, getModelColorList, getModelSizeList, getPackagingRequirement, getPartStages, isPackagingReady };
+  const baseCtx: any = { currentUser, setCurrentUser, setCurrentUserState, isLoadingState, setIsLoadingState, globalSettings, setGlobalSettings, roles, setRoles, users, setUsers, onlineUsers, setOnlineUsers, sizeDefs, setSizeDefs, suppliers, setSuppliers, workshops, setWorkshops, factories, setFactories, fabrics, setFabrics, fabricColorsRaw, setFabricColors, fabricColors, fabricTransactions, setFabricTransactions, models, setModels, requirements, setRequirements, accessories, setAccessories, accessoryTypes, setAccessoryTypes, accessoryItemsRaw, setAccessoryItems, accessoryItems, accessoryTransactions, setAccessoryTransactions, purchaseRequests, setPurchaseRequests, cuttingRecords, setCuttingRecords, qcRecords, setQcRecords, printDispatches, setPrintDispatches, sewingDispatches, setSewingDispatches, packagingRequirements, setPackagingRequirements, finishingRecords, setFinishingRecords, assemblyStageRecords, setAssemblyStageRecords, workshopEvaluations, setWorkshopEvaluations, submitWorkshopEvaluation, packagingMaterialRules, setPackagingMaterialRules, internalMessages, setInternalMessages, auditLogs, setAuditLogs, flashMessages, setFlashMessages, readNotificationIds, setReadNotificationIds, dismissedNotificationIds, setDismissedNotificationIds, setServerTaskNotifications, snoozedNotifications, setSnoozedNotifications, designModelIdsSet, removeFlashMessage, addFlashMessage, refreshState, login, logout, logAction, updateGlobalSettings, formatSupplierWhatsappMessage, openWhatsAppOrder, addModelTimelineEvent, sendInternalMessage, markMessageRead, normalizePartKey, getModelParts, getModelColorList, getModelSizeList, getPackagingRequirement, getPartStages, isPackagingReady };
   const permHelpers = buildPermissionHelpers(baseCtx);
   const { getUserPermissionsObject, hasSpecificPermission, hasPermission, ASSEMBLY_ACCESS_KEYS, hasAssemblyPackagingAccess, canManagePermissions, canManageUsers, canManageSuppliers, canManageSizes, canViewAuditLogs, canViewGlobalSettings, canEditHeaderSettings, canEditMessageTemplates, canAccessSettings, isCurrentUserSudo, canAccessHRSection, canManageHR, canAccessReadinessStage, canAccessAnyReadiness, canViewPreviousModels, canCustomizeNavigation, canRollbackModelStage, canAccessModelSecondaryRequirements, canAccessDozensPacking, canAccessFinishedGoodsWarehouse, canManageFinishedGoodsPrices, canViewFinishedGoodsPrices, canManageFactories, canAccessAccountingCustomers, canAccessAccountingInvoices, canCancelAccountingInvoice, canAccessAccounting, canAccessExecutiveDashboard, canAccessTasksPersonal, canAccessTasksAutomated, canAccessTasksDelegated, canDelegateTasks, canAccessTasksHub, canViewModelCostingProfitability, currentUserRank, visibleRankLevels, visibleRankOptions, rankLabelFor, isRankVisibleToActor, clampRankToVisible, getEffectiveDelegatablePermissions, canDelegatePermission, getRoleEnabledPermissionKeys, isRoleAssignable, getCreatedDescendants, canAddDesignNotes, canAddCuttingNotes, canAddQCBeforePrintNotes, canAddQCAfterPrintNotes, canAddSewingNotes, canAddPrintingNotes, canViewFabricPrices, canEditFabricPrices, canViewAccessoryPrices, canEditAccessoryPrices, canViewPrintingPrices, canEditPrintingPrices, canViewPrintingCosts, canEditPrintingCosts, canViewSewingPrices, canEditSewingPrices, canViewAssemblyPrices, canEditAssemblyPrices, canSendWhatsApp, canSendMessages } = permHelpers;
 
@@ -1120,6 +1145,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const refreshTasksSummary = useCallback(async () => {
     if (!currentUser) {
       setTasksOpenCount(0);
+      setTasksActionableCount(0);
+      setTasksAutomatedCount(0);
       setServerTaskNotifications([]);
       return;
     }
@@ -1127,15 +1154,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (canAccessTasks) {
       try {
         const res = await api.getTasksSummary();
-        setTasksOpenCount(Number(res?.total_open_count || 0));
+        const personalOpen = Number(res?.personal_open_count || 0);
+        const delegatedOpen = Number(res?.delegated_open_count || 0);
+        const actionable =
+          res?.actionable_open_count !== undefined
+            ? Number(res.actionable_open_count || 0)
+            : personalOpen + delegatedOpen;
+        const automated = Number(res?.automated_open_count || 0);
+        setTasksActionableCount(actionable);
+        setTasksAutomatedCount(automated);
+        setTasksOpenCount(Number(res?.total_open_count ?? actionable + automated));
       } catch {
         // Silent fallback if user lacks tasks permission or network hiccups
       }
     } else {
       setTasksOpenCount(0);
+      setTasksActionableCount(0);
+      setTasksAutomatedCount(0);
     }
     try {
       const notifRes = await api.getNotifications();
+      if (notifRes?.states) {
+        if (Array.isArray(notifRes.states.readIds)) {
+          setReadNotificationIds(notifRes.states.readIds);
+        }
+        if (Array.isArray(notifRes.states.dismissedIds)) {
+          setDismissedNotificationIds((prev) =>
+            Array.from(new Set([...prev, ...notifRes.states.dismissedIds]))
+          );
+        }
+        if (notifRes.states.snoozed && typeof notifRes.states.snoozed === 'object') {
+          setSnoozedNotifications(notifRes.states.snoozed);
+        }
+      }
       const taskNotifs = (notifRes?.notifications || []).filter(
         (n: any) => n?.stage === 'tasks' || n?.kind === 'task'
       );
@@ -1149,6 +1200,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     if (!currentUser) {
       setTasksOpenCount(0);
+      setTasksActionableCount(0);
+      setTasksAutomatedCount(0);
       setServerTaskNotifications([]);
       return;
     }
@@ -1262,9 +1315,68 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const { modelCodeOf, exportDesignModelsCsv, exportFabricTransactionsCsv, exportAccessoryTransactionsCsv, exportProductionWarehouseCsv, exportPrintDispatchesCsv, exportSewingDispatchesCsv, exportAssemblyPackagingCsv, exportPackagingMaterialsCsv, exportSuppliersCsv, exportWorkshopsCsv, exportAuditLogsCsv, buildHRSectionsSheets, exportHRSectionsZip, exportFullBackupZip } = buildExportActions(fullCtx);
   const { addPrintDispatch, updateDispatchStatus, skipPrintToSewing, dispatchModelToSewing, receiveModelFromSewing, finishSewingToQC, finishQCToProduction } = buildPrintSewingActions(fullCtx);
   const { setPackagingStep, startFinishing, receiveFinishing, startIroning, receiveIroning, ASSEMBLY_STAGE_STATUS_MAP, ASSEMBLY_STAGE_NEXT_STATUS_MAP, startAssemblyStage, receiveAssemblyStage, savePackagingMaterialRule, deletePackagingMaterialRule, recordPackagingMaterialTransaction } = buildAssemblyActions(fullCtx);
-  const { addSizeDef, addSupplier, updateSizeDef, deleteSizeDef, updateSupplier, deleteSupplier, addWorkshop, updateWorkshop, deleteWorkshop, addFactory, updateFactory, deleteFactory, addUser, toggleUserActive, updateUserPermissionsAndPassword, deleteUser, markNotificationRead, snoozeNotification, clearSnoozedNotifications } = buildSettingsUsersActions(fullCtx);
+  const { addSizeDef, addSupplier, updateSizeDef, deleteSizeDef, updateSupplier, deleteSupplier, addWorkshop, updateWorkshop, deleteWorkshop, addFactory, updateFactory, deleteFactory, addUser, toggleUserActive, updateUserPermissionsAndPassword, deleteUser, markNotificationRead, dismissNotification, snoozeNotification, clearSnoozedNotifications } = buildSettingsUsersActions(fullCtx);
+
+  const canViewNotificationStage = useCallback(
+    (stage?: AppNotification['stage'] | string, permissionKey?: string): boolean => {
+      const isSudo =
+        Boolean(currentUser?.is_sudo) || currentUser?.username?.toLowerCase() === 'sudo';
+      if (isSudo) return true;
+      const key = String(permissionKey || '').trim();
+      const stg = String(stage || '').trim();
+      if (stg === 'tasks' || key === 'tasks') return canAccessTasksHub();
+      if (stg === 'printing' || key === 'printing') return hasPermission('printing');
+      if (stg === 'sewing' || key === 'sewing') return hasPermission('sewing');
+      if (stg === 'dest' || stg === 'dozens' || key === 'dozens_packing') {
+        return canAccessDozensPacking() || hasAssemblyPackagingAccess();
+      }
+      if (
+        stg === 'finishing' ||
+        stg === 'ironing' ||
+        stg === 'packaging' ||
+        stg === 'materials' ||
+        key === 'assembly_packaging'
+      ) {
+        return hasAssemblyPackagingAccess();
+      }
+      if (key === 'hr' || stg === 'hr') return canManageHR();
+      if (key === 'accounting' || stg === 'accounting') return canAccessAccounting();
+      if (key === 'finished_goods_warehouse' || stg === 'finished_goods') {
+        return canAccessFinishedGoodsWarehouse();
+      }
+      if (key === 'executive_dashboard' || stg === 'executive') {
+        return canAccessExecutiveDashboard();
+      }
+      if (key) {
+        return hasPermission(key as SystemSectionKey);
+      }
+      return false;
+    },
+    [
+      currentUser,
+      roles,
+      canAccessTasksHub,
+      hasPermission,
+      canAccessDozensPacking,
+      hasAssemblyPackagingAccess,
+      canManageHR,
+      canAccessAccounting,
+      canAccessFinishedGoodsWarehouse,
+      canAccessExecutiveDashboard
+    ]
+  );
+
   const appNotifications = useMemo<AppNotification[]>(() => {
-    const built = buildAppNotifications({ printDispatches, sewingDispatches, finishingRecords, assemblyStageRecords, packagingMaterialRules, models, readNotificationIds });
+    const built = buildAppNotifications({
+      printDispatches,
+      sewingDispatches,
+      finishingRecords,
+      assemblyStageRecords,
+      packagingMaterialRules,
+      models,
+      readNotificationIds,
+      canViewStage: (stage) => canViewNotificationStage(stage)
+    });
     if (!serverTaskNotifications.length) return built;
     const seen = new Set(built.map((n) => n.id));
     const merged = [...built];
@@ -1277,35 +1389,84 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     });
     return merged;
-  }, [printDispatches, sewingDispatches, finishingRecords, assemblyStageRecords, packagingMaterialRules, models, readNotificationIds, serverTaskNotifications]);
+  }, [
+    printDispatches,
+    sewingDispatches,
+    finishingRecords,
+    assemblyStageRecords,
+    packagingMaterialRules,
+    models,
+    readNotificationIds,
+    serverTaskNotifications,
+    canViewNotificationStage
+  ]);
+
+  const dismissedSet = useMemo(() => new Set(dismissedNotificationIds), [dismissedNotificationIds]);
 
   const visibleAppNotifications = useMemo<AppNotification[]>(() => {
-    const isSudo =
-      Boolean(currentUser?.is_sudo) || currentUser?.username?.toLowerCase() === 'sudo';
     const now = Date.now();
     return appNotifications.filter((notif) => {
+      if (dismissedSet.has(notif.id)) return false;
       const until = snoozedNotifications[notif.id];
       if (until && new Date(until).getTime() > now) return false;
-      if (isSudo) return true;
-      if (!notif.permission_key) return true;
-      return hasPermission(notif.permission_key as SystemSectionKey);
+      return canViewNotificationStage(notif.stage, notif.permission_key);
     });
-  }, [appNotifications, snoozedNotifications, currentUser, roles]);
+  }, [appNotifications, dismissedSet, snoozedNotifications, canViewNotificationStage]);
+
+  const dismissAllNotifications = useCallback(() => {
+    const keysToDismiss = visibleAppNotifications.map((n) => n.id).filter(Boolean);
+    setReadNotificationIds((prev) => Array.from(new Set([...prev, ...keysToDismiss])));
+    setDismissedNotificationIds((prev) => {
+      const merged = Array.from(new Set([...prev, ...keysToDismiss]));
+      try {
+        const storageKey = currentUser?.id
+          ? `joneer_dismissed_notifications_${currentUser.id}`
+          : 'joneer_dismissed_notifications';
+        localStorage.setItem(storageKey, JSON.stringify(merged.slice(-500)));
+      } catch {
+        // ignore storage errors
+      }
+      return merged;
+    });
+    setServerTaskNotifications([]);
+    api
+      .dismissAllNotifications(keysToDismiss)
+      .then((res) => {
+        if (res && Array.isArray(res.readIds)) {
+          setReadNotificationIds(res.readIds);
+        }
+        if (res && Array.isArray(res.dismissedIds)) {
+          setDismissedNotificationIds((prev) => {
+            const merged = Array.from(new Set([...prev, ...res.dismissedIds]));
+            try {
+              const storageKey = currentUser?.id
+                ? `joneer_dismissed_notifications_${currentUser.id}`
+                : 'joneer_dismissed_notifications';
+              localStorage.setItem(storageKey, JSON.stringify(merged.slice(-500)));
+            } catch {
+              // ignore
+            }
+            return merged;
+          });
+        }
+      })
+      .catch(() => {});
+  }, [visibleAppNotifications, currentUser?.id]);
 
   const unreadNotificationsCount = useMemo(() => {
-    return visibleAppNotifications.filter(
-      (n) => n.urgency === 'overdue' || n.urgency === 'critical' || !n.is_read
-    ).length;
+    return visibleAppNotifications.filter((n) => !n.is_read || n.urgency === 'overdue' || n.urgency === 'critical').length;
   }, [visibleAppNotifications]);
 
   /** عدد التنبيهات المؤجلة حالياً (تأجيل لم ينتهِ بعد) — لعرض زر «استعادة». */
   const snoozedNotificationsCount = useMemo(() => {
     const now = Date.now();
     return appNotifications.filter((n) => {
+      if (dismissedSet.has(n.id)) return false;
+      if (!canViewNotificationStage(n.stage, n.permission_key)) return false;
       const until = snoozedNotifications[n.id];
       return Boolean(until) && new Date(until as string).getTime() > now;
     }).length;
-  }, [appNotifications, snoozedNotifications]);
+  }, [appNotifications, dismissedSet, snoozedNotifications, canViewNotificationStage]);
 
   return (
     <AppContext.Provider
@@ -1352,6 +1513,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         appNotifications: visibleAppNotifications,
         unreadNotificationsCount,
         markNotificationRead,
+        dismissNotification,
+        dismissAllNotifications,
         snoozeNotification,
         clearSnoozedNotifications,
         snoozedNotificationsCount,
@@ -1406,6 +1569,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         canDelegateTasks,
         canAccessTasksHub,
         tasksOpenCount,
+        tasksActionableCount,
+        tasksAutomatedCount,
         refreshTasksSummary,
         canViewModelCostingProfitability,
         uiPreferences,

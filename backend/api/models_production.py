@@ -276,6 +276,20 @@ class ModelAccessory(models.Model):
     issued_to = models.CharField(max_length=150, blank=True, default='', verbose_name="اسم المستلم")
     issued_at = models.CharField(max_length=100, blank=True, default='', verbose_name="تاريخ ووقت الصرف")
     issued_by = models.CharField(max_length=150, blank=True, default='', verbose_name="أمين المخزن المنفذ للصرف")
+    # الربط الاختياري بمجموعة الإكسسوارات الجاهزة التي أُضيف منها هذا الصنف للموديل.
+    source_group_id = models.CharField(
+        max_length=120,
+        blank=True,
+        default='',
+        db_index=True,
+        verbose_name="معرف مجموعة الإكسسوارات المصدر",
+    )
+    source_group_name = models.CharField(
+        max_length=200,
+        blank=True,
+        default='',
+        verbose_name="اسم مجموعة الإكسسوارات المصدر",
+    )
 
     def save(self, *args, **kwargs):
         guard_image_field(self, 'image', 'صورة الإكسسوار')
@@ -654,6 +668,7 @@ class AppNotification(models.Model):
     target_name = models.CharField(max_length=200, blank=True, default='', verbose_name="اسم الجهة (المطبعة أو الورشة)")
     expected_date = models.DateField(blank=True, null=True, verbose_name="تاريخ الاستلام المتوقع")
     is_read = models.BooleanField(default=False, verbose_name="تمت القراءة")
+    is_dismissed = models.BooleanField(default=False, db_index=True, verbose_name="تم الإخفاء / المسح")
     snoozed_until = models.DateTimeField(blank=True, null=True, verbose_name="مؤجل حتى")
     created_at = models.DateTimeField(auto_now_add=True)
 

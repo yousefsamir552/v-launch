@@ -553,6 +553,8 @@ class ModelAccessorySerializer(serializers.ModelSerializer):
             'issued_to': instance.issued_to or '',
             'issued_at': instance.issued_at or '',
             'issued_by': instance.issued_by or '',
+            'source_group_id': instance.source_group_id or '',
+            'source_group_name': instance.source_group_name or '',
             # سعر الوحدة التاريخي يُخفى (None) لمن لا يملك صلاحية عرض أسعار الإكسسوارات.
             'unit_price_snapshot': (
                 float(instance.unit_price_snapshot or 0)

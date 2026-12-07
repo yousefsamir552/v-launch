@@ -78,7 +78,7 @@ export const NotificationToastStack: React.FC<NotificationToastStackProps> = ({ 
 
   const stack = (
     <div
-      className="no-print fixed top-3 sm:top-4 left-1/2 -translate-x-1/2 sm:left-4 sm:translate-x-0 z-[210] w-[calc(100vw-1.5rem)] sm:w-[24rem] max-w-full flex flex-col gap-2.5 pointer-events-none"
+      className="no-print fixed top-3 sm:top-4 left-1/2 -translate-x-1/2 sm:left-4 sm:translate-x-0 z-[9990] w-[calc(100vw-1.5rem)] sm:w-[24rem] max-w-full flex flex-col gap-2.5 pointer-events-none"
       role="region"
       aria-label="إشعارات فورية داخل النظام"
       dir="rtl"

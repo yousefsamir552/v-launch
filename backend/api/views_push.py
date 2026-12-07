@@ -280,6 +280,13 @@ class PushPreferencesView(APIView):
             pref.push_enabled = parse_bool_flag(data.get('push_enabled'), default=True)
             update_fields.append('push_enabled')
 
+        if 'include_automated_in_task_badge' in data:
+            pref.include_automated_in_task_badge = parse_bool_flag(
+                data.get('include_automated_in_task_badge'),
+                default=False,
+            )
+            update_fields.append('include_automated_in_task_badge')
+
         if update_fields:
             update_fields.append('updated_at')
             pref.save(update_fields=update_fields)

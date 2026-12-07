@@ -3965,6 +3965,8 @@ class ModelAccessoryViewSet(BasePermViewSet):
             image=clean_image_value(data.get('image') or '', 'model-accessories', 'صورة الإكسسوار'),
             # التقاط سعر الوحدة الحالي للإكسسوار وقت الربط بالموديل.
             unit_price_snapshot=_accessory_price_snapshot(data.get('accessory_id')),
+            source_group_id=str(data.get('source_group_id') or '').strip()[:120],
+            source_group_name=str(data.get('source_group_name') or '').strip()[:200],
         )
         sync_reserved_quantities()
         return Response(ModelAccessorySerializer(m_acc, context={'request': request}).data, status=status.HTTP_201_CREATED)

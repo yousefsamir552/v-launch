@@ -541,20 +541,36 @@ class StateViewSet(viewsets.ViewSet):
                     Q(sender=current_profile) | Q(receiver=current_profile)
                 )
 
-        # حالة التنبيهات المحفوظة للمستخدم الحالي في قاعدة البيانات (AppNotification)
-        notif_read_ids = []
+        # حالة التنبيهات المحفوظة للمستخدم الحالي في قاعدة البيانات (AppNotification + DismissedNotificationKey)
+        notif_read_ids = set()
+        notif_dismissed_ids = set()
         notif_snoozed = {}
         if current_profile is not None:
+            from .models_push import DismissedNotificationKey
+            from .models_tasks import task_user_key
             user_notifs = (
                 AppNotification.objects.filter(user=current_profile)
                 .exclude(notification_key='')
-                .only('notification_key', 'is_read', 'snoozed_until')
+                .only('notification_key', 'is_read', 'is_dismissed', 'snoozed_until')
             )
             for row in user_notifs:
                 if row.is_read:
-                    notif_read_ids.append(row.notification_key)
+                    notif_read_ids.add(row.notification_key)
+                if row.is_dismissed:
+                    notif_dismissed_ids.add(row.notification_key)
+                    notif_read_ids.add(row.notification_key)
                 if row.snoozed_until and row.snoozed_until > now_dt:
                     notif_snoozed[row.notification_key] = row.snoozed_until.isoformat()
+            owner_k = task_user_key(current_profile)
+            if owner_k:
+                for dk in DismissedNotificationKey.objects.filter(
+                    owner_key=owner_k
+                ).values_list('notification_key', flat=True):
+                    if dk:
+                        notif_dismissed_ids.add(dk)
+                        notif_read_ids.add(dk)
+        notif_read_ids = sorted(notif_read_ids)
+        notif_dismissed_ids = sorted(notif_dismissed_ids)
 
         # احتساب الكميات المحجوزة الحية من قاعدة البيانات (فقط عند حاجة المستخدم لبيانات الألوان أو الإكسسوارات)
         from django.db.models import Sum as _Sum
@@ -694,6 +710,7 @@ class StateViewSet(viewsets.ViewSet):
             'globalSettings': GlobalSettingsSerializer(GlobalSettings.get_solo()).data,
             'notificationStates': {
                 'readIds': notif_read_ids,
+                'dismissedIds': notif_dismissed_ids,
                 'snoozed': notif_snoozed,
             },
             'roles': RoleSerializer(visible_roles, many=True, context=req_ctx).data,
@@ -1025,11 +1042,31 @@ class GlobalSettingsViewSet(viewsets.ViewSet):
                     'new': f'{len(new_fav_ids)} صنف',
                 })
 
-        # مجموعات الإكسسوارات الجاهزة (تُخزَّن كإعداد نظام بلا Migrations جديدة).
+        # مجموعات الإكسسوارات الجاهزة (مع حماية كاملة ضد الحذف الصامت لأي مجموعة مستخدمة في موديلات نشطة).
         if 'accessory_groups' in data and isinstance(data['accessory_groups'], list):
             prev_grp = SystemSetting.objects.filter(key='accessory_groups').first()
             old_groups = (prev_grp.value or {}).get('groups', []) if prev_grp and isinstance(prev_grp.value, dict) else []
             new_groups = data['accessory_groups']
+            new_ids = {str(g.get('id') or '').strip() for g in new_groups if isinstance(g, dict)}
+            for old_g in old_groups:
+                if not isinstance(old_g, dict):
+                    continue
+                old_id = str(old_g.get('id') or '').strip()
+                if old_id and old_id not in new_ids:
+                    if ModelAccessory.objects.filter(model__is_deleted=False, source_group_id=old_id).exists():
+                        from .views_warehouse import build_accessory_group_usage
+                        usage = build_accessory_group_usage(old_g)
+                        return Response(
+                            {
+                                'detail': (
+                                    f"المجموعة «{usage['group_name']}» مستخدمة حالياً في "
+                                    f"{len(usage['models'])} موديل؛ يرجى استخدام شاشة الحذف الآمن وتحديد الإجراء لكل موديل."
+                                ),
+                                'code': 'accessory_group_in_use',
+                                **usage,
+                            },
+                            status=status.HTTP_409_CONFLICT,
+                        )
             SystemSetting.objects.update_or_create(
                 key='accessory_groups',
                 defaults={'value': {'groups': new_groups}}

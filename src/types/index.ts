@@ -256,6 +256,55 @@ export interface AccessoryGroup {
   items: AccessoryGroupItem[];
 }
 
+export type AccessoryGroupResolutionAction =
+  | 'detach_keep_accessories'
+  | 'remove_and_refund';
+
+export interface AccessoryGroupUsageAccessory {
+  id: string;
+  pk?: number;
+  accessory_id: string;
+  accessory_name: string;
+  quantity_per_piece: number;
+  planned_quantity: number;
+  is_issued: boolean;
+  issued_quantity: number;
+  unit: string;
+}
+
+export interface AccessoryGroupUsageModel {
+  model_id: string;
+  model_pk?: number;
+  model_code: string;
+  model_name: string;
+  stage: string;
+  accessories_count: number;
+  has_issued_stock: boolean;
+  accessories: AccessoryGroupUsageAccessory[];
+}
+
+export interface AccessoryGroupUsageResponse {
+  group_id: string;
+  group_name: string;
+  is_in_use: boolean;
+  models: AccessoryGroupUsageModel[];
+}
+
+export interface AccessoryGroupResolveDeleteResponse {
+  status: string;
+  group_id: string;
+  group_name: string;
+  detached_models?: Array<{ model_id: string; model_code: string; accessories_count: number }>;
+  removed_models?: Array<{
+    model_id: string;
+    model_code: string;
+    accessories_removed: number;
+    refunded_quantity: number;
+  }>;
+  total_refunded_quantity?: number;
+  accessory_groups?: AccessoryGroup[];
+}
+
 export interface GlobalSiteSettings {
   id?: string;
   site_name: string;
@@ -915,6 +964,8 @@ export interface ModelAccessory {
   issued_to?: string;
   issued_at?: string;
   issued_by?: string;
+  source_group_id?: string;
+  source_group_name?: string;
 }
 
 export interface CuttingSpreadLayer {
@@ -3847,6 +3898,7 @@ export interface TasksSummaryResponse {
   delegated_by_me_open_count: number;
   delegated_pending_approval_count: number;
   delegated_open_count: number;
+  actionable_open_count?: number;
   automated_open_count: number;
   total_open_count: number;
   fired_personal_reminders?: FiredPersonalReminder[];
@@ -3884,6 +3936,7 @@ export interface UserNotificationPreference {
   volume: number;
   show_in_app_toasts: boolean;
   push_enabled: boolean;
+  include_automated_in_task_badge: boolean;
   updated_at?: string | null;
 }
 

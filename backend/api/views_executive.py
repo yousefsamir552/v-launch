@@ -34,6 +34,7 @@ from .models import (
 )
 from .permissions import (
     CanAccessExecutiveDashboard,
+    can_access_dozens_packing,
     user_has_hr_access,
 )
 from .reports import (
@@ -136,6 +137,41 @@ def build_executive_dashboard_payload(request, profile) -> dict:
     ensure_initial_seed()
     now = timezone.now()
     today = timezone.localdate()
+
+    is_sudo = bool(
+        profile is not None
+        and (
+            getattr(profile, 'is_sudo', False)
+            or str(getattr(profile, 'username', '') or '').lower() == 'sudo'
+        )
+    )
+    # الإدارة العليا (sudo / manage_permissions / executive_dashboard الصريحة) ترى تنبيهات الإنتاج والمخازن
+    # بينما تظل معلّقات HR مقيّدة دائماً بصلاحية الـ HR، وأي مستخدم لديه tasks_automated فقط لا يرى إلا أقسامه المصرّح بها.
+    has_exec_override = bool(
+        is_sudo
+        or (
+            profile is not None
+            and (
+                profile.has_perm('manage_permissions')
+                or profile.has_perm('executive_dashboard')
+            )
+        )
+    )
+
+    def _can_dept(*perm_keys) -> bool:
+        if has_exec_override:
+            return True
+        if profile is None:
+            return False
+        return any(bool(profile.has_perm(k)) for k in perm_keys)
+
+    can_view_qc = _can_dept('qc_view', 'qc_edit')
+    can_view_printing = _can_dept('printing_view', 'printing_edit')
+    can_view_sewing = _can_dept('sewing_view', 'sewing_edit')
+    can_view_dozens = has_exec_override or can_access_dozens_packing(profile)
+    can_view_fabric_wh = _can_dept('fabric_warehouse_view', 'fabric_warehouse_edit')
+    can_view_acc_wh = _can_dept('accessories_warehouse_view', 'accessories_warehouse_edit')
+    can_view_packaging = _can_dept('assembly_packaging_view', 'assembly_packaging_edit')
     can_view_hr = user_has_hr_access(profile)
 
     states_map = {
@@ -154,10 +190,14 @@ def build_executive_dashboard_payload(request, profile) -> dict:
     # 1-أ: تجميع الفرز والعد (QCRecord) حسب (model, stage, part) باستخدام نفس مصدر الحقيقة
     # الدقيق المعتمد في reports.py (_bulk_part_stage_numbers) مع استبعاد القص الفرعي is_sub_cut=True
     # وعدم جمع pieces_cut عبر خلايا المصفوفة أبداً حتى لا يتضاعف المتوقع بعدد الألوان/المقاسات.
-    qc_records = list(
-        QCRecord.objects.filter(model__is_deleted=False)
-        .select_related('model__factory')
-        .order_by('-created_at', '-id')
+    qc_records = (
+        list(
+            QCRecord.objects.filter(model__is_deleted=False)
+            .select_related('model__factory')
+            .order_by('-created_at', '-id')
+        )
+        if can_view_qc
+        else []
     )
     if qc_records:
         qc_model_ids = list({r.model_id for r in qc_records})
@@ -271,338 +311,346 @@ def build_executive_dashboard_payload(request, profile) -> dict:
             })
 
     # 1-ب: تشغيلات المطابع والتطريز المستلمة فعلياً بعجز (لا يُحتسب أي عجز لتشغيلة نشطة لم تُستلم)
-    for disp in (
-        PrintDispatch.objects.filter(
-            model__is_deleted=False,
-            status__in=RECEIVED_DISPATCH_STATUSES,
-            received_pieces__gt=0,
-        )
-        .select_related('model__factory')
-        .order_by('-received_date', '-id')
-    ):
-        sent = int(disp.pieces_count or 0)
-        received = int(disp.received_pieces or 0)
-        shortage_qty = max(0, sent - received)
-        if shortage_qty <= 0:
-            continue
-        model = disp.model
-        factory_obj = getattr(model, 'factory', None)
-        event_date = disp.received_date or disp.dispatch_date or today
-        part_key = _part_key(disp.piece_type) if disp.piece_type else ''
-        part_label = (disp.piece_label or '').strip() or PART_LABELS.get(part_key, '')
-        raw_shortages.append({
-            'alert_key': f'shortage:print:{disp.id}',
-            'category': 'shortage',
-            'source': 'print',
-            'source_label': 'المطابع والتطريز',
-            'model_id': get_ext_id(model),
-            'model_pk': model.id,
-            'model_code': model.model_code,
-            'model_image': clean_public_image_url(model.image),
-            'model_image_thumb': thumb_url_for_image_url(model.image),
-            'factory_id': get_ext_id(factory_obj) if factory_obj else None,
-            'factory_name': factory_obj.name if factory_obj else '',
-            'part_type': part_key,
-            'part_label': part_label,
-            'stage_label': f'استلام مطبعة: {disp.print_house}',
-            'workshop_name': disp.print_house,
-            'expected_qty': sent,
-            'actual_qty': received,
-            'shortage_qty': shortage_qty,
-            'defect_qty': 0,
-            'date': event_date.isoformat() if hasattr(event_date, 'isoformat') else str(event_date),
-            'target_tab': 'printing',
-            'target_stage': 'printing',
-            'title': f'عجز استلام مطبعة ({disp.print_house}) — موديل {model.model_code}',
-            'details': f'المرسل {sent} قطعة | المستلم {received} قطعة | العجز {shortage_qty} قطعة',
-        })
+    if can_view_printing:
+        for disp in (
+            PrintDispatch.objects.filter(
+                model__is_deleted=False,
+                status__in=RECEIVED_DISPATCH_STATUSES,
+                received_pieces__gt=0,
+            )
+            .select_related('model__factory')
+            .order_by('-received_date', '-id')
+        ):
+            sent = int(disp.pieces_count or 0)
+            received = int(disp.received_pieces or 0)
+            shortage_qty = max(0, sent - received)
+            if shortage_qty <= 0:
+                continue
+            model = disp.model
+            factory_obj = getattr(model, 'factory', None)
+            event_date = disp.received_date or disp.dispatch_date or today
+            part_key = _part_key(disp.piece_type) if disp.piece_type else ''
+            part_label = (disp.piece_label or '').strip() or PART_LABELS.get(part_key, '')
+            raw_shortages.append({
+                'alert_key': f'shortage:print:{disp.id}',
+                'category': 'shortage',
+                'source': 'print',
+                'source_label': 'المطابع والتطريز',
+                'model_id': get_ext_id(model),
+                'model_pk': model.id,
+                'model_code': model.model_code,
+                'model_image': clean_public_image_url(model.image),
+                'model_image_thumb': thumb_url_for_image_url(model.image),
+                'factory_id': get_ext_id(factory_obj) if factory_obj else None,
+                'factory_name': factory_obj.name if factory_obj else '',
+                'part_type': part_key,
+                'part_label': part_label,
+                'stage_label': f'استلام مطبعة: {disp.print_house}',
+                'workshop_name': disp.print_house,
+                'expected_qty': sent,
+                'actual_qty': received,
+                'shortage_qty': shortage_qty,
+                'defect_qty': 0,
+                'date': event_date.isoformat() if hasattr(event_date, 'isoformat') else str(event_date),
+                'target_tab': 'printing',
+                'target_stage': 'printing',
+                'title': f'عجز استلام مطبعة ({disp.print_house}) — موديل {model.model_code}',
+                'details': f'المرسل {sent} قطعة | المستلم {received} قطعة | العجز {shortage_qty} قطعة',
+            })
 
     # 1-ج: تشغيلات ورش المكن المستلمة فعلياً بعجز (لا يُحتسب أي عجز لتشغيلة نشطة لم تُستلم)
-    for sdisp in (
-        SewingDispatch.objects.filter(
-            model__is_deleted=False,
-            status__in=RECEIVED_DISPATCH_STATUSES,
-            received_pieces__gt=0,
-        )
-        .select_related('model__factory')
-        .order_by('-received_date', '-id')
-    ):
-        sent = int(sdisp.pieces_count or 0)
-        received = int(sdisp.received_pieces or 0)
-        shortage_qty = max(0, sent - received)
-        if shortage_qty <= 0:
-            continue
-        model = sdisp.model
-        factory_obj = getattr(model, 'factory', None)
-        event_date = sdisp.received_date or sdisp.dispatched_date or today
-        part_key = _part_key(sdisp.piece_type) if sdisp.piece_type else ''
-        part_label = (sdisp.piece_label or '').strip() or PART_LABELS.get(part_key, '')
-        raw_shortages.append({
-            'alert_key': f'shortage:sewing:{sdisp.id}',
-            'category': 'shortage',
-            'source': 'sewing',
-            'source_label': 'ورش المكن والخياطة',
-            'model_id': get_ext_id(model),
-            'model_pk': model.id,
-            'model_code': model.model_code,
-            'model_image': clean_public_image_url(model.image),
-            'model_image_thumb': thumb_url_for_image_url(model.image),
-            'factory_id': get_ext_id(factory_obj) if factory_obj else None,
-            'factory_name': factory_obj.name if factory_obj else '',
-            'part_type': part_key,
-            'part_label': part_label,
-            'stage_label': f'استلام ورشة مكن: {sdisp.workshop_name}',
-            'workshop_name': sdisp.workshop_name,
-            'expected_qty': sent,
-            'actual_qty': received,
-            'shortage_qty': shortage_qty,
-            'defect_qty': 0,
-            'date': event_date.isoformat() if hasattr(event_date, 'isoformat') else str(event_date),
-            'target_tab': 'sewing',
-            'target_stage': 'sewing',
-            'title': f'عجز استلام مكن ({sdisp.workshop_name}) — موديل {model.model_code}',
-            'details': f'المسلم للورشة {sent} قطعة | المستلم {received} قطعة | العجز {shortage_qty} قطعة',
-        })
+    if can_view_sewing:
+        for sdisp in (
+            SewingDispatch.objects.filter(
+                model__is_deleted=False,
+                status__in=RECEIVED_DISPATCH_STATUSES,
+                received_pieces__gt=0,
+            )
+            .select_related('model__factory')
+            .order_by('-received_date', '-id')
+        ):
+            sent = int(sdisp.pieces_count or 0)
+            received = int(sdisp.received_pieces or 0)
+            shortage_qty = max(0, sent - received)
+            if shortage_qty <= 0:
+                continue
+            model = sdisp.model
+            factory_obj = getattr(model, 'factory', None)
+            event_date = sdisp.received_date or sdisp.dispatched_date or today
+            part_key = _part_key(sdisp.piece_type) if sdisp.piece_type else ''
+            part_label = (sdisp.piece_label or '').strip() or PART_LABELS.get(part_key, '')
+            raw_shortages.append({
+                'alert_key': f'shortage:sewing:{sdisp.id}',
+                'category': 'shortage',
+                'source': 'sewing',
+                'source_label': 'ورش المكن والخياطة',
+                'model_id': get_ext_id(model),
+                'model_pk': model.id,
+                'model_code': model.model_code,
+                'model_image': clean_public_image_url(model.image),
+                'model_image_thumb': thumb_url_for_image_url(model.image),
+                'factory_id': get_ext_id(factory_obj) if factory_obj else None,
+                'factory_name': factory_obj.name if factory_obj else '',
+                'part_type': part_key,
+                'part_label': part_label,
+                'stage_label': f'استلام ورشة مكن: {sdisp.workshop_name}',
+                'workshop_name': sdisp.workshop_name,
+                'expected_qty': sent,
+                'actual_qty': received,
+                'shortage_qty': shortage_qty,
+                'defect_qty': 0,
+                'date': event_date.isoformat() if hasattr(event_date, 'isoformat') else str(event_date),
+                'target_tab': 'sewing',
+                'target_stage': 'sewing',
+                'title': f'عجز استلام مكن ({sdisp.workshop_name}) — موديل {model.model_code}',
+                'details': f'المسلم للورشة {sent} قطعة | المستلم {received} قطعة | العجز {shortage_qty} قطعة',
+            })
 
     # 1-د: قسم الدست (الموديلات الجارية أو المنزّلة مؤقتاً وبها عجز متبقٍ)
-    for run in (
-        DozenProductionRun.objects.filter(model__is_deleted=False, completed_at__isnull=True)
-        .select_related('model__factory')
-        .prefetch_related('logs')
-        .order_by('-is_temporarily_shelved', '-updated_at', '-id')
-    ):
-        expected_qty = int(run.actual_pieces or 0)
-        packed_qty = sum(int(lg.total_pieces or 0) for lg in run.logs.all())
-        shortage_qty = max(0, expected_qty - packed_qty)
-        if shortage_qty <= 0:
-            continue
-        model = run.model
-        factory_obj = getattr(model, 'factory', None)
-        ref_dt = run.shelved_at or run.started_at
-        stage_label = (
-            'قسم الدست (تنزيل مؤقت بعجز)'
-            if run.is_temporarily_shelved
-            else 'قسم الدست (جارٍ — عجز متبقٍ)'
-        )
-        raw_shortages.append({
-            'alert_key': f'shortage:dozen:{run.id}',
-            'category': 'shortage',
-            'source': 'dozen',
-            'source_label': 'قسم الدست',
-            'model_id': get_ext_id(model),
-            'model_pk': model.id,
-            'model_code': model.model_code,
-            'model_image': clean_public_image_url(model.image),
-            'model_image_thumb': thumb_url_for_image_url(model.image),
-            'factory_id': get_ext_id(factory_obj) if factory_obj else None,
-            'factory_name': factory_obj.name if factory_obj else '',
-            'part_type': '',
-            'part_label': '',
-            'stage_label': stage_label,
-            'workshop_name': '',
-            'expected_qty': expected_qty,
-            'actual_qty': packed_qty,
-            'shortage_qty': shortage_qty,
-            'defect_qty': 0,
-            'is_temporarily_shelved': bool(run.is_temporarily_shelved),
-            'shelved_note': run.shelved_note or '',
-            'date': ref_dt.date().isoformat() if ref_dt else today.isoformat(),
-            'target_tab': 'dozens',
-            'target_stage': 'dozens',
-            'title': f'عجز دست — موديل {model.model_code}',
-            'details': (
-                f'الفعلي بعد المكن {expected_qty} قطعة | المُعبّأ دست {packed_qty} قطعة | المتبقي {shortage_qty} قطعة'
-                + (f' — {run.shelved_note}' if run.shelved_note else '')
-            ),
-        })
+    if can_view_dozens:
+        for run in (
+            DozenProductionRun.objects.filter(model__is_deleted=False, completed_at__isnull=True)
+            .select_related('model__factory')
+            .prefetch_related('logs')
+            .order_by('-is_temporarily_shelved', '-updated_at', '-id')
+        ):
+            expected_qty = int(run.actual_pieces or 0)
+            packed_qty = sum(int(lg.total_pieces or 0) for lg in run.logs.all())
+            shortage_qty = max(0, expected_qty - packed_qty)
+            if shortage_qty <= 0:
+                continue
+            model = run.model
+            factory_obj = getattr(model, 'factory', None)
+            ref_dt = run.shelved_at or run.started_at
+            stage_label = (
+                'قسم الدست (تنزيل مؤقت بعجز)'
+                if run.is_temporarily_shelved
+                else 'قسم الدست (جارٍ — عجز متبقٍ)'
+            )
+            raw_shortages.append({
+                'alert_key': f'shortage:dozen:{run.id}',
+                'category': 'shortage',
+                'source': 'dozen',
+                'source_label': 'قسم الدست',
+                'model_id': get_ext_id(model),
+                'model_pk': model.id,
+                'model_code': model.model_code,
+                'model_image': clean_public_image_url(model.image),
+                'model_image_thumb': thumb_url_for_image_url(model.image),
+                'factory_id': get_ext_id(factory_obj) if factory_obj else None,
+                'factory_name': factory_obj.name if factory_obj else '',
+                'part_type': '',
+                'part_label': '',
+                'stage_label': stage_label,
+                'workshop_name': '',
+                'expected_qty': expected_qty,
+                'actual_qty': packed_qty,
+                'shortage_qty': shortage_qty,
+                'defect_qty': 0,
+                'is_temporarily_shelved': bool(run.is_temporarily_shelved),
+                'shelved_note': run.shelved_note or '',
+                'date': ref_dt.date().isoformat() if ref_dt else today.isoformat(),
+                'target_tab': 'dozens',
+                'target_stage': 'dozens',
+                'title': f'عجز دست — موديل {model.model_code}',
+                'details': (
+                    f'الفعلي بعد المكن {expected_qty} قطعة | المُعبّأ دست {packed_qty} قطعة | المتبقي {shortage_qty} قطعة'
+                    + (f' — {run.shelved_note}' if run.shelved_note else '')
+                ),
+            })
 
     # =========================================================================
     # 2) المتأخرات في المطابع وورش المكن (delayed_production)
     # =========================================================================
-    for disp in (
-        PrintDispatch.objects.filter(
-            model__is_deleted=False,
-            expected_delivery_date__lt=today,
-        )
-        .exclude(status__in=RECEIVED_DISPATCH_STATUSES)
-        .select_related('model__factory')
-        .order_by('expected_delivery_date', 'id')
-    ):
-        days_delayed = max(1, (today - disp.expected_delivery_date).days)
-        model = disp.model
-        factory_obj = getattr(model, 'factory', None)
-        remaining = max(0, int(disp.pieces_count or 0) - int(disp.received_pieces or 0))
-        raw_delayed.append({
-            'alert_key': f'delayed:print:{disp.id}',
-            'category': 'delayed_production',
-            'source': 'print',
-            'source_label': 'مطبعة / تطريز',
-            'model_id': get_ext_id(model),
-            'model_pk': model.id,
-            'model_code': model.model_code,
-            'model_image': clean_public_image_url(model.image),
-            'model_image_thumb': thumb_url_for_image_url(model.image),
-            'factory_id': get_ext_id(factory_obj) if factory_obj else None,
-            'factory_name': factory_obj.name if factory_obj else '',
-            'workshop_name': disp.print_house,
-            'stage_label': f'مطبعة: {disp.print_house}',
-            'pieces_count': int(disp.pieces_count or 0),
-            'received_pieces': int(disp.received_pieces or 0),
-            'remaining_pieces': remaining,
-            'expected_delivery_date': disp.expected_delivery_date.isoformat(),
-            'days_delayed': days_delayed,
-            'date': disp.expected_delivery_date.isoformat(),
-            'target_tab': 'printing',
-            'title': f'تأخير مطبعة ({disp.print_house}) — موديل {model.model_code}',
-            'details': f'متأخر {days_delayed} يوم عن موعد {disp.expected_delivery_date.isoformat()} — المتبقي {remaining} قطعة',
-        })
+    if can_view_printing:
+        for disp in (
+            PrintDispatch.objects.filter(
+                model__is_deleted=False,
+                expected_delivery_date__lt=today,
+            )
+            .exclude(status__in=RECEIVED_DISPATCH_STATUSES)
+            .select_related('model__factory')
+            .order_by('expected_delivery_date', 'id')
+        ):
+            days_delayed = max(1, (today - disp.expected_delivery_date).days)
+            model = disp.model
+            factory_obj = getattr(model, 'factory', None)
+            remaining = max(0, int(disp.pieces_count or 0) - int(disp.received_pieces or 0))
+            raw_delayed.append({
+                'alert_key': f'delayed:print:{disp.id}',
+                'category': 'delayed_production',
+                'source': 'print',
+                'source_label': 'مطبعة / تطريز',
+                'model_id': get_ext_id(model),
+                'model_pk': model.id,
+                'model_code': model.model_code,
+                'model_image': clean_public_image_url(model.image),
+                'model_image_thumb': thumb_url_for_image_url(model.image),
+                'factory_id': get_ext_id(factory_obj) if factory_obj else None,
+                'factory_name': factory_obj.name if factory_obj else '',
+                'workshop_name': disp.print_house,
+                'stage_label': f'مطبعة: {disp.print_house}',
+                'pieces_count': int(disp.pieces_count or 0),
+                'received_pieces': int(disp.received_pieces or 0),
+                'remaining_pieces': remaining,
+                'expected_delivery_date': disp.expected_delivery_date.isoformat(),
+                'days_delayed': days_delayed,
+                'date': disp.expected_delivery_date.isoformat(),
+                'target_tab': 'printing',
+                'title': f'تأخير مطبعة ({disp.print_house}) — موديل {model.model_code}',
+                'details': f'متأخر {days_delayed} يوم عن موعد {disp.expected_delivery_date.isoformat()} — المتبقي {remaining} قطعة',
+            })
 
-    for sdisp in (
-        SewingDispatch.objects.filter(
-            model__is_deleted=False,
-            expected_delivery_date__lt=today,
-        )
-        .exclude(status__in=RECEIVED_DISPATCH_STATUSES)
-        .select_related('model__factory')
-        .order_by('expected_delivery_date', 'id')
-    ):
-        days_delayed = max(1, (today - sdisp.expected_delivery_date).days)
-        model = sdisp.model
-        factory_obj = getattr(model, 'factory', None)
-        remaining = max(0, int(sdisp.pieces_count or 0) - int(sdisp.received_pieces or 0))
-        raw_delayed.append({
-            'alert_key': f'delayed:sewing:{sdisp.id}',
-            'category': 'delayed_production',
-            'source': 'sewing',
-            'source_label': 'ورشة مكن وخياطة',
-            'model_id': get_ext_id(model),
-            'model_pk': model.id,
-            'model_code': model.model_code,
-            'model_image': clean_public_image_url(model.image),
-            'model_image_thumb': thumb_url_for_image_url(model.image),
-            'factory_id': get_ext_id(factory_obj) if factory_obj else None,
-            'factory_name': factory_obj.name if factory_obj else '',
-            'workshop_name': sdisp.workshop_name,
-            'stage_label': f'ورشة مكن: {sdisp.workshop_name}',
-            'pieces_count': int(sdisp.pieces_count or 0),
-            'received_pieces': int(sdisp.received_pieces or 0),
-            'remaining_pieces': remaining,
-            'expected_delivery_date': sdisp.expected_delivery_date.isoformat(),
-            'days_delayed': days_delayed,
-            'date': sdisp.expected_delivery_date.isoformat(),
-            'target_tab': 'sewing',
-            'title': f'تأخير ورشة مكن ({sdisp.workshop_name}) — موديل {model.model_code}',
-            'details': f'متأخر {days_delayed} يوم عن موعد {sdisp.expected_delivery_date.isoformat()} — المتبقي {remaining} قطعة',
-        })
+    if can_view_sewing:
+        for sdisp in (
+            SewingDispatch.objects.filter(
+                model__is_deleted=False,
+                expected_delivery_date__lt=today,
+            )
+            .exclude(status__in=RECEIVED_DISPATCH_STATUSES)
+            .select_related('model__factory')
+            .order_by('expected_delivery_date', 'id')
+        ):
+            days_delayed = max(1, (today - sdisp.expected_delivery_date).days)
+            model = sdisp.model
+            factory_obj = getattr(model, 'factory', None)
+            remaining = max(0, int(sdisp.pieces_count or 0) - int(sdisp.received_pieces or 0))
+            raw_delayed.append({
+                'alert_key': f'delayed:sewing:{sdisp.id}',
+                'category': 'delayed_production',
+                'source': 'sewing',
+                'source_label': 'ورشة مكن وخياطة',
+                'model_id': get_ext_id(model),
+                'model_pk': model.id,
+                'model_code': model.model_code,
+                'model_image': clean_public_image_url(model.image),
+                'model_image_thumb': thumb_url_for_image_url(model.image),
+                'factory_id': get_ext_id(factory_obj) if factory_obj else None,
+                'factory_name': factory_obj.name if factory_obj else '',
+                'workshop_name': sdisp.workshop_name,
+                'stage_label': f'ورشة مكن: {sdisp.workshop_name}',
+                'pieces_count': int(sdisp.pieces_count or 0),
+                'received_pieces': int(sdisp.received_pieces or 0),
+                'remaining_pieces': remaining,
+                'expected_delivery_date': sdisp.expected_delivery_date.isoformat(),
+                'days_delayed': days_delayed,
+                'date': sdisp.expected_delivery_date.isoformat(),
+                'target_tab': 'sewing',
+                'title': f'تأخير ورشة مكن ({sdisp.workshop_name}) — موديل {model.model_code}',
+                'details': f'متأخر {days_delayed} يوم عن موعد {sdisp.expected_delivery_date.isoformat()} — المتبقي {remaining} قطعة',
+            })
 
     # =========================================================================
     # 3) خامات تحت حد الأمان (low_stock): قماش + إكسسوارات + مواد تغليف
     # =========================================================================
-    settings_obj = GlobalSettings.get_solo()
-    fabric_threshold = _d(settings_obj.fabric_alert_threshold)
-    if fabric_threshold > _DEC_ZERO:
-        for col in (
-            FabricColor.objects.filter(fabric__is_deleted=False)
-            .select_related('fabric')
-            .order_by('quantity', 'id')
+    if can_view_fabric_wh:
+        settings_obj = GlobalSettings.get_solo()
+        fabric_threshold = _d(settings_obj.fabric_alert_threshold)
+        if fabric_threshold > _DEC_ZERO:
+            for col in (
+                FabricColor.objects.filter(fabric__is_deleted=False)
+                .select_related('fabric')
+                .order_by('quantity', 'id')
+            ):
+                qty = _d(col.quantity)
+                reserved = _d(col.reserved_quantity)
+                available = max(_DEC_ZERO, qty - reserved)
+                if available <= fabric_threshold:
+                    color_label = f"{col.fabric.name} — {col.color_name or col.color_code}"
+                    raw_low_stock.append({
+                        'alert_key': f'low_stock:fabric:{col.id}',
+                        'category': 'low_stock',
+                        'source': 'fabric',
+                        'source_label': 'مخزن القماش',
+                        'item_id': get_ext_id(col),
+                        'item_name': color_label,
+                        'item_code': col.color_code,
+                        'hex_code': col.hex_code or '#64748b',
+                        'unit': col.fabric.unit or 'كيلو',
+                        'current_stock': _q2_float(qty),
+                        'available_stock': _q2_float(available),
+                        'min_threshold': _q2_float(fabric_threshold),
+                        'deficit': _q2_float(max(_DEC_ZERO, fabric_threshold - available)),
+                        'date': today.isoformat(),
+                        'target_tab': 'warehouse',
+                        'title': f'نقص قماش: {color_label}',
+                        'details': (
+                            f'المتاح {_q2_float(available)} {col.fabric.unit or "كيلو"} '
+                            f'(حد الأمان {_q2_float(fabric_threshold)})'
+                        ),
+                    })
+
+    if can_view_acc_wh:
+        for acc in (
+            Accessory.objects.exclude(usage_type='carryover')
+            .filter(min_threshold__gt=0)
+            .order_by('current_stock', 'id')
         ):
-            qty = _d(col.quantity)
-            reserved = _d(col.reserved_quantity)
+            threshold = _d(acc.min_threshold)
+            if threshold <= _DEC_ZERO:
+                continue
+            if acc.usage_type == 'custom_model' and acc.withdrawn_for_model:
+                continue
+            qty = _d(acc.current_stock)
+            reserved = _d(acc.reserved_quantity)
             available = max(_DEC_ZERO, qty - reserved)
-            if available <= fabric_threshold:
-                color_label = f"{col.fabric.name} — {col.color_name or col.color_code}"
+            if available <= threshold:
                 raw_low_stock.append({
-                    'alert_key': f'low_stock:fabric:{col.id}',
+                    'alert_key': f'low_stock:accessory:{acc.id}',
                     'category': 'low_stock',
-                    'source': 'fabric',
-                    'source_label': 'مخزن القماش',
-                    'item_id': get_ext_id(col),
-                    'item_name': color_label,
-                    'item_code': col.color_code,
-                    'hex_code': col.hex_code or '#64748b',
-                    'unit': col.fabric.unit or 'كيلو',
+                    'source': 'accessory',
+                    'source_label': 'مخزن الإكسسوارات',
+                    'item_id': get_ext_id(acc),
+                    'item_name': acc.name,
+                    'item_code': acc.code or '',
+                    'unit': acc.unit or 'قطعة',
                     'current_stock': _q2_float(qty),
                     'available_stock': _q2_float(available),
-                    'min_threshold': _q2_float(fabric_threshold),
-                    'deficit': _q2_float(max(_DEC_ZERO, fabric_threshold - available)),
+                    'min_threshold': _q2_float(threshold),
+                    'deficit': _q2_float(max(_DEC_ZERO, threshold - available)),
                     'date': today.isoformat(),
-                    'target_tab': 'warehouse',
-                    'title': f'نقص قماش: {color_label}',
+                    'target_tab': 'accessories_warehouse',
+                    'title': f'نقص إكسسوار: {acc.name}',
                     'details': (
-                        f'المتاح {_q2_float(available)} {col.fabric.unit or "كيلو"} '
-                        f'(حد الأمان {_q2_float(fabric_threshold)})'
+                        f'المتاح {_q2_float(available)} {acc.unit or "قطعة"} '
+                        f'(حد الأمان {_q2_float(threshold)})'
                     ),
                 })
 
-    for acc in (
-        Accessory.objects.exclude(usage_type='carryover')
-        .filter(min_threshold__gt=0)
-        .order_by('current_stock', 'id')
-    ):
-        threshold = _d(acc.min_threshold)
-        if threshold <= _DEC_ZERO:
-            continue
-        if acc.usage_type == 'custom_model' and acc.withdrawn_for_model:
-            continue
-        qty = _d(acc.current_stock)
-        reserved = _d(acc.reserved_quantity)
-        available = max(_DEC_ZERO, qty - reserved)
-        if available <= threshold:
-            raw_low_stock.append({
-                'alert_key': f'low_stock:accessory:{acc.id}',
-                'category': 'low_stock',
-                'source': 'accessory',
-                'source_label': 'مخزن الإكسسوارات',
-                'item_id': get_ext_id(acc),
-                'item_name': acc.name,
-                'item_code': acc.code or '',
-                'unit': acc.unit or 'قطعة',
-                'current_stock': _q2_float(qty),
-                'available_stock': _q2_float(available),
-                'min_threshold': _q2_float(threshold),
-                'deficit': _q2_float(max(_DEC_ZERO, threshold - available)),
-                'date': today.isoformat(),
-                'target_tab': 'accessories_warehouse',
-                'title': f'نقص إكسسوار: {acc.name}',
-                'details': (
-                    f'المتاح {_q2_float(available)} {acc.unit or "قطعة"} '
-                    f'(حد الأمان {_q2_float(threshold)})'
-                ),
-            })
-
-    for sr in (
-        PackagingMaterialSizeRule.objects.filter(
-            rule__is_active=True,
-            min_alert_threshold__gt=0,
-        )
-        .select_related('rule')
-        .order_by('current_stock', 'id')
-    ):
-        threshold = _d(sr.min_alert_threshold)
-        stock = _d(sr.current_stock)
-        if threshold > _DEC_ZERO and stock <= threshold:
-            mat_name = f"{sr.rule.label}" + (f" ({sr.size_group_name})" if sr.size_group_name else '')
-            raw_low_stock.append({
-                'alert_key': f'low_stock:packaging:{sr.id}',
-                'category': 'low_stock',
-                'source': 'packaging',
-                'source_label': 'خامات التغليف والأمبالاج',
-                'item_id': get_ext_id(sr),
-                'item_name': mat_name,
-                'item_code': sr.rule.material_key,
-                'unit': sr.rule.unit or 'قطعة',
-                'current_stock': _q2_float(stock),
-                'available_stock': _q2_float(stock),
-                'min_threshold': _q2_float(threshold),
-                'deficit': _q2_float(max(_DEC_ZERO, threshold - stock)),
-                'date': today.isoformat(),
-                'target_tab': 'packaging_materials',
-                'title': f'نقص خامات تغليف: {mat_name}',
-                'details': (
-                    f'الرصيد {_q2_float(stock)} {sr.rule.unit or "قطعة"} '
-                    f'(حد الأمان {_q2_float(threshold)})'
-                ),
-            })
+    if can_view_packaging:
+        for sr in (
+            PackagingMaterialSizeRule.objects.filter(
+                rule__is_active=True,
+                min_alert_threshold__gt=0,
+            )
+            .select_related('rule')
+            .order_by('current_stock', 'id')
+        ):
+            threshold = _d(sr.min_alert_threshold)
+            stock = _d(sr.current_stock)
+            if threshold > _DEC_ZERO and stock <= threshold:
+                mat_name = f"{sr.rule.label}" + (f" ({sr.size_group_name})" if sr.size_group_name else '')
+                raw_low_stock.append({
+                    'alert_key': f'low_stock:packaging:{sr.id}',
+                    'category': 'low_stock',
+                    'source': 'packaging',
+                    'source_label': 'خامات التغليف والأمبالاج',
+                    'item_id': get_ext_id(sr),
+                    'item_name': mat_name,
+                    'item_code': sr.rule.material_key,
+                    'unit': sr.rule.unit or 'قطعة',
+                    'current_stock': _q2_float(stock),
+                    'available_stock': _q2_float(stock),
+                    'min_threshold': _q2_float(threshold),
+                    'deficit': _q2_float(max(_DEC_ZERO, threshold - stock)),
+                    'date': today.isoformat(),
+                    'target_tab': 'packaging_materials',
+                    'title': f'نقص خامات تغليف: {mat_name}',
+                    'details': (
+                        f'الرصيد {_q2_float(stock)} {sr.rule.unit or "قطعة"} '
+                        f'(حد الأمان {_q2_float(threshold)})'
+                    ),
+                })
 
     # =========================================================================
     # 4) معلّقات الموارد البشرية (hr_pending) — تظهر فقط لمن يملك صلاحية HR أو sudo

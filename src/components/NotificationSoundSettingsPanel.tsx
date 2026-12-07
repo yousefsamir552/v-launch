@@ -453,6 +453,26 @@ export const NotificationSoundSettingsPanel: React.FC<NotificationSoundSettingsP
             className="w-4 h-4 accent-indigo-600 rounded cursor-pointer shrink-0"
           />
         </label>
+
+        {/* Smart Sidebar Task Badge Preference Toggle */}
+        <label className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 cursor-pointer">
+          <div className="min-w-0">
+            <p className="text-xs font-black text-slate-900 dark:text-slate-100">
+              تضمين المهام التلقائية في عدّاد الشريط الجانبي
+            </p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              الافتراضي: إظهار المهام البشرية الفعلية فقط (الموكلة + بانتظار الموافقة + الشخصية) في عدّاد الشريط الجانبي دون تضخيمه بالتنبيهات التلقائية.
+            </p>
+          </div>
+          <input
+            type="checkbox"
+            checked={Boolean(preferences.include_automated_in_task_badge)}
+            onChange={(e) =>
+              updatePreferences({ include_automated_in_task_badge: e.target.checked })
+            }
+            className="w-4 h-4 accent-indigo-600 rounded cursor-pointer shrink-0"
+          />
+        </label>
       </div>
     </div>
   );

@@ -73,7 +73,7 @@ import { NOTIFICATION_STAGE_PERMISSION, FlashMessage, modelPartsOf, seedModelPar
 
 export const buildSettingsUsersActions = (ctx: AppInternalContext) => {
   const {
-    currentUser, setCurrentUser, setCurrentUserState, isLoadingState, setIsLoadingState, globalSettings, setGlobalSettings, roles, setRoles, users, setUsers, onlineUsers, setOnlineUsers, sizeDefs, setSizeDefs, suppliers, setSuppliers, workshops, setWorkshops, factories, setFactories, fabrics, setFabrics, fabricColorsRaw, setFabricColors, fabricColors, fabricTransactions, setFabricTransactions, models, setModels, requirements, setRequirements, accessories, setAccessories, accessoryTypes, setAccessoryTypes, accessoryItemsRaw, setAccessoryItems, accessoryItems, accessoryTransactions, setAccessoryTransactions, cuttingRecords, setCuttingRecords, qcRecords, setQcRecords, printDispatches, setPrintDispatches, sewingDispatches, setSewingDispatches, packagingRequirements, setPackagingRequirements, finishingRecords, setFinishingRecords, assemblyStageRecords, setAssemblyStageRecords, packagingMaterialRules, setPackagingMaterialRules, internalMessages, setInternalMessages, auditLogs, setAuditLogs, flashMessages, setFlashMessages, readNotificationIds, setReadNotificationIds, snoozedNotifications, setSnoozedNotifications, designModelIdsSet, removeFlashMessage, addFlashMessage, refreshState, login, logout, logAction, updateGlobalSettings, formatSupplierWhatsappMessage, openWhatsAppOrder, addModelTimelineEvent, addRole, updateRole, deleteRole, sendInternalMessage, markMessageRead, normalizePartKey, getModelParts, getModelColorList, getModelSizeList, getPackagingRequirement, getPartStages, isPackagingReady, getUserPermissionsObject, hasSpecificPermission, hasPermission, hasAssemblyPackagingAccess, canManagePermissions, canManageUsers, canManageSuppliers, canManageSizes, canViewAuditLogs, canViewGlobalSettings, canEditHeaderSettings, canEditMessageTemplates, canAccessSettings, isCurrentUserSudo, canAccessHRSection, canManageHR, currentUserRank, visibleRankLevels, visibleRankOptions, rankLabelFor, isRankVisibleToActor, clampRankToVisible, getEffectiveDelegatablePermissions, canDelegatePermission, getRoleEnabledPermissionKeys, isRoleAssignable, getCreatedDescendants, canAddDesignNotes, canAddCuttingNotes, canAddQCBeforePrintNotes, canAddQCAfterPrintNotes, canAddSewingNotes, canAddPrintingNotes, canViewFabricPrices, canEditFabricPrices, canViewAccessoryPrices, canEditAccessoryPrices, canViewPrintingPrices, canEditPrintingPrices, canViewPrintingCosts, canEditPrintingCosts, canViewSewingPrices, canEditSewingPrices, canViewAssemblyPrices, canEditAssemblyPrices, canSendWhatsApp, canSendMessages, addModelAccessory
+    currentUser, setCurrentUser, setCurrentUserState, isLoadingState, setIsLoadingState, globalSettings, setGlobalSettings, roles, setRoles, users, setUsers, onlineUsers, setOnlineUsers, sizeDefs, setSizeDefs, suppliers, setSuppliers, workshops, setWorkshops, factories, setFactories, fabrics, setFabrics, fabricColorsRaw, setFabricColors, fabricColors, fabricTransactions, setFabricTransactions, models, setModels, requirements, setRequirements, accessories, setAccessories, accessoryTypes, setAccessoryTypes, accessoryItemsRaw, setAccessoryItems, accessoryItems, accessoryTransactions, setAccessoryTransactions, cuttingRecords, setCuttingRecords, qcRecords, setQcRecords, printDispatches, setPrintDispatches, sewingDispatches, setSewingDispatches, packagingRequirements, setPackagingRequirements, finishingRecords, setFinishingRecords, assemblyStageRecords, setAssemblyStageRecords, packagingMaterialRules, setPackagingMaterialRules, internalMessages, setInternalMessages, auditLogs, setAuditLogs, flashMessages, setFlashMessages, readNotificationIds, setReadNotificationIds, dismissedNotificationIds, setDismissedNotificationIds, setServerTaskNotifications, snoozedNotifications, setSnoozedNotifications, designModelIdsSet, removeFlashMessage, addFlashMessage, refreshState, login, logout, logAction, updateGlobalSettings, formatSupplierWhatsappMessage, openWhatsAppOrder, addModelTimelineEvent, addRole, updateRole, deleteRole, sendInternalMessage, markMessageRead, normalizePartKey, getModelParts, getModelColorList, getModelSizeList, getPackagingRequirement, getPartStages, isPackagingReady, getUserPermissionsObject, hasSpecificPermission, hasPermission, hasAssemblyPackagingAccess, canManagePermissions, canManageUsers, canManageSuppliers, canManageSizes, canViewAuditLogs, canViewGlobalSettings, canEditHeaderSettings, canEditMessageTemplates, canAccessSettings, isCurrentUserSudo, canAccessHRSection, canManageHR, currentUserRank, visibleRankLevels, visibleRankOptions, rankLabelFor, isRankVisibleToActor, clampRankToVisible, getEffectiveDelegatablePermissions, canDelegatePermission, getRoleEnabledPermissionKeys, isRoleAssignable, getCreatedDescendants, canAddDesignNotes, canAddCuttingNotes, canAddQCBeforePrintNotes, canAddQCAfterPrintNotes, canAddSewingNotes, canAddPrintingNotes, canViewFabricPrices, canEditFabricPrices, canViewAccessoryPrices, canEditAccessoryPrices, canViewPrintingPrices, canEditPrintingPrices, canViewPrintingCosts, canEditPrintingCosts, canViewSewingPrices, canEditSewingPrices, canViewAssemblyPrices, canEditAssemblyPrices, canSendWhatsApp, canSendMessages, addModelAccessory
   } = ctx;
 
   const addSizeDef = (name: string, values: string) => {
@@ -535,13 +535,55 @@ export const buildSettingsUsersActions = (ctx: AppInternalContext) => {
     return { success: true, message: 'تم الحذف بنجاح' };
   };
 
+  const persistDismissedLocal = (ids: string[]) => {
+    try {
+      const storageKey = currentUser?.id
+        ? `joneer_dismissed_notifications_${currentUser.id}`
+        : 'joneer_dismissed_notifications';
+      localStorage.setItem(storageKey, JSON.stringify(ids.slice(-500)));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
   const markNotificationRead = (id: string) => {
     setReadNotificationIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
     api.markNotificationRead(id).then((res) => {
       if (res && Array.isArray(res.readIds)) {
         setReadNotificationIds(res.readIds);
       }
+      if (res && Array.isArray(res.dismissedIds)) {
+        setDismissedNotificationIds(res.dismissedIds);
+        persistDismissedLocal(res.dismissedIds);
+      }
     }).catch(() => {});
+  };
+
+  /** Dismisses a single notification permanently (persisted in DB + localStorage across refreshes/devices). */
+  const dismissNotification = (id: string) => {
+    if (!id) return;
+    setReadNotificationIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    setDismissedNotificationIds((prev) => {
+      const next = prev.includes(id) ? prev : [...prev, id];
+      persistDismissedLocal(next);
+      return next;
+    });
+    setServerTaskNotifications((prev) => prev.filter((n) => n.id !== id));
+    api
+      .dismissNotification(id)
+      .then((res) => {
+        if (res && Array.isArray(res.readIds)) {
+          setReadNotificationIds(res.readIds);
+        }
+        if (res && Array.isArray(res.dismissedIds)) {
+          setDismissedNotificationIds((prev) => {
+            const merged = Array.from(new Set([...prev, ...res.dismissedIds]));
+            persistDismissedLocal(merged);
+            return merged;
+          });
+        }
+      })
+      .catch(() => {});
   };
 
   /** Snoozes a notification for N hours: it disappears from the bell/dashboard until then (persisted in DB). */
@@ -580,6 +622,7 @@ export const buildSettingsUsersActions = (ctx: AppInternalContext) => {
     updateUserPermissionsAndPassword,
     deleteUser,
     markNotificationRead,
+    dismissNotification,
     snoozeNotification,
     clearSnoozedNotifications
   };

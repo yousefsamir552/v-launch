@@ -697,6 +697,8 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
       target_type?: 'shirt' | 'pants' | 'jacket' | 'single';
       piece_consumption?: number;
       planned_quantity?: number;
+      source_group_id?: string;
+      source_group_name?: string;
       silent?: boolean;
     }
   ) => {
@@ -720,7 +722,9 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
       image: accessory.image,
       target_type: accessory.target_type || 'shirt',
       piece_consumption: pieceConsumption,
-      planned_quantity: plannedQty
+      planned_quantity: plannedQty,
+      ...(accessory.source_group_id ? { source_group_id: accessory.source_group_id } : {}),
+      ...(accessory.source_group_name ? { source_group_name: accessory.source_group_name } : {})
     };
     setAccessories((prev) => [...prev, newAcc]);
     api

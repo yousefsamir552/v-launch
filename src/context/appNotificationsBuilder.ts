@@ -71,16 +71,32 @@ import { exportCsv, exportZipCsv, datedFileName, CsvValue, CsvSheet } from '../u
  */
 import { NOTIFICATION_STAGE_PERMISSION, AppInternalContext } from './appContextTypes';
 
-export const buildAppNotifications = (ctx: Pick<AppInternalContext, 'printDispatches' | 'sewingDispatches' | 'finishingRecords' | 'assemblyStageRecords' | 'packagingMaterialRules' | 'models' | 'readNotificationIds'>): AppNotification[] => {
+export const buildAppNotifications = (
+  ctx: Pick<
+    AppInternalContext,
+    | 'printDispatches'
+    | 'sewingDispatches'
+    | 'finishingRecords'
+    | 'assemblyStageRecords'
+    | 'packagingMaterialRules'
+    | 'models'
+    | 'readNotificationIds'
+  > & {
+    canViewStage?: (stage: AppNotification['stage']) => boolean;
+  }
+): AppNotification[] => {
   const {
     printDispatches, sewingDispatches, finishingRecords,
-    assemblyStageRecords, packagingMaterialRules, models, readNotificationIds
+    assemblyStageRecords, packagingMaterialRules, models, readNotificationIds,
+    canViewStage
   } = ctx;
+  const stageAllowed = (stage: AppNotification['stage']): boolean =>
+    typeof canViewStage === 'function' ? Boolean(canViewStage(stage)) : true;
     const list: AppNotification[] = [];
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    printDispatches.forEach((disp) => {
+    if (stageAllowed('printing')) printDispatches.forEach((disp) => {
       if (disp.status === 'تم الاستلام بالمصنع' || !disp.expected_delivery_date) return;
       const model = models.find((m) => m.id === disp.model_id);
       const modelCode = model?.model_code || 'موديل';
@@ -139,7 +155,7 @@ export const buildAppNotifications = (ctx: Pick<AppInternalContext, 'printDispat
       }
     });
 
-    sewingDispatches.forEach((disp) => {
+    if (stageAllowed('sewing')) sewingDispatches.forEach((disp) => {
       if (disp.status === 'تم الاستلام' || !disp.expected_delivery_date) return;
       const model = models.find((m) => m.id === disp.model_id);
       const modelCode = model?.model_code || 'موديل';
@@ -200,7 +216,7 @@ export const buildAppNotifications = (ctx: Pick<AppInternalContext, 'printDispat
     });
 
     // 3. Finishing (التشطيب) — per part records
-    finishingRecords.forEach((rec) => {
+    if (stageAllowed('finishing')) finishingRecords.forEach((rec) => {
       if (rec.is_received || !rec.expected_exit_date) return;
       const model = models.find((m) => m.id === rec.model_id);
       const modelCode = model?.model_code || 'موديل';
@@ -269,6 +285,7 @@ export const buildAppNotifications = (ctx: Pick<AppInternalContext, 'printDispat
     };
     assemblyStageRecords.forEach((rec) => {
       if (rec.is_completed || !rec.expected_exit_date) return;
+      if (!stageAllowed(rec.stage)) return;
       const model = models.find((m) => m.id === rec.model_id);
       const modelCode = model?.model_code || 'موديل';
       const stageName = assemblyStageNames[rec.stage] || rec.stage;
@@ -329,7 +346,7 @@ export const buildAppNotifications = (ctx: Pick<AppInternalContext, 'printDispat
     });
 
     // تنبيهات خامات التشغيل والأمبالاج: الرصيد وصل حد التنبيه أو لا يكفي الاحتياج الحالي.
-    if (packagingMaterialRules.length) {
+    if (packagingMaterialRules.length && stageAllowed('materials')) {
       const demandMap = buildPackagingDemandMap(models, packagingMaterialRules, assemblyStageRecords);
       packagingMaterialRules.forEach((rule) => {
         if (rule.is_active === false) return;

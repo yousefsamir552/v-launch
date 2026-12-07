@@ -401,6 +401,8 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
         target_type: accTargetType,
         piece_consumption: consumption,
         planned_quantity: Math.round(consumption * basis),
+        source_group_id: group.id,
+        source_group_name: group.name,
         silent: true
       });
       addedCount += 1;

@@ -135,6 +135,10 @@ class UserNotificationPreference(models.Model):
         default=True,
         verbose_name='تفعيل إشعارات الدفع',
     )
+    include_automated_in_task_badge = models.BooleanField(
+        default=False,
+        verbose_name='تضمين المهام التلقائية في عدّاد الشريط الجانبي',
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -143,3 +147,33 @@ class UserNotificationPreference(models.Model):
 
     def __str__(self):
         return f'NotificationPref ({self.owner_key})'
+
+
+class DismissedNotificationKey(models.Model):
+    """مفاتيح التنبيهات التي أخفاها/مسحها المستخدم (أو Sudo) نهائياً حتى لا تعود بعد التحديث أو عبر الأجهزة."""
+
+    owner_key = models.CharField(
+        max_length=120,
+        db_index=True,
+        verbose_name='معرف المالك',
+    )
+    notification_key = models.CharField(
+        max_length=255,
+        db_index=True,
+        verbose_name='مفتاح التنبيه',
+    )
+    dismissed_at = models.DateTimeField(auto_now_add=True, verbose_name='وقت المسح')
+
+    class Meta:
+        ordering = ['-dismissed_at', '-id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['owner_key', 'notification_key'],
+                name='uniq_dismissed_notif_owner_key',
+            ),
+        ]
+        verbose_name = 'مفتاح تنبيه مخفي'
+        verbose_name_plural = 'مفاتيح التنبيهات المخفية'
+
+    def __str__(self):
+        return f'{self.owner_key}: {self.notification_key}'

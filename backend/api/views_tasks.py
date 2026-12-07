@@ -262,8 +262,9 @@ class TasksSummaryView(APIView):
 
         # Conditional GET (ETag / 304 Not Modified) when no new personal reminder just fired.
         summary_etag = build_etag(
-            'tasks-summary-v2',
+            'tasks-summary-v3',
             profile.pk if profile else 0,
+            profile.role_id if profile else 0,
             int(has_personal),
             int(has_automated),
             int(has_delegated),
@@ -324,7 +325,8 @@ class TasksSummaryView(APIView):
             )
 
         delegated_attention = assigned_open + pending_approval_count
-        total_open = personal_open + delegated_attention + automated_open
+        actionable_open = personal_open + delegated_attention
+        total_open = actionable_open + automated_open
 
         resp = Response({
             'permissions': {
@@ -338,6 +340,7 @@ class TasksSummaryView(APIView):
             'delegated_by_me_open_count': delegated_by_me_open,
             'delegated_pending_approval_count': pending_approval_count,
             'delegated_open_count': delegated_attention,
+            'actionable_open_count': actionable_open,
             'automated_open_count': automated_open,
             'total_open_count': total_open,
             'fired_personal_reminders': fired_personal_reminders,

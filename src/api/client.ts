@@ -66,7 +66,10 @@ import type {
   WebPushConfigResponse,
   WebPushSubscribeResponse,
   WebPushUnsubscribeResponse,
-  WebPushTestResponse
+  WebPushTestResponse,
+  AccessoryGroupUsageResponse,
+  AccessoryGroupResolveDeleteResponse,
+  AccessoryGroupResolutionAction
 } from '../types';
 
 /**
@@ -442,11 +445,31 @@ export const api = {
       body: JSON.stringify(data)
     }),
 
-  // الإكسسوارات والتصنيفات وحركات الصرف (Accessories)
+  // الإكسسوارات والتصنيفات ومجموعات الإكسسوارات وحركات الصرف (Accessories)
   getAccessoryTransactions: () => request<any[]>('/accessory-transactions/'),
   getAccessoryTypes: () => request<any[]>('/accessory-types/'),
   createAccessoryType: (data: any) =>
     request<any>('/accessory-types/', { method: 'POST', body: JSON.stringify(data) }),
+  getAccessoryGroupUsage: (groupId: string) =>
+    request<AccessoryGroupUsageResponse>(
+      `/accessory-groups/${encodeURIComponent(groupId)}/usage/`
+    ),
+  deleteAccessoryGroup: (groupId: string) =>
+    request<AccessoryGroupResolveDeleteResponse>(
+      `/accessory-groups/${encodeURIComponent(groupId)}/`,
+      { method: 'DELETE' }
+    ),
+  resolveAndDeleteAccessoryGroup: (
+    groupId: string,
+    resolutions: Array<{ model_id: string; action: AccessoryGroupResolutionAction }>
+  ) =>
+    request<AccessoryGroupResolveDeleteResponse>(
+      `/accessory-groups/${encodeURIComponent(groupId)}/resolve-and-delete/`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ resolutions })
+      }
+    ),
   getAccessories: () => request<any[]>('/accessories/'),
   createAccessory: (data: any) =>
     request<any>('/accessories/', { method: 'POST', body: JSON.stringify(data) }),
@@ -809,21 +832,54 @@ export const api = {
 
   // التنبيهات، الرسائل الداخلية، وسجل المراقبة
   getNotifications: () => requestWithEtag<any>('/notifications/'),
-  getNotificationPreferences: () => request<{ readIds: string[]; snoozed: Record<string, string> }>('/notifications/preferences/'),
+  getNotificationPreferences: () =>
+    request<{ readIds: string[]; dismissedIds?: string[]; snoozed: Record<string, string> }>(
+      '/notifications/preferences/'
+    ),
   markNotificationRead: (notificationKey: string, meta?: Record<string, any>) =>
-    request<{ readIds: string[]; snoozed: Record<string, string> }>('/notifications/mark-read/', {
+    request<{ readIds: string[]; dismissedIds?: string[]; snoozed: Record<string, string> }>(
+      '/notifications/mark-read/',
+      {
+        method: 'POST',
+        body: JSON.stringify({ notification_key: notificationKey, ...(meta || {}) })
+      }
+    ),
+  dismissNotification: (notificationKey: string) =>
+    request<{
+      ok: boolean;
+      readIds: string[];
+      dismissedIds: string[];
+      snoozed: Record<string, string>;
+    }>(`/notifications/${encodeURIComponent(notificationKey)}/dismiss/`, {
       method: 'POST',
-      body: JSON.stringify({ notification_key: notificationKey, ...(meta || {}) })
+      body: JSON.stringify({ notification_key: notificationKey })
+    }),
+  dismissAllNotifications: (keys?: string[]) =>
+    request<{
+      ok: boolean;
+      dismissed_count: number;
+      readIds: string[];
+      dismissedIds: string[];
+      snoozed: Record<string, string>;
+    }>('/notifications/dismiss-all/', {
+      method: 'POST',
+      body: JSON.stringify({ keys: Array.isArray(keys) ? keys : [] })
     }),
   snoozeNotification: (notificationKey: string, hours: number) =>
-    request<{ readIds: string[]; snoozed: Record<string, string> }>('/notifications/snooze/', {
-      method: 'POST',
-      body: JSON.stringify({ notification_key: notificationKey, hours })
-    }),
+    request<{ readIds: string[]; dismissedIds?: string[]; snoozed: Record<string, string> }>(
+      '/notifications/snooze/',
+      {
+        method: 'POST',
+        body: JSON.stringify({ notification_key: notificationKey, hours })
+      }
+    ),
   clearSnoozedNotifications: () =>
-    request<{ readIds: string[]; snoozed: Record<string, string> }>('/notifications/clear-snoozed/', {
-      method: 'POST'
-    }),
+    request<{ readIds: string[]; dismissedIds?: string[]; snoozed: Record<string, string> }>(
+      '/notifications/clear-snoozed/',
+      {
+        method: 'POST'
+      }
+    ),
   getInternalMessages: () => request<any[]>('/internal-messages/'),
   sendInternalMessage: (data: any) =>
     request<any>('/internal-messages/', { method: 'POST', body: JSON.stringify(data) }),
