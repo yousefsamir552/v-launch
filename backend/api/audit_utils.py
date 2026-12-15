@@ -70,6 +70,7 @@ ACTION_TYPE_LABELS = {
     'material_anomaly_ignore': 'اعتماد / تجاهل انحراف خامات',
     'material_anomaly_revert': 'تراجع عن تعديل خامات',
     'material_anomaly_correct': 'تصحيح يدوي لانحراف خامات',
+    'fabric_ledger_reconcile': 'تسوية فروقات قماش تاريخية',
     'custom': 'إجراء',
 }
 
@@ -623,6 +624,7 @@ def set_audit_meta(
     details=None,
     changes=None,
     extra_changes=None,
+    include_sudo=None,
 ):
     """يرفق بيانات تدقيق تفصيلية (قبل/بعد ووصف عربي) بالطلب ليعتمدها AuditedModelViewSetMixin."""
     if request is None:
@@ -644,6 +646,8 @@ def set_audit_meta(
         existing_extra = list(meta.get('extra_changes') or [])
         existing_extra.extend(extra_changes)
         meta['extra_changes'] = existing_extra
+    if include_sudo is not None:
+        meta['include_sudo'] = bool(include_sudo)
     request._audit_meta = meta
 
 
@@ -1291,6 +1295,7 @@ class AuditedModelViewSetMixin:
 
         # تطبيق أي تخصيص/إثراء أُرفق بالطلب من داخل الـ ViewSet (خصوصاً إجراءات detail=False والرسائل الخاصة).
         audit_meta = getattr(request, '_audit_meta', None)
+        force_include_sudo = False
         if isinstance(audit_meta, dict):
             if audit_meta.get('section'):
                 section = str(audit_meta['section'])
@@ -1304,6 +1309,8 @@ class AuditedModelViewSetMixin:
                 changes = list(audit_meta['changes'])
             if audit_meta.get('extra_changes'):
                 changes = list(changes) + list(audit_meta['extra_changes'])
+            if audit_meta.get('include_sudo'):
+                force_include_sudo = True
             request._audit_meta = None
 
         # حماية صارمة للخصوصية: لا يُسجَّل نص الرسالة الداخلية أبداً في سجل التدقيق.
@@ -1324,5 +1331,6 @@ class AuditedModelViewSetMixin:
             target_name=target,
             details=details,
             changes=changes,
+            include_sudo=force_include_sudo,
         )
 

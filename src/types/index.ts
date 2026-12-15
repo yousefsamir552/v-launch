@@ -1016,6 +1016,16 @@ export interface ModelRequirement {
   part_name: string;
   planned_quantity: number;
   required_quantity?: number;
+  /** صافي المصروف الفعلي من مخزن القماش لهذا اللون على الموديل (من دفتر FabricTransaction). */
+  actual_issued_kg?: number;
+  /** إجمالي المقصوص فعلياً في فرشات القص لهذا اللون على الموديل. */
+  actual_cut_kg?: number;
+  /** الفائض الحقيقي القابل للإرجاع = max(0, actual_issued_kg - actual_cut_kg). */
+  returnable_surplus_kg?: number;
+  /** إجمالي الوزن المخطط في التصميم لهذا اللون عبر كل أجزاء الموديل. */
+  color_planned_total_kg?: number;
+  /** الفرق بين المخطط بالتصميم والمصروف الفعلي من المخزن (موجب = نقص خصم). */
+  discrepancy_kg?: number;
   /** سعر الوحدة التاريخي — يُعاد null لمن لا يملك صلاحية عرض أسعار الخامات. */
   unit_price_snapshot?: number | null;
 }
@@ -1943,6 +1953,42 @@ export interface MaterialAnomalyListResponse {
   open_count: number;
   critical_count: number;
   resolved_count: number;
+  can_resolve: boolean;
+}
+
+export interface FabricAuditDiscrepancyRow {
+  model_id: string;
+  model_pk: number;
+  model_code: string;
+  model_type: string;
+  model_status: string;
+  fabric_color_id: string;
+  fabric_color_pk: number;
+  fabric_name: string;
+  color_code: string;
+  color_name: string;
+  hex_code: string;
+  unit: string;
+  fabric_remaining_kg: number;
+  planned_kg: number;
+  actual_issued_kg: number;
+  actual_cut_kg: number;
+  discrepancy_kg: number;
+  cut_minus_issued_kg: number;
+  returnable_surplus_kg: number;
+  can_sync_to_actual_cut: boolean;
+  sync_to_planned_delta_kg: number;
+  sync_to_actual_cut_delta_kg: number;
+}
+
+export interface FabricAuditResponse {
+  rows: FabricAuditDiscrepancyRow[];
+  summary: {
+    affected_models_count: number;
+    affected_rows_count: number;
+    total_under_deducted_kg: number;
+    total_over_deducted_kg: number;
+  };
   can_resolve: boolean;
 }
 

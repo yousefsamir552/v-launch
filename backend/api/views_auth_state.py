@@ -714,6 +714,20 @@ class StateViewSet(viewsets.ViewSet):
                 context=models_ctx,
             ).data
 
+        requirements_data = []
+        if _section_allowed('requirements'):
+            from .services_fabric_ledger import compute_fabric_ledger_for_models
+            reqs_list = list(
+                ModelRequirement.objects.select_related('model', 'color').filter(model__is_deleted=False)
+            )
+            req_model_ids = sorted({r.model_id for r in reqs_list if r.model_id})
+            fabric_ledger_map = compute_fabric_ledger_for_models(req_model_ids)
+            requirements_data = ModelRequirementSerializer(
+                reqs_list,
+                many=True,
+                context={**req_ctx, 'fabric_ledger_map': fabric_ledger_map},
+            ).data
+
         payload = {
             'globalSettings': GlobalSettingsSerializer(GlobalSettings.get_solo()).data,
             'notificationStates': {
@@ -765,14 +779,7 @@ class StateViewSet(viewsets.ViewSet):
                 else []
             ),
             'models': models_data,
-            'requirements': (
-                ModelRequirementSerializer(
-                    ModelRequirement.objects.select_related('model', 'color').filter(model__is_deleted=False),
-                    many=True, context=req_ctx
-                ).data
-                if _section_allowed('requirements')
-                else []
-            ),
+            'requirements': requirements_data,
             'accessories': (
                 ModelAccessorySerializer(
                     ModelAccessory.objects.select_related('model').filter(model__is_deleted=False),

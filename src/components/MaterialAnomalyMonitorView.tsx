@@ -8,6 +8,7 @@ import {
   Loader2,
   RefreshCw,
   RotateCcw,
+  Scale,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -16,8 +17,14 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useApp } from '../context/AppContext';
-import { MaterialAnomalyEventItem, MaterialAnomalyType } from '../types';
+import {
+  FabricAuditDiscrepancyRow,
+  FabricAuditResponse,
+  MaterialAnomalyEventItem,
+  MaterialAnomalyType
+} from '../types';
 import { toLatinDigits } from '../utils/latinDigits';
+import { useModalBackHandler } from '../utils/mobileBackNav';
 
 type StatusFilter = 'open' | 'resolved' | 'all';
 
@@ -179,6 +186,72 @@ export const MaterialAnomalyMonitorView: React.FC = () => {
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const [refundBusy, setRefundBusy] = useState(false);
   const [refundReport, setRefundReport] = useState<any | null>(null);
+
+  // Historical Fabric Discrepancy Scanner & Reconciliation state (on-demand)
+  const [fabricAuditLoading, setFabricAuditLoading] = useState(false);
+  const [fabricAuditData, setFabricAuditData] = useState<FabricAuditResponse | null>(null);
+  const [reconcileTarget, setReconcileTarget] = useState<FabricAuditDiscrepancyRow | null>(null);
+  const [reconcileMode, setReconcileMode] = useState<'sync_to_planned' | 'sync_to_actual_cut'>(
+    'sync_to_actual_cut'
+  );
+  const [reconcileNote, setReconcileNote] = useState('');
+  const [reconcileBusy, setReconcileBusy] = useState(false);
+
+  useModalBackHandler(Boolean(reconcileTarget), () => {
+    if (!reconcileBusy) setReconcileTarget(null);
+  });
+
+  const handleRunFabricAudit = useCallback(async () => {
+    if (!canView || fabricAuditLoading) return;
+    setFabricAuditLoading(true);
+    try {
+      const report = await api.getFabricAudit();
+      setFabricAuditData(report);
+      if ((report?.rows || []).length === 0) {
+        addFlashMessage('فحص فروقات القماش مكتمل: لا توجد فروقات تاريخية بين التصميم ودفتر المخزن', 'success');
+      }
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر تشغيل فحص فروقات القماش التاريخية', 'danger');
+    } finally {
+      setFabricAuditLoading(false);
+    }
+  }, [canView, fabricAuditLoading, addFlashMessage]);
+
+  const openReconcileModal = (row: FabricAuditDiscrepancyRow) => {
+    setReconcileTarget(row);
+    setReconcileMode(row.can_sync_to_actual_cut ? 'sync_to_actual_cut' : 'sync_to_planned');
+    setReconcileNote('');
+  };
+
+  const handleConfirmReconcile = async () => {
+    if (!canResolve || !reconcileTarget || reconcileBusy) return;
+    setReconcileBusy(true);
+    try {
+      const res = await api.reconcileFabricAudit({
+        model_id: reconcileTarget.model_id,
+        fabric_color_id: reconcileTarget.fabric_color_id,
+        mode: reconcileMode,
+        note: reconcileNote.trim()
+      });
+      const modeLabel =
+        reconcileMode === 'sync_to_actual_cut' ? 'المقصوص الفعلي' : 'رقم التصميم';
+      addFlashMessage(
+        `تمت تسوية فرق القماش للموديل ${toLatinDigits(reconcileTarget.model_code)} (${reconcileTarget.color_code}) على ${modeLabel} بنجاح (المصروف الفعلي الآن: ${formatNum(res?.actual_issued_kg)} ${reconcileTarget.unit})`,
+        'success'
+      );
+      setReconcileTarget(null);
+      setReconcileNote('');
+      await Promise.all([
+        refreshState(),
+        refreshMaterialAnomalySummary(),
+        api.getFabricAudit().then((fresh) => setFabricAuditData(fresh))
+      ]);
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر تنفيذ تسوية فرق القماش', 'danger');
+    } finally {
+      setReconcileBusy(false);
+    }
+  };
 
   const loadAnomalies = useCallback(async () => {
     if (!canView) return;
@@ -455,6 +528,262 @@ export const MaterialAnomalyMonitorView: React.FC = () => {
                 {refundBusy ? 'جارٍ الفحص والاسترداد...' : 'تشغيل فحص استرداد الموديلات المحذوفة'}
               </span>
             </button>
+          </div>
+        )}
+      </div>
+
+      {/* Historical Fabric Discrepancy Scanner & Reconciliation Card */}
+      <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200 dark:border-[#3c4043] p-4 sm:p-5 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="p-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60 shrink-0">
+              <Scale className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h4 className="text-sm sm:text-base font-black text-slate-900 dark:text-[#e3e3e3]">
+                فحص وتسوية فروقات القماش التاريخية
+              </h4>
+              <p className="text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-[#c4c7c5] mt-0.5 leading-relaxed">
+                مقارنة فورية لكل الموديلات المصروفة للقص بين الوزن المخطط بالتصميم، والمصروف الفعلي في دفتر مخزن القماش، والمقصوص فعلياً بالفرشات.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleRunFabricAudit}
+            disabled={fabricAuditLoading}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black shadow-xs transition disabled:opacity-60 cursor-pointer shrink-0"
+          >
+            {fabricAuditLoading ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Scale className="w-4 h-4" />
+            )}
+            <span>
+              {fabricAuditLoading
+                ? 'جارٍ فحص فروقات القماش...'
+                : fabricAuditData
+                ? 'إعادة فحص فروقات القماش'
+                : 'فحص فروقات القماش الآن'}
+            </span>
+          </button>
+        </div>
+
+        {fabricAuditData && (
+          <div className="space-y-4 pt-2 border-t border-slate-100 dark:border-[#3c4043]">
+            {/* Compact Summary KPI Pills */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <div className="rounded-2xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] px-3.5 py-2.5">
+                <p className="text-[10px] font-bold text-slate-500 dark:text-[#c4c7c5]">موديلات بها فرق</p>
+                <p className="text-lg font-black text-slate-900 dark:text-[#e3e3e3] font-mono tabular-nums">
+                  {toLatinDigits(fabricAuditData.summary.affected_models_count)}
+                </p>
+              </div>
+              <div className="rounded-2xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] px-3.5 py-2.5">
+                <p className="text-[10px] font-bold text-slate-500 dark:text-[#c4c7c5]">بنود متأثرة</p>
+                <p className="text-lg font-black text-slate-900 dark:text-[#e3e3e3] font-mono tabular-nums">
+                  {toLatinDigits(fabricAuditData.summary.affected_rows_count)}
+                </p>
+              </div>
+              <div className="rounded-2xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 px-3.5 py-2.5">
+                <p className="text-[10px] font-bold text-rose-700 dark:text-rose-300">
+                  إجمالي نقص الخصم (كجم)
+                </p>
+                <p className="text-lg font-black text-rose-800 dark:text-rose-200 font-mono tabular-nums">
+                  {formatNum(fabricAuditData.summary.total_under_deducted_kg)}
+                </p>
+              </div>
+              <div className="rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 px-3.5 py-2.5">
+                <p className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                  إجمالي زيادة الخصم (كجم)
+                </p>
+                <p className="text-lg font-black text-emerald-800 dark:text-emerald-200 font-mono tabular-nums">
+                  {formatNum(fabricAuditData.summary.total_over_deducted_kg)}
+                </p>
+              </div>
+            </div>
+
+            {fabricAuditData.rows.length === 0 ? (
+              <div className="rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/50 p-5 text-center space-y-1">
+                <ShieldCheck className="w-7 h-7 text-emerald-600 dark:text-emerald-400 mx-auto" />
+                <p className="text-xs sm:text-sm font-black text-emerald-900 dark:text-emerald-200">
+                  سجل القماش متطابق 100% — لا توجد فروقات تاريخية
+                </p>
+                <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300/80">
+                  جميع الموديلات المصروفة للقص متطابقة بين أوزان التصميم ودفتر حركات مخزن القماش والفرشات.
+                </p>
+              </div>
+            ) : (
+              <>
+                {/* Desktop Table */}
+                <div className="hidden md:block overflow-x-auto rounded-2xl border border-slate-200 dark:border-[#3c4043]">
+                  <table className="w-full text-xs text-start">
+                    <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] border-b border-slate-200 dark:border-[#3c4043] font-bold">
+                      <tr>
+                        <th className="p-3">الموديل</th>
+                        <th className="p-3">الخامة واللون</th>
+                        <th className="p-3 text-center">المخطط بالتصميم</th>
+                        <th className="p-3 text-center">المصروف الفعلي</th>
+                        <th className="p-3 text-center">المقصوص بالفرشات</th>
+                        <th className="p-3 text-center">الفرق</th>
+                        <th className="p-3 text-center">إجراء التسوية</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]">
+                      {fabricAuditData.rows.map((row) => {
+                        const isUnder = row.discrepancy_kg > 0 || (row.discrepancy_kg === 0 && row.cut_minus_issued_kg > 0);
+                        const shownDiff =
+                          Math.abs(row.discrepancy_kg) >= 0.01
+                            ? row.discrepancy_kg
+                            : row.cut_minus_issued_kg;
+                        return (
+                          <tr
+                            key={`${row.model_id}-${row.fabric_color_id}`}
+                            className="hover:bg-slate-50/80 dark:hover:bg-[#28292c]/60"
+                          >
+                            <td className="p-3">
+                              <p className="font-black text-indigo-700 dark:text-[#8ab4f8] font-mono">
+                                {toLatinDigits(row.model_code)}
+                              </p>
+                              <p className="text-[10px] font-bold text-slate-500 dark:text-[#c4c7c5]">
+                                {row.model_status}
+                              </p>
+                            </td>
+                            <td className="p-3">
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className="w-3.5 h-3.5 rounded-full border border-slate-300 dark:border-[#3c4043] shrink-0"
+                                  style={{ backgroundColor: row.hex_code || '#64748b' }}
+                                />
+                                <div className="min-w-0">
+                                  <p className="font-black text-slate-900 dark:text-[#e3e3e3]">
+                                    {row.fabric_name} — {row.color_code}
+                                  </p>
+                                  <p className="text-[10px] font-bold text-slate-500 dark:text-[#c4c7c5] tabular-nums">
+                                    {row.color_name ? `${row.color_name} • ` : ''}
+                                    بالمخزن حالياً: {formatNum(row.fabric_remaining_kg)} {row.unit}
+                                  </p>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="p-3 text-center font-mono font-black text-slate-900 dark:text-[#e3e3e3] tabular-nums">
+                              {formatNum(row.planned_kg)} {row.unit}
+                            </td>
+                            <td className="p-3 text-center font-mono font-black text-blue-700 dark:text-[#8ab4f8] tabular-nums">
+                              {formatNum(row.actual_issued_kg)} {row.unit}
+                            </td>
+                            <td className="p-3 text-center font-mono font-black text-slate-700 dark:text-[#e3e3e3] tabular-nums">
+                              {formatNum(row.actual_cut_kg)} {row.unit}
+                            </td>
+                            <td className="p-3 text-center">
+                              <span
+                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black font-mono tabular-nums border ${
+                                  isUnder
+                                    ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
+                                    : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+                                }`}
+                              >
+                                {shownDiff > 0 ? '+' : ''}
+                                {formatNum(shownDiff)} {row.unit}
+                              </span>
+                            </td>
+                            <td className="p-3 text-center">
+                              {canResolve ? (
+                                <button
+                                  type="button"
+                                  onClick={() => openReconcileModal(row)}
+                                  className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-black shadow-xs transition cursor-pointer"
+                                >
+                                  تسوية
+                                </button>
+                              ) : (
+                                <span className="text-[10px] font-bold text-slate-400 dark:text-[#8e918f]">
+                                  للعرض فقط
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile Cards */}
+                <div className="md:hidden space-y-2.5">
+                  {fabricAuditData.rows.map((row) => {
+                    const isUnder = row.discrepancy_kg > 0 || (row.discrepancy_kg === 0 && row.cut_minus_issued_kg > 0);
+                    const shownDiff =
+                      Math.abs(row.discrepancy_kg) >= 0.01
+                        ? row.discrepancy_kg
+                        : row.cut_minus_issued_kg;
+                    return (
+                      <div
+                        key={`mob-${row.model_id}-${row.fabric_color_id}`}
+                        className="rounded-2xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-3.5 space-y-2.5"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-xs font-black text-indigo-700 dark:text-[#8ab4f8] font-mono">
+                              موديل {toLatinDigits(row.model_code)}{' '}
+                              <span className="text-[10px] font-sans font-bold text-slate-500 dark:text-[#c4c7c5]">
+                                ({row.model_status})
+                              </span>
+                            </p>
+                            <p className="text-xs font-black text-slate-900 dark:text-[#e3e3e3] mt-0.5">
+                              {row.fabric_name} — {row.color_code}
+                              {row.color_name ? ` (${row.color_name})` : ''}
+                            </p>
+                          </div>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-black font-mono tabular-nums border shrink-0 ${
+                              isUnder
+                                ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
+                                : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+                            }`}
+                          >
+                            {shownDiff > 0 ? '+' : ''}
+                            {formatNum(shownDiff)} {row.unit}
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-1.5 text-center text-[10px]">
+                          <div className="rounded-xl bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] p-2">
+                            <p className="text-slate-500 dark:text-[#c4c7c5] font-bold">التصميم</p>
+                            <p className="font-mono font-black text-slate-900 dark:text-[#e3e3e3] tabular-nums">
+                              {formatNum(row.planned_kg)}
+                            </p>
+                          </div>
+                          <div className="rounded-xl bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] p-2">
+                            <p className="text-slate-500 dark:text-[#c4c7c5] font-bold">المصروف</p>
+                            <p className="font-mono font-black text-blue-700 dark:text-[#8ab4f8] tabular-nums">
+                              {formatNum(row.actual_issued_kg)}
+                            </p>
+                          </div>
+                          <div className="rounded-xl bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] p-2">
+                            <p className="text-slate-500 dark:text-[#c4c7c5] font-bold">المقصوص</p>
+                            <p className="font-mono font-black text-slate-800 dark:text-[#e3e3e3] tabular-nums">
+                              {formatNum(row.actual_cut_kg)}
+                            </p>
+                          </div>
+                        </div>
+
+                        {canResolve && (
+                          <button
+                            type="button"
+                            onClick={() => openReconcileModal(row)}
+                            className="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-xs transition cursor-pointer"
+                          >
+                            تسوية الفرق
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -890,6 +1219,218 @@ export const MaterialAnomalyMonitorView: React.FC = () => {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Historical Fabric Reconciliation Confirmation Modal */}
+      {reconcileTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="fabric-reconcile-modal-title"
+          className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+        >
+          <div className="bg-white dark:bg-[#1e1f20] rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-[#3c4043] space-y-4 my-auto animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-[#3c4043] pb-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <div className="p-2 rounded-xl bg-indigo-50 dark:bg-[#8ab4f8]/15 text-indigo-600 dark:text-[#8ab4f8] shrink-0">
+                  <Scale className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3
+                    id="fabric-reconcile-modal-title"
+                    className="text-sm sm:text-base font-black text-slate-900 dark:text-[#e3e3e3]"
+                  >
+                    تسوية فرق القماش التاريخي
+                  </h3>
+                  <p className="text-[11px] font-bold text-slate-500 dark:text-[#c4c7c5] mt-0.5">
+                    موديل {toLatinDigits(reconcileTarget.model_code)} • {reconcileTarget.fabric_name} (
+                    {reconcileTarget.color_code})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={reconcileBusy}
+                onClick={() => setReconcileTarget(null)}
+                aria-label="إغلاق"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-[#e3e3e3] hover:bg-slate-100 dark:hover:bg-[#28292c] cursor-pointer disabled:opacity-40"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Snapshot numbers */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+              <div className="rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-2.5">
+                <p className="text-[10px] font-bold text-slate-500 dark:text-[#c4c7c5]">المخطط بالتصميم</p>
+                <p className="text-sm font-black text-slate-900 dark:text-[#e3e3e3] font-mono tabular-nums">
+                  {formatNum(reconcileTarget.planned_kg)}
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-2.5">
+                <p className="text-[10px] font-bold text-slate-500 dark:text-[#c4c7c5]">المصروف الفعلي</p>
+                <p className="text-sm font-black text-blue-700 dark:text-[#8ab4f8] font-mono tabular-nums">
+                  {formatNum(reconcileTarget.actual_issued_kg)}
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-2.5">
+                <p className="text-[10px] font-bold text-slate-500 dark:text-[#c4c7c5]">المقصوص بالفرشات</p>
+                <p className="text-sm font-black text-rose-700 dark:text-rose-400 font-mono tabular-nums">
+                  {formatNum(reconcileTarget.actual_cut_kg)}
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-2.5">
+                <p className="text-[10px] font-bold text-slate-500 dark:text-[#c4c7c5]">المتاح بالمخزن</p>
+                <p className="text-sm font-black text-emerald-700 dark:text-emerald-400 font-mono tabular-nums">
+                  {formatNum(reconcileTarget.fabric_remaining_kg)}
+                </p>
+              </div>
+            </div>
+
+            {/* Mode Options */}
+            <div className="space-y-2.5">
+              {/* Option 1: sync_to_planned */}
+              {(() => {
+                const delta = reconcileTarget.sync_to_planned_delta_kg;
+                const insufficientStock = delta > 0 && reconcileTarget.fabric_remaining_kg + 0.0005 < delta;
+                const blockedByCut = delta < 0 && reconcileTarget.planned_kg + 0.0005 < reconcileTarget.actual_cut_kg;
+                const active = reconcileMode === 'sync_to_planned';
+                return (
+                  <label
+                    className={`block rounded-2xl border p-3.5 cursor-pointer transition ${
+                      active
+                        ? 'border-indigo-500 bg-indigo-50/50 dark:bg-[#8ab4f8]/10'
+                        : 'border-slate-200 dark:border-[#3c4043] bg-slate-50/60 dark:bg-[#28292c]'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <input
+                        type="radio"
+                        name="reconcile_mode"
+                        checked={active}
+                        onChange={() => setReconcileMode('sync_to_planned')}
+                        className="mt-1 accent-indigo-600"
+                      />
+                      <div className="space-y-1 min-w-0">
+                        <p className="text-xs font-black text-slate-900 dark:text-[#e3e3e3]">
+                          تسوية على رقم التصميم ({formatNum(reconcileTarget.planned_kg)}{' '}
+                          {reconcileTarget.unit})
+                        </p>
+                        <p className="text-[11px] font-bold text-slate-600 dark:text-[#c4c7c5] leading-relaxed">
+                          {delta > 0
+                            ? `سيتم خصم فرق ${formatNum(delta)} ${reconcileTarget.unit} من رصيد مخزن القماش وتسجيل حركة صرف تكميلية مع الإبقاء على وزن التصميم كما هو.`
+                            : delta < 0
+                            ? `سيتم إرجاع فرق ${formatNum(Math.abs(delta))} ${reconcileTarget.unit} إلى رصيد مخزن القماش وتسجيل حركة إرجاع مع الإبقاء على وزن التصميم كما هو.`
+                            : 'لا يوجد فرق بين المصروف الفعلي ورقم التصميم.'}
+                        </p>
+                        {insufficientStock && (
+                          <p className="text-[10px] font-black text-rose-600 dark:text-rose-400">
+                            ⚠️ رصيد المخزن الحالي ({formatNum(reconcileTarget.fabric_remaining_kg)}{' '}
+                            {reconcileTarget.unit}) لا يكفي لخصم {formatNum(delta)} {reconcileTarget.unit}.
+                          </p>
+                        )}
+                        {blockedByCut && (
+                          <p className="text-[10px] font-black text-rose-600 dark:text-rose-400">
+                            ⚠️ رقم التصميم أقل من المقصوص فعلياً ({formatNum(reconcileTarget.actual_cut_kg)}{' '}
+                            {reconcileTarget.unit}).
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </label>
+                );
+              })()}
+
+              {/* Option 2: sync_to_actual_cut (whenever actual_cut_kg > 0) */}
+              {reconcileTarget.can_sync_to_actual_cut && (() => {
+                const delta = reconcileTarget.sync_to_actual_cut_delta_kg;
+                const insufficientStock = delta > 0 && reconcileTarget.fabric_remaining_kg + 0.0005 < delta;
+                const active = reconcileMode === 'sync_to_actual_cut';
+                return (
+                  <label
+                    className={`block rounded-2xl border p-3.5 cursor-pointer transition ${
+                      active
+                        ? 'border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/30'
+                        : 'border-slate-200 dark:border-[#3c4043] bg-slate-50/60 dark:bg-[#28292c]'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <input
+                        type="radio"
+                        name="reconcile_mode"
+                        checked={active}
+                        onChange={() => setReconcileMode('sync_to_actual_cut')}
+                        className="mt-1 accent-emerald-600"
+                      />
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="text-xs font-black text-slate-900 dark:text-[#e3e3e3]">
+                            تسوية على المقصوص الفعلي ({formatNum(reconcileTarget.actual_cut_kg)}{' '}
+                            {reconcileTarget.unit})
+                          </p>
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-[9px] font-black">
+                            موصى به (صفر فائض وهمي)
+                          </span>
+                        </div>
+                        <p className="text-[11px] font-bold text-slate-600 dark:text-[#c4c7c5] leading-relaxed">
+                          {delta > 0
+                            ? `سيتم خصم فرق ${formatNum(delta)} ${reconcileTarget.unit} من رصيد مخزن القماش، وتحديث وزن التصميم ليصبح مطابقاً تماماً للمقصوص الفعلي (${formatNum(reconcileTarget.actual_cut_kg)} ${reconcileTarget.unit}).`
+                            : delta < 0
+                            ? `سيتم إرجاع فرق ${formatNum(Math.abs(delta))} ${reconcileTarget.unit} إلى رصيد مخزن القماش، وتحديث وزن التصميم ليصبح مطابقاً للمقصوص الفعلي (${formatNum(reconcileTarget.actual_cut_kg)} ${reconcileTarget.unit}).`
+                            : `سيتم مزامنة وزن التصميم ليطابق المصروف والمقصوص الفعلي (${formatNum(reconcileTarget.actual_cut_kg)} ${reconcileTarget.unit}) بدون حركة مخزن إضافية.`}
+                        </p>
+                        {insufficientStock && (
+                          <p className="text-[10px] font-black text-rose-600 dark:text-rose-400">
+                            ⚠️ رصيد المخزن الحالي ({formatNum(reconcileTarget.fabric_remaining_kg)}{' '}
+                            {reconcileTarget.unit}) لا يكفي لخصم {formatNum(delta)} {reconcileTarget.unit}.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </label>
+                );
+              })()}
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
+                ملاحظة التسوية (اختياري)
+              </label>
+              <input
+                type="text"
+                disabled={reconcileBusy}
+                value={reconcileNote}
+                onChange={(e) => setReconcileNote(e.target.value)}
+                placeholder="سبب أو مرجع التسوية (يُحفظ في سجل الحركات والتدقيق)..."
+                className="w-full px-3.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#8e918f] focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-[#3c4043]">
+              <button
+                type="button"
+                disabled={reconcileBusy}
+                onClick={() => setReconcileTarget(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#333539] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] text-xs font-bold transition cursor-pointer disabled:opacity-50"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                disabled={reconcileBusy}
+                onClick={handleConfirmReconcile}
+                className="flex items-center gap-1.5 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-xs transition cursor-pointer disabled:opacity-60"
+              >
+                {reconcileBusy ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                )}
+                <span>{reconcileBusy ? 'جارٍ التسوية الذرية...' : 'تأكيد وتنفيذ التسوية'}</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

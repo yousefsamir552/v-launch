@@ -900,8 +900,8 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
       return { success: false, message };
     }
 
-    const qty = Math.round((Number(quantity) || 0) * 100) / 100;
-    const defectQty = Math.round((Number(defectQuantity) || 0) * 100) / 100;
+    const qty = Math.round((Number(quantity) || 0) * 1000) / 1000;
+    const defectQty = Math.round((Number(defectQuantity) || 0) * 1000) / 1000;
     if (!Number.isFinite(qty) || !Number.isFinite(defectQty) || qty < 0 || defectQty < 0) {
       const message = 'كمية الإرجاع وكمية العيوب لا يمكن أن تكون سالبة';
       addFlashMessage(message, 'danger');
@@ -912,8 +912,23 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
       addFlashMessage(message, 'danger');
       return { success: false, message };
     }
-    if (qty + defectQty > available + 0.000001) {
-      const message = `إجمالي المرتجع والعيوب (${Math.round((qty + defectQty) * 100) / 100}) أكبر من الكمية المصروفة المتبقية (${available})`;
+    if (qty + defectQty > available + 0.0005) {
+      const message = `إجمالي المرتجع والعيوب (${Math.round((qty + defectQty) * 1000) / 1000}) أكبر من الكمية المصروفة المتبقية (${available})`;
+      addFlashMessage(message, 'danger');
+      return { success: false, message };
+    }
+    if (
+      req.returnable_surplus_kg !== undefined &&
+      req.returnable_surplus_kg !== null &&
+      qty + defectQty > Math.max(0, Number(req.returnable_surplus_kg) || 0) + 0.0005
+    ) {
+      const maxSurplus = Math.max(0, Number(req.returnable_surplus_kg) || 0);
+      const actualIssued = Math.max(0, Number(req.actual_issued_kg) || 0);
+      const actualCut = Math.max(0, Number(req.actual_cut_kg) || 0);
+      const message =
+        actualIssued < actualCut
+          ? `لا يمكن إرجاع فائض لأن المصروف الفعلي من المخزن (${actualIssued}) أقل من المقصوص بالفرشات (${actualCut}) — يرجى التسوية أولاً في «رقابة الخامات والانحرافات».`
+          : `إجمالي المرتجع والعيوب (${Math.round((qty + defectQty) * 1000) / 1000}) يتجاوز الفائض الفعلي القابل للإرجاع (${maxSurplus}).`;
       addFlashMessage(message, 'danger');
       return { success: false, message };
     }

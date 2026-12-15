@@ -521,23 +521,47 @@ def remediate_anomaly_revert(event_id: int, *, profile, resolution_note: str = '
                 remediation_label += f' | {note}'
 
             if target_kind == 'model_requirement':
+                from .services_fabric_ledger import get_model_color_fabric_ledger
+
                 req_id = before.get('requirement_id') or after.get('requirement_id')
                 before_qty = _to_dec(before.get('weight_kg'), Decimal('0'), places=3)
+                after_qty = _to_dec(after.get('weight_kg'), Decimal('0'), places=3)
                 before_color_id = before.get('color_id')
                 after_color_id = after.get('color_id') or before_color_id
+                had_stock_delta_applied = bool(after.get('stock_delta_applied'))
+                recorded_stock_delta = _to_dec(event.stock_delta, Decimal('0'), places=3)
 
                 if action_kind == 'create':
                     req = ModelRequirement.objects.select_for_update(of=('self',)).filter(pk=req_id).first() if req_id else None
                     color = FabricColor.objects.select_for_update(of=('self',)).filter(pk=after_color_id).first() if after_color_id else None
                     if color is None:
                         raise ValueError('تعذر العثور على لون القماش المرتبط لتنفيذ التراجع.')
-                    cur_qty = _to_dec(req.planned_quantity, Decimal('0'), places=3) if req else _to_dec(after.get('weight_kg'), Decimal('0'), places=3)
+                    cur_qty = _to_dec(req.planned_quantity, Decimal('0'), places=3) if req else after_qty
+                    if model_item is not None:
+                        ledger = get_model_color_fabric_ledger(model_item, color.pk)
+                        other_reqs = ModelRequirement.objects.filter(model=model_item, color=color)
+                        if req is not None:
+                            other_reqs = other_reqs.exclude(pk=req.pk)
+                        other_planned = sum(
+                            (_to_dec(r.planned_quantity, Decimal('0'), places=3) for r in other_reqs),
+                            Decimal('0'),
+                        )
+                        if other_planned + Decimal('0.0005') < ledger['actual_cut_kg']:
+                            raise ValueError(
+                                f'لا يمكن إلغاء متطلب القماش لأنه تم قص {_fmt_num(ledger["actual_cut_kg"])} كجم فعلياً في الفرشات.'
+                            )
+                        if not other_reqs.exists() and ledger['has_cutting_spreads']:
+                            raise ValueError('لا يمكن إلغاء لون قماش عليه فرشات قص مسجلة بالفعل.')
+                    if had_stock_delta_applied and cur_qty == after_qty:
+                        refund_delta = -recorded_stock_delta
+                    else:
+                        refund_delta = cur_qty
                     adj = _apply_fabric_stock_adjustment(
                         color=color,
-                        stock_delta=cur_qty,
+                        stock_delta=refund_delta,
                         model_item=model_item,
                         model_code=event.model_code_snapshot,
-                        notes=f'{remediation_label} (إلغاء إضافة متطلب قماش واسترداد {_fmt_num(cur_qty)})',
+                        notes=f'{remediation_label} (إلغاء إضافة متطلب قماش واسترداد {_fmt_num(refund_delta)})',
                     )
                     if req is not None:
                         req.delete()
@@ -553,12 +577,13 @@ def remediate_anomaly_revert(event_id: int, *, profile, resolution_note: str = '
                     color = FabricColor.objects.select_for_update(of=('self',)).filter(pk=before_color_id).first() if before_color_id else None
                     if color is None:
                         raise ValueError('تعذر العثور على لون القماش الأصلي لاستعادة المتطلب.')
+                    deduct_delta = (-recorded_stock_delta) if had_stock_delta_applied else (-before_qty)
                     adj = _apply_fabric_stock_adjustment(
                         color=color,
-                        stock_delta=-before_qty,
+                        stock_delta=deduct_delta,
                         model_item=model_item,
                         model_code=event.model_code_snapshot,
-                        notes=f'{remediation_label} (استعادة متطلب قماش محذوف وخصم {_fmt_num(before_qty)})',
+                        notes=f'{remediation_label} (استعادة متطلب قماش محذوف وتسوية {_fmt_num(abs(deduct_delta))})',
                     )
                     ModelRequirement.objects.create(
                         model=model_item,
@@ -586,6 +611,19 @@ def remediate_anomaly_revert(event_id: int, *, profile, resolution_note: str = '
                         for c in FabricColor.objects.select_for_update(of=('self',)).filter(pk__in=color_pks).order_by('pk')
                     }
                     if before_color_id and int(before_color_id) != int(cur_color_id):
+                        if model_item is not None:
+                            cur_ledger = get_model_color_fabric_ledger(model_item, cur_color_id)
+                            other_cur_planned = sum(
+                                (
+                                    _to_dec(r.planned_quantity, Decimal('0'), places=3)
+                                    for r in ModelRequirement.objects.filter(model=model_item, color_id=cur_color_id).exclude(pk=req.pk)
+                                ),
+                                Decimal('0'),
+                            )
+                            if other_cur_planned + Decimal('0.0005') < cur_ledger['actual_cut_kg']:
+                                raise ValueError(
+                                    f'لا يمكن التراجع عن تغيير اللون لأنه تم قص {_fmt_num(cur_ledger["actual_cut_kg"])} كجم فعلياً على اللون الحالي.'
+                                )
                         if cur_color_id in locked_colors and cur_qty > 0:
                             adj1 = _apply_fabric_stock_adjustment(
                                 color=locked_colors[cur_color_id],
@@ -621,8 +659,40 @@ def remediate_anomaly_revert(event_id: int, *, profile, resolution_note: str = '
                         color = locked_colors.get(cur_color_id)
                         if color is None:
                             raise ValueError('تعذر العثور على لون القماش لتسوية المخزن.')
-                        # Restoring req from cur_qty -> before_qty changes warehouse stock by (cur_qty - before_qty)
-                        stock_adj = cur_qty - before_qty
+                        ledger = (
+                            get_model_color_fabric_ledger(model_item, color.pk)
+                            if model_item is not None
+                            else None
+                        )
+                        other_planned = (
+                            sum(
+                                (
+                                    _to_dec(r.planned_quantity, Decimal('0'), places=3)
+                                    for r in ModelRequirement.objects.filter(model=model_item, color_id=color.pk).exclude(pk=req.pk)
+                                ),
+                                Decimal('0'),
+                            )
+                            if model_item is not None
+                            else Decimal('0')
+                        )
+                        target_total_planned = (other_planned + before_qty).quantize(Decimal('0.001'))
+                        if ledger and before_qty < cur_qty and target_total_planned + Decimal('0.0005') < ledger['actual_cut_kg']:
+                            raise ValueError(
+                                f'لا يمكن التراجع إلى {_fmt_num(before_qty)} كجم لأنه تم قص '
+                                f'{_fmt_num(ledger["actual_cut_kg"])} كجم فعلياً في الفرشات.'
+                            )
+                        # Undo exact applied stock delta if requirement hasn't drifted since the event,
+                        # preventing double-adjustment or phantom refunds.
+                        if had_stock_delta_applied and cur_qty == after_qty:
+                            stock_adj = -recorded_stock_delta
+                        else:
+                            stock_adj = cur_qty - before_qty
+                            if stock_adj > 0 and ledger is not None:
+                                safe_cap = max(
+                                    Decimal('0'),
+                                    ledger['actual_net_issued_kg'] - max(target_total_planned, ledger['actual_cut_kg']),
+                                ).quantize(Decimal('0.001'))
+                                stock_adj = min(stock_adj, safe_cap)
                         adj = _apply_fabric_stock_adjustment(
                             color=color,
                             stock_delta=stock_adj,
@@ -955,6 +1025,8 @@ def remediate_anomaly_correct(
                 remediation_label += f' | {note}'
 
             if target_kind == 'model_requirement':
+                from .services_fabric_ledger import get_model_color_fabric_ledger
+
                 req_id = after.get('requirement_id') or before.get('requirement_id')
                 req = ModelRequirement.objects.select_for_update(of=('self',)).filter(pk=req_id).first() if req_id else None
                 color_id = (req.color_id if req else None) or after.get('color_id') or before.get('color_id')
@@ -962,8 +1034,38 @@ def remediate_anomaly_correct(
                 if color is None:
                     raise ValueError('تعذر العثور على لون القماش لتسوية المخزن.')
                 cur_qty = _to_dec(req.planned_quantity, Decimal('0'), places=3) if req else Decimal('0')
-                # Increasing model consumption deducts from stock; decreasing refunds to stock
+                ledger = (
+                    get_model_color_fabric_ledger(model_item, color.pk)
+                    if model_item is not None
+                    else None
+                )
+                other_planned = (
+                    sum(
+                        (
+                            _to_dec(r.planned_quantity, Decimal('0'), places=3)
+                            for r in ModelRequirement.objects.filter(model=model_item, color_id=color.pk).exclude(
+                                pk=req.pk if req is not None else -1
+                            )
+                        ),
+                        Decimal('0'),
+                    )
+                    if model_item is not None
+                    else Decimal('0')
+                )
+                target_total_planned = (other_planned + target_val).quantize(Decimal('0.001'))
+                if ledger and target_val < cur_qty and target_total_planned + Decimal('0.0005') < ledger['actual_cut_kg']:
+                    raise ValueError(
+                        f'لا يمكن تصحيح وزن القماش إلى {_fmt_num(target_val)} كجم لأنه تم قص '
+                        f'{_fmt_num(ledger["actual_cut_kg"])} كجم فعلياً في الفرشات.'
+                    )
+                # Increasing model consumption deducts from stock; decreasing refunds capped safely by ledger
                 stock_adj = cur_qty - target_val
+                if stock_adj > 0 and ledger is not None:
+                    safe_cap = max(
+                        Decimal('0'),
+                        ledger['actual_net_issued_kg'] - max(target_total_planned, ledger['actual_cut_kg']),
+                    ).quantize(Decimal('0.001'))
+                    stock_adj = min(stock_adj, safe_cap)
                 adj = _apply_fabric_stock_adjustment(
                     color=color,
                     stock_delta=stock_adj,

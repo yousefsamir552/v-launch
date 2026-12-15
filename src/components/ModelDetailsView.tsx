@@ -14,8 +14,12 @@ import {
   Lock,
   Star,
   Printer,
-  Ruler
+  Ruler,
+  AlertTriangle,
+  CheckCircle2,
+  X
 } from 'lucide-react';
+import { toLatinDigits } from '../utils/latinDigits';
 import { ZoomableImage } from './ZoomableImage';
 import { EditModelModal } from './EditModelModal';
 import { DuplicateModelModal } from './DuplicateModelModal';
@@ -530,25 +534,64 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
   const isPostCuttingModel =
     model.status !== 'مرحلة التصميم' && model.status !== 'تصميم';
 
+  const [postIssueConfirm, setPostIssueConfirm] = useState<{
+    title: string;
+    rows: Array<{
+      label: string;
+      partName?: string;
+      oldQty: number;
+      newQty: number;
+      delta: number;
+      unit: string;
+      kind: 'update' | 'add' | 'delete';
+    }>;
+    onConfirm: () => void;
+  } | null>(null);
+  useModalBackHandler(Boolean(postIssueConfirm), () => setPostIssueConfirm(null));
+
+  const formatFabricNum = (val: number): string =>
+    toLatinDigits(String(Math.round((Number(val) || 0) * 1000) / 1000));
+
   const handleAddColorSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedColorId) return;
     const qtyNum = Math.max(0, parseFloat(partPlannedQty) || 0);
-    if (isPostCuttingModel && qtyNum > 0) {
-      const ok = window.confirm(
-        `⚠️ خلي بالك الموديل (${model.model_code}) اتقص بالفعل (الحالة الحالية: ${model.status})!\n\n` +
-          `إنت متأكد من إضافة كمية قماش جديدة (${qtyNum})؟\n` +
-          `سيتم خصم الكمية مباشرة من رصيد مخزن القماش وتسجيلها كحركة صرف للموديل في سجل المخزن وسجل المراقبة.`
-      );
-      if (!ok) return;
-    }
     const finalPartName = buildRequirementPartName(reqTargetPart, partName);
-    const res = addModelRequirement(modelId, selectedColorId, finalPartName, qtyNum);
-    if (res.success) {
-      setPartName('');
-      setSelectedColorId('');
-      setPartPlannedQty('10');
+    const executeAdd = () => {
+      const res = addModelRequirement(modelId, selectedColorId, finalPartName, qtyNum);
+      if (res.success) {
+        setPartName('');
+        setSelectedColorId('');
+        setPartPlannedQty('10');
+      }
+    };
+    if (isPostCuttingModel && qtyNum > 0) {
+      const col = fabricColors.find((c) => c.id === selectedColorId);
+      const fab = col ? fabrics.find((f) => f.id === col.fabric_id) : undefined;
+      const colorLabel = col
+        ? `${col.color_code}${col.color_name ? ` (${col.color_name})` : ''}${fab ? ` — ${fab.name}` : ''}`
+        : 'لون قماش جديد';
+      setPostIssueConfirm({
+        title: 'تأكيد إضافة قماش لموديل تم صرف قماشه للقص',
+        rows: [
+          {
+            label: colorLabel,
+            partName: finalPartName,
+            oldQty: 0,
+            newQty: qtyNum,
+            delta: qtyNum,
+            unit: fab?.unit || 'كجم',
+            kind: 'add'
+          }
+        ],
+        onConfirm: () => {
+          setPostIssueConfirm(null);
+          executeAdd();
+        }
+      });
+      return;
     }
+    executeAdd();
   };
 
   const handleAddAccessorySubmit = (e: React.FormEvent) => {
@@ -576,31 +619,55 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
 
   const handleSavePlan = (e: React.FormEvent) => {
     e.preventDefault();
-    const fabricQtyChanged = modelReqs.some((r) => {
-      const nextQ = Number(reqQuantities[r.id] ?? r.planned_quantity) || 0;
-      const prevQ = Number(r.planned_quantity) || 0;
-      return Math.abs(nextQ - prevQ) > 1e-6;
-    });
-    if (isPostCuttingModel && fabricQtyChanged) {
-      const ok = window.confirm(
-        `⚠️ خلي بالك الموديل (${model.model_code}) اتقص بالفعل (الحالة الحالية: ${model.status})!\n\n` +
-          `إنت متأكد من تعديل الرقم؟\n` +
-          `التعديل هيأثر مباشرة على رصيد مخزن القماش (خصم فرق الزيادة أو إرجاع فرق النقص) وهيُسجّل كحركة رسمية للموديل في سجل المخزن وسجل المراقبة.`
-      );
-      if (!ok) return;
+    const executeSave = () => {
+      updateModelPlan({
+        modelId,
+        reqQuantities,
+        accQuantities,
+        mainMarkerUrl,
+        printMarkerUrl,
+        designNotes,
+        notesShirt,
+        notesPants,
+        notesJacket,
+        targetCutQuantity
+      });
+    };
+    const changedFabricRows = modelReqs
+      .map((r) => {
+        const nextQ = Math.max(0, Number(reqQuantities[r.id] ?? r.planned_quantity) || 0);
+        const prevQ = Math.max(0, Number(r.planned_quantity) || 0);
+        const delta = Math.round((nextQ - prevQ) * 1000) / 1000;
+        if (Math.abs(delta) <= 1e-6) return null;
+        const col = fabricColors.find((c) => c.id === r.color_id);
+        const fab = col ? fabrics.find((f) => f.id === col.fabric_id) : undefined;
+        const label = col
+          ? `${col.color_code}${col.color_name ? ` (${col.color_name})` : ''}${fab ? ` — ${fab.name}` : ''}`
+          : r.part_name || 'قماش';
+        return {
+          label,
+          partName: r.part_name,
+          oldQty: prevQ,
+          newQty: nextQ,
+          delta,
+          unit: fab?.unit || 'كجم',
+          kind: 'update' as const
+        };
+      })
+      .filter((row): row is NonNullable<typeof row> => row !== null);
+
+    if (isPostCuttingModel && changedFabricRows.length > 0) {
+      setPostIssueConfirm({
+        title: 'تأكيد تعديل أوزان القماش بعد الصرف للقص',
+        rows: changedFabricRows,
+        onConfirm: () => {
+          setPostIssueConfirm(null);
+          executeSave();
+        }
+      });
+      return;
     }
-    updateModelPlan({
-      modelId,
-      reqQuantities,
-      accQuantities,
-      mainMarkerUrl,
-      printMarkerUrl,
-      designNotes,
-      notesShirt,
-      notesPants,
-      notesJacket,
-      targetCutQuantity
-    });
+    executeSave();
   };
 
   const handleIssueFabric = () => {
@@ -1534,29 +1601,47 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                     <span>خطة أوزان الأقمشة المطلوبة للتشغيلة:</span>
                   </h3>
                   <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
-                    الكميات المخططة هنا تُخصم من <strong className="text-slate-800 dark:text-slate-200">(المتاح للتصميم)</strong> فقط، ويبقى <strong className="text-slate-800 dark:text-slate-200">(المخزون الفعلي الكلي)</strong> ثابتاً حتى الضغط على صرف القماش للقص.
+                    {isPostCuttingModel ? (
+                      <>
+                        تم صرف أقمشة هذا الموديل للقص — أي تعديل أو إضافة أو حذف هنا يُطبَّق فوراً على{' '}
+                        <strong className="text-slate-800 dark:text-slate-200">(رصيد مخزن القماش)</strong> ويُسجَّل تلقائياً في{' '}
+                        <strong className="text-slate-800 dark:text-slate-200">رقابة الخامات</strong>.
+                      </>
+                    ) : (
+                      <>
+                        الكميات المخططة هنا تُخصم من <strong className="text-slate-800 dark:text-slate-200">(المتاح للتصميم)</strong> فقط، ويبقى <strong className="text-slate-800 dark:text-slate-200">(المخزون الفعلي الكلي)</strong> ثابتاً حتى الضغط على صرف القماش للقص.
+                      </>
+                    )}
                   </p>
                 </div>
-                <span className="text-xs font-bold text-slate-600 dark:text-slate-400">إجمالي الأجزاء: {modelReqs.length}</span>
+                <span className="text-xs font-bold text-slate-600 dark:text-slate-400">
+                  إجمالي الأجزاء: {toLatinDigits(modelReqs.length)}
+                </span>
               </div>
 
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-start">
-                  <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 font-bold">
+                  <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] border-b border-slate-200 dark:border-[#3c4043] font-bold">
                     <tr>
                       <th className="p-2">القطعة / القصة</th>
                       <th className="p-2">الخامة واللون</th>
                       <th className="p-2 text-center">المخزون الفعلي الكلي</th>
                       <th className="p-2 text-center">المتاح للتصميم</th>
-                      <th className="p-2 text-center">الكمية المحجوزة للموديل</th>
+                      <th className="p-2 text-center">
+                        {isPostCuttingModel ? 'المخطط بالتصميم' : 'الكمية المحجوزة للموديل'}
+                      </th>
+                      {isPostCuttingModel && (
+                        <th className="p-2 text-center">المصروف الفعلي من المخزن</th>
+                      )}
                       <th className="p-2 text-center">حذف</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]">
                     {modelReqs.length > 0 ? (
                       modelReqs.map((req) => {
                         const color = fabricColors.find((c) => c.id === req.color_id);
                         const fab = fabrics.find((f) => f.id === color?.fabric_id);
+                        const unitLabel = fab?.unit || 'كجم';
                         const planned = reqQuantities[req.id] ?? req.planned_quantity;
                         const savedPlanned = req.planned_quantity || 0;
                         // Dynamically reflect any unsaved edits in the input field on the displayed Available stock
@@ -1572,9 +1657,19 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                             );
                         // شارة القطعة التابع لها البند + القصة الفرعية إن وجدت.
                         const partInfo = splitRequirementPartName(req.part_name, normalizePartKey);
+                        const actualIssuedKg =
+                          req.actual_issued_kg !== undefined && req.actual_issued_kg !== null
+                            ? Number(req.actual_issued_kg) || 0
+                            : savedPlanned;
+                        const colorPlannedTotal =
+                          req.color_planned_total_kg !== undefined && req.color_planned_total_kg !== null
+                            ? Number(req.color_planned_total_kg) || 0
+                            : savedPlanned;
+                        const ledgerDiff = Math.round((colorPlannedTotal - actualIssuedKg) * 1000) / 1000;
+                        const hasLedgerMismatch = Math.abs(ledgerDiff) >= 0.01;
 
                         return (
-                          <tr key={req.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                          <tr key={req.id} className="hover:bg-slate-50/80 dark:hover:bg-[#28292c]/60">
                             <td className="p-2">
                               <div className="flex flex-col items-start gap-1">
                                 <span
@@ -1590,7 +1685,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                                 )}
                               </div>
                             </td>
-                            <td className="p-2 text-slate-700 dark:text-slate-300">
+                            <td className="p-2 text-slate-700 dark:text-[#e3e3e3]">
                               <div className="flex items-center gap-1.5">
                                 {color && (
                                   <span
@@ -1603,11 +1698,11 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                                 </span>
                               </div>
                             </td>
-                            <td className="p-2 text-center text-blue-700 dark:text-blue-400 font-black">
-                              {color ? color.quantity : 0} {fab?.unit || 'كجم'}
+                            <td className="p-2 text-center text-blue-700 dark:text-[#8ab4f8] font-black tabular-nums">
+                              {toLatinDigits(color ? color.quantity : 0)} {unitLabel}
                             </td>
-                            <td className="p-2 text-center text-emerald-700 dark:text-emerald-400 font-extrabold">
-                              {liveAvail} {fab?.unit || 'كجم'}
+                            <td className="p-2 text-center text-emerald-700 dark:text-emerald-400 font-extrabold tabular-nums">
+                              {toLatinDigits(liveAvail)} {unitLabel}
                             </td>
                             <td className="p-2 text-center">
                               <input
@@ -1622,21 +1717,61 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                                     [req.id]: parseFloat(e.target.value) || 0
                                   })
                                 }
-                                className="w-24 px-2 py-1 text-center font-black text-xs border border-amber-300 dark:border-amber-700 bg-amber-50/40 dark:bg-amber-950/30 text-slate-900 dark:text-slate-100 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-hidden"
+                                className="w-24 px-2 py-1 text-center font-black text-xs border border-amber-300 dark:border-amber-700 bg-amber-50/40 dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-hidden tabular-nums"
                               />
                             </td>
+                            {isPostCuttingModel && (
+                              <td className="p-2 text-center">
+                                {!hasLedgerMismatch ? (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 text-[10px] font-black tabular-nums whitespace-nowrap">
+                                    <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                    <span>
+                                      مصروف فعلي: {formatFabricNum(actualIssuedKg)} {unitLabel}
+                                    </span>
+                                  </span>
+                                ) : (
+                                  <span
+                                    title={`المخطط بالتصميم للون: ${formatFabricNum(colorPlannedTotal)} ${unitLabel} | المصروف الفعلي من المخزن: ${formatFabricNum(actualIssuedKg)} ${unitLabel}`}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-rose-950/40 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-rose-700/70 text-[10px] font-black tabular-nums whitespace-nowrap"
+                                  >
+                                    <AlertTriangle className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0" />
+                                    <span>
+                                      مصروف فعلي: {formatFabricNum(actualIssuedKg)} {unitLabel} • فرق:{' '}
+                                      {formatFabricNum(Math.abs(ledgerDiff))} {unitLabel}
+                                    </span>
+                                  </span>
+                                )}
+                              </td>
+                            )}
                             <td className="p-2 text-center">
                               {canEdit && (
                                 <button
                                   type="button"
                                   onClick={() => {
                                     if (isPostCuttingModel) {
-                                      const ok = window.confirm(
-                                        `⚠️ خلي بالك الموديل (${model.model_code}) اتقص بالفعل (الحالة الحالية: ${model.status})!\n\n` +
-                                          `إنت متأكد من حذف هذا البند (${req.planned_quantity} ${fab?.unit || 'كجم'})؟\n` +
-                                          `سيتم إرجاع الكمية مباشرة لرصيد مخزن القماش وتسجيلها كحركة إرجاع للموديل في سجل المخزن وسجل المراقبة.`
-                                      );
-                                      if (!ok) return;
+                                      const colorLabel = color
+                                        ? `${color.color_code}${color.color_name ? ` (${color.color_name})` : ''}${fab ? ` — ${fab.name}` : ''}`
+                                        : req.part_name || 'قماش';
+                                      const prevQty = Math.max(0, Number(req.planned_quantity) || 0);
+                                      setPostIssueConfirm({
+                                        title: 'تأكيد حذف بند قماش بعد الصرف للقص',
+                                        rows: [
+                                          {
+                                            label: colorLabel,
+                                            partName: req.part_name,
+                                            oldQty: prevQty,
+                                            newQty: 0,
+                                            delta: -prevQty,
+                                            unit: unitLabel,
+                                            kind: 'delete'
+                                          }
+                                        ],
+                                        onConfirm: () => {
+                                          setPostIssueConfirm(null);
+                                          deleteModelRequirement(req.id);
+                                        }
+                                      });
+                                      return;
                                     }
                                     deleteModelRequirement(req.id);
                                   }}
@@ -1656,7 +1791,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                       })
                     ) : (
                       <tr>
-                        <td colSpan={6} className="text-center py-4 text-slate-400 dark:text-slate-500">
+                        <td colSpan={isPostCuttingModel ? 7 : 6} className="text-center py-4 text-slate-400 dark:text-slate-500">
                           لم يتم تخصيص خامات بعد لهذا الموديل.
                         </td>
                       </tr>
@@ -2251,6 +2386,107 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
         open={accessoryManagerOpen}
         onClose={() => setAccessoryManagerOpen(false)}
       />
+
+      {/* نافذة تأكيد تعديل/إضافة/حذف قماش بعد الصرف للقص */}
+      {postIssueConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="post-issue-fabric-confirm-title"
+          className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+        >
+          <div className="bg-white dark:bg-[#1e1f20] rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-[#3c4043] space-y-4 my-auto animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-[#3c4043] pb-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <span className="p-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60 shrink-0">
+                  <AlertTriangle className="w-5 h-5" />
+                </span>
+                <div className="min-w-0">
+                  <h3
+                    id="post-issue-fabric-confirm-title"
+                    className="text-sm sm:text-base font-black text-slate-900 dark:text-[#e3e3e3]"
+                  >
+                    {postIssueConfirm.title}
+                  </h3>
+                  <p className="text-[11px] font-bold text-slate-500 dark:text-[#c4c7c5] mt-0.5">
+                    موديل {toLatinDigits(model.model_code)} • الحالة الحالية: {model.status}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPostIssueConfirm(null)}
+                aria-label="إغلاق"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-[#e3e3e3] hover:bg-slate-100 dark:hover:bg-[#28292c] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 p-3 text-xs font-bold text-amber-900 dark:text-amber-200 leading-relaxed">
+              هذا الموديل تم صرف قماشه للقص بالفعل — سيتم تعديل رصيد مخزن القماش بالفرق فوراً وتسجيل الحركة في رقابة الخامات.
+            </div>
+
+            <div className="space-y-2">
+              {postIssueConfirm.rows.map((row, idx) => {
+                const isDeduct = row.delta > 0;
+                const absDelta = Math.abs(row.delta);
+                return (
+                  <div
+                    key={`${row.label}-${idx}`}
+                    className="rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-3 flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-black text-slate-900 dark:text-[#e3e3e3] truncate">
+                        {row.kind === 'add' ? 'إضافة: ' : row.kind === 'delete' ? 'حذف: ' : ''}
+                        {row.label}
+                      </p>
+                      {row.partName && (
+                        <p className="text-[10px] font-bold text-slate-500 dark:text-[#c4c7c5]">
+                          {row.partName}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
+                      <span className="font-mono font-black text-slate-700 dark:text-[#e3e3e3]">
+                        {formatFabricNum(row.oldQty)} ← {formatFabricNum(row.newQty)} {row.unit}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${
+                          isDeduct
+                            ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
+                            : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+                        }`}
+                      >
+                        {isDeduct
+                          ? `+${formatFabricNum(absDelta)} ${row.unit} خصم فوري من المخزن`
+                          : `-${formatFabricNum(absDelta)} ${row.unit} إرجاع للمخزن`}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-[#3c4043]">
+              <button
+                type="button"
+                onClick={() => setPostIssueConfirm(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#333539] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] text-xs font-bold transition cursor-pointer"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                onClick={postIssueConfirm.onConfirm}
+                className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-xs transition cursor-pointer"
+              >
+                تأكيد وتنفيذ التعديل الفوري
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

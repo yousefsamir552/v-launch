@@ -574,12 +574,36 @@ class ModelRequirementSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
     def to_representation(self, instance):
+        ledger_map = self.context.get('fabric_ledger_map') if isinstance(self.context, dict) else None
+        entry = None
+        if isinstance(ledger_map, dict):
+            entry = ledger_map.get((instance.model_id, instance.color_id))
+        else:
+            # Fallback only when serialized individually without precomputed map
+            from .services_fabric_ledger import compute_fabric_ledger_for_models
+            computed = compute_fabric_ledger_for_models([instance.model_id])
+            if isinstance(self.context, dict):
+                self.context['fabric_ledger_map'] = computed
+            entry = computed.get((instance.model_id, instance.color_id))
+
+        planned_val = float(instance.planned_quantity or 0)
+        actual_issued = float(entry['actual_net_issued_kg']) if entry else 0.0
+        actual_cut = float(entry['actual_cut_kg']) if entry else 0.0
+        returnable_surplus = float(entry['returnable_surplus_kg']) if entry else 0.0
+        color_planned_total = float(entry['planned_kg']) if entry else planned_val
+        discrepancy_kg = float(entry['discrepancy_kg']) if entry else round(planned_val - actual_issued, 3)
+
         return {
             'id': get_ext_id(instance),
             'model_id': get_ext_id(instance.model),
             'color_id': get_ext_id(instance.color),
             'part_name': instance.part_name,
-            'planned_quantity': float(instance.planned_quantity or 0),
+            'planned_quantity': planned_val,
+            'actual_issued_kg': actual_issued,
+            'actual_cut_kg': actual_cut,
+            'returnable_surplus_kg': returnable_surplus,
+            'color_planned_total_kg': color_planned_total,
+            'discrepancy_kg': discrepancy_kg,
             # سعر الوحدة التاريخي يُخفى (None) لمن لا يملك صلاحية عرض أسعار الخامات.
             'unit_price_snapshot': (
                 float(instance.unit_price_snapshot or 0)

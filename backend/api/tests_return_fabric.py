@@ -65,6 +65,17 @@ class ReturnFabricBase(TestCase):
             planned_quantity=10,
             unit_price_snapshot=20,
         )
+        # حركة الصرف الأصلية للقص (10 متر) حتى يكون الفائض مبنياً على دفتر الصرف الفعلي.
+        self.initial_issue_txn = FabricTransaction.objects.create(
+            color=self.color,
+            fabric=self.fabric,
+            model=self.model,
+            model_code_ref=self.model.model_code,
+            operation='deduct',
+            amount=10,
+            unit_price_snapshot=20,
+            notes='صرف خامات للقص - قطعة: تيشرت',
+        )
 
     def _call(self, data=None, user=None):
         self.model.refresh_from_db()
@@ -82,7 +93,9 @@ class ReturnFabricBase(TestCase):
         self.color.refresh_from_db()
         self.assertEqual(self.req.planned_quantity, 10)
         self.assertEqual(self.color.quantity, 5)
-        self.assertFalse(FabricTransaction.objects.exists())
+        self.assertFalse(
+            FabricTransaction.objects.exclude(pk=self.initial_issue_txn.pk).exists()
+        )
         self.assertFalse(
             ModelTimeline.objects.filter(title='إرجاع فائض قماش إلى المخزن').exists()
         )
@@ -104,7 +117,7 @@ class ReturnFabricSuccessTests(ReturnFabricBase):
         self.assertEqual(self.color.quantity, 9)
         self.assertEqual(response.data['requirement']['planned_quantity'], 6)
 
-        txn = FabricTransaction.objects.get()
+        txn = FabricTransaction.objects.get(operation='add')
         self.assertEqual(txn.operation, 'add')
         self.assertEqual(txn.amount, 4)
         self.assertEqual(txn.color_id, self.color.pk)
@@ -230,7 +243,9 @@ class ReturnFabricValidationTests(ReturnFabricBase):
         self.assertIn('لا توجد كمية مخططة', response.data['error'])
         self.color.refresh_from_db()
         self.assertEqual(self.color.quantity, 5)
-        self.assertFalse(FabricTransaction.objects.exists())
+        self.assertFalse(
+            FabricTransaction.objects.exclude(pk=self.initial_issue_txn.pk).exists()
+        )
 
     def test_return_plus_defects_above_remaining_is_rejected(self):
         response = self._call(

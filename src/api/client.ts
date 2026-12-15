@@ -645,6 +645,18 @@ export const api = {
         resolution_note: resolutionNote || ''
       })
     }),
+  getFabricAudit: () =>
+    request<import('../types').FabricAuditResponse>('/material-anomalies/fabric-audit/'),
+  reconcileFabricAudit: (payload: {
+    model_id: string | number;
+    fabric_color_id: string | number;
+    mode: 'sync_to_planned' | 'sync_to_actual_cut';
+    note?: string;
+  }) =>
+    request<any>('/material-anomalies/fabric-audit/reconcile/', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }),
   updateModelPlan: (modelId: string, data: any, auditHeaders?: Record<string, string>) => {
     const send = () =>
       request<any>(`/models/${encodeURIComponent(modelId)}/update_plan/`, {

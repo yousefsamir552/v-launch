@@ -1,3 +1,4 @@
+from collections import defaultdict
 from .views_common import *
 from .views_common import _truthy_permission_keys, _accessory_price_snapshot, _safe_actor_user
 from .services_pipeline import refund_model_consumed_inventory
@@ -10,6 +11,12 @@ from .permissions import (
     can_resolve_material_anomalies,
 )
 from .services_anomaly import record_material_anomaly
+from .services_fabric_ledger import (
+    compute_fabric_ledger_for_models,
+    fmt_dec,
+    get_model_color_fabric_ledger,
+    to_dec,
+)
 from .services_rollback import build_rollback_preview, execute_model_stage_rollback
 from .services_tasks import (
     ModelStageBlockedError,
@@ -50,21 +57,37 @@ def _apply_post_cutting_requirement_stock_delta(
     old_qty,
     new_qty,
     user_name='مسؤول التصميم',
+    *,
+    new_total_planned_for_color=None,
+    actual_cut_kg=None,
+    actual_net_issued_kg=None,
+    has_cutting_spreads: bool = False,
+    is_delete: bool = False,
+    remaining_color_reqs_count: int = 1,
 ):
-    """مزامنة مخزن القماش وسجل الحركات والخط الزمني عند تعديل كمية قماش لموديل تجاوز مرحلة التصميم.
+    """مزامنة مخزن القماش وسجل الحركات والخط الزمني ذرياً عند تعديل/إضافة/حذف قماش لموديل مصروف.
 
-    يجب استدعاؤها داخل ``transaction.atomic()`` بعد قفل ``color_obj`` بـ ``select_for_update()``.
-    - ``delta_qty > 0``: صرف فرق إضافي من المخزن (``deduct``) مع رفض العملية إن لم يكفِ الرصيد.
-    - ``delta_qty < 0``: إرجاع فرق للمخزن (``add``).
+    يجب استدعاؤها داخل ``transaction.atomic()`` بعد قفل ``color_obj`` بـ ``select_for_update(of=('self',))``.
+    - جميع الحسابات بدقة Decimal(0.001).
+    - ``delta_qty > 0``: صرف تكميلي من المخزن (``deduct``) مع رفض العملية بـ ValueError إن لم يكفِ الرصيد.
+    - ``delta_qty < 0`` أو ``is_delete``:
+      1) حارس صلب ضد تقليل الوزن المخطط أقل من المقصوص فعلياً في الفرشات، أو حذف لون عليه فرشات قص.
+      2) سقف إرجاع آمن: لا يُسترد للمخزن أكثر من ``max(0, actual_net_issued_kg - max(new_total_planned, actual_cut_kg))``
+         لمنع إرجاع أوزان وهمية للموديلات التاريخية ناقصة الخصم.
     """
-    delta = round(float(delta_qty or 0), 3)
-    if abs(delta) < 1e-6:
-        return None
+    delta = to_dec(delta_qty, Decimal('0'), places=3)
+    old_q = to_dec(old_qty, Decimal('0'), places=3)
+    new_q = to_dec(new_qty, Decimal('0'), places=3)
 
     now_str = timezone.now().strftime('%Y-%m-%d %H:%M')
-    old_stock = round(float(color_obj.quantity or 0), 3)
+    old_stock = to_dec(color_obj.quantity, Decimal('0'), places=3)
     fabric_name = getattr(color_obj.fabric, 'name', '') if color_obj.fabric_id else ''
-    unit_label = getattr(color_obj.fabric, 'unit', 'كجم') if color_obj.fabric_id else 'كجم'
+    unit_label = (getattr(color_obj.fabric, 'unit', 'كجم') if color_obj.fabric_id else 'كجم') or 'كجم'
+    color_code = (getattr(color_obj, 'color_code', '') or '').strip()
+    color_name = (getattr(color_obj, 'color_name', '') or '').strip()
+    color_label = f'{fabric_name} - {color_code or color_name}'.strip(' -')
+    if color_code and color_name:
+        color_label = f'{fabric_name} - {color_code} ({color_name})'.strip(' -')
     part_label = (part_name or 'متطلب قماش').strip()
     supplier_obj = resolve_supplier_link(
         None,
@@ -72,54 +95,158 @@ def _apply_post_cutting_requirement_stock_delta(
         getattr(color_obj.fabric, 'supplier', None) if color_obj.fabric_id else None,
     )
 
-    if delta > 0:
-        if old_stock + 1e-6 < delta:
+    # للحذف أو النقصان: التحقق الإلزامي من المقصوص الفعلي والمصروف الفعلي من دفتر الحركات.
+    if delta < 0 or is_delete:
+        if actual_cut_kg is None or actual_net_issued_kg is None:
+            ledger = get_model_color_fabric_ledger(model, color_obj.pk)
+            if actual_cut_kg is None:
+                actual_cut_kg = ledger['actual_cut_kg']
+            if actual_net_issued_kg is None:
+                actual_net_issued_kg = ledger['actual_net_issued_kg']
+            has_cutting_spreads = has_cutting_spreads or bool(ledger['has_cutting_spreads'])
+        cut_dec = to_dec(actual_cut_kg, Decimal('0'), places=3)
+        issued_dec = to_dec(actual_net_issued_kg, Decimal('0'), places=3)
+        total_planned_after = (
+            to_dec(new_total_planned_for_color, Decimal('0'), places=3)
+            if new_total_planned_for_color is not None
+            else new_q
+        )
+
+        # حارس 1: منع الحذف إن كانت هناك فرشات قص مسجلة على هذا اللون ولن تبقى بنود أخرى للون.
+        if is_delete and remaining_color_reqs_count <= 0 and (cut_dec > Decimal('0') or has_cutting_spreads):
             raise ValueError(
-                f'رصيد القماش ({fabric_name} - {color_obj.color_name}) غير كافٍ لتعديل الكمية بعد القص: '
-                f'المتاح {old_stock:g} {unit_label}، والمطلوب خصم فرق {delta:g} {unit_label}.'
+                f'لا يمكن حذف لون القماش ({color_label}) لأنه توجد فرشات قص مسجلة عليه بالفعل '
+                f'(المقصوص فعلياً: {fmt_dec(cut_dec)} {unit_label}).'
             )
-        new_stock = round(max(0.0, old_stock - delta), 3)
-        color_obj.quantity = new_stock
-        color_obj.save(update_fields=['quantity'])
-        txn_notes = (
-            f"تعديل صرف قماش للموديل {model.model_code} ({part_label}) بعد القص: "
-            f"تم تعديل الكمية من {old_qty:g} إلى {new_qty:g} {unit_label} (صرف فرق +{delta:g})"
-        )
-        txn = FabricTransaction.objects.create(
-            color=color_obj,
-            fabric=color_obj.fabric,
+
+        # حارس 2: منع تقليل الوزن المخطط إلى أقل من المقصوص فعلياً في الفرشات.
+        if total_planned_after + Decimal('0.0005') < cut_dec:
+            raise ValueError(
+                f'لا يمكن تقليل وزن القماش ({color_label}) إلى {fmt_dec(total_planned_after)} {unit_label} '
+                f'لأنه تم قص {fmt_dec(cut_dec)} {unit_label} فعلياً في الفرشات.'
+            )
+
+        if delta == 0:
+            return {
+                'txn': None,
+                'old_stock': float(old_stock),
+                'new_stock': float(old_stock),
+                'delta': 0.0,
+                'warehouse_stock_delta': Decimal('0.000'),
+                'requested_delta_kg': Decimal('0.000'),
+                'refund_capped': False,
+                'color_label': color_label,
+                'unit': unit_label,
+            }
+
+        raw_refund = abs(delta).quantize(Decimal('0.001'))
+        floor_kg = max(total_planned_after, cut_dec)
+        safe_cap = max(Decimal('0.000'), issued_dec - floor_kg).quantize(Decimal('0.001'))
+        refund_amt = min(raw_refund, safe_cap).quantize(Decimal('0.001'))
+        refund_capped = refund_amt < raw_refund
+
+        if refund_amt > Decimal('0'):
+            new_stock = (old_stock + refund_amt).quantize(Decimal('0.001'))
+            color_obj.quantity = float(new_stock)
+            color_obj.save(update_fields=['quantity'])
+            txn_notes = (
+                f"إرجاع فرق بعد تعديل وزن القماش في التصميم للموديل {model.model_code} ({part_label}): "
+                f"من {fmt_dec(old_q)} إلى {fmt_dec(new_q)} {unit_label} "
+                f"(إرجاع {fmt_dec(refund_amt)} {unit_label})"
+            )
+            if refund_capped:
+                txn_notes += f" [سقف آمن حسب المصروف الفعلي {fmt_dec(issued_dec)} {unit_label}]"
+            txn = FabricTransaction.objects.create(
+                color=color_obj,
+                fabric=color_obj.fabric,
+                model=model,
+                operation='add',
+                amount=float(refund_amt),
+                model_code_ref=model.model_code,
+                notes=txn_notes,
+                timestamp=now_str,
+                unit_price_snapshot=color_obj.price_per_unit or 0,
+                supplier=supplier_obj,
+            )
+            tl_title = 'تعديل كمية قماش بعد القص (إرجاع فرق)'
+            warehouse_stock_delta = refund_amt
+        else:
+            new_stock = old_stock
+            txn = None
+            txn_notes = (
+                f"تعديل وزن القماش في التصميم للموديل {model.model_code} ({part_label}): "
+                f"من {fmt_dec(old_q)} إلى {fmt_dec(new_q)} {unit_label} "
+                f"(لم يُسترد رصيد للمخزن لأن المصروف الفعلي {fmt_dec(issued_dec)} {unit_label} أقل أو مساوٍ للحد الآمن)"
+            )
+            tl_title = 'تعديل كمية قماش بعد القص (دون إرجاع وهمي)'
+            warehouse_stock_delta = Decimal('0.000')
+
+        ModelTimeline.objects.create(
             model=model,
-            operation='deduct',
-            amount=delta,
-            model_code_ref=model.model_code,
+            stage=model.status,
+            title=tl_title,
             notes=txn_notes,
-            timestamp=now_str,
-            unit_price_snapshot=color_obj.price_per_unit or 0,
-            supplier=supplier_obj,
+            user=user_name or 'مسؤول التصميم',
+            timestamp_str=now_str,
+            details={
+                'phase_type': 'post_cutting_fabric_adjustment',
+                'fabric_name': fabric_name,
+                'color_code': color_code,
+                'color_name': color_name,
+                'part_name': part_label,
+                'old_quantity': float(old_q),
+                'new_quantity': float(new_q),
+                'delta': float(delta),
+                'warehouse_stock_delta': float(warehouse_stock_delta),
+                'refund_capped': refund_capped,
+                'old_stock': float(old_stock),
+                'new_stock': float(new_stock),
+                'unit': unit_label,
+                'operator_name': user_name or 'مسؤول التصميم',
+            },
         )
-        tl_title = 'تعديل كمية قماش بعد القص (صرف فرق)'
-    else:
-        refund_amt = round(abs(delta), 3)
-        new_stock = round(old_stock + refund_amt, 3)
-        color_obj.quantity = new_stock
-        color_obj.save(update_fields=['quantity'])
-        txn_notes = (
-            f"تعديل صرف قماش للموديل {model.model_code} ({part_label}) بعد القص: "
-            f"تم تعديل الكمية من {old_qty:g} إلى {new_qty:g} {unit_label} (إرجاع فرق {refund_amt:g})"
+        return {
+            'txn': txn,
+            'old_stock': float(old_stock),
+            'new_stock': float(new_stock),
+            'delta': float(delta),
+            'warehouse_stock_delta': warehouse_stock_delta,
+            'requested_delta_kg': delta,
+            'refund_capped': refund_capped,
+            'color_label': color_label,
+            'unit': unit_label,
+        }
+
+    if delta == 0:
+        return None
+
+    # الزيادة أو الإضافة الجديدة (delta > 0): تحقق ذري من كفاية رصيد المخزن ثم صرف تكميلي.
+    if old_stock + Decimal('0.0005') < delta:
+        raise ValueError(
+            f'رصيد القماش ({color_label}) غير كافٍ للصرف التكميلي بعد تعديل التصميم: '
+            f'المتاح {fmt_dec(old_stock)} {unit_label}، والمطلوب خصم فرق {fmt_dec(delta)} {unit_label}.'
         )
-        txn = FabricTransaction.objects.create(
-            color=color_obj,
-            fabric=color_obj.fabric,
-            model=model,
-            operation='add',
-            amount=refund_amt,
-            model_code_ref=model.model_code,
-            notes=txn_notes,
-            timestamp=now_str,
-            unit_price_snapshot=color_obj.price_per_unit or 0,
-            supplier=supplier_obj,
-        )
-        tl_title = 'تعديل كمية قماش بعد القص (إرجاع فرق)'
+    new_stock = max(Decimal('0.000'), (old_stock - delta).quantize(Decimal('0.001')))
+    color_obj.quantity = float(new_stock)
+    color_obj.save(update_fields=['quantity'])
+    txn_notes = (
+        f"صرف تكميلي بعد تعديل وزن القماش في التصميم للموديل {model.model_code} ({part_label}): "
+        f"من {fmt_dec(old_q)} إلى {fmt_dec(new_q)} {unit_label} (+{fmt_dec(delta)} {unit_label})"
+    )
+    txn = FabricTransaction.objects.create(
+        color=color_obj,
+        fabric=color_obj.fabric,
+        model=model,
+        operation='deduct',
+        amount=float(delta),
+        model_code_ref=model.model_code,
+        notes=txn_notes,
+        timestamp=now_str,
+        unit_price_snapshot=color_obj.price_per_unit or 0,
+        supplier=supplier_obj,
+    )
+    tl_title = 'تعديل كمية قماش بعد القص (صرف فرق)'
+    warehouse_stock_delta = (-delta).quantize(Decimal('0.001'))
 
     ModelTimeline.objects.create(
         model=model,
@@ -131,23 +258,29 @@ def _apply_post_cutting_requirement_stock_delta(
         details={
             'phase_type': 'post_cutting_fabric_adjustment',
             'fabric_name': fabric_name,
-            'color_name': color_obj.color_name,
+            'color_code': color_code,
+            'color_name': color_name,
             'part_name': part_label,
-            'old_quantity': old_qty,
-            'new_quantity': new_qty,
-            'delta': delta,
-            'old_stock': old_stock,
-            'new_stock': new_stock,
+            'old_quantity': float(old_q),
+            'new_quantity': float(new_q),
+            'delta': float(delta),
+            'warehouse_stock_delta': float(warehouse_stock_delta),
+            'refund_capped': False,
+            'old_stock': float(old_stock),
+            'new_stock': float(new_stock),
             'unit': unit_label,
             'operator_name': user_name or 'مسؤول التصميم',
         },
     )
     return {
         'txn': txn,
-        'old_stock': old_stock,
-        'new_stock': new_stock,
-        'delta': delta,
-        'color_label': f'{fabric_name} - {color_obj.color_name}',
+        'old_stock': float(old_stock),
+        'new_stock': float(new_stock),
+        'delta': float(delta),
+        'warehouse_stock_delta': warehouse_stock_delta,
+        'requested_delta_kg': delta,
+        'refund_capped': False,
+        'color_label': color_label,
         'unit': unit_label,
     }
 
@@ -998,97 +1131,178 @@ class ModelItemViewSet(BasePermViewSet):
 
         plan_changes = []
         stock_adjusted = False
+        post_issue_fabric_edited = False
         pending_anomalies = []
         try:
             with transaction.atomic():
-                model = ModelItem.objects.select_for_update().get(pk=target_model.pk)
+                model = ModelItem.objects.select_for_update(of=('self',)).get(pk=target_model.pk)
                 is_post_cutting = (model.status not in DESIGN_STAGES) or model.cutting_records.exists()
 
+                locked_reqs = list(
+                    ModelRequirement.objects.select_for_update(of=('self',))
+                    .filter(model=model)
+                    .order_by('pk')
+                )
+                req_by_pk = {r.pk: r for r in locked_reqs}
+                req_by_cid = {r.client_id: r for r in locked_reqs if r.client_id}
+
+                parsed_req_updates = []
+                new_planned_by_req_pk = {
+                    r.pk: to_dec(r.planned_quantity, Decimal('0'), places=3) for r in locked_reqs
+                }
                 for req_id, qty in req_quantities.items():
-                    req_obj = resolve_by_id(ModelRequirement, req_id)
-                    if req_obj and req_obj.model_id == model.id:
-                        old_q = round(float(req_obj.planned_quantity or 0), 3)
-                        new_q = round(parse_finite_float(qty, 'كمية القماش', default=0.0, minimum=0.0), 3)
-                        if abs(old_q - new_q) > 1e-6:
-                            adj = None
-                            locked_color = None
-                            if is_post_cutting and req_obj.color_id:
-                                locked_color = FabricColor.objects.select_for_update().select_related('fabric').get(
-                                    pk=req_obj.color_id
+                    s_id = str(req_id or '').strip()
+                    req_obj = req_by_cid.get(s_id)
+                    if req_obj is None and s_id.isdigit():
+                        req_obj = req_by_pk.get(int(s_id))
+                    if req_obj is None:
+                        continue
+                    old_q = to_dec(req_obj.planned_quantity, Decimal('0'), places=3)
+                    new_q = to_dec(
+                        parse_finite_float(qty, 'كمية القماش', default=0.0, minimum=0.0),
+                        Decimal('0'),
+                        places=3,
+                    )
+                    new_planned_by_req_pk[req_obj.pk] = new_q
+                    if old_q != new_q:
+                        parsed_req_updates.append((req_obj, old_q, new_q))
+
+                if parsed_req_updates:
+                    final_planned_by_color = defaultdict(lambda: Decimal('0.000'))
+                    for r in locked_reqs:
+                        if r.color_id:
+                            final_planned_by_color[r.color_id] = (
+                                final_planned_by_color[r.color_id] + new_planned_by_req_pk[r.pk]
+                            ).quantize(Decimal('0.001'))
+
+                    locked_colors = {}
+                    ledger_map = {}
+                    running_issued = {}
+                    if is_post_cutting:
+                        touched_color_pks = sorted(
+                            {r.color_id for (r, _oq, _nq) in parsed_req_updates if r.color_id}
+                        )
+                        if touched_color_pks:
+                            locked_colors = {
+                                c.pk: c
+                                for c in FabricColor.objects.select_for_update(of=('self',))
+                                .select_related('fabric')
+                                .filter(pk__in=touched_color_pks)
+                                .order_by('pk')
+                            }
+                            ledger_map = compute_fabric_ledger_for_models(
+                                [model.pk], models_by_id={model.pk: model}
+                            )
+                            for cpk in touched_color_pks:
+                                entry = ledger_map.get((model.pk, cpk))
+                                running_issued[cpk] = (
+                                    entry['actual_net_issued_kg'] if entry else Decimal('0.000')
                                 )
-                                adj = _apply_post_cutting_requirement_stock_delta(
-                                    model=model,
-                                    color_obj=locked_color,
-                                    delta_qty=new_q - old_q,
-                                    part_name=req_obj.part_name,
-                                    old_qty=old_q,
-                                    new_qty=new_q,
-                                    user_name=user_name,
+
+                    for req_obj, old_q, new_q in parsed_req_updates:
+                        adj = None
+                        locked_color = locked_colors.get(req_obj.color_id) if is_post_cutting else None
+                        if is_post_cutting and locked_color is not None:
+                            post_issue_fabric_edited = True
+                            entry = ledger_map.get((model.pk, locked_color.pk))
+                            adj = _apply_post_cutting_requirement_stock_delta(
+                                model=model,
+                                color_obj=locked_color,
+                                delta_qty=new_q - old_q,
+                                part_name=req_obj.part_name,
+                                old_qty=old_q,
+                                new_qty=new_q,
+                                user_name=user_name,
+                                new_total_planned_for_color=final_planned_by_color[locked_color.pk],
+                                actual_cut_kg=entry['actual_cut_kg'] if entry else Decimal('0.000'),
+                                actual_net_issued_kg=running_issued.get(locked_color.pk, Decimal('0.000')),
+                                has_cutting_spreads=bool(entry['has_cutting_spreads']) if entry else False,
+                            )
+                            if adj:
+                                wh_delta = adj['warehouse_stock_delta']
+                                running_issued[locked_color.pk] = max(
+                                    Decimal('0.000'),
+                                    (running_issued.get(locked_color.pk, Decimal('0.000')) - wh_delta).quantize(
+                                        Decimal('0.001')
+                                    ),
                                 )
-                                if adj:
+                                if wh_delta != Decimal('0'):
                                     stock_adjusted = True
                                     plan_changes.append({
                                         'field': f'stock_{locked_color.pk}',
                                         'label': f"رصيد المخزن ({adj['color_label']})",
-                                        'old': f"{adj['old_stock']:g} {adj['unit']}",
-                                        'new': f"{adj['new_stock']:g} {adj['unit']}",
+                                        'old': f"{fmt_dec(adj['old_stock'])} {adj['unit']}",
+                                        'new': f"{fmt_dec(adj['new_stock'])} {adj['unit']}",
                                     })
-                            req_obj.planned_quantity = new_q
-                            req_obj.save(update_fields=['planned_quantity'])
-                            if is_post_cutting:
-                                fab_name = getattr(locked_color.fabric, 'name', '') if locked_color and locked_color.fabric_id else ''
-                                col_name = getattr(locked_color, 'color_name', '') if locked_color else ''
-                                col_code = getattr(locked_color, 'color_code', '') if locked_color else ''
-                                unit_lbl = adj['unit'] if adj else (getattr(locked_color.fabric, 'unit', 'كجم') if locked_color and locked_color.fabric_id else 'كجم')
-                                old_stk = adj['old_stock'] if adj else (round(float(locked_color.quantity or 0), 3) if locked_color else 0.0)
-                                new_stk = adj['new_stock'] if adj else old_stk
-                                pending_anomalies.append({
-                                    'anomaly_type': 'post_cutting_fabric_edit',
-                                    'severity': 'critical' if abs(new_q - old_q) >= 10 else 'high',
-                                    'model_item': model,
-                                    'material_type': 'fabric',
-                                    'material_id_snapshot': str(req_obj.color_id or req_obj.pk),
-                                    'material_name_snapshot': f"{fab_name} - {col_name or col_code}".strip(' -') or (req_obj.part_name or 'قماش'),
-                                    'before_payload': {
-                                        'target_kind': 'model_requirement',
-                                        'action': 'update',
-                                        'requirement_id': req_obj.pk,
-                                        'color_id': req_obj.color_id,
-                                        'color_code': col_code,
-                                        'color_name': col_name,
-                                        'fabric_name': fab_name,
-                                        'part_name': req_obj.part_name or '',
-                                        'weight_kg': old_q,
-                                        'unit': unit_lbl,
-                                        'warehouse_stock': old_stk,
-                                    },
-                                    'after_payload': {
-                                        'target_kind': 'model_requirement',
-                                        'action': 'update',
-                                        'requirement_id': req_obj.pk,
-                                        'color_id': req_obj.color_id,
-                                        'color_code': col_code,
-                                        'color_name': col_name,
-                                        'fabric_name': fab_name,
-                                        'part_name': req_obj.part_name or '',
-                                        'weight_kg': new_q,
-                                        'unit': unit_lbl,
-                                        'warehouse_stock': new_stk,
-                                    },
-                                    'stock_delta': Decimal(str(new_stk)) - Decimal(str(old_stk)),
-                                })
-                            plan_changes.append({
-                                'field': f'req_{req_obj.pk}',
-                                'label': f'كمية قماش ({req_obj.part_name or "متطلب"})',
-                                'old': f'{old_q:g}',
-                                'new': f'{new_q:g}',
+                        req_obj.planned_quantity = float(new_q)
+                        req_obj.save(update_fields=['planned_quantity'])
+                        if is_post_cutting:
+                            fab_name = getattr(locked_color.fabric, 'name', '') if locked_color and locked_color.fabric_id else ''
+                            col_name = getattr(locked_color, 'color_name', '') if locked_color else ''
+                            col_code = getattr(locked_color, 'color_code', '') if locked_color else ''
+                            unit_lbl = adj['unit'] if adj else (getattr(locked_color.fabric, 'unit', 'كجم') if locked_color and locked_color.fabric_id else 'كجم')
+                            old_stk = adj['old_stock'] if adj else (float(to_dec(locked_color.quantity, Decimal('0'), places=3)) if locked_color else 0.0)
+                            new_stk = adj['new_stock'] if adj else old_stk
+                            wh_delta = adj['warehouse_stock_delta'] if adj else Decimal('0.000')
+                            color_lbl = adj['color_label'] if adj else (f"{fab_name} - {col_code or col_name}".strip(' -') or (req_obj.part_name or 'قماش'))
+                            pending_anomalies.append({
+                                'anomaly_type': 'post_cutting_fabric_edit',
+                                'severity': 'critical' if abs(new_q - old_q) >= Decimal('10') else 'high',
+                                'model_item': model,
+                                'material_type': 'fabric',
+                                'material_id_snapshot': str(req_obj.color_id or req_obj.pk),
+                                'material_name_snapshot': color_lbl,
+                                'before_payload': {
+                                    'target_kind': 'model_requirement',
+                                    'action': 'update',
+                                    'requirement_id': req_obj.pk,
+                                    'color_id': req_obj.color_id,
+                                    'fabric_color_id': req_obj.color_id,
+                                    'fabric_color_label': color_lbl,
+                                    'color_code': col_code,
+                                    'color_name': col_name,
+                                    'fabric_name': fab_name,
+                                    'part_name': req_obj.part_name or '',
+                                    'weight_kg': float(old_q),
+                                    'before_kg': float(old_q),
+                                    'unit': unit_lbl,
+                                    'warehouse_stock': old_stk,
+                                },
+                                'after_payload': {
+                                    'target_kind': 'model_requirement',
+                                    'action': 'update',
+                                    'requirement_id': req_obj.pk,
+                                    'color_id': req_obj.color_id,
+                                    'fabric_color_id': req_obj.color_id,
+                                    'fabric_color_label': color_lbl,
+                                    'color_code': col_code,
+                                    'color_name': col_name,
+                                    'fabric_name': fab_name,
+                                    'part_name': req_obj.part_name or '',
+                                    'weight_kg': float(new_q),
+                                    'before_kg': float(old_q),
+                                    'after_kg': float(new_q),
+                                    'stock_delta_applied': True,
+                                    'stock_delta_kg': float(wh_delta),
+                                    'requested_delta_kg': float(new_q - old_q),
+                                    'refund_capped': bool(adj.get('refund_capped')) if adj else False,
+                                    'unit': unit_lbl,
+                                    'warehouse_stock': new_stk,
+                                },
+                                'stock_delta': wh_delta,
                             })
+                        plan_changes.append({
+                            'field': f'req_{req_obj.pk}',
+                            'label': f'كمية قماش ({req_obj.part_name or "متطلب"})',
+                            'old': fmt_dec(old_q),
+                            'new': fmt_dec(new_q),
+                        })
 
                 acc_stock_adjusted = False
                 for acc_id, qty in acc_quantities.items():
                     acc_obj = resolve_by_id(ModelAccessory, acc_id)
                     if acc_obj and acc_obj.model_id == model.id:
-                        acc_obj = ModelAccessory.objects.select_for_update().get(pk=acc_obj.pk)
+                        acc_obj = ModelAccessory.objects.select_for_update(of=('self',)).get(pk=acc_obj.pk)
                         parsed_new_f = parse_finite_float(qty, 'كمية الإكسسوار', default=0.0, minimum=0.0)
                         new_q_dec = to_decimal(parsed_new_f, Decimal('0'), places=3)
                         if acc_obj.is_issued:
@@ -1101,7 +1315,7 @@ class ModelItemViewSet(BasePermViewSet):
                                 adj = None
                                 acc_wh = resolve_by_id(Accessory, acc_obj.accessory_id_ref) if acc_obj.accessory_id_ref else None
                                 if acc_wh is not None:
-                                    locked_acc = Accessory.objects.select_for_update().get(pk=acc_wh.pk)
+                                    locked_acc = Accessory.objects.select_for_update(of=('self',)).get(pk=acc_wh.pk)
                                     adj = _apply_post_issue_accessory_stock_delta(
                                         model=model,
                                         acc_item=locked_acc,
@@ -1254,7 +1468,7 @@ class ModelItemViewSet(BasePermViewSet):
             )
 
         if plan_changes:
-            if acc_stock_adjusted and not stock_adjusted:
+            if acc_stock_adjusted and not stock_adjusted and not post_issue_fabric_edited:
                 set_audit_meta(
                     request,
                     section='مخزن الإكسسوارات',
@@ -1262,8 +1476,9 @@ class ModelItemViewSet(BasePermViewSet):
                     target_name=model.model_code,
                     details=f"تعديل إكسسوارات التصميم بعد الصرف لموديل {model.model_code} مع تسوية رصيد المخزن تلقائياً",
                     extra_changes=plan_changes,
+                    include_sudo=True,
                 )
-            elif stock_adjusted:
+            elif stock_adjusted or post_issue_fabric_edited:
                 set_audit_meta(
                     request,
                     section='مخزن القماش',
@@ -1271,6 +1486,7 @@ class ModelItemViewSet(BasePermViewSet):
                     target_name=model.model_code,
                     details=f"تعديل كمية خامات بعد القص/الصرف لموديل {model.model_code} مع تسوية رصيد المخزن تلقائياً",
                     extra_changes=plan_changes,
+                    include_sudo=True,
                 )
             else:
                 set_audit_meta(request, extra_changes=plan_changes)
@@ -1708,9 +1924,9 @@ class ModelItemViewSet(BasePermViewSet):
 
     @action(detail=True, methods=['post'])
     def return_fabric_to_warehouse(self, request, pk=None):
-        """إرجاع فائض قماش غير مستخدم من قسم القص إلى مخزن القماش."""
-        model = self.get_object()
-        if model.status in ('مرحلة التصميم', 'تصميم'):
+        """إرجاع فائض قماش غير مستخدم من قسم القص إلى مخزن القماش (مبني على دفتر الصرف الفعلي)."""
+        target_model = self.get_object()
+        if target_model.status in DESIGN_STAGES:
             return Response(
                 {'error': 'لا يمكن إرجاع قماش لموديل ما زال في مرحلة التصميم ولم يُصرف له قماش للقص بعد.'},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -1725,34 +1941,34 @@ class ModelItemViewSet(BasePermViewSet):
                 {'error': 'يجب تحديد متطلب القماش المراد إرجاع فائضه'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        try:
-            quantity = round(float(request.data.get('quantity') or 0), 2)
-        except (TypeError, ValueError):
-            quantity = 0.0
-        try:
-            defect_quantity = round(
-                float(
-                    request.data.get('defect_quantity')
-                    or request.data.get('defectQuantity')
-                    or request.data.get('defects_quantity')
-                    or request.data.get('defects')
-                    or 0
-                ),
-                2,
+        quantity_dec = to_dec(request.data.get('quantity'), Decimal('0'), places=3)
+        raw_defect = (
+            request.data.get('defect_quantity')
+            if 'defect_quantity' in request.data
+            else (
+                request.data.get('defectQuantity')
+                if 'defectQuantity' in request.data
+                else (
+                    request.data.get('defects_quantity')
+                    if 'defects_quantity' in request.data
+                    else request.data.get('defects')
+                )
             )
-        except (TypeError, ValueError):
-            defect_quantity = 0.0
-        if quantity < 0 or defect_quantity < 0:
+        )
+        defect_dec = to_dec(raw_defect, Decimal('0'), places=3)
+        if quantity_dec < Decimal('0') or defect_dec < Decimal('0'):
             return Response(
                 {'error': 'كمية الإرجاع وكمية العيوب لا يمكن أن تكون سالبة'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        if quantity <= 0 and defect_quantity <= 0:
+        if quantity_dec <= Decimal('0') and defect_dec <= Decimal('0'):
             return Response(
                 {'error': 'يجب إدخال كمية إرجاع أو كمية عيوب أكبر من صفر'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        total_settled = round(quantity + defect_quantity, 2)
+        total_settled_dec = (quantity_dec + defect_dec).quantize(Decimal('0.001'))
+        quantity = float(quantity_dec)
+        defect_quantity = float(defect_dec)
 
         profile = getattr(request, 'user_profile', None)
         notes = str(request.data.get('notes') or '').strip()
@@ -1765,29 +1981,31 @@ class ModelItemViewSet(BasePermViewSet):
         now_str = timezone.now().strftime('%Y-%m-%d %H:%M')
 
         with transaction.atomic():
-            req = resolve_by_id(ModelRequirement, requirement_id)
-            if req is None or req.model_id != model.id:
+            model = ModelItem.objects.select_for_update(of=('self',)).get(pk=target_model.pk)
+            req_lookup = resolve_by_id(ModelRequirement, requirement_id)
+            if req_lookup is None or req_lookup.model_id != model.id:
                 return Response(
                     {'error': 'متطلب القماش غير موجود أو لا يتبع هذا الموديل'},
                     status=status.HTTP_404_NOT_FOUND,
                 )
             req = (
-                ModelRequirement.objects.select_for_update()
+                ModelRequirement.objects.select_for_update(of=('self',))
                 .select_related('color', 'color__fabric')
-                .get(pk=req.pk)
+                .get(pk=req_lookup.pk)
             )
-            planned = round(max(0.0, float(req.planned_quantity or 0.0)), 2)
-            if planned <= 0:
+            planned_dec = max(Decimal('0.000'), to_dec(req.planned_quantity, Decimal('0'), places=3))
+            planned = float(planned_dec)
+            if planned_dec <= Decimal('0'):
                 return Response(
                     {'error': 'لا توجد كمية مخططة متبقية لهذا المتطلب لإرجاع فائض منها'},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-            if total_settled > planned + 0.000001:
+            if total_settled_dec > planned_dec + Decimal('0.0005'):
                 return Response(
                     {
                         'error': (
-                            f'إجمالي المرتجع والعيوب ({total_settled:g}) '
-                            f'أكبر من الكمية المتبقية بالموديل ({planned:g})'
+                            f'إجمالي المرتجع والعيوب ({fmt_dec(total_settled_dec)}) '
+                            f'أكبر من الكمية المتبقية بالموديل ({fmt_dec(planned_dec)})'
                         )
                     },
                     status=status.HTTP_400_BAD_REQUEST,
@@ -1799,29 +2017,65 @@ class ModelItemViewSet(BasePermViewSet):
                 )
 
             col = (
-                FabricColor.objects.select_for_update()
+                FabricColor.objects.select_for_update(of=('self',))
                 .select_related('fabric')
                 .get(pk=req.color_id)
             )
-            new_planned = round(max(0.0, planned - total_settled), 2)
+            fabric = col.fabric
+            fabric_name = fabric.name if fabric else ''
+            unit = (fabric.unit if fabric else '') or 'كجم'
+            color_code = col.color_code or ''
+            color_name = col.color_name or ''
+
+            # حارس صلب مبني على دفتر الصرف الفعلي (FabricTransaction) - المقصوص الفعلي في الفرشات
+            ledger = get_model_color_fabric_ledger(model, col.pk)
+            actual_net_issued_dec = ledger['actual_net_issued_kg']
+            actual_cut_dec = ledger['actual_cut_kg']
+            returnable_surplus_dec = ledger['returnable_surplus_kg']
+
+            if total_settled_dec > returnable_surplus_dec + Decimal('0.0005'):
+                if actual_net_issued_dec < actual_cut_dec:
+                    err_msg = (
+                        f'لا يمكن إرجاع فائض قماش للون ({color_code or color_name}): '
+                        f'المصروف الفعلي من المخزن ({fmt_dec(actual_net_issued_dec)} {unit}) '
+                        f'أقل من المقصوص فعلياً بالفرشات ({fmt_dec(actual_cut_dec)} {unit})، '
+                        f'والحد الأقصى للفائض القابل للإرجاع هو 0 {unit}. '
+                        f'يوجد فرق تاريخي يتطلب التسوية أولاً في شاشة «رقابة الخامات والانحرافات».'
+                    )
+                else:
+                    err_msg = (
+                        f'لا يمكن إرجاع/تسوية {fmt_dec(total_settled_dec)} {unit} للون ({color_code or color_name}): '
+                        f'المصروف الفعلي من المخزن {fmt_dec(actual_net_issued_dec)} {unit}، '
+                        f'والمقصوص فعلياً بالفرشات {fmt_dec(actual_cut_dec)} {unit}، '
+                        f'والحد الأقصى للفائض القابل للإرجاع هو {fmt_dec(returnable_surplus_dec)} {unit} فقط.'
+                    )
+                return Response(
+                    {
+                        'error': err_msg,
+                        'detail': err_msg,
+                        'actual_issued_kg': float(actual_net_issued_dec),
+                        'actual_cut_kg': float(actual_cut_dec),
+                        'returnable_surplus_kg': float(returnable_surplus_dec),
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            new_planned_dec = max(Decimal('0.000'), (planned_dec - total_settled_dec).quantize(Decimal('0.001')))
+            new_planned = float(new_planned_dec)
             req.planned_quantity = new_planned
             req.save(update_fields=['planned_quantity'])
 
             # الكمية السليمة فقط تعود للرصيد الفعلي؛ العيوب تُسجل كهدر ولا تُضاف للمخزن.
-            col.quantity = round(float(col.quantity or 0.0) + quantity, 2)
+            old_wh_dec = to_dec(col.quantity, Decimal('0'), places=3)
+            new_wh_dec = (old_wh_dec + quantity_dec).quantize(Decimal('0.001'))
+            col.quantity = float(new_wh_dec)
             col.save(update_fields=['quantity'])
 
             # الحفاظ على حجوزات التصميم متوافقة مع الكميات المخططة بعد الإرجاع.
             sync_reserved_quantities()
 
-            fabric = col.fabric
-            fabric_name = fabric.name if fabric else ''
-            unit = fabric.unit if fabric else ''
-            color_code = col.color_code or ''
-            color_name = col.color_name or ''
-
             txn = None
-            if quantity > 0:
+            if quantity_dec > Decimal('0'):
                 txn_note = f"إرجاع فائض قماش من القص - قطعة: {req.part_name}"
                 if notes:
                     txn_note += f" | ملاحظات: {notes}"
@@ -1848,7 +2102,7 @@ class ModelItemViewSet(BasePermViewSet):
 
             # العيوب تُسجل كحركة مستقلة (لا تُضاف للرصيد) لتظهر في الجرد والتقارير.
             defect_txn = None
-            if defect_quantity > 0:
+            if defect_dec > Decimal('0'):
                 defect_note = (
                     f"عيب قماش / نسيج - قطعة: {req.part_name} "
                     f"(لم يُعد للمخزن لوجود عيوب)"
@@ -1873,11 +2127,11 @@ class ModelItemViewSet(BasePermViewSet):
                 )
 
             tl_notes = (
-                f"إرجاع {quantity:g} {unit} من لون {color_code or color_name} "
-                f"({req.part_name}) إلى مخزن القماش | المتبقي بالموديل: {new_planned:g} {unit}"
+                f"إرجاع {fmt_dec(quantity_dec)} {unit} من لون {color_code or color_name} "
+                f"({req.part_name}) إلى مخزن القماش | المتبقي بالموديل: {fmt_dec(new_planned_dec)} {unit}"
             )
-            if defect_quantity > 0:
-                tl_notes += f" | عيوب قماش مسجلة: {defect_quantity:g} {unit}"
+            if defect_dec > Decimal('0'):
+                tl_notes += f" | عيوب قماش مسجلة: {fmt_dec(defect_dec)} {unit}"
             if notes:
                 tl_notes += f" | ملاحظات: {notes}"
             ModelTimeline.objects.create(
@@ -1899,45 +2153,45 @@ class ModelItemViewSet(BasePermViewSet):
                     'returned_quantity': quantity,
                     'defect_quantity': defect_quantity,
                     'remaining_planned_quantity': new_planned,
-                    'warehouse_quantity_after': round(float(col.quantity or 0.0), 2),
+                    'warehouse_quantity_after': float(new_wh_dec),
                     'operator_name': user_name,
                     'worker_notes': notes,
                 },
             )
+            updated_ledger_map = compute_fabric_ledger_for_models([model.pk], models_by_id={model.pk: model})
 
         # إظهار الحركة الجديدة داخل التايملاين المُعاد في نفس الاستجابة.
         if hasattr(model, '_prefetched_objects_cache'):
             model._prefetched_objects_cache = {}
 
-        if defect_quantity > 0:
+        if defect_dec > Decimal('0'):
             message = (
-                f'تم إرجاع {quantity:g} {unit} من فائض القص إلى مخزن القماش '
-                f'وتسجيل {defect_quantity:g} {unit} عيوب قماش'
+                f'تم إرجاع {fmt_dec(quantity_dec)} {unit} من فائض القص إلى مخزن القماش '
+                f'وتسجيل {fmt_dec(defect_dec)} {unit} عيوب قماش'
             )
         else:
-            message = f'تم إرجاع {quantity:g} {unit} من فائض القص إلى مخزن القماش'
+            message = f'تم إرجاع {fmt_dec(quantity_dec)} {unit} من فائض القص إلى مخزن القماش'
         ret_changes = [
             {
                 'field': 'planned_quantity',
                 'label': f'المتبقي بالموديل ({color_code or color_name})',
-                'old': f'{planned:g} {unit}',
-                'new': f'{new_planned:g} {unit}',
+                'old': f'{fmt_dec(planned_dec)} {unit}',
+                'new': f'{fmt_dec(new_planned_dec)} {unit}',
             },
         ]
-        if quantity > 0:
-            old_wh_qty = round(float(col.quantity or 0.0) - quantity, 2)
+        if quantity_dec > Decimal('0'):
             ret_changes.append({
                 'field': 'warehouse_quantity',
                 'label': f'رصيد المخزن ({color_code or color_name})',
-                'old': f'{old_wh_qty:g} {unit}',
-                'new': f'{float(col.quantity or 0.0):g} {unit}',
+                'old': f'{fmt_dec(old_wh_dec)} {unit}',
+                'new': f'{fmt_dec(new_wh_dec)} {unit}',
             })
-        if defect_quantity > 0:
+        if defect_dec > Decimal('0'):
             ret_changes.append({
                 'field': 'defect_quantity',
                 'label': 'عيوب قماش مسجلة',
                 'old': '0',
-                'new': f'{defect_quantity:g} {unit}',
+                'new': f'{fmt_dec(defect_dec)} {unit}',
             })
         set_audit_meta(
             request,
@@ -1946,11 +2200,14 @@ class ModelItemViewSet(BasePermViewSet):
             target_name=f'{model.model_code} - {color_code or color_name}',
             details=f"{message} — الموديل {model.model_code} ({req.part_name})",
             changes=ret_changes,
+            include_sudo=True,
         )
         return Response({
             'message': message,
             'model': ModelItemSerializer(model, context={'request': request}).data,
-            'requirement': ModelRequirementSerializer(req, context={'request': request}).data,
+            'requirement': ModelRequirementSerializer(
+                req, context={'request': request, 'fabric_ledger_map': updated_ledger_map}
+            ).data,
             'color': FabricColorSerializer(col, context={'request': request}).data,
             'transaction': (
                 FabricTransactionSerializer(txn, context={'request': request}).data
@@ -3973,6 +4230,26 @@ class ModelRequirementViewSet(BasePermViewSet):
     queryset = ModelRequirement.objects.select_related('model', 'color', 'color__fabric').all()
     serializer_class = ModelRequirementSerializer
 
+    def list(self, request, *args, **kwargs):
+        queryset = list(self.filter_queryset(self.get_queryset()))
+        model_ids = sorted({r.model_id for r in queryset if r.model_id})
+        ledger_map = compute_fabric_ledger_for_models(model_ids)
+        serializer = self.get_serializer(
+            queryset,
+            many=True,
+            context={'request': request, 'fabric_ledger_map': ledger_map},
+        )
+        return Response(serializer.data)
+
+    def retrieve(self, request, *args, **kwargs):
+        instance = self.get_object()
+        ledger_map = compute_fabric_ledger_for_models([instance.model_id])
+        serializer = self.get_serializer(
+            instance,
+            context={'request': request, 'fabric_ledger_map': ledger_map},
+        )
+        return Response(serializer.data)
+
     def _actor_name(self, request):
         profile = getattr(request, 'user_profile', None)
         data = getattr(request, 'data', {}) or {}
@@ -3990,15 +4267,17 @@ class ModelRequirementViewSet(BasePermViewSet):
         if not target_model or not target_color:
             return Response({'detail': 'الموديل أو اللون غير موجود'}, status=status.HTTP_400_BAD_REQUEST)
         try:
-            qty = round(
+            qty_dec = to_dec(
                 parse_finite_float(
                     data.get('planned_quantity') if 'planned_quantity' in data else data.get('plannedQuantity'),
                     'الكمية المطلوبة للقماش',
                     default=0.0,
                     minimum=0.0,
                 ),
-                3,
+                Decimal('0'),
+                places=3,
             )
+            qty = float(qty_dec)
         except ValueError as exc:
             return Response({'detail': str(exc), 'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -4008,17 +4287,17 @@ class ModelRequirementViewSet(BasePermViewSet):
         is_post_cutting = False
         try:
             with transaction.atomic():
-                model = ModelItem.objects.select_for_update().get(pk=target_model.pk)
-                color = FabricColor.objects.select_for_update().select_related('fabric').get(pk=target_color.pk)
+                model = ModelItem.objects.select_for_update(of=('self',)).get(pk=target_model.pk)
+                color = FabricColor.objects.select_for_update(of=('self',)).select_related('fabric').get(pk=target_color.pk)
                 is_post_cutting = (model.status not in DESIGN_STAGES) or model.cutting_records.exists()
-                if is_post_cutting and qty > 0:
+                if is_post_cutting and qty_dec > Decimal('0'):
                     adj = _apply_post_cutting_requirement_stock_delta(
                         model=model,
                         color_obj=color,
-                        delta_qty=qty,
+                        delta_qty=qty_dec,
                         part_name=part_name,
-                        old_qty=0.0,
-                        new_qty=qty,
+                        old_qty=Decimal('0'),
+                        new_qty=qty_dec,
                         user_name=user_name,
                     )
                 req = ModelRequirement.objects.create(
@@ -4031,30 +4310,36 @@ class ModelRequirementViewSet(BasePermViewSet):
                     unit_price_snapshot=color.price_per_unit or 0,
                 )
                 sync_reserved_quantities()
+                ledger_map = compute_fabric_ledger_for_models([model.pk], models_by_id={model.pk: model})
         except ValueError as exc:
             return Response({'detail': str(exc), 'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
-        if is_post_cutting and qty > 0:
-            old_stk = adj['old_stock'] if adj else round(float(color.quantity or 0), 3)
+        if is_post_cutting and qty_dec > Decimal('0'):
+            old_stk = adj['old_stock'] if adj else float(to_dec(color.quantity, Decimal('0'), places=3))
             new_stk = adj['new_stock'] if adj else old_stk
+            wh_delta = adj['warehouse_stock_delta'] if adj else Decimal('0.000')
             unit_lbl = adj['unit'] if adj else (getattr(color.fabric, 'unit', 'كجم') or 'كجم')
+            color_lbl = adj['color_label'] if adj else f"{color.fabric.name} - {color.color_code}"
             record_material_anomaly(
                 anomaly_type='post_cutting_fabric_edit',
-                severity='critical' if qty >= 10 else 'high',
+                severity='critical' if qty_dec >= Decimal('10') else 'high',
                 model_item=model,
                 material_type='fabric',
                 material_id_snapshot=str(color.pk),
-                material_name_snapshot=f"{color.fabric.name} - {color.color_name or color.color_code}",
+                material_name_snapshot=color_lbl,
                 before_payload={
                     'target_kind': 'model_requirement',
                     'action': 'create',
                     'requirement_id': req.pk,
                     'color_id': color.pk,
+                    'fabric_color_id': color.pk,
+                    'fabric_color_label': color_lbl,
                     'color_code': color.color_code,
                     'color_name': color.color_name,
                     'fabric_name': color.fabric.name,
                     'part_name': part_name,
                     'weight_kg': 0.0,
+                    'before_kg': 0.0,
                     'unit': unit_lbl,
                     'warehouse_stock': old_stk,
                 },
@@ -4063,15 +4348,22 @@ class ModelRequirementViewSet(BasePermViewSet):
                     'action': 'create',
                     'requirement_id': req.pk,
                     'color_id': color.pk,
+                    'fabric_color_id': color.pk,
+                    'fabric_color_label': color_lbl,
                     'color_code': color.color_code,
                     'color_name': color.color_name,
                     'fabric_name': color.fabric.name,
                     'part_name': part_name,
                     'weight_kg': qty,
+                    'before_kg': 0.0,
+                    'after_kg': qty,
+                    'stock_delta_applied': True,
+                    'stock_delta_kg': float(wh_delta),
+                    'requested_delta_kg': qty,
                     'unit': unit_lbl,
                     'warehouse_stock': new_stk,
                 },
-                stock_delta=Decimal(str(new_stk)) - Decimal(str(old_stk)),
+                stock_delta=wh_delta,
                 actor_name=user_name,
                 actor_profile=getattr(request, 'user_profile', None),
             )
@@ -4082,13 +4374,17 @@ class ModelRequirementViewSet(BasePermViewSet):
                 section='مخزن القماش',
                 action_type='transaction',
                 target_name=model.model_code,
-                details=f"إضافة متطلب قماش بعد القص لموديل {model.model_code} ({part_name or adj['color_label']}): {qty:g} {adj['unit']}",
+                details=f"إضافة متطلب قماش بعد القص لموديل {model.model_code} ({part_name or adj['color_label']}): {fmt_dec(qty_dec)} {adj['unit']}",
                 changes=[
-                    {'field': 'planned_quantity', 'label': f'كمية القماش ({part_name or "متطلب"})', 'old': '0', 'new': f'{qty:g}'},
-                    {'field': 'stock', 'label': f"رصيد المخزن ({adj['color_label']})", 'old': f"{adj['old_stock']:g} {adj['unit']}", 'new': f"{adj['new_stock']:g} {adj['unit']}"},
+                    {'field': 'planned_quantity', 'label': f'كمية القماش ({part_name or "متطلب"})', 'old': '0', 'new': fmt_dec(qty_dec)},
+                    {'field': 'stock', 'label': f"رصيد المخزن ({adj['color_label']})", 'old': f"{fmt_dec(adj['old_stock'])} {adj['unit']}", 'new': f"{fmt_dec(adj['new_stock'])} {adj['unit']}"},
                 ],
+                include_sudo=True,
             )
-        return Response(ModelRequirementSerializer(req, context={'request': request}).data, status=status.HTTP_201_CREATED)
+        return Response(
+            ModelRequirementSerializer(req, context={'request': request, 'fabric_ledger_map': ledger_map}).data,
+            status=status.HTTP_201_CREATED,
+        )
 
     def update(self, request, *args, **kwargs):
         target_req = self.get_object()
@@ -4096,14 +4392,19 @@ class ModelRequirementViewSet(BasePermViewSet):
         user_name = self._actor_name(request)
         audit_changes = []
         stock_adjusted = False
+        post_issue_edited = False
         anomaly_info = None
         try:
             with transaction.atomic():
-                req = ModelRequirement.objects.select_for_update().select_related('model', 'color', 'color__fabric').get(pk=target_req.pk)
-                model = ModelItem.objects.select_for_update().get(pk=req.model_id)
+                req = (
+                    ModelRequirement.objects.select_for_update(of=('self',))
+                    .select_related('model', 'color', 'color__fabric')
+                    .get(pk=target_req.pk)
+                )
+                model = ModelItem.objects.select_for_update(of=('self',)).get(pk=req.model_id)
                 old_color_pk = req.color_id
                 old_color_obj = req.color
-                old_qty = round(float(req.planned_quantity or 0), 3)
+                old_qty = to_dec(req.planned_quantity, Decimal('0'), places=3)
                 old_part = req.part_name or ''
 
                 new_color_obj = req.color
@@ -4118,7 +4419,11 @@ class ModelRequirementViewSet(BasePermViewSet):
                 )
                 if 'planned_quantity' in data or 'plannedQuantity' in data:
                     raw_q = data.get('planned_quantity') if 'planned_quantity' in data else data.get('plannedQuantity')
-                    new_qty = round(parse_finite_float(raw_q, 'الكمية المطلوبة للقماش', default=0.0, minimum=0.0), 3)
+                    new_qty = to_dec(
+                        parse_finite_float(raw_q, 'الكمية المطلوبة للقماش', default=0.0, minimum=0.0),
+                        Decimal('0'),
+                        places=3,
+                    )
                 else:
                     new_qty = old_qty
 
@@ -4130,46 +4435,64 @@ class ModelRequirementViewSet(BasePermViewSet):
                     color_pks = sorted({pk for pk in (old_color_pk, getattr(new_color_obj, 'pk', None)) if pk})
                     locked_colors = {
                         c.pk: c
-                        for c in FabricColor.objects.select_for_update().select_related('fabric').filter(pk__in=color_pks).order_by('pk')
+                        for c in FabricColor.objects.select_for_update(of=('self',))
+                        .select_related('fabric')
+                        .filter(pk__in=color_pks)
+                        .order_by('pk')
                     }
+                    other_reqs_old_color = list(
+                        ModelRequirement.objects.select_for_update(of=('self',))
+                        .filter(model=model, color_id=old_color_pk)
+                        .exclude(pk=req.pk)
+                    )
+                    other_planned_old_color = sum(
+                        (to_dec(r.planned_quantity, Decimal('0'), places=3) for r in other_reqs_old_color),
+                        Decimal('0.000'),
+                    )
+
                     if new_color_obj.pk != old_color_pk:
-                        if old_color_pk in locked_colors and old_qty > 0:
+                        post_issue_edited = True
+                        if old_color_pk in locked_colors:
                             adj_old = _apply_post_cutting_requirement_stock_delta(
                                 model=model,
                                 color_obj=locked_colors[old_color_pk],
                                 delta_qty=-old_qty,
                                 part_name=old_part,
                                 old_qty=old_qty,
-                                new_qty=0.0,
+                                new_qty=Decimal('0'),
                                 user_name=user_name,
+                                new_total_planned_for_color=other_planned_old_color,
+                                is_delete=True,
+                                remaining_color_reqs_count=len(other_reqs_old_color),
                             )
-                            if adj_old:
+                            if adj_old and adj_old['warehouse_stock_delta'] != Decimal('0'):
                                 stock_adjusted = True
                                 audit_changes.append({
                                     'field': f'stock_{old_color_pk}',
                                     'label': f"رصيد المخزن ({adj_old['color_label']})",
-                                    'old': f"{adj_old['old_stock']:g} {adj_old['unit']}",
-                                    'new': f"{adj_old['new_stock']:g} {adj_old['unit']}",
+                                    'old': f"{fmt_dec(adj_old['old_stock'])} {adj_old['unit']}",
+                                    'new': f"{fmt_dec(adj_old['new_stock'])} {adj_old['unit']}",
                                 })
-                        if new_color_obj.pk in locked_colors and new_qty > 0:
+                        if new_color_obj.pk in locked_colors and new_qty > Decimal('0'):
                             adj_new = _apply_post_cutting_requirement_stock_delta(
                                 model=model,
                                 color_obj=locked_colors[new_color_obj.pk],
                                 delta_qty=new_qty,
                                 part_name=new_part,
-                                old_qty=0.0,
+                                old_qty=Decimal('0'),
                                 new_qty=new_qty,
                                 user_name=user_name,
                             )
-                            if adj_new:
+                            if adj_new and adj_new['warehouse_stock_delta'] != Decimal('0'):
                                 stock_adjusted = True
                                 audit_changes.append({
                                     'field': f'stock_{new_color_obj.pk}',
                                     'label': f"رصيد المخزن ({adj_new['color_label']})",
-                                    'old': f"{adj_new['old_stock']:g} {adj_new['unit']}",
-                                    'new': f"{adj_new['new_stock']:g} {adj_new['unit']}",
+                                    'old': f"{fmt_dec(adj_new['old_stock'])} {adj_new['unit']}",
+                                    'new': f"{fmt_dec(adj_new['new_stock'])} {adj_new['unit']}",
                                 })
-                    elif abs(new_qty - old_qty) > 1e-6 and old_color_pk in locked_colors:
+                    elif new_qty != old_qty and old_color_pk in locked_colors:
+                        post_issue_edited = True
                         adj_same = _apply_post_cutting_requirement_stock_delta(
                             model=model,
                             color_obj=locked_colors[old_color_pk],
@@ -4178,55 +4501,66 @@ class ModelRequirementViewSet(BasePermViewSet):
                             old_qty=old_qty,
                             new_qty=new_qty,
                             user_name=user_name,
+                            new_total_planned_for_color=(other_planned_old_color + new_qty).quantize(Decimal('0.001')),
                         )
-                        if adj_same:
+                        if adj_same and adj_same['warehouse_stock_delta'] != Decimal('0'):
                             stock_adjusted = True
                             audit_changes.append({
                                 'field': f'stock_{old_color_pk}',
                                 'label': f"رصيد المخزن ({adj_same['color_label']})",
-                                'old': f"{adj_same['old_stock']:g} {adj_same['unit']}",
-                                'new': f"{adj_same['new_stock']:g} {adj_same['unit']}",
+                                'old': f"{fmt_dec(adj_same['old_stock'])} {adj_same['unit']}",
+                                'new': f"{fmt_dec(adj_same['new_stock'])} {adj_same['unit']}",
                             })
 
                 if new_color_obj.pk != old_color_pk:
                     req.color = new_color_obj
                     req.unit_price_snapshot = new_color_obj.price_per_unit or 0
                 req.part_name = new_part
-                req.planned_quantity = new_qty
+                req.planned_quantity = float(new_qty)
                 req.save()
-                if abs(new_qty - old_qty) > 1e-6:
+                if new_qty != old_qty:
                     audit_changes.insert(0, {
                         'field': 'planned_quantity',
                         'label': f'كمية القماش ({new_part or "متطلب"})',
-                        'old': f'{old_qty:g}',
-                        'new': f'{new_qty:g}',
+                        'old': fmt_dec(old_qty),
+                        'new': fmt_dec(new_qty),
                     })
-                if is_post_cutting and (new_color_obj.pk != old_color_pk or abs(new_qty - old_qty) > 1e-6):
-                    old_stk = adj_same['old_stock'] if adj_same else (adj_old['old_stock'] if adj_old else round(float(old_color_obj.quantity or 0), 3))
-                    new_stk = adj_same['new_stock'] if adj_same else (adj_new['new_stock'] if adj_new else round(float(new_color_obj.quantity or 0), 3))
+                if is_post_cutting and (new_color_obj.pk != old_color_pk or new_qty != old_qty):
+                    old_stk = adj_same['old_stock'] if adj_same else (adj_old['old_stock'] if adj_old else float(to_dec(old_color_obj.quantity, Decimal('0'), places=3)))
+                    new_stk = adj_same['new_stock'] if adj_same else (adj_new['new_stock'] if adj_new else float(to_dec(new_color_obj.quantity, Decimal('0'), places=3)))
                     unit_lbl = (adj_same or adj_new or adj_old or {}).get('unit') or (getattr(new_color_obj.fabric, 'unit', 'كجم') or 'كجم')
-                    net_delta = (
-                        Decimal(str(new_stk)) - Decimal(str(old_stk))
+                    if adj_same:
+                        net_delta = adj_same['warehouse_stock_delta']
+                    else:
+                        net_delta = (
+                            (adj_old['warehouse_stock_delta'] if adj_old else Decimal('0'))
+                            + (adj_new['warehouse_stock_delta'] if adj_new else Decimal('0'))
+                        ).quantize(Decimal('0.001'))
+                    color_lbl = (
+                        adj_same['color_label']
                         if adj_same
-                        else (Decimal(str(old_qty)) - Decimal(str(new_qty)))
+                        else (adj_new['color_label'] if adj_new else f"{new_color_obj.fabric.name} - {new_color_obj.color_code}")
                     )
                     anomaly_info = {
                         'anomaly_type': 'post_cutting_fabric_edit',
-                        'severity': 'critical' if (new_color_obj.pk != old_color_pk or abs(new_qty - old_qty) >= 10) else 'high',
+                        'severity': 'critical' if (new_color_obj.pk != old_color_pk or abs(new_qty - old_qty) >= Decimal('10')) else 'high',
                         'model_item': model,
                         'material_type': 'fabric',
                         'material_id_snapshot': str(new_color_obj.pk),
-                        'material_name_snapshot': f"{new_color_obj.fabric.name} - {new_color_obj.color_name or new_color_obj.color_code}",
+                        'material_name_snapshot': color_lbl,
                         'before_payload': {
                             'target_kind': 'model_requirement',
                             'action': 'update',
                             'requirement_id': req.pk,
                             'color_id': old_color_pk,
+                            'fabric_color_id': old_color_pk,
+                            'fabric_color_label': f"{old_color_obj.fabric.name} - {old_color_obj.color_code}",
                             'color_code': old_color_obj.color_code,
                             'color_name': old_color_obj.color_name,
                             'fabric_name': old_color_obj.fabric.name,
                             'part_name': old_part,
-                            'weight_kg': old_qty,
+                            'weight_kg': float(old_qty),
+                            'before_kg': float(old_qty),
                             'unit': unit_lbl,
                             'warehouse_stock': old_stk,
                         },
@@ -4235,17 +4569,26 @@ class ModelRequirementViewSet(BasePermViewSet):
                             'action': 'update',
                             'requirement_id': req.pk,
                             'color_id': new_color_obj.pk,
+                            'fabric_color_id': new_color_obj.pk,
+                            'fabric_color_label': color_lbl,
                             'color_code': new_color_obj.color_code,
                             'color_name': new_color_obj.color_name,
                             'fabric_name': new_color_obj.fabric.name,
                             'part_name': new_part,
-                            'weight_kg': new_qty,
+                            'weight_kg': float(new_qty),
+                            'before_kg': float(old_qty),
+                            'after_kg': float(new_qty),
+                            'stock_delta_applied': True,
+                            'stock_delta_kg': float(net_delta),
+                            'requested_delta_kg': float(new_qty - old_qty),
+                            'refund_capped': bool((adj_same or adj_old or {}).get('refund_capped')),
                             'unit': unit_lbl,
                             'warehouse_stock': new_stk,
                         },
                         'stock_delta': net_delta,
                     }
                 sync_reserved_quantities()
+                ledger_map = compute_fabric_ledger_for_models([model.pk], models_by_id={model.pk: model})
         except ValueError as exc:
             return Response({'detail': str(exc), 'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -4256,97 +4599,148 @@ class ModelRequirementViewSet(BasePermViewSet):
                 **anomaly_info,
             )
 
-        if stock_adjusted:
+        if stock_adjusted or post_issue_edited:
             set_audit_meta(
                 request,
                 section='مخزن القماش',
                 action_type='transaction',
                 target_name=model.model_code,
-                details=f"تعديل متطلب قماش بعد القص للموديل {model.model_code} ({req.part_name or 'متطلب'}): {old_qty:g} → {req.planned_quantity:g}",
+                details=f"تعديل متطلب قماش بعد القص للموديل {model.model_code} ({req.part_name or 'متطلب'}): {fmt_dec(old_qty)} → {fmt_dec(req.planned_quantity)}",
                 changes=audit_changes,
+                include_sudo=True,
             )
-        return Response(ModelRequirementSerializer(req, context={'request': request}).data)
+        return Response(
+            ModelRequirementSerializer(req, context={'request': request, 'fabric_ledger_map': ledger_map}).data
+        )
 
     def destroy(self, request, *args, **kwargs):
         target_req = self.get_object()
         user_name = self._actor_name(request)
         adj = None
         model_code = ''
-        old_qty = 0.0
+        old_qty = Decimal('0.000')
         part_name = ''
         anomaly_info = None
-        with transaction.atomic():
-            req = ModelRequirement.objects.select_for_update().select_related('model', 'color', 'color__fabric').get(pk=target_req.pk)
-            model = ModelItem.objects.select_for_update().get(pk=req.model_id)
-            model_code = model.model_code
-            old_qty = round(float(req.planned_quantity or 0), 3)
-            part_name = req.part_name or ''
-            is_post_cutting = (model.status not in DESIGN_STAGES) or model.cutting_records.exists()
-            if is_post_cutting and req.color_id and old_qty > 0:
-                locked_color = FabricColor.objects.select_for_update().select_related('fabric').get(pk=req.color_id)
-                adj = _apply_post_cutting_requirement_stock_delta(
-                    model=model,
-                    color_obj=locked_color,
-                    delta_qty=-old_qty,
-                    part_name=part_name,
-                    old_qty=old_qty,
-                    new_qty=0.0,
-                    user_name=user_name,
+        is_post_cutting = False
+        try:
+            with transaction.atomic():
+                req = (
+                    ModelRequirement.objects.select_for_update(of=('self',))
+                    .select_related('model', 'color', 'color__fabric')
+                    .get(pk=target_req.pk)
                 )
-                anomaly_info = {
-                    'anomaly_type': 'post_cutting_fabric_edit',
-                    'severity': 'critical',
-                    'model_item': model,
-                    'material_type': 'fabric',
-                    'material_id_snapshot': str(locked_color.pk),
-                    'material_name_snapshot': f"{locked_color.fabric.name} - {locked_color.color_name or locked_color.color_code}",
-                    'before_payload': {
-                        'target_kind': 'model_requirement',
-                        'action': 'delete',
-                        'requirement_id': req.pk,
-                        'color_id': locked_color.pk,
-                        'color_code': locked_color.color_code,
-                        'color_name': locked_color.color_name,
-                        'fabric_name': locked_color.fabric.name,
-                        'part_name': part_name,
-                        'weight_kg': old_qty,
-                        'unit': adj['unit'] if adj else 'كجم',
-                        'warehouse_stock': adj['old_stock'] if adj else 0.0,
-                    },
-                    'after_payload': {
-                        'target_kind': 'model_requirement',
-                        'action': 'delete',
-                        'requirement_id': req.pk,
-                        'color_id': locked_color.pk,
-                        'color_code': locked_color.color_code,
-                        'color_name': locked_color.color_name,
-                        'fabric_name': locked_color.fabric.name,
-                        'part_name': part_name,
-                        'weight_kg': 0.0,
-                        'unit': adj['unit'] if adj else 'كجم',
-                        'warehouse_stock': adj['new_stock'] if adj else 0.0,
-                    },
-                    'stock_delta': Decimal(str(adj['new_stock'] - adj['old_stock'])) if adj else Decimal('0'),
-                }
-            req.delete()
-            sync_reserved_quantities()
+                model = ModelItem.objects.select_for_update(of=('self',)).get(pk=req.model_id)
+                model_code = model.model_code
+                old_qty = to_dec(req.planned_quantity, Decimal('0'), places=3)
+                part_name = req.part_name or ''
+                is_post_cutting = (model.status not in DESIGN_STAGES) or model.cutting_records.exists()
+                if is_post_cutting and req.color_id:
+                    locked_color = (
+                        FabricColor.objects.select_for_update(of=('self',))
+                        .select_related('fabric')
+                        .get(pk=req.color_id)
+                    )
+                    other_reqs_same_color = list(
+                        ModelRequirement.objects.select_for_update(of=('self',))
+                        .filter(model=model, color_id=req.color_id)
+                        .exclude(pk=req.pk)
+                    )
+                    other_planned_same_color = sum(
+                        (to_dec(r.planned_quantity, Decimal('0'), places=3) for r in other_reqs_same_color),
+                        Decimal('0.000'),
+                    )
+                    adj = _apply_post_cutting_requirement_stock_delta(
+                        model=model,
+                        color_obj=locked_color,
+                        delta_qty=-old_qty,
+                        part_name=part_name,
+                        old_qty=old_qty,
+                        new_qty=Decimal('0'),
+                        user_name=user_name,
+                        new_total_planned_for_color=other_planned_same_color,
+                        is_delete=True,
+                        remaining_color_reqs_count=len(other_reqs_same_color),
+                    )
+                    if old_qty > Decimal('0'):
+                        wh_delta = adj['warehouse_stock_delta'] if adj else Decimal('0.000')
+                        color_lbl = adj['color_label'] if adj else f"{locked_color.fabric.name} - {locked_color.color_code}"
+                        anomaly_info = {
+                            'anomaly_type': 'post_cutting_fabric_edit',
+                            'severity': 'critical',
+                            'model_item': model,
+                            'material_type': 'fabric',
+                            'material_id_snapshot': str(locked_color.pk),
+                            'material_name_snapshot': color_lbl,
+                            'before_payload': {
+                                'target_kind': 'model_requirement',
+                                'action': 'delete',
+                                'requirement_id': req.pk,
+                                'color_id': locked_color.pk,
+                                'fabric_color_id': locked_color.pk,
+                                'fabric_color_label': color_lbl,
+                                'color_code': locked_color.color_code,
+                                'color_name': locked_color.color_name,
+                                'fabric_name': locked_color.fabric.name,
+                                'part_name': part_name,
+                                'weight_kg': float(old_qty),
+                                'before_kg': float(old_qty),
+                                'unit': adj['unit'] if adj else 'كجم',
+                                'warehouse_stock': adj['old_stock'] if adj else 0.0,
+                            },
+                            'after_payload': {
+                                'target_kind': 'model_requirement',
+                                'action': 'delete',
+                                'requirement_id': req.pk,
+                                'color_id': locked_color.pk,
+                                'fabric_color_id': locked_color.pk,
+                                'fabric_color_label': color_lbl,
+                                'color_code': locked_color.color_code,
+                                'color_name': locked_color.color_name,
+                                'fabric_name': locked_color.fabric.name,
+                                'part_name': part_name,
+                                'weight_kg': 0.0,
+                                'before_kg': float(old_qty),
+                                'after_kg': 0.0,
+                                'stock_delta_applied': True,
+                                'stock_delta_kg': float(wh_delta),
+                                'requested_delta_kg': float(-old_qty),
+                                'refund_capped': bool(adj.get('refund_capped')) if adj else False,
+                                'unit': adj['unit'] if adj else 'كجم',
+                                'warehouse_stock': adj['new_stock'] if adj else 0.0,
+                            },
+                            'stock_delta': wh_delta,
+                        }
+                req.delete()
+                sync_reserved_quantities()
+        except ValueError as exc:
+            return Response({'detail': str(exc), 'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
         if anomaly_info:
             record_material_anomaly(
                 actor_name=user_name,
                 actor_profile=getattr(request, 'user_profile', None),
                 **anomaly_info,
             )
-        if adj:
+        if is_post_cutting and adj:
+            wh_delta = adj['warehouse_stock_delta']
             set_audit_meta(
                 request,
                 section='مخزن القماش',
                 action_type='transaction',
                 target_name=model_code,
-                details=f"حذف متطلب قماش بعد القص لموديل {model_code} ({part_name or adj['color_label']}) مع إرجاع {old_qty:g} {adj['unit']} للمخزن",
+                details=(
+                    f"حذف متطلب قماش بعد القص لموديل {model_code} ({part_name or adj['color_label']}) "
+                    + (
+                        f"مع إرجاع {fmt_dec(wh_delta)} {adj['unit']} للمخزن"
+                        if wh_delta > Decimal('0')
+                        else "دون إرجاع وهمي للمخزن"
+                    )
+                ),
                 changes=[
-                    {'field': 'planned_quantity', 'label': f'كمية القماش ({part_name or "متطلب"})', 'old': f'{old_qty:g}', 'new': '0'},
-                    {'field': 'stock', 'label': f"رصيد المخزن ({adj['color_label']})", 'old': f"{adj['old_stock']:g} {adj['unit']}", 'new': f"{adj['new_stock']:g} {adj['unit']}"},
+                    {'field': 'planned_quantity', 'label': f'كمية القماش ({part_name or "متطلب"})', 'old': fmt_dec(old_qty), 'new': '0'},
+                    {'field': 'stock', 'label': f"رصيد المخزن ({adj['color_label']})", 'old': f"{fmt_dec(adj['old_stock'])} {adj['unit']}", 'new': f"{fmt_dec(adj['new_stock'])} {adj['unit']}"},
                 ],
+                include_sudo=True,
             )
         return Response({'status': 'deleted'})
 

@@ -18,7 +18,8 @@ import {
   Ruler,
   StickyNote,
   RotateCcw,
-  Pencil
+  Pencil,
+  AlertTriangle
 } from 'lucide-react';
 import { CuttingRecord, CuttingSpreadLayer, GarmentPart, ModelRequirement, ModelRoutingCuttingUnit, PART_EMOJI, getPartLabel, PART_STAGE_LABELS, PartStage } from '../types';
 import { EditSpreadModal } from './EditSpreadModal';
@@ -26,6 +27,7 @@ import { printCuttingOrder } from '../utils/printCuttingOrder';
 import { EndedModelBadge } from './CompletedModelsToggle';
 import { ZoomableImage } from './ZoomableImage';
 import { currentStageLabel, stageBeyond } from '../utils/completedModels';
+import { toLatinDigits } from '../utils/latinDigits';
 
 interface CuttingDetailsViewProps {
   modelId: string;
@@ -377,28 +379,65 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
     }));
 
   /**
-   * تفصيل الفائض لكل بند:
-   * المصروف = planned_quantity الحالي، المستهلك = من الفرشات،
-   * صافي الفائض الافتراضي = المصروف - المستهلك - العيوب (قابل للتعديل).
+   * تفصيل الفائض لكل بند (مبني على دفتر الصرف الفعلي من المخزن):
+   * الفائض القابل للإرجاع = max(0, المصروف الفعلي من المخزن - المقصوص في الفرشات)
+   * وليس (المخطط بالتصميم - المقصوص) لمنع إرجاع أي فائض وهمي.
    */
   const surplusBreakdownFor = (req: ModelRequirement) => {
-    const issued = roundQty(Math.max(0, Number(req.planned_quantity) || 0));
-    const consumed = consumedInSpreadsForReq(req);
+    const planned = roundQty(Math.max(0, Number(req.planned_quantity) || 0));
+    const hasLedger = req.actual_issued_kg !== undefined && req.actual_issued_kg !== null;
+    const actualIssued = hasLedger
+      ? roundQty(Math.max(0, Number(req.actual_issued_kg) || 0))
+      : planned;
+    const consumed =
+      hasLedger && req.actual_cut_kg !== undefined && req.actual_cut_kg !== null
+        ? roundQty(Math.max(0, Number(req.actual_cut_kg) || 0))
+        : consumedInSpreadsForReq(req);
+    const maxReturnable =
+      hasLedger && req.returnable_surplus_kg !== undefined && req.returnable_surplus_kg !== null
+        ? roundQty(Math.max(0, Number(req.returnable_surplus_kg) || 0))
+        : roundQty(Math.max(0, actualIssued - consumed));
+    const colorPlannedTotal =
+      req.color_planned_total_kg !== undefined && req.color_planned_total_kg !== null
+        ? roundQty(Math.max(0, Number(req.color_planned_total_kg) || 0))
+        : planned;
+    const hasHistoricalMismatch =
+      hasLedger &&
+      Math.abs(colorPlannedTotal - actualIssued) >= 0.01 &&
+      actualIssued < colorPlannedTotal;
     const draft = getSurplusDraft(req.id);
     const defect = Math.max(0, roundQty(Number(draft.defect) || 0));
-    const defaultNet = roundQty(Math.max(0, issued - consumed - defect));
-    const net = draft.net.trim() === '' ? defaultNet : Math.max(0, roundQty(Number(draft.net) || 0));
+    const defaultNet = roundQty(Math.max(0, maxReturnable - defect));
+    const net =
+      draft.net.trim() === '' ? defaultNet : Math.max(0, roundQty(Number(draft.net) || 0));
     const color = fabricColors.find((c) => c.id === req.color_id);
-    const unit = (color ? fabrics.find((f) => f.id === color.fabric_id)?.unit : '') || '';
-    const isValid = net + defect > 0 && net + defect <= issued + 0.000001;
-    return { issued, consumed, defect, defaultNet, net, unit, draft, isValid };
+    const unit = (color ? fabrics.find((f) => f.id === color.fabric_id)?.unit : '') || 'كجم';
+    const isValid =
+      maxReturnable > 0 &&
+      net + defect > 0 &&
+      net + defect <= maxReturnable + 0.0005 &&
+      net + defect <= planned + 0.0005;
+    return {
+      planned,
+      colorPlannedTotal,
+      issued: actualIssued,
+      consumed,
+      maxReturnable,
+      hasHistoricalMismatch,
+      defect,
+      defaultNet,
+      net,
+      unit,
+      draft,
+      isValid
+    };
   };
 
-  /** تغيير كمية العيوب يعيد حساب صافي الفائض تلقائياً (المصروف - المستهلك - العيوب). */
+  /** تغيير كمية العيوب يعيد حساب صافي الفائض تلقائياً (الفائض القابل للإرجاع - العيوب). */
   const handleSurplusDefectChange = (req: ModelRequirement, value: string) => {
     const breakdown = surplusBreakdownFor(req);
     const defect = Math.max(0, roundQty(Number(value) || 0));
-    const nextNet = roundQty(Math.max(0, breakdown.issued - breakdown.consumed - defect));
+    const nextNet = roundQty(Math.max(0, breakdown.maxReturnable - defect));
     setSurplusDraftField(req.id, { defect: value, net: String(nextNet) });
   };
 
@@ -1034,39 +1073,78 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
             {returnableReqs.map((req) => {
               const col = fabricColors.find((c) => c.id === req.color_id);
               const fab = col ? fabrics.find((f) => f.id === col.fabric_id) : undefined;
-              const { issued, consumed, net, unit, draft, isValid } = surplusBreakdownFor(req);
+              const {
+                colorPlannedTotal,
+                issued,
+                consumed,
+                maxReturnable,
+                hasHistoricalMismatch,
+                net,
+                unit,
+                draft,
+                isValid
+              } = surplusBreakdownFor(req);
               const isBusy = returningSurplusReqId === req.id;
+              const isReturnBlocked = maxReturnable <= 0;
               const fmtQty = (value: number) =>
-                value.toLocaleString('en-US', { maximumFractionDigits: 2 });
+                toLatinDigits(value.toLocaleString('en-US', { maximumFractionDigits: 2 }));
               return (
                 <div
                   key={req.id}
-                  className="rounded-xl border border-emerald-200/80 dark:border-emerald-800/50 bg-emerald-50/40 dark:bg-emerald-950/20 p-3 flex flex-col gap-2.5"
+                  className={`rounded-xl border p-3 flex flex-col gap-2.5 ${
+                    hasHistoricalMismatch
+                      ? 'border-amber-300 dark:border-amber-700/70 bg-amber-50/40 dark:bg-[#28292c]'
+                      : 'border-emerald-200/80 dark:border-emerald-800/50 bg-emerald-50/40 dark:bg-[#28292c]'
+                  }`}
                 >
                   <div className="min-w-0">
-                    <p className="text-[11px] font-black text-emerald-950 dark:text-emerald-200 truncate">
+                    <p className="text-[11px] font-black text-emerald-950 dark:text-[#e3e3e3] truncate">
                       {fab?.name || 'خامة غير معروفة'}
                       {col ? (
-                        <span className="text-emerald-700 dark:text-emerald-400 font-bold">
+                        <span className="text-emerald-700 dark:text-[#8ab4f8] font-bold">
                           {' '}• {col.color_code}
                           {col.color_name ? ` (${col.color_name})` : ''}
                         </span>
                       ) : null}
                     </p>
-                    <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400">{req.part_name}</p>
+                    <p className="text-[10px] font-bold text-slate-500 dark:text-[#c4c7c5]">{req.part_name}</p>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-1.5 text-center">
-                    <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2 py-1.5">
-                      <p className="text-[9px] font-bold text-slate-500 dark:text-slate-400">المصروف للقص</p>
-                      <p className="text-[12px] font-black text-slate-900 dark:text-slate-100">
+                  {hasHistoricalMismatch && (
+                    <div className="rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/70 p-2.5 space-y-1 text-[10px]">
+                      <div className="flex items-center gap-1.5 font-black text-amber-900 dark:text-amber-300">
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                        <span>تنبيه: فرق تاريخي بين خطة التصميم والمصروف الفعلي</span>
+                      </div>
+                      <p className="font-bold text-amber-900/90 dark:text-amber-200/90 leading-relaxed tabular-nums">
+                        المخطط بالتصميم: {fmtQty(colorPlannedTotal)} {unit} • المصروف الفعلي من المخزن:{' '}
+                        {fmtQty(issued)} {unit} • المقصوص بالفرشات: {fmtQty(consumed)} {unit}
+                      </p>
+                      {isReturnBlocked && (
+                        <p className="font-extrabold text-rose-700 dark:text-rose-300 leading-relaxed">
+                          لا يوجد فائض فعلي قابل للإرجاع (0 {unit}). يرجى تسوية الفرق التاريخي أولاً من شاشة «رقابة الخامات والانحرافات».
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-3 gap-1.5 text-center">
+                    <div className="rounded-lg bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] px-2 py-1.5">
+                      <p className="text-[9px] font-bold text-slate-500 dark:text-[#c4c7c5]">المصروف الفعلي</p>
+                      <p className="text-[11px] font-black text-slate-900 dark:text-[#e3e3e3] tabular-nums">
                         {fmtQty(issued)} {unit}
                       </p>
                     </div>
-                    <div className="rounded-lg bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800/60 px-2 py-1.5">
-                      <p className="text-[9px] font-bold text-slate-500 dark:text-slate-400">المستهلك في الفرشات</p>
-                      <p className="text-[12px] font-black text-rose-700 dark:text-rose-400">
+                    <div className="rounded-lg bg-white dark:bg-[#1e1f20] border border-rose-200 dark:border-rose-800/60 px-2 py-1.5">
+                      <p className="text-[9px] font-bold text-slate-500 dark:text-[#c4c7c5]">المقصوص بالفرشات</p>
+                      <p className="text-[11px] font-black text-rose-700 dark:text-rose-400 tabular-nums">
                         {fmtQty(consumed)} {unit}
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-white dark:bg-[#1e1f20] border border-emerald-200 dark:border-emerald-800/60 px-2 py-1.5">
+                      <p className="text-[9px] font-bold text-slate-500 dark:text-[#c4c7c5]">الفائض القابل للإرجاع</p>
+                      <p className="text-[11px] font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
+                        {fmtQty(maxReturnable)} {unit}
                       </p>
                     </div>
                   </div>
@@ -1081,10 +1159,12 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                           <input
                             type="number"
                             min={0}
+                            max={maxReturnable}
                             step="0.01"
-                            value={draft.defect}
+                            disabled={isReturnBlocked}
+                            value={isReturnBlocked ? '0' : draft.defect}
                             onChange={(event) => handleSurplusDefectChange(req, event.target.value)}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-200 dark:focus:ring-amber-900/50 outline-none text-xs font-black text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-200 dark:focus:ring-amber-900/50 outline-none text-xs font-black text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#1e1f20] disabled:opacity-50 disabled:cursor-not-allowed"
                           />
                         </label>
                         <label className="block">
@@ -1094,11 +1174,12 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                           <input
                             type="number"
                             min={0}
-                            max={issued}
+                            max={maxReturnable}
                             step="0.01"
-                            value={net}
+                            disabled={isReturnBlocked}
+                            value={isReturnBlocked ? 0 : net}
                             onChange={(event) => setSurplusDraftField(req.id, { net: event.target.value })}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 dark:focus:ring-emerald-900/50 outline-none text-xs font-black text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 dark:focus:ring-emerald-900/50 outline-none text-xs font-black text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#1e1f20] disabled:opacity-50 disabled:cursor-not-allowed"
                           />
                         </label>
                       </div>
@@ -1106,31 +1187,38 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                       {canWriteNotes && (
                         <input
                           type="text"
+                          disabled={isReturnBlocked}
                           value={draft.notes}
                           onChange={(event) => setSurplusDraftField(req.id, { notes: event.target.value })}
                           placeholder="ملاحظات الإرجاع (اختياري)"
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 dark:focus:ring-emerald-900/50 outline-none text-[11px] font-bold text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 bg-white dark:bg-slate-800/80"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#3c4043] focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 dark:focus:ring-emerald-900/50 outline-none text-[11px] font-bold text-slate-800 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] bg-white dark:bg-[#1e1f20] disabled:opacity-50 disabled:cursor-not-allowed"
                         />
                       )}
 
-                      {!isValid && (
+                      {!isReturnBlocked && !isValid && (
                         <p className="text-[9px] font-bold text-rose-600 dark:text-rose-400">
-                          يجب أن يكون (صافي الفائض + العيوب) أكبر من صفر ولا يتجاوز المصروف.
+                          يجب أن يكون (صافي الفائض + العيوب) أكبر من صفر ولا يتجاوز الفائض القابل للإرجاع ({fmtQty(maxReturnable)} {unit}).
                         </p>
                       )}
 
                       <button
                         type="button"
                         onClick={() => handleReturnSurplus(req)}
-                        disabled={!isValid || !!returningSurplusReqId}
+                        disabled={isReturnBlocked || !isValid || !!returningSurplusReqId}
                         className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-extrabold transition cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <RotateCcw className="w-3 h-3" />
-                        <span>{isBusy ? 'جارٍ الإرجاع...' : 'إرجاع الفائض للمخزن'}</span>
+                        <span>
+                          {isReturnBlocked
+                            ? 'لا يوجد فائض فعلي للإرجاع'
+                            : isBusy
+                            ? 'جارٍ الإرجاع...'
+                            : 'إرجاع الفائض للمخزن'}
+                        </span>
                       </button>
                     </>
                   ) : (
-                    <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500">
+                    <p className="text-[10px] font-bold text-slate-400 dark:text-[#8e918f]">
                       🔒 إرجاع الفائض يتطلب صلاحية تعديل القص أو تعديل مخزن القماش.
                     </p>
                   )}
