@@ -166,19 +166,19 @@ export const ProductionWarehouseView: React.FC = () => {
   return (
     <div className="space-y-6 min-w-0 overflow-x-hidden">
       {/* Top Banner */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-6 border border-slate-200/80 dark:border-[#3c4043] shadow-xs flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
           <div className="p-3 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 rounded-2xl shrink-0">
             <Boxes className="w-6 h-6" />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h2 className="text-xl font-black text-slate-900 dark:text-slate-100">مخزن الإنتاج التام والجاهز</h2>
+              <h2 className="text-xl font-black text-slate-900 dark:text-[#e3e3e3]">مخزن الإنتاج التام والجاهز</h2>
               <span className="px-2.5 py-0.5 text-xs font-bold bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 rounded-full border border-emerald-200 dark:border-emerald-800/60">
                 جاهز للتسليم والشحن
               </span>
             </div>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-[#9aa0a6] mt-0.5">
               حصر المنتجات النهائية المكتملة بعد التشطيب والمكواة والتعبئة والتغليف والدَست، الجاهزة
               للتسليم والتوزيع
             </p>
@@ -189,14 +189,14 @@ export const ProductionWarehouseView: React.FC = () => {
           <button
             type="button"
             onClick={exportProductionWarehouseCsv}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-bold text-xs shadow-xs transition cursor-pointer"
+            className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] font-bold text-xs shadow-xs transition cursor-pointer"
           >
             <span>📊 تصدير Excel</span>
           </button>
           <button
             type="button"
             onClick={() => setShowPrintModal(true)}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-bold text-xs shadow-xs transition cursor-pointer"
+            className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] font-bold text-xs shadow-xs transition cursor-pointer"
           >
             <Printer className="w-4 h-4" />
             <span>🖨️ طباعة تقرير جرد مخزن الإنتاج</span>
@@ -205,11 +205,11 @@ export const ProductionWarehouseView: React.FC = () => {
       </div>
 
       {/* Finished Goods Inventory Table */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
-        <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/80 dark:border-[#3c4043] shadow-xs overflow-hidden">
+        <div className="p-6 border-b border-slate-100 dark:border-[#3c4043] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Package className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-            <h3 className="font-extrabold text-base text-slate-900 dark:text-slate-100">
+            <h3 className="font-extrabold text-base text-slate-900 dark:text-[#e3e3e3]">
               قائمة تشغيلات الإنتاج التام بالمخزن ({finishedModels.length} موديلات)
             </h3>
           </div>
@@ -221,7 +221,7 @@ export const ProductionWarehouseView: React.FC = () => {
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="بحث بكود الموديل أو النوع..."
-                className="w-full ps-9 pe-3 py-1.5 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 text-slate-900 dark:text-slate-100"
+                className="w-full ps-9 pe-3 py-1.5 rounded-full border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 text-slate-900 dark:text-[#e3e3e3]"
               />
             </div>
             <SortBySelect
@@ -237,7 +237,7 @@ export const ProductionWarehouseView: React.FC = () => {
 
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-start">
-            <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 font-bold border-b border-slate-200 dark:border-slate-800">
+            <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] font-bold border-b border-slate-200 dark:border-[#3c4043]">
               <tr>
                 <th className="px-6 py-3.5">كود الموديل</th>
                 <th className="px-6 py-3.5">النوع / التصنيف</th>
@@ -247,30 +247,30 @@ export const ProductionWarehouseView: React.FC = () => {
                 <th className="px-6 py-3.5 text-center">الحالة</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-semibold">
+            <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70 font-semibold">
               {finishedModels.length > 0 ? (
                 finishedModels.map((m) => {
                   const actual = finishedSetsOf(m);
                   return (
-                    <tr key={m.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition">
-                      <td className="px-6 py-4 font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                    <tr key={m.id} className="hover:bg-slate-50 dark:hover:bg-[#28292c]/80 transition">
+                      <td className="px-6 py-4 font-bold text-slate-900 dark:text-[#e3e3e3] flex items-center gap-2">
                         <ZoomableImage
                           src={m.image}
                           alt={m.model_code}
                           downloadName={`${m.model_code}.jpg`}
-                          className="w-10 h-10 rounded-lg object-contain bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-0.5 shrink-0"
+                          className="w-10 h-10 rounded-lg object-contain bg-white dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-0.5 shrink-0"
                         />
                         <span className="font-black text-sm text-indigo-700 dark:text-indigo-300">{m.model_code}</span>
                       </td>
-                      <td className="px-6 py-4 text-slate-600 dark:text-slate-300">{m.model_type}</td>
-                      <td className="px-6 py-4 text-center font-bold text-slate-700 dark:text-slate-200">{m.target_cut_quantity}</td>
+                      <td className="px-6 py-4 text-slate-600 dark:text-[#c4c7c5]">{m.model_type}</td>
+                      <td className="px-6 py-4 text-center font-bold text-slate-700 dark:text-[#e3e3e3]">{m.target_cut_quantity}</td>
                       <td className="px-6 py-4 text-center font-black text-emerald-700 dark:text-emerald-300 text-sm">
                         <span className="inline-flex items-center gap-1.5">
                           {actual} طقم
                           <PhotographyHoldBadge model={m} />
                         </span>
                       </td>
-                      <td className="px-6 py-4 text-center text-slate-500 dark:text-slate-400 font-mono">
+                      <td className="px-6 py-4 text-center text-slate-500 dark:text-[#9aa0a6] font-mono">
                         {new Date(m.created_at).toLocaleDateString('ar-EG-u-nu-latn')}
                       </td>
                       <td className="px-6 py-4 text-center">
@@ -296,23 +296,23 @@ export const ProductionWarehouseView: React.FC = () => {
       {/* PRINT INVENTORY REPORT MODAL — exact A4 final print sheet preview */}
       {showPrintModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs animate-in fade-in"
           onClick={() => setShowPrintModal(false)}
         >
           <div
-            className="bg-white dark:bg-slate-900 rounded-3xl w-[96vw] sm:w-full max-w-6xl h-[92vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden"
+            className="bg-white dark:bg-[#1e1f20] rounded-3xl w-[96vw] sm:w-full max-w-6xl h-[92vh] flex flex-col shadow-2xl border border-slate-200 dark:border-[#3c4043] overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 no-print bg-slate-50 dark:bg-slate-800/70 shrink-0">
+            <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-[#3c4043] flex flex-wrap items-center justify-between gap-2 no-print bg-slate-50 dark:bg-[#28292c]/80 shrink-0">
               <div className="flex items-center gap-2">
                 <div className="p-2 bg-indigo-600 text-white rounded-xl">
                   <Printer className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-base text-slate-900 dark:text-slate-100">
+                  <h3 className="font-extrabold text-base text-slate-900 dark:text-[#e3e3e3]">
                     معاينة تقرير جرد مخزن الإنتاج التام (مطابق للطباعة النهائية A4)
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">كشف رسمي بالبضاعة الجاهزة الصالحة للتسليم</p>
+                  <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">كشف رسمي بالبضاعة الجاهزة الصالحة للتسليم</p>
                 </div>
               </div>
 
@@ -320,14 +320,14 @@ export const ProductionWarehouseView: React.FC = () => {
                 <button
                   type="button"
                   onClick={handlePrintProductionWarehouse}
-                  className="px-5 py-2 rounded-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-bold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+                  className="px-5 py-2 rounded-full bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] font-bold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer"
                 >
                   <Printer className="w-4 h-4" />
                   <span>طباعة الكشف (A4 أفقي)</span>
                 </button>
                 <button
                   onClick={() => setShowPrintModal(false)}
-                  className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-100 cursor-pointer"
+                  className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-[#e3e3e3] cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -340,7 +340,7 @@ export const ProductionWarehouseView: React.FC = () => {
                 ...buildProductionPrintOptions(),
                 autoPrint: false
               })}
-              className="w-full flex-1 border-0 bg-slate-200/70 dark:bg-slate-700"
+              className="w-full flex-1 border-0 bg-slate-200/70 dark:bg-[#323438]"
             />
           </div>
         </div>

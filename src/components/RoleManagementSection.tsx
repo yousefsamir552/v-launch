@@ -124,7 +124,7 @@ const DELEGATION_TONE_CLASSES: Record<string, { personal: string; delegatable: s
       'bg-rose-600 border-rose-600 text-white hover:bg-rose-700 shadow-xs shadow-rose-500/30'
   },
   slate: {
-    personal: 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800',
+    personal: 'bg-slate-50 dark:bg-[#28292c]/80 border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-100 dark:hover:bg-[#28292c]',
     delegatable:
       'bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700 shadow-xs shadow-indigo-500/30'
   }
@@ -185,7 +185,7 @@ export const DelegationBadge: React.FC<{
       aria-disabled={!canDelegate}
       tabIndex={canDelegate ? 0 : -1}
       className={`shrink-0 inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-black leading-none transition ${
-        canDelegate ? 'cursor-pointer' : 'cursor-not-allowed bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-800 text-slate-400'
+        canDelegate ? 'cursor-pointer' : 'cursor-not-allowed bg-slate-50 dark:bg-[#28292c]/80 border-slate-200 dark:border-[#3c4043] text-slate-400'
       } ${canDelegate ? (isDelegatable ? toneClasses.delegatable : toneClasses.personal) : ''} ${className}`}
     >
       {isDelegatable ? (
@@ -1088,15 +1088,15 @@ export const RoleManagementSection: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Top Header */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-6 border border-slate-200/80 dark:border-[#3c4043] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
-            <h3 className="text-xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
+            <h3 className="text-xl font-black text-slate-900 dark:text-[#e3e3e3] tracking-tight">
               إدارة الصلاحيات والأدوار الديناميكية (Dynamic Permissions)
             </h3>
           </div>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-[#9aa0a6] mt-1">
             نظام صلاحيات ديناميكي بالكامل: تحديد صلاحيات الأقسام، ملاحظات كل مرحلة، الإعدادات العامة، الأسعار، وإدارة الصلاحيات لأي دور أو مستخدم.
           </p>
         </div>
@@ -1113,9 +1113,9 @@ export const RoleManagementSection: React.FC = () => {
       {/* Roles Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {rankSafeRoles.length === 0 && (
-          <div className="col-span-full bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-8 text-center">
-            <ShieldAlert className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
-            <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
+          <div className="col-span-full bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/90 dark:border-[#3c4043] p-8 text-center">
+            <ShieldAlert className="w-10 h-10 text-slate-300 dark:text-[#8e918f] mx-auto mb-2" />
+            <p className="text-xs font-bold text-slate-500 dark:text-[#9aa0a6]">
               لا توجد أدوار وظيفية متاحة للإدارة ضمن نطاق صلاحياتك الحالية.
             </p>
           </div>
@@ -1144,7 +1144,7 @@ export const RoleManagementSection: React.FC = () => {
           return (
             <div
               key={role.id}
-              className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between group"
+              className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/90 dark:border-[#3c4043] p-5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between group"
             >
               <div>
                 <div className="flex items-start justify-between gap-2 mb-2">
@@ -1153,7 +1153,7 @@ export const RoleManagementSection: React.FC = () => {
                       {role.name[0]}
                     </div>
                     <div>
-                      <h4 className="font-extrabold text-base text-slate-900 dark:text-slate-100 leading-tight">
+                      <h4 className="font-extrabold text-base text-slate-900 dark:text-[#e3e3e3] leading-tight">
                         {role.name}
                       </h4>
                       <span className="text-[11px] font-semibold text-slate-400">
@@ -1171,7 +1171,7 @@ export const RoleManagementSection: React.FC = () => {
                   <div className="flex items-center gap-1 opacity-90 group-hover:opacity-100 transition">
                     <button
                       onClick={() => openEditModal(role)}
-                      className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/50 transition cursor-pointer"
+                      className="p-1.5 rounded-lg text-slate-500 dark:text-[#9aa0a6] hover:text-blue-600 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/50 transition cursor-pointer"
                       title="تعديل الصلاحيات"
                     >
                       <Edit2 className="w-4 h-4" />
@@ -1190,13 +1190,13 @@ export const RoleManagementSection: React.FC = () => {
                   </div>
                 </div>
 
-                <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 min-h-[32px] mb-4">
+                <p className="text-xs text-slate-500 dark:text-[#9aa0a6] line-clamp-2 min-h-[32px] mb-4">
                   {role.description || 'لا يوجد وصف محدد لهذا الدور'}
                 </p>
 
                 {/* Badges for active sections */}
-                <div className="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-300">
+                <div className="space-y-2 pt-3 border-t border-slate-100 dark:border-[#3c4043]">
+                  <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-[#c4c7c5]">
                     <span>الأقسام المصرح بها:</span>
                     <span className="text-blue-600 dark:text-blue-400">
                       {allowedSectionsCount} من {SYSTEM_SECTIONS.length}
@@ -1215,7 +1215,7 @@ export const RoleManagementSection: React.FC = () => {
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
                             canEdit
                               ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
-                              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800'
+                              : 'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border-slate-200 dark:border-[#3c4043]'
                           }`}
                         >
                           {sec.label} {canEdit ? '✍️' : '👁️'}
@@ -1266,19 +1266,19 @@ export const RoleManagementSection: React.FC = () => {
 
       {/* Add / Edit Role Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl w-[95vw] sm:w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+        <div className="fixed inset-0 z-[90] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-[#1e1f20] rounded-3xl w-[95vw] sm:w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 dark:border-[#3c4043] overflow-hidden">
             {/* Header */}
-            <div className="p-4 sm:p-6 border-b border-slate-100 dark:border-slate-800 flex items-start sm:items-center justify-between gap-2 shrink-0 bg-slate-50/70 dark:bg-slate-800/50">
+            <div className="p-4 sm:p-6 border-b border-slate-100 dark:border-[#3c4043] flex items-start sm:items-center justify-between gap-2 shrink-0 bg-slate-50/70 dark:bg-[#28292c]">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="p-2.5 rounded-xl bg-indigo-600 text-white shadow-xs shrink-0">
                   <ShieldCheck className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="font-extrabold text-sm sm:text-lg text-slate-900 dark:text-slate-100 break-words">
+                  <h3 className="font-extrabold text-sm sm:text-lg text-slate-900 dark:text-[#e3e3e3] break-words">
                     {editingRole ? `تعديل صلاحيات دور: ${editingRole.name}` : 'إنشاء دور وظيفي ديناميكي جديد'}
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
                     حدد صلاحيات الأقسام، ملاحظات العمل، الإعدادات العامة، والصلاحيات الإدارية والمالية.
                   </p>
                 </div>
@@ -1286,7 +1286,7 @@ export const RoleManagementSection: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-100 hover:bg-slate-200/50 dark:hover:bg-slate-700 transition cursor-pointer shrink-0"
+                className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-[#e3e3e3] hover:bg-slate-200/50 dark:hover:bg-[#323438] transition cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1297,7 +1297,7 @@ export const RoleManagementSection: React.FC = () => {
               {/* Basic Info */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1.5">
                     اسم الدور الوظيفي <span className="text-rose-500">*</span>
                   </label>
                   <input
@@ -1306,12 +1306,12 @@ export const RoleManagementSection: React.FC = () => {
                     value={roleName}
                     onChange={(e) => setRoleName(e.target.value)}
                     placeholder="مثال: مسؤول المخازن والمشتريات"
-                    className="w-full px-4 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                    className="w-full px-4 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-[#3c4043] focus:outline-hidden focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1.5">
                     وصف مختصر للدور والمهام
                   </label>
                   <input
@@ -1319,7 +1319,7 @@ export const RoleManagementSection: React.FC = () => {
                     value={roleDescription}
                     onChange={(e) => setRoleDescription(e.target.value)}
                     placeholder="مثال: إدارة المخزون وطلب النواقص ومتابعة الجرد"
-                    className="w-full px-4 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                    className="w-full px-4 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-[#3c4043] focus:outline-hidden focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                   />
                 </div>
               </div>
@@ -1348,34 +1348,34 @@ export const RoleManagementSection: React.FC = () => {
               </div>
 
               {/* Quick Presets */}
-              <div className="bg-slate-50 dark:bg-slate-800/70 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-600 dark:text-slate-300">تطبيق نمط صلاحيات سريع:</span>
+              <div className="bg-slate-50 dark:bg-[#28292c]/80 p-4 rounded-2xl border border-slate-200/80 dark:border-[#3c4043] flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-600 dark:text-[#c4c7c5]">تطبيق نمط صلاحيات سريع:</span>
                 <div className="flex flex-wrap gap-1.5">
                   <button
                     type="button"
                     onClick={() => applyPreset('all_full')}
-                    className="px-3 py-1 rounded-lg text-xs font-bold bg-white dark:bg-slate-900 hover:bg-blue-50 dark:hover:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-slate-200 dark:border-slate-800 shadow-2xs cursor-pointer"
+                    className="px-3 py-1 rounded-lg text-xs font-bold bg-white dark:bg-[#1e1f20] hover:bg-blue-50 dark:hover:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-slate-200 dark:border-[#3c4043] shadow-2xs cursor-pointer"
                   >
                     تحديد الكل (كامل + إداري + مالي)
                   </button>
                   <button
                     type="button"
                     onClick={() => applyPreset('warehouse_only')}
-                    className="px-3 py-1 rounded-lg text-xs font-bold bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 shadow-2xs cursor-pointer"
+                    className="px-3 py-1 rounded-lg text-xs font-bold bg-white dark:bg-[#1e1f20] hover:bg-slate-100 dark:hover:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] shadow-2xs cursor-pointer"
                   >
                     مخازن فقط
                   </button>
                   <button
                     type="button"
                     onClick={() => applyPreset('production_only')}
-                    className="px-3 py-1 rounded-lg text-xs font-bold bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 shadow-2xs cursor-pointer"
+                    className="px-3 py-1 rounded-lg text-xs font-bold bg-white dark:bg-[#1e1f20] hover:bg-slate-100 dark:hover:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] shadow-2xs cursor-pointer"
                   >
                     خطوط إنتاج وتشغيل + ملاحظات
                   </button>
                   <button
                     type="button"
                     onClick={() => applyPreset('all_view')}
-                    className="px-3 py-1 rounded-lg text-xs font-bold bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 shadow-2xs cursor-pointer"
+                    className="px-3 py-1 rounded-lg text-xs font-bold bg-white dark:bg-[#1e1f20] hover:bg-slate-100 dark:hover:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] shadow-2xs cursor-pointer"
                   >
                     مشاهدة فقط (بدون تعديل)
                   </button>
@@ -1450,11 +1450,11 @@ export const RoleManagementSection: React.FC = () => {
               )}
 
               {/* Form Action Buttons */}
-              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-end gap-2 sm:gap-3 shrink-0">
+              <div className="pt-4 border-t border-slate-100 dark:border-[#3c4043] flex flex-wrap items-center justify-end gap-2 sm:gap-3 shrink-0">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-5 py-2.5 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer"
+                  className="px-5 py-2.5 rounded-full text-xs font-bold bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] transition cursor-pointer"
                 >
                   إلغاء
                 </button>

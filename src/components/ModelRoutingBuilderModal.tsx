@@ -56,7 +56,7 @@ const GROUP_PALETTE = [
     label: 'text-indigo-800 dark:text-indigo-300',
     activePill: 'bg-indigo-600 text-white',
     idlePill:
-      'bg-white/95 dark:bg-slate-900/90 text-slate-800 dark:text-slate-100 hover:bg-indigo-50 dark:hover:bg-indigo-950/60',
+      'bg-white/95 dark:bg-[#1e1f20]/90 text-slate-800 dark:text-[#e3e3e3] hover:bg-indigo-50 dark:hover:bg-indigo-950/60',
     divider: 'divide-indigo-200 dark:divide-indigo-800/80',
   },
   {
@@ -65,7 +65,7 @@ const GROUP_PALETTE = [
     label: 'text-emerald-800 dark:text-emerald-300',
     activePill: 'bg-emerald-600 text-white',
     idlePill:
-      'bg-white/95 dark:bg-slate-900/90 text-slate-800 dark:text-slate-100 hover:bg-emerald-50 dark:hover:bg-emerald-950/60',
+      'bg-white/95 dark:bg-[#1e1f20]/90 text-slate-800 dark:text-[#e3e3e3] hover:bg-emerald-50 dark:hover:bg-emerald-950/60',
     divider: 'divide-emerald-200 dark:divide-emerald-800/80',
   },
   {
@@ -74,7 +74,7 @@ const GROUP_PALETTE = [
     label: 'text-amber-800 dark:text-amber-300',
     activePill: 'bg-amber-600 text-white',
     idlePill:
-      'bg-white/95 dark:bg-slate-900/90 text-slate-800 dark:text-slate-100 hover:bg-amber-50 dark:hover:bg-amber-950/60',
+      'bg-white/95 dark:bg-[#1e1f20]/90 text-slate-800 dark:text-[#e3e3e3] hover:bg-amber-50 dark:hover:bg-amber-950/60',
     divider: 'divide-amber-200 dark:divide-amber-800/80',
   },
   {
@@ -83,7 +83,7 @@ const GROUP_PALETTE = [
     label: 'text-purple-800 dark:text-purple-300',
     activePill: 'bg-purple-600 text-white',
     idlePill:
-      'bg-white/95 dark:bg-slate-900/90 text-slate-800 dark:text-slate-100 hover:bg-purple-50 dark:hover:bg-purple-950/60',
+      'bg-white/95 dark:bg-[#1e1f20]/90 text-slate-800 dark:text-[#e3e3e3] hover:bg-purple-50 dark:hover:bg-purple-950/60',
     divider: 'divide-purple-200 dark:divide-purple-800/80',
   },
 ];
@@ -915,13 +915,13 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
   const connectingFromNode = connectingFromNodeId ? activeNodeMap.get(connectingFromNodeId) || null : null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-black/80 backdrop-blur-xs">
       <div
         dir="rtl"
-        className="fixed inset-2 sm:inset-4 z-50 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+        className="fixed inset-2 sm:inset-4 z-50 bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
       >
         {/* 1) Top Header + Centered Pieces/Folder Bar + Top-Right Help (❓) */}
-        <div className="shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 sm:px-5 py-2.5">
+        <div className="shrink-0 bg-white dark:bg-[#1e1f20] border-b border-slate-200 dark:border-[#3c4043] px-3 sm:px-5 py-2.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             {/* أقصى أعلى اليمين (في RTL = البداية اليمنى): زر علامة الاستفهام ❓ + عنوان اللوحة */}
             <div className="flex items-center gap-2.5 shrink-0">
@@ -932,14 +932,14 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                 className={`w-9 h-9 rounded-full border flex items-center justify-center text-sm font-black transition cursor-pointer ${
                   showHelpPanel
                     ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-indigo-400'
+                    : 'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border-slate-300 dark:border-[#3c4043] hover:border-indigo-400'
                 }`}
               >
                 <HelpCircle className="w-4 h-4" />
               </button>
               <div>
                 <div className="flex items-center gap-2">
-                  <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                  <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-[#e3e3e3] flex items-center gap-1.5">
                     <span>🔀 خط سير الموديل</span>
                   </h2>
                   {modelCode && (
@@ -948,12 +948,12 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                     </span>
                   )}
                   {readOnly && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] border border-slate-200 dark:border-[#3c4043]">
                       عرض فقط
                     </span>
                   )}
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">
+                <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6] hidden sm:block">
                   ارسم مسار كل قطعة ومجموعات التجميع قبل المكن بمرونة كاملة
                 </p>
               </div>
@@ -1020,7 +1020,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                                         className={`w-3.5 h-3.5 rounded flex items-center justify-center border text-[9px] ${
                                           isSelectedForGrp
                                             ? 'bg-white text-indigo-700 border-white'
-                                            : 'border-slate-400 dark:border-slate-500'
+                                            : 'border-slate-400 dark:border-[#5f6368]'
                                         }`}
                                       >
                                         {isSelectedForGrp && <Check className="w-2.5 h-2.5" />}
@@ -1099,7 +1099,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                           ? 'bg-indigo-600 text-white border-indigo-600 ring-2 ring-indigo-300 dark:ring-indigo-500/60'
                           : isActive
                           ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                          : 'bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border-slate-300 dark:border-slate-700 hover:border-indigo-400'
+                          : 'bg-slate-50 dark:bg-[#28292c] text-slate-800 dark:text-[#e3e3e3] border-slate-300 dark:border-[#3c4043] hover:border-indigo-400'
                       }`}
                     >
                       <button
@@ -1121,7 +1121,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                             className={`w-3.5 h-3.5 rounded flex items-center justify-center border ${
                               isSelectedForGrp
                                 ? 'bg-white text-indigo-700 border-white'
-                                : 'border-slate-400 dark:border-slate-500'
+                                : 'border-slate-400 dark:border-[#5f6368]'
                             }`}
                           >
                             {isSelectedForGrp && <Check className="w-2.5 h-2.5" />}
@@ -1167,15 +1167,15 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                     </button>
 
                     {showAddPiecePopover && (
-                      <div className="absolute top-11 start-1/2 translate-x-1/2 z-40 w-72 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl p-3.5 space-y-2.5 animate-in fade-in zoom-in-95 duration-100">
+                      <div className="absolute top-11 start-1/2 translate-x-1/2 z-40 w-72 bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl shadow-xl p-3.5 space-y-2.5 animate-in fade-in zoom-in-95 duration-100">
                         <div className="flex items-center justify-between">
-                          <span className="text-xs font-extrabold text-slate-900 dark:text-slate-100">
+                          <span className="text-xs font-extrabold text-slate-900 dark:text-[#e3e3e3]">
                             إضافة قطعة جديدة
                           </span>
                           <button
                             type="button"
                             onClick={() => setShowAddPiecePopover(false)}
-                            className="p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                            className="p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-[#e3e3e3] cursor-pointer"
                           >
                             <X className="w-4 h-4" />
                           </button>
@@ -1194,7 +1194,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                               }
                             }}
                             placeholder="مثال: صدر، كم، ضهر، بنطلون..."
-                            className="flex-1 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 text-xs font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+                            className="flex-1 px-3 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 text-xs font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
                           />
                           <button
                             type="button"
@@ -1211,7 +1211,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                               key={sug}
                               type="button"
                               onClick={() => handleCreatePiece(sug)}
-                              className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-indigo-950/60 text-slate-700 dark:text-slate-200 text-[11px] font-bold transition cursor-pointer"
+                              className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#28292c] hover:bg-indigo-100 dark:hover:bg-indigo-950/60 text-slate-700 dark:text-[#e3e3e3] text-[11px] font-bold transition cursor-pointer"
                             >
                               + {sug}
                             </button>
@@ -1239,7 +1239,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                         ? selectedPieceIdsForGroup.length > 0
                           ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 shadow-sm'
                           : 'bg-amber-500 hover:bg-amber-600 text-white border-amber-500 shadow-sm'
-                        : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
+                        : 'bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] border-slate-300 dark:border-[#3c4043]'
                     }`}
                   >
                     <Folder className="w-4 h-4" />
@@ -1268,7 +1268,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                 type="button"
                 onClick={onClose}
                 disabled={saving}
-                className="p-2 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                className="p-2 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-[#e3e3e3] hover:bg-slate-100 dark:hover:bg-[#28292c] transition cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1277,11 +1277,11 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
 
           {/* شريط قوالب القطعة الواحدة + الإضافة السريعة للمجموعات (بدون مسح العناصر الموجودة) */}
           {!readOnly && (
-            <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+            <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-[#3c4043] space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {/* 3 قوالب على مستوى القطعة المختارة فقط */}
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-slate-600 dark:text-slate-300">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-slate-600 dark:text-[#c4c7c5]">
                     <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                     <span>
                       قوالب القطعة
@@ -1294,7 +1294,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                       type="button"
                       onClick={() => handleApplyTemplate(preset.id)}
                       title={preset.subtitle}
-                      className="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-slate-800 dark:text-slate-100 hover:text-indigo-700 dark:hover:text-indigo-300 border border-slate-200 dark:border-slate-700 text-[11px] font-bold transition cursor-pointer"
+                      className="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-slate-800 dark:text-[#e3e3e3] hover:text-indigo-700 dark:hover:text-indigo-300 border border-slate-200 dark:border-[#3c4043] text-[11px] font-bold transition cursor-pointer"
                     >
                       {idx + 1}. {preset.title}
                     </button>
@@ -1303,7 +1303,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
 
                 {/* إضافة سريعة بضغطة زر دون مسح الموجود */}
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] font-extrabold text-slate-500 dark:text-slate-400">
+                  <span className="text-[11px] font-extrabold text-slate-500 dark:text-[#9aa0a6]">
                     إضافة سريعة:
                   </span>
                   {QUICK_GROUP_STARTERS.map((starter) => (
@@ -1345,10 +1345,10 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
           {/* العمود الأيسر: كروت المراحل مقسّمة ومنظّمة */}
           <aside
             dir="rtl"
-            className="w-56 sm:w-64 shrink-0 bg-slate-50 dark:bg-slate-900 border-e border-slate-200 dark:border-slate-800 overflow-y-auto p-3 space-y-3.5"
+            className="w-56 sm:w-64 shrink-0 bg-slate-50 dark:bg-[#1e1f20] border-e border-slate-200 dark:border-[#3c4043] overflow-y-auto p-3 space-y-3.5"
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-slate-800 dark:text-slate-100">
+              <span className="text-xs font-black text-slate-800 dark:text-[#e3e3e3]">
                 مراحل خط الإنتاج
               </span>
               <span className="text-[10px] font-bold text-slate-400">اسحب أو اضغط</span>
@@ -1356,7 +1356,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
 
             {ROUTING_STAGE_CATEGORIES.map((cat) => (
               <div key={cat.id} className="space-y-1.5">
-                <h4 className="text-[11px] font-extrabold text-slate-500 dark:text-slate-400 px-1">
+                <h4 className="text-[11px] font-extrabold text-slate-500 dark:text-[#9aa0a6] px-1">
                   {cat.title}
                 </h4>
                 <div className="space-y-1.5">
@@ -1391,11 +1391,11 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
           </aside>
 
           {/* الوسط: الورقة المنقّطة الحرة (Dotted Freeform Canvas مثل Apple Freeform) */}
-          <div className="flex-1 min-w-0 relative flex flex-col bg-slate-50 dark:bg-slate-950">
+          <div className="flex-1 min-w-0 relative flex flex-col bg-slate-50 dark:bg-[#131314]">
             {/* شريط أدوات عائم فوق الورقة المنقّطة */}
             <div
               dir="rtl"
-              className="absolute top-3 end-3 z-20 flex flex-wrap items-center gap-1.5 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs border border-slate-200 dark:border-slate-700 rounded-xl p-1.5 shadow-sm"
+              className="absolute top-3 end-3 z-20 flex flex-wrap items-center gap-1.5 bg-white/95 dark:bg-[#1e1f20]/95 backdrop-blur-xs border border-slate-200 dark:border-[#3c4043] rounded-xl p-1.5 shadow-sm"
             >
               {activePiece && (
                 <span className="px-2 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 text-[11px] font-black">
@@ -1406,29 +1406,29 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                 <button
                   type="button"
                   onClick={() => updateActiveCanvas((prev) => autoLayoutCanvas(prev))}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold transition cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-bold transition cursor-pointer"
                   title="ترتيب الكروت تلقائياً"
                 >
                   <Wand2 className="w-3.5 h-3.5" />
                   <span>ترتيب تلقائي</span>
                 </button>
               )}
-              <div className="flex items-center gap-0.5 border-s border-slate-200 dark:border-slate-700 ps-1.5">
+              <div className="flex items-center gap-0.5 border-s border-slate-200 dark:border-[#3c4043] ps-1.5">
                 <button
                   type="button"
                   onClick={() => setZoom((z) => Math.max(0.55, Number((z - 0.1).toFixed(2))))}
-                  className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer"
+                  className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] cursor-pointer"
                   title="تصغير"
                 >
                   <ZoomOut className="w-3.5 h-3.5" />
                 </button>
-                <span className="text-[11px] font-black text-slate-700 dark:text-slate-200 w-10 text-center tabular-nums">
+                <span className="text-[11px] font-black text-slate-700 dark:text-[#e3e3e3] w-10 text-center tabular-nums">
                   {Math.round(zoom * 100)}%
                 </span>
                 <button
                   type="button"
                   onClick={() => setZoom((z) => Math.min(1.5, Number((z + 0.1).toFixed(2))))}
-                  className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer"
+                  className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] cursor-pointer"
                   title="تكبير"
                 >
                   <ZoomIn className="w-3.5 h-3.5" />
@@ -1436,7 +1436,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                 <button
                   type="button"
                   onClick={() => setZoom(1)}
-                  className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer"
+                  className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] cursor-pointer"
                   title="إعادة ضبط التكبير (100%)"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
@@ -1498,7 +1498,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
               }}
             >
               {loading ? (
-                <div dir="rtl" className="h-full flex items-center justify-center text-sm font-bold text-slate-500 dark:text-slate-400">
+                <div dir="rtl" className="h-full flex items-center justify-center text-sm font-bold text-slate-500 dark:text-[#9aa0a6]">
                   جارٍ تحميل مخطط خط سير الموديل...
                 </div>
               ) : !activePiece ? (
@@ -1506,10 +1506,10 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                   <div className="w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800/60 flex items-center justify-center text-2xl">
                     🔀
                   </div>
-                  <h3 className="text-base font-black text-slate-800 dark:text-slate-100">
+                  <h3 className="text-base font-black text-slate-800 dark:text-[#e3e3e3]">
                     ابدأ برسم خط سير الموديل
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md leading-relaxed">
+                  <p className="text-xs text-slate-500 dark:text-[#9aa0a6] max-w-md leading-relaxed">
                     اضغط على زر <strong className="text-indigo-600 dark:text-indigo-400">+</strong> بالأعلى لإضافة قطعة (مثل: صدر، كم، بنطلون)، أو اختر أحد القوالب الجاهزة لتعبئة المخطط فوراً وتعديله كما تشاء.
                   </p>
                 </div>
@@ -1644,11 +1644,11 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                           <RefreshCw className="w-3 h-3 text-amber-600 dark:text-amber-400" />
                           <span>تكرار:</span>
                           {readOnly ? (
-                            <span className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 tabular-nums">
+                            <span className="px-1.5 py-0.5 rounded bg-white dark:bg-[#1e1f20] border border-amber-300 dark:border-amber-700 tabular-nums">
                               {edge.loop_count}
                             </span>
                           ) : (
-                            <div className="inline-flex items-center gap-0.5 bg-white dark:bg-slate-900 rounded-lg border border-amber-300 dark:border-amber-700 px-0.5">
+                            <div className="inline-flex items-center gap-0.5 bg-white dark:bg-[#1e1f20] rounded-lg border border-amber-300 dark:border-amber-700 px-0.5">
                               <button
                                 type="button"
                                 onClick={() => handleUpdateLoopCount(edge.id, edge.loop_count - 1)}
@@ -1763,7 +1763,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                           readOnly ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
                         } ${
                           isConnectingSource
-                            ? 'ring-2 ring-indigo-500 border-indigo-600 bg-white dark:bg-slate-800'
+                            ? 'ring-2 ring-indigo-500 border-indigo-600 bg-white dark:bg-[#28292c]'
                             : isSelected
                             ? 'ring-2 ring-indigo-400/70 shadow-md ' + meta.accentClass
                             : meta.accentClass
@@ -1790,10 +1790,10 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                               setConnectingPointer(null);
                             }
                           }}
-                          className={`absolute -left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full border-2 border-white dark:border-slate-900 shadow-xs flex items-center justify-center transition ${
+                          className={`absolute -left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full border-2 border-white dark:border-[#1e1f20] shadow-xs flex items-center justify-center transition ${
                             connectingFromNodeId
                               ? 'bg-emerald-500 scale-125 cursor-pointer'
-                              : 'bg-slate-400 dark:bg-slate-500'
+                              : 'bg-slate-400 dark:bg-[#5f6368]'
                           }`}
                         />
 
@@ -1839,7 +1839,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                               setConnectingFromNodeId((prev) => (prev === node.id ? null : node.id));
                               setConnectingPointer(null);
                             }}
-                            className={`absolute -right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full border-2 border-white dark:border-slate-900 shadow-xs flex items-center justify-center transition cursor-crosshair hover:scale-125 ${
+                            className={`absolute -right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full border-2 border-white dark:border-[#1e1f20] shadow-xs flex items-center justify-center transition cursor-crosshair hover:scale-125 ${
                               isConnectingSource
                                 ? 'bg-indigo-600 scale-125'
                                 : 'bg-indigo-500 hover:bg-indigo-600'
@@ -1856,11 +1856,11 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                       dir="rtl"
                       className="absolute inset-0 flex items-center justify-center pointer-events-none"
                     >
-                      <div className="bg-white/90 dark:bg-slate-900/90 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl px-6 py-5 text-center max-w-sm shadow-xs">
-                        <p className="text-xs font-black text-slate-800 dark:text-slate-100">
+                      <div className="bg-white/90 dark:bg-[#1e1f20]/90 border border-dashed border-slate-300 dark:border-[#3c4043] rounded-2xl px-6 py-5 text-center max-w-sm shadow-xs">
+                        <p className="text-xs font-black text-slate-800 dark:text-[#e3e3e3]">
                           الورقة فارغة للقطعة «{activePiece.name}»
                         </p>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                        <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6] mt-1">
                           اسحب أي مرحلة من العمود الأيسر وأفلتها هنا، أو اضغط عليها لإضافتها ووصلها تلقائياً.
                         </p>
                       </div>
@@ -1875,25 +1875,25 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
           {showHelpPanel && (
             <aside
               dir="rtl"
-              className="w-72 shrink-0 bg-white dark:bg-slate-900 border-s border-slate-200 dark:border-slate-800 overflow-y-auto p-4 space-y-3 animate-in slide-in-from-right duration-150"
+              className="w-72 shrink-0 bg-white dark:bg-[#1e1f20] border-s border-slate-200 dark:border-[#3c4043] overflow-y-auto p-4 space-y-3 animate-in slide-in-from-right duration-150"
             >
-              <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
-                <span className="text-xs font-black text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+              <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-[#3c4043]">
+                <span className="text-xs font-black text-slate-900 dark:text-[#e3e3e3] flex items-center gap-1.5">
                   <HelpCircle className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                   <span>دليل استخدام خط السير</span>
                 </span>
                 <button
                   type="button"
                   onClick={() => setShowHelpPanel(false)}
-                  className="p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                  className="p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-[#e3e3e3] cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="space-y-2.5 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
-                  <p className="font-black text-slate-900 dark:text-slate-100 mb-0.5">
+              <div className="space-y-2.5 text-[11px] text-slate-600 dark:text-[#c4c7c5] leading-relaxed">
+                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043]">
+                  <p className="font-black text-slate-900 dark:text-[#e3e3e3] mb-0.5">
                     1. إضافة القطع بزر (+)
                   </p>
                   <p>
@@ -1901,8 +1901,8 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                   </p>
                 </div>
 
-                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
-                  <p className="font-black text-slate-900 dark:text-slate-100 mb-0.5">
+                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043]">
+                  <p className="font-black text-slate-900 dark:text-[#e3e3e3] mb-0.5">
                     2. تجميع قطع القص والمكِن بالفولدر (📁)
                   </p>
                   <p>
@@ -1910,8 +1910,8 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                   </p>
                 </div>
 
-                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
-                  <p className="font-black text-slate-900 dark:text-slate-100 mb-0.5">
+                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043]">
+                  <p className="font-black text-slate-900 dark:text-[#e3e3e3] mb-0.5">
                     3. سحب المراحل للورقة المنقّطة
                   </p>
                   <p>
@@ -1942,9 +1942,9 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
         </div>
 
         {/* 3) Bottom Live Compiled Preview Bar + Action Footer */}
-        <div className="shrink-0 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-3 sm:px-5 py-3 space-y-2.5">
+        <div className="shrink-0 bg-white dark:bg-[#1e1f20] border-t border-slate-200 dark:border-[#3c4043] px-3 sm:px-5 py-3 space-y-2.5">
           {/* شريط المعاينة الخطية المترجمة */}
-          <div className="rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 px-3 py-2">
+          <div className="rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] px-3 py-2">
             {activeCompile && !activeCompile.error && activeCompile.steps.length > 0 ? (
               <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
                 <span className="text-[11px] font-black text-emerald-700 dark:text-emerald-400 shrink-0 me-1">
@@ -1956,7 +1956,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                       className={`shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[11px] font-bold tabular-nums ${
                         st.cycle_number > 1
                           ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200'
-                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100'
+                          : 'bg-white dark:bg-[#1e1f20] border-slate-200 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3]'
                       }`}
                     >
                       <span className="font-black text-indigo-600 dark:text-indigo-400">
@@ -1990,11 +1990,11 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
 
           {/* أزرار الحفظ والإلغاء + ملخص العدد */}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300 tabular-nums">
-              <span className="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-600 dark:text-[#c4c7c5] tabular-nums">
+              <span className="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043]">
                 القطع: {pieces.length}
               </span>
-              <span className="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <span className="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043]">
                 المجموعات: {groups.filter((g) => pieces.some((p) => p.group_id === g.id)).length}
               </span>
               {allErrors.length > 0 && pieces.length > 0 && (
@@ -2009,7 +2009,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                 type="button"
                 onClick={onClose}
                 disabled={saving}
-                className="px-5 py-2.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
+                className="px-5 py-2.5 rounded-full bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold transition cursor-pointer"
               >
                 {readOnly ? 'إغلاق' : 'إلغاء'}
               </button>
@@ -2036,17 +2036,17 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
 
         {/* نافذة منبثقة لتسمية المجموعة عند الضغط الثاني على الفولدر 📁 أو تعديل اسم المجموعة */}
         {showGroupNameModal && (
-          <div className="fixed inset-0 z-[60] bg-slate-900/50 dark:bg-slate-950/75 flex items-center justify-center p-4">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md p-5 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-                <h3 className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
+          <div className="fixed inset-0 z-[60] bg-slate-900/50 dark:bg-black/75 flex items-center justify-center p-4">
+            <div className="bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl w-full max-w-md p-5 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-[#3c4043]">
+                <h3 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3] flex items-center gap-2">
                   <Folder className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                   <span>{editingGroupId ? 'تعديل اسم المجموعة' : 'تسمية مجموعة القطع'}</span>
                 </h3>
                 <button
                   type="button"
                   onClick={() => setShowGroupNameModal(false)}
-                  className="p-1 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                  className="p-1 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-[#e3e3e3] cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -2054,7 +2054,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
 
               <div className="space-y-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">
+                  <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1.5">
                     اختيارات جاهزة سريعة:
                   </label>
                   <div className="grid grid-cols-3 gap-2">
@@ -2071,7 +2071,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                           className={`px-3 py-2 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
                             active
                               ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                              : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-indigo-400'
+                              : 'bg-slate-50 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border-slate-300 dark:border-[#3c4043] hover:border-indigo-400'
                           }`}
                         >
                           {preset.label}
@@ -2082,7 +2082,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                  <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                     أو اكتب اسماً مخصصاً للمجموعة:
                   </label>
                   <input
@@ -2101,7 +2101,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                       }
                     }}
                     placeholder="مثال: تيشرت، سويتشرت، بنطلون..."
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 text-sm font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] text-sm font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
                   />
                 </div>
               </div>
@@ -2118,7 +2118,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                 <button
                   type="button"
                   onClick={() => setShowGroupNameModal(false)}
-                  className="px-4 py-2.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
+                  className="px-4 py-2.5 rounded-full bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold transition cursor-pointer"
                 >
                   إلغاء
                 </button>
@@ -2129,19 +2129,19 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
 
         {/* نافذة التحويل الآمن من النظام التقليدي (Legacy) إلى خط السير الديناميكي */}
         {conversionPreview && (
-          <div className="fixed inset-0 z-[70] bg-slate-900/65 dark:bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="fixed inset-0 z-[70] bg-slate-900/65 dark:bg-black/85 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
             <div
               dir="rtl"
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150 my-auto"
+              className="bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150 my-auto"
             >
               {/* رأس التحذير + ملخص الخامات والمراحل المسجلة */}
-              <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-200 dark:border-[#3c4043]">
                 <div className="flex items-start gap-3">
                   <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
                     <AlertTriangle className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="text-base font-black text-slate-900 dark:text-slate-100">
+                    <h3 className="text-base font-black text-slate-900 dark:text-[#e3e3e3]">
                       تحويل آمن من النظام التقليدي إلى خط السير الديناميكي
                     </h3>
                     <p className="text-xs font-bold text-amber-800 dark:text-amber-300 mt-1 leading-relaxed">
@@ -2170,7 +2170,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                     setConversionPendingPayload(null);
                     setConversionError(null);
                   }}
-                  className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-40"
+                  className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-[#e3e3e3] hover:bg-slate-100 dark:hover:bg-[#28292c] cursor-pointer disabled:opacity-40"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -2187,15 +2187,15 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                 className={`w-full text-right p-4 rounded-2xl border-2 transition cursor-pointer ${
                   conversionMode === 'reset_and_refund'
                     ? 'border-rose-600 bg-rose-50/70 dark:bg-rose-950/35'
-                    : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-rose-300 dark:hover:border-rose-700'
+                    : 'border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c]/70 hover:border-rose-300 dark:hover:border-rose-700'
                 }`}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="space-y-1">
-                    <div className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                    <div className="text-sm font-black text-slate-900 dark:text-[#e3e3e3] flex items-center gap-2">
                       <span>1. البدء من الصفر واسترداد الخامات للمخازن</span>
                     </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    <p className="text-xs text-slate-600 dark:text-[#c4c7c5] leading-relaxed">
                       يتم إرجاع كل القماش والإكسسوارات المصروفة إلى أرصدة المخازن ذرياً مع تسجيل حركات الاسترداد، ومسح سجلات القص والفرز والورش السابقة، والبدء بجميع القطع في خط السير الجديد من مرحلة التصميم.
                     </p>
                   </div>
@@ -2203,7 +2203,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                     className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-0.5 ${
                       conversionMode === 'reset_and_refund'
                         ? 'border-rose-600 bg-rose-600 text-white'
-                        : 'border-slate-400 dark:border-slate-500'
+                        : 'border-slate-400 dark:border-[#5f6368]'
                     }`}
                   >
                     {conversionMode === 'reset_and_refund' && <Check className="w-3 h-3" />}
@@ -2216,7 +2216,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                 className={`rounded-2xl border-2 transition ${
                   conversionMode === 'preserve_and_place'
                     ? 'border-indigo-600 bg-indigo-50/60 dark:bg-indigo-950/30'
-                    : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-indigo-300 dark:hover:border-indigo-700'
+                    : 'border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c]/70 hover:border-indigo-300 dark:hover:border-indigo-700'
                 }`}
               >
                 <button
@@ -2230,10 +2230,10 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="space-y-1">
-                      <div className="text-sm font-black text-slate-900 dark:text-slate-100">
+                      <div className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
                         2. الإبقاء على الخامات وتحديد المرحلة الحالية لكل قطعة
                       </div>
-                      <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                      <p className="text-xs text-slate-600 dark:text-[#c4c7c5] leading-relaxed">
                         تبقى الخامات والإكسسوارات المصروفة كما هي بدون استرداد، وتحدد المرحلة الحالية لكل قطعة جديدة بشرط ألا تتجاوز أعلى مرحلة وصل إليها الموديل ({conversionPreview.highest_reached_stage_label}).
                       </p>
                     </div>
@@ -2241,7 +2241,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                       className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-0.5 ${
                         conversionMode === 'preserve_and_place'
                           ? 'border-indigo-600 bg-indigo-600 text-white'
-                          : 'border-slate-400 dark:border-slate-500'
+                          : 'border-slate-400 dark:border-[#5f6368]'
                       }`}
                     >
                       {conversionMode === 'preserve_and_place' && <Check className="w-3 h-3" />}
@@ -2253,7 +2253,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                   <div className="px-4 pb-4 pt-1 space-y-2.5 border-t border-indigo-200/70 dark:border-indigo-800/50">
                     <div className="flex items-center justify-between text-[11px] font-bold text-indigo-800 dark:text-indigo-300 pt-2">
                       <span>اختر المرحلة الحالية لكل قطعة:</span>
-                      <span className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800">
+                      <span className="px-2 py-0.5 rounded-full bg-white dark:bg-[#1e1f20] border border-indigo-200 dark:border-indigo-800">
                         الحد الأقصى: {conversionPreview.highest_reached_stage_label}
                       </span>
                     </div>
@@ -2263,14 +2263,14 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                         return (
                           <div
                             key={`${p.piece_index}-${p.piece_name}`}
-                            className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
+                            className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043]"
                           >
                             <div className="flex items-center gap-2 min-w-0">
-                              <span className="text-xs font-black text-slate-900 dark:text-slate-100">
+                              <span className="text-xs font-black text-slate-900 dark:text-[#e3e3e3]">
                                 {p.piece_name}
                               </span>
                               {p.group_name && (
-                                <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold">
+                                <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] text-[10px] font-bold">
                                   {p.group_name}
                                 </span>
                               )}
@@ -2286,7 +2286,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                                     [p.piece_index]: Number(e.target.value),
                                   }))
                                 }
-                                className="min-w-[210px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 text-xs font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+                                className="min-w-[210px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] text-xs font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
                               >
                                 {p.allowed_steps.map((st) => (
                                   <option key={st.step_index} value={st.step_index}>
@@ -2317,7 +2317,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-[#3c4043]">
                 <button
                   type="button"
                   disabled={converting}
@@ -2326,7 +2326,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                     setConversionPendingPayload(null);
                     setConversionError(null);
                   }}
-                  className="px-5 py-2.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer disabled:opacity-50"
+                  className="px-5 py-2.5 rounded-full bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold transition cursor-pointer disabled:opacity-50"
                 >
                   إلغاء
                 </button>

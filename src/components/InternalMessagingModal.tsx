@@ -1235,24 +1235,24 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
 
   const modalContent = (
     <div
-      className="fixed inset-0 z-[120] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-1.5 sm:p-4 animate-in fade-in duration-150"
+      className="fixed inset-0 z-[120] bg-slate-900/70 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-1.5 sm:p-4 animate-in fade-in duration-150"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="المراسلات والمحادثات الداخلية للمصنع"
     >
       <div
-        className="bg-white dark:bg-slate-900 rounded-3xl w-[97vw] sm:w-full max-w-6xl h-[93vh] sm:h-[88vh] max-h-[840px] my-auto shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
+        className="bg-white dark:bg-[#1e1f20] rounded-3xl w-[97vw] sm:w-full max-w-6xl h-[93vh] sm:h-[88vh] max-h-[840px] my-auto shadow-2xl border border-slate-200 dark:border-[#3c4043] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Modal Header */}
-        <div className="px-4 sm:px-6 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/90 dark:bg-slate-800/50 shrink-0">
+        <div className="px-4 sm:px-6 py-3.5 border-b border-slate-200 dark:border-[#3c4043] flex items-center justify-between gap-2 bg-slate-50/90 dark:bg-[#28292c] shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-xs shrink-0">
               <MessageSquare className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h3 className="font-black text-slate-900 dark:text-slate-100 text-sm sm:text-base flex items-center gap-2 flex-wrap">
+              <h3 className="font-black text-slate-900 dark:text-[#e3e3e3] text-sm sm:text-base flex items-center gap-2 flex-wrap">
                 <span className="truncate">الشات الداخلي للمصنع</span>
                 {totalUnreadCount > 0 && (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-600 text-white tabular-nums">
@@ -1265,7 +1265,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                   </span>
                 )}
               </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6] truncate">
                 محادثات مباشرة، جروبات، كروت موديلات، منشن @، تأكيد علم، محفوظات، ورنة فورية
               </p>
             </div>
@@ -1303,10 +1303,10 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
           <div
             className={`${
               mobileShowChat ? 'hidden md:flex' : 'flex'
-            } w-full md:w-84 lg:w-90 border-e border-slate-200 dark:border-slate-800 flex-col bg-slate-50/70 dark:bg-slate-900/90 shrink-0 min-h-0`}
+            } w-full md:w-84 lg:w-90 border-e border-slate-200 dark:border-[#3c4043] flex-col bg-slate-50/70 dark:bg-[#1e1f20]/90 shrink-0 min-h-0`}
           >
             {/* Sidebar Action Buttons */}
-            <div className="p-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 space-y-2.5 shrink-0">
+            <div className="p-3 bg-white dark:bg-[#1e1f20] border-b border-slate-200 dark:border-[#3c4043] space-y-2.5 shrink-0">
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
@@ -1322,7 +1322,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                   className={`px-3 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
                     sidebarTab === 'contacts'
                       ? 'bg-emerald-600 text-white border-emerald-600'
-                      : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800'
+                      : 'bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] border-slate-200 dark:border-[#3c4043]'
                   }`}
                 >
                   {sidebarTab === 'contacts' ? 'المحادثات' : 'محادثة جديدة'}
@@ -1330,14 +1330,14 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
               </div>
 
               {/* Navigation Pills: Chats, Contacts, Saved, and Sudo Deleted Audit */}
-              <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+              <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-[#28292c] p-1 rounded-xl">
                 <button
                   type="button"
                   onClick={() => setSidebarTab('chats')}
                   className={`flex-1 py-1.5 px-1.5 rounded-lg text-[10px] sm:text-[11px] font-black transition cursor-pointer whitespace-nowrap ${
                     sidebarTab === 'chats'
-                      ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
+                      ? 'bg-white dark:bg-[#1e1f20] text-indigo-700 dark:text-indigo-300 shadow-2xs'
+                      : 'text-slate-600 dark:text-[#c4c7c5] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
                   }`}
                 >
                   المحادثات ({toLatinDigits(conversations.length)})
@@ -1347,8 +1347,8 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                   onClick={() => setSidebarTab('contacts')}
                   className={`flex-1 py-1.5 px-1.5 rounded-lg text-[10px] sm:text-[11px] font-black transition cursor-pointer whitespace-nowrap ${
                     sidebarTab === 'contacts'
-                      ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
+                      ? 'bg-white dark:bg-[#1e1f20] text-indigo-700 dark:text-indigo-300 shadow-2xs'
+                      : 'text-slate-600 dark:text-[#c4c7c5] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
                   }`}
                 >
                   المستخدمون ({toLatinDigits(contacts.length)})
@@ -1395,7 +1395,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                     }
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full ps-8 pe-3 py-1.5 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 text-slate-900 dark:text-slate-100"
+                    className="w-full ps-8 pe-3 py-1.5 bg-slate-100 dark:bg-[#28292c] rounded-xl text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 text-slate-900 dark:text-[#e3e3e3]"
                   />
                 </div>
               )}
@@ -1413,7 +1413,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                         key={contact.id}
                         type="button"
                         onClick={() => handleStartDirectChat(contact)}
-                        className="w-full text-start p-2.5 rounded-2xl bg-white dark:bg-slate-900 hover:bg-indigo-50/70 dark:hover:bg-indigo-950/50 border border-slate-200/80 dark:border-slate-800 transition flex items-center justify-between gap-2 cursor-pointer"
+                        className="w-full text-start p-2.5 rounded-2xl bg-white dark:bg-[#1e1f20] hover:bg-indigo-50/70 dark:hover:bg-indigo-950/50 border border-slate-200/80 dark:border-[#3c4043] transition flex items-center justify-between gap-2 cursor-pointer"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="relative shrink-0">
@@ -1421,16 +1421,16 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                               {contact.real_name.charAt(0) || <User className="w-4 h-4" />}
                             </div>
                             <span
-                              className={`absolute -bottom-0.5 -end-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-slate-900 ${
-                                isOnline ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'
+                              className={`absolute -bottom-0.5 -end-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-[#1e1f20] ${
+                                isOnline ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-[#3c4043]'
                               }`}
                             />
                           </div>
                           <div className="min-w-0">
-                            <h4 className="font-extrabold text-xs text-slate-900 dark:text-slate-100 truncate">
+                            <h4 className="font-extrabold text-xs text-slate-900 dark:text-[#e3e3e3] truncate">
                               {contact.real_name}
                             </h4>
-                            <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                            <p className="text-[10px] text-slate-500 dark:text-[#9aa0a6] truncate">
                               {isOnline ? '🟢 متصل الآن' : `⚪ ${formatLastSeenArabic(lastSeen)}`}
                             </p>
                           </div>
@@ -1471,7 +1471,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                       className={`w-full text-start p-2.5 rounded-2xl transition flex items-center justify-between gap-2 cursor-pointer border ${
                         isSelected
                           ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                          : 'bg-white dark:bg-slate-900 hover:bg-slate-100/80 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border-slate-200/80 dark:border-slate-800'
+                          : 'bg-white dark:bg-[#1e1f20] hover:bg-slate-100/80 dark:hover:bg-[#28292c] text-slate-800 dark:text-[#e3e3e3] border-slate-200/80 dark:border-[#3c4043]'
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -1495,8 +1495,8 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                             <span
                               title={peerStatus.label}
                               className={`absolute -bottom-0.5 -end-0.5 w-3 h-3 rounded-full border-2 ${
-                                isSelected ? 'border-indigo-600' : 'border-white dark:border-slate-900'
-                              } ${peerStatus.isOnline ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`}
+                                isSelected ? 'border-indigo-600' : 'border-white dark:border-[#1e1f20]'
+                              } ${peerStatus.isOnline ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-[#3c4043]'}`}
                             />
                           )}
                         </div>
@@ -1539,7 +1539,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                           ) : (
                             <p
                               className={`text-[10px] truncate ${
-                                isSelected ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'
+                                isSelected ? 'text-indigo-100' : 'text-slate-500 dark:text-[#9aa0a6]'
                               }`}
                             >
                               {conv.last_message
@@ -1580,8 +1580,8 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                 })
               ) : (
                 <div className="text-center py-10 px-4 space-y-2">
-                  <MessageSquare className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto stroke-1" />
-                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400">لا توجد محادثات بعد</p>
+                  <MessageSquare className="w-10 h-10 text-slate-300 dark:text-[#8e918f] mx-auto stroke-1" />
+                  <p className="text-xs font-bold text-slate-500 dark:text-[#9aa0a6]">لا توجد محادثات بعد</p>
                   <button
                     type="button"
                     onClick={() => setSidebarTab('contacts')}
@@ -1598,7 +1598,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
           <div
             className={`${
               mobileShowChat ? 'flex' : 'hidden md:flex'
-            } flex-1 flex-col bg-white dark:bg-slate-900 overflow-hidden min-h-0`}
+            } flex-1 flex-col bg-white dark:bg-[#1e1f20] overflow-hidden min-h-0`}
           >
             {sidebarTab === 'saved' ? (
               /* ----------------- SAVED MESSAGES PANEL (⭐ المحفوظات) ----------------- */
@@ -1611,7 +1611,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                         setSidebarTab('chats');
                         setMobileShowChat(false);
                       }}
-                      className="md:hidden p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800/60 text-amber-700 dark:text-amber-300"
+                      className="md:hidden p-1.5 rounded-lg bg-white dark:bg-[#1e1f20] border border-amber-200 dark:border-amber-800/60 text-amber-700 dark:text-amber-300"
                     >
                       <ArrowRight className="w-4 h-4" />
                     </button>
@@ -1628,22 +1628,22 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                   <button
                     type="button"
                     onClick={loadSavedMessages}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-amber-100 dark:hover:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-xs font-bold cursor-pointer"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white dark:bg-[#1e1f20] hover:bg-amber-100 dark:hover:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-xs font-bold cursor-pointer"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${loadingSaved ? 'animate-spin' : ''}`} />
                     <span>تحديث</span>
                   </button>
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/60 dark:bg-slate-800/50 min-h-0">
+                <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/60 dark:bg-[#28292c] min-h-0">
                   {loadingSaved ? (
-                    <p className="text-center text-xs text-slate-500 dark:text-slate-400 py-10">
+                    <p className="text-center text-xs text-slate-500 dark:text-[#9aa0a6] py-10">
                       جاري تحميل المحفوظات...
                     </p>
                   ) : savedItems.length === 0 ? (
                     <div className="h-full flex flex-col items-center justify-center text-center py-12 text-slate-400">
-                      <Star className="w-12 h-12 text-slate-300 dark:text-slate-600 mb-2 stroke-1" />
-                      <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                      <Star className="w-12 h-12 text-slate-300 dark:text-[#8e918f] mb-2 stroke-1" />
+                      <p className="text-xs font-bold text-slate-600 dark:text-[#c4c7c5]">
                         لا توجد رسائل محفوظة بعد.
                       </p>
                       <p className="text-[11px] text-slate-400 mt-1">
@@ -1656,14 +1656,14 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                       return (
                         <div
                           key={entry.id}
-                          className="bg-white dark:bg-slate-900 rounded-2xl border border-amber-200/80 dark:border-amber-800/60 p-3.5 shadow-2xs space-y-2.5"
+                          className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-amber-200/80 dark:border-amber-800/60 p-3.5 shadow-2xs space-y-2.5"
                         >
-                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] border-b border-slate-100 dark:border-slate-800 pb-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] border-b border-slate-100 dark:border-[#3c4043] pb-2">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-black">
                                 {entry.conversation_title}
                               </span>
-                              <span className="font-bold text-slate-800 dark:text-slate-100">{sm.sender_name}</span>
+                              <span className="font-bold text-slate-800 dark:text-[#e3e3e3]">{sm.sender_name}</span>
                               <span className="text-slate-400 tabular-nums">
                                 {sm.created_at ? formatLatinDateTime(sm.created_at) : '—'}
                               </span>
@@ -1703,7 +1703,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                             <button
                               type="button"
                               onClick={() => setFullscreenImageUrl(resolveChatMediaUrl(sm.media_url))}
-                              className="inline-block rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 cursor-pointer"
+                              className="inline-block rounded-xl overflow-hidden border border-slate-200 dark:border-[#3c4043] cursor-pointer"
                             >
                               <img
                                 src={resolveChatMediaUrl(sm.media_url)}
@@ -1714,7 +1714,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                           )}
 
                           {sm.message_type === 'voice' && sm.media_url && (
-                            <div className="max-w-xs bg-slate-100 dark:bg-slate-800 rounded-xl p-2">
+                            <div className="max-w-xs bg-slate-100 dark:bg-[#28292c] rounded-xl p-2">
                               <VoiceMessagePlayer
                                 src={sm.media_url}
                                 durationSeconds={sm.audio_duration_seconds}
@@ -1724,7 +1724,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                           )}
 
                           {sm.content && (
-                            <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 whitespace-pre-wrap">
+                            <p className="text-xs font-semibold text-slate-800 dark:text-[#e3e3e3] whitespace-pre-wrap">
                               {sm.content}
                             </p>
                           )}
@@ -1745,7 +1745,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                         setSidebarTab('chats');
                         setMobileShowChat(false);
                       }}
-                      className="md:hidden p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300"
+                      className="md:hidden p-1.5 rounded-lg bg-white dark:bg-[#1e1f20] border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300"
                     >
                       <ArrowRight className="w-4 h-4" />
                     </button>
@@ -1762,22 +1762,22 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                   <button
                     type="button"
                     onClick={loadDeletedAudit}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-rose-100 dark:hover:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-xs font-bold cursor-pointer"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white dark:bg-[#1e1f20] hover:bg-rose-100 dark:hover:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-xs font-bold cursor-pointer"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${loadingAudit ? 'animate-spin' : ''}`} />
                     <span>تحديث</span>
                   </button>
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/60 dark:bg-slate-800/50 min-h-0">
+                <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/60 dark:bg-[#28292c] min-h-0">
                   {loadingAudit ? (
-                    <p className="text-center text-xs text-slate-500 dark:text-slate-400 py-10">
+                    <p className="text-center text-xs text-slate-500 dark:text-[#9aa0a6] py-10">
                       جاري تحميل سجل المحذوفات...
                     </p>
                   ) : deletedAuditItems.length === 0 ? (
                     <div className="h-full flex flex-col items-center justify-center text-center py-12 text-slate-400">
-                      <ShieldAlert className="w-12 h-12 text-slate-300 dark:text-slate-600 mb-2 stroke-1" />
-                      <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                      <ShieldAlert className="w-12 h-12 text-slate-300 dark:text-[#8e918f] mb-2 stroke-1" />
+                      <p className="text-xs font-bold text-slate-600 dark:text-[#c4c7c5]">
                         لا توجد رسائل محذوفة خلال آخر 48 ساعة.
                       </p>
                     </div>
@@ -1785,14 +1785,14 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                     deletedAuditItems.map((item) => (
                       <div
                         key={item.id}
-                        className="bg-white dark:bg-slate-900 rounded-2xl border border-rose-200/80 dark:border-rose-800/60 p-3.5 shadow-2xs space-y-2"
+                        className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-rose-200/80 dark:border-rose-800/60 p-3.5 shadow-2xs space-y-2"
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] border-b border-slate-100 dark:border-slate-800 pb-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] border-b border-slate-100 dark:border-[#3c4043] pb-2">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-black">
+                            <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] font-black">
                               {item.conversation_title}
                             </span>
-                            <span className="font-bold text-slate-800 dark:text-slate-100">
+                            <span className="font-bold text-slate-800 dark:text-[#e3e3e3]">
                               المرسل: {item.sender_name}
                             </span>
                             <span className="text-rose-700 dark:text-rose-300 font-bold">
@@ -1805,7 +1805,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                         </div>
 
                         {item.original_content && (
-                          <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 whitespace-pre-wrap bg-slate-50 dark:bg-slate-800/70 p-2.5 rounded-xl">
+                          <p className="text-xs font-semibold text-slate-800 dark:text-[#e3e3e3] whitespace-pre-wrap bg-slate-50 dark:bg-[#28292c]/80 p-2.5 rounded-xl">
                             {item.original_content}
                           </p>
                         )}
@@ -1822,7 +1822,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                           <button
                             type="button"
                             onClick={() => setFullscreenImageUrl(resolveChatMediaUrl(item.media_url))}
-                            className="inline-block rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 cursor-pointer"
+                            className="inline-block rounded-xl overflow-hidden border border-slate-200 dark:border-[#3c4043] cursor-pointer"
                           >
                             <img
                               src={resolveChatMediaUrl(item.media_url)}
@@ -1833,7 +1833,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                         )}
 
                         {item.message_type === 'voice' && item.media_url && (
-                          <div className="max-w-xs bg-slate-100 dark:bg-slate-800 rounded-xl p-2">
+                          <div className="max-w-xs bg-slate-100 dark:bg-[#28292c] rounded-xl p-2">
                             <VoiceMessagePlayer
                               src={item.media_url}
                               durationSeconds={item.audio_duration_seconds}
@@ -1859,12 +1859,12 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
               /* ----------------- ACTIVE CONVERSATION AREA ----------------- */
               <>
                 {/* Conversation Header */}
-                <div className="px-3.5 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-white dark:bg-slate-900 shrink-0">
+                <div className="px-3.5 sm:px-5 py-3 border-b border-slate-200 dark:border-[#3c4043] flex items-center justify-between gap-2 bg-white dark:bg-[#1e1f20] shrink-0">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <button
                       type="button"
                       onClick={() => setMobileShowChat(false)}
-                      className="md:hidden p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+                      className="md:hidden p-1.5 rounded-lg bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3]"
                       aria-label="العودة لقائمة المحادثات"
                     >
                       <ArrowRight className="w-4 h-4" />
@@ -1885,7 +1885,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                     </div>
 
                     <div className="min-w-0">
-                      <h4 className="font-black text-slate-900 dark:text-slate-100 text-xs sm:text-sm truncate">
+                      <h4 className="font-black text-slate-900 dark:text-[#e3e3e3] text-xs sm:text-sm truncate">
                         {selectedConv.display_name}
                       </h4>
                       {activeTypingText ? (
@@ -1893,14 +1893,14 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                           {activeTypingText}
                         </p>
                       ) : selectedConv.conversation_type === 'group' ? (
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold truncate">
+                        <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6] font-semibold truncate">
                           👥 جروب • {toLatinDigits(selectedConv.members_count)} أعضاء
                         </p>
                       ) : (
                         (() => {
                           const st = getDirectPeerStatus(selectedConv);
                           return (
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold truncate">
+                            <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6] font-semibold truncate">
                               {st.isOnline ? '🟢 متصل الآن' : `⚪ ${st.label}`}
                             </p>
                           );
@@ -1927,7 +1927,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                       className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-bold border transition cursor-pointer ${
                         showInChatSearch
                           ? 'bg-indigo-600 text-white border-indigo-600'
-                          : 'bg-slate-50 dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800'
+                          : 'bg-slate-50 dark:bg-[#28292c]/80 hover:bg-slate-100 dark:hover:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border-slate-200 dark:border-[#3c4043]'
                       }`}
                     >
                       <Search className="w-3.5 h-3.5" />
@@ -1941,7 +1941,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                       className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-bold border transition cursor-pointer ${
                         showMediaDrawer
                           ? 'bg-indigo-600 text-white border-indigo-600'
-                          : 'bg-slate-50 dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800'
+                          : 'bg-slate-50 dark:bg-[#28292c]/80 hover:bg-slate-100 dark:hover:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border-slate-200 dark:border-[#3c4043]'
                       }`}
                     >
                       <FolderOpen className="w-3.5 h-3.5" />
@@ -1959,7 +1959,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                       className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-bold border transition cursor-pointer ${
                         selectedConvIsMuted
                           ? 'bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-950/70 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800/60'
-                          : 'bg-slate-50 dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800'
+                          : 'bg-slate-50 dark:bg-[#28292c]/80 hover:bg-slate-100 dark:hover:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border-slate-200 dark:border-[#3c4043]'
                       }`}
                     >
                       {selectedConvIsMuted ? (
@@ -1980,7 +1980,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                         title="إرسال رنة تنبيه فورية للطرف الآخر (Cooldown 30 ثانية)"
                         className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-black border transition cursor-pointer tabular-nums ${
                           ringCooldownRemaining > 0
-                            ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-800 cursor-not-allowed'
+                            ? 'bg-slate-100 dark:bg-[#28292c] text-slate-400 border-slate-200 dark:border-[#3c4043] cursor-not-allowed'
                             : 'bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-500 text-amber-800 dark:text-amber-300 hover:text-white border-amber-300 dark:border-amber-800/60 shadow-2xs'
                         }`}
                       >
@@ -2014,7 +2014,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                       value={inChatSearchQuery}
                       onChange={(e) => setInChatSearchQuery(e.target.value)}
                       placeholder="ابحث داخل رسائل هذه المحادثة أو كود الموديل..."
-                      className="flex-1 bg-white dark:bg-slate-800/80 px-3 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800/60 text-xs font-semibold focus:outline-hidden text-slate-900 dark:text-slate-100"
+                      className="flex-1 bg-white dark:bg-[#28292c] px-3 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800/60 text-xs font-semibold focus:outline-hidden text-slate-900 dark:text-[#e3e3e3]"
                     />
                     {inChatSearchQuery.trim() && (
                       <span className="text-[10px] font-black text-indigo-700 dark:text-indigo-300 tabular-nums shrink-0">
@@ -2070,7 +2070,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                             </span>
                           )}
                         </div>
-                        <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate group-hover:text-indigo-700 dark:group-hover:text-indigo-300 transition">
+                        <p className="text-xs font-bold text-slate-800 dark:text-[#e3e3e3] truncate group-hover:text-indigo-700 dark:group-hover:text-indigo-300 transition">
                           {activePinnedMsg.message_type === 'model_card'
                             ? `🏷️ موديل ${toLatinDigits(activePinnedMsg.attached_model_snapshot?.model_code || '')}`
                             : activePinnedMsg.content ||
@@ -2084,7 +2084,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                         <button
                           type="button"
                           onClick={() => setActivePinIndex((i) => (i + 1) % pinnedMessages.length)}
-                          className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 hover:bg-amber-100 dark:hover:bg-amber-950/70 border border-amber-200 dark:border-amber-800/60 text-[10px] font-black text-amber-800 dark:text-amber-300 cursor-pointer"
+                          className="px-2 py-1 rounded-lg bg-white dark:bg-[#1e1f20] hover:bg-amber-100 dark:hover:bg-amber-950/70 border border-amber-200 dark:border-amber-800/60 text-[10px] font-black text-amber-800 dark:text-amber-300 cursor-pointer"
                           title="الرسالة المثبتة التالية"
                         >
                           التالي
@@ -2132,11 +2132,11 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                       {selectedConv.members.map((m) => (
                         <div
                           key={m.user_key}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white dark:bg-slate-900 border border-violet-200 dark:border-violet-800/60 text-[11px] font-bold text-slate-800 dark:text-slate-100"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white dark:bg-[#1e1f20] border border-violet-200 dark:border-violet-800/60 text-[11px] font-bold text-slate-800 dark:text-[#e3e3e3]"
                         >
                           <span
                             className={`w-2 h-2 rounded-full ${
-                              onlineUserKeys.has(m.user_key) ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'
+                              onlineUserKeys.has(m.user_key) ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-[#3c4043]'
                             }`}
                           />
                           <span>{m.real_name}</span>
@@ -2166,7 +2166,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                           value={addMemberQuery}
                           onChange={(e) => setAddMemberQuery(e.target.value)}
                           placeholder="ابحث لإضافة عضو جديد للجروب..."
-                          className="w-full px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800/80 border border-violet-200 dark:border-violet-800/60 text-xs font-semibold focus:outline-hidden text-slate-900 dark:text-slate-100"
+                          className="w-full px-3 py-1.5 rounded-xl bg-white dark:bg-[#28292c] border border-violet-200 dark:border-violet-800/60 text-xs font-semibold focus:outline-hidden text-slate-900 dark:text-[#e3e3e3]"
                         />
                         <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
                           {contacts
@@ -2214,7 +2214,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                               className={`text-right px-2.5 py-2 rounded-xl border text-[11px] transition flex items-start justify-between gap-2 ${
                                 enabled
                                   ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-400 text-amber-950 dark:text-amber-200 shadow-2xs'
-                                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-amber-300 dark:hover:border-amber-700'
+                                  : 'bg-white dark:bg-[#1e1f20] border-slate-200 dark:border-[#3c4043] text-slate-600 dark:text-[#c4c7c5] hover:border-amber-300 dark:hover:border-amber-700'
                               } ${
                                 selectedConv.can_manage_members
                                   ? 'cursor-pointer'
@@ -2226,7 +2226,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                                   <span>{item.emoji}</span>
                                   <span className="truncate">{item.label}</span>
                                 </div>
-                                <p className="text-[9.5px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                                <p className="text-[9.5px] font-semibold text-slate-500 dark:text-[#9aa0a6] mt-0.5 leading-snug">
                                   {item.description}
                                 </p>
                               </div>
@@ -2234,7 +2234,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                                 className={`shrink-0 mt-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-black ${
                                   enabled
                                     ? 'bg-emerald-600 text-white'
-                                    : 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400'
+                                    : 'bg-slate-200 dark:bg-[#323438] text-slate-500 dark:text-[#9aa0a6]'
                                 }`}
                               >
                                 {enabled ? 'مفعّل' : 'متوقف'}
@@ -2248,7 +2248,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                 )}
 
                 {/* Messages Feed */}
-                <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/80 dark:bg-slate-950/70 min-h-0">
+                <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/80 dark:bg-black/70 min-h-0">
                   {loadingMsgs && messages.length === 0 ? (
                     <p className="text-center text-xs text-slate-400 py-10">
                       جاري تحميل الرسائل...
@@ -2279,12 +2279,12 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-800/60 font-black text-[10px]">
                                 <span>🤖</span>
                                 <span>بوت المصنع</span>
-                                <span className="text-[9px] font-bold text-amber-700 dark:text-amber-300 bg-white/80 dark:bg-slate-900/80 px-1.5 rounded-full">
+                                <span className="text-[9px] font-bold text-amber-700 dark:text-amber-300 bg-white/80 dark:bg-[#1e1f20]/80 px-1.5 rounded-full">
                                   تنبيه تلقائي
                                 </span>
                               </span>
                             ) : (
-                              <span className="text-slate-600 dark:text-slate-300">{isMe ? 'أنت' : msg.sender_name}</span>
+                              <span className="text-slate-600 dark:text-[#c4c7c5]">{isMe ? 'أنت' : msg.sender_name}</span>
                             )}
                             <span className="tabular-nums">
                               {formatLatinTime(msg.created_at, {
@@ -2331,12 +2331,12 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                                 {readReceiptPopoverId === msg.id && readByNames.length > 0 && (
                                   <div
                                     onClick={(e) => e.stopPropagation()}
-                                    className="absolute bottom-full start-0 mb-1 z-30 min-w-[160px] max-w-[230px] bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl p-2 shadow-lg text-[10px]"
+                                    className="absolute bottom-full start-0 mb-1 z-30 min-w-[160px] max-w-[230px] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] rounded-xl p-2 shadow-lg text-[10px]"
                                   >
                                     <p className="font-black text-indigo-600 dark:text-sky-400 mb-1">
                                       قرأها ({toLatinDigits(readByNames.length)}):
                                     </p>
-                                    <p className="leading-relaxed text-slate-700 dark:text-slate-200">
+                                    <p className="leading-relaxed text-slate-700 dark:text-[#e3e3e3]">
                                       {readByNames.join('، ')}
                                     </p>
                                   </div>
@@ -2346,12 +2346,12 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
 
                             {/* Clean Hover Action Toolbar */}
                             {!msg.is_deleted && (
-                              <div className="inline-flex items-center gap-0.5 bg-white/95 dark:bg-slate-800/95 border border-slate-200 dark:border-slate-700 rounded-full px-1.5 py-0.5 shadow-2xs opacity-100 sm:opacity-0 sm:group-hover/msg:opacity-100 focus-within:opacity-100 transition">
+                              <div className="inline-flex items-center gap-0.5 bg-white/95 dark:bg-[#28292c]/95 border border-slate-200 dark:border-[#3c4043] rounded-full px-1.5 py-0.5 shadow-2xs opacity-100 sm:opacity-0 sm:group-hover/msg:opacity-100 focus-within:opacity-100 transition">
                                 <button
                                   type="button"
                                   onClick={() => setReplyingTo(msg)}
                                   title="رد على الرسالة"
-                                  className="p-0.5 rounded-full hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-slate-600 dark:text-slate-300 hover:text-indigo-700 dark:hover:text-indigo-300 cursor-pointer"
+                                  className="p-0.5 rounded-full hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-slate-600 dark:text-[#c4c7c5] hover:text-indigo-700 dark:hover:text-indigo-300 cursor-pointer"
                                 >
                                   <Reply className="w-3 h-3" />
                                 </button>
@@ -2359,11 +2359,11 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                                   type="button"
                                   onClick={() => setForwardingMsg(msg)}
                                   title="تحويل الرسالة"
-                                  className="p-0.5 rounded-full hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-slate-600 dark:text-slate-300 hover:text-indigo-700 dark:hover:text-indigo-300 cursor-pointer"
+                                  className="p-0.5 rounded-full hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-slate-600 dark:text-[#c4c7c5] hover:text-indigo-700 dark:hover:text-indigo-300 cursor-pointer"
                                 >
                                   <Forward className="w-3 h-3" />
                                 </button>
-                                <span className="w-px h-3 bg-slate-200 dark:bg-slate-700 mx-0.5" />
+                                <span className="w-px h-3 bg-slate-200 dark:bg-[#323438] mx-0.5" />
                                 {REACTION_EMOJIS.map((em) => (
                                   <button
                                     key={em}
@@ -2375,7 +2375,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                                     {em}
                                   </button>
                                 ))}
-                                <span className="w-px h-3 bg-slate-200 dark:bg-slate-700 mx-0.5" />
+                                <span className="w-px h-3 bg-slate-200 dark:bg-[#323438] mx-0.5" />
                                 <button
                                   type="button"
                                   onClick={() => handleTogglePin(msg)}
@@ -2383,7 +2383,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                                   className={`p-0.5 rounded-full hover:bg-amber-50 dark:hover:bg-amber-950/50 cursor-pointer ${
                                     msg.is_pinned
                                       ? 'text-amber-600 dark:text-amber-400'
-                                      : 'text-slate-500 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-300'
+                                      : 'text-slate-500 dark:text-[#9aa0a6] hover:text-amber-600 dark:hover:text-amber-300'
                                   }`}
                                 >
                                   <Pin className="w-3 h-3" />
@@ -2395,7 +2395,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                                   className={`p-0.5 rounded-full hover:bg-amber-50 dark:hover:bg-amber-950/50 cursor-pointer ${
                                     msg.is_saved
                                       ? 'text-amber-500'
-                                      : 'text-slate-500 dark:text-slate-400 hover:text-amber-500'
+                                      : 'text-slate-500 dark:text-[#9aa0a6] hover:text-amber-500'
                                   }`}
                                 >
                                   <Star
@@ -2431,17 +2431,17 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                           </div>
 
                           {msg.is_deleted ? (
-                            <div className="max-w-[78%] px-4 py-2 rounded-2xl text-xs font-semibold italic bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                            <div className="max-w-[78%] px-4 py-2 rounded-2xl text-xs font-semibold italic bg-slate-100 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6] border border-slate-200 dark:border-[#3c4043]">
                               🚫 {msg.content || 'تم حذف هذه الرسالة'}
                             </div>
                           ) : (
                             <div
                               className={`max-w-[85%] sm:max-w-[76%] px-3.5 py-2.5 rounded-2xl text-xs font-semibold leading-relaxed shadow-xs space-y-2 ${
                                 isBot
-                                  ? 'bg-gradient-to-l from-amber-50 dark:from-amber-950/40 to-orange-50/80 dark:to-orange-950/40 text-slate-900 dark:text-slate-100 border-2 border-amber-300/90 dark:border-amber-800/60 rounded-bl-xs'
+                                  ? 'bg-gradient-to-l from-amber-50 dark:from-amber-950/40 to-orange-50/80 dark:to-orange-950/40 text-slate-900 dark:text-[#e3e3e3] border-2 border-amber-300/90 dark:border-amber-800/60 rounded-bl-xs'
                                   : isMe
                                   ? 'bg-indigo-600 text-white rounded-br-xs'
-                                  : 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-bl-xs'
+                                  : 'bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] rounded-bl-xs'
                               } ${msg.is_pinned ? 'ring-2 ring-amber-400/70' : ''}`}
                             >
                               {/* Forwarded / Pinned / Require Ack badges */}
@@ -2452,7 +2452,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                                       className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full ${
                                         isMe
                                           ? 'bg-white/20 text-indigo-50'
-                                          : 'bg-slate-100 dark:bg-slate-900/70 text-slate-500 dark:text-slate-400'
+                                          : 'bg-slate-100 dark:bg-[#1e1f20]/70 text-slate-500 dark:text-[#9aa0a6]'
                                       }`}
                                     >
                                       <Forward className="w-2.5 h-2.5" />
@@ -2494,7 +2494,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                                   className={`w-full text-start px-2.5 py-1.5 rounded-xl border-s-4 text-[11px] transition cursor-pointer ${
                                     isMe
                                       ? 'bg-white/15 hover:bg-white/25 border-amber-300 text-white'
-                                      : 'bg-slate-100 dark:bg-slate-900/70 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 border-indigo-500 text-slate-700 dark:text-slate-200'
+                                      : 'bg-slate-100 dark:bg-[#1e1f20]/70 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 border-indigo-500 text-slate-700 dark:text-[#e3e3e3]'
                                   }`}
                                 >
                                   <div className="font-black text-[10px] opacity-85 truncate">
@@ -2563,7 +2563,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                               {msg.require_ack && (
                                 <div
                                   className={`pt-2 mt-1 border-t flex flex-wrap items-center justify-between gap-2 ${
-                                    isMe ? 'border-white/20' : 'border-slate-200 dark:border-slate-700'
+                                    isMe ? 'border-white/20' : 'border-slate-200 dark:border-[#3c4043]'
                                   }`}
                                 >
                                   {!isMe &&
@@ -2590,7 +2590,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black tabular-nums transition cursor-pointer ${
                                       isMe
                                         ? 'bg-white/20 hover:bg-white/30 text-white'
-                                        : 'bg-slate-100 dark:bg-slate-900/70 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-slate-700 dark:text-slate-200 hover:text-indigo-700 dark:hover:text-indigo-300 border border-slate-200 dark:border-slate-700'
+                                        : 'bg-slate-100 dark:bg-[#1e1f20]/70 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-slate-700 dark:text-[#e3e3e3] hover:text-indigo-700 dark:hover:text-indigo-300 border border-slate-200 dark:border-[#3c4043]'
                                     }`}
                                   >
                                     <span>
@@ -2617,7 +2617,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-black border transition cursor-pointer tabular-nums ${
                                     rg.reacted_by_me
                                       ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-300 dark:border-indigo-700 text-indigo-800 dark:text-indigo-200'
-                                      : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
+                                      : 'bg-white dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-100 dark:hover:bg-[#323438]'
                                   }`}
                                 >
                                   <span>{rg.emoji}</span>
@@ -2631,8 +2631,8 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                     })
                   ) : (
                     <div className="h-full flex flex-col items-center justify-center text-center p-6 text-slate-400">
-                      <MessageSquare className="w-12 h-12 text-slate-300 dark:text-slate-600 mb-2 stroke-1" />
-                      <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                      <MessageSquare className="w-12 h-12 text-slate-300 dark:text-[#8e918f] mb-2 stroke-1" />
+                      <p className="text-xs font-bold text-slate-600 dark:text-[#c4c7c5]">
                         لا توجد رسائل بعد في «{selectedConv.display_name}»
                       </p>
                       <p className="text-[11px] text-slate-400 mt-1">
@@ -2645,8 +2645,8 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
 
                 {/* Ready-made message templates strip */}
                 {readyTemplates.length > 0 && !isRecording && !recordedBlob && (
-                  <div className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800/70 border-t border-slate-100 dark:border-slate-800 flex items-center gap-1.5 overflow-x-auto shrink-0">
-                    <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1 shrink-0">
+                  <div className="px-3 py-1.5 bg-slate-50 dark:bg-[#28292c]/80 border-t border-slate-100 dark:border-[#3c4043] flex items-center gap-1.5 overflow-x-auto shrink-0">
+                    <span className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6] flex items-center gap-1 shrink-0">
                       <Sparkles className="w-3 h-3 text-indigo-500" />
                       <span>قوالب جاهزة:</span>
                     </span>
@@ -2655,7 +2655,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                         key={idx}
                         type="button"
                         onClick={() => handleTextChange(tpl)}
-                        className="px-2.5 py-0.5 rounded-full bg-white dark:bg-slate-900 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-slate-700 dark:text-slate-200 hover:text-indigo-700 dark:hover:text-indigo-300 border border-slate-200 dark:border-slate-800 text-[10px] font-semibold whitespace-nowrap transition cursor-pointer shrink-0"
+                        className="px-2.5 py-0.5 rounded-full bg-white dark:bg-[#1e1f20] hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-slate-700 dark:text-[#e3e3e3] hover:text-indigo-700 dark:hover:text-indigo-300 border border-slate-200 dark:border-[#3c4043] text-[10px] font-semibold whitespace-nowrap transition cursor-pointer shrink-0"
                       >
                         {tpl.length > 38 ? `${tpl.slice(0, 38)}...` : tpl}
                       </button>
@@ -2665,14 +2665,14 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
 
                 {/* Reply-to Preview Bar */}
                 {replyingTo && (
-                  <div className="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2 shrink-0">
+                  <div className="px-3.5 py-2 bg-slate-100 dark:bg-[#28292c] border-t border-slate-200 dark:border-[#3c4043] flex items-center justify-between gap-2 shrink-0">
                     <div className="flex items-center gap-2 min-w-0 border-s-4 border-indigo-600 ps-2.5">
                       <Reply className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
                       <div className="min-w-0">
                         <p className="text-[10px] font-black text-indigo-800 dark:text-indigo-300 truncate">
                           الرد على {replyingTo.sender_name}
                         </p>
-                        <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 truncate">
+                        <p className="text-xs font-semibold text-slate-600 dark:text-[#c4c7c5] truncate">
                           {replyingTo.message_type === 'model_card'
                             ? `🏷️ موديل ${toLatinDigits(replyingTo.attached_model_snapshot?.model_code || '')}`
                             : replyingTo.content ||
@@ -2683,7 +2683,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setReplyingTo(null)}
-                      className="p-1 rounded-full hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 cursor-pointer shrink-0"
+                      className="p-1 rounded-full hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-500 dark:text-[#9aa0a6] cursor-pointer shrink-0"
                       title="إلغاء الرد"
                     >
                       <X className="w-4 h-4" />
@@ -2695,7 +2695,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                 {pendingModel && (
                   <div className="px-3.5 py-2 bg-violet-50/80 dark:bg-violet-950/40 border-t border-violet-200 dark:border-violet-800/60 flex items-center justify-between gap-3 shrink-0">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-11 h-11 rounded-xl overflow-hidden bg-white dark:bg-slate-900 border border-violet-200 dark:border-violet-800/60 shrink-0 flex items-center justify-center">
+                      <div className="w-11 h-11 rounded-xl overflow-hidden bg-white dark:bg-[#1e1f20] border border-violet-200 dark:border-violet-800/60 shrink-0 flex items-center justify-center">
                         {pendingModel.image ? (
                           <img
                             src={resolveChatMediaUrl(pendingModel.image)}
@@ -2719,7 +2719,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setPendingModel(null)}
-                      className="p-1.5 rounded-full bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800/60 cursor-pointer shrink-0"
+                      className="p-1.5 rounded-full bg-white dark:bg-[#1e1f20] hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800/60 cursor-pointer shrink-0"
                       title="إلغاء كارت الموديل"
                     >
                       <X className="w-4 h-4" />
@@ -2754,7 +2754,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                     <button
                       type="button"
                       onClick={clearPendingImage}
-                      className="p-1.5 rounded-full bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800/60 cursor-pointer"
+                      className="p-1.5 rounded-full bg-white dark:bg-[#1e1f20] hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800/60 cursor-pointer"
                       title="إلغاء الصورة"
                     >
                       <X className="w-4 h-4" />
@@ -2763,11 +2763,11 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                 )}
 
                 {/* Bottom Composer Bar */}
-                <div className="relative p-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0 space-y-2">
+                <div className="relative p-3 border-t border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] shrink-0 space-y-2">
                   {/* @Mention Autocomplete Popup */}
                   {mentionQuery !== null && mentionCandidates.length > 0 && !isRecording && (
-                    <div className="absolute bottom-full start-3 end-3 mb-1.5 z-40 bg-white dark:bg-slate-800 rounded-2xl border border-indigo-200 dark:border-slate-700 shadow-xl max-h-48 overflow-y-auto p-1.5 space-y-0.5">
-                      <div className="px-2.5 py-1 text-[10px] font-black text-indigo-600 dark:text-indigo-400 border-b border-slate-100 dark:border-slate-700">
+                    <div className="absolute bottom-full start-3 end-3 mb-1.5 z-40 bg-white dark:bg-[#28292c] rounded-2xl border border-indigo-200 dark:border-[#3c4043] shadow-xl max-h-48 overflow-y-auto p-1.5 space-y-0.5">
+                      <div className="px-2.5 py-1 text-[10px] font-black text-indigo-600 dark:text-indigo-400 border-b border-slate-100 dark:border-[#3c4043]">
                         منشن عضو في المحادثة (@)
                       </div>
                       {mentionCandidates.map((cand) => (
@@ -2775,7 +2775,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                           key={cand.key}
                           type="button"
                           onClick={() => handleInsertMention(cand.label, cand.key)}
-                          className="w-full text-start px-2.5 py-1.5 rounded-xl hover:bg-indigo-50 dark:hover:bg-slate-700/80 flex items-center justify-between gap-2 transition cursor-pointer"
+                          className="w-full text-start px-2.5 py-1.5 rounded-xl hover:bg-indigo-50 dark:hover:bg-[#323438]/80 flex items-center justify-between gap-2 transition cursor-pointer"
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             {cand.key === 'ALL' ? (
@@ -2785,11 +2785,11 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                             ) : (
                               <span
                                 className={`w-2 h-2 rounded-full shrink-0 ${
-                                  cand.isOnline ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'
+                                  cand.isOnline ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-[#3c4043]'
                                 }`}
                               />
                             )}
-                            <span className="text-xs font-black text-slate-900 dark:text-slate-100 truncate">
+                            <span className="text-xs font-black text-slate-900 dark:text-[#e3e3e3] truncate">
                               @{cand.label}
                             </span>
                           </div>
@@ -2809,7 +2809,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                         <span className="text-xs font-black text-rose-800 dark:text-rose-300">
                           🎤 جاري التسجيل...
                         </span>
-                        <span className="text-xs font-black text-rose-900 dark:text-rose-200 tabular-nums bg-white dark:bg-slate-900 px-2 py-0.5 rounded-lg border border-rose-200 dark:border-rose-800/60">
+                        <span className="text-xs font-black text-rose-900 dark:text-rose-200 tabular-nums bg-white dark:bg-[#1e1f20] px-2 py-0.5 rounded-lg border border-rose-200 dark:border-rose-800/60">
                           {formatDurationMMSS(recordingSeconds)} / 02:00
                         </span>
                       </div>
@@ -2818,7 +2818,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                         <button
                           type="button"
                           onClick={cancelVoiceRecording}
-                          className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 text-xs font-bold cursor-pointer"
+                          className="px-3 py-1.5 rounded-xl bg-white dark:bg-[#1e1f20] hover:bg-slate-100 dark:hover:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] text-xs font-bold cursor-pointer"
                         >
                           إلغاء
                         </button>
@@ -2845,7 +2845,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                           type="button"
                           onClick={cancelVoiceRecording}
                           disabled={isSending}
-                          className="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-xs font-bold cursor-pointer"
+                          className="px-3 py-2 rounded-xl bg-white dark:bg-[#1e1f20] hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-xs font-bold cursor-pointer"
                         >
                           إلغاء
                         </button>
@@ -2870,7 +2870,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                           className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black border transition cursor-pointer ${
                             requireAck
                               ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
-                              : 'bg-slate-50 dark:bg-slate-800/70 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-slate-600 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-300 border-slate-200 dark:border-slate-800'
+                              : 'bg-slate-50 dark:bg-[#28292c]/80 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-slate-600 dark:text-[#c4c7c5] hover:text-emerald-700 dark:hover:text-emerald-300 border-slate-200 dark:border-[#3c4043]'
                           }`}
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
@@ -2905,7 +2905,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                           type="button"
                           onClick={() => fileInputRef.current?.click()}
                           title="إرسال صورة (أو الصق سكرين شوت بـ Ctrl+V)"
-                          className="inline-flex items-center gap-1 px-2.5 py-2.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-slate-700 dark:text-slate-200 hover:text-indigo-700 dark:hover:text-indigo-300 border border-slate-200 dark:border-slate-800 text-xs font-bold transition cursor-pointer shrink-0"
+                          className="inline-flex items-center gap-1 px-2.5 py-2.5 rounded-full bg-slate-100 dark:bg-[#28292c] hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-slate-700 dark:text-[#e3e3e3] hover:text-indigo-700 dark:hover:text-indigo-300 border border-slate-200 dark:border-[#3c4043] text-xs font-bold transition cursor-pointer shrink-0"
                         >
                           <ImageIcon className="w-4 h-4" />
                           <span className="hidden lg:inline">صورة</span>
@@ -2915,7 +2915,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                           type="button"
                           onClick={startVoiceRecording}
                           title="تسجيل ريكورد صوتي (بحد أقصى دقيقتين 02:00)"
-                          className="inline-flex items-center gap-1 px-2.5 py-2.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-slate-700 dark:text-slate-200 hover:text-rose-700 dark:hover:text-rose-300 border border-slate-200 dark:border-slate-800 text-xs font-bold transition cursor-pointer shrink-0"
+                          className="inline-flex items-center gap-1 px-2.5 py-2.5 rounded-full bg-slate-100 dark:bg-[#28292c] hover:bg-rose-50 dark:hover:bg-rose-950/50 text-slate-700 dark:text-[#e3e3e3] hover:text-rose-700 dark:hover:text-rose-300 border border-slate-200 dark:border-[#3c4043] text-xs font-bold transition cursor-pointer shrink-0"
                         >
                           <Mic className="w-4 h-4" />
                           <span className="hidden lg:inline">ريكورد</span>
@@ -2944,7 +2944,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                           onChange={(e) => handleTextChange(e.target.value)}
                           onPaste={handlePaste}
                           onBlur={() => sendTypingHeartbeat('', true)}
-                          className="flex-1 min-w-0 px-3.5 sm:px-4 py-2.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:bg-white dark:focus:bg-slate-800 transition text-slate-900 dark:text-slate-100"
+                          className="flex-1 min-w-0 px-3.5 sm:px-4 py-2.5 bg-slate-100 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] rounded-full text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:bg-white dark:focus:bg-[#28292c] transition text-slate-900 dark:text-[#e3e3e3]"
                         />
 
                         <button
@@ -2966,8 +2966,8 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
               </>
             ) : (
               <div className="flex-1 flex flex-col items-center justify-center text-center p-8 text-slate-400">
-                <MessageSquare className="w-14 h-14 text-slate-200 dark:text-slate-700 mb-3 stroke-1" />
-                <p className="text-sm font-black text-slate-600 dark:text-slate-300">اختر محادثة أو ابدأ جروباً جديداً</p>
+                <MessageSquare className="w-14 h-14 text-slate-200 dark:text-[#8e918f] mb-3 stroke-1" />
+                <p className="text-sm font-black text-slate-600 dark:text-[#c4c7c5]">اختر محادثة أو ابدأ جروباً جديداً</p>
                 <p className="text-xs text-slate-400 mt-1 max-w-sm">
                   يمكنك مراسلة أي موظف أو إنشاء جروب لقسمك، إرسال صور بـ Ctrl+V، تسجيل ريكوردات حتى دقيقتين، أو إرسال رنة فورية.
                 </p>
@@ -2980,23 +2980,23 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
       {/* New Group Modal */}
       {showNewGroupModal && (
         <div
-          className="fixed inset-0 z-[140] bg-slate-950/60 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[140] bg-slate-950/60 dark:bg-black/75 flex items-center justify-center p-4"
           onClick={() => setShowNewGroupModal(false)}
         >
           <form
             onSubmit={handleCreateGroup}
             onClick={(e) => e.stopPropagation()}
-            className="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-md shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden"
+            className="bg-white dark:bg-[#1e1f20] rounded-3xl w-full max-w-md shadow-2xl border border-slate-200 dark:border-[#3c4043] overflow-hidden"
           >
-            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/70">
-              <h4 className="font-black text-slate-900 dark:text-slate-100 text-sm flex items-center gap-2">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-[#3c4043] flex items-center justify-between bg-slate-50 dark:bg-[#28292c]/80">
+              <h4 className="font-black text-slate-900 dark:text-[#e3e3e3] text-sm flex items-center gap-2">
                 <Users className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                 <span>إنشاء جروب جديد</span>
               </h4>
               <button
                 type="button"
                 onClick={() => setShowNewGroupModal(false)}
-                className="p-1 rounded-full hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 cursor-pointer"
+                className="p-1 rounded-full hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-500 dark:text-[#9aa0a6] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -3004,7 +3004,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
 
             <div className="p-5 space-y-4">
               <div>
-                <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1.5">
+                <label className="block text-xs font-black text-slate-700 dark:text-[#e3e3e3] mb-1.5">
                   اسم الجروب
                 </label>
                 <input
@@ -3013,12 +3013,12 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                   value={newGroupTitle}
                   onChange={(e) => setNewGroupTitle(e.target.value)}
                   placeholder="مثال: جروب القص والفرز"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 text-slate-900 dark:text-slate-100"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 text-slate-900 dark:text-[#e3e3e3]"
                 />
               </div>
 
               <div className="space-y-2">
-                <label className="block text-xs font-black text-slate-700 dark:text-slate-200">
+                <label className="block text-xs font-black text-slate-700 dark:text-[#e3e3e3]">
                   اختر أعضاء الجروب ({toLatinDigits(newGroupMembers.length)} محدد)
                 </label>
                 <input
@@ -3026,9 +3026,9 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                   value={groupMemberSearch}
                   onChange={(e) => setGroupMemberSearch(e.target.value)}
                   placeholder="بحث عن عضو..."
-                  className="w-full px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold focus:outline-hidden text-slate-900 dark:text-slate-100"
+                  className="w-full px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#28292c] text-xs font-semibold focus:outline-hidden text-slate-900 dark:text-[#e3e3e3]"
                 />
-                <div className="max-h-52 overflow-y-auto space-y-1 border border-slate-200 dark:border-slate-800 rounded-2xl p-2 bg-slate-50/50 dark:bg-slate-800/50">
+                <div className="max-h-52 overflow-y-auto space-y-1 border border-slate-200 dark:border-[#3c4043] rounded-2xl p-2 bg-slate-50/50 dark:bg-[#28292c]">
                   {contacts
                     .filter(
                       (c) =>
@@ -3050,13 +3050,13 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                           className={`w-full flex items-center justify-between p-2 rounded-xl text-xs font-bold transition cursor-pointer ${
                             checked
                               ? 'bg-indigo-600 text-white'
-                              : 'bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100'
+                              : 'bg-white dark:bg-[#1e1f20] hover:bg-slate-100 dark:hover:bg-[#28292c] text-slate-800 dark:text-[#e3e3e3]'
                           }`}
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <span
                               className={`w-2 h-2 rounded-full shrink-0 ${
-                                onlineUserKeys.has(c.user_key) ? 'bg-emerald-400' : 'bg-slate-300 dark:bg-slate-600'
+                                onlineUserKeys.has(c.user_key) ? 'bg-emerald-400' : 'bg-slate-300 dark:bg-[#3c4043]'
                               }`}
                             />
                             <span className="truncate">{c.real_name}</span>
@@ -3076,11 +3076,11 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
               </div>
             </div>
 
-            <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 flex items-center justify-end gap-2">
+            <div className="px-5 py-3.5 border-t border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c]/80 flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowNewGroupModal(false)}
-                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] border border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold cursor-pointer"
               >
                 إلغاء
               </button>

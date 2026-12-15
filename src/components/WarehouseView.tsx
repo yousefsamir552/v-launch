@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { makeIdempotentRequestId } from '../context/appContextTypes';
+import { toLatinDigits } from '../utils/latinDigits';
 import {
   Package,
   Plus,
@@ -174,7 +175,7 @@ const AuditStatCard: React.FC<{
     rose: 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/60 text-rose-900 dark:text-rose-200',
     sky: 'bg-sky-50 dark:bg-sky-950/40 border-sky-200 dark:border-sky-800/60 text-sky-900 dark:text-sky-200',
     amber: 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200',
-    slate: 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100'
+    slate: 'bg-slate-50 dark:bg-[#28292c]/80 border-slate-200 dark:border-[#3c4043] text-slate-900 dark:text-[#e3e3e3]'
   };
   return (
     <div className={`rounded-2xl border px-3 py-2 ${tones[tone] || tones.slate}`}>
@@ -200,7 +201,7 @@ const AuditBreakdownChips: React.FC<{
       : 'bg-violet-50 dark:bg-violet-950/40 border-violet-200 dark:border-violet-800/60 text-violet-900 dark:text-violet-200';
   return (
     <div className="space-y-1.5">
-      <span className="text-[11px] font-black text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+      <span className="text-[11px] font-black text-slate-500 dark:text-[#9aa0a6] flex items-center gap-1.5">
         {icon}
         {label}
       </span>
@@ -380,7 +381,7 @@ export const WarehouseView: React.FC = () => {
   // 2. Search by Color (name/code/hex) + Fabric name + Supplier name/code
   // 3. Filter by Supplier
   const filteredColorsForDisplay = baseColorsForView.filter((c) => {
-    const availableQty = Number((c.quantity - c.reserved_quantity).toFixed(2));
+    const availableQty = Number((c.quantity - c.reserved_quantity).toFixed(3));
 
     // Filter 1: Available quantity less than specified number
     if (maxAvailableQtyFilter.trim() !== '') {
@@ -418,8 +419,8 @@ export const WarehouseView: React.FC = () => {
 
     return true;
   }).sort((a, b) => {
-    const availA = Number((a.quantity - a.reserved_quantity).toFixed(2));
-    const availB = Number((b.quantity - b.reserved_quantity).toFixed(2));
+    const availA = Number((a.quantity - a.reserved_quantity).toFixed(3));
+    const availB = Number((b.quantity - b.reserved_quantity).toFixed(3));
     if (inventorySortBy === 'code_desc') return compareNatural(b.color_code, a.color_code);
     if (inventorySortBy === 'avail_desc') return availB - availA;
     if (inventorySortBy === 'avail_asc') return availA - availB;
@@ -515,7 +516,7 @@ export const WarehouseView: React.FC = () => {
     .map((c) => {
       const f = fabrics.find((fab) => fab.id === c.fabric_id);
       const sup = suppliers.find((s) => s.id === f?.supplier_id);
-      const available = Number((c.quantity - c.reserved_quantity).toFixed(2));
+      const available = Number((c.quantity - c.reserved_quantity).toFixed(3));
       return {
         ...c,
         fabric: f || ({ id: c.fabric_id, name: 'خامة غير محددة', unit: 'كيلو' } as Fabric),
@@ -530,7 +531,7 @@ export const WarehouseView: React.FC = () => {
   // Number of distinct fabrics that contain at least one low-stock color
   const lowStockFabricsCount = fabrics.filter((f) =>
     fabricColors.some(
-      (c) => c.fabric_id === f.id && Number((c.quantity - c.reserved_quantity).toFixed(2)) < minThreshold
+      (c) => c.fabric_id === f.id && Number((c.quantity - c.reserved_quantity).toFixed(3)) < minThreshold
     )
   ).length;
 
@@ -754,7 +755,7 @@ export const WarehouseView: React.FC = () => {
   // ============================================================
   // جرد القماش الشامل (وارد / مستهلك / متبقي + توزيع الاستهلاك)
   // ============================================================
-  const roundQty = (value: number) => Math.round((Number(value) || 0) * 100) / 100;
+  const roundQty = (value: number) => Math.round((Number(value) || 0) * 1000) / 1000;
 
   const modelById = new Map<string, DesignModel>();
   models.forEach((model) => modelById.set(model.id, model));
@@ -1183,7 +1184,7 @@ export const WarehouseView: React.FC = () => {
     const rowsHtml = fabricColors
       .map((color, idx) => {
         const fab = fabrics.find((f) => f.id === color.fabric_id);
-        const avail = Number((color.quantity - color.reserved_quantity).toFixed(2));
+        const avail = Number((color.quantity - color.reserved_quantity).toFixed(3));
         const totalVal = (color.price_per_unit || 0) * color.quantity;
         const auditRow = auditRowsByColorId.get(color.id);
         const swatchHex = /^#[0-9a-fA-F]{3,8}$/.test(String(color.hex_code || ''))
@@ -1387,7 +1388,7 @@ export const WarehouseView: React.FC = () => {
                 className={`w-full flex items-center justify-between gap-2 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all shadow-xs cursor-pointer border ${
                   currentFabricId === 'all' && fabricSubView === 'inventory'
                     ? 'bg-indigo-600 text-white border-indigo-600'
-                    : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                    : 'bg-white dark:bg-[#1e1f20] text-slate-800 dark:text-[#e3e3e3] border-slate-200 dark:border-[#3c4043] hover:bg-slate-50 dark:hover:bg-[#28292c]/80'
                 }`}
                 title="تصفية حسب القماش"
               >
@@ -1417,7 +1418,7 @@ export const WarehouseView: React.FC = () => {
                     className="fixed inset-0 z-20"
                     onClick={() => setFabricDropdownOpen(false)}
                   />
-                  <div className="absolute z-30 mt-2 w-full min-w-[16rem] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl p-2 space-y-1 max-h-80 overflow-y-auto">
+                  <div className="absolute z-30 mt-2 w-full min-w-[16rem] bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] shadow-xl p-2 space-y-1 max-h-80 overflow-y-auto">
                     <button
                       type="button"
                       onClick={() => {
@@ -1428,7 +1429,7 @@ export const WarehouseView: React.FC = () => {
                       className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-bold text-right transition cursor-pointer ${
                         currentFabricId === 'all' && fabricSubView === 'inventory'
                           ? 'bg-indigo-600 text-white'
-                          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          : 'text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-100 dark:hover:bg-[#28292c]'
                       }`}
                     >
                       <span>كل الأقمشة</span>
@@ -1436,7 +1437,7 @@ export const WarehouseView: React.FC = () => {
                         className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
                           currentFabricId === 'all' && fabricSubView === 'inventory'
                             ? 'bg-white/20 text-white'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                            : 'bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5]'
                         }`}
                       >
                         {fabricColors.length}
@@ -1459,7 +1460,7 @@ export const WarehouseView: React.FC = () => {
                       setFabricDropdownOpen(false);
                     }}
                     className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-bold text-right transition cursor-pointer ${
-                      isSelected ? 'bg-indigo-600 text-white' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      isSelected ? 'bg-indigo-600 text-white' : 'text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-100 dark:hover:bg-[#28292c]'
                     }`}
                   >
                     <span className="flex items-center gap-2 min-w-0">
@@ -1544,10 +1545,10 @@ export const WarehouseView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowHistoryModal(true)}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60 text-xs font-bold transition shadow-xs cursor-pointer"
+                className="flex items-center gap-1.5 px-4 py-2 rounded-full border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#28292c]/80 text-xs font-bold transition shadow-xs cursor-pointer"
                 title="سجل الحركات"
               >
-                <History className="w-4 h-4 text-slate-600 dark:text-slate-300" />
+                <History className="w-4 h-4 text-slate-600 dark:text-[#c4c7c5]" />
                 <span>سجل الحركات</span>
               </button>
 
@@ -1583,7 +1584,7 @@ export const WarehouseView: React.FC = () => {
               <button
                 type="button"
                 onClick={exportWarehouseInventoryCsv}
-                className="flex items-center gap-2 px-5 py-2 rounded-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-bold transition shadow-xs cursor-pointer"
+                className="flex items-center gap-2 px-5 py-2 rounded-full bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] text-xs font-bold transition shadow-xs cursor-pointer"
               >
                 <FileSpreadsheet className="w-4 h-4" />
                 <span>📊 تصدير Excel (الجرد)</span>
@@ -1592,7 +1593,7 @@ export const WarehouseView: React.FC = () => {
               <button
                 type="button"
                 onClick={exportFabricTransactionsCsv}
-                className="flex items-center gap-2 px-5 py-2 rounded-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-bold transition shadow-xs cursor-pointer"
+                className="flex items-center gap-2 px-5 py-2 rounded-full bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] text-xs font-bold transition shadow-xs cursor-pointer"
               >
                 <FileSpreadsheet className="w-4 h-4" />
                 <span>📊 تصدير Excel (الحركات)</span>
@@ -1601,7 +1602,7 @@ export const WarehouseView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowPrintInventoryModal(true)}
-                className="flex items-center gap-2 px-5 py-2 rounded-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-bold transition shadow-xs cursor-pointer"
+                className="flex items-center gap-2 px-5 py-2 rounded-full bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] text-xs font-bold transition shadow-xs cursor-pointer"
                 title="طباعة كشف جرد مفصل لمخزن القماش"
               >
                 <Printer className="w-4 h-4" />
@@ -1612,7 +1613,7 @@ export const WarehouseView: React.FC = () => {
 
           {/* SUB-VIEW 1: DEDICATED FABRIC ALERTS PAGE (صفحة التنبيهات الخاصة بالقماش - Task 1.2) */}
           {fabricSubView === 'alerts' && (
-            <div className="bg-gradient-to-b from-amber-50 dark:from-amber-950/40 via-white dark:via-slate-900 to-amber-50/40 dark:to-amber-950/40 rounded-3xl p-6 border-2 border-amber-300 dark:border-amber-800/60 shadow-sm space-y-6 animate-in fade-in duration-150">
+            <div className="bg-gradient-to-b from-amber-50 dark:from-amber-950/40 via-white dark:via-[#1e1f20] to-amber-50/40 dark:to-amber-950/40 rounded-3xl p-6 border-2 border-amber-300 dark:border-amber-800/60 shadow-sm space-y-6 animate-in fade-in duration-150">
               <div className="flex flex-wrap items-center justify-between gap-4 border-b border-amber-200 dark:border-amber-800/60 pb-5">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-12 h-12 rounded-2xl bg-amber-500 text-white flex items-center justify-center font-bold shadow-xs shrink-0">
@@ -1620,14 +1621,14 @@ export const WarehouseView: React.FC = () => {
                   </div>
                   <div>
                     <div className="flex items-center gap-2.5 flex-wrap">
-                      <h2 className="text-xl font-black text-slate-900 dark:text-slate-100">
+                      <h2 className="text-xl font-black text-slate-900 dark:text-[#e3e3e3]">
                         صفحة التنبيهات الخاصة بالقماش
                       </h2>
                       <span className="px-3 py-0.5 rounded-full bg-amber-500 text-white font-black text-xs">
                         {lowStockColors.length} أقمشة أقل من ({minThreshold})
                       </span>
                     </div>
-                    <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-1">
+                    <p className="text-xs sm:text-sm text-slate-600 dark:text-[#c4c7c5] mt-1">
                       اكتب الرقم المطلوب في حقل الإدخال واضغط تأكيد لعرض كل الأقمشة التي تقل كميتها المتاحة عن هذا الرقم.
                     </p>
                   </div>
@@ -1636,7 +1637,7 @@ export const WarehouseView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setFabricSubView('inventory')}
-                  className="px-5 py-2.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-bold transition cursor-pointer self-start md:self-auto"
+                  className="px-5 py-2.5 rounded-full bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] text-xs font-bold transition cursor-pointer self-start md:self-auto"
                 >
                   ← العودة لعرض بطاقات المخزن
                 </button>
@@ -1655,12 +1656,12 @@ export const WarehouseView: React.FC = () => {
                   <div className="flex items-center gap-2">
                     <input
                       type="number"
-                      step="any"
+                      step="0.001"
                       min="0"
                       value={thresholdInput}
-                      onChange={(e) => setThresholdInput(e.target.value)}
+                      onChange={(e) => setThresholdInput(toLatinDigits(e.target.value))}
                       placeholder="اكتب الرقم المطلوب (مثال: 20)..."
-                      className="w-full px-4 py-2.5 rounded-xl border-2 border-amber-400 bg-white dark:bg-slate-800/80 text-sm font-black text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-amber-600 focus:outline-hidden"
+                      className="w-full px-4 py-2.5 rounded-xl border-2 border-amber-400 bg-white dark:bg-[#28292c] text-sm font-black text-slate-900 dark:text-[#e3e3e3] focus:ring-2 focus:ring-amber-600 focus:outline-hidden"
                     />
                     <button
                       type="submit"
@@ -1672,13 +1673,13 @@ export const WarehouseView: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="text-xs font-bold text-amber-950 dark:text-amber-200 bg-white/90 dark:bg-slate-900/90 px-4 py-3 rounded-xl border border-amber-200 dark:border-amber-800/60 flex items-center gap-3">
+                <div className="text-xs font-bold text-amber-950 dark:text-amber-200 bg-white/90 dark:bg-[#1e1f20]/90 px-4 py-3 rounded-xl border border-amber-200 dark:border-amber-800/60 flex items-center gap-3">
                   <div>
-                    <span className="text-slate-500 dark:text-slate-400 block text-[10px]">الرقم المؤكد حالياً</span>
+                    <span className="text-slate-500 dark:text-[#9aa0a6] block text-[10px]">الرقم المؤكد حالياً</span>
                     <strong className="text-base font-black text-amber-900 dark:text-amber-200">أقل من {minThreshold} وحدة</strong>
                   </div>
                   <div className="border-s border-amber-200 dark:border-amber-800/60 ps-3">
-                    <span className="text-slate-500 dark:text-slate-400 block text-[10px]">الأقمشة المطابقة</span>
+                    <span className="text-slate-500 dark:text-[#9aa0a6] block text-[10px]">الأقمشة المطابقة</span>
                     <strong className="text-base font-black text-rose-700 dark:text-rose-300">{lowStockColors.length} صنف / لون</strong>
                   </div>
                 </div>
@@ -1690,7 +1691,7 @@ export const WarehouseView: React.FC = () => {
                   {lowStockColors.map((item) => (
                     <div
                       key={item.id}
-                      className="bg-white dark:bg-slate-900 p-4 rounded-2xl border-2 border-amber-200 dark:border-amber-800/60 hover:border-amber-400 dark:hover:border-amber-700 shadow-xs transition flex flex-col justify-between gap-3"
+                      className="bg-white dark:bg-[#1e1f20] p-4 rounded-2xl border-2 border-amber-200 dark:border-amber-800/60 hover:border-amber-400 dark:hover:border-amber-700 shadow-xs transition flex flex-col justify-between gap-3"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div
@@ -1702,14 +1703,14 @@ export const WarehouseView: React.FC = () => {
                           title="فتح هذه الخامة في المخزن"
                         >
                           <div
-                            className="w-10 h-10 rounded-xl border border-slate-300 dark:border-slate-700 shrink-0 shadow-2xs group-hover:scale-105 transition-transform"
+                            className="w-10 h-10 rounded-xl border border-slate-300 dark:border-[#3c4043] shrink-0 shadow-2xs group-hover:scale-105 transition-transform"
                             style={{ backgroundColor: item.hex_code }}
                           />
                           <div>
-                            <h4 className="font-black text-sm text-slate-900 dark:text-slate-100 group-hover:text-blue-600 transition">
+                            <h4 className="font-black text-sm text-slate-900 dark:text-[#e3e3e3] group-hover:text-blue-600 transition">
                               {item.fabricName} - {item.color_code}
                             </h4>
-                            <span className="text-xs text-slate-500 dark:text-slate-400 block">
+                            <span className="text-xs text-slate-500 dark:text-[#9aa0a6] block">
                               {item.color_name || 'بدون اسم لون'} • <span className="font-mono">{item.hex_code}</span>
                             </span>
                           </div>
@@ -1720,10 +1721,10 @@ export const WarehouseView: React.FC = () => {
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2 bg-slate-50 dark:bg-slate-800/70 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800 text-xs">
+                      <div className="grid grid-cols-2 gap-2 bg-slate-50 dark:bg-[#28292c]/80 p-2.5 rounded-xl border border-slate-100 dark:border-[#3c4043] text-xs">
                         <div>
                           <span className="text-slate-400 block text-[10px]">المخزون الفعلي الكلي</span>
-                          <strong className="text-slate-800 dark:text-slate-100 font-black">{item.quantity} {item.unit}</strong>
+                          <strong className="text-slate-800 dark:text-[#e3e3e3] font-black">{item.quantity} {item.unit}</strong>
                         </div>
                         <div>
                           <span className="text-slate-400 block text-[10px]">المحجوز للتصميم</span>
@@ -1731,7 +1732,7 @@ export const WarehouseView: React.FC = () => {
                         </div>
                       </div>
 
-                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                      <div className="pt-2 border-t border-slate-100 dark:border-[#3c4043] flex items-center justify-between gap-2">
                         {item.supplier ? (
                           <a
                             href={`tel:${item.supplier.phone}`}
@@ -1764,12 +1765,12 @@ export const WarehouseView: React.FC = () => {
                   ))}
                 </div>
               ) : (
-                <div className="p-8 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800/60 text-center space-y-2">
+                <div className="p-8 rounded-2xl bg-white dark:bg-[#1e1f20] border border-emerald-200 dark:border-emerald-800/60 text-center space-y-2">
                   <Check className="w-10 h-10 text-emerald-600 dark:text-emerald-400 mx-auto" />
                   <p className="text-base font-black text-emerald-900 dark:text-emerald-200">
                     لا توجد أي أقمشة تقل كميتها المتاحة عن ({minThreshold})!
                   </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
                     جميع الأقمشة والألوان في المخزن كمياتها المتاحة أكبر من أو تساوي {minThreshold}.
                   </p>
                 </div>
@@ -1781,15 +1782,15 @@ export const WarehouseView: React.FC = () => {
           {fabricSubView === 'audit' && (
             <div className="space-y-6 animate-in fade-in duration-150">
               {/* Audit Header + Warehouse Totals */}
-              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
-                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
+              <div className="bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl p-6 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 dark:border-[#3c4043] pb-4">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
                       <ClipboardList className="w-6 h-6" />
                     </div>
                     <div>
-                      <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-slate-100">جرد القماش والاستهلاك</h2>
-                      <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 max-w-2xl">
+                      <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-[#e3e3e3]">جرد القماش والاستهلاك</h2>
+                      <p className="text-xs text-slate-600 dark:text-[#9aa0a6] mt-0.5 max-w-2xl">
                         مقارنة إجمالي الوارد بالمستهلك الفعلي والمتبقي، مع توزيع الاستهلاك حسب فئة المقاس ونوع
                         الموديل وأكواد الموديلات المستخدمة في كل لون.
                       </p>
@@ -1798,7 +1799,7 @@ export const WarehouseView: React.FC = () => {
                   <button
                     type="button"
                     onClick={handlePrintFabricAudit}
-                    className="flex items-center gap-2 px-4 py-2 rounded-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-black transition shadow-xs cursor-pointer shrink-0"
+                    className="flex items-center gap-2 px-4 py-2 rounded-full bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] text-xs font-black transition shadow-xs cursor-pointer shrink-0"
                   >
                     <Printer className="w-4 h-4" />
                     <span>🖨️ طباعة تقرير الجرد والاستهلاك</span>
@@ -1842,20 +1843,20 @@ export const WarehouseView: React.FC = () => {
                       key={item.label}
                       className={`border rounded-2xl px-3.5 py-2.5 ${item.card}`}
                     >
-                      <span className="block text-[10px] font-bold text-slate-600 dark:text-slate-300">{item.label}</span>
+                      <span className="block text-[10px] font-bold text-slate-600 dark:text-[#c4c7c5]">{item.label}</span>
                       <strong className={`text-xl font-black font-mono ${item.cls}`}>{item.value}</strong>
-                      <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 ms-1">كجم / وحدة</span>
+                      <span className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6] ms-1">كجم / وحدة</span>
                     </div>
                   ))}
                 </div>
               </div>
 
               {/* Search, Filters & Sort for Fabric Usage & Movements */}
-              <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-3">
+              <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/90 dark:border-[#3c4043] p-4 sm:p-5 shadow-xs space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Filter className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                    <h3 className="text-xs sm:text-sm font-black text-slate-800 dark:text-slate-100">
+                    <h3 className="text-xs sm:text-sm font-black text-slate-800 dark:text-[#e3e3e3]">
                       بحث وفلترة توزيع استهلاك القماش والحركات
                     </h3>
                     <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60">
@@ -1897,13 +1898,13 @@ export const WarehouseView: React.FC = () => {
                       value={auditSearch}
                       onChange={(e) => setAuditSearch(e.target.value)}
                       placeholder="بحث بكود الموديل، اسم القماش/اللون، المورد، أو ملاحظات الحركة..."
-                      className="w-full ps-9 pe-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-900 dark:text-slate-100"
+                      className="w-full ps-9 pe-3 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-900 dark:text-[#e3e3e3]"
                     />
                   </div>
                   <select
                     value={auditMovementFilter}
                     onChange={(e) => setAuditMovementFilter(e.target.value as MovementFilterKey)}
-                    className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-bold text-slate-700 dark:text-slate-200 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 cursor-pointer"
+                    className="px-3 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-700 dark:text-[#e3e3e3] focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 cursor-pointer"
                   >
                     <option value="all">كل أنواع الحركات</option>
                     <option value="add">توريد / إضافة فقط</option>
@@ -1914,7 +1915,7 @@ export const WarehouseView: React.FC = () => {
                   <select
                     value={auditPeriodFilter}
                     onChange={(e) => setAuditPeriodFilter(e.target.value as PeriodFilterKey)}
-                    className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-bold text-slate-700 dark:text-slate-200 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 cursor-pointer"
+                    className="px-3 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-700 dark:text-[#e3e3e3] focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 cursor-pointer"
                   >
                     <option value="all">كل الفترات</option>
                     <option value="today">اليوم</option>
@@ -1926,7 +1927,7 @@ export const WarehouseView: React.FC = () => {
                   <select
                     value={auditSupplierFilter}
                     onChange={(e) => setAuditSupplierFilter(e.target.value)}
-                    className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-bold text-slate-700 dark:text-slate-200 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 cursor-pointer"
+                    className="px-3 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-700 dark:text-[#e3e3e3] focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 cursor-pointer"
                   >
                     <option value="">كل الموردين</option>
                     {suppliers.map((s) => (
@@ -1941,7 +1942,7 @@ export const WarehouseView: React.FC = () => {
                   <select
                     value={auditModelFilter}
                     onChange={(e) => setAuditModelFilter(e.target.value)}
-                    className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-bold text-slate-700 dark:text-slate-200 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 cursor-pointer min-w-[180px]"
+                    className="px-3 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-700 dark:text-[#e3e3e3] focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 cursor-pointer min-w-[180px]"
                   >
                     <option value="">كل الموديلات</option>
                     {auditModelOptions.map((code) => (
@@ -1953,19 +1954,19 @@ export const WarehouseView: React.FC = () => {
 
                   {auditPeriodFilter === 'custom' && (
                     <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <label className="font-bold text-slate-500 dark:text-slate-400">من:</label>
+                      <label className="font-bold text-slate-500 dark:text-[#9aa0a6]">من:</label>
                       <input
                         type="date"
                         value={auditDateFrom}
                         onChange={(e) => setAuditDateFrom(e.target.value)}
-                        className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-mono font-bold text-slate-900 dark:text-slate-100"
+                        className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-mono font-bold text-slate-900 dark:text-[#e3e3e3]"
                       />
-                      <label className="font-bold text-slate-500 dark:text-slate-400">إلى:</label>
+                      <label className="font-bold text-slate-500 dark:text-[#9aa0a6]">إلى:</label>
                       <input
                         type="date"
                         value={auditDateTo}
                         onChange={(e) => setAuditDateTo(e.target.value)}
-                        className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-mono font-bold text-slate-900 dark:text-slate-100"
+                        className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-mono font-bold text-slate-900 dark:text-[#e3e3e3]"
                       />
                     </div>
                   )}
@@ -1973,9 +1974,9 @@ export const WarehouseView: React.FC = () => {
               </div>
 
               {filteredAuditGroups.length === 0 ? (
-                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-12 text-center text-slate-400">
+                <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200 dark:border-[#3c4043] p-12 text-center text-slate-400">
                   <ClipboardList className="w-12 h-12 mx-auto mb-2 text-slate-300" />
-                  <p className="font-semibold text-slate-600 dark:text-slate-300">
+                  <p className="font-semibold text-slate-600 dark:text-[#c4c7c5]">
                     {hasActiveAuditFilters
                       ? 'لا توجد ألوان أو حركات مطابقة لفلاتر البحث المحددة.'
                       : 'لا توجد ألوان مسجلة بالمخزن لعرض الجرد.'}
@@ -1996,14 +1997,14 @@ export const WarehouseView: React.FC = () => {
                   return (
                     <div
                       key={group.fabric.id}
-                      className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xs overflow-hidden"
+                      className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/90 dark:border-[#3c4043] shadow-xs overflow-hidden"
                     >
                       {/* رأس مجموعة الخامة: الإجماليات وعدد الألوان */}
-                      <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="px-5 py-3.5 bg-slate-50 dark:bg-[#28292c]/80 border-b border-slate-200 dark:border-[#3c4043] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5 flex-wrap">
                           <Layers className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                          <h3 className="font-black text-sm text-slate-900 dark:text-slate-100">{group.fabric.name}</h3>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300">
+                          <h3 className="font-black text-sm text-slate-900 dark:text-[#e3e3e3]">{group.fabric.name}</h3>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] text-slate-600 dark:text-[#c4c7c5]">
                             {group.rows.length} لون • الوحدة: {group.fabric.unit}
                           </span>
                         </div>
@@ -2014,23 +2015,23 @@ export const WarehouseView: React.FC = () => {
                         </div>
                       </div>
 
-                      <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                      <div className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
                         {group.rows.map((row) => (
                           <div key={row.colorId} className="p-4 sm:p-5 space-y-3">
                             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                               <div className="flex items-center gap-2.5 min-w-0">
                                 <span
-                                  className="w-9 h-9 rounded-xl border border-slate-300 dark:border-slate-700 shrink-0 shadow-2xs"
+                                  className="w-9 h-9 rounded-xl border border-slate-300 dark:border-[#3c4043] shrink-0 shadow-2xs"
                                   style={{ backgroundColor: row.hexCode }}
                                   title={row.hexCode}
                                 />
                                 <div className="min-w-0">
                                   <div className="flex items-center gap-1.5 flex-wrap">
-                                    <strong className="text-sm font-black text-slate-900 dark:text-slate-100">
+                                    <strong className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
                                       {row.colorCode}
                                     </strong>
                                     {row.colorName && (
-                                      <span className="text-[11px] text-slate-500 dark:text-slate-400">({row.colorName})</span>
+                                      <span className="text-[11px] text-slate-500 dark:text-[#9aa0a6]">({row.colorName})</span>
                                     )}
                                     <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-800/60">
                                       <Tag className="w-3 h-3" />
@@ -2079,7 +2080,7 @@ export const WarehouseView: React.FC = () => {
 
                             {/* Consumption Breakdown */}
                             {row.totalConsumed > 0 ? (
-                              <div className="space-y-2.5 bg-slate-50/70 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 rounded-2xl p-3">
+                              <div className="space-y-2.5 bg-slate-50/70 dark:bg-[#28292c] border border-slate-100 dark:border-[#3c4043] rounded-2xl p-3">
                                 <AuditBreakdownChips
                                   label="توزيع الاستهلاك حسب فئة المقاس"
                                   icon={<Ruler className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />}
@@ -2095,8 +2096,8 @@ export const WarehouseView: React.FC = () => {
                                   tone="violet"
                                 />
                                 <div className="space-y-1.5">
-                                  <span className="text-[11px] font-black text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                                    <Scissors className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                                  <span className="text-[11px] font-black text-slate-500 dark:text-[#9aa0a6] flex items-center gap-1.5">
+                                    <Scissors className="w-3.5 h-3.5 text-slate-500 dark:text-[#9aa0a6]" />
                                     الموديلات المستهلكة لهذا اللون (الكمية لكل موديل)
                                   </span>
                                   {row.modelUsage.length > 0 ? (
@@ -2110,7 +2111,7 @@ export const WarehouseView: React.FC = () => {
                                           className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold transition cursor-pointer ${
                                             auditModelFilter.toUpperCase() === mu.code.toUpperCase()
                                               ? 'bg-indigo-600 text-white border-indigo-600'
-                                              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-indigo-400 dark:hover:border-indigo-700'
+                                              : 'bg-white dark:bg-[#1e1f20] border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3] hover:border-indigo-400 dark:hover:border-indigo-700'
                                           }`}
                                         >
                                           <Boxes className="w-3 h-3 opacity-70" />
@@ -2126,7 +2127,7 @@ export const WarehouseView: React.FC = () => {
                                       {row.modelCodes.map((code) => (
                                         <span
                                           key={`${row.colorId}-${code}`}
-                                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 font-mono"
+                                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] text-[11px] font-bold text-slate-700 dark:text-[#e3e3e3] font-mono"
                                         >
                                           <Boxes className="w-3 h-3 text-slate-400" />
                                           {code}
@@ -2174,9 +2175,9 @@ export const WarehouseView: React.FC = () => {
                                   </span>
                                 </button>
                                 {expandedAuditMovements[row.colorId] && (
-                                  <div className="mt-2 rounded-xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+                                  <div className="mt-2 rounded-xl border border-slate-200 dark:border-[#3c4043] overflow-x-auto">
                                     <table className="w-full text-[11px] text-start">
-                                      <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-800">
+                                      <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] font-bold border-b border-slate-200 dark:border-[#3c4043]">
                                         <tr>
                                           <th className="px-3 py-2">التاريخ</th>
                                           <th className="px-3 py-2">النوع</th>
@@ -2185,14 +2186,14 @@ export const WarehouseView: React.FC = () => {
                                           <th className="px-3 py-2">ملاحظات</th>
                                         </tr>
                                       </thead>
-                                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                                      <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
                                         {row.matchedTransactions.map((tr) => {
                                           const isRet = isReturnTransaction(tr);
                                           const isDef = tr.operation === 'defect';
                                           const isAdd = tr.operation === 'add' && !isRet;
                                           return (
-                                            <tr key={tr.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60">
-                                              <td className="px-3 py-1.5 font-mono text-slate-500 dark:text-slate-400">{tr.timestamp}</td>
+                                            <tr key={tr.id} className="hover:bg-slate-50 dark:hover:bg-[#28292c]/80">
+                                              <td className="px-3 py-1.5 font-mono text-slate-500 dark:text-[#9aa0a6]">{tr.timestamp}</td>
                                               <td className="px-3 py-1.5">
                                                 <span
                                                   className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
@@ -2208,13 +2209,13 @@ export const WarehouseView: React.FC = () => {
                                                   {isDef ? 'عيوب قماش' : isRet ? 'مرتجع' : isAdd ? '+ توريد' : '- صرف'}
                                                 </span>
                                               </td>
-                                              <td className="px-3 py-1.5 font-mono font-black text-slate-800 dark:text-slate-100">
+                                              <td className="px-3 py-1.5 font-mono font-black text-slate-800 dark:text-[#e3e3e3]">
                                                 {tr.amount} {group.fabric.unit}
                                               </td>
                                               <td className="px-3 py-1.5 font-bold text-indigo-700 dark:text-indigo-300 font-mono">
                                                 {tr.model_code_ref || '—'}
                                               </td>
-                                              <td className="px-3 py-1.5 text-slate-500 dark:text-slate-400 max-w-xs truncate">
+                                              <td className="px-3 py-1.5 text-slate-500 dark:text-[#9aa0a6] max-w-xs truncate">
                                                 {tr.notes || '—'}
                                               </td>
                                             </tr>
@@ -2240,17 +2241,17 @@ export const WarehouseView: React.FC = () => {
           {fabricSubView === 'inventory' && (
             <>
               {/* Advanced Search & Filters Bar (Task 1.1) */}
-              <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-5 border border-slate-200/90 dark:border-[#3c4043] shadow-xs space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-[#3c4043] pb-3">
                   <div className="flex items-center gap-2">
                     <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
                       <Filter className="w-4 h-4" />
                     </div>
                     <div>
-                      <h3 className="font-extrabold text-sm text-slate-900 dark:text-slate-100">
+                      <h3 className="font-extrabold text-sm text-slate-900 dark:text-[#e3e3e3]">
                         فلاتر البحث المتقدمة في مخزن القماش
                       </h3>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6]">
                         ابحث باللون (اسم اللون، كود اللون، أو Hex Code) أو باسم الخامة أو اسم المورد، وفلتر حسب المورد أو حسب الكمية المتاحة
                       </p>
                     </div>
@@ -2262,7 +2263,7 @@ export const WarehouseView: React.FC = () => {
                       onChange={(v) => setInventorySortBy(v as InventorySortKey)}
                       options={INVENTORY_SORT_OPTIONS}
                     />
-                    <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer bg-slate-50 dark:bg-slate-800/70 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800">
+                    <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-[#e3e3e3] cursor-pointer bg-slate-50 dark:bg-[#28292c]/80 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-[#3c4043]">
                       <input
                         type="checkbox"
                         checked={searchAllFabrics || currentFabricId === 'all'}
@@ -2289,7 +2290,7 @@ export const WarehouseView: React.FC = () => {
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                   {/* Filter 1: Search by Color Name, Color Code, or Hex Code (now the widest, most prominent bar) */}
                   <div className="lg:col-span-2">
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5 flex items-center gap-1.5">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1.5 flex items-center gap-1.5">
                       <Palette className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                       <span>فلتر البحث باللون (اسم اللون / كود اللون / Hex Code / اسم الخامة / اسم المورد):</span>
                     </label>
@@ -2300,7 +2301,7 @@ export const WarehouseView: React.FC = () => {
                           value={colorSearchFilter}
                           onChange={(e) => setColorSearchFilter(e.target.value)}
                           placeholder="اكتب اسم اللون (مثال: أسود، كحلي) أو الكود (C-101) أو Hex (#3b82f6) أو اسم المورد..."
-                          className="w-full ps-11 pe-9 py-3 rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-sm font-semibold text-slate-800 dark:text-slate-100 shadow-xs placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-blue-400 focus:ring-2 focus:ring-blue-500/40 focus:outline-hidden"
+                          className="w-full ps-11 pe-9 py-3 rounded-2xl border-2 border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-sm font-semibold text-slate-800 dark:text-[#e3e3e3] shadow-xs placeholder:text-slate-400 dark:placeholder:text-[#8e918f] focus:border-blue-400 focus:ring-2 focus:ring-blue-500/40 focus:outline-hidden"
                         />
                         <Search className="w-5 h-5 text-blue-500 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                         {colorSearchFilter && (
@@ -2322,26 +2323,26 @@ export const WarehouseView: React.FC = () => {
                         }
                         onChange={(e) => setColorSearchFilter(e.target.value)}
                         title="اختر درجة اللون للبحث بـ Hex Code"
-                        className="w-12 h-12 p-1 rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 cursor-pointer shrink-0 shadow-xs text-slate-900 dark:text-slate-100"
+                        className="w-12 h-12 p-1 rounded-2xl border-2 border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] cursor-pointer shrink-0 shadow-xs text-slate-900 dark:text-[#e3e3e3]"
                       />
                     </div>
                   </div>
 
                   {/* Filter 2: Available Quantity Less Than User-Specified Number */}
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5 flex items-center gap-1.5">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1.5 flex items-center gap-1.5">
                       <SlidersHorizontal className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                       <span>فلتر الأقمشة التي كميتها المتاحة أقل من رقم محدد:</span>
                     </label>
                     <div className="relative">
                       <input
                         type="number"
-                        step="any"
+                        step="0.001"
                         min="0"
                         value={maxAvailableQtyFilter}
-                        onChange={(e) => setMaxAvailableQtyFilter(e.target.value)}
+                        onChange={(e) => setMaxAvailableQtyFilter(toLatinDigits(e.target.value))}
                         placeholder="مثال: 50"
-                        className="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-sm font-bold text-slate-800 dark:text-slate-100 shadow-xs placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-amber-400 focus:ring-2 focus:ring-amber-500/40 focus:outline-hidden pe-10"
+                        className="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-sm font-bold text-slate-800 dark:text-[#e3e3e3] shadow-xs placeholder:text-slate-400 dark:placeholder:text-[#8e918f] focus:border-amber-400 focus:ring-2 focus:ring-amber-500/40 focus:outline-hidden pe-10"
                       />
                       {maxAvailableQtyFilter && (
                         <button
@@ -2357,7 +2358,7 @@ export const WarehouseView: React.FC = () => {
 
                   {/* Filter 3: Supplier (المورد) */}
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5 flex items-center gap-1.5">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1.5 flex items-center gap-1.5">
                       <Tag className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                       <span>فلتر حسب المورد:</span>
                     </label>
@@ -2365,7 +2366,7 @@ export const WarehouseView: React.FC = () => {
                       <select
                         value={supplierFilter}
                         onChange={(e) => setSupplierFilter(e.target.value)}
-                        className="w-full appearance-none px-4 py-3 rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-sm font-bold text-slate-800 dark:text-slate-100 shadow-xs focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/40 focus:outline-hidden pe-10 cursor-pointer"
+                        className="w-full appearance-none px-4 py-3 rounded-2xl border-2 border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-sm font-bold text-slate-800 dark:text-[#e3e3e3] shadow-xs focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/40 focus:outline-hidden pe-10 cursor-pointer"
                       >
                         <option value="">كل الموردين</option>
                         {suppliers.map((supplier) => (
@@ -2386,7 +2387,7 @@ export const WarehouseView: React.FC = () => {
                     </span>
                     <span className="flex items-center gap-3 text-[11px] text-blue-700 dark:text-blue-300">
                       {selectedSupplierOption && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/60 text-indigo-800 dark:text-indigo-300">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white dark:bg-[#1e1f20] border border-indigo-200 dark:border-indigo-800/60 text-indigo-800 dark:text-indigo-300">
                           <Tag className="w-3 h-3" />
                           المورد: {selectedSupplierOption.name}
                         </span>
@@ -2407,35 +2408,35 @@ export const WarehouseView: React.FC = () => {
                 <div className="flex-1 min-w-0 space-y-6 w-full">
                   {/* Selected Fabric Header Card */}
                   {currentFabricId === 'all' || (hasActiveAdvancedFilters && searchAllFabrics) ? (
-                    <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-wrap items-center justify-between gap-4">
+                    <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-6 border border-slate-200/80 dark:border-[#3c4043] shadow-xs flex flex-wrap items-center justify-between gap-4">
                       <div className="min-w-0">
                         <div className="flex items-center gap-3">
-                          <h2 className="text-xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
+                          <h2 className="text-xl font-black text-slate-900 dark:text-[#e3e3e3] tracking-tight">
                             عرض شامل لألوان الأقمشة بالمخزن
                           </h2>
-                          <span className="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800">
+                          <span className="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043]">
                             {fabrics.length} خامات
                           </span>
                         </div>
-                        <p className="text-slate-500 dark:text-slate-400 text-xs sm:text-sm mt-1">
+                        <p className="text-slate-500 dark:text-[#9aa0a6] text-xs sm:text-sm mt-1">
                           يتم عرض الألوان عبر كافة خامات المصنع {hasActiveAdvancedFilters ? 'حسب فلاتر البحث المحددة' : ''}
                         </p>
                       </div>
 
-                      <div className="flex items-center gap-4 text-xs font-bold text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/70 px-4 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800">
+                      <div className="flex items-center gap-4 text-xs font-bold text-slate-600 dark:text-[#c4c7c5] bg-slate-50 dark:bg-[#28292c]/80 px-4 py-2.5 rounded-2xl border border-slate-200 dark:border-[#3c4043]">
                         <div>
                           <span className="text-slate-400 block text-[10px]">الألوان المعروضة</span>
-                          <span className="text-base text-slate-900 dark:text-slate-100 font-extrabold">
+                          <span className="text-base text-slate-900 dark:text-[#e3e3e3] font-extrabold">
                             {filteredColorsForDisplay.length}
                           </span>
                         </div>
-                        <div className="border-s border-slate-200 dark:border-slate-800 ps-4">
+                        <div className="border-s border-slate-200 dark:border-[#3c4043] ps-4">
                           <span className="text-slate-400 block text-[10px]">إجمالي الرصيد الفعلي</span>
                           <span className="text-base text-blue-600 dark:text-blue-400 font-extrabold">
                             {filteredColorsForDisplay.reduce((sum, c) => sum + c.quantity, 0).toFixed(1)}
                           </span>
                         </div>
-                        <div className="border-s border-slate-200 dark:border-slate-800 ps-4">
+                        <div className="border-s border-slate-200 dark:border-[#3c4043] ps-4">
                           <span className="text-slate-400 block text-[10px]">المحجوز للتصميم</span>
                           <span className="text-base text-amber-600 dark:text-amber-400 font-extrabold">
                             {filteredColorsForDisplay.reduce((sum, c) => sum + c.reserved_quantity, 0).toFixed(1)}
@@ -2444,32 +2445,32 @@ export const WarehouseView: React.FC = () => {
                       </div>
                     </div>
                   ) : selectedFabric ? (
-                    <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-wrap items-center justify-between gap-4">
+                    <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-6 border border-slate-200/80 dark:border-[#3c4043] shadow-xs flex flex-wrap items-center justify-between gap-4">
                       <div className="min-w-0">
                         <div className="flex items-center gap-3">
-                          <h2 className="text-xl font-black text-slate-900 dark:text-slate-100 tracking-tight">{selectedFabric.name}</h2>
+                          <h2 className="text-xl font-black text-slate-900 dark:text-[#e3e3e3] tracking-tight">{selectedFabric.name}</h2>
                           <span className="px-3 py-1 rounded-full text-xs font-bold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60">
                             الوحدة: {selectedFabric.unit}
                           </span>
                         </div>
                         {selectedFabric.description && (
-                          <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">{selectedFabric.description}</p>
+                          <p className="text-slate-500 dark:text-[#9aa0a6] text-sm mt-1">{selectedFabric.description}</p>
                         )}
                       </div>
 
-                      <div className="flex items-center gap-4 text-xs font-bold text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/70 px-4 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800">
+                      <div className="flex items-center gap-4 text-xs font-bold text-slate-600 dark:text-[#c4c7c5] bg-slate-50 dark:bg-[#28292c]/80 px-4 py-2.5 rounded-2xl border border-slate-200 dark:border-[#3c4043]">
                         <div>
                           <span className="text-slate-400 block text-[10px]">عدد الألوان المسجلة</span>
-                          <span className="text-base text-slate-900 dark:text-slate-100 font-extrabold">{colorsForSelected.length}</span>
+                          <span className="text-base text-slate-900 dark:text-[#e3e3e3] font-extrabold">{colorsForSelected.length}</span>
                         </div>
-                        <div className="border-s border-slate-200 dark:border-slate-800 ps-4">
+                        <div className="border-s border-slate-200 dark:border-[#3c4043] ps-4">
                           <span className="text-slate-400 block text-[10px]">إجمالي الرصيد الفعلي</span>
                           <span className="text-base text-blue-600 dark:text-blue-400 font-extrabold">
                             {colorsForSelected.reduce((sum, c) => sum + c.quantity, 0).toFixed(1)}{' '}
                             {selectedFabric.unit}
                           </span>
                         </div>
-                        <div className="border-s border-slate-200 dark:border-slate-800 ps-4">
+                        <div className="border-s border-slate-200 dark:border-[#3c4043] ps-4">
                           <span className="text-slate-400 block text-[10px]">المحجوز للتصميم</span>
                           <span className="text-base text-amber-600 dark:text-amber-400 font-extrabold">
                             {colorsForSelected.reduce((sum, c) => sum + c.reserved_quantity, 0).toFixed(1)}{' '}
@@ -2479,7 +2480,7 @@ export const WarehouseView: React.FC = () => {
                       </div>
                     </div>
                   ) : (
-                    <div className="bg-white dark:bg-slate-900 rounded-3xl p-8 text-center text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800">
+                    <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-8 text-center text-slate-500 dark:text-[#9aa0a6] border border-slate-200 dark:border-[#3c4043]">
                       لم يتم تسجيل أي خامات بالمخزن بعد.
                     </div>
                   )}
@@ -2492,7 +2493,7 @@ export const WarehouseView: React.FC = () => {
                           fabrics.find((f) => f.id === color.fabric_id) ||
                           selectedFabric ||
                           ({ id: color.fabric_id, name: 'خامة', unit: 'كيلو' } as Fabric);
-                        const availableQty = Number((color.quantity - color.reserved_quantity).toFixed(2));
+                        const availableQty = Number((color.quantity - color.reserved_quantity).toFixed(3));
                         const isLow = availableQty < minThreshold;
                         const resolvedSupplier = resolveColorSupplier(color);
                         const currentSupplier =
@@ -2509,8 +2510,8 @@ export const WarehouseView: React.FC = () => {
                             key={color.id}
                             className={`rounded-3xl transition overflow-hidden text-center flex flex-col justify-between relative ${
                               isLow
-                                ? 'bg-white dark:bg-slate-900 border-2 border-amber-300 dark:border-amber-800/60 border-s-8 border-s-amber-500 shadow-md hover:shadow-lg ring-2 ring-amber-400/20'
-                                : 'bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs hover:shadow-md'
+                                ? 'bg-white dark:bg-[#1e1f20] border-2 border-amber-300 dark:border-amber-800/60 border-s-8 border-s-amber-500 shadow-md hover:shadow-lg ring-2 ring-amber-400/20'
+                                : 'bg-white dark:bg-[#1e1f20] border border-slate-200/80 dark:border-[#3c4043] shadow-xs hover:shadow-md'
                             }`}
                           >
                             {/* Visual Warning Banner on Card Top */}
@@ -2539,14 +2540,14 @@ export const WarehouseView: React.FC = () => {
 
                             {/* Color Swatch Header */}
                             <div
-                              className="h-28 w-full border-b border-slate-100 dark:border-slate-800 flex items-center justify-center relative shadow-inner"
+                              className="h-28 w-full border-b border-slate-100 dark:border-[#3c4043] flex items-center justify-center relative shadow-inner"
                               style={{ backgroundColor: color.hex_code || '#f1f5f9' }}
                             >
                               <span className="bg-black/40 backdrop-blur-xs text-white text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full">
                                 {color.hex_code || '#N/A'}
                               </span>
                               {(currentFabricId === 'all' || (hasActiveAdvancedFilters && searchAllFabrics)) && (
-                                <span className="absolute top-2.5 start-2.5 bg-white/90 dark:bg-slate-900/90 text-slate-900 dark:text-slate-100 text-[10px] font-black px-2.5 py-0.5 rounded-full shadow-2xs">
+                                <span className="absolute top-2.5 start-2.5 bg-white/90 dark:bg-[#1e1f20]/90 text-slate-900 dark:text-[#e3e3e3] text-[10px] font-black px-2.5 py-0.5 rounded-full shadow-2xs">
                                   {colorFabric?.name}
                                 </span>
                               )}
@@ -2566,7 +2567,7 @@ export const WarehouseView: React.FC = () => {
                                 <button
                                   type="button"
                                   onClick={() => handleOpenEditColor(color)}
-                                  className="absolute top-2 end-2 w-8 h-8 rounded-full bg-white/90 dark:bg-slate-900/90 hover:bg-white dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 shadow-sm flex items-center justify-center transition cursor-pointer"
+                                  className="absolute top-2 end-2 w-8 h-8 rounded-full bg-white/90 dark:bg-[#1e1f20]/90 hover:bg-white dark:hover:bg-[#28292c] text-slate-800 dark:text-[#e3e3e3] shadow-sm flex items-center justify-center transition cursor-pointer"
                                   title="تعديل بيانات اللون (الكود / الاسم / الدرجة / السعر)"
                                   aria-label={`تعديل بيانات اللون ${color.color_code}`}
                                 >
@@ -2578,10 +2579,10 @@ export const WarehouseView: React.FC = () => {
                             {/* Card Body */}
                             <div className="p-5 flex flex-col justify-between flex-grow">
                               <div>
-                                <h4 className="font-extrabold text-lg text-slate-900 dark:text-slate-100 mb-1 flex items-center justify-center gap-2">
+                                <h4 className="font-extrabold text-lg text-slate-900 dark:text-[#e3e3e3] mb-1 flex items-center justify-center gap-2">
                                   <span>{color.color_code}</span>
                                   {color.color_name && (
-                                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                                    <span className="text-xs font-semibold text-slate-500 dark:text-[#9aa0a6]">
                                       ({color.color_name})
                                     </span>
                                   )}
@@ -2589,10 +2590,10 @@ export const WarehouseView: React.FC = () => {
 
                                 {/* Total Quantity */}
                                 <div className="my-2">
-                                  <span className="text-3xl font-black text-blue-600 dark:text-blue-400 tracking-tight">
-                                    {color.quantity}
+                                  <span className="text-3xl font-black text-blue-600 dark:text-blue-400 tracking-tight tabular-nums">
+                                    {toLatinDigits(Number(color.quantity || 0).toLocaleString('en-US', { maximumFractionDigits: 3 }))}
                                   </span>
-                                  <span className="text-xs text-slate-500 dark:text-slate-400 ms-1 font-bold">
+                                  <span className="text-xs text-slate-500 dark:text-[#9aa0a6] ms-1 font-bold">
                                     {colorFabric?.unit || 'كيلو'} (فعلي كلي)
                                   </span>
                                 </div>
@@ -2600,7 +2601,7 @@ export const WarehouseView: React.FC = () => {
                                 {/* Available for design badge */}
                                 <div className="mb-4">
                                   <span
-                                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-extrabold border ${
+                                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-extrabold border tabular-nums ${
                                       isLow
                                         ? 'bg-amber-100 dark:bg-amber-950/50 text-amber-950 dark:text-amber-200 border-amber-300 dark:border-amber-800/60 font-black'
                                         : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
@@ -2608,18 +2609,18 @@ export const WarehouseView: React.FC = () => {
                                   >
                                     {isLow && <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />}
                                     <span>
-                                      متاح للتصميم: {availableQty} {colorFabric?.unit || 'كيلو'}
+                                      متاح للتصميم: {toLatinDigits(availableQty.toLocaleString('en-US', { maximumFractionDigits: 3 }))} {colorFabric?.unit || 'كيلو'}
                                     </span>
                                   </span>
                                   {color.reserved_quantity > 0 && (
-                                    <span className="block text-[11px] text-amber-600 dark:text-amber-400 mt-1 font-medium">
-                                      (محجوز لموديلات بالتصميم: {color.reserved_quantity} {colorFabric?.unit})
+                                    <span className="block text-[11px] text-amber-600 dark:text-amber-400 mt-1 font-medium tabular-nums">
+                                      (محجوز لموديلات بالتصميم: {toLatinDigits(Number(color.reserved_quantity || 0).toLocaleString('en-US', { maximumFractionDigits: 3 }))} {colorFabric?.unit})
                                     </span>
                                   )}
                                 </div>
 
                                 {/* Supplier Badge (المورد المرتبط بالخامة/حركة التوريد) */}
-                                <div className="mb-3 flex items-center justify-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300 bg-indigo-50/60 dark:bg-indigo-950/40 py-1.5 px-3 rounded-xl border border-indigo-100 dark:border-indigo-800/60">
+                                <div className="mb-3 flex items-center justify-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-[#c4c7c5] bg-indigo-50/60 dark:bg-indigo-950/40 py-1.5 px-3 rounded-xl border border-indigo-100 dark:border-indigo-800/60">
                                   <Tag className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
                                   <span className="truncate">
                                     المورد:{' '}
@@ -2631,11 +2632,11 @@ export const WarehouseView: React.FC = () => {
 
                                 {/* Price per unit - Restricted by Permission */}
                                 {canViewFabricPrices() && (
-                                  <div className="mb-4 flex items-center justify-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-semibold bg-slate-50 dark:bg-slate-800/70 py-1.5 px-3 rounded-xl border border-slate-200 dark:border-slate-800">
+                                  <div className="mb-4 flex items-center justify-center gap-1.5 text-xs text-slate-500 dark:text-[#9aa0a6] font-semibold bg-slate-50 dark:bg-[#28292c]/80 py-1.5 px-3 rounded-xl border border-slate-200 dark:border-[#3c4043]">
                                     <Coins className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                                     <span>
                                       السعر:{' '}
-                                      <strong className="text-slate-800 dark:text-slate-100">{color.price_per_unit || 0}</strong>{' '}
+                                      <strong className="text-slate-800 dark:text-[#e3e3e3]">{color.price_per_unit || 0}</strong>{' '}
                                       ج.م / {colorFabric?.unit}
                                     </span>
                                     {canEditFabricPrices() && (
@@ -2678,7 +2679,7 @@ export const WarehouseView: React.FC = () => {
                                     <button
                                       type="button"
                                       onClick={() => handleOpenTransaction(color.id)}
-                                      className="flex-1 py-2 px-3 rounded-full border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+                                      className="flex-1 py-2 px-3 rounded-full border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-100 dark:hover:bg-[#28292c] font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
                                     >
                                       <ArrowUpDown className="w-3.5 h-3.5" />
                                       <span>صرف / إضافة</span>
@@ -2706,7 +2707,7 @@ export const WarehouseView: React.FC = () => {
                                   <button
                                     type="button"
                                     onClick={() => handleOpenTransaction(color.id)}
-                                    className="w-full py-2.5 px-4 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs transition flex items-center justify-center gap-2 cursor-pointer"
+                                    className="w-full py-2.5 px-4 rounded-full bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] font-bold text-xs transition flex items-center justify-center gap-2 cursor-pointer"
                                   >
                                     <ArrowUpDown className="w-3.5 h-3.5" />
                                     <span>صرف / إضافة</span>
@@ -2718,11 +2719,11 @@ export const WarehouseView: React.FC = () => {
                         );
                       })
                     ) : (
-                      <div className="col-span-full py-12 text-center bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-6 text-slate-400">
+                      <div className="col-span-full py-12 text-center bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/80 dark:border-[#3c4043] p-6 text-slate-400">
                         <Package className="w-12 h-12 mx-auto mb-2 text-slate-300" />
                         {hasActiveAdvancedFilters ? (
                           <>
-                            <p className="font-semibold text-slate-600 dark:text-slate-300">
+                            <p className="font-semibold text-slate-600 dark:text-[#c4c7c5]">
                               لا توجد أقمشة أو ألوان مطابقة لفلاتر البحث المحددة.
                             </p>
                             <button
@@ -2735,7 +2736,7 @@ export const WarehouseView: React.FC = () => {
                           </>
                         ) : (
                           <>
-                            <p className="font-semibold text-slate-600 dark:text-slate-300">لا توجد ألوان مسجلة لهذه الخامة حالياً.</p>
+                            <p className="font-semibold text-slate-600 dark:text-[#c4c7c5]">لا توجد ألوان مسجلة لهذه الخامة حالياً.</p>
                             <p className="text-xs text-slate-400 mt-1">
                               اضغط على زر "+ استلام قماش" لإضافة رولات وألوان جديدة.
                             </p>
@@ -2752,13 +2753,13 @@ export const WarehouseView: React.FC = () => {
 
           {/* Modal 1: Add Fabric / Receive Fabric (addModal) */}
           {showAddModal && (
-            <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-              <div className="bg-white dark:bg-slate-900 rounded-3xl w-[95vw] sm:w-full max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-100 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-150">
-                <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
-                  <h3 className="font-extrabold text-lg text-slate-900 dark:text-slate-100">إضافة خامة / استلام قماش</h3>
+            <div className="fixed inset-0 z-50 bg-slate-900/50 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+              <div className="bg-white dark:bg-[#1e1f20] rounded-3xl w-[95vw] sm:w-full max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-100 dark:border-[#3c4043] animate-in fade-in zoom-in-95 duration-150">
+                <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-[#3c4043]">
+                  <h3 className="font-extrabold text-lg text-slate-900 dark:text-[#e3e3e3]">إضافة خامة / استلام قماش</h3>
                   <button
                     onClick={() => setShowAddModal(false)}
-                    className="p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    className="p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-[#28292c]"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -2766,11 +2767,11 @@ export const WarehouseView: React.FC = () => {
 
                 <form onSubmit={handleAddSubmit} className="space-y-4 mt-4">
                   <div>
-                    <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">الخامة</label>
+                    <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">الخامة</label>
                     <select
                       value={addForm.fabricId}
                       onChange={(e) => setAddForm({ ...addForm, fabricId: e.target.value })}
-                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                     >
                       <option value="">-- اختر خامة موجودة أو اتركها فارغة لكتابة اسم جديد --</option>
                       {fabrics.map((f) => (
@@ -2782,7 +2783,7 @@ export const WarehouseView: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                       أو اكتب اسم خامة جديدة (لو مش في القائمة)
                     </label>
                     <input
@@ -2790,13 +2791,13 @@ export const WarehouseView: React.FC = () => {
                       value={addForm.newFabricName}
                       onChange={(e) => setAddForm({ ...addForm, newFabricName: e.target.value })}
                       placeholder="مثال: قطن تمشيط 100%"
-                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                     />
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                      <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                         الوحدة (للخامات الجديدة فقط)
                       </label>
                       <select
@@ -2804,7 +2805,7 @@ export const WarehouseView: React.FC = () => {
                         onChange={(e) =>
                           setAddForm({ ...addForm, unit: e.target.value as 'توب' | 'كيلو' | 'متر' })
                         }
-                        className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                        className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                       >
                         <option value="كيلو">كيلو</option>
                         <option value="متر">متر</option>
@@ -2813,11 +2814,11 @@ export const WarehouseView: React.FC = () => {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">المورد</label>
+                      <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">المورد</label>
                       <select
                         value={addForm.supplierId}
                         onChange={(e) => setAddForm({ ...addForm, supplierId: e.target.value })}
-                        className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                        className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                       >
                         <option value="">-- اختر المورد (اختياري) --</option>
                         {suppliers.map((s) => (
@@ -2829,54 +2830,54 @@ export const WarehouseView: React.FC = () => {
                     </div>
                   </div>
 
-                  <hr className="border-slate-100 dark:border-slate-800" />
+                  <hr className="border-slate-100 dark:border-[#3c4043]" />
 
                   <div className="grid grid-cols-12 gap-3">
                     <div className="col-span-5">
-                      <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">كود اللون *</label>
+                      <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">كود اللون *</label>
                       <input
                         type="text"
                         required
                         value={addForm.colorCode}
                         onChange={(e) => setAddForm({ ...addForm, colorCode: e.target.value })}
                         placeholder="مثال: C-101"
-                        className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                        className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                       />
                     </div>
                     <div className="col-span-5">
-                      <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">اسم اللون</label>
+                      <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">اسم اللون</label>
                       <input
                         type="text"
                         value={addForm.colorName}
                         onChange={(e) => setAddForm({ ...addForm, colorName: e.target.value })}
                         placeholder="مثال: أسود كربوني"
-                        className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                        className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                       />
                     </div>
                     <div className="col-span-2">
-                      <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">اللون</label>
+                      <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">اللون</label>
                       <input
                         type="color"
                         value={addForm.hexCode}
                         onChange={(e) => setAddForm({ ...addForm, hexCode: e.target.value })}
-                        className="w-full h-10 p-1 rounded-xl border border-slate-300 dark:border-slate-700 cursor-pointer text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                        className="w-full h-10 p-1 rounded-xl border border-slate-300 dark:border-[#3c4043] cursor-pointer text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                         title="اختر درجة اللون"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                       الكمية المستلمة *
                     </label>
                     <input
                       type="number"
-                      step="0.01"
-                      min="0.1"
+                      step="0.001"
+                      min="0.001"
                       required
                       value={addForm.quantity}
-                      onChange={(e) => setAddForm({ ...addForm, quantity: parseFloat(e.target.value) || 0 })}
-                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                      onChange={(e) => setAddForm({ ...addForm, quantity: parseFloat(toLatinDigits(e.target.value)) || 0 })}
+                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                       placeholder="الكمية المستلمة"
                     />
                   </div>
@@ -2897,17 +2898,17 @@ export const WarehouseView: React.FC = () => {
 
           {/* Modal 2: Stock Deduct / Add (transactionModal) */}
           {showTransactionModal && activeColor && (
-            <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-              <div className="bg-white dark:bg-slate-900 rounded-3xl w-[95vw] sm:w-full max-w-md max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-100 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-150">
-                <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
-                  <h3 className="font-extrabold text-base text-slate-900 dark:text-slate-100">
+            <div className="fixed inset-0 z-50 bg-slate-900/50 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+              <div className="bg-white dark:bg-[#1e1f20] rounded-3xl w-[95vw] sm:w-full max-w-md max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-100 dark:border-[#3c4043] animate-in fade-in zoom-in-95 duration-150">
+                <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-[#3c4043]">
+                  <h3 className="font-extrabold text-base text-slate-900 dark:text-[#e3e3e3]">
                     تحديث الكمية للون:{' '}
                     <span className="text-blue-600 dark:text-blue-400">{activeColor.color_code}</span>
                     {activeColor.color_name && <small className="text-slate-400 ms-1">({activeColor.color_name})</small>}
                   </h3>
                   <button
                     onClick={() => setShowTransactionModal(false)}
-                    className="p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    className="p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-[#28292c]"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -2915,13 +2916,13 @@ export const WarehouseView: React.FC = () => {
 
                 <form onSubmit={handleTransSubmit} className="space-y-4 mt-4">
                   <div>
-                    <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">نوع الحركة</label>
+                    <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">نوع الحركة</label>
                     <select
                       value={transForm.operation}
                       onChange={(e) =>
                         setTransForm({ ...transForm, operation: e.target.value as 'add' | 'deduct' })
                       }
-                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                     >
                       <option value="deduct">صرف للمقص / استعواض (-)</option>
                       <option value="add">إضافة / مرتجع (+)</option>
@@ -2929,7 +2930,7 @@ export const WarehouseView: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                       كود الموديل (رايح / جاي لمين؟)
                     </label>
                     <input
@@ -2937,33 +2938,33 @@ export const WarehouseView: React.FC = () => {
                       value={transForm.modelCodeRef}
                       onChange={(e) => setTransForm({ ...transForm, modelCodeRef: e.target.value })}
                       placeholder="مثال: M-101 أو إذن صيانة"
-                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                       الكمية ({activeColorFabric?.unit || selectedFabric?.unit || 'كيلو'})
                     </label>
                     <input
                       type="number"
-                      step="0.01"
-                      min="0.01"
+                      step="0.001"
+                      min="0.001"
                       required
                       value={transForm.amount}
-                      onChange={(e) => setTransForm({ ...transForm, amount: parseFloat(e.target.value) || 0 })}
-                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                      onChange={(e) => setTransForm({ ...transForm, amount: parseFloat(toLatinDigits(e.target.value)) || 0 })}
+                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                       placeholder="أدخل الكمية"
                     />
                     {transForm.operation === 'deduct' && (
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">
+                      <span className="text-[11px] text-slate-500 dark:text-[#9aa0a6] mt-1 block">
                         الرصيد الفعلي الحالي بالمخزن: {activeColor.quantity} {activeColorFabric?.unit || selectedFabric?.unit || 'كيلو'}
                       </span>
                     )}
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                       ملاحظات أو سبب الحركة
                     </label>
                     <textarea
@@ -2971,7 +2972,7 @@ export const WarehouseView: React.FC = () => {
                       value={transForm.notes}
                       onChange={(e) => setTransForm({ ...transForm, notes: e.target.value })}
                       placeholder="اكتب أسباب الصرف أو المرتجع..."
-                      className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                      className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                     ></textarea>
                   </div>
 
@@ -2991,16 +2992,16 @@ export const WarehouseView: React.FC = () => {
 
           {/* Modal: Edit Fabric Color Details (تعديل كود/اسم/درجة/سعر اللون) */}
           {editingColor && (
-            <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-              <div className="bg-white dark:bg-slate-900 rounded-3xl w-[95vw] sm:w-full max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-100 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-150">
-                <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
+            <div className="fixed inset-0 z-50 bg-slate-900/50 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+              <div className="bg-white dark:bg-[#1e1f20] rounded-3xl w-[95vw] sm:w-full max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-100 dark:border-[#3c4043] animate-in fade-in zoom-in-95 duration-150">
+                <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-[#3c4043]">
                   <div className="flex items-center gap-2.5">
                     <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
                       <Pencil className="w-4 h-4" />
                     </div>
                     <div>
-                      <h3 className="font-extrabold text-base text-slate-900 dark:text-slate-100">تعديل بيانات اللون</h3>
-                      <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                      <h3 className="font-extrabold text-base text-slate-900 dark:text-[#e3e3e3]">تعديل بيانات اللون</h3>
+                      <span className="block text-[11px] text-slate-500 dark:text-[#9aa0a6]">
                         الخامة:{' '}
                         {fabrics.find((f) => f.id === editingColor.fabric_id)?.name || 'خامة غير محددة'}
                       </span>
@@ -3009,7 +3010,7 @@ export const WarehouseView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setEditingColor(null)}
-                    className="p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    className="p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-[#28292c] cursor-pointer"
                     aria-label="إغلاق"
                   >
                     <X className="w-5 h-5" />
@@ -3019,7 +3020,7 @@ export const WarehouseView: React.FC = () => {
                 <form onSubmit={handleEditColorSubmit} className="space-y-4 mt-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">كود اللون *</label>
+                      <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">كود اللون *</label>
                       <input
                         type="text"
                         required
@@ -3028,11 +3029,11 @@ export const WarehouseView: React.FC = () => {
                           setEditColorForm({ ...editColorForm, color_code: e.target.value })
                         }
                         placeholder="مثال: C-101"
-                        className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-bold focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                        className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-sm font-bold focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">اسم اللون</label>
+                      <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">اسم اللون</label>
                       <input
                         type="text"
                         value={editColorForm.color_name}
@@ -3040,13 +3041,13 @@ export const WarehouseView: React.FC = () => {
                           setEditColorForm({ ...editColorForm, color_name: e.target.value })
                         }
                         placeholder="مثال: كحلي"
-                        className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                        className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                       درجة اللون (Hex Code)
                     </label>
                     <div className="flex items-center gap-2">
@@ -3061,7 +3062,7 @@ export const WarehouseView: React.FC = () => {
                           setEditColorForm({ ...editColorForm, hex_code: e.target.value })
                         }
                         title="اختر درجة اللون"
-                        className="w-12 h-11 p-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 cursor-pointer shrink-0 text-slate-900 dark:text-slate-100"
+                        className="w-12 h-11 p-1 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] cursor-pointer shrink-0 text-slate-900 dark:text-[#e3e3e3]"
                       />
                       <input
                         type="text"
@@ -3073,20 +3074,20 @@ export const WarehouseView: React.FC = () => {
                           setEditColorForm({ ...editColorForm, hex_code: e.target.value })
                         }
                         placeholder="#3b82f6"
-                        className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-mono font-bold focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                        className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-sm font-mono font-bold focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                       />
                     </div>
                     {/* معاينة حية للدرجة */}
                     <div className="mt-2 flex items-center gap-2">
                       <span
-                        className="w-full h-9 rounded-xl border border-slate-300 dark:border-slate-700 shadow-inner"
+                        className="w-full h-9 rounded-xl border border-slate-300 dark:border-[#3c4043] shadow-inner"
                         style={{
                           backgroundColor: /^#[0-9A-Fa-f]{6}$/.test(editColorForm.hex_code)
                             ? editColorForm.hex_code
                             : '#e2e8f0'
                         }}
                       />
-                      <span className="text-[11px] font-mono font-bold text-slate-500 dark:text-slate-400 shrink-0">
+                      <span className="text-[11px] font-mono font-bold text-slate-500 dark:text-[#9aa0a6] shrink-0">
                         {/^#[0-9A-Fa-f]{6}$/.test(editColorForm.hex_code)
                           ? editColorForm.hex_code
                           : '#N/A'}
@@ -3097,7 +3098,7 @@ export const WarehouseView: React.FC = () => {
                   {/* السعر متاح فقط لمن يملك صلاحية تعديل أسعار الأقمشة */}
                   {canEditFabricPrices() && (
                     <div>
-                      <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                      <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                         سعر الوحدة (ج.م /{' '}
                         {fabrics.find((f) => f.id === editingColor.fabric_id)?.unit || 'كيلو'})
                       </label>
@@ -3111,7 +3112,7 @@ export const WarehouseView: React.FC = () => {
                           onChange={(e) =>
                             setEditColorForm({ ...editColorForm, price_per_unit: e.target.value })
                           }
-                          className="w-full ps-10 pe-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-bold focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                          className="w-full ps-10 pe-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-sm font-bold focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                           placeholder="0.00"
                         />
                       </div>
@@ -3128,7 +3129,7 @@ export const WarehouseView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setEditingColor(null)}
-                      className="px-5 py-3 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-sm transition cursor-pointer"
+                      className="px-5 py-3 rounded-full bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] font-bold text-sm transition cursor-pointer"
                     >
                       إلغاء
                     </button>
@@ -3141,23 +3142,23 @@ export const WarehouseView: React.FC = () => {
           {/* Modal 3: Transaction History Drawer */}
           {showHistoryModal && (
             <div
-              className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+              className="fixed inset-0 z-50 bg-slate-900/50 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
               onClick={() => setShowHistoryModal(false)}
             >
               <div
-                className="bg-white dark:bg-slate-900 rounded-3xl w-[95vw] sm:w-full max-w-5xl p-4 sm:p-6 shadow-2xl border border-slate-100 dark:border-slate-800 max-h-[90vh] flex flex-col overflow-hidden"
+                className="bg-white dark:bg-[#1e1f20] rounded-3xl w-[95vw] sm:w-full max-w-5xl p-4 sm:p-6 shadow-2xl border border-slate-100 dark:border-[#3c4043] max-h-[90vh] flex flex-col overflow-hidden"
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
+                <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-[#3c4043]">
                   <div className="flex items-center gap-2">
                     <History className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-                    <h3 className="font-extrabold text-lg text-slate-900 dark:text-slate-100">
+                    <h3 className="font-extrabold text-lg text-slate-900 dark:text-[#e3e3e3]">
                       سجل حركات المخزن ({filteredHistoryTransactions.length})
                     </h3>
                   </div>
                   <button
                     onClick={() => setShowHistoryModal(false)}
-                    className="p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    className="p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-[#28292c] cursor-pointer"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -3172,13 +3173,13 @@ export const WarehouseView: React.FC = () => {
                       value={historySearch}
                       onChange={(e) => setHistorySearch(e.target.value)}
                       placeholder="بحث بالموديل، اللون، القماش، المورد، أو الملاحظات..."
-                      className="w-full ps-8 pe-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 text-slate-900 dark:text-slate-100"
+                      className="w-full ps-8 pe-3 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 text-slate-900 dark:text-[#e3e3e3]"
                     />
                   </div>
                   <select
                     value={historyMovementFilter}
                     onChange={(e) => setHistoryMovementFilter(e.target.value as MovementFilterKey)}
-                    className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                    className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-700 dark:text-[#e3e3e3] cursor-pointer"
                   >
                     <option value="all">كل الحركات</option>
                     <option value="add">توريد / إضافة</option>
@@ -3189,7 +3190,7 @@ export const WarehouseView: React.FC = () => {
                   <select
                     value={historyPeriodFilter}
                     onChange={(e) => setHistoryPeriodFilter(e.target.value as PeriodFilterKey)}
-                    className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                    className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-700 dark:text-[#e3e3e3] cursor-pointer"
                   >
                     <option value="all">كل الفترات</option>
                     <option value="today">اليوم</option>
@@ -3200,7 +3201,7 @@ export const WarehouseView: React.FC = () => {
                   <select
                     value={historySupplierFilter}
                     onChange={(e) => setHistorySupplierFilter(e.target.value)}
-                    className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                    className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-700 dark:text-[#e3e3e3] cursor-pointer"
                   >
                     <option value="">كل الموردين</option>
                     {suppliers.map((s) => (
@@ -3212,7 +3213,7 @@ export const WarehouseView: React.FC = () => {
                   <select
                     value={historyModelFilter}
                     onChange={(e) => setHistoryModelFilter(e.target.value)}
-                    className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                    className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-700 dark:text-[#e3e3e3] cursor-pointer"
                   >
                     <option value="">كل الموديلات</option>
                     {auditModelOptions.map((code) => (
@@ -3248,7 +3249,7 @@ export const WarehouseView: React.FC = () => {
 
                 <div className="overflow-auto mt-3 flex-grow">
                   <table className="w-full text-xs text-start">
-                    <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-800">
+                    <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] font-bold border-b border-slate-200 dark:border-[#3c4043]">
                       <tr>
                         <th className="px-4 py-3">التاريخ والوقت</th>
                         <th className="px-4 py-3">النوع</th>
@@ -3258,7 +3259,7 @@ export const WarehouseView: React.FC = () => {
                         <th className="px-4 py-3">ملاحظات</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
                       {filteredHistoryTransactions.length > 0 ? (
                         filteredHistoryTransactions.map((tr) => {
                           const color = fabricColors.find((c) => c.id === tr.color_id);
@@ -3282,22 +3283,22 @@ export const WarehouseView: React.FC = () => {
                                 : '- صرف للمقص';
 
                           return (
-                            <tr key={tr.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition">
-                              <td className="px-4 py-3 text-slate-500 dark:text-slate-400 font-mono">{tr.timestamp}</td>
+                            <tr key={tr.id} className="hover:bg-slate-50 dark:hover:bg-[#28292c]/80 transition">
+                              <td className="px-4 py-3 text-slate-500 dark:text-[#9aa0a6] font-mono">{tr.timestamp}</td>
                               <td className="px-4 py-3">
                                 <span className={`px-2.5 py-0.5 rounded-full font-bold ${badgeClass}`}>
                                   {badgeLabel}
                                 </span>
                               </td>
-                              <td className="px-4 py-3 font-bold text-slate-900 dark:text-slate-100">
+                              <td className="px-4 py-3 font-bold text-slate-900 dark:text-[#e3e3e3]">
                                 <div>{color?.color_code || 'غير معروف'}</div>
                                 {fab && <div className="text-[10px] text-slate-400 font-normal">{fab.name}</div>}
                               </td>
-                              <td className="px-4 py-3 font-extrabold text-slate-900 dark:text-slate-100">{tr.amount}</td>
+                              <td className="px-4 py-3 font-extrabold text-slate-900 dark:text-[#e3e3e3]">{tr.amount}</td>
                               <td className="px-4 py-3 font-semibold text-blue-700 dark:text-blue-300">
                                 {tr.model_code_ref || '-'}
                               </td>
-                              <td className="px-4 py-3 text-slate-500 dark:text-slate-400 max-w-xs truncate" title={tr.notes || ''}>
+                              <td className="px-4 py-3 text-slate-500 dark:text-[#9aa0a6] max-w-xs truncate" title={tr.notes || ''}>
                                 {tr.notes || '-'}
                               </td>
                             </tr>
@@ -3314,10 +3315,10 @@ export const WarehouseView: React.FC = () => {
                   </table>
                 </div>
 
-                <div className="pt-4 border-t border-slate-100 dark:border-slate-800 mt-4 text-end">
+                <div className="pt-4 border-t border-slate-100 dark:border-[#3c4043] mt-4 text-end">
                   <button
                     onClick={() => setShowHistoryModal(false)}
-                    className="px-6 py-2 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs cursor-pointer"
+                    className="px-6 py-2 rounded-full bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] font-bold text-xs cursor-pointer"
                   >
                     إغلاق السجل
                   </button>
@@ -3328,23 +3329,23 @@ export const WarehouseView: React.FC = () => {
 
           {/* Modal 4: Reorder Fabric Modal */}
           {reorderModalItem && (
-            <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-              <div className="bg-white dark:bg-slate-900 rounded-3xl w-[95vw] sm:w-full max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-amber-300 dark:border-amber-800/60 animate-in fade-in zoom-in-95 duration-150 space-y-4">
+            <div className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+              <div className="bg-white dark:bg-[#1e1f20] rounded-3xl w-[95vw] sm:w-full max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-amber-300 dark:border-amber-800/60 animate-in fade-in zoom-in-95 duration-150 space-y-4">
                 {/* Header */}
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+                <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#3c4043]">
                   <div className="flex items-center gap-2.5">
                     <div className="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center font-bold shadow-xs">
                       <ShoppingCart className="w-5 h-5" />
                     </div>
                     <div>
-                      <h3 className="font-extrabold text-base text-slate-900 dark:text-slate-100">إعادة طلب توريد قماش</h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">طلب دفعة جديدة لتغطية حد الأمان بالمخزن</p>
+                      <h3 className="font-extrabold text-base text-slate-900 dark:text-[#e3e3e3]">إعادة طلب توريد قماش</h3>
+                      <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">طلب دفعة جديدة لتغطية حد الأمان بالمخزن</p>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setReorderModalItem(null)}
-                    className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-[#28292c] cursor-pointer"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -3354,21 +3355,21 @@ export const WarehouseView: React.FC = () => {
                 <div className="bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-2xl p-4 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <span
-                      className="w-8 h-8 rounded-full border-2 border-white dark:border-slate-800 shadow-xs shrink-0"
+                      className="w-8 h-8 rounded-full border-2 border-white dark:border-[#3c4043] shadow-xs shrink-0"
                       style={{ backgroundColor: reorderModalItem.color.hex_code }}
                     />
                     <div>
-                      <h4 className="font-black text-sm text-slate-900 dark:text-slate-100">
+                      <h4 className="font-black text-sm text-slate-900 dark:text-[#e3e3e3]">
                         {reorderModalItem.fabric.name} - لون {reorderModalItem.color.color_code}
                       </h4>
-                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                      <span className="text-xs text-slate-500 dark:text-[#9aa0a6]">
                         {reorderModalItem.color.color_name || 'بدون اسم'}
                       </span>
                     </div>
                   </div>
 
                   <div className="text-end">
-                    <span className="text-xs text-slate-500 dark:text-slate-400 block">الرصيد المتاح حالياً</span>
+                    <span className="text-xs text-slate-500 dark:text-[#9aa0a6] block">الرصيد المتاح حالياً</span>
                     <span className="font-black text-rose-700 dark:text-rose-300 text-base">
                       {reorderModalItem.available} {reorderModalItem.fabric.unit}
                     </span>
@@ -3379,17 +3380,17 @@ export const WarehouseView: React.FC = () => {
                 </div>
 
                 {/* Supplier Contact Section */}
-                <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 space-y-2">
+                <div className="bg-slate-50 dark:bg-[#28292c]/80 border border-slate-200 dark:border-[#3c4043] rounded-2xl p-3.5 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-600 dark:text-slate-300">المورد المعتمد للخامة:</span>
-                    <span className="text-xs font-extrabold text-slate-900 dark:text-slate-100">
+                    <span className="text-xs font-bold text-slate-600 dark:text-[#c4c7c5]">المورد المعتمد للخامة:</span>
+                    <span className="text-xs font-extrabold text-slate-900 dark:text-[#e3e3e3]">
                       {reorderModalItem.supplier?.name || 'مورد عام'}
                     </span>
                   </div>
 
                   {reorderModalItem.supplier && (
                     <div className="flex items-center justify-between pt-1 gap-2 flex-wrap">
-                      <span className="text-xs font-mono font-bold text-slate-700 dark:text-slate-200">
+                      <span className="text-xs font-mono font-bold text-slate-700 dark:text-[#e3e3e3]">
                         {reorderModalItem.supplier.phone}
                       </span>
                       <div className="flex items-center gap-2">
@@ -3419,23 +3420,23 @@ export const WarehouseView: React.FC = () => {
                 <form onSubmit={handleConfirmReorderReceive} className="space-y-4">
                   <div className={`grid ${canViewFabricPrices() ? 'grid-cols-2' : 'grid-cols-1'} gap-3`}>
                     <div>
-                      <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                      <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                         الكمية المطلوبة ({reorderModalItem.fabric.unit}) *
                       </label>
                       <input
                         type="number"
-                        min="1"
-                        step="any"
+                        min="0.001"
+                        step="0.001"
                         value={reorderQty}
-                        onChange={(e) => setReorderQty(parseFloat(e.target.value) || 0)}
-                        className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-bold focus:ring-2 focus:ring-amber-500 focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                        onChange={(e) => setReorderQty(parseFloat(toLatinDigits(e.target.value)) || 0)}
+                        className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-sm font-bold focus:ring-2 focus:ring-amber-500 focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                         required
                       />
                     </div>
 
                     {canViewFabricPrices() && (
                       <div>
-                        <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                        <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                           سعر الوحدة التقديري (ج.م)
                         </label>
                         <input
@@ -3444,7 +3445,7 @@ export const WarehouseView: React.FC = () => {
                           step="any"
                           value={reorderModalItem.color.price_per_unit || 0}
                           readOnly
-                          className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-sm font-bold text-slate-600 dark:text-slate-300"
+                          className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-100 dark:bg-[#28292c] text-sm font-bold text-slate-600 dark:text-[#c4c7c5]"
                         />
                       </div>
                     )}
@@ -3461,7 +3462,7 @@ export const WarehouseView: React.FC = () => {
                   )}
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                       ملاحظات أو رقم إذن الطلبية
                     </label>
                     <input
@@ -3469,12 +3470,12 @@ export const WarehouseView: React.FC = () => {
                       value={reorderNotes}
                       onChange={(e) => setReorderNotes(e.target.value)}
                       placeholder="مثال: توريد دفعة إضافية - استلام عاجل"
-                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-sm focus:ring-2 focus:ring-amber-500 focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                     />
                   </div>
 
                   {/* Action Buttons */}
-                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row gap-2">
+                  <div className="pt-3 border-t border-slate-100 dark:border-[#3c4043] flex flex-col sm:flex-row gap-2">
                     {canCycleCount && (
                 <button
                   type="button"
@@ -3525,23 +3526,23 @@ export const WarehouseView: React.FC = () => {
           {/* PRINT INVENTORY REPORT MODAL — exact A4 final print sheet preview */}
           {showPrintInventoryModal && (
             <div
-              className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150"
+              className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs animate-in fade-in duration-150"
               onClick={() => setShowPrintInventoryModal(false)}
             >
               <div
-                className="bg-white dark:bg-slate-900 rounded-3xl w-[96vw] sm:w-full max-w-6xl h-[92vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden"
+                className="bg-white dark:bg-[#1e1f20] rounded-3xl w-[96vw] sm:w-full max-w-6xl h-[92vh] flex flex-col shadow-2xl border border-slate-200 dark:border-[#3c4043] overflow-hidden"
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 no-print bg-slate-50 dark:bg-slate-800/70 shrink-0">
+                <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-[#3c4043] flex flex-wrap items-center justify-between gap-2 no-print bg-slate-50 dark:bg-[#28292c]/80 shrink-0">
                   <div className="flex items-center gap-3">
                     <div className="p-2.5 rounded-2xl bg-indigo-600 text-white shadow-xs">
                       <Printer className="w-5 h-5" />
                     </div>
                     <div>
-                      <h3 className="font-extrabold text-base sm:text-lg text-slate-900 dark:text-slate-100">
+                      <h3 className="font-extrabold text-base sm:text-lg text-slate-900 dark:text-[#e3e3e3]">
                         معاينة تقرير جرد مخزن الأقمشة والخامات (مطابق للطباعة النهائية A4)
                       </h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                      <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
                         نفس تنسيق ورقة الطباعة النهائية بالضبط قبل إرسالها للطابعة
                       </p>
                     </div>
@@ -3551,14 +3552,14 @@ export const WarehouseView: React.FC = () => {
                     <button
                       type="button"
                       onClick={handlePrintFabricInventory}
-                      className="px-5 py-2.5 rounded-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-bold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+                      className="px-5 py-2.5 rounded-full bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] font-bold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer"
                     >
                       <Printer className="w-4 h-4" />
                       <span>طباعة التقرير (A4 أفقي)</span>
                     </button>
                     <button
                       onClick={() => setShowPrintInventoryModal(false)}
-                      className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-100 hover:bg-slate-200/50 dark:hover:bg-slate-700 transition cursor-pointer"
+                      className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-[#e3e3e3] hover:bg-slate-200/50 dark:hover:bg-[#323438] transition cursor-pointer"
                     >
                       <X className="w-5 h-5" />
                     </button>
@@ -3572,7 +3573,7 @@ export const WarehouseView: React.FC = () => {
                     ...buildFabricInventoryPrintOptions(),
                     autoPrint: false
                   })}
-                  className="w-full flex-1 border-0 bg-slate-200/70 dark:bg-slate-700"
+                  className="w-full flex-1 border-0 bg-slate-200/70 dark:bg-[#323438]"
                 />
               </div>
             </div>

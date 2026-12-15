@@ -249,11 +249,11 @@ export const PenaltiesPanel: React.FC<{ employees: HREmployee[] }> = ({ employee
         ];
 
   return (
-    <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
-      <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3">
+    <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/80 dark:border-[#3c4043] shadow-xs overflow-hidden">
+      <div className="p-4 border-b border-slate-100 dark:border-[#3c4043] flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm font-black text-slate-900 dark:text-slate-100">الجزاءات والخصومات الإدارية</h2>
-          <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+          <h2 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">الجزاءات والخصومات الإدارية</h2>
+          <p className="text-[11px] font-bold text-slate-500 dark:text-[#9aa0a6] mt-0.5">
             جزاءات مسجلة يدوياً من الإدارة (أيام أو ساعات) وتُخصم في مسير مرتبات نفس الشهر.
           </p>
         </div>
@@ -267,7 +267,7 @@ export const PenaltiesPanel: React.FC<{ employees: HREmployee[] }> = ({ employee
         </button>
       </div>
 
-      <div className="p-4 bg-slate-50/60 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 grid grid-cols-1 md:grid-cols-3 gap-2">
+      <div className="p-4 bg-slate-50/60 dark:bg-[#28292c] border-b border-slate-100 dark:border-[#3c4043] grid grid-cols-1 md:grid-cols-3 gap-2">
         <input
           value={search}
           onChange={(event) => setSearch(event.target.value)}
@@ -294,8 +294,8 @@ export const PenaltiesPanel: React.FC<{ employees: HREmployee[] }> = ({ employee
         </select>
       </div>
 
-      <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 text-[11px] font-black text-slate-700 dark:text-slate-200">
+      <div className="px-4 py-3 border-b border-slate-100 dark:border-[#3c4043] flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-[#28292c]/80 border border-slate-200 dark:border-[#3c4043] text-[11px] font-black text-slate-700 dark:text-[#e3e3e3]">
           <Scale className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
           عدد الجزاءات: {filteredPenalties.length}
         </span>
@@ -313,16 +313,16 @@ export const PenaltiesPanel: React.FC<{ employees: HREmployee[] }> = ({ employee
         <div className="p-10 text-center text-xs font-bold text-slate-400">جاري التحميل...</div>
       ) : filteredPenalties.length === 0 ? (
         <div className="p-10 text-center">
-          <Scale className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
-          <p className="text-xs font-black text-slate-700 dark:text-slate-200">لا توجد جزاءات مسجلة لهذا الشهر</p>
-          <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-1">
+          <Scale className="w-8 h-8 mx-auto text-slate-300 dark:text-[#8e918f] mb-2" />
+          <p className="text-xs font-black text-slate-700 dark:text-[#e3e3e3]">لا توجد جزاءات مسجلة لهذا الشهر</p>
+          <p className="text-[11px] font-bold text-slate-500 dark:text-[#9aa0a6] mt-1">
             الخصومات التلقائية للتأخير والغياب تُحسب من سجل الحضور، أما هذا القسم فللجزاءات اليدوية.
           </p>
         </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
-            <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400">
+            <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6]">
               <tr>
                 <th className="text-right px-4 py-2.5 font-black whitespace-nowrap">التاريخ</th>
                 <th className="text-right px-4 py-2.5 font-black whitespace-nowrap">الموظف</th>
@@ -332,16 +332,16 @@ export const PenaltiesPanel: React.FC<{ employees: HREmployee[] }> = ({ employee
                 <th className="text-center px-4 py-2.5 font-black whitespace-nowrap">إجراءات</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
               {filteredPenalties.map((penalty) => {
                 const employee = employees.find((item) => item.id === penalty.employee_id);
                 return (
-                  <tr key={penalty.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/60">
-                    <td className="px-4 py-3 font-mono font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                  <tr key={penalty.id} className="hover:bg-slate-50/60 dark:hover:bg-[#28292c]/80">
+                    <td className="px-4 py-3 font-mono font-bold text-slate-700 dark:text-[#e3e3e3] whitespace-nowrap">
                       {penalty.date}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <p className="font-black text-slate-900 dark:text-slate-100">
+                      <p className="font-black text-slate-900 dark:text-[#e3e3e3]">
                         {penalty.employee_name || employee?.name || '-'}
                       </p>
                       <p className="font-bold text-[10px] text-slate-400 font-mono">
@@ -362,7 +362,7 @@ export const PenaltiesPanel: React.FC<{ employees: HREmployee[] }> = ({ employee
                     <td className="px-4 py-3 text-center font-mono font-black text-rose-600 dark:text-rose-400 whitespace-nowrap">
                       {Number(penalty.value) || 0}
                     </td>
-                    <td className="px-4 py-3 font-bold text-slate-600 dark:text-slate-300 max-w-[260px] truncate">
+                    <td className="px-4 py-3 font-bold text-slate-600 dark:text-[#c4c7c5] max-w-[260px] truncate">
                       {penalty.reason || '—'}
                     </td>
                     <td className="px-4 py-3">
@@ -476,7 +476,7 @@ export const PenaltiesPanel: React.FC<{ employees: HREmployee[] }> = ({ employee
                       className={`px-2 py-1 rounded-lg text-[10px] font-black border transition cursor-pointer ${
                         form.value === preset.value
                           ? 'bg-indigo-600 text-white border-indigo-600'
-                          : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                          : 'bg-white dark:bg-[#1e1f20] text-slate-600 dark:text-[#c4c7c5] border-slate-200 dark:border-[#3c4043] hover:bg-slate-50 dark:hover:bg-[#28292c]/80'
                       }`}
                     >
                       {preset.label}
@@ -511,7 +511,7 @@ export const PenaltiesPanel: React.FC<{ employees: HREmployee[] }> = ({ employee
               <button
                 type="button"
                 onClick={closeForm}
-                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-black hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-black hover:bg-slate-200 dark:hover:bg-[#323438] transition cursor-pointer"
               >
                 إلغاء
               </button>
@@ -562,7 +562,7 @@ export const PenaltiesPanel: React.FC<{ employees: HREmployee[] }> = ({ employee
                   setDeleteTarget(null);
                   setDeleteError('');
                 }}
-                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-black hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-black hover:bg-slate-200 dark:hover:bg-[#323438] transition cursor-pointer"
               >
                 إلغاء
               </button>
@@ -589,7 +589,7 @@ export const PenaltiesPanel: React.FC<{ employees: HREmployee[] }> = ({ employee
         >
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 text-[11px] font-black text-slate-700 dark:text-slate-200">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-[#28292c]/80 border border-slate-200 dark:border-[#3c4043] text-[11px] font-black text-slate-700 dark:text-[#e3e3e3]">
                 <Scale className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                 إجمالي الجزاءات: {historyPenalties.length}
               </span>
@@ -618,8 +618,8 @@ export const PenaltiesPanel: React.FC<{ employees: HREmployee[] }> = ({ employee
 
             {historyByMonth.length === 0 ? (
               <div className="p-8 text-center">
-                <Scale className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
-                <p className="text-xs font-black text-slate-700 dark:text-slate-200">لا توجد جزاءات مسجلة لهذا الموظف</p>
+                <Scale className="w-8 h-8 mx-auto text-slate-300 dark:text-[#8e918f] mb-2" />
+                <p className="text-xs font-black text-slate-700 dark:text-[#e3e3e3]">لا توجد جزاءات مسجلة لهذا الموظف</p>
               </div>
             ) : (
               <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-1">
@@ -631,16 +631,16 @@ export const PenaltiesPanel: React.FC<{ employees: HREmployee[] }> = ({ employee
                     .filter((item) => item.penalty_type === 'hours')
                     .reduce((sum, item) => sum + (Number(item.value) || 0), 0);
                   return (
-                    <div key={monthKey} className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
-                      <div className="px-3 py-2 bg-slate-50 dark:bg-slate-800/70 flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-[11px] font-black text-slate-800 dark:text-slate-100 font-mono">{monthKey}</p>
-                        <p className="text-[10px] font-black text-slate-500 dark:text-slate-400">
+                    <div key={monthKey} className="rounded-2xl border border-slate-200 dark:border-[#3c4043] overflow-hidden">
+                      <div className="px-3 py-2 bg-slate-50 dark:bg-[#28292c]/80 flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-[11px] font-black text-slate-800 dark:text-[#e3e3e3] font-mono">{monthKey}</p>
+                        <p className="text-[10px] font-black text-slate-500 dark:text-[#9aa0a6]">
                           {items.length} جزاء — {daysTotal} يوم — {hoursTotal} ساعة
                         </p>
                       </div>
                       <div className="overflow-x-auto">
                         <table className="w-full text-xs">
-                          <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400">
+                          <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6]">
                             <tr>
                               <th className="text-right px-3 py-2 font-black">التاريخ</th>
                               <th className="text-center px-3 py-2 font-black">النوع</th>
@@ -648,19 +648,19 @@ export const PenaltiesPanel: React.FC<{ employees: HREmployee[] }> = ({ employee
                               <th className="text-right px-3 py-2 font-black">السبب</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                          <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
                             {items.map((penalty) => (
                               <tr key={penalty.id}>
-                                <td className="px-3 py-2 font-mono font-bold text-slate-600 dark:text-slate-300">
+                                <td className="px-3 py-2 font-mono font-bold text-slate-600 dark:text-[#c4c7c5]">
                                   {penalty.date}
                                 </td>
-                                <td className="px-3 py-2 text-center font-bold text-slate-600 dark:text-slate-300">
+                                <td className="px-3 py-2 text-center font-bold text-slate-600 dark:text-[#c4c7c5]">
                                   {PENALTY_TYPE_LABELS[penalty.penalty_type] || penalty.penalty_type}
                                 </td>
                                 <td className="px-3 py-2 text-center font-mono font-black text-rose-600 dark:text-rose-400">
                                   {Number(penalty.value) || 0}
                                 </td>
-                                <td className="px-3 py-2 font-bold text-slate-600 dark:text-slate-300">
+                                <td className="px-3 py-2 font-bold text-slate-600 dark:text-[#c4c7c5]">
                                   {penalty.reason || '—'}
                                 </td>
                               </tr>

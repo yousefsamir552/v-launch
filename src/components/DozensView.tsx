@@ -381,17 +381,17 @@ export const DozensView: React.FC<DozensViewProps> = ({
   return (
     <div className="max-w-7xl mx-auto space-y-5 min-w-0 overflow-x-hidden">
       {/* Header */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] p-5 sm:p-6 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-3 min-w-0">
             <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/60 flex items-center justify-center shrink-0">
               <PackageCheck className="w-6 h-6" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-xl font-black text-slate-900 dark:text-slate-100">
+              <h2 className="text-xl font-black text-slate-900 dark:text-[#e3e3e3]">
                 قسم الدَست (تقفيل الدست والترحيل التلقائي)
               </h2>
-              <p className="text-[12px] text-slate-600 dark:text-slate-300 font-semibold mt-1 leading-relaxed">
+              <p className="text-[12px] text-slate-600 dark:text-[#c4c7c5] font-semibold mt-1 leading-relaxed">
                 إدخال الموديلات الجاهزة بعد التغليف، طباعة ورقة الدست بمصفوفة العد بعد المكن، وتسجيل دفعات الدست (12 قطعة/دستة) مع تغذية فورية لمخزن الإنتاج التام.
               </p>
             </div>
@@ -410,7 +410,7 @@ export const DozensView: React.FC<DozensViewProps> = ({
             <button
               type="button"
               onClick={() => fetchDashboard()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-black transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-black transition cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>تحديث</span>
@@ -420,7 +420,7 @@ export const DozensView: React.FC<DozensViewProps> = ({
       </div>
 
       {/* Search + Sort + Completed Toggle */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] p-4 shadow-sm">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative flex-grow min-w-[220px]">
             <Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3" />
@@ -429,7 +429,7 @@ export const DozensView: React.FC<DozensViewProps> = ({
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="بحث بكود الموديل، المصنع، أو الوصف..."
-              className="w-full ps-9 pe-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+              className="w-full ps-9 pe-3 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
             />
           </div>
           <SortBySelect
@@ -460,29 +460,29 @@ export const DozensView: React.FC<DozensViewProps> = ({
       )}
 
       {loading ? (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-12 text-center text-xs font-bold text-slate-500 dark:text-slate-400 shadow-sm">
+        <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] p-12 text-center text-xs font-bold text-slate-500 dark:text-[#9aa0a6] shadow-sm">
           جارٍ تحميل بيانات قسم الدست...
         </div>
       ) : effectiveShowCompleted ? (
         /* Completed / Previous Dozens Runs */
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-800/50">
+        <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] shadow-sm overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-200 dark:border-[#3c4043] flex items-center justify-between bg-slate-50/70 dark:bg-[#28292c]">
             <div className="flex items-center gap-2">
               <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-              <h3 className="font-black text-sm text-slate-900 dark:text-slate-100">
+              <h3 className="font-black text-sm text-slate-900 dark:text-[#e3e3e3]">
                 الموديلات السابقة المكتملة في الدست ({filteredCompleted.length})
               </h3>
             </div>
           </div>
 
           {filteredCompleted.length === 0 ? (
-            <div className="p-10 text-center text-xs font-bold text-slate-400 dark:text-slate-400">
+            <div className="p-10 text-center text-xs font-bold text-slate-400 dark:text-[#9aa0a6]">
               لا توجد موديلات مكتملة في الدست مطابقة للبحث.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-right">
-                <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-700">
+                <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] font-bold border-b border-slate-200 dark:border-[#3c4043]">
                   <tr>
                     <th className="px-4 py-3">تاريخ الدخول</th>
                     <th className="px-4 py-3">تاريخ الاكتمال</th>
@@ -493,10 +493,10 @@ export const DozensView: React.FC<DozensViewProps> = ({
                     <th className="px-4 py-3 text-center">إجراءات</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
                   {filteredCompleted.map((run) => (
-                    <tr key={run.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50">
-                      <td className="px-4 py-3 text-[11px] font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                    <tr key={run.id} className="hover:bg-slate-50/80 dark:hover:bg-[#28292c]/80">
+                      <td className="px-4 py-3 text-[11px] font-semibold text-slate-600 dark:text-[#c4c7c5] whitespace-nowrap">
                         {formatFullArabicDateTime(run.started_at, run.started_at_display)}
                       </td>
                       <td className="px-4 py-3 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
@@ -507,18 +507,18 @@ export const DozensView: React.FC<DozensViewProps> = ({
                           <ZoomableImage
                             src={run.model_image}
                             alt={run.model_code}
-                            className="w-10 h-10 rounded-xl object-contain bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-0.5 shrink-0"
+                            className="w-10 h-10 rounded-xl object-contain bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-0.5 shrink-0"
                           />
                           <div>
-                            <div className="font-black text-slate-900 dark:text-slate-100">{run.model_code}</div>
-                            <div className="text-[10px] text-slate-500 dark:text-slate-400">{run.model_description}</div>
+                            <div className="font-black text-slate-900 dark:text-[#e3e3e3]">{run.model_code}</div>
+                            <div className="text-[10px] text-slate-500 dark:text-[#9aa0a6]">{run.model_description}</div>
                           </div>
                         </div>
                       </td>
                       <td className="px-4 py-3 font-bold text-indigo-700 dark:text-indigo-300">
                         {run.factory_name || '—'}
                       </td>
-                      <td className="px-4 py-3 text-center font-black text-slate-800 dark:text-slate-100" dir="ltr">
+                      <td className="px-4 py-3 text-center font-black text-slate-800 dark:text-[#e3e3e3]" dir="ltr">
                         {toLatinDigits(run.actual_pieces.toLocaleString('en-US'))}
                       </td>
                       <td className="px-4 py-3 text-center">
@@ -532,14 +532,14 @@ export const DozensView: React.FC<DozensViewProps> = ({
                           <button
                             type="button"
                             onClick={() => openBatchModal(run)}
-                            className="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-[11px] transition cursor-pointer"
+                            className="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] font-bold text-[11px] transition cursor-pointer"
                           >
                             السجل ({run.logs.length})
                           </button>
                           <button
                             type="button"
                             onClick={() => handlePrintSheet(run)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-bold text-[11px] transition cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] font-bold text-[11px] transition cursor-pointer"
                           >
                             <Printer className="w-3.5 h-3.5" />
                             <span>طباعة</span>
@@ -556,17 +556,17 @@ export const DozensView: React.FC<DozensViewProps> = ({
       ) : (
         <>
           {/* SECTION 1: Ready for Dozens */}
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] shadow-sm p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-[#3c4043] pb-3">
               <div className="flex items-center gap-2">
                 <span className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 flex items-center justify-center font-black text-sm">
                   1
                 </span>
                 <div>
-                  <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">
+                  <h3 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
                     موديلات جاهزة للدَست ({filteredReady.length})
                   </h3>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400 font-semibold">
+                  <p className="text-[11px] text-slate-600 dark:text-[#9aa0a6] font-semibold">
                     اضغط على أي موديل لمراجعة تفاصيله وطباعة ورقة الدست أو إدخاله للتشغيل الفوري بالأسفل.
                   </p>
                 </div>
@@ -574,12 +574,12 @@ export const DozensView: React.FC<DozensViewProps> = ({
             </div>
 
             {filteredReady.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center">
-                <PackageCheck className="w-9 h-9 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
-                <p className="text-xs font-black text-slate-600 dark:text-slate-300">
+              <div className="rounded-2xl border border-dashed border-slate-300 dark:border-[#3c4043] p-8 text-center">
+                <PackageCheck className="w-9 h-9 text-slate-300 dark:text-[#8e918f] mx-auto mb-2" />
+                <p className="text-xs font-black text-slate-600 dark:text-[#c4c7c5]">
                   لا توجد موديلات جديدة في قائمة انتظار الدست حالياً
                 </p>
-                <p className="text-[11px] text-slate-400 dark:text-slate-400 mt-1">
+                <p className="text-[11px] text-slate-400 dark:text-[#9aa0a6] mt-1">
                   تظهر الموديلات هنا تلقائياً فور استلامها من مرحلة التعبئة والتغليف.
                 </p>
               </div>
@@ -598,10 +598,10 @@ export const DozensView: React.FC<DozensViewProps> = ({
                         className={`text-right rounded-2xl border p-3.5 transition cursor-pointer flex flex-col gap-2.5 shadow-sm ${
                           isSelected
                             ? 'border-indigo-600 dark:border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40 ring-2 ring-indigo-300 dark:ring-indigo-500/40'
-                            : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-300 dark:hover:border-indigo-500/50 hover:bg-slate-50/60 dark:hover:bg-slate-800/50'
+                            : 'border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] hover:border-indigo-300 dark:hover:border-indigo-500/50 hover:bg-slate-50/60 dark:hover:bg-[#28292c]/80'
                         }`}
                       >
-                        <div className="w-full h-28 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 overflow-hidden flex items-center justify-center p-1">
+                        <div className="w-full h-28 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200/80 dark:border-[#3c4043] overflow-hidden flex items-center justify-center p-1">
                           <img
                             src={item.model_image}
                             alt={item.model_code}
@@ -610,7 +610,7 @@ export const DozensView: React.FC<DozensViewProps> = ({
                         </div>
                         <div className="space-y-1">
                           <div className="flex items-center justify-between gap-1">
-                            <span className="font-black text-sm text-slate-900 dark:text-slate-100 truncate">
+                            <span className="font-black text-sm text-slate-900 dark:text-[#e3e3e3] truncate">
                               {item.model_code}
                             </span>
                             {item.factory_name && (
@@ -619,8 +619,8 @@ export const DozensView: React.FC<DozensViewProps> = ({
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                            الفعلي: <strong className="text-slate-900 dark:text-slate-100">{toLatinDigits(item.actual_pieces)}</strong> قطعة
+                          <div className="text-[11px] font-bold text-slate-600 dark:text-[#c4c7c5]">
+                            الفعلي: <strong className="text-slate-900 dark:text-[#e3e3e3]">{toLatinDigits(item.actual_pieces)}</strong> قطعة
                           </div>
                           <div className="text-[10px] font-black text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/60 rounded-xl px-2 py-0.5 text-center">
                             {formatDozensLabel(item.expected_dozens, item.expected_remainder_pieces)}
@@ -639,11 +639,11 @@ export const DozensView: React.FC<DozensViewProps> = ({
                         <ZoomableImage
                           src={selectedReadyModel.model_image}
                           alt={selectedReadyModel.model_code}
-                          className="w-20 h-20 rounded-xl object-contain bg-white dark:bg-slate-800/80 border border-indigo-200 dark:border-indigo-800/60 p-1 shrink-0"
+                          className="w-20 h-20 rounded-xl object-contain bg-white dark:bg-[#28292c] border border-indigo-200 dark:border-indigo-800/60 p-1 shrink-0"
                         />
                         <div className="min-w-0 space-y-1">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <h4 className="text-lg font-black text-slate-900 dark:text-slate-100">
+                            <h4 className="text-lg font-black text-slate-900 dark:text-[#e3e3e3]">
                               موديل {selectedReadyModel.model_code}
                             </h4>
                             {selectedReadyModel.factory_name && (
@@ -653,11 +653,11 @@ export const DozensView: React.FC<DozensViewProps> = ({
                               </span>
                             )}
                           </div>
-                          <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                          <p className="text-xs font-semibold text-slate-600 dark:text-[#c4c7c5]">
                             {selectedReadyModel.model_description || selectedReadyModel.model_type || '—'}
                           </p>
                           <div className="flex flex-wrap items-center gap-2 text-xs">
-                            <span className="px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold text-slate-800 dark:text-slate-200">
+                            <span className="px-2.5 py-1 rounded-xl bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] font-bold text-slate-800 dark:text-[#e3e3e3]">
                               العدد الفعلي بعد المكن:{' '}
                               <strong className="text-indigo-700 dark:text-indigo-300">
                                 {toLatinDigits(selectedReadyModel.actual_pieces.toLocaleString('en-US'))} قطعة
@@ -678,7 +678,7 @@ export const DozensView: React.FC<DozensViewProps> = ({
                         <button
                           type="button"
                           onClick={() => handlePrintSheet(selectedReadyModel)}
-                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-black text-xs shadow-sm transition cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] font-black text-xs shadow-sm transition cursor-pointer"
                         >
                           <Printer className="w-4 h-4" />
                           <span>🖨️ طباعة ورقة الدست</span>
@@ -703,9 +703,9 @@ export const DozensView: React.FC<DozensViewProps> = ({
                     {selectedReadyModel.after_sewing_matrix &&
                       selectedReadyModel.after_sewing_matrix.colors.length > 0 &&
                       selectedReadyModel.after_sewing_matrix.sizes.length > 0 && (
-                        <div className="overflow-x-auto rounded-xl border border-indigo-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                        <div className="overflow-x-auto rounded-xl border border-indigo-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20]">
                           <table className="w-full text-[11px] text-center">
-                            <thead className="bg-indigo-50 dark:bg-slate-800/80 text-indigo-900 dark:text-slate-200 font-black border-b border-indigo-200 dark:border-slate-700">
+                            <thead className="bg-indigo-50 dark:bg-[#28292c] text-indigo-900 dark:text-[#e3e3e3] font-black border-b border-indigo-200 dark:border-[#3c4043]">
                               <tr>
                                 <th className="px-3 py-1.5 text-right">اللون \ المقاس</th>
                                 {selectedReadyModel.after_sewing_matrix.sizes.map((sz) => (
@@ -716,10 +716,10 @@ export const DozensView: React.FC<DozensViewProps> = ({
                                 <th className="px-3 py-1.5">الإجمالي</th>
                               </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+                            <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70 text-slate-700 dark:text-[#c4c7c5]">
                               {selectedReadyModel.after_sewing_matrix.colors.map((c) => (
                                 <tr key={c}>
-                                  <td className="px-3 py-1.5 text-right font-bold text-slate-800 dark:text-slate-100">{c}</td>
+                                  <td className="px-3 py-1.5 text-right font-bold text-slate-800 dark:text-[#e3e3e3]">{c}</td>
                                   {selectedReadyModel.after_sewing_matrix!.sizes.map((sz) => (
                                     <td key={sz} className="px-2 py-1.5 font-mono" dir="ltr">
                                       {toLatinDigits(
@@ -745,17 +745,17 @@ export const DozensView: React.FC<DozensViewProps> = ({
           </div>
 
           {/* SECTION 2: In Progress */}
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-emerald-50/40 dark:bg-emerald-950/20">
+          <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] shadow-sm overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-[#3c4043] flex flex-wrap items-center justify-between gap-2 bg-emerald-50/40 dark:bg-emerald-950/20">
               <div className="flex items-center gap-2">
                 <span className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-black text-sm">
                   2
                 </span>
                 <div>
-                  <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">
+                  <h3 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
                     قيد التشغيل في الدست حالياً ({filteredInProgress.length})
                   </h3>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400 font-semibold">
+                  <p className="text-[11px] text-slate-600 dark:text-[#9aa0a6] font-semibold">
                     كل دستة تُسجّل هنا تُغذّي «مخزن الإنتاج التام» فوراً وتُحدّث العجز المتبقي تلقائياً.
                   </p>
                 </div>
@@ -763,13 +763,13 @@ export const DozensView: React.FC<DozensViewProps> = ({
             </div>
 
             {filteredInProgress.length === 0 ? (
-              <div className="p-10 text-center text-xs font-bold text-slate-400 dark:text-slate-400">
+              <div className="p-10 text-center text-xs font-bold text-slate-400 dark:text-[#9aa0a6]">
                 لا توجد موديلات قيد التشغيل في الدست حالياً. اختر موديلاً من القسم العلوي واضغط «إدخال لتصنيع الدست».
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-right">
-                  <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-700">
+                  <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] font-bold border-b border-slate-200 dark:border-[#3c4043]">
                     <tr>
                       <th className="px-3 py-3 whitespace-nowrap">تاريخ وساعة الدخول</th>
                       <th className="px-3 py-3">رقم الموديل</th>
@@ -782,15 +782,15 @@ export const DozensView: React.FC<DozensViewProps> = ({
                       <th className="px-3 py-3 text-center">إجراءات</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
                     {filteredInProgress.map((run) => {
                       const pct =
                         run.actual_pieces > 0
                           ? Math.min(100, Math.round((run.completed_pieces / run.actual_pieces) * 100))
                           : 0;
                       return (
-                        <tr key={run.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 align-middle">
-                          <td className="px-3 py-3 text-[11px] font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                        <tr key={run.id} className="hover:bg-slate-50/80 dark:hover:bg-[#28292c]/80 align-middle">
+                          <td className="px-3 py-3 text-[11px] font-bold text-slate-700 dark:text-[#c4c7c5] whitespace-nowrap">
                             <div className="flex items-center gap-1.5">
                               <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                               <span>{formatFullArabicDateTime(run.started_at, run.started_at_display)}</span>
@@ -801,9 +801,9 @@ export const DozensView: React.FC<DozensViewProps> = ({
                               <ZoomableImage
                                 src={run.model_image}
                                 alt={run.model_code}
-                                className="w-11 h-11 rounded-xl object-contain bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-0.5 shrink-0"
+                                className="w-11 h-11 rounded-xl object-contain bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-0.5 shrink-0"
                               />
-                              <span className="font-black text-sm text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                              <span className="font-black text-sm text-slate-900 dark:text-[#e3e3e3] whitespace-nowrap">
                                 {run.model_code}
                               </span>
                             </div>
@@ -817,10 +817,10 @@ export const DozensView: React.FC<DozensViewProps> = ({
                               <span className="text-slate-400">—</span>
                             )}
                           </td>
-                          <td className="px-3 py-3 text-slate-600 dark:text-slate-300 font-semibold max-w-[180px] truncate">
+                          <td className="px-3 py-3 text-slate-600 dark:text-[#c4c7c5] font-semibold max-w-[180px] truncate">
                             {run.model_description || run.model_type || '—'}
                           </td>
-                          <td className="px-3 py-3 text-center font-black text-slate-900 dark:text-slate-100 whitespace-nowrap" dir="ltr">
+                          <td className="px-3 py-3 text-center font-black text-slate-900 dark:text-[#e3e3e3] whitespace-nowrap" dir="ltr">
                             {toLatinDigits(run.actual_pieces.toLocaleString('en-US'))} قطعة
                           </td>
                           <td className="px-3 py-3 text-center font-extrabold text-indigo-800 dark:text-indigo-300 whitespace-nowrap">
@@ -831,13 +831,13 @@ export const DozensView: React.FC<DozensViewProps> = ({
                               <span className="font-black text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
                                 {formatDozensLabel(run.completed_dozens, run.completed_remainder_pieces)}
                               </span>
-                              <div className="w-24 h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                              <div className="w-24 h-1.5 bg-slate-100 dark:bg-[#28292c] rounded-full overflow-hidden">
                                 <div
                                   className="h-full bg-emerald-500 rounded-full"
                                   style={{ width: `${pct}%` }}
                                 />
                               </div>
-                              <span className="text-[10px] text-slate-500 dark:text-slate-400 font-bold" dir="ltr">
+                              <span className="text-[10px] text-slate-500 dark:text-[#9aa0a6] font-bold" dir="ltr">
                                 {toLatinDigits(`${run.completed_pieces} قطعة (${pct}%)`)}
                               </span>
                             </div>
@@ -867,7 +867,7 @@ export const DozensView: React.FC<DozensViewProps> = ({
                                 type="button"
                                 onClick={() => handlePrintSheet(run)}
                                 title="طباعة ورقة الدست"
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-bold text-[11px] transition cursor-pointer whitespace-nowrap"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] font-bold text-[11px] transition cursor-pointer whitespace-nowrap"
                               >
                                 <Printer className="w-3.5 h-3.5" />
                                 <span>ورقة الدست</span>
@@ -895,17 +895,17 @@ export const DozensView: React.FC<DozensViewProps> = ({
           </div>
 
           {/* SECTION 3: Temporarily Shelved */}
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-amber-200 dark:border-amber-800/60 shadow-sm overflow-hidden">
+          <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-amber-200 dark:border-amber-800/60 shadow-sm overflow-hidden">
             <div className="px-5 py-4 border-b border-amber-100 dark:border-amber-900/40 flex flex-wrap items-center justify-between gap-2 bg-amber-50/50 dark:bg-amber-950/25">
               <div className="flex items-center gap-2">
                 <span className="w-8 h-8 rounded-xl bg-amber-500 text-white flex items-center justify-center font-black text-sm">
                   3
                 </span>
                 <div>
-                  <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">
+                  <h3 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
                     المنزّلة مؤقتاً — عجز معلّق ({filteredShelved.length})
                   </h3>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400 font-semibold">
+                  <p className="text-[11px] text-slate-600 dark:text-[#9aa0a6] font-semibold">
                     الموديلات التي تم تنزيلها مؤقتاً لحين استكمال العجز؛ يمكنك تسجيل دفعة دست لها مباشرة أو إعادتها للتشغيل.
                   </p>
                 </div>
@@ -913,11 +913,11 @@ export const DozensView: React.FC<DozensViewProps> = ({
             </div>
 
             {filteredShelved.length === 0 ? (
-              <div className="p-8 text-center text-xs font-bold text-slate-400 dark:text-slate-400">
+              <div className="p-8 text-center text-xs font-bold text-slate-400 dark:text-[#9aa0a6]">
                 لا توجد موديلات منزّلة مؤقتاً حالياً.
               </div>
             ) : (
-              <div className="divide-y divide-amber-100 dark:divide-slate-800">
+              <div className="divide-y divide-amber-100 dark:divide-[#3c4043]/70">
                 {filteredShelved.map((run) => (
                   <div
                     key={run.id}
@@ -927,11 +927,11 @@ export const DozensView: React.FC<DozensViewProps> = ({
                       <ZoomableImage
                         src={run.model_image}
                         alt={run.model_code}
-                        className="w-12 h-12 rounded-xl object-contain bg-slate-50 dark:bg-slate-800/80 border border-amber-200 dark:border-amber-800/60 p-0.5 shrink-0"
+                        className="w-12 h-12 rounded-xl object-contain bg-slate-50 dark:bg-[#28292c] border border-amber-200 dark:border-amber-800/60 p-0.5 shrink-0"
                       />
                       <div className="min-w-0 space-y-0.5">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-black text-sm text-slate-900 dark:text-slate-100">{run.model_code}</span>
+                          <span className="font-black text-sm text-slate-900 dark:text-[#e3e3e3]">{run.model_code}</span>
                           {run.factory_name && (
                             <span className="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 text-[10px] font-black">
                               {run.factory_name}
@@ -943,7 +943,7 @@ export const DozensView: React.FC<DozensViewProps> = ({
                             {toLatinDigits(run.remaining_pieces)} قطعة)
                           </span>
                         </div>
-                        <div className="text-[11px] text-slate-600 dark:text-slate-300 font-semibold">
+                        <div className="text-[11px] text-slate-600 dark:text-[#c4c7c5] font-semibold">
                           تم تنفيذ:{' '}
                           <strong>{formatDozensLabel(run.completed_dozens, run.completed_remainder_pieces)}</strong> من أصل{' '}
                           <strong>{formatDozensLabel(run.expected_dozens, run.expected_remainder_pieces)}</strong>
@@ -977,7 +977,7 @@ export const DozensView: React.FC<DozensViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handlePrintSheet(run)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-bold text-[11px] transition cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] font-bold text-[11px] transition cursor-pointer"
                       >
                         <Printer className="w-3.5 h-3.5" />
                         <span>طباعة</span>
@@ -993,20 +993,20 @@ export const DozensView: React.FC<DozensViewProps> = ({
 
       {/* Modal: Record New Dozens Batch + History Log */}
       {batchModalRun && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 overflow-y-auto">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-5 my-auto">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 overflow-y-auto">
+          <div className="bg-white dark:bg-[#1e1f20] rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-[#3c4043] space-y-5 my-auto">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 dark:border-[#3c4043] pb-4">
               <div className="flex items-center gap-3">
                 <img
                   src={batchModalRun.model_image}
                   alt={batchModalRun.model_code}
-                  className="w-12 h-12 rounded-xl object-contain bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-0.5"
+                  className="w-12 h-12 rounded-xl object-contain bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-0.5"
                 />
                 <div>
-                  <h3 className="text-base font-black text-slate-900 dark:text-slate-100">
+                  <h3 className="text-base font-black text-slate-900 dark:text-[#e3e3e3]">
                     ➕ تسجيل دست جديدة — موديل {batchModalRun.model_code}
                   </h3>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-300 font-semibold mt-0.5">
+                  <p className="text-[11px] text-slate-600 dark:text-[#c4c7c5] font-semibold mt-0.5">
                     المتوقع: <strong>{formatDozensLabel(batchModalRun.expected_dozens, batchModalRun.expected_remainder_pieces)}</strong> • تم:{' '}
                     <strong className="text-emerald-700 dark:text-emerald-400">
                       {formatDozensLabel(batchModalRun.completed_dozens, batchModalRun.completed_remainder_pieces)}
@@ -1021,7 +1021,7 @@ export const DozensView: React.FC<DozensViewProps> = ({
               <button
                 type="button"
                 onClick={() => setBatchModalRun(null)}
-                className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-[#e3e3e3] hover:bg-slate-100 dark:hover:bg-[#28292c] transition cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1031,7 +1031,7 @@ export const DozensView: React.FC<DozensViewProps> = ({
               <form onSubmit={handleRecordBatch} className="bg-emerald-50/50 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-800/60 rounded-2xl p-4 space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-[#c4c7c5] mb-1">
                       عدد الدست (12 قطعة/دستة) *
                     </label>
                     <input
@@ -1039,11 +1039,11 @@ export const DozensView: React.FC<DozensViewProps> = ({
                       min={0}
                       value={batchDozens}
                       onChange={(e) => setBatchDozens(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-sm font-black text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-sm font-black text-slate-900 dark:text-[#e3e3e3] focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-[#c4c7c5] mb-1">
                       قطع إضافية فردية (0 – 11)
                     </label>
                     <input
@@ -1052,12 +1052,12 @@ export const DozensView: React.FC<DozensViewProps> = ({
                       max={11}
                       value={batchExtraPieces}
                       onChange={(e) => setBatchExtraPieces(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-sm font-black text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-sm font-black text-slate-900 dark:text-[#e3e3e3] focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
                     />
                   </div>
                   <div className="flex flex-col justify-end">
-                    <div className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-800/60 text-center">
-                      <span className="block text-[10px] font-bold text-slate-500 dark:text-slate-400">إجمالي هذه الدفعة</span>
+                    <div className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#1e1f20] border border-emerald-300 dark:border-emerald-800/60 text-center">
+                      <span className="block text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">إجمالي هذه الدفعة</span>
                       <span className="text-sm font-black text-emerald-700 dark:text-emerald-400" dir="ltr">
                         {toLatinDigits(`${previewPieces.toLocaleString('en-US')} قطعة`)}
                       </span>
@@ -1066,7 +1066,7 @@ export const DozensView: React.FC<DozensViewProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-[#c4c7c5] mb-1">
                     ملاحظة (اختياري)
                   </label>
                   <input
@@ -1074,7 +1074,7 @@ export const DozensView: React.FC<DozensViewProps> = ({
                     value={batchNotes}
                     onChange={(e) => setBatchNotes(e.target.value)}
                     placeholder="مثال: دفعة أولى - رصة كاملة..."
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
                   />
                 </div>
 
@@ -1099,7 +1099,7 @@ export const DozensView: React.FC<DozensViewProps> = ({
             {/* Previous Batches History Table */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <h4 className="text-xs font-black text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                <h4 className="text-xs font-black text-slate-800 dark:text-[#e3e3e3] flex items-center gap-1.5">
                   <History className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                   <span>سجل التسجيلات السابقة لهذا الموديل ({batchModalRun.logs.length})</span>
                 </h4>
@@ -1110,13 +1110,13 @@ export const DozensView: React.FC<DozensViewProps> = ({
               </div>
 
               {batchModalRun.logs.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 p-6 text-center text-xs font-bold text-slate-400 dark:text-slate-400">
+                <div className="rounded-2xl border border-dashed border-slate-200 dark:border-[#3c4043] p-6 text-center text-xs font-bold text-slate-400 dark:text-[#9aa0a6]">
                   لم تُسجّل أي دفعات دست لهذا الموديل بعد.
                 </div>
               ) : (
-                <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
+                <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-[#3c4043]">
                   <table className="w-full text-xs text-right">
-                    <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-700">
+                    <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] font-bold border-b border-slate-200 dark:border-[#3c4043]">
                       <tr>
                         <th className="px-3 py-2">التاريخ والساعة</th>
                         <th className="px-3 py-2 text-center">الدفعة (دست وقطع)</th>
@@ -1125,22 +1125,22 @@ export const DozensView: React.FC<DozensViewProps> = ({
                         <th className="px-3 py-2">ملاحظة</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
                       {batchModalRun.logs.map((log) => (
-                        <tr key={log.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                          <td className="px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                        <tr key={log.id} className="hover:bg-slate-50 dark:hover:bg-[#28292c]/80">
+                          <td className="px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-[#c4c7c5] whitespace-nowrap">
                             {formatFullArabicDateTime(log.recorded_at, log.recorded_at_display)}
                           </td>
                           <td className="px-3 py-2 text-center font-black text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
                             {formatDozensLabel(log.dozens_count, log.extra_pieces)}
                           </td>
-                          <td className="px-3 py-2 text-center font-bold text-slate-900 dark:text-slate-100" dir="ltr">
+                          <td className="px-3 py-2 text-center font-bold text-slate-900 dark:text-[#e3e3e3]" dir="ltr">
                             {toLatinDigits(log.total_pieces.toLocaleString('en-US'))}
                           </td>
-                          <td className="px-3 py-2 font-semibold text-slate-700 dark:text-slate-300">
+                          <td className="px-3 py-2 font-semibold text-slate-700 dark:text-[#c4c7c5]">
                             {log.recorded_by_name}
                           </td>
-                          <td className="px-3 py-2 text-slate-500 dark:text-slate-400">{log.notes || '—'}</td>
+                          <td className="px-3 py-2 text-slate-500 dark:text-[#9aa0a6]">{log.notes || '—'}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -1168,24 +1168,24 @@ export const DozensView: React.FC<DozensViewProps> = ({
 
       {/* Modal: Temporary Shelve */}
       {shelveModalRun && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-3">
           <form
             onSubmit={handleConfirmShelve}
-            className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-md p-5 shadow-2xl border border-amber-200 dark:border-amber-800/60 space-y-4"
+            className="bg-white dark:bg-[#1e1f20] rounded-2xl w-full max-w-md p-5 shadow-2xl border border-amber-200 dark:border-amber-800/60 space-y-4"
           >
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-              <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-[#3c4043] pb-3">
+              <h3 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
                 ⬇️ تنزيل مؤقت — موديل {shelveModalRun.model_code}
               </h3>
               <button
                 type="button"
                 onClick={() => setShelveModalRun(null)}
-                className="p-1 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                className="p-1 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-[#e3e3e3] hover:bg-slate-100 dark:hover:bg-[#28292c] transition cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-xs text-slate-600 dark:text-slate-300 font-semibold leading-relaxed">
+            <p className="text-xs text-slate-600 dark:text-[#c4c7c5] font-semibold leading-relaxed">
               العجز المتبقي حالياً:{' '}
               <strong className="text-amber-700 dark:text-amber-400">
                 {formatDozensLabel(shelveModalRun.remaining_dozens, shelveModalRun.remaining_remainder_pieces)}
@@ -1193,7 +1193,7 @@ export const DozensView: React.FC<DozensViewProps> = ({
               . سينتقل الموديل إلى قسم «المنزّلة مؤقتاً» بالأسفل مع إمكانية إعادته للتشغيل في أي وقت.
             </p>
             <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-bold text-slate-700 dark:text-[#c4c7c5] mb-1">
                 سبب / ملاحظة التنزيل المؤقت (اختياري)
               </label>
               <textarea
@@ -1201,14 +1201,14 @@ export const DozensView: React.FC<DozensViewProps> = ({
                 value={shelveNote}
                 onChange={(e) => setShelveNote(e.target.value)}
                 placeholder="مثال: بانتظار استكمال 8 قطع من التشطيب..."
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs font-semibold focus:ring-2 focus:ring-amber-400 focus:outline-hidden"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] text-xs font-semibold focus:ring-2 focus:ring-amber-400 focus:outline-hidden"
               />
             </div>
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShelveModalRun(null)}
-                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs transition cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] font-bold text-xs transition cursor-pointer"
               >
                 إلغاء
               </button>

@@ -457,7 +457,6 @@ class StateViewSet(viewsets.ViewSet):
 
     def list(self, request):
         ensure_initial_seed()
-        ensure_packaging_material_categories()
         # لا نستدعي sync_reserved_quantities() هنا: يتم استدعاؤه عند كل تعديل فعلي
         # في خطة التصميم أو صرف القماش، واستدعاؤه في كل قراءة للحالة يفرض فحصاً
         # وكتابة على كامل جداول الألوان والإكسسوارات مع كل تحديث للصفحة.
@@ -476,18 +475,25 @@ class StateViewSet(viewsets.ViewSet):
         viewer_is_sudo = bool(current_profile and is_sudo_profile(current_profile))
         allowed_sections = visible_sections_for(current_profile)
 
-        # Conditional GET (ETag / 304 Not Modified) — 0 bytes & 0 heavy SQL queries when unchanged.
-        state_etag = build_etag(
-            'state-v2',
-            current_profile.pk if current_profile else 0,
-            current_profile.role_id if current_profile else 0,
-            viewer_rank,
-            int(viewer_is_sudo),
-            get_cache_version('state', ttl_seconds=20),
-            timezone.localdate().isoformat(),
-        )
+        # Conditional GET (ETag / 304 Not Modified) — 0 bytes & minimal SQL queries when unchanged.
+        def _compute_state_etag():
+            return build_etag(
+                'state-v2',
+                current_profile.pk if current_profile else 0,
+                current_profile.role_id if current_profile else 0,
+                viewer_rank,
+                int(viewer_is_sudo),
+                get_cache_version('state', ttl_seconds=20),
+                timezone.localdate().isoformat(),
+            )
+
+        state_etag = _compute_state_etag()
         if etag_matches(request, state_etag):
             return not_modified_response(state_etag)
+
+        ensure_packaging_material_categories()
+        # Recompute ETag in case first-time seeding created rows and bumped 'state'.
+        state_etag = _compute_state_etag()
 
         def _section_allowed(payload_key: str) -> bool:
             if allowed_sections is None:
@@ -588,7 +594,7 @@ class StateViewSet(viewsets.ViewSet):
         fabric_colors_data = []
         if need_fabric_colors:
             live_fabric_reserved = {
-                row['color_id']: round(float(row['total'] or 0), 2)
+                row['color_id']: round(float(row['total'] or 0), 3)
                 for row in ModelRequirement.objects.filter(
                     model__is_deleted=False,
                     model__status__in=('مرحلة التصميم', 'تصميم'),

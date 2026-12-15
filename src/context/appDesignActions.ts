@@ -349,9 +349,9 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
         if (netDelta > 1e-6) {
           const col = fabricColors.find((c) => c.id === colorId);
           if (col && netDelta > Number(col.quantity || 0) + 1e-6) {
-            const availNow = Number(Number(col.quantity || 0).toFixed(2));
+            const availNow = Number(Number(col.quantity || 0).toFixed(3));
             addFlashMessage(
-              `فرق الزيادة المطلوب للون (${col.color_code}) وهو (${Number(netDelta.toFixed(2))}) أكبر من الرصيد الفعلي المتاح بالمخزن (${availNow})!`,
+              `فرق الزيادة المطلوب للون (${col.color_code}) وهو (${Number(netDelta.toFixed(3))}) أكبر من الرصيد الفعلي المتاح بالمخزن (${availNow})!`,
               'warning'
             );
             return {
@@ -381,7 +381,7 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
               0
             );
           const maxAvailableForThisPart = Number(
-            Math.max(0, col.quantity - otherModelsReserved - sameModelOtherParts).toFixed(2)
+            Math.max(0, col.quantity - otherModelsReserved - sameModelOtherParts).toFixed(3)
           );
           if (nextQty > maxAvailableForThisPart) {
             addFlashMessage(
@@ -623,8 +623,8 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
 
     if (col && cleanQty > 0) {
       const availableLimit = isPostCutting
-        ? Number((col.quantity || 0).toFixed(2))
-        : Number((col.quantity - col.reserved_quantity).toFixed(2));
+        ? Number((col.quantity || 0).toFixed(3))
+        : Number((col.quantity - col.reserved_quantity).toFixed(3));
       if (cleanQty > availableLimit + 1e-6) {
         addFlashMessage(
           isPostCutting
@@ -818,7 +818,7 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
     const colorDeductMap: Record<string, number> = {};
     for (const req of modelReqs) {
       colorDeductMap[req.color_id] = Number(
-        ((colorDeductMap[req.color_id] || 0) + req.planned_quantity).toFixed(2)
+        ((colorDeductMap[req.color_id] || 0) + req.planned_quantity).toFixed(3)
       );
     }
     for (const [colId, totalNeeded] of Object.entries(colorDeductMap)) {
@@ -845,7 +845,7 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
         if (!deductAmt) return c;
         return {
           ...c,
-          quantity: Math.max(0, Number((c.quantity - deductAmt).toFixed(2)))
+          quantity: Math.max(0, Number((c.quantity - deductAmt).toFixed(3)))
         };
       })
     );

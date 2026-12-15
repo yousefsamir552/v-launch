@@ -163,7 +163,7 @@ const GRANULARITY_OPTIONS: Array<{ key: VelocityGranularityKey; label: string }>
 ];
 
 const inputClass =
-  'h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 px-3 text-sm text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40';
+  'h-10 w-full rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] px-3 text-sm text-slate-900 dark:text-[#e3e3e3] focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40';
 
 interface MonitorFormState {
   title: string;
@@ -304,8 +304,8 @@ const VelocityMonitorCard: React.FC<VelocityMonitorCardProps> = ({
       {/* Subtle Section Divider Header */}
       {showDividerHeader && analytics && (
         <div className="flex items-center gap-3 pt-1">
-          <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
-          <div className="inline-flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1 text-xs font-bold text-slate-700 dark:text-slate-200 shadow-xs">
+          <div className="h-px flex-1 bg-slate-200 dark:bg-[#28292c]" />
+          <div className="inline-flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] px-3 py-1 text-xs font-bold text-slate-700 dark:text-[#e3e3e3] shadow-xs">
             <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold ${deptMeta.badgeClass}`}>
               <DeptIcon className="h-3 w-3" />
               {deptMeta.sectionLabel}
@@ -321,14 +321,14 @@ const VelocityMonitorCard: React.FC<VelocityMonitorCardProps> = ({
               </>
             ) : null}
           </div>
-          <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+          <div className="h-px flex-1 bg-slate-200 dark:bg-[#28292c]" />
         </div>
       )}
 
       {/* Main Analytical Card */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
+      <section className="rounded-2xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] shadow-sm overflow-hidden">
         {/* Card Header */}
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 px-4 sm:px-5 py-3.5">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 dark:border-[#3c4043] px-4 sm:px-5 py-3.5">
           <div className="flex items-center gap-2.5 min-w-0">
             <span
               className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${deptMeta.badgeClass}`}
@@ -336,11 +336,11 @@ const VelocityMonitorCard: React.FC<VelocityMonitorCardProps> = ({
               <DeptIcon className="h-4 w-4" />
             </span>
             <div className="min-w-0">
-              <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate">
+              <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-[#e3e3e3] truncate">
                 {title}
               </h3>
               {analytics && (
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6] tabular-nums">
                   {analytics.date_from} — {analytics.date_to} • تجميع {analytics.granularity_label}
                   {analytics.brand_name ? ` • براند: ${analytics.brand_name}` : ''}
                 </p>
@@ -354,61 +354,61 @@ const VelocityMonitorCard: React.FC<VelocityMonitorCardProps> = ({
 
         <div className="p-4 sm:p-5 space-y-4">
           {loading && !analytics ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-sm text-slate-500 dark:text-slate-400">
+            <div className="flex items-center justify-center gap-2 py-12 text-sm text-slate-500 dark:text-[#9aa0a6]">
               <Loader2 className="h-4 w-4 animate-spin" />
               <span>جارٍ حساب بيانات المراقبة...</span>
             </div>
           ) : !analytics ? (
-            <div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">
+            <div className="py-10 text-center text-sm text-slate-500 dark:text-[#9aa0a6]">
               لا توجد بيانات متاحة حالياً.
             </div>
           ) : (
             <>
               {/* 4 Compact Executive KPI Mini-Cards */}
               <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/60 p-3">
-                  <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                <div className="rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50/70 dark:bg-[#28292c]/70 p-3">
+                  <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-slate-500 dark:text-[#9aa0a6]">
                     <span>الإجمالي ({analytics.unit_label})</span>
                     <Layers className="h-3.5 w-3.5 text-indigo-500 dark:text-[#8ab4f8]" />
                   </div>
-                  <p className="mt-1.5 text-xl sm:text-2xl font-black tabular-nums text-slate-900 dark:text-slate-100">
+                  <p className="mt-1.5 text-xl sm:text-2xl font-black tabular-nums text-slate-900 dark:text-[#e3e3e3]">
                     {fmt(analytics.summary.total)}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                  <p className="mt-0.5 text-[11px] text-slate-500 dark:text-[#9aa0a6] tabular-nums">
                     {fmt(analytics.summary.distinct_models)} موديل • {fmt(analytics.summary.operations_count)} عملية
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/60 p-3">
-                  <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                <div className="rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50/70 dark:bg-[#28292c]/70 p-3">
+                  <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-slate-500 dark:text-[#9aa0a6]">
                     <span>المتوسط اليومي</span>
                     <Activity className="h-3.5 w-3.5 text-emerald-500" />
                   </div>
-                  <p className="mt-1.5 text-xl sm:text-2xl font-black tabular-nums text-slate-900 dark:text-slate-100">
+                  <p className="mt-1.5 text-xl sm:text-2xl font-black tabular-nums text-slate-900 dark:text-[#e3e3e3]">
                     {fmt(analytics.summary.daily_average)}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  <p className="mt-0.5 text-[11px] text-slate-500 dark:text-[#9aa0a6]">
                     {analytics.unit_label} / يوم
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/60 p-3">
-                  <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                <div className="rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50/70 dark:bg-[#28292c]/70 p-3">
+                  <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-slate-500 dark:text-[#9aa0a6]">
                     <span>أعلى ذروة</span>
                     <Flame className="h-3.5 w-3.5 text-amber-500" />
                   </div>
-                  <p className="mt-1.5 text-xl sm:text-2xl font-black tabular-nums text-slate-900 dark:text-slate-100">
+                  <p className="mt-1.5 text-xl sm:text-2xl font-black tabular-nums text-slate-900 dark:text-[#e3e3e3]">
                     {analytics.summary.peak ? fmt(analytics.summary.peak.value) : '0'}
                   </p>
-                  <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
+                  <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-[#9aa0a6]">
                     {analytics.summary.peak
                       ? analytics.summary.peak.date_label
                       : 'لا توجد ذروة مسجلة'}
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/60 p-3">
-                  <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                <div className="rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50/70 dark:bg-[#28292c]/70 p-3">
+                  <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-slate-500 dark:text-[#9aa0a6]">
                     <span>مقارنة بالفترة السابقة</span>
                     {delta !== null && delta >= 0 ? (
                       <TrendingUp className="h-3.5 w-3.5 text-emerald-500" />
@@ -421,7 +421,7 @@ const VelocityMonitorCard: React.FC<VelocityMonitorCardProps> = ({
                   <p
                     className={`mt-1.5 text-xl sm:text-2xl font-black tabular-nums ${
                       delta === null
-                        ? 'text-slate-500 dark:text-slate-400'
+                        ? 'text-slate-500 dark:text-[#9aa0a6]'
                         : delta >= 0
                         ? 'text-emerald-600 dark:text-emerald-400'
                         : 'text-rose-600 dark:text-rose-400'
@@ -429,7 +429,7 @@ const VelocityMonitorCard: React.FC<VelocityMonitorCardProps> = ({
                   >
                     {delta === null ? '—' : `${delta > 0 ? '+' : ''}${delta}%`}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                  <p className="mt-0.5 text-[11px] text-slate-500 dark:text-[#9aa0a6] tabular-nums">
                     السابق: {fmt(prevTotal)} {analytics.unit_label}
                   </p>
                 </div>
@@ -438,7 +438,7 @@ const VelocityMonitorCard: React.FC<VelocityMonitorCardProps> = ({
               {/* Bar Chart with Permanent Data Labels + Bar Click Drill-down */}
               <div>
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="text-slate-500 dark:text-slate-400">
+                  <span className="text-slate-500 dark:text-[#9aa0a6]">
                     اضغط على أي عمود لفلترة جدول التفاصيل على ذلك اليوم / الفترة مباشرة
                   </span>
                   {selectedPoint ? (
@@ -457,12 +457,12 @@ const VelocityMonitorCard: React.FC<VelocityMonitorCardProps> = ({
                 </div>
 
                 {series.every((pt) => pt.value === 0) ? (
-                  <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 py-10 text-center">
+                  <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-200 dark:border-[#3c4043] bg-slate-50/50 dark:bg-[#28292c]/50 py-10 text-center">
                     <BarChart3 className="h-6 w-6 text-slate-400" />
-                    <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                    <p className="text-sm font-semibold text-slate-700 dark:text-[#e3e3e3]">
                       لا يوجد إنتاج مسجّل في هذه الفترة
                     </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                    <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
                       جرّب تغيير الفترة الزمنية أو إزالة فلتر البراند.
                     </p>
                   </div>
@@ -541,15 +541,15 @@ const VelocityMonitorCard: React.FC<VelocityMonitorCardProps> = ({
               </div>
 
               {/* Collapsible Drill-Down Breakdown Table */}
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+              <div className="rounded-xl border border-slate-200 dark:border-[#3c4043] overflow-hidden">
                 <button
                   type="button"
                   onClick={() => setBreakdownOpen((prev) => !prev)}
-                  className="flex w-full items-center justify-between gap-2 bg-slate-50 dark:bg-slate-800/70 px-4 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                  className="flex w-full items-center justify-between gap-2 bg-slate-50 dark:bg-[#28292c]/80 px-4 py-2.5 text-xs font-bold text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-100 dark:hover:bg-[#28292c] transition cursor-pointer"
                 >
                   <span className="flex items-center gap-2">
                     <span>التفاصيل والـ Drill-down</span>
-                    <span className="rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2 py-0.5 text-[11px] font-bold tabular-nums text-slate-600 dark:text-slate-300">
+                    <span className="rounded-full bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] px-2 py-0.5 text-[11px] font-bold tabular-nums text-slate-600 dark:text-[#c4c7c5]">
                       {fmt(visibleBreakdown.length)} عملية
                     </span>
                     {selectedPoint ? (
@@ -566,15 +566,15 @@ const VelocityMonitorCard: React.FC<VelocityMonitorCardProps> = ({
                 </button>
 
                 {breakdownOpen && (
-                  <div className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                  <div className="border-t border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20]">
                     {visibleBreakdown.length === 0 ? (
-                      <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                      <p className="py-6 text-center text-xs text-slate-500 dark:text-[#9aa0a6]">
                         لا توجد عمليات مسجلة في هذا النطاق.
                       </p>
                     ) : (
                       <div className="overflow-x-auto max-h-[340px] overflow-y-auto">
                         <table className="w-full text-xs text-right">
-                          <thead className="sticky top-0 bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
+                          <thead className="sticky top-0 bg-slate-50 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6] border-b border-slate-200 dark:border-[#3c4043]">
                             <tr>
                               <th className="px-3 py-2 font-semibold">التاريخ</th>
                               <th className="px-3 py-2 font-semibold">الموديل</th>
@@ -590,18 +590,18 @@ const VelocityMonitorCard: React.FC<VelocityMonitorCardProps> = ({
                               </th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                          <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
                             {visibleBreakdown.map((row) => (
                               <tr
                                 key={row.id}
-                                className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 text-slate-700 dark:text-slate-200"
+                                className="hover:bg-slate-50/80 dark:hover:bg-[#28292c]/80 text-slate-700 dark:text-[#e3e3e3]"
                               >
-                                <td className="px-3 py-2 font-mono tabular-nums whitespace-nowrap text-slate-500 dark:text-slate-400">
+                                <td className="px-3 py-2 font-mono tabular-nums whitespace-nowrap text-slate-500 dark:text-[#9aa0a6]">
                                   {row.date}
                                 </td>
                                 <td className="px-3 py-2 whitespace-nowrap">
                                   <div className="flex items-center gap-1.5">
-                                    <span className="font-bold text-slate-900 dark:text-slate-100">
+                                    <span className="font-bold text-slate-900 dark:text-[#e3e3e3]">
                                       {row.model_code}
                                     </span>
                                     {onOpenUnifiedModelCard && (
@@ -622,10 +622,10 @@ const VelocityMonitorCard: React.FC<VelocityMonitorCardProps> = ({
                                     {row.brand_name ? ` • ${row.brand_name}` : ''}
                                   </span>
                                 </td>
-                                <td className="px-3 py-2 whitespace-nowrap text-slate-600 dark:text-slate-300">
+                                <td className="px-3 py-2 whitespace-nowrap text-slate-600 dark:text-[#c4c7c5]">
                                   {row.part_label || '—'}
                                 </td>
-                                <td className="px-3 py-2 whitespace-nowrap text-slate-600 dark:text-slate-300">
+                                <td className="px-3 py-2 whitespace-nowrap text-slate-600 dark:text-[#c4c7c5]">
                                   {row.workshop_or_actor || '—'}
                                 </td>
                                 <td className="px-3 py-2 text-center tabular-nums">
@@ -1000,12 +1000,12 @@ export const VelocityMonitorsTab: React.FC<{
   return (
     <div className="space-y-5">
       {/* Top Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] p-4 shadow-sm">
         <div className="min-w-0">
-          <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
+          <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-[#e3e3e3]">
             مراقبة الإنتاج والسرعة
           </h2>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-0.5 text-xs text-slate-500 dark:text-[#9aa0a6]">
             ثبّت مراقبات مخصصة لكل قسم (بالقطعة / بالطقم / بالموديل / بالدستة) وتُحفظ تلقائياً على موبايلك والكمبيوتر.
           </p>
         </div>
@@ -1016,8 +1016,8 @@ export const VelocityMonitorsTab: React.FC<{
               onClick={() => setExplorerOpen((prev) => !prev)}
               className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
                 explorerOpen
-                  ? 'bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-slate-100'
-                  : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
+                  ? 'bg-slate-200 dark:bg-[#323438] text-slate-900 dark:text-[#e3e3e3]'
+                  : 'bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3]'
               }`}
             >
               <Compass className="h-4 w-4" />
@@ -1041,7 +1041,7 @@ export const VelocityMonitorsTab: React.FC<{
           <button
             type="button"
             onClick={() => void loadPinnedMonitors()}
-            className="rounded-lg border border-rose-300 dark:border-rose-800 bg-white dark:bg-slate-900 px-3 py-1 text-xs font-semibold cursor-pointer"
+            className="rounded-lg border border-rose-300 dark:border-rose-800 bg-white dark:bg-[#1e1f20] px-3 py-1 text-xs font-semibold cursor-pointer"
           >
             إعادة المحاولة
           </button>
@@ -1051,17 +1051,17 @@ export const VelocityMonitorsTab: React.FC<{
       {/* Live Explorer Panel */}
       {showExplorer && (
         <div className="space-y-4">
-          <div className="rounded-2xl border border-indigo-200 dark:border-indigo-800/60 bg-white dark:bg-slate-900 p-4 shadow-sm space-y-3">
+          <div className="rounded-2xl border border-indigo-200 dark:border-indigo-800/60 bg-white dark:bg-[#1e1f20] p-4 shadow-sm space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-[#8ab4f8]">
                   <Compass className="h-4 w-4" />
                 </span>
                 <div>
-                  <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  <p className="text-sm font-bold text-slate-900 dark:text-[#e3e3e3]">
                     استكشاف فوري
                   </p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6]">
                     جرّب أي قسم أو وحدة قياس أو فترة، ثم اضغط «تثبيت هذه المراقبة» لحفظها في لوحتك.
                   </p>
                 </div>
@@ -1083,7 +1083,7 @@ export const VelocityMonitorsTab: React.FC<{
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 items-end">
               <label className="block">
-                <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+                <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
                   القسم
                 </span>
                 <select
@@ -1102,7 +1102,7 @@ export const VelocityMonitorsTab: React.FC<{
               </label>
 
               <label className="block">
-                <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+                <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
                   وحدة القياس
                 </span>
                 <select
@@ -1121,7 +1121,7 @@ export const VelocityMonitorsTab: React.FC<{
               </label>
 
               <label className="block">
-                <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+                <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
                   الفترة الزمنية
                 </span>
                 <select
@@ -1140,7 +1140,7 @@ export const VelocityMonitorsTab: React.FC<{
               </label>
 
               <label className="block">
-                <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+                <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
                   التجميع
                 </span>
                 <select
@@ -1159,7 +1159,7 @@ export const VelocityMonitorsTab: React.FC<{
               </label>
 
               <label className="block">
-                <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+                <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
                   البراند
                 </span>
                 <select
@@ -1180,7 +1180,7 @@ export const VelocityMonitorsTab: React.FC<{
             {explorerForm.period === 'custom' && (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 items-end pt-1">
                 <label className="block">
-                  <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
                     من تاريخ
                   </span>
                   <input
@@ -1191,7 +1191,7 @@ export const VelocityMonitorsTab: React.FC<{
                   />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
                     إلى تاريخ
                   </span>
                   <input
@@ -1222,7 +1222,7 @@ export const VelocityMonitorsTab: React.FC<{
 
       {/* Pinned Monitors Stack */}
       {monitorsLoading ? (
-        <div className="flex items-center justify-center gap-2 py-12 text-sm text-slate-500 dark:text-slate-400">
+        <div className="flex items-center justify-center gap-2 py-12 text-sm text-slate-500 dark:text-[#9aa0a6]">
           <Loader2 className="h-4 w-4 animate-spin" />
           <span>جارٍ تحميل المراقبات المثبّتة...</span>
         </div>
@@ -1242,7 +1242,7 @@ export const VelocityMonitorsTab: React.FC<{
                     <button
                       type="button"
                       onClick={() => openEditModal(mon)}
-                      className="inline-flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 transition cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-[#e3e3e3] transition cursor-pointer"
                       title="تعديل المراقبة"
                     >
                       <Pencil className="h-3.5 w-3.5" />
@@ -1273,24 +1273,24 @@ export const VelocityMonitorsTab: React.FC<{
       {/* Add / Edit Monitor Modal */}
       {modalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-3 sm:p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/75 backdrop-blur-xs p-3 sm:p-4"
           dir="rtl"
           onClick={() => setModalOpen(false)}
         >
           <div
-            className="w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden"
+            className="w-full max-w-lg rounded-2xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 px-5 py-4">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-[#3c4043] px-5 py-4">
               <div className="flex items-center gap-2.5">
                 <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-[#8ab4f8]">
                   <Pin className="h-4 w-4" />
                 </span>
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-[#e3e3e3]">
                     {editingMonitor ? 'تعديل المراقبة المثبّتة' : 'إضافة مراقبة جديدة'}
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
                     تُحفظ تلقائياً وتظهر في حسابك على الموبايل والكمبيوتر.
                   </p>
                 </div>
@@ -1298,7 +1298,7 @@ export const VelocityMonitorsTab: React.FC<{
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-[#28292c] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1306,7 +1306,7 @@ export const VelocityMonitorsTab: React.FC<{
 
             <form onSubmit={saveModal} className="p-5 space-y-4">
               <label className="block">
-                <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+                <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
                   عنوان مخصص (اختياري — يُولَّد تلقائياً إذا تُرك فارغاً)
                 </span>
                 <input
@@ -1321,7 +1321,7 @@ export const VelocityMonitorsTab: React.FC<{
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="block">
-                  <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
                     القسم
                   </span>
                   <select
@@ -1340,7 +1340,7 @@ export const VelocityMonitorsTab: React.FC<{
                 </label>
 
                 <label className="block">
-                  <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
                     وحدة القياس
                   </span>
                   <select
@@ -1359,7 +1359,7 @@ export const VelocityMonitorsTab: React.FC<{
                 </label>
 
                 <label className="block">
-                  <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
                     الفترة الزمنية
                   </span>
                   <select
@@ -1378,7 +1378,7 @@ export const VelocityMonitorsTab: React.FC<{
                 </label>
 
                 <label className="block">
-                  <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
                     التجميع الزمني
                   </span>
                   <select
@@ -1398,7 +1398,7 @@ export const VelocityMonitorsTab: React.FC<{
               </div>
 
               <label className="block">
-                <span className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+                <span className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
                   <Building2 className="h-3.5 w-3.5" />
                   البراند / المصنع (اختياري)
                 </span>
@@ -1419,7 +1419,7 @@ export const VelocityMonitorsTab: React.FC<{
               {modalForm.period === 'custom' && (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <label className="block">
-                    <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+                    <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
                       من تاريخ
                     </span>
                     <input
@@ -1431,7 +1431,7 @@ export const VelocityMonitorsTab: React.FC<{
                     />
                   </label>
                   <label className="block">
-                    <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+                    <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
                       إلى تاريخ
                     </span>
                     <input
@@ -1445,11 +1445,11 @@ export const VelocityMonitorsTab: React.FC<{
                 </div>
               )}
 
-              <div className="flex items-center justify-end gap-2 border-t border-slate-100 dark:border-slate-800 pt-4">
+              <div className="flex items-center justify-end gap-2 border-t border-slate-100 dark:border-[#3c4043] pt-4">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 transition cursor-pointer"
+                  className="rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] px-4 py-2 text-xs font-bold text-slate-700 dark:text-[#e3e3e3] transition cursor-pointer"
                 >
                   إلغاء
                 </button>

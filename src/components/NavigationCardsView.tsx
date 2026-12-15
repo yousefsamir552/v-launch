@@ -528,7 +528,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
   return (
     <div className="space-y-6 animate-in fade-in duration-200" dir="rtl">
       {/* Top Header */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 sm:p-6">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] shadow-sm p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           {/* Right side: Title & Greeting */}
           <div className="flex items-center gap-3.5 min-w-0">
@@ -536,11 +536,11 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
               <AppIcon iconKey="nav_cards" fallback={LayoutGrid} className="w-6 h-6" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight truncate">
+              <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-[#e3e3e3] tracking-tight truncate">
                 أقسام {siteName}
               </h1>
-              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-0.5">
-                مرحباً <strong className="text-slate-800 dark:text-slate-100">{currentUser?.real_name || currentUser?.username}</strong> — اختر القسم المطلوب للدخول المباشر ({authorizedSections.length} قسم متاح لك)
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-[#c4c7c5] mt-0.5">
+                مرحباً <strong className="text-slate-800 dark:text-[#e3e3e3]">{currentUser?.real_name || currentUser?.username}</strong> — اختر القسم المطلوب للدخول المباشر ({authorizedSections.length} قسم متاح لك)
               </p>
             </div>
           </div>
@@ -555,13 +555,13 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="ابحث عن قسم..."
-                  className="w-full ps-9 pe-8 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 focus:bg-white dark:focus:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
+                  className="w-full ps-9 pe-8 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] focus:bg-white dark:focus:bg-[#28292c] text-xs font-semibold text-slate-800 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#8e918f] focus:outline-hidden focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
-                    className="absolute end-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                    className="absolute end-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-[#e3e3e3] cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -609,7 +609,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                   type="button"
                   onClick={cancelEditing}
                   disabled={saving}
-                  className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
+                  className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold transition cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                   <span>إلغاء</span>
@@ -644,12 +644,12 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                 </button>
 
                 {draftLayout.groups.length > 0 && (
-                  <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/60 rounded-xl px-2 py-1">
-                    <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">إدراج في:</span>
+                  <div className="flex items-center gap-1.5 bg-white dark:bg-[#1e1f20] border border-indigo-200 dark:border-indigo-800/60 rounded-xl px-2 py-1">
+                    <span className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">إدراج في:</span>
                     <select
                       value={selectedGroupForInsert}
                       onChange={(e) => setSelectedGroupForInsert(e.target.value)}
-                      className="text-[11px] font-bold text-slate-800 dark:text-slate-100 bg-transparent dark:bg-slate-900 focus:outline-hidden cursor-pointer max-w-[140px]"
+                      className="text-[11px] font-bold text-slate-800 dark:text-[#e3e3e3] bg-transparent dark:bg-[#1e1f20] focus:outline-hidden cursor-pointer max-w-[140px]"
                     >
                       {draftLayout.groups.map((g) => (
                         <option key={g.id} value={g.id}>
@@ -660,7 +660,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                     <button
                       type="button"
                       onClick={() => handleAddSpacer()}
-                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold transition cursor-pointer"
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-bold transition cursor-pointer"
                       title="إضافة خانة فارغة (Spacer) لترتيب الشبكة"
                     >
                       <SquareDashed className="w-3.5 h-3.5" />
@@ -669,7 +669,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                     <button
                       type="button"
                       onClick={() => handleAddDivider()}
-                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold transition cursor-pointer"
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-bold transition cursor-pointer"
                       title="إضافة فاصل أفقي بين الكروت"
                     >
                       <Minus className="w-3.5 h-3.5" />
@@ -684,14 +684,14 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
             {showAddGroupForm && (
               <form
                 onSubmit={handleCreateGroup}
-                className="flex flex-wrap items-center gap-2 bg-white dark:bg-slate-900 border-2 border-indigo-200 dark:border-indigo-800 rounded-2xl p-3 animate-in fade-in duration-150"
+                className="flex flex-wrap items-center gap-2 bg-white dark:bg-[#1e1f20] border-2 border-indigo-200 dark:border-indigo-800 rounded-2xl p-3 animate-in fade-in duration-150"
               >
                 <input
                   type="text"
                   value={newGroupName}
                   onChange={(e) => setNewGroupName(e.target.value)}
                   placeholder="اسم المجموعة الجديدة (مثال: شغلي اليومي، متابعة الإنتاج، المخازن...)"
-                  className="flex-1 min-w-[220px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                  className="flex-1 min-w-[220px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#8e918f] text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
                   autoFocus
                 />
                 <button
@@ -707,7 +707,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                     setShowAddGroupForm(false);
                     setNewGroupName('');
                   }}
-                  className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
+                  className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold transition cursor-pointer"
                 >
                   إلغاء
                 </button>
@@ -719,9 +719,9 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
 
       {/* Groups & Cards Grid */}
       {displayedGroups.length === 0 ? (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-10 text-center space-y-2">
-          <LayoutGrid className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto" />
-          <p className="text-sm font-black text-slate-700 dark:text-slate-200">لا توجد أقسام مطابقة لبحثك</p>
+        <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] shadow-sm p-10 text-center space-y-2">
+          <LayoutGrid className="w-10 h-10 text-slate-300 dark:text-[#8e918f] mx-auto" />
+          <p className="text-sm font-black text-slate-700 dark:text-[#e3e3e3]">لا توجد أقسام مطابقة لبحثك</p>
           {searchQuery && (
             <button
               type="button"
@@ -748,10 +748,10 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                 onDrop={(e) => onItemDrop(e, group.id)}
                 className={`rounded-2xl transition-all ${
                   isEditing
-                    ? `bg-white/90 dark:bg-slate-900/90 border-2 p-4 sm:p-5 ${
+                    ? `bg-white/90 dark:bg-[#1e1f20]/90 border-2 p-4 sm:p-5 ${
                         isGroupDropHighlight
                           ? 'border-indigo-500 bg-indigo-50/40 dark:bg-indigo-950/30 ring-4 ring-indigo-200/60 dark:ring-indigo-900/60'
-                          : 'border-dashed border-slate-300 dark:border-slate-700'
+                          : 'border-dashed border-slate-300 dark:border-[#3c4043]'
                       }`
                     : 'space-y-3'
                 }`}
@@ -759,7 +759,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                 {/* Group Header */}
                 <div
                   className={`flex flex-wrap items-center justify-between gap-2 ${
-                    isEditing ? 'pb-3 mb-3 border-b border-slate-200/80 dark:border-slate-800' : 'px-1'
+                    isEditing ? 'pb-3 mb-3 border-b border-slate-200/80 dark:border-[#3c4043]' : 'px-1'
                   }`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
@@ -773,7 +773,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') setEditingGroupTitleId(null);
                           }}
-                          className="px-3 py-1 rounded-xl border border-indigo-400 text-sm font-black text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 bg-white dark:bg-slate-800"
+                          className="px-3 py-1 rounded-xl border border-indigo-400 text-sm font-black text-slate-900 dark:text-[#e3e3e3] focus:outline-hidden focus:ring-2 focus:ring-indigo-500 bg-white dark:bg-[#28292c]"
                           autoFocus
                         />
                         <button
@@ -786,11 +786,11 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                         </button>
                       </div>
                     ) : (
-                      <h2 className="text-sm sm:text-base font-black text-slate-800 dark:text-slate-100 truncate">
+                      <h2 className="text-sm sm:text-base font-black text-slate-800 dark:text-[#e3e3e3] truncate">
                         {group.title}
                       </h2>
                     )}
-                    <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[10px] font-bold">
+                    <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6] text-[10px] font-bold">
                       {groupCardCount}
                     </span>
                   </div>
@@ -804,7 +804,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                             editingGroupTitleId === group.id ? null : group.id
                           )
                         }
-                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold transition cursor-pointer"
+                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-bold transition cursor-pointer"
                         title="إعادة تسمية المجموعة"
                       >
                         <Pencil className="w-3 h-3" />
@@ -813,7 +813,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                       <button
                         type="button"
                         onClick={() => handleAddSpacer(group.id)}
-                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold transition cursor-pointer"
+                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-bold transition cursor-pointer"
                         title="إضافة مساحة فارغة لهذه المجموعة"
                       >
                         <SquareDashed className="w-3 h-3" />
@@ -822,7 +822,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                       <button
                         type="button"
                         onClick={() => handleAddDivider(group.id)}
-                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold transition cursor-pointer"
+                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-bold transition cursor-pointer"
                         title="إضافة فاصل أفقي لهذه المجموعة"
                       >
                         <Minus className="w-3 h-3" />
@@ -832,7 +832,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                         type="button"
                         disabled={groupIdx === 0}
                         onClick={() => handleMoveGroup(group.id, -1)}
-                        className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 disabled:opacity-35 transition cursor-pointer"
+                        className="p-1.5 rounded-lg bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] disabled:opacity-35 transition cursor-pointer"
                         title="تحريك المجموعة لأعلى"
                       >
                         <ArrowUp className="w-3.5 h-3.5" />
@@ -841,7 +841,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                         type="button"
                         disabled={groupIdx === displayedGroups.length - 1}
                         onClick={() => handleMoveGroup(group.id, 1)}
-                        className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 disabled:opacity-35 transition cursor-pointer"
+                        className="p-1.5 rounded-lg bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] disabled:opacity-35 transition cursor-pointer"
                         title="تحريك المجموعة لأسفل"
                       >
                         <ArrowDown className="w-3.5 h-3.5" />
@@ -860,7 +860,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
 
                 {/* Cards / Spacers / Dividers Grid */}
                 {group.items.length === 0 && isEditing ? (
-                  <div className="py-8 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 text-center text-xs font-bold text-slate-400">
+                  <div className="py-8 rounded-2xl border-2 border-dashed border-slate-200 dark:border-[#3c4043] bg-slate-50/70 dark:bg-[#28292c]/50 text-center text-xs font-bold text-slate-400">
                     اسحب أي كارت قسم وأفلته هنا لإضافته إلى «{group.title}»
                   </div>
                 ) : (
@@ -882,13 +882,13 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                               key={item.id}
                               className="col-span-full flex items-center gap-3 py-1.5"
                             >
-                              <div className="flex-1 h-px bg-slate-200 dark:bg-slate-800" />
+                              <div className="flex-1 h-px bg-slate-200 dark:bg-[#28292c]" />
                               {item.label?.trim() && (
-                                <span className="px-3 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-black text-slate-600 dark:text-slate-300">
+                                <span className="px-3 py-0.5 rounded-full bg-slate-100 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-[11px] font-black text-slate-600 dark:text-[#c4c7c5]">
                                   {item.label}
                                 </span>
                               )}
-                              <div className="flex-1 h-px bg-slate-200 dark:bg-slate-800" />
+                              <div className="flex-1 h-px bg-slate-200 dark:bg-[#28292c]" />
                             </div>
                           );
                         }
@@ -901,16 +901,16 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                             onDragOver={(e) => onItemDragOver(e, group.id, item.id)}
                             onDrop={(e) => onItemDrop(e, group.id, item.id)}
                             onDragEnd={onDragEnd}
-                            className={`col-span-full flex flex-wrap items-center gap-2 px-3 py-2 rounded-2xl border-2 border-dashed bg-slate-50 dark:bg-slate-800/60 transition ${
+                            className={`col-span-full flex flex-wrap items-center gap-2 px-3 py-2 rounded-2xl border-2 border-dashed bg-slate-50 dark:bg-[#28292c]/70 transition ${
                               isDraggingThis
                                 ? 'opacity-40 border-indigo-400'
                                 : isDropHere
                                 ? 'border-indigo-500 ring-2 ring-indigo-300 dark:ring-indigo-800 bg-indigo-50/50 dark:bg-indigo-950/30'
-                                : 'border-slate-300 dark:border-slate-700'
+                                : 'border-slate-300 dark:border-[#3c4043]'
                             }`}
                           >
                             <GripVertical className="w-4 h-4 text-slate-400 cursor-grab shrink-0" />
-                            <span className="text-[11px] font-black text-slate-500 dark:text-slate-400 shrink-0">
+                            <span className="text-[11px] font-black text-slate-500 dark:text-[#9aa0a6] shrink-0">
                               فاصل أفقي:
                             </span>
                             <input
@@ -920,14 +920,14 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                                 handleUpdateDividerLabel(group.id, item.id, e.target.value)
                               }
                               placeholder="عنوان اختياري للفاصل..."
-                              className="flex-1 min-w-[140px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-hidden focus:ring-2 focus:ring-indigo-400"
+                              className="flex-1 min-w-[140px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-800 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#8e918f] focus:outline-hidden focus:ring-2 focus:ring-indigo-400"
                             />
                             <div className="flex items-center gap-1 shrink-0">
                               <button
                                 type="button"
                                 disabled={itemIdx === 0}
                                 onClick={() => handleMoveItemWithinGroup(group.id, item.id, -1)}
-                                className="p-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-35 cursor-pointer"
+                                className="p-1 rounded-lg bg-white dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-slate-600 dark:text-[#c4c7c5] hover:bg-slate-100 dark:hover:bg-[#323438] disabled:opacity-35 cursor-pointer"
                                 title="تحريك للخلف"
                               >
                                 <ChevronRight className="w-3.5 h-3.5" />
@@ -936,7 +936,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                                 type="button"
                                 disabled={itemIdx === group.items.length - 1}
                                 onClick={() => handleMoveItemWithinGroup(group.id, item.id, 1)}
-                                className="p-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-35 cursor-pointer"
+                                className="p-1 rounded-lg bg-white dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-slate-600 dark:text-[#c4c7c5] hover:bg-slate-100 dark:hover:bg-[#323438] disabled:opacity-35 cursor-pointer"
                                 title="تحريك للأمام"
                               >
                                 <ChevronLeft className="w-3.5 h-3.5" />
@@ -974,12 +974,12 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                             onDragOver={(e) => onItemDragOver(e, group.id, item.id)}
                             onDrop={(e) => onItemDrop(e, group.id, item.id)}
                             onDragEnd={onDragEnd}
-                            className={`min-h-[138px] rounded-2xl border-2 border-dashed p-3 flex flex-col items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-800/50 transition ${
+                            className={`min-h-[138px] rounded-2xl border-2 border-dashed p-3 flex flex-col items-center justify-between gap-2 bg-slate-50/70 dark:bg-[#28292c] transition ${
                               isDraggingThis
                                 ? 'opacity-40 border-indigo-400'
                                 : isDropHere
                                 ? 'border-indigo-500 ring-2 ring-indigo-300 dark:ring-indigo-800 bg-indigo-50/50 dark:bg-indigo-950/30 scale-[1.02]'
-                                : 'border-slate-300 dark:border-slate-700'
+                                : 'border-slate-300 dark:border-[#3c4043]'
                             }`}
                           >
                             <div className="w-full flex items-center justify-between">
@@ -995,7 +995,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                             </div>
                             <div className="text-center space-y-1">
                               <SquareDashed className="w-5 h-5 text-slate-400 mx-auto" />
-                              <span className="block text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                              <span className="block text-[11px] font-bold text-slate-500 dark:text-[#9aa0a6]">
                                 مساحة فارغة
                               </span>
                             </div>
@@ -1004,7 +1004,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                                 type="button"
                                 disabled={itemIdx === 0}
                                 onClick={() => handleMoveItemWithinGroup(group.id, item.id, -1)}
-                                className="p-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-35 cursor-pointer"
+                                className="p-1 rounded-lg bg-white dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-slate-600 dark:text-[#c4c7c5] hover:bg-slate-100 dark:hover:bg-[#323438] disabled:opacity-35 cursor-pointer"
                                 title="تحريك يمين"
                               >
                                 <ChevronRight className="w-3.5 h-3.5" />
@@ -1013,7 +1013,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                                 type="button"
                                 disabled={itemIdx === group.items.length - 1}
                                 onClick={() => handleMoveItemWithinGroup(group.id, item.id, 1)}
-                                className="p-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-35 cursor-pointer"
+                                className="p-1 rounded-lg bg-white dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-slate-600 dark:text-[#c4c7c5] hover:bg-slate-100 dark:hover:bg-[#323438] disabled:opacity-35 cursor-pointer"
                                 title="تحريك يسار"
                               >
                                 <ChevronLeft className="w-3.5 h-3.5" />
@@ -1035,7 +1035,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                             key={item.id}
                             type="button"
                             onClick={() => onNavigate(sec.id)}
-                            className={`group relative flex flex-col items-start justify-between text-start p-4 sm:p-5 min-h-[138px] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md hover:-translate-y-0.5 ${sec.borderHover} transition-all duration-150 cursor-pointer`}
+                            className={`group relative flex flex-col items-start justify-between text-start p-4 sm:p-5 min-h-[138px] rounded-2xl bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] shadow-sm hover:shadow-md hover:-translate-y-0.5 ${sec.borderHover} transition-all duration-150 cursor-pointer`}
                           >
                             {alerts > 0 && (
                               <span
@@ -1048,7 +1048,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                             )}
 
                             <div
-                              className={`w-11 h-11 rounded-2xl ${sec.iconBg} dark:bg-slate-800 flex items-center justify-center shadow-2xs group-hover:scale-105 transition-transform`}
+                              className={`w-11 h-11 rounded-2xl ${sec.iconBg} dark:bg-[#28292c] flex items-center justify-center shadow-2xs group-hover:scale-105 transition-transform`}
                             >
                               <AppIcon
                                 iconKey={navTabToIconKey(sec.id)}
@@ -1058,10 +1058,10 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                             </div>
 
                             <div className="mt-3.5 space-y-1 w-full">
-                              <h3 className="text-sm font-black text-slate-900 dark:text-slate-100 leading-snug group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                              <h3 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3] leading-snug group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
                                 {sec.label}
                               </h3>
-                              <p className="text-[11px] font-medium text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-2">
+                              <p className="text-[11px] font-medium text-slate-600 dark:text-[#9aa0a6] leading-relaxed line-clamp-2">
                                 {sec.subtitle}
                               </p>
                             </div>
@@ -1078,17 +1078,17 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                           onDragOver={(e) => onItemDragOver(e, group.id, item.id)}
                           onDrop={(e) => onItemDrop(e, group.id, item.id)}
                           onDragEnd={onDragEnd}
-                          className={`relative flex flex-col justify-between p-3.5 min-h-[152px] rounded-2xl bg-white dark:bg-slate-900 border-2 transition cursor-grab active:cursor-grabbing ${
+                          className={`relative flex flex-col justify-between p-3.5 min-h-[152px] rounded-2xl bg-white dark:bg-[#1e1f20] border-2 transition cursor-grab active:cursor-grabbing ${
                             isDraggingThis
                               ? 'opacity-40 border-indigo-400 scale-95'
                               : isDropHere
                               ? 'border-indigo-500 ring-2 ring-indigo-300 dark:ring-indigo-800 bg-indigo-50/40 dark:bg-indigo-950/30 scale-[1.02]'
-                              : 'border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700 shadow-2xs'
+                              : 'border-slate-200 dark:border-[#3c4043] hover:border-indigo-300 dark:hover:border-indigo-700 shadow-2xs'
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div
-                              className={`w-9 h-9 rounded-xl ${sec.iconBg} dark:bg-slate-800 flex items-center justify-center shrink-0`}
+                              className={`w-9 h-9 rounded-xl ${sec.iconBg} dark:bg-[#28292c] flex items-center justify-center shrink-0`}
                             >
                               <AppIcon
                                 iconKey={navTabToIconKey(sec.id)}
@@ -1097,7 +1097,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                               />
                             </div>
                             <span
-                              className="p-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-400"
+                              className="p-1 rounded-lg bg-slate-100 dark:bg-[#28292c] text-slate-400"
                               title="اسحب للترتيب"
                             >
                               <GripVertical className="w-3.5 h-3.5" />
@@ -1105,19 +1105,19 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                           </div>
 
                           <div className="my-2">
-                            <p className="text-xs font-black text-slate-900 dark:text-slate-100 leading-snug">
+                            <p className="text-xs font-black text-slate-900 dark:text-[#e3e3e3] leading-snug">
                               {sec.label}
                             </p>
                           </div>
 
                           {/* Touch / Mac fallback controls */}
-                          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-1">
+                          <div className="pt-2 border-t border-slate-100 dark:border-[#3c4043] flex items-center justify-between gap-1">
                             <div className="flex items-center gap-1">
                               <button
                                 type="button"
                                 disabled={itemIdx === 0}
                                 onClick={() => handleMoveItemWithinGroup(group.id, item.id, -1)}
-                                className="p-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 disabled:opacity-35 transition cursor-pointer"
+                                className="p-1 rounded-lg bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] disabled:opacity-35 transition cursor-pointer"
                                 title="تحريك للسابق"
                               >
                                 <ChevronRight className="w-3.5 h-3.5" />
@@ -1126,7 +1126,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                                 type="button"
                                 disabled={itemIdx === group.items.length - 1}
                                 onClick={() => handleMoveItemWithinGroup(group.id, item.id, 1)}
-                                className="p-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 disabled:opacity-35 transition cursor-pointer"
+                                className="p-1 rounded-lg bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] disabled:opacity-35 transition cursor-pointer"
                                 title="تحريك للتالي"
                               >
                                 <ChevronLeft className="w-3.5 h-3.5" />
@@ -1140,7 +1140,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                                   handleMoveItemToGroup(group.id, item.id, e.target.value)
                                 }
                                 title="نقل لمجموعة أخرى"
-                                className="max-w-[92px] px-1.5 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[10px] font-bold text-slate-700 dark:text-slate-200 focus:outline-hidden cursor-pointer"
+                                className="max-w-[92px] px-1.5 py-0.5 rounded-lg border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] text-[10px] font-bold text-slate-700 dark:text-[#e3e3e3] focus:outline-hidden cursor-pointer"
                               >
                                 {draftLayout.groups.map((targetGrp) => (
                                   <option key={targetGrp.id} value={targetGrp.id}>

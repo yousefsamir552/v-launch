@@ -133,7 +133,7 @@ export const EmployeeBulkImportModal: React.FC<{
             type="button"
             onClick={() => void onDownloadTemplate()}
             disabled={isDownloadingTemplate}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 text-[11px] font-black hover:bg-slate-50 dark:hover:bg-slate-700 transition cursor-pointer shrink-0 disabled:opacity-60"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] text-[11px] font-black hover:bg-slate-50 dark:hover:bg-[#323438] transition cursor-pointer shrink-0 disabled:opacity-60"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />
             {isDownloadingTemplate ? 'جاري التحميل...' : 'تحميل قالب Excel'}
@@ -159,7 +159,7 @@ export const EmployeeBulkImportModal: React.FC<{
               ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40'
               : selectedFile
                 ? 'border-emerald-400 bg-emerald-50/50 dark:bg-emerald-950/40'
-                : 'border-slate-300 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/50 hover:border-indigo-400 dark:hover:border-indigo-500 hover:bg-indigo-50/30 dark:hover:bg-indigo-950/40'
+                : 'border-slate-300 dark:border-[#3c4043] bg-slate-50/60 dark:bg-[#28292c] hover:border-indigo-400 dark:hover:border-indigo-500 hover:bg-indigo-50/30 dark:hover:bg-indigo-950/40'
           }`}
         >
           <input
@@ -173,22 +173,22 @@ export const EmployeeBulkImportModal: React.FC<{
               acceptFile(f);
             }}
           />
-          <div className="w-12 h-12 mx-auto rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center justify-center text-indigo-600 dark:text-indigo-400 mb-2.5">
+          <div className="w-12 h-12 mx-auto rounded-2xl bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] shadow-xs flex items-center justify-center text-indigo-600 dark:text-indigo-400 mb-2.5">
             <Upload className="w-5 h-5" />
           </div>
           {selectedFile ? (
             <div className="space-y-1">
               <p className="text-xs font-black text-emerald-800 dark:text-emerald-300">{selectedFile.name}</p>
-              <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 font-mono">
+              <p className="text-[11px] font-bold text-slate-500 dark:text-[#9aa0a6] font-mono">
                 {formatLatinNumber(Math.max(1, Math.round(selectedFile.size / 1024)))} KB — اضغط لتغيير الملف
               </p>
             </div>
           ) : (
             <div className="space-y-1">
-              <p className="text-xs font-black text-slate-800 dark:text-slate-100">
+              <p className="text-xs font-black text-slate-800 dark:text-[#e3e3e3]">
                 اسحب ملف Excel أو CSV هنا أو اضغط لاختياره من جهازك
               </p>
-              <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+              <p className="text-[11px] font-bold text-slate-500 dark:text-[#9aa0a6]">
                 يمكن استيراد 160+ موظف في ثوانٍ واستكمال أي بيانات ناقصة فوراً
               </p>
             </div>
@@ -206,28 +206,28 @@ export const EmployeeBulkImportModal: React.FC<{
             </div>
 
             <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-xl bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800/60 p-2.5">
+              <div className="rounded-xl bg-white dark:bg-[#1e1f20] border border-emerald-200 dark:border-emerald-800/60 p-2.5">
                 <div className="text-lg font-black font-mono text-emerald-700 dark:text-emerald-300">
                   {formatLatinNumber(result.created_count)}
                 </div>
-                <div className="text-[10px] font-bold text-slate-600 dark:text-slate-300">تمت إضافتهم</div>
+                <div className="text-[10px] font-bold text-slate-600 dark:text-[#c4c7c5]">تمت إضافتهم</div>
               </div>
-              <div className="rounded-xl bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-800/60 p-2.5">
+              <div className="rounded-xl bg-white dark:bg-[#1e1f20] border border-blue-200 dark:border-blue-800/60 p-2.5">
                 <div className="text-lg font-black font-mono text-blue-700 dark:text-blue-300">
                   {formatLatinNumber(result.updated_count)}
                 </div>
-                <div className="text-[10px] font-bold text-slate-600 dark:text-slate-300">تم تحديثهم</div>
+                <div className="text-[10px] font-bold text-slate-600 dark:text-[#c4c7c5]">تم تحديثهم</div>
               </div>
-              <div className="rounded-xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800/60 p-2.5">
+              <div className="rounded-xl bg-white dark:bg-[#1e1f20] border border-amber-200 dark:border-amber-800/60 p-2.5">
                 <div className="text-lg font-black font-mono text-amber-700 dark:text-amber-300">
                   {formatLatinNumber(result.incomplete_count)}
                 </div>
-                <div className="text-[10px] font-bold text-slate-600 dark:text-slate-300">ينقصهم بيانات</div>
+                <div className="text-[10px] font-bold text-slate-600 dark:text-[#c4c7c5]">ينقصهم بيانات</div>
               </div>
             </div>
 
             {result.skipped_rows > 0 && (
-              <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+              <p className="text-[11px] font-bold text-slate-600 dark:text-[#c4c7c5]">
                 تم تجاهل{' '}
                 <span className="font-mono font-black">{formatLatinNumber(result.skipped_rows)}</span> صف
                 (صف المثال الإرشادي أو صفوف غير مكتملة الاسم).
@@ -267,7 +267,7 @@ export const EmployeeBulkImportModal: React.FC<{
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-black hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-black hover:bg-slate-200 dark:hover:bg-[#323438] transition cursor-pointer"
           >
             {result ? 'إغلاق' : 'إلغاء'}
           </button>
@@ -549,18 +549,18 @@ export const QuickCompleteEmployeesModal: React.FC<{
       onClick={onClose}
     >
       <div
-        className="bg-white dark:bg-slate-900 w-[97vw] max-w-5xl h-[86vh] max-h-[760px] rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col relative"
+        className="bg-white dark:bg-[#1e1f20] w-[97vw] max-w-5xl h-[86vh] max-h-[760px] rounded-3xl shadow-2xl border border-slate-200 dark:border-[#3c4043] overflow-hidden flex flex-col relative"
         onClick={(event) => event.stopPropagation()}
       >
         {/* الهيدر */}
-        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-gradient-to-l from-amber-50/80 dark:from-amber-950/40 via-white dark:via-slate-900 to-white dark:to-slate-900 flex items-center justify-between gap-3 shrink-0">
+        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-[#3c4043] bg-gradient-to-l from-amber-50/80 dark:from-amber-950/40 via-white dark:via-[#1e1f20] to-white dark:to-[#1e1f20] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-2xl bg-amber-100 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
               <Sparkles className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">استكمال البيانات السريع للموظفين</h3>
+                <h3 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">استكمال البيانات السريع للموظفين</h3>
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800/60 text-[11px] font-black font-mono">
                   المتبقي: {formatLatinNumber(incompleteEmployees.length)}
                 </span>
@@ -571,7 +571,7 @@ export const QuickCompleteEmployeesModal: React.FC<{
                   </span>
                 )}
               </div>
-              <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-[11px] font-bold text-slate-500 dark:text-[#9aa0a6] mt-0.5">
                 أكمل الحقول الناقصة واضغط Enter للحفظ والانتقال الفوري للتالي بدون تحديث الصفحة
               </p>
             </div>
@@ -579,7 +579,7 @@ export const QuickCompleteEmployeesModal: React.FC<{
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-100 transition cursor-pointer shrink-0"
+            className="p-2 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-[#28292c] hover:text-slate-700 dark:hover:text-[#e3e3e3] transition cursor-pointer shrink-0"
             title="إغلاق (يُحفظ كل ما تم تعديله تلقائياً)"
           >
             <X className="w-4 h-4" />
@@ -592,10 +592,10 @@ export const QuickCompleteEmployeesModal: React.FC<{
             <div className="w-16 h-16 rounded-3xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
               <CheckCircle2 className="w-8 h-8" />
             </div>
-            <h4 className="text-base font-black text-slate-900 dark:text-slate-100">
+            <h4 className="text-base font-black text-slate-900 dark:text-[#e3e3e3]">
               ممتاز! تم استكمال جميع بيانات الموظفين
             </h4>
-            <p className="text-xs font-bold text-slate-500 dark:text-slate-400 max-w-md">
+            <p className="text-xs font-bold text-slate-500 dark:text-[#9aa0a6] max-w-md">
               لا يوجد موظفون ينقصهم بيانات حالياً. جميع التعديلات محفوظة ومحدّثة في الجدول.
             </p>
             <button
@@ -609,8 +609,8 @@ export const QuickCompleteEmployeesModal: React.FC<{
         ) : (
           <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
             {/* الجزء الأيمن: القائمة + بحث + أزرار تجاهل/حذف المتبقيين */}
-            <aside className="w-full md:w-80 lg:w-[340px] border-b md:border-b-0 md:border-l border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 flex flex-col min-h-0 max-h-[34vh] md:max-h-none shrink-0">
-              <div className="p-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2">
+            <aside className="w-full md:w-80 lg:w-[340px] border-b md:border-b-0 md:border-l border-slate-200 dark:border-[#3c4043] bg-slate-50/70 dark:bg-[#28292c] flex flex-col min-h-0 max-h-[34vh] md:max-h-none shrink-0">
+              <div className="p-3 border-b border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] space-y-2">
                 <div className="relative">
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-2.5" />
                   <input
@@ -620,7 +620,7 @@ export const QuickCompleteEmployeesModal: React.FC<{
                     className={`${inputClass} pr-8 py-1.5 text-[11px]`}
                   />
                 </div>
-                <div className="flex items-center justify-between text-[10px] font-black text-slate-500 dark:text-slate-400 px-0.5">
+                <div className="flex items-center justify-between text-[10px] font-black text-slate-500 dark:text-[#9aa0a6] px-0.5">
                   <span>الموظفون الناقصون</span>
                   <span className="font-mono">
                     {formatLatinNumber(filteredList.length)} / {formatLatinNumber(incompleteEmployees.length)}
@@ -628,7 +628,7 @@ export const QuickCompleteEmployeesModal: React.FC<{
                 </div>
               </div>
 
-              <div className="flex-1 overflow-y-auto divide-y divide-slate-200/70 dark:divide-slate-800">
+              <div className="flex-1 overflow-y-auto divide-y divide-slate-200/70 dark:divide-[#3c4043]/70">
                 {filteredList.length === 0 ? (
                   <div className="p-5 text-center text-[11px] font-bold text-slate-400">
                     لا توجد نتائج مطابقة للبحث
@@ -645,19 +645,19 @@ export const QuickCompleteEmployeesModal: React.FC<{
                         className={`w-full text-right px-3.5 py-2.5 transition cursor-pointer flex flex-col gap-1 ${
                           isSelected
                             ? 'bg-indigo-50 dark:bg-indigo-950/40 border-r-4 border-r-indigo-600'
-                            : 'hover:bg-white dark:hover:bg-slate-800'
+                            : 'hover:bg-white dark:hover:bg-[#28292c]'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span
                             className={`text-xs font-black truncate ${
-                              isSelected ? 'text-indigo-900 dark:text-indigo-200' : 'text-slate-800 dark:text-slate-100'
+                              isSelected ? 'text-indigo-900 dark:text-indigo-200' : 'text-slate-800 dark:text-[#e3e3e3]'
                             }`}
                           >
                             {emp.name}
                           </span>
                           {emp.employee_code ? (
-                            <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200 shrink-0">
+                            <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] shrink-0">
                               {toLatinDigits(emp.employee_code)}
                             </span>
                           ) : (
@@ -683,14 +683,14 @@ export const QuickCompleteEmployeesModal: React.FC<{
               </div>
 
               {/* أزرار أسفل القائمة: تجاهل الباقي + مسح المتبقيين نهائياً */}
-              <div className="p-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-1.5 shrink-0">
+              <div className="p-3 border-t border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] space-y-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
                     setBulkError('');
                     setConfirmMode('dismiss_all');
                   }}
-                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-black transition cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-black transition cursor-pointer"
                 >
                   <EyeOff className="w-3.5 h-3.5" />
                   تجاهل الباقي ({formatLatinNumber(incompleteEmployees.length)})
@@ -710,20 +710,20 @@ export const QuickCompleteEmployeesModal: React.FC<{
             </aside>
 
             {/* الجزء الأيسر: بطاقة الموظف الحالي */}
-            <section className="flex-1 min-w-0 overflow-y-auto p-5 bg-white dark:bg-slate-900">
+            <section className="flex-1 min-w-0 overflow-y-auto p-5 bg-white dark:bg-[#1e1f20]">
               {currentEmployee && editState && (
                 <form onSubmit={handleSaveAndNext} className="max-w-xl mx-auto space-y-4">
                   {/* بطاقة تعريف الموظف */}
-                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 space-y-2.5">
+                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#28292c]/80 border border-slate-200 dark:border-[#3c4043] space-y-2.5">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="text-[10px] font-black text-slate-400">الموظف الحالي</div>
-                        <h4 className="text-base font-black text-slate-900 dark:text-slate-100 break-words">
+                        <h4 className="text-base font-black text-slate-900 dark:text-[#e3e3e3] break-words">
                           {currentEmployee.name}
                         </h4>
                       </div>
                       {currentEmployee.employee_code ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-black font-mono text-slate-700 dark:text-slate-200 shrink-0">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] text-xs font-black font-mono text-slate-700 dark:text-[#e3e3e3] shrink-0">
                           كود البصمة: {toLatinDigits(currentEmployee.employee_code)}
                         </span>
                       ) : (
@@ -734,7 +734,7 @@ export const QuickCompleteEmployeesModal: React.FC<{
                     </div>
 
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[10px] font-black text-slate-500 dark:text-slate-400">المطلوب استكماله:</span>
+                      <span className="text-[10px] font-black text-slate-500 dark:text-[#9aa0a6]">المطلوب استكماله:</span>
                       {currentMissing.map((fieldKey) => (
                         <span
                           key={fieldKey}
@@ -862,7 +862,7 @@ export const QuickCompleteEmployeesModal: React.FC<{
                   </div>
 
                   {showAllFields && (
-                    <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 space-y-3">
+                    <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#28292c]/80 border border-slate-200 dark:border-[#3c4043] space-y-3">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                           <label className={labelClass}>اسم الموظف</label>
@@ -984,12 +984,12 @@ export const QuickCompleteEmployeesModal: React.FC<{
                   <ErrorNote message={saveError} />
 
                   {/* أزرار الحفظ والتالي / تجاهل هذا الموظف */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-[#3c4043]">
                     <button
                       type="button"
                       onClick={() => void handleDismissCurrent()}
                       disabled={isSaving || isDismissingOne}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-black transition cursor-pointer disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-black transition cursor-pointer disabled:opacity-50"
                     >
                       <EyeOff className="w-4 h-4" />
                       {isDismissingOne ? 'جاري التجاهل...' : 'تجاهل هذا الموظف'}
@@ -1017,7 +1017,7 @@ export const QuickCompleteEmployeesModal: React.FC<{
             onClick={() => !isBulkActing && setConfirmMode(null)}
           >
             <div
-              className="bg-white dark:bg-slate-900 w-full max-w-md rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-5 space-y-4"
+              className="bg-white dark:bg-[#1e1f20] w-full max-w-md rounded-3xl border border-slate-200 dark:border-[#3c4043] shadow-2xl p-5 space-y-4"
               onClick={(event) => event.stopPropagation()}
             >
               <div className="flex items-start gap-3">
@@ -1031,7 +1031,7 @@ export const QuickCompleteEmployeesModal: React.FC<{
                   <AlertTriangle className="w-5 h-5" />
                 </div>
                 <div className="space-y-1">
-                  <h4 className="text-sm font-black text-slate-900 dark:text-slate-100">
+                  <h4 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
                     {confirmMode === 'delete_all'
                       ? 'تأكيد المسح النهائي للموظفين المتبقين'
                       : 'تأكيد تجاهل الموظفين المتبقين'}
@@ -1045,7 +1045,7 @@ export const QuickCompleteEmployeesModal: React.FC<{
                       موظفاً نهائياً من قاعدة البيانات ولا يمكن التراجع عن هذه العملية!
                     </p>
                   ) : (
-                    <p className="text-xs font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
+                    <p className="text-xs font-bold text-slate-600 dark:text-[#c4c7c5] leading-relaxed">
                       سيتم إخفاء{' '}
                       <strong className="font-mono text-sm">
                         {formatLatinNumber(incompleteEmployees.length)}
@@ -1063,7 +1063,7 @@ export const QuickCompleteEmployeesModal: React.FC<{
                   type="button"
                   disabled={isBulkActing}
                   onClick={() => setConfirmMode(null)}
-                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-black transition cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-black transition cursor-pointer"
                 >
                   إلغاء
                 </button>

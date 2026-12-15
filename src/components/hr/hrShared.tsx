@@ -71,8 +71,8 @@ export interface HRViewProps {
 }
 
 export const inputClass =
-  'w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-bold text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40 transition';
-export const labelClass = 'block text-[11px] font-black text-slate-600 dark:text-slate-300 mb-1.5';
+  'w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40 transition';
+export const labelClass = 'block text-[11px] font-black text-slate-600 dark:text-[#c4c7c5] mb-1.5';
 
 export const formatMoney = (value: number) =>
   `${(Number.isFinite(value) ? value : 0).toLocaleString('en-US', {
@@ -109,29 +109,29 @@ export const Modal: React.FC<{
   maxWidthClass?: string;
 }> = ({ title, subtitle, onClose, children, footer, maxWidthClass = 'max-w-2xl' }) => (
   <div
-    className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/50 backdrop-blur-sm"
+    className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/50 dark:bg-black/75 backdrop-blur-sm"
     onClick={onClose}
   >
     <div
-      className={`bg-white dark:bg-slate-900 w-[95vw] sm:w-full ${maxWidthClass} rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden max-h-[90vh] flex flex-col`}
+      className={`bg-white dark:bg-[#1e1f20] w-[95vw] sm:w-full ${maxWidthClass} rounded-3xl shadow-2xl border border-slate-200 dark:border-[#3c4043] overflow-hidden max-h-[90vh] flex flex-col`}
       onClick={(event) => event.stopPropagation()}
     >
-      <div className="flex items-start justify-between gap-3 px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800">
+      <div className="flex items-start justify-between gap-3 px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-200 dark:border-[#3c4043]">
         <div className="min-w-0">
-          <h3 className="text-sm font-black text-slate-900 dark:text-slate-100 break-words">{title}</h3>
-          {subtitle && <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">{subtitle}</p>}
+          <h3 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3] break-words">{title}</h3>
+          {subtitle && <p className="text-[11px] font-bold text-slate-500 dark:text-[#9aa0a6] mt-0.5">{subtitle}</p>}
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-100 transition cursor-pointer shrink-0"
+          className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-[#28292c] hover:text-slate-700 dark:hover:text-[#e3e3e3] transition cursor-pointer shrink-0"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
       <div className="px-4 sm:px-5 py-4 overflow-y-auto flex-1">{children}</div>
       {footer && (
-        <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/50 flex flex-wrap items-center justify-end gap-2">
+        <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-[#3c4043] bg-slate-50/60 dark:bg-[#28292c] flex flex-wrap items-center justify-end gap-2">
           {footer}
         </div>
       )}
@@ -151,12 +151,12 @@ export const PlaceholderPanel: React.FC<{ title: string; description: string }> 
   title,
   description
 }) => (
-  <div className="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center">
+  <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-dashed border-slate-300 dark:border-[#3c4043] p-10 text-center">
     <div className="w-14 h-14 mx-auto rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-3">
       <Timer className="w-7 h-7" />
     </div>
-    <h3 className="text-base font-black text-slate-900 dark:text-slate-100 mb-1">{title}</h3>
-    <p className="text-xs font-bold text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
+    <h3 className="text-base font-black text-slate-900 dark:text-[#e3e3e3] mb-1">{title}</h3>
+    <p className="text-xs font-bold text-slate-500 dark:text-[#9aa0a6] max-w-md mx-auto leading-relaxed">
       {description}
     </p>
     <span className="inline-block mt-4 text-[11px] font-black px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">

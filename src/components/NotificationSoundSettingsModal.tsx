@@ -14,7 +14,7 @@ export const NotificationSoundSettingsModal: React.FC = () => {
 
   const modal = (
     <div
-      className="no-print fixed inset-0 z-[200] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150"
+      className="no-print fixed inset-0 z-[200] bg-slate-950/60 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150"
       role="dialog"
       aria-modal="true"
       aria-label="إعدادات الإشعارات والأصوات"
@@ -23,18 +23,18 @@ export const NotificationSoundSettingsModal: React.FC = () => {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150"
+        className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-[#3c4043] rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150"
       >
-        <div className="px-4 sm:px-5 py-3.5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+        <div className="px-4 sm:px-5 py-3.5 bg-white dark:bg-[#1e1f20] border-b border-slate-200 dark:border-[#3c4043] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800/60 flex items-center justify-center shrink-0">
               <Bell className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 truncate">
+              <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-[#e3e3e3] truncate">
                 إعدادات الإشعارات والأصوات
               </h2>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6] truncate">
                 إشعارات الدفع الحقيقية + مركز النغمات ومستوى الصوت
               </p>
             </div>
@@ -44,7 +44,7 @@ export const NotificationSoundSettingsModal: React.FC = () => {
             type="button"
             onClick={closeNotificationSettings}
             aria-label="إغلاق"
-            className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer shrink-0"
+            className="p-2 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] transition cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>

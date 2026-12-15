@@ -192,27 +192,27 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onS
   };
 
   return (
-    <div className="fixed inset-0 z-[90] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 w-[95vw] sm:w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
+    <div className="fixed inset-0 z-[90] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs animate-in fade-in duration-150">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-3xl shadow-2xl border border-slate-200 dark:border-[#3c4043] w-[95vw] sm:w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 dark:border-slate-800 flex items-start sm:items-center justify-between gap-2 bg-slate-50 dark:bg-slate-800/70 shrink-0">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 dark:border-[#3c4043] flex items-start sm:items-center justify-between gap-2 bg-slate-50 dark:bg-[#28292c]/80 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-bold text-sm shadow-xs shrink-0">
               {user.real_name ? user.real_name[0] : 'U'}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm sm:text-base break-words">
+                <h3 className="font-bold text-slate-900 dark:text-[#e3e3e3] text-sm sm:text-base break-words">
                   تعديل صلاحيات الموظف: {user.real_name || user.username}
                 </h3>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                اسم المستخدم: <span className="font-mono text-slate-700 dark:text-slate-200">@{user.username}</span> • يمكنك تخصيص أي صلاحية مباشرة لهذا المستخدم
+              <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
+                اسم المستخدم: <span className="font-mono text-slate-700 dark:text-[#e3e3e3]">@{user.username}</span> • يمكنك تخصيص أي صلاحية مباشرة لهذا المستخدم
               </p>
               {user.created_by_name && (
                 <p className="text-[11px] text-slate-400 mt-0.5">
                   أُنشئ بواسطة:{' '}
-                  <span className="font-bold text-slate-600 dark:text-slate-300">{user.created_by_name}</span>
+                  <span className="font-bold text-slate-600 dark:text-[#c4c7c5]">{user.created_by_name}</span>
                 </p>
               )}
             </div>
@@ -221,7 +221,7 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onS
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-slate-500 dark:text-slate-400 transition cursor-pointer shrink-0"
+            className="w-8 h-8 rounded-full hover:bg-slate-200 dark:hover:bg-[#323438] flex items-center justify-center text-slate-500 dark:text-[#9aa0a6] transition cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -230,8 +230,8 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onS
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 sm:space-y-6">
           {/* Password update section */}
-          <div className="bg-slate-50 dark:bg-slate-800/70 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-2">
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-200">
+          <div className="bg-slate-50 dark:bg-[#28292c]/80 p-4 rounded-2xl border border-slate-200/80 dark:border-[#3c4043] space-y-2">
+            <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3]">
               تغيير كلمة المرور (اترك الحقل فارغاً إذا كنت لا ترغب في التغيير)
             </label>
             <div className="relative">
@@ -240,12 +240,12 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onS
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="أدخل كلمة مرور جديدة..."
-                className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs focus:ring-2 focus:ring-blue-500 focus:outline-hidden pe-10 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100"
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-xs focus:ring-2 focus:ring-blue-500 focus:outline-hidden pe-10 bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3]"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute end-3 top-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                className="absolute end-3 top-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-[#e3e3e3] cursor-pointer"
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
@@ -272,13 +272,13 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onS
 
           {/* Dynamic Role Selection */}
           <div className="space-y-3">
-            <label className="block text-xs font-bold text-slate-800 dark:text-slate-100">
+            <label className="block text-xs font-bold text-slate-800 dark:text-[#e3e3e3]">
               1. اختيار الدور الوظيفي الأساسي (يحمل حزمة صلاحيات افتراضية قابلة للتخصيص أدناه):
             </label>
             <select
               value={selectedRoleId}
               onChange={(e) => handleRoleChange(e.target.value)}
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold focus:ring-2 focus:ring-blue-500 focus:outline-hidden bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100"
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-xs font-semibold focus:ring-2 focus:ring-blue-500 focus:outline-hidden bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3]"
             >
               <option value="">-- اختر دوراً من الأدوار المتاحة --</option>
               {assignableRoles.map((r) => (
@@ -292,13 +292,13 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onS
           {/* Strict hierarchical rank (hidden from rank-3 viewers) */}
           {canChooseRank && (
             <div className="space-y-2">
-              <label className="block text-xs font-bold text-slate-800 dark:text-slate-100">
+              <label className="block text-xs font-bold text-slate-800 dark:text-[#e3e3e3]">
                 نطاق الرؤية والتحكم للمستخدم:
               </label>
               <select
                 value={rankLevel}
                 onChange={(e) => setRankLevel(Number(e.target.value))}
-                className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold focus:ring-2 focus:ring-purple-500 focus:outline-hidden bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100"
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-xs font-semibold focus:ring-2 focus:ring-purple-500 focus:outline-hidden bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3]"
               >
                 {rankOptions.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -306,7 +306,7 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onS
                   </option>
                 ))}
               </select>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
+              <p className="text-[10px] text-slate-500 dark:text-[#9aa0a6] leading-relaxed">
                 يحدد هذا النطاق ما يمكن للمستخدم رؤيته وإدارته داخل النظام.
               </p>
             </div>
@@ -331,11 +331,11 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onS
           </div>
 
           {/* Footer Buttons */}
-          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-end gap-2 sm:gap-3 shrink-0">
+          <div className="pt-4 border-t border-slate-100 dark:border-[#3c4043] flex flex-wrap items-center justify-end gap-2 sm:gap-3 shrink-0">
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
+              className="px-5 py-2.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold transition cursor-pointer"
             >
               إلغاء
             </button>

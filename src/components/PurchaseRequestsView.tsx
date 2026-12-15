@@ -64,7 +64,7 @@ const CATEGORY_BADGE_STYLES: Record<string, string> = {
   إكسسوارات: 'bg-pink-50 dark:bg-pink-950/40 text-pink-700 dark:text-pink-300 border-pink-200 dark:border-pink-800/60',
   قماش: 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60',
   'خامات تغليف': 'bg-orange-50 dark:bg-orange-950/40 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800/60',
-  أخرى: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800'
+  أخرى: 'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border-slate-200 dark:border-[#3c4043]'
 };
 
 /** مربع أنيق يظهر عند عدم وجود صورة — بدون أي صور عشوائية. */
@@ -77,7 +77,7 @@ const NoImageBadge: React.FC<{ size?: 'sm' | 'md' | 'lg' }> = ({ size = 'md' }) 
       : 'w-16 h-16 rounded-2xl text-[10px]';
   return (
     <div
-      className={`${dims} bg-slate-50 dark:bg-slate-800/70 border border-dashed border-slate-300 dark:border-slate-700 text-slate-400 flex flex-col items-center justify-center gap-0.5 shrink-0 select-none text-center px-1`}
+      className={`${dims} bg-slate-50 dark:bg-[#28292c]/80 border border-dashed border-slate-300 dark:border-[#3c4043] text-slate-400 flex flex-col items-center justify-center gap-0.5 shrink-0 select-none text-center px-1`}
     >
       <ImageOff className={size === 'sm' ? 'w-3.5 h-3.5 text-slate-300' : 'w-4 h-4 text-slate-300'} />
       <span className="font-bold leading-tight">بدون صورة</span>
@@ -645,7 +645,7 @@ export const PurchaseRequestsView: React.FC = () => {
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* Clean Dedicated Header (No heavy yellow box) */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-5">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-5 sm:p-6 border border-slate-200/90 dark:border-[#3c4043] shadow-xs space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-start gap-3.5 min-w-0">
             <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shadow-xs shrink-0">
@@ -653,7 +653,7 @@ export const PurchaseRequestsView: React.FC = () => {
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-slate-100">
+                <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-[#e3e3e3]">
                   {showHistory ? 'طلبات شراء سابقة' : 'طلبات الشراء والمشتريات'}
                 </h1>
                 {!showHistory ? (
@@ -668,7 +668,7 @@ export const PurchaseRequestsView: React.FC = () => {
                   </span>
                 )}
               </div>
-              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-[#9aa0a6] mt-1">
                 {showHistory
                   ? 'أرشيف المشتريات المنفذة مع الأسعار الفعلية وأسماء الموردين وتواريخ ومنفذي الشراء.'
                   : 'تسجيل طلبات شراء مستقلة ومتابعة نواقص مخزن الإكسسوارات التلقائية في مكان واحد منظّم.'}
@@ -686,7 +686,7 @@ export const PurchaseRequestsView: React.FC = () => {
               className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-black border transition cursor-pointer shadow-xs ${
                 showHistory
                   ? 'bg-emerald-600 text-white border-emerald-700 hover:bg-emerald-700'
-                  : 'bg-slate-50 dark:bg-slate-800/70 text-slate-800 dark:text-slate-100 border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  : 'bg-slate-50 dark:bg-[#28292c]/80 text-slate-800 dark:text-[#e3e3e3] border-slate-300 dark:border-[#3c4043] hover:bg-slate-100 dark:hover:bg-[#28292c]'
               }`}
               title="التبديل بين الطلبات المطلوبة حالياً وسجل طلبات الشراء السابقة"
             >
@@ -695,8 +695,8 @@ export const PurchaseRequestsView: React.FC = () => {
               <span
                 className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono font-black ${
                   showHistory
-                    ? 'bg-white/20 dark:bg-slate-900/20 text-white'
-                    : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
+                    ? 'bg-white/20 dark:bg-[#1e1f20]/20 text-white'
+                    : 'bg-slate-200 dark:bg-[#323438] text-slate-700 dark:text-[#e3e3e3]'
                 }`}
               >
                 {purchasedRequests.length}
@@ -706,7 +706,7 @@ export const PurchaseRequestsView: React.FC = () => {
             <button
               type="button"
               onClick={handlePrint}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-bold transition shadow-xs cursor-pointer"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] text-xs font-bold transition shadow-xs cursor-pointer"
               title="طباعة الكشف (A4 أفقي)"
             >
               <Printer className="w-4 h-4" />
@@ -716,7 +716,7 @@ export const PurchaseRequestsView: React.FC = () => {
             <button
               type="button"
               onClick={() => exportPurchaseRequestsCsv(showHistory ? 'purchased' : 'pending')}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-bold transition shadow-xs cursor-pointer"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] text-xs font-bold transition shadow-xs cursor-pointer"
               title="تصدير إلى ملف Excel"
             >
               <FileSpreadsheet className="w-4 h-4" />
@@ -737,7 +737,7 @@ export const PurchaseRequestsView: React.FC = () => {
         </div>
 
         {/* Search & Category Filter Row */}
-        <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        <div className="pt-4 border-t border-slate-100 dark:border-[#3c4043] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
             <button
               type="button"
@@ -745,7 +745,7 @@ export const PurchaseRequestsView: React.FC = () => {
               className={`px-3 py-1.5 rounded-full text-xs font-bold transition shrink-0 cursor-pointer ${
                 categoryFilter === 'all'
                   ? 'bg-indigo-600 text-white'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  : 'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-200 dark:hover:bg-[#323438]'
               }`}
             >
               كل التصنيفات
@@ -758,7 +758,7 @@ export const PurchaseRequestsView: React.FC = () => {
                 className={`px-3 py-1.5 rounded-full text-xs font-bold transition shrink-0 cursor-pointer ${
                   categoryFilter === cat
                     ? 'bg-indigo-600 text-white'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
+                    : 'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-200 dark:hover:bg-[#323438]'
                 }`}
               >
                 {cat}
@@ -783,7 +783,7 @@ export const PurchaseRequestsView: React.FC = () => {
                     ? 'بحث بالصنف، الموديل، المورد، أو المنفذ...'
                     : 'بحث باسم الصنف، الكود، الموديل، أو المورد...'
                 }
-                className="w-full ps-9 pe-8 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-full text-xs focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100"
+                className="w-full ps-9 pe-8 py-2 bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] rounded-full text-xs focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-[#e3e3e3]"
               />
               {searchQuery && (
                 <button
@@ -807,10 +807,10 @@ export const PurchaseRequestsView: React.FC = () => {
         <div className="space-y-4">
           {/* Summary Strip */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 flex items-center justify-between shadow-2xs">
+            <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200/80 dark:border-[#3c4043] p-4 flex items-center justify-between shadow-2xs">
               <div>
-                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">عدد الطلبات المشتراة</span>
-                <strong className="text-xl font-black text-slate-900 dark:text-slate-100 font-mono">
+                <span className="text-[11px] font-bold text-slate-500 dark:text-[#9aa0a6] block">عدد الطلبات المشتراة</span>
+                <strong className="text-xl font-black text-slate-900 dark:text-[#e3e3e3] font-mono">
                   {filteredPurchasedRequests.length.toLocaleString('en-US')}
                 </strong>
               </div>
@@ -818,9 +818,9 @@ export const PurchaseRequestsView: React.FC = () => {
                 <CheckCircle2 className="w-5 h-5" />
               </div>
             </div>
-            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 flex items-center justify-between shadow-2xs">
+            <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200/80 dark:border-[#3c4043] p-4 flex items-center justify-between shadow-2xs">
               <div>
-                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">إجمالي قيمة المشتريات المعروضة</span>
+                <span className="text-[11px] font-bold text-slate-500 dark:text-[#9aa0a6] block">إجمالي قيمة المشتريات المعروضة</span>
                 <strong className="text-xl font-black text-emerald-700 dark:text-emerald-300 font-mono">
                   {totalSpentHistory.toLocaleString('en-US', { maximumFractionDigits: 2 })} ج.م
                 </strong>
@@ -840,14 +840,14 @@ export const PurchaseRequestsView: React.FC = () => {
                 return (
                   <div
                     key={req.id}
-                    className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-4 shadow-2xs hover:shadow-sm transition flex flex-col justify-between gap-3"
+                    className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/90 dark:border-[#3c4043] p-4 shadow-2xs hover:shadow-sm transition flex flex-col justify-between gap-3"
                   >
                     <div className="flex items-start gap-3">
                       {req.image ? (
                         <ZoomableImage
                           src={req.image}
                           alt={req.item_name}
-                          className="w-16 h-16 rounded-2xl object-contain bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 shrink-0 p-0.5"
+                          className="w-16 h-16 rounded-2xl object-contain bg-slate-50 dark:bg-[#28292c]/80 border border-slate-200 dark:border-[#3c4043] shrink-0 p-0.5"
                         />
                       ) : (
                         <NoImageBadge size="md" />
@@ -864,12 +864,12 @@ export const PurchaseRequestsView: React.FC = () => {
                             تم الشراء
                           </span>
                         </div>
-                        <h3 className="font-black text-sm text-slate-900 dark:text-slate-100 break-words">
+                        <h3 className="font-black text-sm text-slate-900 dark:text-[#e3e3e3] break-words">
                           {req.item_name}
                         </h3>
-                        <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                        <p className="text-xs font-bold text-slate-600 dark:text-[#c4c7c5]">
                           الكمية:{' '}
-                          <span className="font-mono text-slate-900 dark:text-slate-100">
+                          <span className="font-mono text-slate-900 dark:text-[#e3e3e3]">
                             {Number(req.quantity || 0).toLocaleString('en-US')}
                           </span>{' '}
                           {req.unit || 'قطعة'}
@@ -884,9 +884,9 @@ export const PurchaseRequestsView: React.FC = () => {
                     </div>
 
                     {/* Purchase Details Box */}
-                    <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-800 p-3 space-y-1.5 text-xs">
+                    <div className="rounded-2xl bg-slate-50 dark:bg-[#28292c]/80 border border-slate-200/70 dark:border-[#3c4043] p-3 space-y-1.5 text-xs">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1 font-bold">
+                        <span className="text-slate-500 dark:text-[#9aa0a6] flex items-center gap-1 font-bold">
                           <Coins className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                           سعر الشراء:
                         </span>
@@ -897,43 +897,43 @@ export const PurchaseRequestsView: React.FC = () => {
                         </strong>
                       </div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1 font-bold">
+                        <span className="text-slate-500 dark:text-[#9aa0a6] flex items-center gap-1 font-bold">
                           <Store className="w-3.5 h-3.5 text-slate-400" />
                           المورد:
                         </span>
-                        <span className="font-bold text-slate-800 dark:text-slate-100 truncate">
+                        <span className="font-bold text-slate-800 dark:text-[#e3e3e3] truncate">
                           {req.supplier_name || 'غير محدد'}
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1 font-bold">
+                        <span className="text-slate-500 dark:text-[#9aa0a6] flex items-center gap-1 font-bold">
                           <Calendar className="w-3.5 h-3.5 text-slate-400" />
                           تاريخ الشراء:
                         </span>
-                        <span className="font-mono font-bold text-slate-700 dark:text-slate-200 text-[11px]">
+                        <span className="font-mono font-bold text-slate-700 dark:text-[#e3e3e3] text-[11px]">
                           {req.purchased_at || '—'}
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1 font-bold">
+                        <span className="text-slate-500 dark:text-[#9aa0a6] flex items-center gap-1 font-bold">
                           <UserIcon className="w-3.5 h-3.5 text-slate-400" />
                           بواسطة:
                         </span>
-                        <span className="font-bold text-slate-700 dark:text-slate-200">
+                        <span className="font-bold text-slate-700 dark:text-[#e3e3e3]">
                           {req.purchased_by || '—'}
                         </span>
                       </div>
                       {(req.purchase_notes || req.notes) && (
-                        <div className="pt-1.5 mt-1 border-t border-slate-200/80 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-300 space-y-0.5">
+                        <div className="pt-1.5 mt-1 border-t border-slate-200/80 dark:border-[#3c4043] text-[11px] text-slate-600 dark:text-[#c4c7c5] space-y-0.5">
                           {req.purchase_notes && (
                             <p>
-                              <strong className="text-slate-800 dark:text-slate-100">ملاحظات الشراء:</strong>{' '}
+                              <strong className="text-slate-800 dark:text-[#e3e3e3]">ملاحظات الشراء:</strong>{' '}
                               {req.purchase_notes}
                             </p>
                           )}
                           {req.notes && (
                             <p>
-                              <strong className="text-slate-800 dark:text-slate-100">ملاحظات الطلب:</strong> {req.notes}
+                              <strong className="text-slate-800 dark:text-[#e3e3e3]">ملاحظات الطلب:</strong> {req.notes}
                             </p>
                           )}
                         </div>
@@ -958,10 +958,10 @@ export const PurchaseRequestsView: React.FC = () => {
               })}
             </div>
           ) : (
-            <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-12 text-center space-y-2">
+            <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/80 dark:border-[#3c4043] p-12 text-center space-y-2">
               <History className="w-10 h-10 mx-auto text-slate-300" />
-              <p className="text-sm font-black text-slate-700 dark:text-slate-200">لا توجد طلبات شراء سابقة مطابقة</p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-sm font-black text-slate-700 dark:text-[#e3e3e3]">لا توجد طلبات شراء سابقة مطابقة</p>
+              <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
                 بمجرد الضغط على «تم الشراء» لأي طلب قيد الانتظار سيظهر هنا بكامل تفاصيل السعر والمورد.
               </p>
             </div>
@@ -973,22 +973,22 @@ export const PurchaseRequestsView: React.FC = () => {
         /* ================================================================= */
         <div className="space-y-6">
           {/* Section 1: Manual Pending Purchase Requests */}
-          <section className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-xs space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+          <section className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/90 dark:border-[#3c4043] p-5 sm:p-6 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-[#3c4043]">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
                   <ShoppingCart className="w-5 h-5" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="text-base font-black text-slate-900 dark:text-slate-100">
+                    <h2 className="text-base font-black text-slate-900 dark:text-[#e3e3e3]">
                       طلبات الشراء المسجلة (قيد الانتظار)
                     </h2>
                     <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60 font-mono">
                       {filteredPendingRequests.length}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
                     طلبات شراء مستقلة مسجلة مباشرة للمشتريات دون الحاجة لإنشاء صنف بالمخزن أولاً.
                   </p>
                 </div>
@@ -1014,14 +1014,14 @@ export const PurchaseRequestsView: React.FC = () => {
                   return (
                     <div
                       key={req.id}
-                      className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-800/50 hover:bg-white dark:hover:bg-slate-800 hover:shadow-sm transition p-4 flex flex-col justify-between gap-3"
+                      className="rounded-2xl border border-slate-200/90 dark:border-[#3c4043] bg-slate-50/40 dark:bg-[#28292c] hover:bg-white dark:hover:bg-[#28292c] hover:shadow-sm transition p-4 flex flex-col justify-between gap-3"
                     >
                       <div className="flex items-start gap-3">
                         {req.image ? (
                           <ZoomableImage
                             src={req.image}
                             alt={req.item_name}
-                            className="w-16 h-16 rounded-2xl object-contain bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shrink-0 p-0.5"
+                            className="w-16 h-16 rounded-2xl object-contain bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] shrink-0 p-0.5"
                           />
                         ) : (
                           <NoImageBadge size="md" />
@@ -1042,16 +1042,16 @@ export const PurchaseRequestsView: React.FC = () => {
                             )}
                           </div>
 
-                          <h3 className="font-black text-sm text-slate-900 dark:text-slate-100 break-words">
+                          <h3 className="font-black text-sm text-slate-900 dark:text-[#e3e3e3] break-words">
                             {req.item_name}
                           </h3>
 
                           <div className="flex items-baseline gap-1.5">
-                            <span className="text-xs text-slate-500 dark:text-slate-400 font-bold">الكمية المطلوبة:</span>
-                            <strong className="font-mono text-sm font-black text-slate-900 dark:text-slate-100">
+                            <span className="text-xs text-slate-500 dark:text-[#9aa0a6] font-bold">الكمية المطلوبة:</span>
+                            <strong className="font-mono text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
                               {Number(req.quantity || 0).toLocaleString('en-US')}
                             </strong>
-                            <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                            <span className="text-xs font-bold text-slate-600 dark:text-[#c4c7c5]">
                               {req.unit || 'قطعة'}
                             </span>
                           </div>
@@ -1059,7 +1059,7 @@ export const PurchaseRequestsView: React.FC = () => {
                       </div>
 
                       {req.notes && (
-                        <p className="text-xs text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/70 dark:border-slate-800 px-3 py-2 leading-relaxed">
+                        <p className="text-xs text-slate-600 dark:text-[#c4c7c5] bg-white dark:bg-[#1e1f20] rounded-xl border border-slate-200/70 dark:border-[#3c4043] px-3 py-2 leading-relaxed">
                           {req.notes}
                         </p>
                       )}
@@ -1072,12 +1072,12 @@ export const PurchaseRequestsView: React.FC = () => {
                       </div>
 
                       {canEdit && (
-                        <div className="pt-2.5 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
+                        <div className="pt-2.5 border-t border-slate-200/80 dark:border-[#3c4043] flex items-center justify-between gap-2 flex-wrap">
                           <div className="flex items-center gap-1">
                             <button
                               type="button"
                               onClick={() => openEditModal(req)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold transition cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-bold transition cursor-pointer"
                               title="تعديل الطلب"
                             >
                               <Pencil className="w-3.5 h-3.5" />
@@ -1086,7 +1086,7 @@ export const PurchaseRequestsView: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => handleDeleteRequest(req)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-600 dark:text-rose-400 border border-slate-200 dark:border-slate-800 hover:border-rose-200 dark:hover:border-rose-700 text-[11px] font-bold transition cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#1e1f20] hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-600 dark:text-rose-400 border border-slate-200 dark:border-[#3c4043] hover:border-rose-200 dark:hover:border-rose-700 text-[11px] font-bold transition cursor-pointer"
                               title="حذف الطلب"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -1108,13 +1108,13 @@ export const PurchaseRequestsView: React.FC = () => {
                 })}
               </div>
             ) : (
-              <div className="rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/50 py-10 px-4 text-center space-y-2">
+              <div className="rounded-2xl border border-dashed border-slate-200 dark:border-[#3c4043] bg-slate-50/60 dark:bg-[#28292c] py-10 px-4 text-center space-y-2">
                 <CheckCircle2 className="w-9 h-9 mx-auto text-emerald-500" />
-                <p className="text-sm font-black text-slate-700 dark:text-slate-200">
+                <p className="text-sm font-black text-slate-700 dark:text-[#e3e3e3]">
                   لا توجد طلبات شراء مسجلة قيد الانتظار حالياً
                 </p>
                 {canEdit && (
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
                     يمكنك تسجيل أي صنف مطلوب شراؤه بالضغط على «+ تسجيل طلب شراء».
                   </p>
                 )}
@@ -1123,15 +1123,15 @@ export const PurchaseRequestsView: React.FC = () => {
           </section>
 
           {/* Section 2: Automatic Low-Stock Accessory Shortages (Clean Slate Card Layout) */}
-          <section className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-xs space-y-4">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+          <section className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/90 dark:border-[#3c4043] p-5 sm:p-6 shadow-xs space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-[#3c4043]">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-pink-50 dark:bg-pink-950/40 text-pink-600 dark:text-pink-400 flex items-center justify-center shrink-0">
                   <Sparkles className="w-5 h-5" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="text-base font-black text-slate-900 dark:text-slate-100">
+                    <h2 className="text-base font-black text-slate-900 dark:text-[#e3e3e3]">
                       نواقص مخزن الإكسسوارات (تلقائي)
                     </h2>
                     <span
@@ -1144,21 +1144,21 @@ export const PurchaseRequestsView: React.FC = () => {
                       {accessoryShortages.length} صنف
                     </span>
                   </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
                     أصناف الإكسسوارات التي وصلت دون حد التنبيه أو بها عجز توريد لموديل معيّن.
                   </p>
                 </div>
               </div>
 
               {/* Clean Sub-filter pills */}
-              <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl w-full md:w-auto overflow-x-auto">
+              <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-[#28292c] p-1 rounded-xl w-full md:w-auto overflow-x-auto">
                 <button
                   type="button"
                   onClick={() => setShortageSubTab('all')}
                   className={`flex-1 md:flex-none px-3 py-1.5 rounded-lg text-[11px] font-black transition cursor-pointer shrink-0 ${
                     shortageSubTab === 'all'
                       ? 'bg-indigo-600 text-white shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
+                      : 'text-slate-600 dark:text-[#c4c7c5] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
                   }`}
                 >
                   الكل ({accessoryShortages.length})
@@ -1169,7 +1169,7 @@ export const PurchaseRequestsView: React.FC = () => {
                   className={`flex-1 md:flex-none px-3 py-1.5 rounded-lg text-[11px] font-black transition cursor-pointer shrink-0 ${
                     shortageSubTab === 'stock'
                       ? 'bg-indigo-600 text-white shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
+                      : 'text-slate-600 dark:text-[#c4c7c5] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
                   }`}
                 >
                   رصيد مستمر ({stockShortages.length})
@@ -1180,7 +1180,7 @@ export const PurchaseRequestsView: React.FC = () => {
                   className={`flex-1 md:flex-none px-3 py-1.5 rounded-lg text-[11px] font-black transition cursor-pointer shrink-0 ${
                     shortageSubTab === 'custom_model'
                       ? 'bg-indigo-600 text-white shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
+                      : 'text-slate-600 dark:text-[#c4c7c5] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
                   }`}
                 >
                   موديلات مخصصة ({modelShortages.length})
@@ -1197,14 +1197,14 @@ export const PurchaseRequestsView: React.FC = () => {
                   return (
                     <div
                       key={item.id}
-                      className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-800/50 hover:bg-white dark:hover:bg-slate-800 hover:shadow-sm transition p-4 flex flex-col justify-between gap-3"
+                      className="rounded-2xl border border-slate-200/90 dark:border-[#3c4043] bg-slate-50/40 dark:bg-[#28292c] hover:bg-white dark:hover:bg-[#28292c] hover:shadow-sm transition p-4 flex flex-col justify-between gap-3"
                     >
                       <div className="flex items-start gap-3 min-w-0">
                         {hasRealImage ? (
                           <ZoomableImage
                             src={item.image}
                             alt={item.name}
-                            className="w-14 h-14 rounded-2xl object-contain bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shrink-0 p-0.5"
+                            className="w-14 h-14 rounded-2xl object-contain bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] shrink-0 p-0.5"
                           />
                         ) : (
                           <NoImageBadge size="sm" />
@@ -1212,15 +1212,15 @@ export const PurchaseRequestsView: React.FC = () => {
 
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-mono text-[10px] font-black bg-slate-200/80 dark:bg-slate-700 text-slate-800 dark:text-slate-100 px-1.5 py-0.5 rounded">
+                            <span className="font-mono text-[10px] font-black bg-slate-200/80 dark:bg-[#323438] text-slate-800 dark:text-[#e3e3e3] px-1.5 py-0.5 rounded">
                               {item.code}
                             </span>
-                            <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                            <span className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">
                               {item.type_name}
                             </span>
                           </div>
 
-                          <h3 className="font-black text-sm text-slate-900 dark:text-slate-100 truncate" title={item.name}>
+                          <h3 className="font-black text-sm text-slate-900 dark:text-[#e3e3e3] truncate" title={item.name}>
                             {item.name}
                           </h3>
 
@@ -1232,7 +1232,7 @@ export const PurchaseRequestsView: React.FC = () => {
                               </strong>
                             </p>
                           ) : (
-                            <p className="text-xs text-slate-600 dark:text-slate-300 font-bold">
+                            <p className="text-xs text-slate-600 dark:text-[#c4c7c5] font-bold">
                               المتاح:{' '}
                               <strong className="text-rose-700 dark:text-rose-300 font-mono">{available}</strong> من حد ({threshold}) • عجز:{' '}
                               <strong className="text-amber-700 dark:text-amber-300 font-mono font-black">
@@ -1242,7 +1242,7 @@ export const PurchaseRequestsView: React.FC = () => {
                           )}
 
                           {supplier && (
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1 truncate">
+                            <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6] flex items-center gap-1 truncate">
                               <Store className="w-3 h-3 shrink-0" />
                               <span className="truncate">{supplier.name}</span>
                             </p>
@@ -1250,7 +1250,7 @@ export const PurchaseRequestsView: React.FC = () => {
                         </div>
                       </div>
 
-                      <div className="pt-2.5 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-1.5 flex-wrap">
+                      <div className="pt-2.5 border-t border-slate-200/80 dark:border-[#3c4043] flex items-center justify-between gap-1.5 flex-wrap">
                         {isCustom && !item.withdrawn_for_model && canEditAccessories && (
                           <button
                             type="button"
@@ -1294,12 +1294,12 @@ export const PurchaseRequestsView: React.FC = () => {
                 })}
               </div>
             ) : (
-              <div className="rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/50 py-8 px-4 text-center space-y-1.5">
+              <div className="rounded-2xl border border-dashed border-slate-200 dark:border-[#3c4043] bg-slate-50/60 dark:bg-[#28292c] py-8 px-4 text-center space-y-1.5">
                 <CheckCircle2 className="w-8 h-8 mx-auto text-emerald-500" />
-                <p className="text-sm font-black text-slate-700 dark:text-slate-200">
+                <p className="text-sm font-black text-slate-700 dark:text-[#e3e3e3]">
                   لا توجد نواقص في مخزن الإكسسوارات حالياً
                 </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">جميع أصناف الإكسسوارات ضمن الحدود الآمنة.</p>
+                <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">جميع أصناف الإكسسوارات ضمن الحدود الآمنة.</p>
               </div>
             )}
           </section>
@@ -1311,23 +1311,23 @@ export const PurchaseRequestsView: React.FC = () => {
       {/* ================================================================= */}
       {showRequestModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-3 sm:p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs p-3 sm:p-4"
           onClick={() => setShowRequestModal(false)}
         >
           <div
-            className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 w-[95vw] sm:w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+            className="bg-white dark:bg-[#1e1f20] rounded-3xl shadow-2xl border border-slate-200 dark:border-[#3c4043] w-[95vw] sm:w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 flex items-center justify-between">
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c]/80 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center">
                   <ShoppingCart className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-black text-sm text-slate-900 dark:text-slate-100">
+                  <h3 className="font-black text-sm text-slate-900 dark:text-[#e3e3e3]">
                     {editingRequest ? 'تعديل طلب الشراء' : 'تسجيل طلب شراء جديد'}
                   </h3>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6]">
                     تسجيل مباشر بدون الحاجة لإنشاء صنف إكسسوار مسبقاً
                   </p>
                 </div>
@@ -1335,7 +1335,7 @@ export const PurchaseRequestsView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowRequestModal(false)}
-                className="p-1.5 rounded-full hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 cursor-pointer"
+                className="p-1.5 rounded-full hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-500 dark:text-[#9aa0a6] cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1344,7 +1344,7 @@ export const PurchaseRequestsView: React.FC = () => {
             <form onSubmit={handleSubmitRequest} className="p-5 overflow-y-auto space-y-4">
               {/* Item Name */}
               <div>
-                <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1">
+                <label className="block text-xs font-black text-slate-700 dark:text-[#e3e3e3] mb-1">
                   اسم الصنف <span className="text-rose-500">*</span>
                 </label>
                 <input
@@ -1353,14 +1353,14 @@ export const PurchaseRequestsView: React.FC = () => {
                   value={requestForm.item_name}
                   onChange={(e) => setRequestForm((p) => ({ ...p, item_name: e.target.value }))}
                   placeholder="مثال: سوستة معدن 20 سم أو بادج جلد مطبوع..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                 />
               </div>
 
               {/* Quantity & Unit & Category */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1">
+                  <label className="block text-xs font-black text-slate-700 dark:text-[#e3e3e3] mb-1">
                     الكمية <span className="text-rose-500">*</span>
                   </label>
                   <input
@@ -1370,19 +1370,19 @@ export const PurchaseRequestsView: React.FC = () => {
                     required
                     value={requestForm.quantity}
                     onChange={(e) => setRequestForm((p) => ({ ...p, quantity: e.target.value }))}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-mono font-bold focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-xs font-mono font-bold focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1">الوحدة</label>
+                  <label className="block text-xs font-black text-slate-700 dark:text-[#e3e3e3] mb-1">الوحدة</label>
                   <input
                     type="text"
                     list="purchase-request-units"
                     value={requestForm.unit}
                     onChange={(e) => setRequestForm((p) => ({ ...p, unit: e.target.value }))}
                     placeholder="قطعة"
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                   />
                   <datalist id="purchase-request-units">
                     {COMMON_UNITS.map((u) => (
@@ -1392,11 +1392,11 @@ export const PurchaseRequestsView: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1">التصنيف</label>
+                  <label className="block text-xs font-black text-slate-700 dark:text-[#e3e3e3] mb-1">التصنيف</label>
                   <select
                     value={requestForm.category}
                     onChange={(e) => setRequestForm((p) => ({ ...p, category: e.target.value }))}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold bg-white dark:bg-slate-800/80 focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-xs font-bold bg-white dark:bg-[#28292c] focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-[#e3e3e3]"
                   >
                     {PURCHASE_REQUEST_CATEGORIES.map((cat) => (
                       <option key={cat} value={cat}>
@@ -1410,7 +1410,7 @@ export const PurchaseRequestsView: React.FC = () => {
               {/* Target Model (Select OR free text) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1">
+                  <label className="block text-xs font-black text-slate-700 dark:text-[#e3e3e3] mb-1">
                     الموديل المطلوب له (اختياري)
                   </label>
                   <select
@@ -1424,7 +1424,7 @@ export const PurchaseRequestsView: React.FC = () => {
                         model_code_text: matched ? matched.model_code : p.model_code_text
                       }));
                     }}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold bg-white dark:bg-slate-800/80 focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-xs font-bold bg-white dark:bg-[#28292c] focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-[#e3e3e3]"
                   >
                     <option value="">— بدون ربط بموديل —</option>
                     {activeModels.map((m) => (
@@ -1436,7 +1436,7 @@ export const PurchaseRequestsView: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1">
+                  <label className="block text-xs font-black text-slate-700 dark:text-[#e3e3e3] mb-1">
                     أو كتابة كود الموديل يدوياً
                   </label>
                   <input
@@ -1450,23 +1450,23 @@ export const PurchaseRequestsView: React.FC = () => {
                       }))
                     }
                     placeholder="إن لم يُنشأ الموديل بعد..."
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                   />
                 </div>
               </div>
 
               {/* Optional Image Upload (Shows neat "بدون صورة" box if empty) */}
               <div>
-                <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1.5">
+                <label className="block text-xs font-black text-slate-700 dark:text-[#e3e3e3] mb-1.5">
                   صورة الصنف (اختياري)
                 </label>
-                <div className="flex items-center gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800">
+                <div className="flex items-center gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-[#28292c]/80 border border-slate-200 dark:border-[#3c4043]">
                   {requestForm.image ? (
                     <div className="relative shrink-0">
                       <img
                         src={requestForm.image}
                         alt="معاينة"
-                        className="w-20 h-20 rounded-2xl object-contain bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-0.5"
+                        className="w-20 h-20 rounded-2xl object-contain bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] p-0.5"
                       />
                       <button
                         type="button"
@@ -1482,7 +1482,7 @@ export const PurchaseRequestsView: React.FC = () => {
                   )}
 
                   <div className="flex-1 space-y-1.5">
-                    <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer transition">
+                    <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-[#1e1f20] hover:bg-slate-100 dark:hover:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-xs font-bold text-slate-700 dark:text-[#e3e3e3] cursor-pointer transition">
                       <Upload className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                       <span>{imageUploading ? 'جاري الرفع...' : 'رفع صورة من الجهاز'}</span>
                       <input
@@ -1493,7 +1493,7 @@ export const PurchaseRequestsView: React.FC = () => {
                         className="hidden"
                       />
                     </label>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6]">
                       اختيارية بالكامل — في حال عدم رفع صورة سيظهر مربع «بدون صورة».
                     </p>
                     {imageUploadError && (
@@ -1505,21 +1505,21 @@ export const PurchaseRequestsView: React.FC = () => {
 
               {/* Notes */}
               <div>
-                <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1">ملاحظات</label>
+                <label className="block text-xs font-black text-slate-700 dark:text-[#e3e3e3] mb-1">ملاحظات</label>
                 <textarea
                   rows={2}
                   value={requestForm.notes}
                   onChange={(e) => setRequestForm((p) => ({ ...p, notes: e.target.value }))}
                   placeholder="مواصفات اللون أو المقاس أو موعد الاحتياج..."
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                 />
               </div>
 
-              <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100 dark:border-[#3c4043]">
                 <button
                   type="button"
                   onClick={() => setShowRequestModal(false)}
-                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold cursor-pointer"
                 >
                   إلغاء
                 </button>
@@ -1545,21 +1545,21 @@ export const PurchaseRequestsView: React.FC = () => {
       {/* ================================================================= */}
       {purchasingTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-3 sm:p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs p-3 sm:p-4"
           onClick={() => setPurchasingTarget(null)}
         >
           <div
-            className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 w-[95vw] sm:w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+            className="bg-white dark:bg-[#1e1f20] rounded-3xl shadow-2xl border border-slate-200 dark:border-[#3c4043] w-[95vw] sm:w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-emerald-50/70 dark:bg-emerald-950/40 flex items-center justify-between">
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-[#3c4043] bg-emerald-50/70 dark:bg-emerald-950/40 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center">
                   <CheckCircle2 className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-black text-sm text-slate-900 dark:text-slate-100">تأكيد إتمام الشراء</h3>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-300 truncate max-w-[230px]">
+                  <h3 className="font-black text-sm text-slate-900 dark:text-[#e3e3e3]">تأكيد إتمام الشراء</h3>
+                  <p className="text-[11px] text-slate-600 dark:text-[#c4c7c5] truncate max-w-[230px]">
                     {purchasingTarget.item_name} ({purchasingTarget.quantity} {purchasingTarget.unit})
                   </p>
                 </div>
@@ -1567,7 +1567,7 @@ export const PurchaseRequestsView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setPurchasingTarget(null)}
-                className="p-1.5 rounded-full hover:bg-emerald-100 dark:hover:bg-emerald-950/70 text-slate-500 dark:text-slate-400 cursor-pointer"
+                className="p-1.5 rounded-full hover:bg-emerald-100 dark:hover:bg-emerald-950/70 text-slate-500 dark:text-[#9aa0a6] cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1575,7 +1575,7 @@ export const PurchaseRequestsView: React.FC = () => {
 
             <form onSubmit={handleConfirmPurchased} className="p-5 overflow-y-auto space-y-4">
               <div>
-                <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1">
+                <label className="block text-xs font-black text-slate-700 dark:text-[#e3e3e3] mb-1">
                   سعر الشراء (اشتريتها بكام؟ — ج.م) <span className="text-rose-500">*</span>
                 </label>
                 <input
@@ -1589,12 +1589,12 @@ export const PurchaseRequestsView: React.FC = () => {
                     setPurchaseForm((p) => ({ ...p, purchased_price: e.target.value }))
                   }
                   placeholder="مثال: 1500"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-mono font-black focus:outline-hidden focus:ring-2 focus:ring-emerald-500 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-sm font-mono font-black focus:outline-hidden focus:ring-2 focus:ring-emerald-500 text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1">
+                <label className="block text-xs font-black text-slate-700 dark:text-[#e3e3e3] mb-1">
                   المورد (اختيار من الموردين المسجلين)
                 </label>
                 <select
@@ -1608,7 +1608,7 @@ export const PurchaseRequestsView: React.FC = () => {
                       supplier_name: sup ? sup.name : p.supplier_name
                     }));
                   }}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold bg-white dark:bg-slate-800/80 focus:outline-hidden focus:ring-2 focus:ring-emerald-500 text-slate-900 dark:text-slate-100"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-xs font-bold bg-white dark:bg-[#28292c] focus:outline-hidden focus:ring-2 focus:ring-emerald-500 text-slate-900 dark:text-[#e3e3e3]"
                 >
                   <option value="">— اختيار مورد مسجل أو كتابة يدوية بالأسفل —</option>
                   {suppliers.map((s) => (
@@ -1620,7 +1620,7 @@ export const PurchaseRequestsView: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1">
+                <label className="block text-xs font-black text-slate-700 dark:text-[#e3e3e3] mb-1">
                   أو كتابة اسم المورد يدوياً
                 </label>
                 <input
@@ -1635,12 +1635,12 @@ export const PurchaseRequestsView: React.FC = () => {
                     }))
                   }
                   placeholder="اسم المورد أو المحل..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-emerald-500 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-emerald-500 text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1">
+                <label className="block text-xs font-black text-slate-700 dark:text-[#e3e3e3] mb-1">
                   ملاحظات الشراء (اختياري)
                 </label>
                 <textarea
@@ -1650,15 +1650,15 @@ export const PurchaseRequestsView: React.FC = () => {
                     setPurchaseForm((p) => ({ ...p, purchase_notes: e.target.value }))
                   }
                   placeholder="تفاصيل الفاتورة أو التسليم..."
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-emerald-500 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-emerald-500 text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                 />
               </div>
 
-              <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100 dark:border-[#3c4043]">
                 <button
                   type="button"
                   onClick={() => setPurchasingTarget(null)}
-                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold cursor-pointer"
                 >
                   إلغاء
                 </button>
@@ -1680,55 +1680,55 @@ export const PurchaseRequestsView: React.FC = () => {
       {/* ================================================================= */}
       {fulfillTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-3 sm:p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs p-3 sm:p-4"
           onClick={() => setFulfillTarget(null)}
         >
           <div
-            className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 w-[95vw] sm:w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+            className="bg-white dark:bg-[#1e1f20] rounded-3xl shadow-2xl border border-slate-200 dark:border-[#3c4043] w-[95vw] sm:w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 flex items-center justify-between">
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c]/80 flex items-center justify-between">
               <div>
-                <h3 className="font-black text-sm text-slate-900 dark:text-slate-100">
+                <h3 className="font-black text-sm text-slate-900 dark:text-[#e3e3e3]">
                   توريد واستلام نقص الإكسسوار
                 </h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6]">
                   {fulfillTarget.item.name} ({fulfillTarget.item.code})
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setFulfillTarget(null)}
-                className="p-1.5 rounded-full hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 cursor-pointer"
+                className="p-1.5 rounded-full hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-500 dark:text-[#9aa0a6] cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleConfirmFulfillSupply} className="p-5 space-y-4">
-              <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 p-3 text-xs space-y-1">
+              <div className="rounded-2xl bg-slate-50 dark:bg-[#28292c]/80 border border-slate-200 dark:border-[#3c4043] p-3 text-xs space-y-1">
                 <div className="flex justify-between">
-                  <span className="text-slate-500 dark:text-slate-400 font-bold">المتاح حالياً:</span>
-                  <strong className="font-mono text-slate-900 dark:text-slate-100">
+                  <span className="text-slate-500 dark:text-[#9aa0a6] font-bold">المتاح حالياً:</span>
+                  <strong className="font-mono text-slate-900 dark:text-[#e3e3e3]">
                     {fulfillTarget.available} {fulfillTarget.item.unit}
                   </strong>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500 dark:text-slate-400 font-bold">العجز المطلوب:</span>
+                  <span className="text-slate-500 dark:text-[#9aa0a6] font-bold">العجز المطلوب:</span>
                   <strong className="font-mono text-rose-700 dark:text-rose-300">
                     {fulfillTarget.deficit} {fulfillTarget.item.unit}
                   </strong>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500 dark:text-slate-400 font-bold">المورد المسجل:</span>
-                  <strong className="text-slate-800 dark:text-slate-100">
+                  <span className="text-slate-500 dark:text-[#9aa0a6] font-bold">المورد المسجل:</span>
+                  <strong className="text-slate-800 dark:text-[#e3e3e3]">
                     {fulfillTarget.supplier?.name || 'غير محدد'}
                   </strong>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1">
+                <label className="block text-xs font-black text-slate-700 dark:text-[#e3e3e3] mb-1">
                   الكمية المورّدة / المطلوبة ({fulfillTarget.item.unit})
                 </label>
                 <input
@@ -1738,12 +1738,12 @@ export const PurchaseRequestsView: React.FC = () => {
                   required
                   value={fulfillQty}
                   onChange={(e) => setFulfillQty(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-mono font-bold focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-sm font-mono font-bold focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1">
+                <label className="block text-xs font-black text-slate-700 dark:text-[#e3e3e3] mb-1">
                   ملاحظات التوريد (اختياري)
                 </label>
                 <input
@@ -1751,11 +1751,11 @@ export const PurchaseRequestsView: React.FC = () => {
                   value={fulfillNotes}
                   onChange={(e) => setFulfillNotes(e.target.value)}
                   placeholder="ملاحظات الاستلام..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                 />
               </div>
 
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-[#3c4043]">
                 {canSendWhatsApp() && (
                   <button
                     type="button"
@@ -1780,7 +1780,7 @@ export const PurchaseRequestsView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setFulfillTarget(null)}
-                    className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold cursor-pointer"
                   >
                     إلغاء
                   </button>

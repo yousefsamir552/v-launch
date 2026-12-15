@@ -150,7 +150,7 @@ const WorkshopPicker: React.FC<{
               onChange(next);
             }
           }}
-          className="flex-1 min-w-0 px-2 py-1 rounded-xl border border-slate-300 dark:border-slate-700 text-[11px] font-semibold bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+          className="flex-1 min-w-0 px-2 py-1 rounded-xl border border-slate-300 dark:border-[#3c4043] text-[11px] font-semibold bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
         >
           <option value="">{placeholder}</option>
           {cleanSuggested && !suggestedInOptions && (
@@ -192,7 +192,7 @@ const WorkshopPicker: React.FC<{
           value={value}
           onChange={(event) => onChange(event.target.value)}
           placeholder={placeholder}
-          className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+          className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
         />
       )}
     </div>
@@ -284,7 +284,7 @@ const StatusBadge: React.FC<{ status?: string }> = ({ status }) => {
     ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
     : value.includes('تشطيب')
     ? 'bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 border-purple-200 dark:border-purple-800/60'
-    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700';
+    : 'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#c4c7c5] border-slate-200 dark:border-[#3c4043]';
   return (
     <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${tone}`}>
       {value || 'غير محدد'}
@@ -297,7 +297,7 @@ const CurrentStageBadge: React.FC<{ status?: string }> = ({ status }) => {
   if (!stage) return null;
   return (
     <div className="flex items-center gap-2 flex-wrap">
-      <span className="text-[10px] font-bold text-slate-600 dark:text-slate-400">المرحلة الحالية للموديل:</span>
+      <span className="text-[10px] font-bold text-slate-600 dark:text-[#9aa0a6]">المرحلة الحالية للموديل:</span>
       <span
         className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black border ${stage.tone}`}
       >
@@ -347,17 +347,17 @@ const ModelHeader: React.FC<{ model: DesignModel }> = ({ model }) => {
   };
 
   return (
-    <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+    <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-100 dark:border-[#3c4043]">
       <div className="flex items-center gap-3 min-w-0">
         <ZoomableImage
           src={model.image}
           alt={model.model_code}
           downloadName={`${model.model_code}.jpg`}
-          className="w-11 h-11 rounded-xl object-contain bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-0.5 shrink-0"
+          className="w-11 h-11 rounded-xl object-contain bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-0.5 shrink-0"
         />
         <div className="min-w-0">
-          <h4 className="font-black text-sm text-slate-900 dark:text-slate-100 truncate">{model.model_code}</h4>
-          <p className="text-[11px] text-slate-600 dark:text-slate-400 font-semibold truncate">
+          <h4 className="font-black text-sm text-slate-900 dark:text-[#e3e3e3] truncate">{model.model_code}</h4>
+          <p className="text-[11px] text-slate-600 dark:text-[#9aa0a6] font-semibold truncate">
             {model.model_type || 'غير محدد'} • {modelParts(model).map((part) => getPartLabel(part)).join(' / ')}
           </p>
         </div>
@@ -368,7 +368,7 @@ const ModelHeader: React.FC<{ model: DesignModel }> = ({ model }) => {
           type="button"
           onClick={handlePrintProductionSheet}
           title="طباعة ورقة إنتاج التشطيب والتغليف والكارت"
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-[10px] font-black transition cursor-pointer"
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] text-[10px] font-black transition cursor-pointer"
         >
           <Printer className="w-3 h-3" />
           <span>ورقة الإنتاج</span>
@@ -431,24 +431,24 @@ const RequirementsCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({
 
   return (
     <div
-      className={`bg-white dark:bg-slate-900 rounded-2xl border p-4 shadow-sm flex flex-col gap-3 transition hover:border-indigo-300 dark:hover:border-indigo-500/50 ${
+      className={`bg-white dark:bg-[#1e1f20] rounded-2xl border p-4 shadow-sm flex flex-col gap-3 transition hover:border-indigo-300 dark:hover:border-indigo-500/50 ${
         isComplete
           ? 'border-emerald-300 dark:border-emerald-800/60'
-          : 'border-slate-200 dark:border-slate-800'
+          : 'border-slate-200 dark:border-[#3c4043]'
       }`}
     >
       <ModelHeader model={model} />
       <CurrentStageBadge status={model.status} />
 
       <div className="flex items-center justify-between text-[11px] font-bold">
-        <span className="text-slate-600 dark:text-slate-300">
+        <span className="text-slate-600 dark:text-[#c4c7c5]">
           مكتمل {completedCount} من {PACKAGING_STEP_ORDER.length} خطوات
         </span>
         <span className={isComplete ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}>
           {progress}%
         </span>
       </div>
-      <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+      <div className="h-1.5 w-full bg-slate-100 dark:bg-[#28292c] rounded-full overflow-hidden">
         <div
           className={`h-full rounded-full transition-all ${
             isComplete ? 'bg-emerald-500' : 'bg-amber-500'
@@ -466,7 +466,7 @@ const RequirementsCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({
               className={`p-2.5 rounded-xl border ${
                 value
                   ? 'bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60'
-                  : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700'
+                  : 'bg-slate-50 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043]'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
@@ -475,16 +475,16 @@ const RequirementsCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({
                     className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-black ${
                       value
                         ? 'bg-emerald-600 text-white'
-                        : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                        : 'bg-slate-200 dark:bg-[#323438] text-slate-600 dark:text-[#c4c7c5]'
                     }`}
                   >
                     {value ? <CheckCircle2 className="w-3.5 h-3.5" /> : index + 1}
                   </span>
-                  <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100">
+                  <span className="text-[11px] font-bold text-slate-800 dark:text-[#e3e3e3]">
                     {PACKAGING_STEP_LABELS[step]}
                   </span>
                 </div>
-                <span className="font-mono text-[10px] font-black text-slate-700 dark:text-slate-300">
+                <span className="font-mono text-[10px] font-black text-slate-700 dark:text-[#c4c7c5]">
                   {formatDate(value)}
                 </span>
               </div>
@@ -498,7 +498,7 @@ const RequirementsCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({
                       onChange={(event) =>
                         setDraftDates((prev) => ({ ...prev, [step]: event.target.value }))
                       }
-                      className="flex-1 px-2 py-1 rounded-xl border border-slate-300 dark:border-slate-700 text-[11px] font-mono bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                      className="flex-1 px-2 py-1 rounded-xl border border-slate-300 dark:border-[#3c4043] text-[11px] font-mono bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                     />
                     <button
                       type="button"
@@ -520,7 +520,7 @@ const RequirementsCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({
                   </div>
                   {(step === 'sent_to_photo' || step === 'received_from_photo') && (
                     <div className="flex items-center gap-1.5">
-                      <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300 shrink-0">
+                      <label className="text-[10px] font-bold text-slate-600 dark:text-[#c4c7c5] shrink-0">
                         {step === 'sent_to_photo' ? 'عدد القطع المرسلة' : 'عدد القطع المستلمة'}
                       </label>
                       <input
@@ -530,9 +530,9 @@ const RequirementsCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({
                         onChange={(event) =>
                           setDraftQty((prev) => ({ ...prev, [step]: event.target.value }))
                         }
-                        className="w-20 px-2 py-1 rounded-xl border border-slate-300 dark:border-slate-700 text-[11px] font-mono bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100"
+                        className="w-20 px-2 py-1 rounded-xl border border-slate-300 dark:border-[#3c4043] text-[11px] font-mono bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3]"
                       />
-                      <span className="text-[9px] font-bold text-slate-400 dark:text-slate-400">قطعة</span>
+                      <span className="text-[9px] font-bold text-slate-400 dark:text-[#9aa0a6]">قطعة</span>
                     </div>
                   )}
                 </div>
@@ -549,16 +549,16 @@ const RequirementsCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({
             <span className="font-mono">{outstandingQty} قطعة</span>
           </div>
           <div className="grid grid-cols-3 gap-1 text-center text-[10px] font-bold">
-            <div className="rounded-xl bg-white/80 dark:bg-slate-900/80 border border-indigo-100 dark:border-indigo-800/50 py-1">
-              <span className="block text-[9px] text-slate-500 dark:text-slate-400">مرسل</span>
+            <div className="rounded-xl bg-white/80 dark:bg-[#1e1f20]/80 border border-indigo-100 dark:border-indigo-800/50 py-1">
+              <span className="block text-[9px] text-slate-500 dark:text-[#9aa0a6]">مرسل</span>
               <strong className="text-indigo-900 dark:text-indigo-200">{sentQty}</strong>
             </div>
-            <div className="rounded-xl bg-white/80 dark:bg-slate-900/80 border border-indigo-100 dark:border-indigo-800/50 py-1">
-              <span className="block text-[9px] text-slate-500 dark:text-slate-400">مستلم</span>
+            <div className="rounded-xl bg-white/80 dark:bg-[#1e1f20]/80 border border-indigo-100 dark:border-indigo-800/50 py-1">
+              <span className="block text-[9px] text-slate-500 dark:text-[#9aa0a6]">مستلم</span>
               <strong className="text-emerald-700 dark:text-emerald-300">{receivedQty}</strong>
             </div>
-            <div className="rounded-xl bg-white/80 dark:bg-slate-900/80 border border-indigo-100 dark:border-indigo-800/50 py-1">
-              <span className="block text-[9px] text-slate-500 dark:text-slate-400">متبقي بالتصوير</span>
+            <div className="rounded-xl bg-white/80 dark:bg-[#1e1f20]/80 border border-indigo-100 dark:border-indigo-800/50 py-1">
+              <span className="block text-[9px] text-slate-500 dark:text-[#9aa0a6]">متبقي بالتصوير</span>
               <strong className="text-amber-700 dark:text-amber-300">{outstandingQty}</strong>
             </div>
           </div>
@@ -585,7 +585,7 @@ const RequirementsCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({
           value={notes}
           onChange={(event) => setNotes(event.target.value)}
           placeholder="ملاحظات الأمبالاج (اختياري)"
-          className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+          className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
         />
       )}
 
@@ -673,7 +673,7 @@ const PartFinishingRow: React.FC<{
     ? 'bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60'
     : inFinishing
     ? 'bg-purple-50/50 dark:bg-purple-950/30 border-purple-200 dark:border-purple-800/60'
-    : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700';
+    : 'bg-slate-50 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043]';
 
   const openEvalModal = () => {
     if (!record || !record.vendor_name) return;
@@ -694,7 +694,7 @@ const PartFinishingRow: React.FC<{
   return (
     <div className={`p-2.5 rounded-xl border ${tone}`}>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-black text-slate-900 dark:text-slate-100">{getPartLabel(part)}</span>
+        <span className="text-[11px] font-black text-slate-900 dark:text-[#e3e3e3]">{getPartLabel(part)}</span>
         <div className="flex items-center gap-1.5">
           {record?.vendor_name && (
             <button
@@ -703,7 +703,7 @@ const PartFinishingRow: React.FC<{
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black border transition cursor-pointer ${
                 existingEval
                   ? 'bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800/60 hover:bg-amber-200 dark:hover:bg-amber-900/50'
-                  : 'bg-white dark:bg-slate-800 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60 hover:bg-amber-50 dark:hover:bg-amber-950/40'
+                  : 'bg-white dark:bg-[#28292c] text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60 hover:bg-amber-50 dark:hover:bg-amber-950/40'
               }`}
               title={existingEval ? 'تعديل تقييم ورشة التشطيب' : 'تقييم ورشة التشطيب'}
             >
@@ -716,8 +716,8 @@ const PartFinishingRow: React.FC<{
               completed
                 ? 'bg-emerald-600 text-white border-emerald-600'
                 : inFinishing
-                ? 'bg-white dark:bg-slate-900 text-purple-800 dark:text-purple-300 border-purple-300 dark:border-purple-800/60'
-                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700'
+                ? 'bg-white dark:bg-[#1e1f20] text-purple-800 dark:text-purple-300 border-purple-300 dark:border-purple-800/60'
+                : 'bg-white dark:bg-[#1e1f20] text-slate-600 dark:text-[#c4c7c5] border-slate-300 dark:border-[#3c4043]'
             }`}
           >
             {completed ? 'تم الاستلام' : PART_STAGE_LABELS[stage]}
@@ -725,13 +725,13 @@ const PartFinishingRow: React.FC<{
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-1 mt-1.5 text-[10px] font-mono text-slate-600 dark:text-slate-300">
+      <div className="grid grid-cols-3 gap-1 mt-1.5 text-[10px] font-mono text-slate-600 dark:text-[#c4c7c5]">
         <span>دخول: {formatDate(record?.entry_date)}</span>
         <span>متوقع: {formatDate(record?.expected_exit_date)}</span>
         <span>فعلي: {formatDate(record?.actual_exit_date)}</span>
       </div>
       {record?.vendor_name ? (
-        <p className="mt-1 text-[10px] font-bold text-slate-600 dark:text-slate-400">الجهة: {record.vendor_name}</p>
+        <p className="mt-1 text-[10px] font-bold text-slate-600 dark:text-[#9aa0a6]">الجهة: {record.vendor_name}</p>
       ) : null}
       {record?.cost_per_piece != null && canViewAssemblyPrices() ? (
         <p className="mt-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
@@ -745,12 +745,12 @@ const PartFinishingRow: React.FC<{
           {!record && (
             <>
               <div className="flex items-center gap-1.5">
-                <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300">الخروج المتوقع</label>
+                <label className="text-[10px] font-bold text-slate-600 dark:text-[#c4c7c5]">الخروج المتوقع</label>
                 <input
                   type="date"
                   value={expectedExit}
                   onChange={(event) => setExpectedExit(event.target.value)}
-                  className="flex-1 px-2 py-1 rounded-xl border border-slate-300 dark:border-slate-700 text-[11px] font-mono bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  className="flex-1 px-2 py-1 rounded-xl border border-slate-300 dark:border-[#3c4043] text-[11px] font-mono bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                 />
               </div>
               <WorkshopPicker
@@ -763,7 +763,7 @@ const PartFinishingRow: React.FC<{
               />
               {canEditAssemblyPrices() && (
                 <div className="flex items-center gap-1.5">
-                  <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300">سعر القطعة</label>
+                  <label className="text-[10px] font-bold text-slate-600 dark:text-[#c4c7c5]">سعر القطعة</label>
                   <input
                     type="number"
                     min="0"
@@ -771,7 +771,7 @@ const PartFinishingRow: React.FC<{
                     value={cost}
                     onChange={(event) => setCost(event.target.value)}
                     placeholder="0.00"
-                    className="flex-1 px-2 py-1 rounded-xl border border-slate-300 dark:border-slate-700 text-[11px] font-mono bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-center focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                    className="flex-1 px-2 py-1 rounded-xl border border-slate-300 dark:border-[#3c4043] text-[11px] font-mono bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] text-center focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                   />
                 </div>
               )}
@@ -782,7 +782,7 @@ const PartFinishingRow: React.FC<{
             value={notes}
             onChange={(event) => setNotes(event.target.value)}
             placeholder={record ? 'ملاحظات استلام التشطيب (اختياري)' : 'ملاحظات التشطيب (اختياري)'}
-            className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+            className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
           />
           {record && record.vendor_name && (
             <InlineWorkshopEvaluationBox
@@ -866,10 +866,10 @@ const FinishingCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({ mod
 
   return (
     <div
-      className={`bg-white dark:bg-slate-900 rounded-2xl border p-4 shadow-sm flex flex-col gap-3 transition hover:border-indigo-300 dark:hover:border-indigo-500/50 ${
+      className={`bg-white dark:bg-[#1e1f20] rounded-2xl border p-4 shadow-sm flex flex-col gap-3 transition hover:border-indigo-300 dark:hover:border-indigo-500/50 ${
         allReceived
           ? 'border-emerald-300 dark:border-emerald-800/60'
-          : 'border-slate-200 dark:border-slate-800'
+          : 'border-slate-200 dark:border-[#3c4043]'
       }`}
     >
       <ModelHeader model={model} />
@@ -945,32 +945,32 @@ const PartIroningRow: React.FC<{
     ? 'bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60'
     : readyForIroning
     ? 'bg-rose-50/50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/60'
-    : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700';
+    : 'bg-slate-50 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043]';
 
   return (
     <div className={`p-2.5 rounded-xl border ${tone}`}>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-black text-slate-900 dark:text-slate-100">{getPartLabel(part)}</span>
+        <span className="text-[11px] font-black text-slate-900 dark:text-[#e3e3e3]">{getPartLabel(part)}</span>
         <span
           className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
             completed
               ? 'bg-emerald-600 text-white border-emerald-600'
               : readyForIroning
-              ? 'bg-white dark:bg-slate-900 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800/60'
-              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700'
+              ? 'bg-white dark:bg-[#1e1f20] text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800/60'
+              : 'bg-white dark:bg-[#1e1f20] text-slate-600 dark:text-[#c4c7c5] border-slate-300 dark:border-[#3c4043]'
           }`}
         >
           {completed ? 'تمت المكواة' : PART_STAGE_LABELS[stage]}
         </span>
       </div>
 
-      <div className="grid grid-cols-3 gap-1 mt-1.5 text-[10px] font-mono text-slate-600 dark:text-slate-300">
+      <div className="grid grid-cols-3 gap-1 mt-1.5 text-[10px] font-mono text-slate-600 dark:text-[#c4c7c5]">
         <span>دخول: {formatDate(record?.entry_date)}</span>
         <span>متوقع: {formatDate(record?.expected_exit_date)}</span>
         <span>فعلي: {formatDate(record?.actual_exit_date)}</span>
       </div>
       {record?.vendor_name ? (
-        <p className="mt-1 text-[10px] font-bold text-slate-600 dark:text-slate-400">الجهة: {record.vendor_name}</p>
+        <p className="mt-1 text-[10px] font-bold text-slate-600 dark:text-[#9aa0a6]">الجهة: {record.vendor_name}</p>
       ) : null}
 
       {record?.cost_per_piece != null && canViewAssemblyPrices() ? (
@@ -991,12 +991,12 @@ const PartIroningRow: React.FC<{
           {!record ? (
             <>
               <div className="flex items-center gap-1.5">
-                <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300">الخروج المتوقع</label>
+                <label className="text-[10px] font-bold text-slate-600 dark:text-[#c4c7c5]">الخروج المتوقع</label>
                 <input
                   type="date"
                   value={expectedExit}
                   onChange={(event) => setExpectedExit(event.target.value)}
-                  className="flex-1 px-2 py-1 rounded-xl border border-slate-300 dark:border-slate-700 text-[11px] font-mono bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  className="flex-1 px-2 py-1 rounded-xl border border-slate-300 dark:border-[#3c4043] text-[11px] font-mono bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                 />
               </div>
               <WorkshopPicker
@@ -1009,7 +1009,7 @@ const PartIroningRow: React.FC<{
               />
               {canEditAssemblyPrices() && (
                 <div className="flex items-center gap-1.5">
-                  <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300">سعر القطعة</label>
+                  <label className="text-[10px] font-bold text-slate-600 dark:text-[#c4c7c5]">سعر القطعة</label>
                   <input
                     type="number"
                     min="0"
@@ -1017,7 +1017,7 @@ const PartIroningRow: React.FC<{
                     value={cost}
                     onChange={(event) => setCost(event.target.value)}
                     placeholder="0.00"
-                    className="flex-1 px-2 py-1 rounded-xl border border-slate-300 dark:border-slate-700 text-[11px] font-mono bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-center focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                    className="flex-1 px-2 py-1 rounded-xl border border-slate-300 dark:border-[#3c4043] text-[11px] font-mono bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] text-center focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                   />
                 </div>
               )}
@@ -1026,7 +1026,7 @@ const PartIroningRow: React.FC<{
                 value={notes}
                 onChange={(event) => setNotes(event.target.value)}
                 placeholder="ملاحظات المكواة (اختياري)"
-                className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
               />
               <button
                 type="button"
@@ -1055,7 +1055,7 @@ const PartIroningRow: React.FC<{
                 value={notes}
                 onChange={(event) => setNotes(event.target.value)}
                 placeholder="ملاحظات استلام المكواة (اختياري)"
-                className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
               />
               <button
                 type="button"
@@ -1092,10 +1092,10 @@ const IroningCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({ model
 
   return (
     <div
-      className={`bg-white dark:bg-slate-900 rounded-2xl border p-4 shadow-sm flex flex-col gap-3 transition hover:border-indigo-300 dark:hover:border-indigo-500/50 ${
+      className={`bg-white dark:bg-[#1e1f20] rounded-2xl border p-4 shadow-sm flex flex-col gap-3 transition hover:border-indigo-300 dark:hover:border-indigo-500/50 ${
         allDone
           ? 'border-emerald-300 dark:border-emerald-800/60'
-          : 'border-slate-200 dark:border-slate-800'
+          : 'border-slate-200 dark:border-[#3c4043]'
       }`}
     >
       <ModelHeader model={model} />
@@ -1178,11 +1178,11 @@ const PackagingCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({ mod
 
   return (
     <div
-      className={`bg-white dark:bg-slate-900 rounded-2xl border p-4 shadow-sm flex flex-col gap-3 transition hover:border-indigo-300 dark:hover:border-indigo-500/50 ${
+      className={`bg-white dark:bg-[#1e1f20] rounded-2xl border p-4 shadow-sm flex flex-col gap-3 transition hover:border-indigo-300 dark:hover:border-indigo-500/50 ${
         completed
           ? 'border-emerald-300 dark:border-emerald-800/60'
           : allReady
-          ? 'border-slate-200 dark:border-slate-800'
+          ? 'border-slate-200 dark:border-[#3c4043]'
           : 'border-rose-200 dark:border-rose-800/60'
       }`}
     >
@@ -1228,7 +1228,7 @@ const PackagingCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({ mod
                 {record.materials_deducted_details.map((d, idx) => (
                   <span
                     key={`${d.size_rule_id}-${idx}`}
-                    className="inline-block px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800/60 text-[10px] font-bold text-emerald-900 dark:text-emerald-200"
+                    className="inline-block px-2 py-0.5 rounded-md bg-white dark:bg-[#1e1f20] border border-emerald-200 dark:border-emerald-800/60 text-[10px] font-bold text-emerald-900 dark:text-emerald-200"
                   >
                     {d.material_name}: {d.amount} {d.unit}
                   </span>
@@ -1249,9 +1249,9 @@ const PackagingCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({ mod
               {shortageError.shortages.map((item, idx) => (
                 <div
                   key={`${item.size_rule_id}-${idx}`}
-                  className="flex flex-wrap items-center justify-between gap-1 bg-white dark:bg-slate-900 rounded-lg px-2 py-1 border border-rose-200 dark:border-rose-800/60 text-[10px] font-bold"
+                  className="flex flex-wrap items-center justify-between gap-1 bg-white dark:bg-[#1e1f20] rounded-lg px-2 py-1 border border-rose-200 dark:border-rose-800/60 text-[10px] font-bold"
                 >
-                  <span className="text-slate-800 dark:text-slate-100">
+                  <span className="text-slate-800 dark:text-[#e3e3e3]">
                     {item.material_name}
                     {item.size_group_name ? ` (${item.size_group_name})` : ''}
                   </span>
@@ -1266,22 +1266,22 @@ const PackagingCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({ mod
       )}
 
       <div className="grid grid-cols-3 gap-1.5 text-[10px] font-mono">
-        <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
-          <span className="block text-[9px] font-bold text-slate-500 dark:text-slate-400">دخول</span>
-          <strong className="text-slate-900 dark:text-slate-100">{formatDate(record?.entry_date)}</strong>
+        <div className="p-2 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043]">
+          <span className="block text-[9px] font-bold text-slate-500 dark:text-[#9aa0a6]">دخول</span>
+          <strong className="text-slate-900 dark:text-[#e3e3e3]">{formatDate(record?.entry_date)}</strong>
         </div>
-        <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
-          <span className="block text-[9px] font-bold text-slate-500 dark:text-slate-400">خروج متوقع</span>
-          <strong className="text-slate-900 dark:text-slate-100">{formatDate(record?.expected_exit_date)}</strong>
+        <div className="p-2 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043]">
+          <span className="block text-[9px] font-bold text-slate-500 dark:text-[#9aa0a6]">خروج متوقع</span>
+          <strong className="text-slate-900 dark:text-[#e3e3e3]">{formatDate(record?.expected_exit_date)}</strong>
         </div>
-        <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
-          <span className="block text-[9px] font-bold text-slate-500 dark:text-slate-400">خروج فعلي</span>
-          <strong className="text-slate-900 dark:text-slate-100">{formatDate(record?.actual_exit_date)}</strong>
+        <div className="p-2 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043]">
+          <span className="block text-[9px] font-bold text-slate-500 dark:text-[#9aa0a6]">خروج فعلي</span>
+          <strong className="text-slate-900 dark:text-[#e3e3e3]">{formatDate(record?.actual_exit_date)}</strong>
         </div>
       </div>
 
       {record?.vendor_name ? (
-        <p className="text-[10px] font-bold text-slate-600 dark:text-slate-400">الجهة: {record.vendor_name}</p>
+        <p className="text-[10px] font-bold text-slate-600 dark:text-[#9aa0a6]">الجهة: {record.vendor_name}</p>
       ) : null}
       {record?.cost_per_piece != null && canViewAssemblyPrices() ? (
         <p className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
@@ -1291,16 +1291,16 @@ const PackagingCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({ mod
       ) : null}
 
       {canEdit && !completed && (
-        <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+        <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-[#3c4043]">
           {!record && (
             <>
               <div className="flex items-center gap-1.5">
-                <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300">الخروج المتوقع</label>
+                <label className="text-[10px] font-bold text-slate-600 dark:text-[#c4c7c5]">الخروج المتوقع</label>
                 <input
                   type="date"
                   value={expectedExit}
                   onChange={(event) => setExpectedExit(event.target.value)}
-                  className="flex-1 px-2 py-1 rounded-xl border border-slate-300 dark:border-slate-700 text-[11px] font-mono bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  className="flex-1 px-2 py-1 rounded-xl border border-slate-300 dark:border-[#3c4043] text-[11px] font-mono bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                 />
               </div>
               <WorkshopPicker
@@ -1313,7 +1313,7 @@ const PackagingCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({ mod
               />
               {canEditAssemblyPrices() && (
                 <div className="flex items-center gap-1.5">
-                  <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300">سعر التعبئة</label>
+                  <label className="text-[10px] font-bold text-slate-600 dark:text-[#c4c7c5]">سعر التعبئة</label>
                   <input
                     type="number"
                     min="0"
@@ -1321,7 +1321,7 @@ const PackagingCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({ mod
                     value={cost}
                     onChange={(event) => setCost(event.target.value)}
                     placeholder="0.00"
-                    className="flex-1 px-2 py-1 rounded-xl border border-slate-300 dark:border-slate-700 text-[11px] font-mono bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-center focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                    className="flex-1 px-2 py-1 rounded-xl border border-slate-300 dark:border-[#3c4043] text-[11px] font-mono bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] text-center focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                   />
                 </div>
               )}
@@ -1330,7 +1330,7 @@ const PackagingCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({ mod
                 value={notes}
                 onChange={(event) => setNotes(event.target.value)}
                 placeholder="ملاحظات التعبئة والتغليف (اختياري)"
-                className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
               />
               <button
                 type="button"
@@ -1373,7 +1373,7 @@ const PackagingCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({ mod
                 value={notes}
                 onChange={(event) => setNotes(event.target.value)}
                 placeholder="ملاحظات استلام التعبئة (اختياري)"
-                className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
               />
               <button
                 type="button"
@@ -1391,7 +1391,7 @@ const PackagingCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({ mod
       )}
 
       {completed && (
-        <p className="text-[10px] font-bold text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-center">
+        <p className="text-[10px] font-bold text-slate-600 dark:text-[#c4c7c5] bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] rounded-xl px-2.5 py-1.5 text-center">
           ✅ التعبئة والتغليف مكتملة — الموديل انتقل إلى قسم الدَست.
         </p>
       )}
@@ -1486,28 +1486,28 @@ const DestCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({ model, c
 
   return (
     <div
-      className={`bg-white dark:bg-slate-900 rounded-2xl border p-4 shadow-sm flex flex-col gap-3 transition hover:border-indigo-300 dark:hover:border-indigo-500/50 ${
+      className={`bg-white dark:bg-[#1e1f20] rounded-2xl border p-4 shadow-sm flex flex-col gap-3 transition hover:border-indigo-300 dark:hover:border-indigo-500/50 ${
         record?.is_completed
           ? 'border-emerald-300 dark:border-emerald-800/60'
           : blocked
           ? 'border-rose-200 dark:border-rose-800/60'
-          : 'border-slate-200 dark:border-slate-800'
+          : 'border-slate-200 dark:border-[#3c4043]'
       }`}
     >
       <ModelHeader model={model} />
 
       <div className="grid grid-cols-3 gap-1.5 text-[10px] font-mono">
-        <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
-          <span className="block text-[9px] font-bold text-slate-500 dark:text-slate-400">دخول</span>
-          <strong className="text-slate-900 dark:text-slate-100">{formatDate(record?.entry_date)}</strong>
+        <div className="p-2 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043]">
+          <span className="block text-[9px] font-bold text-slate-500 dark:text-[#9aa0a6]">دخول</span>
+          <strong className="text-slate-900 dark:text-[#e3e3e3]">{formatDate(record?.entry_date)}</strong>
         </div>
-        <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
-          <span className="block text-[9px] font-bold text-slate-500 dark:text-slate-400">خروج متوقع</span>
-          <strong className="text-slate-900 dark:text-slate-100">{formatDate(record?.expected_exit_date)}</strong>
+        <div className="p-2 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043]">
+          <span className="block text-[9px] font-bold text-slate-500 dark:text-[#9aa0a6]">خروج متوقع</span>
+          <strong className="text-slate-900 dark:text-[#e3e3e3]">{formatDate(record?.expected_exit_date)}</strong>
         </div>
-        <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
-          <span className="block text-[9px] font-bold text-slate-500 dark:text-slate-400">خروج فعلي</span>
-          <strong className="text-slate-900 dark:text-slate-100">{formatDate(record?.actual_exit_date)}</strong>
+        <div className="p-2 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043]">
+          <span className="block text-[9px] font-bold text-slate-500 dark:text-[#9aa0a6]">خروج فعلي</span>
+          <strong className="text-slate-900 dark:text-[#e3e3e3]">{formatDate(record?.actual_exit_date)}</strong>
         </div>
       </div>
 
@@ -1527,7 +1527,7 @@ const DestCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({ model, c
           className={`p-2 rounded-xl border ${
             liveShortage > 0
               ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800/60 text-rose-800 dark:text-rose-300'
-              : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+              : 'bg-slate-50 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#c4c7c5]'
           }`}
         >
           <span className="block text-[9px] font-bold">العجز التلقائي</span>
@@ -1538,7 +1538,7 @@ const DestCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({ model, c
       </div>
 
       {record?.vendor_name ? (
-        <p className="text-[10px] font-bold text-slate-600 dark:text-slate-400">الجهة: {record.vendor_name}</p>
+        <p className="text-[10px] font-bold text-slate-600 dark:text-[#9aa0a6]">الجهة: {record.vendor_name}</p>
       ) : null}
       {record?.cost_per_piece != null && canViewAssemblyPrices() ? (
         <p className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
@@ -1569,11 +1569,11 @@ const DestCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({ model, c
       )}
 
       {canEdit && (
-        <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+        <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-[#3c4043]">
           {!record || !record.is_completed ? (
             <>
               <div className="flex items-center gap-1.5">
-                <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300 shrink-0">
+                <label className="text-[10px] font-bold text-slate-600 dark:text-[#c4c7c5] shrink-0">
                   العدد اللي اتعمل فعلياً
                 </label>
                 <input
@@ -1582,9 +1582,9 @@ const DestCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({ model, c
                   value={completedInput}
                   onChange={(event) => setCompletedInput(event.target.value)}
                   placeholder={String(expectedCount)}
-                  className="flex-1 px-2 py-1 rounded-xl border border-indigo-300 dark:border-indigo-700 text-[11px] font-mono font-bold bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 text-center focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  className="flex-1 px-2 py-1 rounded-xl border border-indigo-300 dark:border-indigo-700 text-[11px] font-mono font-bold bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] text-center focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                 />
-                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 shrink-0">
+                <span className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6] shrink-0">
                   من {expectedCount}
                 </span>
               </div>
@@ -1595,12 +1595,12 @@ const DestCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({ model, c
                 </p>
               )}
               <div className="flex items-center gap-1.5">
-                <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300">الخروج المتوقع</label>
+                <label className="text-[10px] font-bold text-slate-600 dark:text-[#c4c7c5]">الخروج المتوقع</label>
                 <input
                   type="date"
                   value={expectedExit}
                   onChange={(event) => setExpectedExit(event.target.value)}
-                  className="flex-1 px-2 py-1 rounded-xl border border-slate-300 dark:border-slate-700 text-[11px] font-mono bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  className="flex-1 px-2 py-1 rounded-xl border border-slate-300 dark:border-[#3c4043] text-[11px] font-mono bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                 />
               </div>
               {!record && (
@@ -1615,7 +1615,7 @@ const DestCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({ model, c
                   />
                   {canEditAssemblyPrices() && (
                     <div className="flex items-center gap-1.5">
-                      <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300">سعر الدَست</label>
+                      <label className="text-[10px] font-bold text-slate-600 dark:text-[#c4c7c5]">سعر الدَست</label>
                       <input
                         type="number"
                         min="0"
@@ -1623,7 +1623,7 @@ const DestCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({ model, c
                         value={cost}
                         onChange={(event) => setCost(event.target.value)}
                         placeholder="0.00"
-                        className="flex-1 px-2 py-1 rounded-xl border border-slate-300 dark:border-slate-700 text-[11px] font-mono bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-center focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                        className="flex-1 px-2 py-1 rounded-xl border border-slate-300 dark:border-[#3c4043] text-[11px] font-mono bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] text-center focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                       />
                     </div>
                   )}
@@ -1634,7 +1634,7 @@ const DestCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({ model, c
                 value={notes}
                 onChange={(event) => setNotes(event.target.value)}
                 placeholder={record ? 'ملاحظات الدَست / الاستلام (اختياري)' : 'ملاحظات الدَست (اختياري)'}
-                className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
               />
               <div className="flex items-center gap-2">
                 <button
@@ -1689,7 +1689,7 @@ const DestCard: React.FC<{ model: DesignModel; canEdit: boolean }> = ({ model, c
               </div>
             </>
           ) : (
-            <p className="text-[10px] font-bold text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-center">
+            <p className="text-[10px] font-bold text-slate-600 dark:text-[#c4c7c5] bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] rounded-xl px-2.5 py-1.5 text-center">
               ✅ المرحلة مكتملة ومُستلمة. لتعديل التواريخ استخدم سجل التتبع في «حركة الموديلات».
             </p>
           )}
@@ -2039,15 +2039,15 @@ export const AssemblyPackagingView: React.FC<AssemblyPackagingViewProps> = ({
   return (
     <div className="max-w-7xl mx-auto space-y-5 min-w-0 overflow-x-hidden">
       {/* Header */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] p-5 sm:p-6 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-3 min-w-0">
             <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${pageMeta.iconTone}`}>
               {pageMeta.icon}
             </div>
             <div className="min-w-0">
-              <h2 className="text-xl font-black text-slate-900 dark:text-slate-100">{pageMeta.title}</h2>
-              <p className="text-[12px] text-slate-600 dark:text-slate-300 font-semibold mt-1 leading-relaxed">
+              <h2 className="text-xl font-black text-slate-900 dark:text-[#e3e3e3]">{pageMeta.title}</h2>
+              <p className="text-[12px] text-slate-600 dark:text-[#c4c7c5] font-semibold mt-1 leading-relaxed">
                 {pageMeta.subtitle}
               </p>
             </div>
@@ -2062,7 +2062,7 @@ export const AssemblyPackagingView: React.FC<AssemblyPackagingViewProps> = ({
             <button
               type="button"
               onClick={exportAssemblyPackagingCsv}
-              className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-[11px] font-black transition cursor-pointer"
+              className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] text-[11px] font-black transition cursor-pointer"
             >
               <span>📊 تصدير Excel</span>
             </button>
@@ -2071,7 +2071,7 @@ export const AssemblyPackagingView: React.FC<AssemblyPackagingViewProps> = ({
       </div>
 
       {/* Search + Sort + Funnel + Previous Models (No internal stage-switching tabs) */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] p-4 shadow-sm space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative flex-grow min-w-[200px]">
             <Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3" />
@@ -2080,7 +2080,7 @@ export const AssemblyPackagingView: React.FC<AssemblyPackagingViewProps> = ({
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
               placeholder="بحث بكود الموديل أو النوع أو الورشة..."
-              className="w-full ps-9 pe-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+              className="w-full ps-9 pe-3 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
             />
           </div>
           <SortBySelect
@@ -2139,12 +2139,12 @@ export const AssemblyPackagingView: React.FC<AssemblyPackagingViewProps> = ({
 
       {/* Cards grid */}
       {opsFilteredModels.length === 0 ? (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center shadow-sm">
-          <Package className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
-          <p className="text-sm font-black text-slate-700 dark:text-slate-200">
+        <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-dashed border-slate-300 dark:border-[#3c4043] p-10 text-center shadow-sm">
+          <Package className="w-10 h-10 text-slate-300 dark:text-[#8e918f] mx-auto mb-3" />
+          <p className="text-sm font-black text-slate-700 dark:text-[#e3e3e3]">
             لا توجد موديلات مطابقة في {pageMeta.title}
           </p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-1">
+          <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6] font-semibold mt-1">
             تظهر الموديلات هنا بعد اكتمال العد والفرز بعد المكن أو عدّل خيارات التصفية.
           </p>
         </div>
@@ -2170,14 +2170,14 @@ export const AssemblyPackagingView: React.FC<AssemblyPackagingViewProps> = ({
                 key={model.id}
                 className={
                   ended
-                    ? 'rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 p-1.5'
+                    ? 'rounded-2xl border-2 border-dashed border-slate-300 dark:border-[#3c4043] bg-slate-50/70 dark:bg-[#1e1f20]/50 p-1.5'
                     : ''
                 }
               >
                 {ended && (
                   <div className="px-1 pb-1.5 space-y-1.5">
                     <EndedModelBadge currentStage={currentStageLabel(model)} />
-                    <div className="w-full py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 font-bold text-[11px] text-center cursor-not-allowed">
+                    <div className="w-full py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#9aa0a6] border border-slate-200 dark:border-[#3c4043] font-bold text-[11px] text-center cursor-not-allowed">
                       <span>🔒 تم الانتهاء وخرج بالفعل من هذه المرحلة</span>
                       <Lock className="w-3.5 h-3.5 inline ms-1" />
                     </div>

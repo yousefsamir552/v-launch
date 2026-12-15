@@ -145,8 +145,8 @@ const fmt = (value: number | null | undefined): string =>
 
 const toneClasses: Record<string, { wrap: string; text: string }> = {
   slate: {
-    wrap: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300',
-    text: 'text-slate-900 dark:text-slate-100'
+    wrap: 'bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5]',
+    text: 'text-slate-900 dark:text-[#e3e3e3]'
   },
   blue: {
     wrap: 'bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400',
@@ -175,7 +175,7 @@ const toneClasses: Record<string, { wrap: string; text: string }> = {
 };
 
 const inputClass =
-  'h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 px-3 text-sm text-slate-900 dark:text-slate-100 dark:placeholder-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40';
+  'h-10 w-full rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] px-3 text-sm text-slate-900 dark:text-[#e3e3e3] dark:placeholder-[#8e918f] focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40';
 
 /* ------------------------------------------------------------------ */
 /* Presentational helpers                                              */
@@ -190,15 +190,15 @@ const StatCard: React.FC<{
 }> = ({ label, value, hint, icon, tone = 'slate' }) => {
   const cls = toneClasses[tone] || toneClasses.slate;
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
+    <div className="rounded-2xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] p-4 shadow-sm">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</span>
+        <span className="text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">{label}</span>
         <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${cls.wrap}`}>
           {icon}
         </span>
       </div>
       <p className={`mt-2 text-2xl font-bold tabular-nums ${cls.text}`}>{value}</p>
-      {hint ? <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{hint}</p> : null}
+      {hint ? <p className="mt-1 text-xs text-slate-500 dark:text-[#9aa0a6]">{hint}</p> : null}
     </div>
   );
 };
@@ -211,13 +211,13 @@ const SectionCard: React.FC<{
   className?: string;
 }> = ({ title, subtitle, action, children, className = '' }) => (
   <section
-    className={`rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm ${className}`}
+    className={`rounded-2xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] shadow-sm ${className}`}
   >
-    <header className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 dark:border-slate-800 px-4 sm:px-5 pb-3 pt-4">
+    <header className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 dark:border-[#3c4043] px-4 sm:px-5 pb-3 pt-4">
       <div className="min-w-0">
-        <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100">{title}</h2>
+        <h2 className="text-sm font-bold text-slate-800 dark:text-[#e3e3e3]">{title}</h2>
         {subtitle ? (
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{subtitle}</p>
+          <p className="mt-0.5 text-xs text-slate-500 dark:text-[#9aa0a6]">{subtitle}</p>
         ) : null}
       </div>
       {action}
@@ -227,7 +227,7 @@ const SectionCard: React.FC<{
 );
 
 const LoadingBlock: React.FC<{ label?: string }> = ({ label = 'جارٍ تحميل البيانات...' }) => (
-  <div className="flex items-center justify-center gap-2 py-12 text-sm text-slate-500 dark:text-slate-400">
+  <div className="flex items-center justify-center gap-2 py-12 text-sm text-slate-500 dark:text-[#9aa0a6]">
     <Loader2 className="h-4 w-4 animate-spin" />
     <span>{label}</span>
   </div>
@@ -239,11 +239,11 @@ const EmptyState: React.FC<{ title: string; hint?: string; icon?: React.ReactNod
   icon
 }) => (
   <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
-    <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400">
+    <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 dark:bg-[#28292c] text-slate-400">
       {icon || <BarChart3 className="h-5 w-5" />}
     </span>
-    <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">{title}</p>
-    {hint ? <p className="max-w-sm text-xs text-slate-500 dark:text-slate-400">{hint}</p> : null}
+    <p className="text-sm font-semibold text-slate-700 dark:text-[#e3e3e3]">{title}</p>
+    {hint ? <p className="max-w-sm text-xs text-slate-500 dark:text-[#9aa0a6]">{hint}</p> : null}
   </div>
 );
 
@@ -256,7 +256,7 @@ const ErrorBanner: React.FC<{ message: string; onRetry: () => void }> = ({ messa
     <button
       type="button"
       onClick={onRetry}
-      className="rounded-lg border border-rose-300 dark:border-rose-800/60 bg-white dark:bg-slate-900 px-3 py-1 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/70 cursor-pointer shrink-0"
+      className="rounded-lg border border-rose-300 dark:border-rose-800/60 bg-white dark:bg-[#1e1f20] px-3 py-1 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/70 cursor-pointer shrink-0"
     >
       إعادة المحاولة
     </button>
@@ -266,7 +266,7 @@ const ErrorBanner: React.FC<{ message: string; onRetry: () => void }> = ({ messa
 const ProgressBar: React.FC<{ value: number; color: string; trackClassName?: string }> = ({
   value,
   color,
-  trackClassName = 'bg-slate-100 dark:bg-slate-800'
+  trackClassName = 'bg-slate-100 dark:bg-[#28292c]'
 }) => (
   <div className={`h-2 w-full overflow-hidden rounded-full ${trackClassName}`}>
     <div
@@ -784,10 +784,10 @@ export const ReportsView: React.FC<{
             <BarChart3 className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100">
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-[#e3e3e3]">
               التقارير والإحصائيات
             </h1>
-            <p className="mt-0.5 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+            <p className="mt-0.5 text-xs sm:text-sm text-slate-500 dark:text-[#9aa0a6]">
               لوحة تنفيذية واضحة للموديلات، سرعة الإنتاج، الخامات، وتقييم الورش.
             </p>
           </div>
@@ -796,7 +796,7 @@ export const ReportsView: React.FC<{
           <button
             type="button"
             onClick={refreshActiveTab}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-700 dark:text-[#e3e3e3] transition cursor-pointer"
           >
             <RefreshCw
               className={`h-4 w-4 ${modelsRevalidating || evalRevalidating ? 'animate-spin' : ''}`}
@@ -806,7 +806,7 @@ export const ReportsView: React.FC<{
           <button
             type="button"
             onClick={printActiveTab}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 shadow-sm transition hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-800 dark:text-[#e3e3e3] shadow-sm transition hover:bg-slate-50 dark:hover:bg-[#323438] cursor-pointer"
           >
             <Printer className="h-4 w-4" />
             <span>طباعة</span>
@@ -827,7 +827,7 @@ export const ReportsView: React.FC<{
       ) : (
         <>
           {/* Row 2: 4 Clean Equal-Width Responsive Tabs (2x2 mobile, 4-col desktop, zero clipping) */}
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 shadow-sm">
+          <div className="rounded-2xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] p-2 shadow-sm">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
               {TAB_META.map((tab) => {
                 const Icon = tab.icon;
@@ -840,14 +840,14 @@ export const ReportsView: React.FC<{
                     className={`flex items-center justify-center sm:justify-start gap-2.5 rounded-xl px-3.5 py-3 text-right transition cursor-pointer ${
                       active
                         ? 'bg-indigo-600 text-white shadow-sm'
-                        : 'bg-slate-50/70 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        : 'bg-slate-50/70 dark:bg-[#28292c]/70 text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-100 dark:hover:bg-[#28292c]'
                     }`}
                   >
                     <span
                       className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
                         active
                           ? 'bg-white/20 text-white'
-                          : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                          : 'bg-white dark:bg-[#1e1f20] text-slate-600 dark:text-[#c4c7c5] border border-slate-200 dark:border-[#3c4043]'
                       }`}
                     >
                       <Icon className="h-4 w-4" />
@@ -867,20 +867,20 @@ export const ReportsView: React.FC<{
           {activeTab === 'models' && (
             <div className="space-y-5">
               {/* Brand + Period + Metric Filter Bar */}
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm space-y-3">
+              <div className="rounded-2xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] p-4 shadow-sm space-y-3">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 items-end">
                   <div>
-                    <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+                    <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
                       المؤشر
                     </span>
-                    <div className="flex h-10 items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
+                    <div className="flex h-10 items-center rounded-xl bg-slate-100 dark:bg-[#28292c] p-1">
                       <button
                         type="button"
                         onClick={() => setMetric('models')}
                         className={`flex-1 h-full rounded-lg px-2 text-xs font-bold transition cursor-pointer ${
                           metric === 'models'
                             ? 'bg-indigo-600 text-white shadow-sm'
-                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
+                            : 'text-slate-600 dark:text-[#c4c7c5] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
                         }`}
                       >
                         عدد الموديلات
@@ -891,7 +891,7 @@ export const ReportsView: React.FC<{
                         className={`flex-1 h-full rounded-lg px-2 text-xs font-bold transition cursor-pointer ${
                           metric === 'pieces'
                             ? 'bg-indigo-600 text-white shadow-sm'
-                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
+                            : 'text-slate-600 dark:text-[#c4c7c5] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
                         }`}
                       >
                         عدد القطع
@@ -900,7 +900,7 @@ export const ReportsView: React.FC<{
                   </div>
 
                   <label className="block">
-                    <span className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+                    <span className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
                       <Building2 className="h-3.5 w-3.5" />
                       البراند
                     </span>
@@ -919,7 +919,7 @@ export const ReportsView: React.FC<{
                   </label>
 
                   <label className="block">
-                    <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+                    <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
                       الفترة الزمنية
                     </span>
                     <select
@@ -936,7 +936,7 @@ export const ReportsView: React.FC<{
                   </label>
 
                   <label className="block">
-                    <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+                    <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
                       التكوين
                     </span>
                     <select
@@ -954,7 +954,7 @@ export const ReportsView: React.FC<{
                   </label>
 
                   <label className="block">
-                    <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+                    <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
                       نوع الموديل
                     </span>
                     <select
@@ -975,7 +975,7 @@ export const ReportsView: React.FC<{
                 {modelsPeriod === 'custom' && (
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 items-end pt-1">
                     <label className="block">
-                      <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+                      <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
                         من تاريخ
                       </span>
                       <input
@@ -986,7 +986,7 @@ export const ReportsView: React.FC<{
                       />
                     </label>
                     <label className="block">
-                      <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+                      <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
                         إلى تاريخ
                       </span>
                       <input
@@ -1047,7 +1047,7 @@ export const ReportsView: React.FC<{
                   title="الموديلات حسب فئة المقاس"
                   subtitle="اضغط على أي عمود لعرض قائمة الموديلات وفتح بطاقة الموديل الشاملة"
                   action={
-                    <div className="flex items-center gap-3 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    <div className="flex items-center gap-3 text-xs font-semibold text-slate-600 dark:text-[#c4c7c5]">
                       <span className="inline-flex items-center gap-1.5">
                         <span
                           className="h-2.5 w-2.5 rounded-full"
@@ -1105,7 +1105,7 @@ export const ReportsView: React.FC<{
                           <button
                             type="button"
                             onClick={clearModelsFilters}
-                            className="rounded-full border border-slate-200 dark:border-slate-700 px-3 py-1 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                            className="rounded-full border border-slate-200 dark:border-[#3c4043] px-3 py-1 text-xs font-semibold text-slate-600 dark:text-[#c4c7c5] hover:bg-slate-50 dark:hover:bg-[#28292c] cursor-pointer"
                           >
                             عرض الكل
                           </button>
@@ -1210,7 +1210,7 @@ export const ReportsView: React.FC<{
                               className={`w-full rounded-xl border p-3 text-right transition cursor-pointer ${
                                 active
                                   ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-200 dark:ring-indigo-900/60'
-                                  : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/50 text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+                                  : 'border-slate-200 dark:border-[#3c4043] bg-slate-50/60 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] hover:border-slate-300 dark:hover:border-[#3c4043] hover:bg-slate-50 dark:hover:bg-[#28292c]'
                               }`}
                             >
                               <div className="flex items-center justify-between gap-2">
@@ -1219,7 +1219,7 @@ export const ReportsView: React.FC<{
                                     className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
                                       active
                                         ? 'bg-white/20 text-white'
-                                        : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                                        : 'bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] text-slate-600 dark:text-[#c4c7c5]'
                                     }`}
                                   >
                                     <Icon className="h-3.5 w-3.5" />
@@ -1233,7 +1233,7 @@ export const ReportsView: React.FC<{
                                         className={`block text-[10.5px] mt-0.5 tabular-nums ${
                                           active
                                             ? 'text-indigo-100'
-                                            : 'text-slate-500 dark:text-slate-400'
+                                            : 'text-slate-500 dark:text-[#9aa0a6]'
                                         }`}
                                       >
                                         من أصل {fmt(ms.applicable_count)} له طباعة
@@ -1245,7 +1245,7 @@ export const ReportsView: React.FC<{
                                   className={`shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-bold tabular-nums ${
                                     active
                                       ? 'bg-white/20 text-white'
-                                      : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100'
+                                      : 'bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3]'
                                   }`}
                                 >
                                   {fmt(ms.completed_count)} / {fmt(ms.applicable_count)} · {ms.percent}%
@@ -1287,20 +1287,20 @@ export const ReportsView: React.FC<{
                               className={`w-full rounded-xl px-3 py-2 text-right transition cursor-pointer ${
                                 active
                                   ? 'bg-indigo-600 ring-2 ring-indigo-200 dark:ring-indigo-800/60'
-                                  : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                                  : 'hover:bg-slate-50 dark:hover:bg-[#28292c]/80'
                               }`}
                             >
                               <div className="mb-1 flex items-center justify-between text-xs">
                                 <span
                                   className={
-                                    active ? 'text-white font-semibold' : 'text-slate-600 dark:text-slate-300'
+                                    active ? 'text-white font-semibold' : 'text-slate-600 dark:text-[#c4c7c5]'
                                   }
                                 >
                                   {item.label}
                                 </span>
                                 <span
                                   className={`font-bold tabular-nums ${
-                                    active ? 'text-white' : 'text-slate-800 dark:text-slate-100'
+                                    active ? 'text-white' : 'text-slate-800 dark:text-[#e3e3e3]'
                                   }`}
                                 >
                                   {fmt(value)}
@@ -1345,7 +1345,7 @@ export const ReportsView: React.FC<{
           {activeTab === 'workshop_evaluations' && (
             <div className="space-y-5">
               {/* Filters + Excel Export (Aligned Baseline with items-end & h-10) */}
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm space-y-3">
+              <div className="rounded-2xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] p-4 shadow-sm space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap gap-1.5">
                     {(
@@ -1363,7 +1363,7 @@ export const ReportsView: React.FC<{
                         className={`rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
                           evalCategory === cat.key
                             ? 'bg-indigo-600 text-white shadow-sm'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                            : 'bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] hover:bg-slate-200 dark:hover:bg-[#323438]'
                         }`}
                       >
                         {cat.label}
@@ -1373,7 +1373,7 @@ export const ReportsView: React.FC<{
                   <button
                     type="button"
                     onClick={exportWorkshopEvaluationsExcel}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 px-3.5 py-2 text-xs font-bold shadow-sm transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] px-3.5 py-2 text-xs font-bold shadow-sm transition cursor-pointer"
                   >
                     <Download className="h-4 w-4" />
                     <span>تصدير Excel</span>
@@ -1383,7 +1383,7 @@ export const ReportsView: React.FC<{
                 {/* Fixed Alignment Row: label on search + items-end + unified h-10 */}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 items-end">
                   <label className="block">
-                    <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+                    <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
                       بحث باسم الورشة
                     </span>
                     <div className="relative">
@@ -1399,7 +1399,7 @@ export const ReportsView: React.FC<{
                   </label>
 
                   <label className="block">
-                    <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+                    <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
                       من تاريخ
                     </span>
                     <input
@@ -1411,7 +1411,7 @@ export const ReportsView: React.FC<{
                   </label>
 
                   <label className="block">
-                    <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+                    <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
                       إلى تاريخ
                     </span>
                     <input
@@ -1423,7 +1423,7 @@ export const ReportsView: React.FC<{
                   </label>
 
                   <label className="block">
-                    <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+                    <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
                       ترتيب حسب
                     </span>
                     <select
@@ -1494,17 +1494,17 @@ export const ReportsView: React.FC<{
                           <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
                             أفضل ورشة في الفترة
                           </p>
-                          <p className="truncate text-sm sm:text-base font-black text-slate-900 dark:text-slate-100">
+                          <p className="truncate text-sm sm:text-base font-black text-slate-900 dark:text-[#e3e3e3]">
                             {evalReport?.summary.top_workshop}
                           </p>
                           {evalReport?.summary.top_workshop_category_label ? (
-                            <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                            <p className="text-[11px] text-slate-600 dark:text-[#9aa0a6]">
                               {evalReport.summary.top_workshop_category_label}
                             </p>
                           ) : null}
                         </div>
                       </div>
-                      <span className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800/60 px-3 py-1.5 text-sm font-black tabular-nums text-emerald-700 dark:text-emerald-300">
+                      <span className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-white dark:bg-[#1e1f20] border border-emerald-200 dark:border-emerald-800/60 px-3 py-1.5 text-sm font-black tabular-nums text-emerald-700 dark:text-emerald-300">
                         <Star className="h-4 w-4 fill-amber-400 text-amber-500" />
                         {(evalReport?.summary.top_workshop_score ?? 0).toFixed(2)} / 5
                       </span>
@@ -1521,10 +1521,10 @@ export const ReportsView: React.FC<{
                           <p className="text-[11px] font-bold text-rose-700 dark:text-rose-300">
                             الأكثر تأخيراً
                           </p>
-                          <p className="truncate text-sm sm:text-base font-black text-slate-900 dark:text-slate-100">
+                          <p className="truncate text-sm sm:text-base font-black text-slate-900 dark:text-[#e3e3e3]">
                             {evalReport?.summary.worst_delayed_workshop}
                           </p>
-                          <p className="text-[11px] text-slate-600 dark:text-slate-400 tabular-nums">
+                          <p className="text-[11px] text-slate-600 dark:text-[#9aa0a6] tabular-nums">
                             {evalReport?.summary.worst_delayed_category_label
                               ? `${evalReport.summary.worst_delayed_category_label} • `
                               : ''}
@@ -1532,7 +1532,7 @@ export const ReportsView: React.FC<{
                           </p>
                         </div>
                       </div>
-                      <span className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800/60 px-3 py-1.5 text-sm font-black tabular-nums text-rose-700 dark:text-rose-300">
+                      <span className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-white dark:bg-[#1e1f20] border border-rose-200 dark:border-rose-800/60 px-3 py-1.5 text-sm font-black tabular-nums text-rose-700 dark:text-rose-300">
                         {worstDelayedPercent.toFixed(1)}%
                       </span>
                     </div>
@@ -1594,11 +1594,11 @@ export const ReportsView: React.FC<{
                       return (
                         <div
                           key={group.stage}
-                          className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900"
+                          className="rounded-2xl border border-slate-200 dark:border-[#3c4043] overflow-hidden bg-white dark:bg-[#1e1f20]"
                         >
-                          <div className="px-4 py-3 bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                          <div className="px-4 py-3 bg-slate-50 dark:bg-[#28292c]/80 border-b border-slate-200 dark:border-[#3c4043] flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
-                              <h4 className="text-sm font-black text-slate-900 dark:text-slate-100">
+                              <h4 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
                                 {group.title}
                               </h4>
                               <span
@@ -1607,7 +1607,7 @@ export const ReportsView: React.FC<{
                                 {fmt(groupRows.length)} جهة
                               </span>
                             </div>
-                            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold">
+                            <span className="text-[11px] text-slate-500 dark:text-[#9aa0a6] font-semibold">
                               المعايير: {criteriaDefs.map((d) => d.label).join(' • ')}
                             </span>
                           </div>
@@ -1615,7 +1615,7 @@ export const ReportsView: React.FC<{
                           <div className="overflow-x-auto">
                             <table className="w-full text-sm">
                               <thead>
-                                <tr className="border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 bg-slate-50/40 dark:bg-slate-800/50">
+                                <tr className="border-b border-slate-200 dark:border-[#3c4043] text-xs text-slate-500 dark:text-[#9aa0a6] bg-slate-50/40 dark:bg-[#28292c]">
                                   <th className="py-2.5 w-8" />
                                   <th className="py-2.5 text-right font-semibold">
                                     {group.stage === 'printing' ? 'المطبعة' : 'الورشة'}
@@ -1638,7 +1638,7 @@ export const ReportsView: React.FC<{
                                   </th>
                                 </tr>
                               </thead>
-                              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                              <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
                                 {groupRows.map((row) => {
                                   const rowKey = `${group.stage}-${row.workshop_id || row.workshop_name}`;
                                   const isExpanded = expandedWorkshopKey === rowKey;
@@ -1657,7 +1657,7 @@ export const ReportsView: React.FC<{
                                   const renderScoreCell = (score?: number) =>
                                     hasEval && score != null ? (
                                       <div className="inline-flex flex-col items-center gap-0.5">
-                                        <span className="font-bold tabular-nums text-slate-800 dark:text-slate-100">
+                                        <span className="font-bold tabular-nums text-slate-800 dark:text-[#e3e3e3]">
                                           {score.toFixed(1)}
                                         </span>
                                         <span className="flex items-center gap-0.5">
@@ -1667,7 +1667,7 @@ export const ReportsView: React.FC<{
                                               className={`h-3 w-3 ${
                                                 s <= Math.round(score)
                                                   ? 'fill-amber-400 text-amber-500'
-                                                  : 'fill-slate-100 dark:fill-slate-800 text-slate-300 dark:text-slate-600'
+                                                  : 'fill-slate-100 dark:fill-[#28292c] text-slate-300 dark:text-[#8e918f]'
                                               }`}
                                             />
                                           ))}
@@ -1683,7 +1683,7 @@ export const ReportsView: React.FC<{
                                         onClick={() =>
                                           setExpandedWorkshopKey(isExpanded ? null : rowKey)
                                         }
-                                        className={`cursor-pointer transition hover:bg-slate-50/80 dark:hover:bg-slate-800/60 ${
+                                        className={`cursor-pointer transition hover:bg-slate-50/80 dark:hover:bg-[#28292c]/80 ${
                                           isExpanded ? 'bg-amber-50/40 dark:bg-amber-950/40' : ''
                                         }`}
                                       >
@@ -1697,7 +1697,7 @@ export const ReportsView: React.FC<{
                                           ) : null}
                                         </td>
                                         <td className="py-3 pr-1 text-right">
-                                          <p className="font-bold text-slate-900 dark:text-slate-100">
+                                          <p className="font-bold text-slate-900 dark:text-[#e3e3e3]">
                                             {row.workshop_name}
                                           </p>
                                           <span className="text-[10px] text-slate-400 tabular-nums">
@@ -1724,12 +1724,12 @@ export const ReportsView: React.FC<{
                                               {row.overall_avg.toFixed(2)} / 5
                                             </span>
                                           ) : (
-                                            <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-400">
+                                            <span className="rounded-full bg-slate-100 dark:bg-[#28292c] px-2.5 py-1 text-[11px] font-semibold text-slate-400">
                                               لم تُقيّم بعد
                                             </span>
                                           )}
                                         </td>
-                                        <td className="py-3 text-center font-semibold tabular-nums text-slate-700 dark:text-slate-200">
+                                        <td className="py-3 text-center font-semibold tabular-nums text-slate-700 dark:text-[#e3e3e3]">
                                           {fmt(row.total_dispatches)}
                                         </td>
                                         <td className="py-3 text-center tabular-nums">
@@ -1786,19 +1786,19 @@ export const ReportsView: React.FC<{
                                         <tr>
                                           <td
                                             colSpan={totalCols}
-                                            className="bg-slate-50/70 dark:bg-slate-800/50 px-4 py-3"
+                                            className="bg-slate-50/70 dark:bg-[#28292c] px-4 py-3"
                                           >
-                                            <p className="text-xs font-bold text-slate-700 dark:text-slate-200 mb-2">
+                                            <p className="text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-2">
                                               أحدث التقييمات المسجّلة ({row.workshop_name}):
                                             </p>
                                             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                                               {row.recent_evaluations.map((ev) => (
                                                 <div
                                                   key={ev.id}
-                                                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 text-xs space-y-1.5"
+                                                  className="rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] p-2.5 text-xs space-y-1.5"
                                                 >
                                                   <div className="flex items-center justify-between gap-2">
-                                                    <span className="font-bold text-slate-800 dark:text-slate-100">
+                                                    <span className="font-bold text-slate-800 dark:text-[#e3e3e3]">
                                                       موديل {ev.model_code || '—'} •{' '}
                                                       {row.category_label}
                                                     </span>
@@ -1806,7 +1806,7 @@ export const ReportsView: React.FC<{
                                                       ⭐ {ev.overall_score.toFixed(2)} / 5
                                                     </span>
                                                   </div>
-                                                  <div className="flex flex-wrap gap-1.5 text-[10.5px] text-slate-600 dark:text-slate-300">
+                                                  <div className="flex flex-wrap gap-1.5 text-[10.5px] text-slate-600 dark:text-[#c4c7c5]">
                                                     {criteriaDefs.map((def) => {
                                                       const sc =
                                                         ev.criteria_scores?.[def.key] ??
@@ -1819,7 +1819,7 @@ export const ReportsView: React.FC<{
                                                       return (
                                                         <span
                                                           key={def.key}
-                                                          className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-bold tabular-nums"
+                                                          className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#28292c] font-bold tabular-nums"
                                                         >
                                                           {def.label}: {sc}/5
                                                         </span>
@@ -1827,7 +1827,7 @@ export const ReportsView: React.FC<{
                                                     })}
                                                   </div>
                                                   {ev.notes && (
-                                                    <p className="text-[11px] text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/70 rounded-lg px-2 py-1">
+                                                    <p className="text-[11px] text-slate-600 dark:text-[#c4c7c5] bg-slate-50 dark:bg-[#28292c]/80 rounded-lg px-2 py-1">
                                                       {ev.notes}
                                                     </p>
                                                   )}
@@ -1865,15 +1865,15 @@ export const ReportsView: React.FC<{
           {/* ============================================================== */}
           {drilldownBucket && (
             <div
-              className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs p-0 sm:p-4"
+              className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 dark:bg-black/75 backdrop-blur-xs p-0 sm:p-4"
               dir="rtl"
               onClick={() => setDrilldownBucket(null)}
             >
               <div
-                className="w-full sm:max-w-2xl max-h-[85vh] flex flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl"
+                className="w-full sm:max-w-2xl max-h-[85vh] flex flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] shadow-2xl"
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="flex items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 px-5 py-4">
+                <div className="flex items-center justify-between gap-3 border-b border-slate-100 dark:border-[#3c4043] px-5 py-4">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span
                       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white"
@@ -1885,11 +1885,11 @@ export const ReportsView: React.FC<{
                       <Boxes className="h-4 w-4" />
                     </span>
                     <div className="min-w-0">
-                      <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate">
+                      <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-[#e3e3e3] truncate">
                         {drilldownBucket.gender === 'girls' ? 'بناتي' : 'ولادي'} —{' '}
                         {drilldownBucket.sizeName}
                       </h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                      <p className="text-xs text-slate-500 dark:text-[#9aa0a6] tabular-nums">
                         {fmt(drilldownModels.length)} موديل مطابق
                         {activeMilestoneMeta ? ` • محطة: ${activeMilestoneMeta.label}` : ''}
                       </p>
@@ -1898,7 +1898,7 @@ export const ReportsView: React.FC<{
                   <button
                     type="button"
                     onClick={() => setDrilldownBucket(null)}
-                    className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-[#28292c] cursor-pointer"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -1914,7 +1914,7 @@ export const ReportsView: React.FC<{
                     drilldownModels.map((item) => (
                       <div
                         key={item.model_id}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/50 p-3"
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50/60 dark:bg-[#28292c] p-3"
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <ThumbImage
@@ -1922,11 +1922,11 @@ export const ReportsView: React.FC<{
                             alt={item.model_code}
                             placeholderVariant="model"
                             compactPlaceholder
-                            className="h-12 w-12 shrink-0 rounded-xl object-cover border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                            className="h-12 w-12 shrink-0 rounded-xl object-cover border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20]"
                           />
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-sm font-black text-slate-900 dark:text-slate-100">
+                              <span className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
                                 {item.model_code}
                               </span>
                               {item.brand_name ? (
@@ -1935,11 +1935,11 @@ export const ReportsView: React.FC<{
                                 </span>
                               ) : null}
                             </div>
-                            <p className="text-xs text-slate-600 dark:text-slate-300 truncate">
+                            <p className="text-xs text-slate-600 dark:text-[#c4c7c5] truncate">
                               {item.model_type || 'بدون تصنيف'} • {item.composition_label}
                             </p>
-                            <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                              <span className="rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-1.5 py-0.5 font-semibold text-slate-700 dark:text-slate-200">
+                            <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-[#9aa0a6] tabular-nums">
+                              <span className="rounded-md bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] px-1.5 py-0.5 font-semibold text-slate-700 dark:text-[#e3e3e3]">
                                 {item.stage_label}
                               </span>
                               <span>المقصوص: {fmt(item.cut_pieces)} قطعة</span>

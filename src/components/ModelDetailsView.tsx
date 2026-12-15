@@ -319,8 +319,8 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
 
   if (!model) {
     return (
-      <div className="bg-white dark:bg-slate-900 rounded-2xl p-8 text-center text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800 shadow-sm">
-        <p className="font-bold text-lg text-slate-700 dark:text-slate-200">الموديل غير موجود أو تم حذفه</p>
+      <div className="bg-white dark:bg-[#1e1f20] rounded-2xl p-8 text-center text-slate-500 dark:text-[#9aa0a6] border border-slate-200 dark:border-[#3c4043] shadow-sm">
+        <p className="font-bold text-lg text-slate-700 dark:text-[#e3e3e3]">الموديل غير موجود أو تم حذفه</p>
         <button
           onClick={onBack}
           className="mt-4 px-6 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition cursor-pointer"
@@ -741,7 +741,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
   const selectedColorObj = fabricColors.find((c) => c.id === selectedColorId);
   const selectedColorFab = fabrics.find((f) => f.id === selectedColorObj?.fabric_id);
   const selectedColorAvailableForDesign = selectedColorObj
-    ? Number((selectedColorObj.quantity - selectedColorObj.reserved_quantity).toFixed(2))
+    ? Number((selectedColorObj.quantity - selectedColorObj.reserved_quantity).toFixed(3))
     : 0;
 
   const selectedAccessoryObj = accessoryItems.find((a) => a.id === selectedAccessoryId);
@@ -765,13 +765,13 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
       </div>
 
       {/* TOP HEADER CARD */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-start gap-6">
-        <div className="w-40 h-40 rounded-xl overflow-hidden bg-slate-50 dark:bg-slate-800/80 shrink-0 border border-slate-200 dark:border-slate-700 shadow-xs">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-2xl p-6 border border-slate-200 dark:border-[#3c4043] shadow-sm flex flex-col md:flex-row items-start gap-6">
+        <div className="w-40 h-40 rounded-xl overflow-hidden bg-slate-50 dark:bg-[#28292c] shrink-0 border border-slate-200 dark:border-[#3c4043] shadow-xs">
           <ZoomableImage
             src={model.image}
             alt={model.model_code}
             downloadName={`${model.model_code}.jpg`}
-            className="w-full h-full object-contain bg-white dark:bg-slate-800/80"
+            className="w-full h-full object-contain bg-white dark:bg-[#28292c]"
           />
         </div>
 
@@ -779,7 +779,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-3 flex-wrap">
-                <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
+                <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-[#e3e3e3] tracking-tight">
                   موديل: {model.model_code}
                 </h1>
                 <span className="inline-block px-3 py-1 rounded-full text-xs font-black bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
@@ -801,9 +801,9 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                 )}
                 {isDesignCompleted && <EndedModelBadge currentStage={currentStageLabel(model)} />}
               </div>
-              <p className="text-slate-600 dark:text-slate-400 text-xs sm:text-sm mt-1">
-                النوع: <strong className="text-slate-900 dark:text-slate-100">{model.model_type || 'أولادي'}</strong> | التكوين:{' '}
-                <strong className="text-slate-900 dark:text-slate-100">
+              <p className="text-slate-600 dark:text-[#9aa0a6] text-xs sm:text-sm mt-1">
+                النوع: <strong className="text-slate-900 dark:text-[#e3e3e3]">{model.model_type || 'أولادي'}</strong> | التكوين:{' '}
+                <strong className="text-slate-900 dark:text-[#e3e3e3]">
                   {GARMENT_COMPOSITION_LABELS[model.garment_composition || DEFAULT_GARMENT_COMPOSITION]}
                 </strong>{' '}
                 | تاريخ الإنشاء: {new Date(model.created_at).toLocaleDateString('ar-EG-u-nu-latn')}
@@ -821,7 +821,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                     {sizes.map((sz) => (
                       <span
                         key={sz}
-                        className="px-2.5 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs font-black"
+                        className="px-2.5 py-0.5 rounded-lg bg-slate-100 dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] text-xs font-black"
                       >
                         {sz}
                       </span>
@@ -849,7 +849,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                     value={targetCutQuantity}
                     onChange={(e) => handleUpdateTargetCut(parseInt(e.target.value) || 0)}
                     onBlur={handlePersistTargetCut}
-                    className="w-24 px-2 py-1 text-base font-black text-indigo-950 dark:text-slate-100 bg-white dark:bg-slate-800/80 border border-indigo-300 dark:border-indigo-700 rounded-lg text-center focus:ring-2 focus:ring-indigo-500"
+                    className="w-24 px-2 py-1 text-base font-black text-indigo-950 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c] border border-indigo-300 dark:border-indigo-700 rounded-lg text-center focus:ring-2 focus:ring-indigo-500"
                   />
                   <span className="text-xs font-black text-indigo-800 dark:text-indigo-300">قطعة</span>
                 </div>
@@ -861,13 +861,13 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+          <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-200 dark:border-[#3c4043]">
             {canEdit && (
               isDesignCompleted ? (
                 <button
                   type="button"
                   disabled
-                  className="flex items-center gap-2 px-6 py-2.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 font-bold text-xs cursor-not-allowed"
+                  className="flex items-center gap-2 px-6 py-2.5 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6] border border-slate-200 dark:border-[#3c4043] font-bold text-xs cursor-not-allowed"
                 >
                   <Lock className="w-4 h-4" />
                   <span>
@@ -889,7 +889,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
               <button
                 type="button"
                 onClick={() => setEditModalOpen(true)}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-bold text-xs shadow-xs transition cursor-pointer"
+                className="flex items-center gap-2 px-4 py-2.5 rounded-full bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] font-bold text-xs shadow-xs transition cursor-pointer"
               >
                 ✏️ <span>تعديل بيانات الموديل</span>
               </button>
@@ -923,7 +923,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
               type="button"
               onClick={handlePrintAccessoryPermit}
               disabled={modelAccs.length === 0}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 font-bold text-xs shadow-xs transition cursor-pointer"
+              className="flex items-center gap-2 px-4 py-2.5 rounded-full bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] disabled:opacity-50 font-bold text-xs shadow-xs transition cursor-pointer"
               title="طباعة إذن صرف إكسسوارات الموديل A4"
             >
               <Printer className="w-4 h-4" />
@@ -947,20 +947,20 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
         {/* Left Column: Color & Accessory Pickers */}
         <div className="lg:col-span-5 space-y-6">
           {/* Card 1: Add Fabric Color to Model */}
-          <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+          <div className="bg-white dark:bg-[#1e1f20] rounded-2xl p-6 border border-slate-200 dark:border-[#3c4043] shadow-sm space-y-4">
             <div>
-              <h3 className="font-extrabold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
+              <h3 className="font-extrabold text-sm text-slate-900 dark:text-[#e3e3e3] flex items-center gap-2">
                 <Palette className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                 <span>تخصيص ألوان وخامات الموديل:</span>
               </h3>
-              <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+              <p className="text-[11px] text-slate-600 dark:text-[#9aa0a6] mt-1">
                 عند تحديد القماش للموديل، يتم خصم الكمية من <strong className="text-emerald-700 dark:text-emerald-400">(المتاح للتصميم)</strong> فقط، ولا يتم الخصم من <strong className="text-blue-700 dark:text-blue-400">(المخزون الفعلي الكلي)</strong> إلا عند الضغط على زر "صرف القماش والتوجيه للقص".
               </p>
             </div>
 
             <form onSubmit={handleAddColorSubmit} className="space-y-3">
               <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                   لأي قطعة من الموديل تضيف هذا القماش؟ *
                 </label>
                 <div
@@ -979,7 +979,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                       className={`py-2 px-3 text-xs font-bold rounded-xl border transition flex items-center justify-center gap-1.5 cursor-pointer ${
                         reqTargetPart === 'shirt'
                           ? 'bg-blue-50 dark:bg-blue-950/50 border-blue-400 dark:border-blue-600 text-blue-900 dark:text-blue-200 shadow-2xs'
-                          : 'bg-white dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-600'
+                          : 'bg-white dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-600 dark:text-[#c4c7c5] hover:border-slate-400 dark:hover:border-[#5f6368]'
                       }`}
                     >
                       <span>👕 قماش تيشرت</span>
@@ -995,7 +995,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                       className={`py-2 px-3 text-xs font-bold rounded-xl border transition flex items-center justify-center gap-1.5 cursor-pointer ${
                         reqTargetPart === 'pants'
                           ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-400 dark:border-amber-600 text-amber-900 dark:text-amber-200 shadow-2xs'
-                          : 'bg-white dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-600'
+                          : 'bg-white dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-600 dark:text-[#c4c7c5] hover:border-slate-400 dark:hover:border-[#5f6368]'
                       }`}
                     >
                       <span>👖 قماش بنطلون</span>
@@ -1011,7 +1011,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                       className={`py-2 px-3 text-xs font-bold rounded-xl border transition flex items-center justify-center gap-1.5 cursor-pointer ${
                         reqTargetPart === 'jacket'
                           ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-400 dark:border-emerald-600 text-emerald-900 dark:text-emerald-200 shadow-2xs'
-                          : 'bg-white dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-600'
+                          : 'bg-white dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-600 dark:text-[#c4c7c5] hover:border-slate-400 dark:hover:border-[#5f6368]'
                       }`}
                     >
                       <span>🧥 قماش جاكيت</span>
@@ -1027,7 +1027,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                       className={`py-2 px-3 text-xs font-bold rounded-xl border transition flex items-center justify-center gap-1.5 cursor-pointer ${
                         reqTargetPart === 'single'
                           ? 'bg-violet-50 dark:bg-violet-950/50 border-violet-400 dark:border-violet-600 text-violet-900 dark:text-violet-200 shadow-2xs'
-                          : 'bg-white dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-600'
+                          : 'bg-white dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-600 dark:text-[#c4c7c5] hover:border-slate-400 dark:hover:border-[#5f6368]'
                       }`}
                     >
                       <span>🧵 قماش قطعة واحدة</span>
@@ -1037,14 +1037,14 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                     </button>
                   )}
                 </div>
-                <span className="text-[10px] text-slate-400 dark:text-slate-400 block mt-1">
-                  يُضاف القماش لقطعة <strong className="text-slate-700 dark:text-slate-200">{getPartLabel(reqTargetPart)}</strong>{' '}
+                <span className="text-[10px] text-slate-400 dark:text-[#9aa0a6] block mt-1">
+                  يُضاف القماش لقطعة <strong className="text-slate-700 dark:text-[#e3e3e3]">{getPartLabel(reqTargetPart)}</strong>{' '}
                   فقط، وتظهر ألوانها وحدها في القص والفرز والعد.
                 </span>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                   اللون والخامة من المخزن *
                 </label>
                 <FabricColorPicker
@@ -1056,8 +1056,8 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                   disabled={!canEdit}
                 />
                 {selectedColorObj && (
-                  <div className="mt-1.5 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex items-center justify-between text-[11px]">
-                    <span className="text-slate-600 dark:text-slate-300">
+                  <div className="mt-1.5 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] flex items-center justify-between text-[11px]">
+                    <span className="text-slate-600 dark:text-[#c4c7c5]">
                       المخزون الفعلي الكلي:{' '}
                       <strong className="text-blue-700 dark:text-blue-400 font-black">
                         {selectedColorObj.quantity} {selectedColorFab?.unit}
@@ -1075,7 +1075,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                  <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                     اسم الجزء / القصة (اختياري)
                   </label>
                   <input
@@ -1084,27 +1084,27 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                     placeholder="اختياري: الصدر، الكم، الكابيشو... (اتركه فارغاً للقطعة كاملة)"
                     value={partName}
                     onChange={(e) => setPartName(e.target.value)}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
                   />
-                  <span className="text-[10px] text-slate-400 dark:text-slate-400 block mt-1">
+                  <span className="text-[10px] text-slate-400 dark:text-[#9aa0a6] block mt-1">
                     سيُحفظ البند باسم: {buildRequirementPartName(reqTargetPart, partName)}
                   </span>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                  <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                     الكمية المطلوبة ({selectedColorFab?.unit || 'كجم'}) *
                   </label>
                   <input
                     type="number"
-                    step="any"
-                    min="0.1"
+                    step="0.001"
+                    min="0.001"
                     required
                     disabled={!canEdit}
-                    placeholder="مثال: 15"
+                    placeholder="مثال: 15.250"
                     value={partPlannedQty}
-                    onChange={(e) => setPartPlannedQty(e.target.value)}
-                    className="w-full px-3 py-2 text-xs font-bold rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+                    onChange={(e) => setPartPlannedQty(toLatinDigits(e.target.value))}
+                    className="w-full px-3 py-2 text-xs font-bold rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
                   />
                 </div>
               </div>
@@ -1113,7 +1113,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                 <button
                   type="submit"
                   disabled={!selectedColorId}
-                  className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 dark:disabled:bg-slate-700 disabled:text-slate-500 dark:disabled:text-slate-400 disabled:cursor-not-allowed text-white font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                  className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 dark:disabled:bg-[#323438] disabled:text-slate-500 dark:disabled:text-[#8e918f] disabled:cursor-not-allowed text-white font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>
@@ -1127,8 +1127,8 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
           </div>
 
           {/* Card 2: Add Accessory to Model + General Tools Below Accessories (Task 2.1) */}
-          <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
-            <h3 className="font-extrabold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
+          <div className="bg-white dark:bg-[#1e1f20] rounded-2xl p-6 border border-slate-200 dark:border-[#3c4043] shadow-sm space-y-5">
+            <h3 className="font-extrabold text-sm text-slate-900 dark:text-[#e3e3e3] flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
               <span>
                 تخصيص الإكسسوارات (
@@ -1138,7 +1138,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
 
             <form onSubmit={handleAddAccessorySubmit} className="space-y-3">
               <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                   قسم الإكسسوار حسب قطع الموديل *
                 </label>
                 <div
@@ -1157,7 +1157,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                       className={`py-2 px-3 text-xs font-bold rounded-xl border transition flex items-center justify-center gap-1.5 cursor-pointer ${
                         accTargetType === 'shirt'
                           ? 'bg-blue-50 dark:bg-blue-950/50 border-blue-400 dark:border-blue-600 text-blue-900 dark:text-blue-200 shadow-2xs'
-                          : 'bg-white dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-600'
+                          : 'bg-white dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-600 dark:text-[#c4c7c5] hover:border-slate-400 dark:hover:border-[#5f6368]'
                       }`}
                     >
                       <Shirt className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
@@ -1171,7 +1171,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                       className={`py-2 px-3 text-xs font-bold rounded-xl border transition flex items-center justify-center gap-1.5 cursor-pointer ${
                         accTargetType === 'pants'
                           ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-400 dark:border-amber-600 text-amber-900 dark:text-amber-200 shadow-2xs'
-                          : 'bg-white dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-600'
+                          : 'bg-white dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-600 dark:text-[#c4c7c5] hover:border-slate-400 dark:hover:border-[#5f6368]'
                       }`}
                     >
                       <span>👖 إكسسوار بنطلون</span>
@@ -1184,7 +1184,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                       className={`py-2 px-3 text-xs font-bold rounded-xl border transition flex items-center justify-center gap-1.5 cursor-pointer ${
                         accTargetType === 'jacket'
                           ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-400 dark:border-emerald-600 text-emerald-900 dark:text-emerald-200 shadow-2xs'
-                          : 'bg-white dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-600'
+                          : 'bg-white dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-600 dark:text-[#c4c7c5] hover:border-slate-400 dark:hover:border-[#5f6368]'
                       }`}
                     >
                       <span>🧥 إكسسوار جاكيت</span>
@@ -1197,14 +1197,14 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                       className={`py-2 px-3 text-xs font-bold rounded-xl border transition flex items-center justify-center gap-1.5 cursor-pointer ${
                         accTargetType === 'single'
                           ? 'bg-violet-50 dark:bg-violet-950/50 border-violet-400 dark:border-violet-600 text-violet-900 dark:text-violet-200 shadow-2xs'
-                          : 'bg-white dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-600'
+                          : 'bg-white dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-600 dark:text-[#c4c7c5] hover:border-slate-400 dark:hover:border-[#5f6368]'
                       }`}
                     >
                       <span>👕 إكسسوار قطعة واحدة</span>
                     </button>
                   )}
                 </div>
-                <span className="text-[10px] text-slate-400 dark:text-slate-400 block mt-1">
+                <span className="text-[10px] text-slate-400 dark:text-[#9aa0a6] block mt-1">
                   {compositionParts.length > 1
                     ? `الموديل يحتوي على ${compositionParts
                         .map((part) => getPartLabel(part))
@@ -1216,7 +1216,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                   اختر الصنف من مخزن الإكسسوارات *
                 </label>
                 <AccessoryPicker
@@ -1227,8 +1227,8 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                   disabled={!canEdit}
                 />
                 {selectedAccessoryObj && (
-                  <div className="mt-1.5 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex items-center justify-between text-[11px]">
-                    <span className="text-slate-600 dark:text-slate-300">
+                  <div className="mt-1.5 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] flex items-center justify-between text-[11px]">
+                    <span className="text-slate-600 dark:text-[#c4c7c5]">
                       الرصيد الفعلي:{' '}
                       <strong className="text-blue-700 dark:text-blue-400 font-black">
                         {selectedAccessoryObj.quantity} {selectedAccessoryObj.unit}
@@ -1245,7 +1245,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                   استهلاك القطعة الواحدة (Piece Consumption) *
                 </label>
                 <div className="flex items-center gap-2">
@@ -1256,13 +1256,13 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                     disabled={!canEdit}
                     value={accPieceConsumption}
                     onChange={(e) => setAccPieceConsumption(parseFloat(e.target.value) || 0.001)}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
                   />
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400 shrink-0">لكل قطعة</span>
+                  <span className="text-[11px] text-slate-500 dark:text-[#9aa0a6] shrink-0">لكل قطعة</span>
                 </div>
-                <p className="text-[10px] text-slate-400 dark:text-slate-400 mt-1">
+                <p className="text-[10px] text-slate-400 dark:text-[#9aa0a6] mt-1">
                   المطلوب التلقائي = {accPieceConsumption} × {targetCutQuantity} (الهدف) ={' '}
-                  <strong className="text-slate-700 dark:text-slate-200 font-mono">
+                  <strong className="text-slate-700 dark:text-[#e3e3e3] font-mono">
                     {Number((accPieceConsumption * targetCutQuantity).toFixed(3)).toLocaleString('en-US', { maximumFractionDigits: 3 })}
                   </strong>
                 </p>
@@ -1280,11 +1280,11 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
             </form>
 
             {/* BELOW ACCESSORIES: GENERAL TOOLS (الأدوات العامة المحفوظة من شاشة الإعدادات - Task 2.1) */}
-            <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+            <div className="pt-4 border-t border-slate-200 dark:border-[#3c4043] space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <Star className="w-4 h-4 text-amber-500 fill-amber-500 shrink-0" />
-                  <h4 className="font-extrabold text-xs text-slate-900 dark:text-slate-100">
+                  <h4 className="font-extrabold text-xs text-slate-900 dark:text-[#e3e3e3]">
                     🛠️ الأدوات العامة (اختيار سريع لـ {accTargetLabel}):
                   </h4>
                 </div>
@@ -1296,7 +1296,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setAccessoryManagerOpen(true)}
-                      className="px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 text-[10px] font-black flex items-center gap-1 cursor-pointer transition"
+                      className="px-2.5 py-1 rounded-full bg-white dark:bg-[#28292c] border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 text-[10px] font-black flex items-center gap-1 cursor-pointer transition"
                       title="إدارة مجموعات الإكسسوارات والأدوات المفضلة"
                     >
                       <Sparkles className="w-3 h-3" /> إدارة
@@ -1350,7 +1350,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                           className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border text-start transition ${
                             allAdded
                               ? 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-200'
-                              : 'bg-white dark:bg-slate-900 border-indigo-200 dark:border-indigo-800/60 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 cursor-pointer'
+                              : 'bg-white dark:bg-[#1e1f20] border-indigo-200 dark:border-indigo-800/60 text-slate-700 dark:text-[#e3e3e3] hover:bg-indigo-50 dark:hover:bg-indigo-950/50 cursor-pointer'
                           } disabled:opacity-70 disabled:cursor-not-allowed`}
                           title={
                             allAdded
@@ -1361,10 +1361,10 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                           <div className="flex items-center gap-2 min-w-0">
                             <Layers className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
                             <div className="min-w-0">
-                              <span className="font-extrabold text-xs text-slate-900 dark:text-slate-100 block truncate">
+                              <span className="font-extrabold text-xs text-slate-900 dark:text-[#e3e3e3] block truncate">
                                 {group.name}
                               </span>
-                              <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
+                              <span className="text-[10px] text-slate-500 dark:text-[#9aa0a6] block">
                                 {groupItems.length} عنصر بالمخزن •{' '}
                                 {group.description || `${group.items.length} عنصر بالمجموعة`}
                               </span>
@@ -1386,9 +1386,9 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                 </div>
               )}
 
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6]">
                 اضغط على أي أداة عامة لإضافتها فوراً كصف عادي في قائمة إكسسوارات الموديل ضمن قسم{' '}
-                <strong className="text-slate-800 dark:text-slate-200">
+                <strong className="text-slate-800 dark:text-[#e3e3e3]">
                   {accTargetLabel}
                 </strong>
                 . الأداة المضافة تختفي من هنا، ويمكن حذفها من جدول الإكسسوارات.
@@ -1411,21 +1411,21 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                         type="button"
                         disabled={!canEdit}
                         onClick={() => handleAddGeneralTool(tool, accTargetType)}
-                        className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 text-start transition cursor-pointer hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:border-emerald-300 dark:hover:border-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed"
+                        className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50/70 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] text-start transition cursor-pointer hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:border-emerald-300 dark:hover:border-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed"
                         title="إضافة الأداة كصف إكسسوار للموديل"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <Plus className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                           <div className="min-w-0">
                             <div className="flex items-center gap-1 flex-wrap">
-                              <span className="font-extrabold text-xs text-slate-900 dark:text-slate-100 truncate">
+                              <span className="font-extrabold text-xs text-slate-900 dark:text-[#e3e3e3] truncate">
                                 {tool.name}
                               </span>
-                              <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+                              <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] text-slate-600 dark:text-[#c4c7c5]">
                                 {tool.code}
                               </span>
                             </div>
-                            <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
+                            <span className="text-[10px] text-slate-500 dark:text-[#9aa0a6] block">
                               متاح: {avail} {tool.unit}
                               {isAddedToOtherTarget && (
                                 <strong className="text-indigo-600 dark:text-indigo-400 ms-1">
@@ -1463,13 +1463,13 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
           <form onSubmit={handleSavePlan} className="space-y-6">
             {/* Model Garment Composition (only shown for legacy models; custom models derive composition from routing) */}
             {model.routing_mode !== 'custom' && (
-              <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+              <div className="bg-white dark:bg-[#1e1f20] rounded-2xl p-6 border border-slate-200 dark:border-[#3c4043] shadow-sm space-y-3">
                 <div>
-                  <h3 className="font-extrabold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                  <h3 className="font-extrabold text-sm text-slate-900 dark:text-[#e3e3e3] flex items-center gap-2">
                     <Layers className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                     <span>تكوين قطع الموديل (النظام التقليدي):</span>
                   </h3>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+                  <p className="text-[11px] text-slate-600 dark:text-[#9aa0a6] mt-0.5">
                     يحدد القطع التي تظهر في أقسام القص والفرز (تيشيرت / بنطلون / جاكيت). الموديلات القديمة تُعامل كقطعتين افتراضياً.
                   </p>
                 </div>
@@ -1485,7 +1485,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                         className={`px-3 py-2.5 rounded-xl border text-xs font-bold transition text-center ${
                           active
                             ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                            : 'bg-white dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500'
+                            : 'bg-white dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border-slate-300 dark:border-[#3c4043] hover:border-indigo-400 dark:hover:border-indigo-500'
                         } ${!canEdit ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
                       >
                         {GARMENT_COMPOSITION_LABELS[comp]}
@@ -1497,22 +1497,22 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
             )}
 
             {/* ملخص خط سير الموديل الديناميكي */}
-            <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+            <div className="bg-white dark:bg-[#1e1f20] rounded-2xl p-5 border border-slate-200 dark:border-[#3c4043] shadow-sm space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="font-extrabold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                  <h3 className="font-extrabold text-sm text-slate-900 dark:text-[#e3e3e3] flex items-center gap-2">
                     <span>🔀 خط سير الموديل الديناميكي</span>
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${
                         model.routing_mode === 'custom'
                           ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                          : 'bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] border-slate-200 dark:border-[#3c4043]'
                       }`}
                     >
                       {model.routing_mode === 'custom' ? 'مسار مخصص' : 'النظام التقليدي (Legacy)'}
                     </span>
                   </h3>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6] mt-0.5">
                     {model.routing_mode === 'custom'
                       ? `${(model.routing_pieces_summary || []).length} قطعة مرسومة • ${(model.routing_groups || []).length} مجموعة قص وتجميع`
                       : 'هذا الموديل يعمل بالنظام التقليدي الافتراضي دون تغيير. يمكنك تخصيص خط السير في أي وقت.'}
@@ -1535,7 +1535,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                 <div className="space-y-2.5 pt-1">
                   {(model.routing_groups || []).length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      <span className="text-[11px] font-bold text-slate-500 dark:text-[#9aa0a6]">
                         المجموعات:
                       </span>
                       {(model.routing_groups || []).map((grp) => {
@@ -1563,10 +1563,10 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                     {(model.routing_pieces_summary || []).map((pc) => (
                       <div
                         key={pc.id}
-                        className="rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-2.5 space-y-1.5"
+                        className="rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-2.5 space-y-1.5"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-black text-slate-900 dark:text-slate-100">
+                          <span className="text-xs font-black text-slate-900 dark:text-[#e3e3e3]">
                             {pc.name}
                             {pc.group_name && (
                               <span className="ms-1.5 text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
@@ -1574,7 +1574,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                               </span>
                             )}
                           </span>
-                          <span className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-black text-slate-700 dark:text-slate-200 tabular-nums">
+                          <span className="px-2 py-0.5 rounded-full bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] text-[10px] font-black text-slate-700 dark:text-[#e3e3e3] tabular-nums">
                             {pc.steps_count} خطوة
                           </span>
                         </div>
@@ -1582,7 +1582,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                           {pc.stage_keys.map((sk, idx) => (
                             <span
                               key={`${pc.id}-${idx}-${sk}`}
-                              className="px-1.5 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-700 dark:text-slate-300"
+                              className="px-1.5 py-0.5 rounded-md bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] text-[10px] font-bold text-slate-700 dark:text-[#c4c7c5]"
                             >
                               {idx + 1}. {ROUTING_STAGE_MAP[sk]?.shortLabel || sk}
                             </span>
@@ -1596,28 +1596,28 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
             </div>
 
             {/* Fabric Requirements Table */}
-            <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2 flex-wrap gap-2">
+            <div className="bg-white dark:bg-[#1e1f20] rounded-2xl p-6 border border-slate-200 dark:border-[#3c4043] shadow-sm space-y-3">
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#3c4043] pb-2 flex-wrap gap-2">
                 <div>
-                  <h3 className="font-extrabold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                  <h3 className="font-extrabold text-sm text-slate-900 dark:text-[#e3e3e3] flex items-center gap-2">
                     <Layers className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                     <span>خطة أوزان الأقمشة المطلوبة للتشغيلة:</span>
                   </h3>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+                  <p className="text-[11px] text-slate-600 dark:text-[#9aa0a6] mt-0.5">
                     {isPostCuttingModel ? (
                       <>
                         تم صرف أقمشة هذا الموديل للقص — أي تعديل أو إضافة أو حذف هنا يُطبَّق فوراً على{' '}
-                        <strong className="text-slate-800 dark:text-slate-200">(رصيد مخزن القماش)</strong> ويُسجَّل تلقائياً في{' '}
-                        <strong className="text-slate-800 dark:text-slate-200">رقابة الخامات</strong>.
+                        <strong className="text-slate-800 dark:text-[#e3e3e3]">(رصيد مخزن القماش)</strong> ويُسجَّل تلقائياً في{' '}
+                        <strong className="text-slate-800 dark:text-[#e3e3e3]">رقابة الخامات</strong>.
                       </>
                     ) : (
                       <>
-                        الكميات المخططة هنا تُخصم من <strong className="text-slate-800 dark:text-slate-200">(المتاح للتصميم)</strong> فقط، ويبقى <strong className="text-slate-800 dark:text-slate-200">(المخزون الفعلي الكلي)</strong> ثابتاً حتى الضغط على صرف القماش للقص.
+                        الكميات المخططة هنا تُخصم من <strong className="text-slate-800 dark:text-[#e3e3e3]">(المتاح للتصميم)</strong> فقط، ويبقى <strong className="text-slate-800 dark:text-[#e3e3e3]">(المخزون الفعلي الكلي)</strong> ثابتاً حتى الضغط على صرف القماش للقص.
                       </>
                     )}
                   </p>
                 </div>
-                <span className="text-xs font-bold text-slate-600 dark:text-slate-400">
+                <span className="text-xs font-bold text-slate-600 dark:text-[#9aa0a6]">
                   إجمالي الأجزاء: {toLatinDigits(modelReqs.length)}
                 </span>
               </div>
@@ -1649,14 +1649,14 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                         const savedPlanned = req.planned_quantity || 0;
                         // Dynamically reflect any unsaved edits in the input field on the displayed Available stock
                         const baseAvail = color
-                          ? Number((color.quantity - color.reserved_quantity).toFixed(2))
+                          ? Number((color.quantity - color.reserved_quantity).toFixed(3))
                           : 0;
                         const liveAvail = isPostCuttingModel
                           ? Number(
-                              Math.max(0, (color?.quantity || 0) - ((Number(planned) || 0) - savedPlanned)).toFixed(2)
+                              Math.max(0, (color?.quantity || 0) - ((Number(planned) || 0) - savedPlanned)).toFixed(3)
                             )
                           : Number(
-                              Math.max(0, baseAvail + savedPlanned - (Number(planned) || 0)).toFixed(2)
+                              Math.max(0, baseAvail + savedPlanned - (Number(planned) || 0)).toFixed(3)
                             );
                         // شارة القطعة التابع لها البند + القصة الفرعية إن وجدت.
                         const partInfo = splitRequirementPartName(req.part_name, normalizePartKey);
@@ -1682,7 +1682,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                                   <span>{getPartLabel(partInfo.part)}</span>
                                 </span>
                                 {partInfo.subPart && (
-                                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                                  <span className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">
                                     القصة: {partInfo.subPart}
                                   </span>
                                 )}
@@ -1692,7 +1692,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                               <div className="flex items-center gap-1.5">
                                 {color && (
                                   <span
-                                    className="w-3.5 h-3.5 rounded-full border border-slate-300 dark:border-slate-600 shrink-0"
+                                    className="w-3.5 h-3.5 rounded-full border border-slate-300 dark:border-[#3c4043] shrink-0"
                                     style={{ backgroundColor: color.hex_code }}
                                   />
                                 )}
@@ -1711,13 +1711,13 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                               <input
                                 type="number"
                                 min="0"
-                                step="any"
+                                step="0.001"
                                 disabled={!canEdit}
                                 value={planned}
                                 onChange={(e) =>
                                   setReqQuantities({
                                     ...reqQuantities,
-                                    [req.id]: parseFloat(e.target.value) || 0
+                                    [req.id]: parseFloat(toLatinDigits(e.target.value)) || 0
                                   })
                                 }
                                 className="w-24 px-2 py-1 text-center font-black text-xs border border-amber-300 dark:border-amber-700 bg-amber-50/40 dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-hidden tabular-nums"
@@ -1794,7 +1794,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                       })
                     ) : (
                       <tr>
-                        <td colSpan={isPostCuttingModel ? 7 : 6} className="text-center py-4 text-slate-400 dark:text-slate-500">
+                        <td colSpan={isPostCuttingModel ? 7 : 6} className="text-center py-4 text-slate-400 dark:text-[#9aa0a6]">
                           لم يتم تخصيص خامات بعد لهذا الموديل.
                         </td>
                       </tr>
@@ -1805,9 +1805,9 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
             </div>
 
             {/* SEPARATED ACCESSORIES SECTION: Shirt / Pants / Jacket */}
-            <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
-                <h3 className="font-extrabold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
+            <div className="bg-white dark:bg-[#1e1f20] rounded-2xl p-6 border border-slate-200 dark:border-[#3c4043] shadow-sm space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-[#3c4043] pb-2">
+                <h3 className="font-extrabold text-sm text-slate-900 dark:text-[#e3e3e3] flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-pink-600 dark:text-pink-400" />
                   <span>
                     قائمة إكسسوارات التشغيل (
@@ -1828,7 +1828,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                   </button>
                 )}
               </div>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 -mt-2">
+              <p className="text-[10px] text-slate-500 dark:text-[#9aa0a6] -mt-2">
                 زر المطابقة يعيد حساب الكمية الإجمالية المطلوبة لكل إكسسوار حسب العدد المقصوص فعلياً ويحفظ الخطة، بينما تغيير العدد المستهدف في الأعلى يزامن الكميات تلقائياً قبل الحفظ.
               </p>
 
@@ -1847,9 +1847,9 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                   <span>إكسسوارات ومستلزمات التيشرت ({shirtAccessories.length}):</span>
                 </div>
 
-                <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-2xl">
+                <div className="overflow-x-auto border border-slate-200 dark:border-[#3c4043] rounded-2xl">
                   <table className="w-full text-xs text-start">
-                    <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 font-bold">
+                    <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] border-b border-slate-200 dark:border-[#3c4043] font-bold">
                       <tr>
                         <th className="p-2">الإكسسوار</th>
                         <th className="p-2 text-center">استهلاك القطعة</th>
@@ -1858,11 +1858,11 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                         <th className="p-2 text-center">إجراء</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
                       {shirtAccessories.length > 0 ? (
                         shirtAccessories.map((acc) => (
-                          <tr key={acc.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-                            <td className="p-2 font-bold text-slate-900 dark:text-slate-100">{acc.accessory_name}</td>
+                          <tr key={acc.id} className="hover:bg-slate-50/80 dark:hover:bg-[#28292c]/70">
+                            <td className="p-2 font-bold text-slate-900 dark:text-[#e3e3e3]">{acc.accessory_name}</td>
                             <td className="p-2 text-center font-bold text-blue-700 dark:text-blue-400">
                               {acc.piece_consumption || 1}
                             </td>
@@ -1884,10 +1884,10 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                                     ? 'تم صرف الإكسسوار مسبقاً — أي زيادة أو نقصان سيُسوى تلقائياً في مخزن الإكسسوارات عند الحفظ'
                                     : undefined
                                 }
-                                className="w-24 px-2 py-1 text-center font-black font-mono text-xs border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-slate-800/40 disabled:text-slate-500 dark:disabled:text-slate-500"
+                                className="w-24 px-2 py-1 text-center font-black font-mono text-xs border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-[#28292c]/50 disabled:text-slate-500 dark:disabled:text-[#8e918f]"
                               />
                             </td>
-                            <td className="p-2 text-center text-slate-500 dark:text-slate-400">{acc.unit || 'قطعة'}</td>
+                            <td className="p-2 text-center text-slate-500 dark:text-[#9aa0a6]">{acc.unit || 'قطعة'}</td>
                             <td className="p-2 text-center">
                               <div className="inline-flex items-center justify-center gap-1.5">
                                 {acc.is_issued && (
@@ -1927,7 +1927,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                         ))
                       ) : (
                         <tr>
-                          <td colSpan={5} className="text-center py-3 text-slate-400 dark:text-slate-500">
+                          <td colSpan={5} className="text-center py-3 text-slate-400 dark:text-[#9aa0a6]">
                             لا توجد إكسسوارات محددة للتيشرت بعد.
                           </td>
                         </tr>
@@ -1945,9 +1945,9 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                   <span>👖 إكسسوارات ومستلزمات البنطلون ({pantsAccessories.length}):</span>
                 </div>
 
-                <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-2xl">
+                <div className="overflow-x-auto border border-slate-200 dark:border-[#3c4043] rounded-2xl">
                   <table className="w-full text-xs text-start">
-                    <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 font-bold">
+                    <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] border-b border-slate-200 dark:border-[#3c4043] font-bold">
                       <tr>
                         <th className="p-2">الإكسسوار</th>
                         <th className="p-2 text-center">استهلاك القطعة</th>
@@ -1956,11 +1956,11 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                         <th className="p-2 text-center">إجراء</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
                       {pantsAccessories.length > 0 ? (
                         pantsAccessories.map((acc) => (
-                          <tr key={acc.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-                            <td className="p-2 font-bold text-slate-900 dark:text-slate-100">{acc.accessory_name}</td>
+                          <tr key={acc.id} className="hover:bg-slate-50/80 dark:hover:bg-[#28292c]/70">
+                            <td className="p-2 font-bold text-slate-900 dark:text-[#e3e3e3]">{acc.accessory_name}</td>
                             <td className="p-2 text-center font-bold text-amber-700 dark:text-amber-400">
                               {acc.piece_consumption || 1}
                             </td>
@@ -1982,10 +1982,10 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                                     ? 'تم صرف الإكسسوار مسبقاً — أي زيادة أو نقصان سيُسوى تلقائياً في مخزن الإكسسوارات عند الحفظ'
                                     : undefined
                                 }
-                                className="w-24 px-2 py-1 text-center font-black font-mono text-xs border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-slate-800/40 disabled:text-slate-500 dark:disabled:text-slate-500"
+                                className="w-24 px-2 py-1 text-center font-black font-mono text-xs border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-[#28292c]/50 disabled:text-slate-500 dark:disabled:text-[#8e918f]"
                               />
                             </td>
-                            <td className="p-2 text-center text-slate-500 dark:text-slate-400">{acc.unit || 'قطعة'}</td>
+                            <td className="p-2 text-center text-slate-500 dark:text-[#9aa0a6]">{acc.unit || 'قطعة'}</td>
                             <td className="p-2 text-center">
                               <div className="inline-flex items-center justify-center gap-1.5">
                                 {acc.is_issued && (
@@ -2025,7 +2025,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                         ))
                       ) : (
                         <tr>
-                          <td colSpan={5} className="text-center py-3 text-slate-400 dark:text-slate-500">
+                          <td colSpan={5} className="text-center py-3 text-slate-400 dark:text-[#9aa0a6]">
                             لا توجد إكسسوارات محددة للبنطلون بعد.
                           </td>
                         </tr>
@@ -2043,9 +2043,9 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                   <span>🧥 إكسسوارات ومستلزمات الجاكيت ({jacketAccessories.length}):</span>
                 </div>
 
-                <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-2xl">
+                <div className="overflow-x-auto border border-slate-200 dark:border-[#3c4043] rounded-2xl">
                   <table className="w-full text-xs text-start">
-                    <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 font-bold">
+                    <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] border-b border-slate-200 dark:border-[#3c4043] font-bold">
                       <tr>
                         <th className="p-2">الإكسسوار</th>
                         <th className="p-2 text-center">استهلاك القطعة</th>
@@ -2054,11 +2054,11 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                         <th className="p-2 text-center">إجراء</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
                       {jacketAccessories.length > 0 ? (
                         jacketAccessories.map((acc) => (
-                          <tr key={acc.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-                            <td className="p-2 font-bold text-slate-900 dark:text-slate-100">{acc.accessory_name}</td>
+                          <tr key={acc.id} className="hover:bg-slate-50/80 dark:hover:bg-[#28292c]/70">
+                            <td className="p-2 font-bold text-slate-900 dark:text-[#e3e3e3]">{acc.accessory_name}</td>
                             <td className="p-2 text-center font-bold text-emerald-700 dark:text-emerald-400">
                               {acc.piece_consumption || 1}
                             </td>
@@ -2080,10 +2080,10 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                                     ? 'تم صرف الإكسسوار مسبقاً — أي زيادة أو نقصان سيُسوى تلقائياً في مخزن الإكسسوارات عند الحفظ'
                                     : undefined
                                 }
-                                className="w-24 px-2 py-1 text-center font-black font-mono text-xs border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-slate-800/40 disabled:text-slate-500 dark:disabled:text-slate-500"
+                                className="w-24 px-2 py-1 text-center font-black font-mono text-xs border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-[#28292c]/50 disabled:text-slate-500 dark:disabled:text-[#8e918f]"
                               />
                             </td>
-                            <td className="p-2 text-center text-slate-500 dark:text-slate-400">{acc.unit || 'قطعة'}</td>
+                            <td className="p-2 text-center text-slate-500 dark:text-[#9aa0a6]">{acc.unit || 'قطعة'}</td>
                             <td className="p-2 text-center">
                               <div className="inline-flex items-center justify-center gap-1.5">
                                 {acc.is_issued && (
@@ -2123,7 +2123,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                         ))
                       ) : (
                         <tr>
-                          <td colSpan={5} className="text-center py-3 text-slate-400 dark:text-slate-500">
+                          <td colSpan={5} className="text-center py-3 text-slate-400 dark:text-[#9aa0a6]">
                             لا توجد إكسسوارات محددة للجاكيت بعد.
                           </td>
                         </tr>
@@ -2141,9 +2141,9 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                   <span>👕 إكسسوارات ومستلزمات القطعة الواحدة ({singleAccessories.length}):</span>
                 </div>
 
-                <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-2xl">
+                <div className="overflow-x-auto border border-slate-200 dark:border-[#3c4043] rounded-2xl">
                   <table className="w-full text-xs text-start">
-                    <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 font-bold">
+                    <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] border-b border-slate-200 dark:border-[#3c4043] font-bold">
                       <tr>
                         <th className="p-2">الإكسسوار</th>
                         <th className="p-2 text-center">استهلاك القطعة</th>
@@ -2152,11 +2152,11 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                         <th className="p-2 text-center">إجراء</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
                       {singleAccessories.length > 0 ? (
                         singleAccessories.map((acc) => (
-                          <tr key={acc.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-                            <td className="p-2 font-bold text-slate-900 dark:text-slate-100">{acc.accessory_name}</td>
+                          <tr key={acc.id} className="hover:bg-slate-50/80 dark:hover:bg-[#28292c]/70">
+                            <td className="p-2 font-bold text-slate-900 dark:text-[#e3e3e3]">{acc.accessory_name}</td>
                             <td className="p-2 text-center font-bold text-violet-700 dark:text-violet-400">
                               {acc.piece_consumption || 1}
                             </td>
@@ -2178,10 +2178,10 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                                     ? 'تم صرف الإكسسوار مسبقاً — أي زيادة أو نقصان سيُسوى تلقائياً في مخزن الإكسسوارات عند الحفظ'
                                     : undefined
                                 }
-                                className="w-24 px-2 py-1 text-center font-black font-mono text-xs border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-slate-800/40 disabled:text-slate-500 dark:disabled:text-slate-500"
+                                className="w-24 px-2 py-1 text-center font-black font-mono text-xs border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-[#28292c]/50 disabled:text-slate-500 dark:disabled:text-[#8e918f]"
                               />
                             </td>
-                            <td className="p-2 text-center text-slate-500 dark:text-slate-400">{acc.unit || 'قطعة'}</td>
+                            <td className="p-2 text-center text-slate-500 dark:text-[#9aa0a6]">{acc.unit || 'قطعة'}</td>
                             <td className="p-2 text-center">
                               <div className="inline-flex items-center justify-center gap-1.5">
                                 {acc.is_issued && (
@@ -2221,7 +2221,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                         ))
                       ) : (
                         <tr>
-                          <td colSpan={5} className="text-center py-3 text-slate-400 dark:text-slate-500">
+                          <td colSpan={5} className="text-center py-3 text-slate-400 dark:text-[#9aa0a6]">
                             لا توجد إكسسوارات محددة للقطعة الواحدة بعد.
                           </td>
                         </tr>
@@ -2234,9 +2234,9 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
             </div>
 
             {/* DESIGN & OPERATING NOTES (Gated by canAddDesignNotes permission - Task 4) */}
-            <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
-                <h3 className="font-extrabold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
+            <div className="bg-white dark:bg-[#1e1f20] rounded-2xl p-6 border border-slate-200 dark:border-[#3c4043] shadow-sm space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#3c4043] pb-2">
+                <h3 className="font-extrabold text-sm text-slate-900 dark:text-[#e3e3e3] flex items-center gap-2">
                   <FileText className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                   <span>📝 ملاحظات التصميم والتشغيل والقص (اختياري):</span>
                 </h3>
@@ -2250,7 +2250,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
 
               {/* General Design Notes */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-800 dark:text-slate-200">
+                <label className="block text-xs font-bold text-slate-800 dark:text-[#e3e3e3]">
                   ملاحظات التصميم العامة (اختياري):
                 </label>
                 <textarea
@@ -2263,7 +2263,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                       ? 'أي ملاحظات عامة خاصة بتصميم الموديل أو الباترون...'
                       : 'ليس لديك صلاحية كتابة ملاحظات التصميم'
                   }
-                  className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs focus:ring-2 focus:ring-amber-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-slate-800/40 disabled:text-slate-400 dark:disabled:text-slate-500"
+                  className="w-full p-3 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] text-xs focus:ring-2 focus:ring-amber-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-[#28292c]/50 disabled:text-slate-400 dark:disabled:text-[#8e918f]"
                 />
               </div>
 
@@ -2280,7 +2280,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                     value={notesShirt}
                     onChange={(e) => setNotesShirt(e.target.value)}
                     placeholder="تعليمات خاصة بياقة التيشرت، التيكت، تركيب البادج، السوستة، أو التطريز..."
-                    className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs focus:ring-2 focus:ring-blue-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-slate-800/40 disabled:text-slate-400 dark:disabled:text-slate-500"
+                    className="w-full p-3 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] text-xs focus:ring-2 focus:ring-blue-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-[#28292c]/50 disabled:text-slate-400 dark:disabled:text-[#8e918f]"
                   />
                 </div>
 
@@ -2295,7 +2295,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                     value={notesPants}
                     onChange={(e) => setNotesPants(e.target.value)}
                     placeholder="تعليمات خاصة بكمر البنطلون، الجيوب، الأساور المطاطية، الاستيك، أو الحليات..."
-                    className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs focus:ring-2 focus:ring-amber-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-slate-800/40 disabled:text-slate-400 dark:disabled:text-slate-500"
+                    className="w-full p-3 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] text-xs focus:ring-2 focus:ring-amber-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-[#28292c]/50 disabled:text-slate-400 dark:disabled:text-[#8e918f]"
                   />
                 </div>
 
@@ -2311,7 +2311,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                       value={notesJacket}
                       onChange={(e) => setNotesJacket(e.target.value)}
                       placeholder="تعليمات خاصة بسوستة الجاكيت، البطانة، الكاب، الجيوب، أو التطريز..."
-                      className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-slate-800/40 disabled:text-slate-400 dark:disabled:text-slate-500"
+                      className="w-full p-3 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-[#28292c]/50 disabled:text-slate-400 dark:disabled:text-[#8e918f]"
                     />
                   </div>
                 )}
@@ -2320,7 +2320,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
               {/* Marker Codes */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                     الماركر الأساسي للقص
                   </label>
                   <input
@@ -2329,11 +2329,11 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                     value={mainMarkerUrl}
                     onChange={(e) => setMainMarkerUrl(e.target.value)}
                     placeholder="كود أو رابط الماركر الأساسي"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-slate-800/40 disabled:text-slate-400 dark:disabled:text-slate-500"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-[#28292c]/50 disabled:text-slate-400 dark:disabled:text-[#8e918f]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                     ماركر الطباعة والتطريز
                   </label>
                   <input
@@ -2342,7 +2342,7 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                     value={printMarkerUrl}
                     onChange={(e) => setPrintMarkerUrl(e.target.value)}
                     placeholder="كود أو ملف ماركر الطباعة"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-slate-800/40 disabled:text-slate-400 dark:disabled:text-slate-500"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-[#28292c]/50 disabled:text-slate-400 dark:disabled:text-[#8e918f]"
                   />
                 </div>
               </div>

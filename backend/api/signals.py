@@ -2,11 +2,108 @@ from django.db.models.signals import post_delete, post_save, pre_save
 from django.dispatch import receiver
 from .cache_version import bump_cache_version
 from .models import ModelItem, ModelTimeline
+from .models_tasks import DelegatedTask
 
+# Models that never affect cached /api/state/, /api/notifications/, /api/tasks/summary/, or /api/chat/.
 _IGNORED_CACHE_MODELS = frozenset({
+    'WebPushConfig',
     'WebPushSubscription',
     'ChatTypingStatus',
+    'UserPresence',
+    'UserNotificationPreference',
+    'FabricCycleCountItem',
+    'InvoiceItem',
+    'SalesReturnItem',
+    'DozenProductionLog',
+    'AuditLog',
+    'ReportVelocityMonitor',
 })
+
+# Chat-only models (any Chat* model also matches via prefix check).
+_CHAT_ONLY_MODELS = frozenset({
+    'ChatConversation',
+    'ChatMembership',
+    'ChatMessage',
+    'ChatMessageReaction',
+    'ChatMessageAck',
+    'ChatSavedMessage',
+    'ChatRing',
+})
+
+# Notification state models (never bust global /api/state/ or /api/chat/).
+_NOTIFICATION_ONLY_MODELS = frozenset({
+    'AppNotification',
+    'DismissedNotificationKey',
+})
+
+# Non-state operational models (PersonalTask, HR, Accounting, Finished Goods, Cycle Count Session).
+_TASKS_AND_NOTIFICATIONS_MODELS = frozenset({
+    'PersonalTask',
+    'HRJobTitle',
+    'HREmployee',
+    'HRAttendanceSettings',
+    'HRAttendanceRecord',
+    'HRUnmatchedAttendancePunch',
+    'HRPenalty',
+    'HRLoan',
+    'HRBonusPlan',
+    'HRDirectBonus',
+    'HRPayrollSnapshot',
+    'Customer',
+    'CustomerPayment',
+    'Invoice',
+    'SalesReturnInvoice',
+    'FinishedGoodsStock',
+    'FabricCycleCountSession',
+})
+
+
+def _bump_scoped_cache_for_model(sender, instance, *, is_delete: bool = False):
+    model_name = sender.__name__
+    if model_name in _IGNORED_CACHE_MODELS:
+        return
+    if model_name == 'GlobalSettings':
+        bump_cache_version('branding', 'state', 'notifications', 'tasks', 'chat')
+        return
+    if model_name == 'CustomUiIcon':
+        bump_cache_version('custom_icons')
+        return
+    if model_name in _CHAT_ONLY_MODELS or model_name.startswith('Chat'):
+        bump_cache_version('chat')
+        return
+    if model_name == 'InternalMessage':
+        bump_cache_version('state')
+        return
+    if model_name in _NOTIFICATION_ONLY_MODELS:
+        bump_cache_version('notifications')
+        return
+    if model_name == 'DelegatedTask':
+        blocks_now = bool(getattr(instance, 'blocks_model_progression', False))
+        blocks_prev = False if is_delete else bool(getattr(instance, '_prev_blocks_model_progression', False))
+        if blocks_now or blocks_prev:
+            bump_cache_version('state', 'tasks', 'notifications')
+        else:
+            bump_cache_version('tasks', 'notifications')
+        return
+    if model_name in _TASKS_AND_NOTIFICATIONS_MODELS:
+        bump_cache_version('tasks', 'notifications')
+        return
+    bump_cache_version('state', 'notifications', 'tasks')
+
+
+@receiver(pre_save, sender=DelegatedTask)
+def track_delegated_task_stage_gate_change(sender, instance, **kwargs):
+    instance._prev_blocks_model_progression = False
+    if instance.pk:
+        try:
+            prev_flag = (
+                DelegatedTask.objects.filter(pk=instance.pk)
+                .values_list('blocks_model_progression', flat=True)
+                .first()
+            )
+            instance._prev_blocks_model_progression = bool(prev_flag)
+        except Exception:
+            instance._prev_blocks_model_progression = False
 
 
 @receiver(post_save)
@@ -22,10 +119,7 @@ def invalidate_cache_on_api_save(sender, instance, **kwargs):
         fields_set = set(update_fields)
         if fields_set.issubset({'last_seen', 'last_active'}):
             return
-    if sender.__name__ == 'GlobalSettings':
-        bump_cache_version('branding', 'state', 'notifications', 'tasks', 'chat')
-        return
-    bump_cache_version('state', 'notifications', 'tasks', 'chat')
+    _bump_scoped_cache_for_model(sender, instance, is_delete=False)
 
 
 @receiver(post_delete)
@@ -35,10 +129,7 @@ def invalidate_cache_on_api_delete(sender, instance, **kwargs):
         return
     if sender.__name__ in _IGNORED_CACHE_MODELS:
         return
-    if sender.__name__ == 'GlobalSettings':
-        bump_cache_version('branding', 'state', 'notifications', 'tasks', 'chat')
-        return
-    bump_cache_version('state', 'notifications', 'tasks', 'chat')
+    _bump_scoped_cache_for_model(sender, instance, is_delete=True)
 
 
 @receiver(pre_save, sender=ModelItem)

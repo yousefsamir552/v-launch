@@ -654,7 +654,7 @@ export const App: React.FC = () => {
 
   return (
     <div
-      className={`min-h-screen w-full overflow-x-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col transition-[padding,background-color] duration-200 ${
+      className={`min-h-screen w-full overflow-x-hidden bg-slate-50 dark:bg-[#131314] text-slate-900 dark:text-[#e3e3e3] flex flex-col transition-[padding,background-color] duration-200 ${
         isSlimRail ? 'lg:pl-[68px]' : 'lg:pl-72'
       } antialiased`}
     >
@@ -862,16 +862,16 @@ export const App: React.FC = () => {
             </>
           ) : (
             <div className="p-4 lg:p-8">
-              <div className="max-w-2xl mx-auto bg-white dark:bg-slate-900 rounded-2xl border border-rose-200 dark:border-rose-800/60 shadow-sm p-8 text-center space-y-4">
+              <div className="max-w-2xl mx-auto bg-white dark:bg-[#1e1f20] rounded-2xl border border-rose-200 dark:border-rose-800/60 shadow-sm p-8 text-center space-y-4">
                 <div className="w-16 h-16 mx-auto rounded-full bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 flex items-center justify-center text-3xl">
                   🔒
                 </div>
-                <h2 className="text-lg font-black text-slate-900 dark:text-slate-100">
+                <h2 className="text-lg font-black text-slate-900 dark:text-[#e3e3e3]">
                   لا تمتلك صلاحية الوصول لقسم الموارد البشرية
                 </h2>
-                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                <p className="text-xs text-slate-600 dark:text-[#c4c7c5] leading-relaxed">
                   عفواً، هذا القسم مخصص للمستخدمين الذين يمتلكون صلاحية
-                  <strong className="text-slate-800 dark:text-slate-100"> «إدارة الموارد البشرية (HR)» </strong>
+                  <strong className="text-slate-800 dark:text-[#e3e3e3]"> «إدارة الموارد البشرية (HR)» </strong>
                   . يرجى التواصل مع مدير النظام لمنحك الصلاحية من شاشة الصلاحيات والأدوار.
                 </p>
                 <button
@@ -907,9 +907,9 @@ export const App: React.FC = () => {
       </main>
 
       {/* Dynamic Footer connected to GlobalSettings (Task 3) */}
-      <footer className="no-print border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 py-6 mt-12 text-center text-xs text-slate-500 dark:text-slate-400">
+      <footer className="no-print border-t border-slate-200/80 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] py-6 mt-12 text-center text-xs text-slate-500 dark:text-[#9aa0a6]">
         <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <div className="flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-200">
+          <div className="flex items-center gap-2 font-semibold text-slate-700 dark:text-[#e3e3e3]">
             {isImageLogo ? (
               <img
                 src={siteLogo}
@@ -924,7 +924,7 @@ export const App: React.FC = () => {
                 `${companyDisplayName}${branding.company_subtitle ? ` — ${branding.company_subtitle}` : ''}`}
             </span>
           </div>
-          <p className="text-slate-400 dark:text-slate-400">
+          <p className="text-slate-400 dark:text-[#9aa0a6]">
             {globalSettings?.copyright_text ||
               `تم التطوير لدعم دورة الإنتاج الشاملة والصلاحيات المتقدمة © ${new Date().getFullYear()}`}
           </p>

@@ -117,7 +117,7 @@ export const buildWarehouseActions = (ctx: AppInternalContext) => {
       setFabricColors((prev) =>
         prev.map((c) =>
           c.id === existingColor.id
-            ? { ...c, quantity: Number((c.quantity + data.quantity).toFixed(2)) }
+            ? { ...c, quantity: Number((c.quantity + data.quantity).toFixed(3)) }
             : c
         )
       );
@@ -191,8 +191,8 @@ export const buildWarehouseActions = (ctx: AppInternalContext) => {
         if (c.id !== data.colorId) return c;
         const newQty =
           data.operation === 'add'
-            ? Number((c.quantity + data.amount).toFixed(2))
-            : Number((c.quantity - data.amount).toFixed(2));
+            ? Number((c.quantity + data.amount).toFixed(3))
+            : Number((c.quantity - data.amount).toFixed(3));
         return { ...c, quantity: Math.max(0, newQty) };
       })
     );
@@ -257,14 +257,14 @@ export const buildWarehouseActions = (ctx: AppInternalContext) => {
     ];
     const rows: CsvValue[][] = fabricColors.map((color) => {
       const fabric = fabrics.find((f) => f.id === color.fabric_id);
-      const available = Number((color.quantity - color.reserved_quantity).toFixed(2));
+      const available = Number((color.quantity - color.reserved_quantity).toFixed(3));
       const unitPrice = color.price_per_unit ?? 0;
       return [
         fabric?.name || 'غير معروف',
         color.color_code,
         color.color_name || '-',
-        color.quantity,
-        color.reserved_quantity,
+        Number(Number(color.quantity || 0).toFixed(3)),
+        Number(Number(color.reserved_quantity || 0).toFixed(3)),
         available,
         fabric?.unit || 'كيلو',
         ...(showPrices ? [unitPrice, Number((unitPrice * color.quantity).toFixed(2))] : [])

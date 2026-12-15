@@ -616,16 +616,16 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
   return (
     <div className="min-w-0 overflow-x-hidden space-y-5">
       {/* Row 1: Calm Two-Row Page Header */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl p-4 sm:p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-11 h-11 rounded-2xl bg-indigo-50 dark:bg-[#8ab4f8]/15 border border-indigo-200 dark:border-[#8ab4f8]/30 text-indigo-600 dark:text-[#8ab4f8] flex items-center justify-center shrink-0">
             <ListTodo className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-slate-100 truncate">
+            <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-[#e3e3e3] truncate">
               قائمة المهام
             </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+            <p className="text-xs text-slate-500 dark:text-[#9aa0a6] mt-0.5 truncate">
               مركز موحّد للمهام الموكلة وتوقيف مراحل الموديلات، التنبيهات التلقائية للمصنع، ومهامك الشخصية
             </p>
           </div>
@@ -654,7 +654,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
               if (mainTab === 'personal') loadPersonal({ force: true });
               if (mainTab === 'automated') setAutomatedRefreshTick((t) => t + 1);
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold transition cursor-pointer"
           >
             <RefreshCw
               className={`w-3.5 h-3.5 ${
@@ -667,7 +667,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
       </div>
 
       {/* Full-Width 3-Tab Segmented Control */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-1.5 shadow-sm grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+      <div className="bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl p-1.5 shadow-sm grid grid-cols-1 sm:grid-cols-3 gap-1.5">
         {allowDelegated && (
           <button
             type="button"
@@ -675,7 +675,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
             className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black transition cursor-pointer border ${
               mainTab === 'delegated'
                 ? 'bg-indigo-600 text-white border-transparent shadow-xs dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
-                : 'text-slate-600 dark:text-slate-300 border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'
+                : 'text-slate-600 dark:text-[#c4c7c5] border-transparent hover:bg-slate-100 dark:hover:bg-[#28292c]'
             }`}
           >
             <Send className="w-4 h-4 shrink-0" />
@@ -684,7 +684,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
               className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black tabular-nums ${
                 mainTab === 'delegated'
                   ? 'bg-white/20 text-white dark:bg-[#8ab4f8]/20 dark:text-[#8ab4f8]'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                  : 'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#c4c7c5]'
               }`}
             >
               {formatLatinNumber(delegatedBadgeCount)}
@@ -699,7 +699,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
             className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black transition cursor-pointer border ${
               mainTab === 'automated'
                 ? 'bg-indigo-600 text-white border-transparent shadow-xs dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
-                : 'text-slate-600 dark:text-slate-300 border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'
+                : 'text-slate-600 dark:text-[#c4c7c5] border-transparent hover:bg-slate-100 dark:hover:bg-[#28292c]'
             }`}
           >
             <Sparkles className="w-4 h-4 shrink-0" />
@@ -708,7 +708,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
               className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black tabular-nums ${
                 mainTab === 'automated'
                   ? 'bg-white/20 text-white dark:bg-[#8ab4f8]/20 dark:text-[#8ab4f8]'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                  : 'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#c4c7c5]'
               }`}
             >
               {formatLatinNumber(automatedBadgeCount)}
@@ -723,7 +723,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
             className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black transition cursor-pointer border ${
               mainTab === 'personal'
                 ? 'bg-indigo-600 text-white border-transparent shadow-xs dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
-                : 'text-slate-600 dark:text-slate-300 border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'
+                : 'text-slate-600 dark:text-[#c4c7c5] border-transparent hover:bg-slate-100 dark:hover:bg-[#28292c]'
             }`}
           >
             <CheckSquare className="w-4 h-4 shrink-0" />
@@ -732,7 +732,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
               className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black tabular-nums ${
                 mainTab === 'personal'
                   ? 'bg-white/20 text-white dark:bg-[#8ab4f8]/20 dark:text-[#8ab4f8]'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                  : 'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#c4c7c5]'
               }`}
             >
               {formatLatinNumber(personalBadgeCount)}
@@ -747,7 +747,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
       {mainTab === 'delegated' && allowDelegated && (
         <div className="space-y-4">
           {/* Sub-filter pills + Search bar */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 shadow-sm flex flex-wrap items-center justify-between gap-3">
+          <div className="bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl p-3 shadow-sm flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
@@ -755,7 +755,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition cursor-pointer border ${
                   delegatedScope === 'assigned_to_me'
                     ? 'bg-indigo-600 text-white border-indigo-600 dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30'
-                    : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                    : 'bg-slate-50 dark:bg-[#28292c] text-slate-700 dark:text-[#c4c7c5] border-slate-200 dark:border-[#3c4043] hover:bg-slate-100 dark:hover:bg-[#323438]'
                 }`}
               >
                 <span>مطلوبة مني</span>
@@ -771,7 +771,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition cursor-pointer border ${
                     delegatedScope === 'delegated_by_me'
                       ? 'bg-indigo-600 text-white border-indigo-600 dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30'
-                      : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                      : 'bg-slate-50 dark:bg-[#28292c] text-slate-700 dark:text-[#c4c7c5] border-slate-200 dark:border-[#3c4043] hover:bg-slate-100 dark:hover:bg-[#323438]'
                   }`}
                 >
                   <span>أنا وكلتها</span>
@@ -790,7 +790,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                       ? 'bg-amber-500 text-white border-amber-500'
                       : delegatedCounts.pending_approval > 0
                       ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700'
-                      : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                      : 'bg-slate-50 dark:bg-[#28292c] text-slate-700 dark:text-[#c4c7c5] border-slate-200 dark:border-[#3c4043] hover:bg-slate-100 dark:hover:bg-[#323438]'
                   }`}
                 >
                   <span>بانتظار موافقتي</span>
@@ -812,7 +812,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition cursor-pointer border ${
                   delegatedScope === 'completed'
                     ? 'bg-emerald-600 text-white border-emerald-600'
-                    : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                    : 'bg-slate-50 dark:bg-[#28292c] text-slate-700 dark:text-[#c4c7c5] border-slate-200 dark:border-[#3c4043] hover:bg-slate-100 dark:hover:bg-[#323438]'
                 }`}
               >
                 <span>المكتملة</span>
@@ -829,7 +829,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                 value={delegatedSearch}
                 onChange={(e) => setDelegatedSearch(toLatinDigits(e.target.value))}
                 placeholder="بحث بالعنوان، الموظف، أو كود الموديل..."
-                className="w-full pr-9 pl-3 py-2 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-slate-100"
+                className="w-full pr-9 pl-3 py-2 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-xs font-bold text-slate-900 dark:text-[#e3e3e3]"
               />
             </div>
           </div>
@@ -841,9 +841,9 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
               <span>جاري تحميل المهام الموكلة...</span>
             </div>
           ) : filteredDelegated.length === 0 ? (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-10 text-center space-y-2">
+            <div className="bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl p-10 text-center space-y-2">
               <CheckCircle2 className="w-10 h-10 mx-auto text-emerald-500 opacity-80" />
-              <p className="text-sm font-black text-slate-700 dark:text-slate-200">
+              <p className="text-sm font-black text-slate-700 dark:text-[#e3e3e3]">
                 لا توجد مهام في هذا القسم حالياً
               </p>
               {allowDelegate && delegatedScope !== 'completed' && (
@@ -874,12 +874,12 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                 return (
                   <div
                     key={task.id}
-                    className={`bg-white dark:bg-slate-900 rounded-2xl border p-4 shadow-xs space-y-3 transition ${
+                    className={`bg-white dark:bg-[#1e1f20] rounded-2xl border p-4 shadow-xs space-y-3 transition ${
                       task.is_gate_active
                         ? 'border-rose-300 dark:border-rose-800/80'
                         : task.status === 'pending_approval'
                         ? 'border-amber-300 dark:border-amber-800/80'
-                        : 'border-slate-200 dark:border-slate-800'
+                        : 'border-slate-200 dark:border-[#3c4043]'
                     }`}
                   >
                     {/* Top Row: Badges + Title + Meta */}
@@ -906,7 +906,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                             </span>
                           )}
                           {task.urgency_mode === 'not_urgent' && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[10px] font-bold">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] border border-slate-200 dark:border-[#3c4043] text-[10px] font-bold">
                               <Clock className="w-3 h-3" />
                               غير عاجل
                             </span>
@@ -922,7 +922,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                                 : task.status === 'in_progress'
                                 ? 'bg-indigo-50 dark:bg-[#8ab4f8]/15 text-indigo-700 dark:text-[#8ab4f8] border-indigo-200 dark:border-[#8ab4f8]/30'
                                 : task.status === 'cancelled'
-                                ? 'bg-slate-100 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700'
+                                ? 'bg-slate-100 dark:bg-[#28292c] text-slate-500 border-slate-200 dark:border-[#3c4043]'
                                 : 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60'
                             }`}
                           >
@@ -938,11 +938,11 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                           )}
                         </div>
 
-                        <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">
+                        <h3 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
                           {task.title}
                         </h3>
                         {task.description && (
-                          <p className="text-xs text-slate-600 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
+                          <p className="text-xs text-slate-600 dark:text-[#c4c7c5] whitespace-pre-wrap leading-relaxed">
                             {task.description}
                           </p>
                         )}
@@ -956,7 +956,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                             setEditingTask(task);
                             setModalOpen(true);
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold transition cursor-pointer shrink-0"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-bold transition cursor-pointer shrink-0"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
                           <span>تعديل</span>
@@ -965,16 +965,16 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                     </div>
 
                     {/* Metadata Line: Assignee, Delegator, Ack, Timestamps */}
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-[#9aa0a6]">
                       <span>
                         الموكَّل إليه:{' '}
-                        <strong className="text-slate-800 dark:text-slate-200">
+                        <strong className="text-slate-800 dark:text-[#e3e3e3]">
                           {task.assignee_name || '—'}
                         </strong>
                       </span>
                       <span>
                         بطلب من:{' '}
-                        <strong className="text-slate-800 dark:text-slate-200">
+                        <strong className="text-slate-800 dark:text-[#e3e3e3]">
                           {task.created_by_name || '—'}
                         </strong>
                       </span>
@@ -997,7 +997,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                         className={`p-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs ${
                           task.is_gate_active
                             ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/70 text-rose-900 dark:text-rose-200'
-                            : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                            : 'bg-slate-50 dark:bg-[#28292c]/80 border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3]'
                         }`}
                       >
                         <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -1019,7 +1019,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                             </span>
                           )}
                           {task.requires_manager_approval && task.is_gate_active && (
-                            <span className="px-2 py-0.5 rounded-full bg-white/80 dark:bg-slate-900 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-[10px] font-black">
+                            <span className="px-2 py-0.5 rounded-full bg-white/80 dark:bg-[#1e1f20] text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-[10px] font-black">
                               يتطلب موافقة المدير لفك الإيقاف
                             </span>
                           )}
@@ -1028,7 +1028,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                           <button
                             type="button"
                             onClick={() => onNavigate('unified_model_cards', task.linked_model_id!)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-indigo-700 dark:text-[#8ab4f8] text-[11px] font-bold hover:bg-indigo-50 dark:hover:bg-slate-800 transition cursor-pointer shrink-0"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] text-indigo-700 dark:text-[#8ab4f8] text-[11px] font-bold hover:bg-indigo-50 dark:hover:bg-[#28292c] transition cursor-pointer shrink-0"
                           >
                             <ExternalLink className="w-3 h-3" />
                             <span>فتح بطاقة الموديل</span>
@@ -1051,7 +1051,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                       </div>
                     )}
                     {task.gate_override_reason && (
-                      <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-[11px] text-slate-600 dark:text-slate-300">
+                      <div className="p-2 rounded-xl bg-slate-50 dark:bg-[#28292c] text-[11px] text-slate-600 dark:text-[#c4c7c5]">
                         <strong className="ml-1">سبب فك الإيقاف الاضطراري:</strong>
                         {task.gate_override_reason}
                       </div>
@@ -1068,7 +1068,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                           />
                         )}
                         {task.audio_url && (
-                          <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
+                          <div className="p-2 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043]">
                             <VoiceMessagePlayer
                               src={task.audio_url}
                               durationSeconds={task.audio_duration_sec}
@@ -1080,7 +1080,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
 
                     {/* Action Bar */}
                     {task.status !== 'completed' && task.status !== 'cancelled' && (
-                      <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-800">
+                      <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-slate-100 dark:border-[#3c4043]">
                         {/* Assignee: Acknowledge */}
                         {isAssigneeOrSudo &&
                           task.status === 'open' &&
@@ -1187,7 +1187,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
           {/* Quick-Add Bar */}
           <form
             onSubmit={handleAddPersonal}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-3"
+            className="bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl p-4 shadow-sm space-y-3"
           >
             <div className="flex flex-wrap items-center gap-2">
               <input
@@ -1195,7 +1195,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                 value={newPersonalTitle}
                 onChange={(e) => setNewPersonalTitle(e.target.value)}
                 placeholder="أضف مهمة شخصية سريعة..."
-                className="flex-1 min-w-[220px] px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="flex-1 min-w-[220px] px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-xs font-bold text-slate-900 dark:text-[#e3e3e3] focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
               <input
                 type="datetime-local"
@@ -1203,7 +1203,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                 onChange={(e) => setNewPersonalDue(e.target.value)}
                 dir="ltr"
                 title="تاريخ ووقت تذكير (اختياري)"
-                className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-xs font-mono font-bold text-slate-800 dark:text-slate-200"
+                className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-xs font-mono font-bold text-slate-800 dark:text-[#e3e3e3]"
               />
               <button
                 type="submit"
@@ -1223,7 +1223,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
               value={newPersonalNotes}
               onChange={(e) => setNewPersonalNotes(e.target.value)}
               placeholder="ملاحظة إضافية (اختياري)..."
-              className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 text-[11px] font-semibold text-slate-700 dark:text-slate-300"
+              className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-[#28292c]/70 border border-slate-200 dark:border-[#3c4043]/80 text-[11px] font-semibold text-slate-700 dark:text-[#c4c7c5]"
             />
           </form>
 
@@ -1236,7 +1236,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                 className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-black transition cursor-pointer border ${
                   personalFilter === 'active'
                     ? 'bg-indigo-600 text-white border-indigo-600 dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30'
-                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                    : 'bg-white dark:bg-[#1e1f20] text-slate-700 dark:text-[#c4c7c5] border-slate-200 dark:border-[#3c4043]'
                 }`}
               >
                 <span>النشطة</span>
@@ -1250,7 +1250,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                 className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-black transition cursor-pointer border ${
                   personalFilter === 'completed'
                     ? 'bg-emerald-600 text-white border-emerald-600'
-                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                    : 'bg-white dark:bg-[#1e1f20] text-slate-700 dark:text-[#c4c7c5] border-slate-200 dark:border-[#3c4043]'
                 }`}
               >
                 <span>المكتملة</span>
@@ -1259,7 +1259,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                 </span>
               </button>
             </div>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+            <span className="text-[11px] text-slate-500 dark:text-[#9aa0a6]">
               🔒 قائمة خاصة بك وحدك ولا يراها أي مستخدم آخر
             </span>
           </div>
@@ -1271,16 +1271,16 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
               <span>جاري تحميل مهامك الشخصية...</span>
             </div>
           ) : displayedPersonal.length === 0 ? (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-10 text-center space-y-1.5">
+            <div className="bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl p-10 text-center space-y-1.5">
               <CheckCircle2 className="w-9 h-9 mx-auto text-emerald-500 opacity-75" />
-              <p className="text-sm font-black text-slate-700 dark:text-slate-200">
+              <p className="text-sm font-black text-slate-700 dark:text-[#e3e3e3]">
                 {personalFilter === 'active'
                   ? 'لا توجد مهام شخصية نشطة — يومك منظم!'
                   : 'لا توجد مهام مكتملة بعد'}
               </p>
             </div>
           ) : (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl divide-y divide-slate-100 dark:divide-slate-800 shadow-sm">
+            <div className="bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl divide-y divide-slate-100 dark:divide-[#3c4043]/70 shadow-sm">
               {displayedPersonal.map((item) => {
                 const isEditing = editingPersonalId === item.id;
                 return (
@@ -1292,7 +1292,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                       className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition cursor-pointer ${
                         item.is_completed
                           ? 'bg-emerald-600 border-emerald-600 text-white'
-                          : 'border-slate-300 dark:border-slate-600 hover:border-indigo-500'
+                          : 'border-slate-300 dark:border-[#3c4043] hover:border-indigo-500'
                       }`}
                     >
                       {item.is_completed && <Check className="w-3.5 h-3.5" />}
@@ -1304,7 +1304,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                           type="text"
                           value={editPersonalTitle}
                           onChange={(e) => setEditPersonalTitle(e.target.value)}
-                          className="w-full px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-slate-100"
+                          className="w-full px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-xs font-bold text-slate-900 dark:text-[#e3e3e3]"
                         />
                         <div className="flex flex-wrap gap-2">
                           <input
@@ -1312,14 +1312,14 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                             value={editPersonalNotes}
                             onChange={(e) => setEditPersonalNotes(e.target.value)}
                             placeholder="ملاحظة..."
-                            className="flex-1 min-w-[160px] px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-[11px] text-slate-800 dark:text-slate-200"
+                            className="flex-1 min-w-[160px] px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-[11px] text-slate-800 dark:text-[#e3e3e3]"
                           />
                           <input
                             type="datetime-local"
                             value={editPersonalDue}
                             onChange={(e) => setEditPersonalDue(e.target.value)}
                             dir="ltr"
-                            className="px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-[11px] font-mono text-slate-800 dark:text-slate-200"
+                            className="px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-[11px] font-mono text-slate-800 dark:text-[#e3e3e3]"
                           />
                         </div>
                         <div className="flex items-center gap-1.5">
@@ -1333,7 +1333,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                           <button
                             type="button"
                             onClick={() => setEditingPersonalId(null)}
-                            className="px-3 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-bold cursor-pointer"
+                            className="px-3 py-1 rounded-lg bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] text-[11px] font-bold cursor-pointer"
                           >
                             إلغاء
                           </button>
@@ -1344,14 +1344,14 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                         <p
                           className={`text-xs font-black ${
                             item.is_completed
-                              ? 'line-through text-slate-400 dark:text-slate-500'
-                              : 'text-slate-900 dark:text-slate-100'
+                              ? 'line-through text-slate-400 dark:text-[#9aa0a6]'
+                              : 'text-slate-900 dark:text-[#e3e3e3]'
                           }`}
                         >
                           {item.title}
                         </p>
                         {item.notes && (
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                          <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6] mt-0.5">
                             {item.notes}
                           </p>
                         )}
@@ -1365,7 +1365,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                                 <BellRing className="w-3 h-3" />
                                 <span>تم التذكير</span>
                               </span>
-                              <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                              <span className="inline-flex items-center gap-1 text-slate-500 dark:text-[#9aa0a6] font-mono tabular-nums">
                                 <Clock className="w-3 h-3" />
                                 {formatLatinDateTime(item.due_at)}
                               </span>
@@ -1378,7 +1378,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                             </span>
                           )}
                           {item.due_at && item.is_completed && (
-                            <span className="inline-flex items-center gap-1 text-slate-400 dark:text-slate-500 font-mono tabular-nums">
+                            <span className="inline-flex items-center gap-1 text-slate-400 dark:text-[#9aa0a6] font-mono tabular-nums">
                               <Clock className="w-3 h-3" />
                               تذكير: {formatLatinDateTime(item.due_at)}
                             </span>
@@ -1402,7 +1402,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                             setEditPersonalNotes(item.notes || '');
                             setEditPersonalDue(toLocalDateTimeInputValue(item.due_at));
                           }}
-                          className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                          className="p-1.5 rounded-lg text-slate-500 dark:text-[#9aa0a6] hover:bg-slate-100 dark:hover:bg-[#28292c] transition cursor-pointer"
                           title="تعديل"
                         >
                           <Edit2 className="w-3.5 h-3.5" />

@@ -18,8 +18,22 @@ from .audit_utils import (
     snapshot_instance,
     strip_base64_images,
 )
-from .cache_version import reset_cache_versions
-from .models import Accessory, AuditLog, FactoryBrand, ModelItem, Role, UserProfile
+from .cache_version import get_cache_version, reset_cache_versions
+from .models import (
+    Accessory,
+    AuditLog,
+    Fabric,
+    FabricColor,
+    FactoryBrand,
+    ModelItem,
+    ModelRequirement,
+    Role,
+    UserProfile,
+)
+from .models_accounting import Customer, CustomerPayment
+from .models_chat import ChatConversation, ChatMessage
+from .models_hr import HRAttendanceRecord, HREmployee
+from .models_tasks import DelegatedTask, PersonalTask
 from .storage_r2 import (
     CACHE_CONTROL,
     STOCK_PLACEHOLDER_PATTERNS,
@@ -299,6 +313,148 @@ class StateEtagAndGzipTests(TestCase):
         self.assertTrue(t_etag)
         t2 = self.client.get('/api/tasks/summary/', HTTP_IF_NONE_MATCH=t_etag)
         self.assertEqual(t2.status_code, 304)
+
+    def test_non_state_models_do_not_bust_state_cache_version_or_etag(self):
+        # Prime /api/state/ and capture initial ETag & state cache version.
+        res1 = self.client.get('/api/state/')
+        self.assertEqual(res1.status_code, 200)
+        etag1 = res1.get('ETag')
+        self.assertTrue(etag1)
+        state_ver_before = get_cache_version('state', ttl_seconds=0)
+
+        # 1) ChatMessage (model save) must bump only 'chat', NOT 'state'.
+        conv = ChatConversation.objects.create(conversation_type='direct', title='Cache Test Chat')
+        ChatMessage.objects.create(
+            conversation=conv,
+            sender=self.user,
+            sender_key=f'user:{self.user.pk}',
+            sender_name=self.user.real_name,
+            content='Hello cache diet',
+        )
+        self.assertEqual(get_cache_version('state', ttl_seconds=0), state_ver_before)
+
+        # 2) PersonalTask (model save + HTTP POST) must NOT bust 'state'.
+        PersonalTask.objects.create(owner_key=f'user:{self.user.pk}', title='Private task')
+        self.assertEqual(get_cache_version('state', ttl_seconds=0), state_ver_before)
+        pt_resp = self.client.post(
+            '/api/tasks/personal/',
+            {'title': 'Private API task'},
+            format='json',
+        )
+        self.assertEqual(pt_resp.status_code, 201, pt_resp.content)
+        self.assertEqual(get_cache_version('state', ttl_seconds=0), state_ver_before)
+
+        # 3) AuditLog (model save + /audit-logs/client-action/ POST) must NOT bust 'state'.
+        AuditLog.objects.create(
+            user_name=self.user.username,
+            section='الطباعة',
+            action_type='print',
+            action='طباعة',
+            target_name='M-1',
+            details='print sheet',
+        )
+        self.assertEqual(get_cache_version('state', ttl_seconds=0), state_ver_before)
+        ca_resp = self.client.post(
+            '/api/audit-logs/client-action/',
+            {'section': 'القص', 'action_type': 'print', 'details': 'طباعة تجريبية'},
+            format='json',
+        )
+        self.assertIn(ca_resp.status_code, (200, 201), ca_resp.content)
+        self.assertEqual(get_cache_version('state', ttl_seconds=0), state_ver_before)
+
+        # 4) HRAttendanceRecord must NOT bust 'state'.
+        emp = HREmployee.objects.create(name='Cache Emp', employee_code='EMP-CACHE-1')
+        HRAttendanceRecord.objects.create(employee=emp, status='present')
+        self.assertEqual(get_cache_version('state', ttl_seconds=0), state_ver_before)
+
+        # 5) CustomerPayment must NOT bust 'state'.
+        cust = Customer.objects.create(name='Cache Customer')
+        CustomerPayment.objects.create(payment_number=995001, customer=cust, amount='250.00')
+        self.assertEqual(get_cache_version('state', ttl_seconds=0), state_ver_before)
+
+        # 6) Non-blocking DelegatedTask must NOT bust 'state'.
+        DelegatedTask.objects.create(
+            title='Regular delegated task',
+            created_by=self.user,
+            created_by_key=f'user:{self.user.pk}',
+            assignee=self.user,
+            assignee_key=f'user:{self.user.pk}',
+            blocks_model_progression=False,
+        )
+        self.assertEqual(get_cache_version('state', ttl_seconds=0), state_ver_before)
+
+        # /api/state/ with original If-None-Match MUST still return 304 Not Modified (0 bytes)!
+        res_304 = self.client.get('/api/state/', HTTP_IF_NONE_MATCH=etag1)
+        self.assertEqual(res_304.status_code, 304)
+        self.assertEqual(len(res_304.content), 0)
+
+    def test_state_models_and_blocking_tasks_bust_state_cache_and_preserve_3_decimals(self):
+        self.role.permissions_json = {
+            **self.role.permissions_json,
+            'fabric_warehouse_view': True,
+            'fabric_warehouse_edit': True,
+        }
+        self.role.save()
+
+        res1 = self.client.get('/api/state/')
+        self.assertEqual(res1.status_code, 200)
+        etag1 = res1.get('ETag')
+        ver1 = get_cache_version('state', ttl_seconds=0)
+
+        # 1) Creating a FabricColor MUST bump 'state' and invalidate ETag.
+        fab = Fabric.objects.create(name='Single Jersey', unit='كجم')
+        col = FabricColor.objects.create(fabric=fab, color_code='C-925', quantity=10.5)
+        ver2 = get_cache_version('state', ttl_seconds=0)
+        self.assertNotEqual(ver1, ver2)
+
+        res2 = self.client.get('/api/state/', HTTP_IF_NONE_MATCH=etag1)
+        self.assertEqual(res2.status_code, 200)
+        etag2 = res2.get('ETag')
+        self.assertNotEqual(etag1, etag2)
+
+        # 2) Creating a ModelItem + 3-decimal requirement MUST bump 'state' and return 0.925 reserved.
+        model = ModelItem.objects.create(
+            model_code='PREC-925',
+            model_type='أولادي',
+            status='مرحلة التصميم',
+            target_cut_quantity=100,
+        )
+        ModelRequirement.objects.create(
+            model=model,
+            color=col,
+            part_name='تيشرت',
+            planned_quantity=0.925,
+        )
+        ver3 = get_cache_version('state', ttl_seconds=0)
+        self.assertNotEqual(ver2, ver3)
+
+        res3 = self.client.get('/api/state/', HTTP_IF_NONE_MATCH=etag2)
+        self.assertEqual(res3.status_code, 200)
+        etag3 = res3.get('ETag')
+        col_out = next(c for c in res3.json()['fabricColors'] if c['color_code'] == 'C-925')
+        self.assertAlmostEqual(float(col_out['reserved_quantity']), 0.925, places=3)
+
+        # 3) A stage-blocking DelegatedTask MUST bump 'state' when created or toggled off.
+        ver_before_hold = get_cache_version('state', ttl_seconds=0)
+        hold_task = DelegatedTask.objects.create(
+            title='Hold stage gate',
+            created_by=self.user,
+            created_by_key=f'user:{self.user.pk}',
+            assignee=self.user,
+            assignee_key=f'user:{self.user.pk}',
+            linked_model=model,
+            blocks_model_progression=True,
+        )
+        ver_after_hold = get_cache_version('state', ttl_seconds=0)
+        self.assertNotEqual(ver_before_hold, ver_after_hold)
+        res4 = self.client.get('/api/state/', HTTP_IF_NONE_MATCH=etag3)
+        self.assertEqual(res4.status_code, 200)
+
+        # Toggling blocks_model_progression from True -> False must ALSO bump 'state'.
+        ver_before_release = get_cache_version('state', ttl_seconds=0)
+        hold_task.blocks_model_progression = False
+        hold_task.save(update_fields=['blocks_model_progression'])
+        self.assertNotEqual(ver_before_release, get_cache_version('state', ttl_seconds=0))
 
 
 class AuditBase64StripAndMigrationCommandTests(TestCase):

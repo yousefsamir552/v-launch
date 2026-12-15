@@ -415,22 +415,22 @@ export const UnifiedModelCardsView: React.FC<{
   return (
     <div className="max-w-7xl mx-auto space-y-5" dir="rtl">
       {/* Header */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 text-slate-900 dark:text-slate-100 shadow-sm">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] p-6 text-slate-900 dark:text-[#e3e3e3] shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-3">
             <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
               <FileText className="w-6 h-6" />
             </div>
             <div>
-              <h1 className="text-xl font-black text-slate-900 dark:text-slate-100">بطاقة الموديل الشاملة (موديل بموديل)</h1>
-              <p className="text-xs text-slate-600 dark:text-slate-300 font-semibold mt-1 leading-relaxed">
+              <h1 className="text-xl font-black text-slate-900 dark:text-[#e3e3e3]">بطاقة الموديل الشاملة (موديل بموديل)</h1>
+              <p className="text-xs text-slate-600 dark:text-[#c4c7c5] font-semibold mt-1 leading-relaxed">
                 عرض موحّد لكل موديل في بطاقة واحدة — اضغط على أي موديل لفتح الشيت التفصيلي الشامل
                 مقسّماً حسب القطعة (القص، المطابع، المكن، الفرز، التشطيب، التغليف، الدَست، التصوير والباركود).
               </p>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <span className="px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-black">
+            <span className="px-3 py-1.5 rounded-full bg-slate-100 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3] text-xs font-black">
               إجمالي الموديلات: {fmtInt(activeModels.length)}
             </span>
             <span className="px-3 py-1.5 rounded-full bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 text-indigo-700 dark:text-indigo-300 text-xs font-black">
@@ -470,7 +470,7 @@ export const UnifiedModelCardsView: React.FC<{
       )}
 
       {/* Search & Filters Bar */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] p-4 shadow-sm space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           <div className="relative lg:col-span-2">
             <Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3" />
@@ -479,14 +479,14 @@ export const UnifiedModelCardsView: React.FC<{
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="بحث بكود الموديل أو النوع / الاسم..."
-              className="w-full ps-9 pe-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-400"
+              className="w-full ps-9 pe-3 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#8e918f] text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-400"
             />
           </div>
 
           <select
             value={stageFilter}
             onChange={(e) => setStageFilter(e.target.value)}
-            className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-semibold text-slate-700 dark:text-slate-100"
+            className="px-3 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-semibold text-slate-700 dark:text-[#e3e3e3]"
           >
             <option value="all">كل المراحل (12 مرحلة)</option>
             {STAGE_OPTIONS.map((st) => (
@@ -499,7 +499,7 @@ export const UnifiedModelCardsView: React.FC<{
           <select
             value={workshopFilter}
             onChange={(e) => setWorkshopFilter(e.target.value)}
-            className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-semibold text-slate-700 dark:text-slate-100"
+            className="px-3 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-semibold text-slate-700 dark:text-[#e3e3e3]"
           >
             <option value="all">كل الورش والمطابع</option>
             {allWorkshopOptions.map((w) => (
@@ -513,7 +513,7 @@ export const UnifiedModelCardsView: React.FC<{
             <select
               value={shortageFilter}
               onChange={(e) => setShortageFilter(e.target.value as any)}
-              className="flex-1 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-semibold text-slate-700 dark:text-slate-100"
+              className="flex-1 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-semibold text-slate-700 dark:text-[#e3e3e3]"
             >
               <option value="all">العجز: الكل</option>
               <option value="has_shortage">بها عجز / هالك</option>
@@ -522,7 +522,7 @@ export const UnifiedModelCardsView: React.FC<{
             <select
               value={completionFilter}
               onChange={(e) => setCompletionFilter(e.target.value as any)}
-              className="flex-1 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-semibold text-slate-700 dark:text-slate-100"
+              className="flex-1 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-semibold text-slate-700 dark:text-[#e3e3e3]"
             >
               <option value="all">الحالة: الكل</option>
               <option value="active">نشط بالتشغيل</option>
@@ -531,7 +531,7 @@ export const UnifiedModelCardsView: React.FC<{
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-[#3c4043]">
           <SortBySelect
             value={sortBy}
             onChange={(v) => setSortBy(v as UnifiedSortKey)}
@@ -544,7 +544,7 @@ export const UnifiedModelCardsView: React.FC<{
           workshopFilter !== 'all' ||
           shortageFilter !== 'all' ||
           completionFilter !== 'all') && (
-          <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800">
+          <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-[#9aa0a6] pt-1 border-t border-slate-100 dark:border-[#3c4043]">
             <span className="inline-flex items-center gap-1 font-semibold">
               <Filter className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
               نتائج التصفية: {fmtInt(filteredSummaries.length)} موديل
@@ -568,9 +568,9 @@ export const UnifiedModelCardsView: React.FC<{
 
       {/* Unified Model Cards Grid (1 card per model) */}
       {filteredSummaries.length === 0 ? (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-12 text-center shadow-sm">
-          <FileText className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
-          <p className="text-sm font-black text-slate-700 dark:text-slate-200">لا توجد موديلات مطابقة للبحث والفلاتر</p>
+        <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-dashed border-slate-300 dark:border-[#3c4043] p-12 text-center shadow-sm">
+          <FileText className="w-10 h-10 text-slate-300 dark:text-[#8e918f] mx-auto mb-3" />
+          <p className="text-sm font-black text-slate-700 dark:text-[#e3e3e3]">لا توجد موديلات مطابقة للبحث والفلاتر</p>
           <p className="text-xs text-slate-400 mt-1">جرّب تغيير البحث أو إزالة بعض الفلاتر.</p>
         </div>
       ) : (
@@ -585,10 +585,10 @@ export const UnifiedModelCardsView: React.FC<{
               <div
                 key={model.id}
                 onClick={() => setSelectedModelId(model.id)}
-                className={`group bg-white dark:bg-slate-900 rounded-2xl border shadow-sm hover:shadow-md p-4 transition cursor-pointer flex flex-col gap-3 ${
+                className={`group bg-white dark:bg-[#1e1f20] rounded-2xl border shadow-sm hover:shadow-md p-4 transition cursor-pointer flex flex-col gap-3 ${
                   activeHolds.length > 0
                     ? 'border-rose-300 dark:border-rose-700/80 hover:border-rose-500 dark:hover:border-rose-500'
-                    : 'border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500/60'
+                    : 'border-slate-200 dark:border-[#3c4043] hover:border-indigo-400 dark:hover:border-indigo-500/60'
                 }`}
               >
                 {activeHolds.length > 0 && (
@@ -603,7 +603,7 @@ export const UnifiedModelCardsView: React.FC<{
                   </div>
                 )}
                 <div className="flex items-start gap-3">
-                  <div className="w-16 h-16 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 p-1 shrink-0 overflow-hidden flex items-center justify-center">
+                  <div className="w-16 h-16 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] p-1 shrink-0 overflow-hidden flex items-center justify-center">
                     <ThumbImage
                       src={model.image}
                       alt={model.model_code}
@@ -614,7 +614,7 @@ export const UnifiedModelCardsView: React.FC<{
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
-                      <h3 className="font-black text-base text-slate-900 dark:text-slate-100 truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition">
+                      <h3 className="font-black text-base text-slate-900 dark:text-[#e3e3e3] truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition">
                         {model.model_code}
                       </h3>
                       <span
@@ -627,7 +627,7 @@ export const UnifiedModelCardsView: React.FC<{
                         {model.status || 'تصميم'}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 font-semibold truncate mt-0.5">
+                    <p className="text-xs text-slate-600 dark:text-[#9aa0a6] font-semibold truncate mt-0.5">
                       {model.model_type || 'بدون نوع'}
                       {sizeDef ? ` • ${sizeDef.name}` : ''}
                     </p>
@@ -640,7 +640,7 @@ export const UnifiedModelCardsView: React.FC<{
                         parts.map((part) => (
                           <span
                             key={part}
-                            className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-bold"
+                            className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#c4c7c5] text-[10px] font-bold"
                           >
                             {PART_EMOJI[part]} {getPartLabel(part)}
                           </span>
@@ -659,9 +659,9 @@ export const UnifiedModelCardsView: React.FC<{
 
                 {/* Quick metrics */}
                 <div className="grid grid-cols-3 gap-1.5 text-center">
-                  <div className="rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-100 dark:border-slate-700 py-1.5 px-1">
+                  <div className="rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-100 dark:border-[#3c4043] py-1.5 px-1">
                     <span className="block text-[9px] font-bold text-slate-400">المستهدف</span>
-                    <strong className="text-xs font-black text-slate-800 dark:text-slate-100 tabular-nums">
+                    <strong className="text-xs font-black text-slate-800 dark:text-[#e3e3e3] tabular-nums">
                       {fmtInt(model.target_cut_quantity)}
                     </strong>
                   </div>
@@ -686,9 +686,9 @@ export const UnifiedModelCardsView: React.FC<{
                 </div>
 
                 {/* Workshops & Ambalage status */}
-                <div className="space-y-1.5 pt-1 border-t border-slate-100 dark:border-slate-800 text-[11px]">
-                  <p className="text-slate-500 dark:text-slate-400 truncate">
-                    <span className="font-bold text-slate-700 dark:text-slate-200">الورش: </span>
+                <div className="space-y-1.5 pt-1 border-t border-slate-100 dark:border-[#3c4043] text-[11px]">
+                  <p className="text-slate-500 dark:text-[#9aa0a6] truncate">
+                    <span className="font-bold text-slate-700 dark:text-[#e3e3e3]">الورش: </span>
                     {workshopNames.length ? workshopNames.join(' • ') : 'لم تُحدد بعد'}
                   </p>
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -697,7 +697,7 @@ export const UnifiedModelCardsView: React.FC<{
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                           photoDone
                             ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
-                            : 'bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                            : 'bg-slate-50 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6] border-slate-200 dark:border-[#3c4043]'
                         }`}
                       >
                         <Camera className="w-3 h-3" />
@@ -707,7 +707,7 @@ export const UnifiedModelCardsView: React.FC<{
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                           cardsDone
                             ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
-                            : 'bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                            : 'bg-slate-50 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6] border-slate-200 dark:border-[#3c4043]'
                         }`}
                       >
                         <Tag className="w-3 h-3" />
@@ -748,25 +748,25 @@ export const UnifiedModelCardsView: React.FC<{
 
         return (
           <div
-            className="fixed inset-0 z-50 bg-slate-900/65 dark:bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+            className="fixed inset-0 z-50 bg-slate-900/65 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
             onClick={closeSelectedModel}
           >
             <div
-              className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-150"
+              className="bg-white dark:bg-[#1e1f20] rounded-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 dark:border-[#3c4043] animate-in fade-in zoom-in-95 duration-150"
               dir="rtl"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Modal sticky top bar */}
-              <div className="px-5 py-4 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 flex flex-wrap items-center justify-between gap-3 shrink-0">
+              <div className="px-5 py-4 bg-white dark:bg-[#1e1f20] border-b border-slate-200 dark:border-[#3c4043] text-slate-900 dark:text-[#e3e3e3] flex flex-wrap items-center justify-between gap-3 shrink-0">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
                     <FileText className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <h2 className="text-base font-black text-slate-900 dark:text-slate-100 truncate">
+                    <h2 className="text-base font-black text-slate-900 dark:text-[#e3e3e3] truncate">
                       بطاقة الموديل الشاملة — {model.model_code}
                     </h2>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 font-semibold truncate">
+                    <p className="text-xs text-slate-600 dark:text-[#9aa0a6] font-semibold truncate">
                       {model.model_type || 'بدون نوع'} • {sizeDef?.name || 'فئة مقاس غير محددة'} •{' '}
                       {model.status}
                     </p>
@@ -785,7 +785,7 @@ export const UnifiedModelCardsView: React.FC<{
                   <button
                     type="button"
                     onClick={handlePrintSelected}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-black shadow-sm transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] text-xs font-black shadow-sm transition cursor-pointer"
                   >
                     <Printer className="w-4 h-4" />
                     <span>طباعة بطاقة الموديل</span>
@@ -793,7 +793,7 @@ export const UnifiedModelCardsView: React.FC<{
                   <button
                     type="button"
                     onClick={closeSelectedModel}
-                    className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer"
+                    className="p-2 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] transition cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -801,7 +801,7 @@ export const UnifiedModelCardsView: React.FC<{
               </div>
 
               {/* Scrollable Master Sheet Body */}
-              <div className="p-5 overflow-y-auto space-y-5 flex-1 bg-slate-50 dark:bg-slate-950/60">
+              <div className="p-5 overflow-y-auto space-y-5 flex-1 bg-slate-50 dark:bg-black/75">
                 {/* Active Model Stage Gate Holds Banner */}
                 {(model.active_stage_holds?.length || 0) > 0 && (
                   <section className="rounded-2xl bg-rose-50 dark:bg-rose-950/50 border-2 border-rose-300 dark:border-rose-700/80 p-4 space-y-2.5 shadow-sm">
@@ -854,9 +854,9 @@ export const UnifiedModelCardsView: React.FC<{
                 )}
 
                 {/* 1. Header Card */}
-                <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+                <section className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] p-4 shadow-sm">
                   <div className="flex flex-col sm:flex-row gap-4">
-                    <div className="w-28 h-28 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 p-1.5 shrink-0 flex items-center justify-center mx-auto sm:mx-0">
+                    <div className="w-28 h-28 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] p-1.5 shrink-0 flex items-center justify-center mx-auto sm:mx-0">
                       <ZoomableImage
                         src={model.image}
                         alt={model.model_code}
@@ -865,17 +865,17 @@ export const UnifiedModelCardsView: React.FC<{
                       />
                     </div>
                     <div className="flex-1 grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
-                      <div className="rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-100 dark:border-slate-700 p-2.5">
+                      <div className="rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-100 dark:border-[#3c4043] p-2.5">
                         <span className="block text-[10px] font-bold text-slate-400">كود الموديل</span>
-                        <strong className="text-sm font-black text-slate-900 dark:text-slate-100">{model.model_code}</strong>
+                        <strong className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">{model.model_code}</strong>
                       </div>
-                      <div className="rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-100 dark:border-slate-700 p-2.5">
+                      <div className="rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-100 dark:border-[#3c4043] p-2.5">
                         <span className="block text-[10px] font-bold text-slate-400">النوع / الاسم</span>
-                        <strong className="font-bold text-slate-800 dark:text-slate-200">{model.model_type || '—'}</strong>
+                        <strong className="font-bold text-slate-800 dark:text-[#e3e3e3]">{model.model_type || '—'}</strong>
                       </div>
-                      <div className="rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-100 dark:border-slate-700 p-2.5">
+                      <div className="rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-100 dark:border-[#3c4043] p-2.5">
                         <span className="block text-[10px] font-bold text-slate-400">فئة المقاسات</span>
-                        <strong className="font-bold text-slate-800 dark:text-slate-200">{sizeDef?.name || '—'}</strong>
+                        <strong className="font-bold text-slate-800 dark:text-[#e3e3e3]">{sizeDef?.name || '—'}</strong>
                       </div>
                       <div className="rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-800/60 p-2.5">
                         <span className="block text-[10px] font-bold text-indigo-600 dark:text-indigo-400">الكمية المستهدفة</span>
@@ -899,14 +899,14 @@ export const UnifiedModelCardsView: React.FC<{
                     </div>
                   </div>
                   {(sizes.length > 0 || colors.length > 0) && (
-                    <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-4 text-[11px]">
+                    <div className="mt-3 pt-3 border-t border-slate-100 dark:border-[#3c4043] flex flex-wrap gap-4 text-[11px]">
                       <div>
-                        <span className="font-bold text-slate-500 dark:text-slate-400 me-1.5">المقاسات:</span>
+                        <span className="font-bold text-slate-500 dark:text-[#9aa0a6] me-1.5">المقاسات:</span>
                         {sizes.length ? (
                           sizes.map((s) => (
                             <span
                               key={s}
-                              className="inline-block me-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold"
+                              className="inline-block me-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] font-bold"
                             >
                               {s}
                             </span>
@@ -916,12 +916,12 @@ export const UnifiedModelCardsView: React.FC<{
                         )}
                       </div>
                       <div>
-                        <span className="font-bold text-slate-500 dark:text-slate-400 me-1.5">الألوان:</span>
+                        <span className="font-bold text-slate-500 dark:text-[#9aa0a6] me-1.5">الألوان:</span>
                         {colors.length ? (
                           colors.map((c) => (
                             <span
                               key={c}
-                              className="inline-block me-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold"
+                              className="inline-block me-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] font-bold"
                             >
                               {c}
                             </span>
@@ -937,8 +937,8 @@ export const UnifiedModelCardsView: React.FC<{
                   {model.routing_mode !== 'custom' && (() => {
                     const partStages = getPartStages(model.id);
                     return (
-                      <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-                        <p className="text-[11px] font-black text-slate-600 dark:text-slate-300 mb-2">
+                      <div className="mt-3 pt-3 border-t border-slate-100 dark:border-[#3c4043]">
+                        <p className="text-[11px] font-black text-slate-600 dark:text-[#c4c7c5] mb-2">
                           المرحلة الحالية لكل قطعة والانتقال السريع:
                         </p>
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -958,10 +958,10 @@ export const UnifiedModelCardsView: React.FC<{
                             return (
                               <div
                                 key={part}
-                                className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/80 px-3 py-2"
+                                className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50/70 dark:bg-[#28292c] px-3 py-2"
                               >
                                 <div className="min-w-0">
-                                  <span className="block text-xs font-black text-slate-800 dark:text-slate-100">
+                                  <span className="block text-xs font-black text-slate-800 dark:text-[#e3e3e3]">
                                     {PART_EMOJI[part]} {getPartLabel(part)}
                                   </span>
                                   <span
@@ -1012,8 +1012,8 @@ export const UnifiedModelCardsView: React.FC<{
                 )}
 
                 {/* 2. Cutting & Fabric */}
-                <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
-                  <h3 className="text-sm font-black text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                <section className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] p-4 shadow-sm space-y-3">
+                  <h3 className="text-sm font-black text-slate-800 dark:text-[#e3e3e3] flex items-center gap-2">
                     <Scissors className="w-4 h-4 text-rose-600 dark:text-rose-400" />
                     <span>
                       {model.routing_mode === 'custom'
@@ -1028,10 +1028,10 @@ export const UnifiedModelCardsView: React.FC<{
                       {model.routing_cutting_units.map((unit) => (
                         <div
                           key={unit.unit_key}
-                          className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/80 p-3 space-y-1.5 text-xs"
+                          className="rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50/70 dark:bg-[#28292c] p-3 space-y-1.5 text-xs"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-black text-slate-800 dark:text-slate-100">
+                            <span className="font-black text-slate-800 dark:text-[#e3e3e3]">
                               {unit.name}
                             </span>
                             <span className="px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 font-black tabular-nums">
@@ -1043,15 +1043,15 @@ export const UnifiedModelCardsView: React.FC<{
                               {unit.piece_names.map((pn) => (
                                 <span
                                   key={pn}
-                                  className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-700 dark:text-slate-200"
+                                  className="px-1.5 py-0.5 rounded bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] text-[10px] font-bold text-slate-700 dark:text-[#e3e3e3]"
                                 >
                                   {pn}
                                 </span>
                               ))}
                             </div>
                           )}
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                            الفرشات: <strong className="font-mono text-slate-800 dark:text-slate-200">{fmtInt(unit.spreads_count)}</strong>
+                          <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6]">
+                            الفرشات: <strong className="font-mono text-slate-800 dark:text-[#e3e3e3]">{fmtInt(unit.spreads_count)}</strong>
                             {' • '}
                             {unit.is_cutting_completed ? '✅ اكتمل القص' : '⏳ قيد القص'}
                           </p>
@@ -1077,21 +1077,21 @@ export const UnifiedModelCardsView: React.FC<{
                         return (
                           <div
                             key={part}
-                            className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/80 p-3 space-y-1 text-xs"
+                            className="rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50/70 dark:bg-[#28292c] p-3 space-y-1 text-xs"
                           >
                             <div className="flex items-center justify-between">
-                              <span className="font-black text-slate-800 dark:text-slate-100">
+                              <span className="font-black text-slate-800 dark:text-[#e3e3e3]">
                                 {PART_EMOJI[part]} {getPartLabel(part)}
                               </span>
                               <span className="px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 font-black tabular-nums">
                                 {fmtInt(cutQty)} قطعة
                               </span>
                             </div>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                              راقات: <strong className="text-slate-800 dark:text-slate-200">{fmtInt(layers)}</strong>
+                            <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6]">
+                              راقات: <strong className="text-slate-800 dark:text-[#e3e3e3]">{fmtInt(layers)}</strong>
                               {weight > 0 ? ` • وزن: ${fmtNum(weight)} كجم` : ''}
                             </p>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6]">
                               تاريخ القص: <span className="font-mono">{fmtDate(lastDate)}</span>
                             </p>
                           </div>
@@ -1119,8 +1119,8 @@ export const UnifiedModelCardsView: React.FC<{
                 </section>
 
                 {/* 3. Print / Embroidery */}
-                <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
-                  <h3 className="text-sm font-black text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                <section className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] p-4 shadow-sm space-y-3">
+                  <h3 className="text-sm font-black text-slate-800 dark:text-[#e3e3e3] flex items-center gap-2">
                     <Layers className="w-4 h-4 text-teal-600 dark:text-teal-400" />
                     <span>2. المطابع والتطريز (انطبع فين — لكل قطعة)</span>
                   </h3>
@@ -1132,7 +1132,7 @@ export const UnifiedModelCardsView: React.FC<{
                     <div className="overflow-x-auto">
                       <table className="w-full text-xs">
                         <thead>
-                          <tr className="border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
+                          <tr className="border-b border-slate-200 dark:border-[#3c4043] text-slate-500 dark:text-[#9aa0a6]">
                             <th className="py-2 text-right">القطعة</th>
                             <th className="py-2 text-right">المطبعة / الورشة</th>
                             <th className="py-2 text-center">المرسل</th>
@@ -1143,7 +1143,7 @@ export const UnifiedModelCardsView: React.FC<{
                             <th className="py-2 text-center">الحالة</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
                           {mPrint.map((d) => {
                             const sent = Number(d.pieces_count || 0);
                             const isFinalReceived = d.status === 'تم الاستلام بالمصنع';
@@ -1153,12 +1153,12 @@ export const UnifiedModelCardsView: React.FC<{
                             const shortage = isFinalReceived ? Math.max(0, sent - rec) : null;
                             return (
                               <tr key={d.id}>
-                                <td className="py-2 font-bold text-slate-800 dark:text-slate-200">
+                                <td className="py-2 font-bold text-slate-800 dark:text-[#e3e3e3]">
                                   {d.routing_piece_name || d.piece_label || getPartLabel(d.piece_type || 'shirt')}
                                   {Number(d.cycle_number || 1) > 1 ? ` (دورة ${d.cycle_number})` : ''}
                                 </td>
                                 <td className="py-2 font-bold text-teal-800 dark:text-teal-300">{d.shop_name}</td>
-                                <td className="py-2 text-center tabular-nums text-slate-800 dark:text-slate-200">{fmtInt(sent)}</td>
+                                <td className="py-2 text-center tabular-nums text-slate-800 dark:text-[#e3e3e3]">{fmtInt(sent)}</td>
                                 <td className="py-2 text-center tabular-nums text-emerald-700 dark:text-emerald-400 font-bold">
                                   {fmtInt(rec)}
                                 </td>
@@ -1173,14 +1173,14 @@ export const UnifiedModelCardsView: React.FC<{
                                 >
                                   {shortage === null ? '—' : fmtInt(shortage)}
                                 </td>
-                                <td className="py-2 text-center font-mono text-slate-500 dark:text-slate-400">
+                                <td className="py-2 text-center font-mono text-slate-500 dark:text-[#9aa0a6]">
                                   {fmtDate(d.dispatched_at)}
                                 </td>
-                                <td className="py-2 text-center font-mono text-slate-500 dark:text-slate-400">
+                                <td className="py-2 text-center font-mono text-slate-500 dark:text-[#9aa0a6]">
                                   {fmtDate(d.received_at || d.expected_delivery_date)}
                                 </td>
                                 <td className="py-2 text-center">
-                                  <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-[10px]">
+                                  <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] font-bold text-[10px]">
                                     {d.status}
                                   </span>
                                 </td>
@@ -1194,8 +1194,8 @@ export const UnifiedModelCardsView: React.FC<{
                 </section>
 
                 {/* 3b. Accessories & Sewing Readiness Confirmation */}
-                <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
-                  <h3 className="text-sm font-black text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                <section className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] p-4 shadow-sm space-y-3">
+                  <h3 className="text-sm font-black text-slate-800 dark:text-[#e3e3e3] flex items-center gap-2">
                     <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                     <span>الإكسسوارات وجاهزية الدخول للمكن ({toLatinDigits(mAccessories.length)})</span>
                   </h3>
@@ -1211,7 +1211,7 @@ export const UnifiedModelCardsView: React.FC<{
                     <div className="overflow-x-auto">
                       <table className="w-full text-xs">
                         <thead>
-                          <tr className="border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
+                          <tr className="border-b border-slate-200 dark:border-[#3c4043] text-slate-500 dark:text-[#9aa0a6]">
                             <th className="py-2 text-right">الإكسسوار</th>
                             <th className="py-2 text-center">القطعة</th>
                             <th className="py-2 text-center">المطلوب</th>
@@ -1219,16 +1219,16 @@ export const UnifiedModelCardsView: React.FC<{
                             <th className="py-2 text-center">الحالة</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
                           {mAccessories.map((acc) => (
                             <tr key={acc.id}>
-                              <td className="py-2 font-bold text-slate-800 dark:text-slate-200">
+                              <td className="py-2 font-bold text-slate-800 dark:text-[#e3e3e3]">
                                 {acc.accessory_name || acc.accessory_code || '—'}
                               </td>
-                              <td className="py-2 text-center text-slate-600 dark:text-slate-300">
+                              <td className="py-2 text-center text-slate-600 dark:text-[#c4c7c5]">
                                 {getPartLabel((acc.target_type as GarmentPart) || 'shirt')}
                               </td>
-                              <td className="py-2 text-center tabular-nums font-bold text-slate-800 dark:text-slate-200">
+                              <td className="py-2 text-center tabular-nums font-bold text-slate-800 dark:text-[#e3e3e3]">
                                 {fmtNum(acc.planned_quantity)} {acc.unit || ''}
                               </td>
                               <td className="py-2 text-center tabular-nums font-bold text-emerald-700 dark:text-emerald-400">
@@ -1254,8 +1254,8 @@ export const UnifiedModelCardsView: React.FC<{
                 </section>
 
                 {/* 4. Sewing */}
-                <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
-                  <h3 className="text-sm font-black text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                <section className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] p-4 shadow-sm space-y-3">
+                  <h3 className="text-sm font-black text-slate-800 dark:text-[#e3e3e3] flex items-center gap-2">
                     <Shirt className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                     <span>3. المكن والخياطة (لكل قطعة)</span>
                   </h3>
@@ -1267,7 +1267,7 @@ export const UnifiedModelCardsView: React.FC<{
                     <div className="overflow-x-auto">
                       <table className="w-full text-xs">
                         <thead>
-                          <tr className="border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
+                          <tr className="border-b border-slate-200 dark:border-[#3c4043] text-slate-500 dark:text-[#9aa0a6]">
                             <th className="py-2 text-right">القطعة</th>
                             <th className="py-2 text-right">ورشة المكن</th>
                             <th className="py-2 text-center">المرسل</th>
@@ -1278,7 +1278,7 @@ export const UnifiedModelCardsView: React.FC<{
                             <th className="py-2 text-center">الحالة</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
                           {mSewing.map((d) => {
                             const sent = Number(d.pieces_count || 0);
                             const isFinalReceived = d.status === 'تم الاستلام';
@@ -1288,13 +1288,13 @@ export const UnifiedModelCardsView: React.FC<{
                             const shortage = isFinalReceived ? Math.max(0, sent - rec) : null;
                             return (
                               <tr key={d.id}>
-                                <td className="py-2 font-bold text-slate-800 dark:text-slate-200">
+                                <td className="py-2 font-bold text-slate-800 dark:text-[#e3e3e3]">
                                   {d.routing_group_name || d.routing_piece_name || d.piece_label || getPartLabel(d.piece_type || 'shirt')}
                                 </td>
                                 <td className="py-2 font-bold text-emerald-800 dark:text-emerald-300">
                                   {d.workshop_name}
                                 </td>
-                                <td className="py-2 text-center tabular-nums text-slate-800 dark:text-slate-200">{fmtInt(sent)}</td>
+                                <td className="py-2 text-center tabular-nums text-slate-800 dark:text-[#e3e3e3]">{fmtInt(sent)}</td>
                                 <td className="py-2 text-center tabular-nums text-emerald-700 dark:text-emerald-400 font-bold">
                                   {fmtInt(rec)}
                                 </td>
@@ -1309,14 +1309,14 @@ export const UnifiedModelCardsView: React.FC<{
                                 >
                                   {shortage === null ? '—' : fmtInt(shortage)}
                                 </td>
-                                <td className="py-2 text-center font-mono text-slate-500 dark:text-slate-400">
+                                <td className="py-2 text-center font-mono text-slate-500 dark:text-[#9aa0a6]">
                                   {fmtDate(d.dispatched_at)}
                                 </td>
-                                <td className="py-2 text-center font-mono text-slate-500 dark:text-slate-400">
+                                <td className="py-2 text-center font-mono text-slate-500 dark:text-[#9aa0a6]">
                                   {fmtDate(d.received_at || d.expected_delivery_date)}
                                 </td>
                                 <td className="py-2 text-center">
-                                  <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-[10px]">
+                                  <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] font-bold text-[10px]">
                                     {d.status}
                                   </span>
                                 </td>
@@ -1330,8 +1330,8 @@ export const UnifiedModelCardsView: React.FC<{
                 </section>
 
                 {/* 5. QC & Defects */}
-                <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
-                  <h3 className="text-sm font-black text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                <section className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] p-4 shadow-sm space-y-3">
+                  <h3 className="text-sm font-black text-slate-800 dark:text-[#e3e3e3] flex items-center gap-2">
                     <ClipboardCheck className="w-4 h-4 text-purple-600 dark:text-purple-400" />
                     <span>4. الفرز والجودة والهوالك (لكل مرحلة وقطعة)</span>
                   </h3>
@@ -1341,7 +1341,7 @@ export const UnifiedModelCardsView: React.FC<{
                     <div className="overflow-x-auto">
                       <table className="w-full text-xs">
                         <thead>
-                          <tr className="border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
+                          <tr className="border-b border-slate-200 dark:border-[#3c4043] text-slate-500 dark:text-[#9aa0a6]">
                             <th className="py-2 text-right">مرحلة الفرز</th>
                             <th className="py-2 text-right">القطعة</th>
                             <th className="py-2 text-center">السليم</th>
@@ -1349,7 +1349,7 @@ export const UnifiedModelCardsView: React.FC<{
                             <th className="py-2 text-center">العجز</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
                           {model.routing_mode === 'custom' &&
                           mQc.some((q) => Boolean(q.routing_piece_id || q.routing_piece_name))
                             ? (() => {
@@ -1391,11 +1391,11 @@ export const UnifiedModelCardsView: React.FC<{
                                     row.refCut > 0 ? Math.max(0, row.refCut - (row.good + row.defect)) : 0;
                                   return (
                                     <tr key={key}>
-                                      <td className="py-2 font-bold text-slate-800 dark:text-slate-200">
+                                      <td className="py-2 font-bold text-slate-800 dark:text-[#e3e3e3]">
                                         {QC_STAGE_LABELS[row.stage] || row.stage}
                                         {row.cycle > 1 ? ` (دورة ${fmtInt(row.cycle)})` : ''}
                                       </td>
-                                      <td className="py-2 font-bold text-slate-700 dark:text-slate-300">
+                                      <td className="py-2 font-bold text-slate-700 dark:text-[#c4c7c5]">
                                         {row.pieceLabel}
                                       </td>
                                       <td className="py-2 text-center font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
@@ -1405,7 +1405,7 @@ export const UnifiedModelCardsView: React.FC<{
                                         className={`py-2 text-center font-bold tabular-nums ${
                                           row.defect > 0
                                             ? 'text-rose-600 dark:text-rose-400'
-                                            : 'text-slate-500 dark:text-slate-400'
+                                            : 'text-slate-500 dark:text-[#9aa0a6]'
                                         }`}
                                       >
                                         {fmtInt(row.defect)}
@@ -1450,10 +1450,10 @@ export const UnifiedModelCardsView: React.FC<{
                                       refCut > 0 ? Math.max(0, refCut - (good + defect)) : 0;
                                     return (
                                       <tr key={`${stage}-${part}`}>
-                                        <td className="py-2 font-bold text-slate-800 dark:text-slate-200">
+                                        <td className="py-2 font-bold text-slate-800 dark:text-[#e3e3e3]">
                                           {QC_STAGE_LABELS[stage]}
                                         </td>
-                                        <td className="py-2 text-slate-700 dark:text-slate-300">
+                                        <td className="py-2 text-slate-700 dark:text-[#c4c7c5]">
                                           {getPartLabel(part)}
                                         </td>
                                         <td className="py-2 text-center font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
@@ -1463,7 +1463,7 @@ export const UnifiedModelCardsView: React.FC<{
                                           className={`py-2 text-center font-bold tabular-nums ${
                                             defect > 0
                                               ? 'text-rose-600 dark:text-rose-400'
-                                              : 'text-slate-500 dark:text-slate-400'
+                                              : 'text-slate-500 dark:text-[#9aa0a6]'
                                           }`}
                                         >
                                           {fmtInt(defect)}
@@ -1488,8 +1488,8 @@ export const UnifiedModelCardsView: React.FC<{
                 </section>
 
                 {/* 6. Assembly & Packaging */}
-                <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
-                  <h3 className="text-sm font-black text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                <section className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] p-4 shadow-sm space-y-3">
+                  <h3 className="text-sm font-black text-slate-800 dark:text-[#e3e3e3] flex items-center gap-2">
                     <Package className="w-4 h-4 text-orange-600 dark:text-orange-400" />
                     <span>5. التشطيب والمكواة والتعبئة والدَست</span>
                   </h3>
@@ -1503,18 +1503,18 @@ export const UnifiedModelCardsView: React.FC<{
                         mFin.map((rec) => (
                           <div
                             key={rec.id}
-                            className="rounded-lg bg-white dark:bg-slate-900 border border-purple-100 dark:border-purple-800/50 p-2 space-y-0.5"
+                            className="rounded-lg bg-white dark:bg-[#1e1f20] border border-purple-100 dark:border-purple-800/50 p-2 space-y-0.5"
                           >
-                            <div className="flex justify-between font-bold text-slate-800 dark:text-slate-100">
+                            <div className="flex justify-between font-bold text-slate-800 dark:text-[#e3e3e3]">
                               <span>{rec.piece_label || getPartLabel(rec.part_type)}</span>
                               <span className={rec.is_received ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}>
                                 {rec.is_received ? '✅ مكتمل' : '⏳ قيد التنفيذ'}
                               </span>
                             </div>
-                            <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                            <p className="text-[11px] text-slate-600 dark:text-[#c4c7c5]">
                               الورشة: <strong>{rec.vendor_name || '—'}</strong>
                             </p>
-                            <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                            <p className="text-[10px] font-mono text-slate-500 dark:text-[#9aa0a6]">
                               دخول: {fmtDate(rec.entry_date)} • خروج:{' '}
                               {fmtDate(rec.actual_exit_date || rec.expected_exit_date)}
                             </p>
@@ -1534,18 +1534,18 @@ export const UnifiedModelCardsView: React.FC<{
                         ironingRecs.map((rec) => (
                           <div
                             key={rec.id}
-                            className="rounded-lg bg-white dark:bg-slate-900 border border-rose-100 dark:border-rose-800/50 p-2 space-y-0.5"
+                            className="rounded-lg bg-white dark:bg-[#1e1f20] border border-rose-100 dark:border-rose-800/50 p-2 space-y-0.5"
                           >
-                            <div className="flex justify-between font-bold text-slate-800 dark:text-slate-100">
+                            <div className="flex justify-between font-bold text-slate-800 dark:text-[#e3e3e3]">
                               <span>{rec.part_label || getPartLabel(rec.part_type || 'shirt')}</span>
                               <span className={rec.is_completed ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}>
                                 {rec.is_completed ? '✅ مكتمل' : '⏳ قيد التنفيذ'}
                               </span>
                             </div>
-                            <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                            <p className="text-[11px] text-slate-600 dark:text-[#c4c7c5]">
                               الورشة: <strong>{rec.vendor_name || '—'}</strong>
                             </p>
-                            <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                            <p className="text-[10px] font-mono text-slate-500 dark:text-[#9aa0a6]">
                               دخول: {fmtDate(rec.entry_date)} • خروج:{' '}
                               {fmtDate(rec.actual_exit_date || rec.expected_exit_date)}
                             </p>
@@ -1570,11 +1570,11 @@ export const UnifiedModelCardsView: React.FC<{
                       </div>
                       {packRec ? (
                         <>
-                          <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                          <p className="text-[11px] text-slate-600 dark:text-[#c4c7c5]">
                             الورشة: <strong>{packRec.vendor_name || '—'}</strong> •{' '}
                             {packRec.is_completed ? '✅ مكتملة' : '⏳ قيد التنفيذ'}
                           </p>
-                          <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                          <p className="text-[10px] font-mono text-slate-500 dark:text-[#9aa0a6]">
                             دخول: {fmtDate(packRec.entry_date)} • خروج:{' '}
                             {fmtDate(packRec.actual_exit_date || packRec.expected_exit_date)}
                           </p>
@@ -1598,7 +1598,7 @@ export const UnifiedModelCardsView: React.FC<{
                       </div>
                       {destRec ? (
                         <>
-                          <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                          <p className="text-[11px] text-slate-600 dark:text-[#c4c7c5]">
                             الورشة: <strong>{destRec.vendor_name || '—'}</strong> •{' '}
                             {destRec.is_completed ? '✅ مكتمل' : '⏳ قيد التنفيذ'}
                           </p>
@@ -1618,7 +1618,7 @@ export const UnifiedModelCardsView: React.FC<{
                               {fmtInt(destRec.shortage_pieces || 0)}
                             </span>
                           </p>
-                          <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                          <p className="text-[10px] font-mono text-slate-500 dark:text-[#9aa0a6]">
                             دخول: {fmtDate(destRec.entry_date)} • خروج:{' '}
                             {fmtDate(destRec.actual_exit_date || destRec.expected_exit_date)}
                           </p>
@@ -1631,8 +1631,8 @@ export const UnifiedModelCardsView: React.FC<{
                 </section>
 
                 {/* 7. Packaging Requirements (Photography & Barcode/Card) */}
-                <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
-                  <h3 className="text-sm font-black text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                <section className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] p-4 shadow-sm space-y-3">
+                  <h3 className="text-sm font-black text-slate-800 dark:text-[#e3e3e3] flex items-center gap-2">
                     <Camera className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                     <span>6. متطلبات الأمبالاج (التصوير والباركود / الكارت)</span>
                   </h3>
@@ -1643,10 +1643,10 @@ export const UnifiedModelCardsView: React.FC<{
                           ? 'bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60'
                           : sentPhoto
                           ? 'bg-amber-50/60 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/60'
-                          : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700'
+                          : 'bg-slate-50 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043]'
                       }`}
                     >
-                      <div className="flex items-center justify-between font-black text-slate-900 dark:text-slate-100">
+                      <div className="flex items-center justify-between font-black text-slate-900 dark:text-[#e3e3e3]">
                         <span className="flex items-center gap-1.5">
                           <Camera className="w-4 h-4" /> حالة التصوير
                         </span>
@@ -1658,10 +1658,10 @@ export const UnifiedModelCardsView: React.FC<{
                             : '❌ لم يُصوّر بعد'}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-600 dark:text-slate-300 font-mono">
+                      <p className="text-[11px] text-slate-600 dark:text-[#c4c7c5] font-mono">
                         إرسال: {fmtDate(sentPhoto)} • استلام: {fmtDate(recvPhoto)}
                       </p>
-                      <p className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                      <p className="text-[11px] font-bold text-slate-700 dark:text-[#e3e3e3]">
                         عينات التصوير — مرسل: {fmtInt(mReq?.photography_sent_qty || 0)} • مستلم:{' '}
                         {fmtInt(mReq?.photography_received_qty || 0)} • عجز:{' '}
                         <span
@@ -1682,10 +1682,10 @@ export const UnifiedModelCardsView: React.FC<{
                           ? 'bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60'
                           : sentCards
                           ? 'bg-amber-50/60 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/60'
-                          : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700'
+                          : 'bg-slate-50 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043]'
                       }`}
                     >
-                      <div className="flex items-center justify-between font-black text-slate-900 dark:text-slate-100">
+                      <div className="flex items-center justify-between font-black text-slate-900 dark:text-[#e3e3e3]">
                         <span className="flex items-center gap-1.5">
                           <Tag className="w-4 h-4" /> حالة الباركود والكارت
                         </span>
@@ -1697,10 +1697,10 @@ export const UnifiedModelCardsView: React.FC<{
                             : '❌ لم يُطبع بعد'}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-600 dark:text-slate-300 font-mono">
+                      <p className="text-[11px] text-slate-600 dark:text-[#c4c7c5] font-mono">
                         إرسال لطباعة الكروت: {fmtDate(sentCards)}
                       </p>
-                      <p className="text-[11px] text-slate-600 dark:text-slate-300 font-mono">
+                      <p className="text-[11px] text-slate-600 dark:text-[#c4c7c5] font-mono">
                         استلام الكروت والباركود: {fmtDate(recvCards)}
                       </p>
                     </div>

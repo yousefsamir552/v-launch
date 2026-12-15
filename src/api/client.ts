@@ -147,6 +147,54 @@ export function clearApiEtagCache(): void {
   apiEtagCache.clear();
 }
 
+function deleteCachedEtagsBySuffix(suffixes: string[]): void {
+  if (apiEtagCache.size === 0 || suffixes.length === 0) return;
+  for (const key of Array.from(apiEtagCache.keys())) {
+    if (suffixes.some((suffix) => key.endsWith(`:${suffix}`))) {
+      apiEtagCache.delete(key);
+    }
+  }
+}
+
+function invalidateEtagCacheForMutation(endpoint: string): void {
+  const cleanPath = String(endpoint || '').split('?')[0];
+  if (cleanPath.startsWith('/auth/login') || cleanPath.startsWith('/auth/logout')) {
+    clearApiEtagCache();
+    return;
+  }
+  if (
+    cleanPath.startsWith('/chat/') ||
+    cleanPath.startsWith('/push/') ||
+    cleanPath.startsWith('/audit-logs/client-action/') ||
+    cleanPath.startsWith('/auth/heartbeat/') ||
+    cleanPath.startsWith('/reports/velocity-monitors/') ||
+    cleanPath.startsWith('/upload-image/')
+  ) {
+    return;
+  }
+  if (cleanPath.startsWith('/notifications/')) {
+    deleteCachedEtagsBySuffix(['/notifications/']);
+    return;
+  }
+  if (cleanPath.startsWith('/tasks/personal/')) {
+    deleteCachedEtagsBySuffix(['/tasks/summary/', '/notifications/']);
+    return;
+  }
+  if (cleanPath.startsWith('/hr-') || cleanPath.startsWith('/accounting/')) {
+    deleteCachedEtagsBySuffix(['/tasks/summary/', '/notifications/']);
+    return;
+  }
+  if (cleanPath.startsWith('/branding/')) {
+    deleteCachedEtagsBySuffix(['/branding/', '/state/']);
+    return;
+  }
+  if (cleanPath.startsWith('/settings/custom-icons/')) {
+    deleteCachedEtagsBySuffix(['/settings/custom-icons/']);
+    return;
+  }
+  deleteCachedEtagsBySuffix(['/state/', '/notifications/', '/tasks/summary/']);
+}
+
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
@@ -168,6 +216,7 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   if (!res.ok) {
     if (res.status === 401 && !endpoint.startsWith('/auth/login')) {
       clearCachedPermissions();
+      clearApiEtagCache();
     }
     const errData = await res.json().catch(() => ({}));
     const err = new Error(
@@ -179,7 +228,7 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   }
 
   if (MUTATING_METHODS.has(method)) {
-    apiEtagCache.clear();
+    invalidateEtagCacheForMutation(endpoint);
   }
 
   if (res.status === 204) {
@@ -216,6 +265,7 @@ async function requestWithEtag<T>(endpoint: string): Promise<T> {
   if (!res.ok) {
     if (res.status === 401 && !endpoint.startsWith('/auth/login')) {
       clearCachedPermissions();
+      clearApiEtagCache();
     }
     const errData = await res.json().catch(() => ({}));
     const err = new Error(
@@ -259,6 +309,7 @@ async function requestBlob(endpoint: string): Promise<Blob> {
   if (!res.ok) {
     if (res.status === 401) {
       clearCachedPermissions();
+      clearApiEtagCache();
     }
     throw new Error(await readErrorMessage(res));
   }
@@ -296,10 +347,11 @@ async function requestForm<T>(endpoint: string, form: FormData): Promise<T> {
   if (!res.ok) {
     if (res.status === 401) {
       clearCachedPermissions();
+      clearApiEtagCache();
     }
     throw new Error(await readErrorMessage(res));
   }
-  apiEtagCache.clear();
+  invalidateEtagCacheForMutation(endpoint);
   if (res.status === 204) {
     return {} as T;
   }
@@ -429,7 +481,6 @@ export const api = {
       company_logo_key?: string;
       company_logo_dark_key?: string;
     }>('/branding/logo/', form);
-    apiEtagCache.clear();
     return res;
   },
   deleteBrandingLogo: (variant: 'light' | 'dark' = 'light') =>

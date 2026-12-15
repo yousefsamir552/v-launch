@@ -84,14 +84,14 @@ const PieceProgressRow: React.FC<{
     (!canAccessStage || canAccessStage(navTarget!.permissionSection));
 
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900/95 p-3 space-y-2.5 shadow-2xs">
+    <div className="rounded-xl border border-slate-200 dark:border-[#3c4043]/80 bg-white dark:bg-[#1e1f20]/95 p-3 space-y-2.5 shadow-2xs">
       {/* Row 1: Piece name, current stage/step, cycle, status */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-          <span className="text-xs font-black text-slate-900 dark:text-slate-100">
+          <span className="text-xs font-black text-slate-900 dark:text-[#e3e3e3]">
             {piece.piece_name}
           </span>
-          <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[10px] font-bold border border-slate-200 dark:border-slate-700">
+          <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] text-[10px] font-bold border border-slate-200 dark:border-[#3c4043]">
             {piece.current_step_label || piece.current_stage_label}
           </span>
           {Number(piece.cycle_number || 1) > 1 && (
@@ -123,7 +123,7 @@ const PieceProgressRow: React.FC<{
                   navTarget.passModelId ? modelId : undefined
                 );
               }}
-              className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-[10px] font-bold transition cursor-pointer"
+              className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-[#28292c] hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600 text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] text-[10px] font-bold transition cursor-pointer"
               title={`الانتقال إلى ${navTarget.sectionLabel}`}
             >
               <span>{navTarget.sectionLabel}</span>
@@ -142,7 +142,7 @@ const PieceProgressRow: React.FC<{
             <strong className="font-black">{piece.active_workshop}</strong>
           </span>
           {piece.current_stage_key === 'printing' && (
-            <span className="px-1.5 py-0.5 rounded bg-white/80 dark:bg-slate-900 border border-teal-200 dark:border-teal-800 text-[10px] font-mono">
+            <span className="px-1.5 py-0.5 rounded bg-white/80 dark:bg-[#1e1f20] border border-teal-200 dark:border-teal-800 text-[10px] font-mono">
               دورة {fmtNum(piece.cycle_number || 1)}
             </span>
           )}
@@ -164,30 +164,30 @@ const PieceProgressRow: React.FC<{
 
       {/* Progress Bar & Completed Steps */}
       <div className="space-y-1">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-bold text-slate-500 dark:text-slate-400">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">
           <span>
             أُنجز{' '}
-            <strong className="font-mono text-slate-800 dark:text-slate-200">
+            <strong className="font-mono text-slate-800 dark:text-[#e3e3e3]">
               {fmtNum(completedSteps)}/{fmtNum(piece.total_steps)}
             </strong>{' '}
             • الحالية:{' '}
-            <strong className="font-mono text-slate-800 dark:text-slate-200">
+            <strong className="font-mono text-slate-800 dark:text-[#e3e3e3]">
               {fmtNum(piece.current_step_index)}/{fmtNum(piece.total_steps)}
             </strong>
             {piece.expected_quantity > 0 && (
               <>
                 {' • '}الكمية:{' '}
-                <strong className="font-mono text-slate-800 dark:text-slate-200">
+                <strong className="font-mono text-slate-800 dark:text-[#e3e3e3]">
                   {fmtNum(piece.expected_quantity)}
                 </strong>
               </>
             )}
           </span>
-          <span className="font-mono font-black text-slate-700 dark:text-slate-300">
+          <span className="font-mono font-black text-slate-700 dark:text-[#c4c7c5]">
             {fmtNum(pct)}%
           </span>
         </div>
-        <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+        <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-[#28292c] overflow-hidden">
           <div
             className={`h-full rounded-full transition-all duration-300 ${PROGRESS_BAR_STYLES[piece.status]}`}
             style={{ width: `${pct}%` }}
@@ -206,7 +206,7 @@ const PieceProgressRow: React.FC<{
                   ? 'bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
                   : st.status === 'current'
                   ? 'bg-indigo-600 text-white border-indigo-600 font-black shadow-2xs'
-                  : 'bg-slate-50 dark:bg-slate-800/70 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                  : 'bg-slate-50 dark:bg-[#28292c]/80 text-slate-500 dark:text-[#9aa0a6] border-slate-200 dark:border-[#3c4043]'
               }`}
             >
               <span className="font-mono text-[9px] opacity-80">{fmtNum(st.step_index)}</span>
@@ -234,19 +234,19 @@ export const ModelRoutingLiveTrackerPanel: React.FC<{
 
   return (
     <section
-      className={`bg-white dark:bg-slate-900 rounded-2xl border border-indigo-200/80 dark:border-indigo-800/60 p-4 shadow-sm space-y-3.5 ${className}`}
+      className={`bg-white dark:bg-[#1e1f20] rounded-2xl border border-indigo-200/80 dark:border-indigo-800/60 p-4 shadow-sm space-y-3.5 ${className}`}
       dir="rtl"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-[#3c4043]">
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
             <GitBranch className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">
+            <h3 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
               موقف المجموعات والقطع الفرعية (خط السير الديناميكي)
             </h3>
-            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-[#9aa0a6]">
               تتبع حيّ لكل جروب وكل قطعة فرعية وموقعها الدقيق، الورشة النشطة، وحالة التجميع للمكن
             </p>
           </div>
@@ -267,15 +267,15 @@ export const ModelRoutingLiveTrackerPanel: React.FC<{
           {tracker.groups.map((grp) => (
             <div
               key={grp.group_id}
-              className="rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 p-3 space-y-2.5"
+              className="rounded-xl border border-slate-200 dark:border-[#3c4043]/80 bg-slate-50/70 dark:bg-[#28292c] p-3 space-y-2.5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <Layers className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                  <span className="text-xs font-black text-slate-900 dark:text-slate-100">
+                  <span className="text-xs font-black text-slate-900 dark:text-[#e3e3e3]">
                     {grp.group_name}
                   </span>
-                  <span className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-300 font-mono">
+                  <span className="px-2 py-0.5 rounded-md bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] text-[10px] font-bold text-slate-600 dark:text-[#c4c7c5] font-mono">
                     {fmtNum(grp.pieces.length)} {grp.pieces.length === 1 ? 'قطعة' : 'قطع فرعية'}
                   </span>
                 </div>
@@ -327,7 +327,7 @@ export const ModelRoutingLiveTrackerPanel: React.FC<{
       {/* Standalone Pieces */}
       {tracker.standalone_pieces.length > 0 && (
         <div className="space-y-2">
-          <p className="text-[11px] font-black text-slate-600 dark:text-slate-300">
+          <p className="text-[11px] font-black text-slate-600 dark:text-[#c4c7c5]">
             قطع منفردة (بدون مجموعة):
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -363,7 +363,7 @@ export const ModelRoutingCardGroupsBreakdown: React.FC<{
           <GitBranch className="w-3.5 h-3.5 shrink-0" />
           <span>خط السير ({fmtNum(tracker.total_pieces)} قطعة)</span>
         </span>
-        <span className="px-1.5 py-0.5 rounded-md bg-white/90 dark:bg-slate-900 border border-indigo-200/80 dark:border-indigo-800/60 text-[10px] font-mono font-black text-indigo-700 dark:text-indigo-300">
+        <span className="px-1.5 py-0.5 rounded-md bg-white/90 dark:bg-[#1e1f20] border border-indigo-200/80 dark:border-indigo-800/60 text-[10px] font-mono font-black text-indigo-700 dark:text-indigo-300">
           {fmtNum(tracker.overall_progress_pct)}%
         </span>
       </div>
@@ -372,10 +372,10 @@ export const ModelRoutingCardGroupsBreakdown: React.FC<{
       {tracker.groups.map((grp) => (
         <div
           key={grp.group_id}
-          className="rounded-lg bg-white/85 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-700/80 p-2 space-y-1.5"
+          className="rounded-lg bg-white/85 dark:bg-[#1e1f20]/90 border border-slate-200/80 dark:border-[#3c4043]/80 p-2 space-y-1.5"
         >
           <div className="flex flex-wrap items-center justify-between gap-1 text-[10px]">
-            <span className="font-black text-slate-800 dark:text-slate-100 flex items-center gap-1">
+            <span className="font-black text-slate-800 dark:text-[#e3e3e3] flex items-center gap-1">
               <Layers className="w-3 h-3 text-indigo-500 shrink-0" />
               <span>{grp.group_name}</span>
             </span>
@@ -394,10 +394,10 @@ export const ModelRoutingCardGroupsBreakdown: React.FC<{
             {grp.pieces.map((pc) => (
               <div
                 key={pc.piece_id}
-                className="flex flex-wrap items-center justify-between gap-1.5 text-[10px] px-2 py-1 rounded-md bg-slate-50 dark:bg-slate-800/80 border border-slate-100 dark:border-slate-700/60"
+                className="flex flex-wrap items-center justify-between gap-1.5 text-[10px] px-2 py-1 rounded-md bg-slate-50 dark:bg-[#28292c] border border-slate-100 dark:border-[#3c4043]/60"
               >
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="font-black text-slate-900 dark:text-slate-100 truncate">
+                  <span className="font-black text-slate-900 dark:text-[#e3e3e3] truncate">
                     {pc.piece_name}
                   </span>
                   {pc.active_workshop && (
@@ -421,7 +421,7 @@ export const ModelRoutingCardGroupsBreakdown: React.FC<{
                       ⏳
                     </span>
                   )}
-                  <span className="font-mono text-[9px] font-bold text-slate-500 dark:text-slate-400">
+                  <span className="font-mono text-[9px] font-bold text-slate-500 dark:text-[#9aa0a6]">
                     {fmtNum(pc.current_step_index)}/{fmtNum(pc.total_steps)}
                   </span>
                 </div>
@@ -437,9 +437,9 @@ export const ModelRoutingCardGroupsBreakdown: React.FC<{
           {tracker.standalone_pieces.map((pc) => (
             <div
               key={pc.piece_id}
-              className="flex flex-wrap items-center justify-between gap-1.5 text-[10px] px-2 py-1 rounded-lg bg-white/85 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-700/80"
+              className="flex flex-wrap items-center justify-between gap-1.5 text-[10px] px-2 py-1 rounded-lg bg-white/85 dark:bg-[#1e1f20]/90 border border-slate-200/80 dark:border-[#3c4043]/80"
             >
-              <span className="font-black text-slate-900 dark:text-slate-100 truncate">
+              <span className="font-black text-slate-900 dark:text-[#e3e3e3] truncate">
                 {pc.piece_name}
               </span>
               <div className="flex items-center gap-1 shrink-0">
@@ -449,7 +449,7 @@ export const ModelRoutingCardGroupsBreakdown: React.FC<{
                   {pc.current_stage_label}
                   {pc.cycle_number > 1 ? ` د${fmtNum(pc.cycle_number)}` : ''}
                 </span>
-                <span className="font-mono text-[9px] font-bold text-slate-500 dark:text-slate-400">
+                <span className="font-mono text-[9px] font-bold text-slate-500 dark:text-[#9aa0a6]">
                   {fmtNum(pc.current_step_index)}/{fmtNum(pc.total_steps)}
                 </span>
               </div>
@@ -503,7 +503,7 @@ export const ModelRoutingCompactCardStrip: React.FC<{
           <button
             type="button"
             onClick={() => onOpenDetails(model)}
-            className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 text-[10px] font-black cursor-pointer"
+            className="px-2 py-0.5 rounded-md bg-white dark:bg-[#1e1f20] border border-indigo-200 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 text-[10px] font-black cursor-pointer"
           >
             +{fmtNum(tracker.pieces.length - 4)} أخرى
           </button>
@@ -520,27 +520,27 @@ export const ModelRoutingTrackerModal: React.FC<{
   if (!model) return null;
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/65 dark:bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-50 bg-slate-900/65 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="bg-slate-50 dark:bg-slate-950 rounded-2xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-150"
+        className="bg-slate-50 dark:bg-[#131314] rounded-2xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 dark:border-[#3c4043] animate-in fade-in zoom-in-95 duration-150"
         dir="rtl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-3.5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+        <div className="px-5 py-3.5 bg-white dark:bg-[#1e1f20] border-b border-slate-200 dark:border-[#3c4043] flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
-            <h3 className="text-sm font-black text-slate-900 dark:text-slate-100 truncate">
+            <h3 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3] truncate">
               موديل {model.model_code} — تتبع خط السير الديناميكي
             </h3>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold truncate">
+            <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6] font-semibold truncate">
               {model.model_type || 'ملابس جاهزة'} • {model.status}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer"
+            className="p-1.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>

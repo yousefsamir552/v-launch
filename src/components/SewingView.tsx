@@ -997,7 +997,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
     if (!expectedDateStr) return null;
     if (status === 'تم الاستلام') {
       return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5]">
           <CheckCircle className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
           تم الاستلام بالفرز
         </span>
@@ -1035,8 +1035,8 @@ export const SewingView: React.FC<SewingViewProps> = ({
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-        <Calendar className="w-3 h-3 text-slate-400 dark:text-slate-500" />
+      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#c4c7c5]">
+        <Calendar className="w-3 h-3 text-slate-400 dark:text-[#9aa0a6]" />
         متبقي {diffDays} أيام ({expectedDateStr})
       </span>
     );
@@ -1053,11 +1053,11 @@ export const SewingView: React.FC<SewingViewProps> = ({
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
+            <h2 className="text-2xl font-black text-slate-900 dark:text-[#e3e3e3] tracking-tight flex items-center gap-2">
               <Scissors className="w-7 h-7 text-indigo-600 dark:text-indigo-400 shrink-0" />
               <span>قسم المكن وخطوط الخياطة</span>
             </h2>
-            <p className="text-slate-600 dark:text-slate-400 text-sm mt-0.5">
+            <p className="text-slate-600 dark:text-[#9aa0a6] text-sm mt-0.5">
               مسارات مستقلة لخياطة التيشرت والبنطلون، تحديد ورش ومواعيد استلام منفصلة لكل قطعة، وطباعة أوراق التشغيل بأبعاد صور كاملة بدون أي قص.
             </p>
           </div>
@@ -1074,25 +1074,25 @@ export const SewingView: React.FC<SewingViewProps> = ({
         </div>
 
         {/* Search & Piece Filter Bar */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 shadow-sm flex flex-wrap items-center gap-3">
+        <div className="bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl p-3 shadow-sm flex flex-wrap items-center gap-3">
           <div className="relative flex-1 min-w-[220px]">
-            <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute start-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-400 dark:text-[#9aa0a6] absolute start-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="بحث برقم الموديل أو اسم الورشة..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full ps-9 pe-4 py-2 bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition shadow-xs"
+              className="w-full ps-9 pe-4 py-2 bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] rounded-xl text-xs font-semibold text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition shadow-xs"
             />
           </div>
 
-          <div className="flex items-center bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200 dark:border-slate-700 shrink-0">
+          <div className="flex items-center bg-slate-100 dark:bg-[#28292c] p-1 rounded-xl border border-slate-200 dark:border-[#3c4043] shrink-0">
             <button
               onClick={() => setPieceFilter('all')}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                 pieceFilter === 'all'
-                  ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  ? 'bg-white dark:bg-[#1e1f20] text-indigo-700 dark:text-indigo-300 shadow-xs'
+                  : 'text-slate-600 dark:text-[#9aa0a6] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
               }`}
             >
               الكل
@@ -1102,7 +1102,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                 pieceFilter === 'shirt'
                   ? 'bg-indigo-600 text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  : 'text-slate-600 dark:text-[#9aa0a6] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
               }`}
             >
               تيشرت
@@ -1112,7 +1112,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                 pieceFilter === 'pants'
                   ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  : 'text-slate-600 dark:text-[#9aa0a6] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
               }`}
             >
               بنطلون
@@ -1153,10 +1153,10 @@ export const SewingView: React.FC<SewingViewProps> = ({
 
       {/* Top Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
+        <div className="bg-white dark:bg-[#1e1f20] p-5 rounded-2xl border border-slate-200 dark:border-[#3c4043] shadow-sm flex items-center justify-between">
           <div>
-            <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">قطع جاهزة للمكن</p>
-            <h3 className="text-2xl font-black text-slate-900 dark:text-slate-100">{readyPartCards.length}</h3>
+            <p className="text-xs font-bold text-slate-500 dark:text-[#9aa0a6] mb-1">قطع جاهزة للمكن</p>
+            <h3 className="text-2xl font-black text-slate-900 dark:text-[#e3e3e3]">{readyPartCards.length}</h3>
             <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-1 inline-block">
               {readyModels.length} موديل — كل قطعة مسار عمل مستقل
             </span>
@@ -1166,10 +1166,10 @@ export const SewingView: React.FC<SewingViewProps> = ({
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
+        <div className="bg-white dark:bg-[#1e1f20] p-5 rounded-2xl border border-slate-200 dark:border-[#3c4043] shadow-sm flex items-center justify-between">
           <div>
-            <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">تشغيلات قيد الخياطة</p>
-            <h3 className="text-2xl font-black text-slate-900 dark:text-slate-100">{activeDispatches.length}</h3>
+            <p className="text-xs font-bold text-slate-500 dark:text-[#9aa0a6] mb-1">تشغيلات قيد الخياطة</p>
+            <h3 className="text-2xl font-black text-slate-900 dark:text-[#e3e3e3]">{activeDispatches.length}</h3>
             <span className="text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold mt-1 inline-block">تشغيلة بورش الخياطة</span>
           </div>
           <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
@@ -1177,23 +1177,23 @@ export const SewingView: React.FC<SewingViewProps> = ({
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
+        <div className="bg-white dark:bg-[#1e1f20] p-5 rounded-2xl border border-slate-200 dark:border-[#3c4043] shadow-sm flex items-center justify-between">
           <div>
-            <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">إجمالي القطع بالمكن</p>
-            <h3 className="text-2xl font-black text-slate-900 dark:text-slate-100">
+            <p className="text-xs font-bold text-slate-500 dark:text-[#9aa0a6] mb-1">إجمالي القطع بالمكن</p>
+            <h3 className="text-2xl font-black text-slate-900 dark:text-[#e3e3e3]">
               {activeDispatches.reduce((acc, d) => acc + getRemainingPieces(d), 0).toLocaleString('en-US')}
             </h3>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-1 inline-block">قطعة متبقية بالورش</span>
+            <span className="text-[11px] text-slate-500 dark:text-[#9aa0a6] font-semibold mt-1 inline-block">قطعة متبقية بالورش</span>
           </div>
           <div className="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center">
             <Shirt className="w-6 h-6" />
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
+        <div className="bg-white dark:bg-[#1e1f20] p-5 rounded-2xl border border-slate-200 dark:border-[#3c4043] shadow-sm flex items-center justify-between">
           <div>
-            <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">المحطة التالية بعد الاستلام</p>
-            <h3 className="text-lg font-black text-slate-900 dark:text-slate-100">العد بعد المكن</h3>
+            <p className="text-xs font-bold text-slate-500 dark:text-[#9aa0a6] mb-1">المحطة التالية بعد الاستلام</p>
+            <h3 className="text-lg font-black text-slate-900 dark:text-[#e3e3e3]">العد بعد المكن</h3>
             <span className="text-[11px] text-purple-600 dark:text-purple-400 font-semibold mt-1 inline-block">الفرز والكنترول QC</span>
           </div>
           <div className="w-12 h-12 rounded-2xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 flex items-center justify-center">
@@ -1204,18 +1204,18 @@ export const SewingView: React.FC<SewingViewProps> = ({
 
       {/* SECTION 1: Ready Models — hidden exclusively when viewing previous/completed models */}
       {!effectiveShowCompleted && (
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 shadow-sm space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+      <div className="bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl p-5 sm:p-6 shadow-sm space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-[#3c4043]">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="px-3 py-1 rounded-full text-xs font-black bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60">
                 القطع الجاهزة للمكن ({filteredReadyPartCards.length}) — بطاقة مستقلة لكل قطعة (تيشرت / بنطلون / جاكيت)
               </span>
-              <span className="text-slate-500 dark:text-slate-400 text-xs">
+              <span className="text-slate-500 dark:text-[#9aa0a6] text-xs">
                 (استقلالية كاملة لكل قطعة في تحديد اسم ورشة المكن وتاريخ الاستلام المتوقع)
               </span>
             </div>
-            <h3 className="text-base font-black text-slate-900 dark:text-slate-100 mt-1.5">
+            <h3 className="text-base font-black text-slate-900 dark:text-[#e3e3e3] mt-1.5">
               اختر خط القطعة (تيشرت أو بنطلون) لتسجيل خروجه إلى ورشة الخياطة الخاصة به
             </h3>
           </div>
@@ -1276,7 +1276,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
               .map((item) => (
               <div
                 key={item.id}
-                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/50 rounded-2xl p-4 flex flex-col justify-between transition group shadow-sm"
+                className="bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] hover:border-indigo-300 dark:hover:border-indigo-500/50 rounded-2xl p-4 flex flex-col justify-between transition group shadow-sm"
               >
                 <div>
                   {/* Top Bar with Badge */}
@@ -1288,7 +1288,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
                       {accessories.some((a) => a.model_id === item.model.id) && (
                         <button
                           onClick={() => handlePrintAccessoryPermit(item.model.id)}
-                          className="p-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition cursor-pointer"
+                          className="p-1.5 rounded-lg bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] transition cursor-pointer"
                           title="طباعة إذن صرف إكسسوارات الموديل (A4)"
                         >
                           <ClipboardList className="w-3.5 h-3.5" />
@@ -1296,7 +1296,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
                       )}
                       <button
                         onClick={() => setPrintTarget({ modelId: item.model.id, tab: item.pieceType })}
-                        className="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 transition text-xs cursor-pointer flex items-center gap-1"
+                        className="px-2 py-1 rounded-lg bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] transition text-xs cursor-pointer flex items-center gap-1"
                         title="طباعة ورقة التشغيل الفردية لهذه القطعة"
                       >
                         <Printer className="w-3.5 h-3.5" />
@@ -1317,7 +1317,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
 
                   {/* Thumbnail and Info */}
                   <div className="flex items-center gap-3 mb-3">
-                    <div className="w-14 h-14 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 p-1 shrink-0 overflow-hidden flex items-center justify-center">
+                    <div className="w-14 h-14 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] p-1 shrink-0 overflow-hidden flex items-center justify-center">
                       <ZoomableImage
                         src={item.model.image}
                         alt={item.model.model_code}
@@ -1326,15 +1326,15 @@ export const SewingView: React.FC<SewingViewProps> = ({
                       />
                     </div>
                     <div className="min-w-0 flex-grow">
-                      <h4 className="font-black text-sm text-slate-900 dark:text-slate-100 truncate">
+                      <h4 className="font-black text-sm text-slate-900 dark:text-[#e3e3e3] truncate">
                         موديل: {item.model.model_code}
                       </h4>
                       {item.model.model_type && (
-                        <span className="inline-block mt-0.5 px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 truncate max-w-full">
+                        <span className="inline-block mt-0.5 px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] border border-slate-200 dark:border-[#3c4043] truncate max-w-full">
                           {item.model.model_type}
                         </span>
                       )}
-                      <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
+                      <p className="text-xs text-slate-600 dark:text-[#9aa0a6] mt-1">
                         العدد الجاهز:{' '}
                         <strong className="text-indigo-700 dark:text-indigo-400 font-black tabular-nums">
                           {item.pieces.toLocaleString('en-US')} ق
@@ -1344,8 +1344,8 @@ export const SewingView: React.FC<SewingViewProps> = ({
                   </div>
 
                   {/* Ready Status Info */}
-                  <div className="bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 mb-3 text-xs space-y-1">
-                    <div className="text-slate-600 dark:text-slate-300 text-[11px] flex items-center gap-1.5">
+                  <div className="bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] rounded-xl p-2.5 mb-3 text-xs space-y-1">
+                    <div className="text-slate-600 dark:text-[#c4c7c5] text-[11px] flex items-center gap-1.5">
                       <Clock className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
                       <span>بانتظار تحديد ورشة {item.pieceLabel} للتسليم</span>
                     </div>
@@ -1353,7 +1353,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
                 </div>
 
                 {/* Actions: Dispatch ONLY — post-dispatch actions live exclusively in the active dispatches table below */}
-                <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+                <div className="pt-3 border-t border-slate-100 dark:border-[#3c4043]">
                   <button
                     onClick={() => openDispatchModal(item.model, item.pieceType, item.routingUnit)}
                     className={`w-full py-2 px-3 rounded-xl font-black text-xs transition flex items-center justify-center gap-1.5 shadow-xs cursor-pointer ${
@@ -1367,8 +1367,8 @@ export const SewingView: React.FC<SewingViewProps> = ({
               </div>
             ))
           ) : (
-            <div className="col-span-full rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/30 p-8 text-center">
-              <p className="text-slate-500 dark:text-slate-400 text-xs font-semibold">
+            <div className="col-span-full rounded-2xl border border-dashed border-slate-300 dark:border-[#3c4043] bg-slate-50/50 dark:bg-[#28292c]/40 p-8 text-center">
+              <p className="text-slate-500 dark:text-[#9aa0a6] text-xs font-semibold">
                 لا توجد قطع بانتظار الإرسال إلى ورش المكن حالياً. كل القطع إما بالورش (بالجدول أدناه) أو بمراحل أخرى.
               </p>
             </div>
@@ -1377,13 +1377,13 @@ export const SewingView: React.FC<SewingViewProps> = ({
 
         {/* Compact Waiting Groups Section (Dynamic Routing Convergence) */}
         {waitingSewingGroups.length > 0 && (
-          <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+          <div className="mt-4 pt-4 border-t border-slate-100 dark:border-[#3c4043] space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <h4 className="text-xs font-black text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
                 <Clock className="w-4 h-4 text-amber-500 shrink-0" />
                 <span>مجموعات بانتظار اكتمال أجزائها للمكن ({waitingSewingGroups.length})</span>
               </h4>
-              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+              <span className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">
                 لا يظهر كارت المجموعة في المكن إلا بعد وصول جميع أجزائها
               </span>
             </div>
@@ -1394,7 +1394,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
                   className="rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/60 dark:bg-amber-950/25 px-3.5 py-2.5 text-xs flex flex-col gap-1.5"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-black text-slate-900 dark:text-slate-100">
+                    <span className="font-black text-slate-900 dark:text-[#e3e3e3]">
                       موديل {wm.model_code} — <span className="text-indigo-700 dark:text-indigo-300">{group.name}</span>
                     </span>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-700">
@@ -1413,7 +1413,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
                     {group.pending_pieces.map((pp) => (
                       <span
                         key={pp.piece_id}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 font-bold"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white dark:bg-[#1e1f20] text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 font-bold"
                       >
                         ⏳ {pp.name} في {pp.current_step_label}
                       </span>
@@ -1429,13 +1429,13 @@ export const SewingView: React.FC<SewingViewProps> = ({
 
       {/* SECTION 1.b: Ended parts (exclusive view when "الموديلات السابقة" is ON) */}
       {effectiveShowCompleted && (
-        <div className="bg-slate-50/70 dark:bg-slate-900/60 rounded-2xl p-6 border-2 border-dashed border-slate-300 dark:border-slate-700 shadow-xs space-y-4">
+        <div className="bg-slate-50/70 dark:bg-[#1e1f20]/60 rounded-2xl p-6 border-2 border-dashed border-slate-300 dark:border-[#3c4043] shadow-xs space-y-4">
           <div className="flex items-center justify-between gap-3">
-            <h3 className="font-extrabold text-slate-800 dark:text-slate-200 text-sm flex items-center gap-2">
-              <Layers className="w-4 h-4 text-slate-500 dark:text-slate-400" />
+            <h3 className="font-extrabold text-slate-800 dark:text-[#e3e3e3] text-sm flex items-center gap-2">
+              <Layers className="w-4 h-4 text-slate-500 dark:text-[#9aa0a6]" />
               <span>الموديلات السابقة / المنتهية من قسم المكن ({filteredEndedPartCards.length}):</span>
             </h3>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-normal">
+            <span className="text-[11px] text-slate-500 dark:text-[#9aa0a6] font-normal">
               (تم تحويلها مسبقاً — إعادة الإرسال معطلة)
             </span>
           </div>
@@ -1449,15 +1449,15 @@ export const SewingView: React.FC<SewingViewProps> = ({
                   return (
                     <div
                       key={`${m.id}-${customLabel || part}-${idx}`}
-                      className="bg-white dark:bg-slate-900 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 p-4 flex flex-col gap-3 shadow-xs"
+                      className="bg-white dark:bg-[#1e1f20] rounded-2xl border-2 border-dashed border-slate-300 dark:border-[#3c4043] p-4 flex flex-col gap-3 shadow-xs"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-600 dark:bg-slate-700 text-white">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-600 dark:bg-[#323438] text-white">
                           {customLabel ? `🔗 ${customLabel}` : `${PART_EMOJI[part]} ${getPartLabel(part)}`}
                         </span>
                         <button
                           onClick={() => setPrintTarget({ modelId: m.id, tab: part })}
-                          className="p-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition cursor-pointer"
+                          className="p-1.5 rounded-lg bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] transition cursor-pointer"
                           title="طباعة ورقة التشغيل الفردية لهذه القطعة"
                         >
                           <Printer className="w-3.5 h-3.5" />
@@ -1465,7 +1465,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
                       </div>
 
                       <div className="flex items-center gap-3">
-                        <div className="w-12 h-12 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 p-1 shrink-0 overflow-hidden flex items-center justify-center">
+                        <div className="w-12 h-12 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] p-1 shrink-0 overflow-hidden flex items-center justify-center">
                           <ZoomableImage
                             src={m.image}
                             alt={m.model_code}
@@ -1474,12 +1474,12 @@ export const SewingView: React.FC<SewingViewProps> = ({
                           />
                         </div>
                         <div className="min-w-0 flex-grow">
-                          <h4 className="font-black text-sm text-slate-800 dark:text-slate-200 truncate">
+                          <h4 className="font-black text-sm text-slate-800 dark:text-[#e3e3e3] truncate">
                             موديل: {m.model_code}
                           </h4>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6]">
                             المرحلة الحالية:{' '}
-                            <strong className="text-slate-700 dark:text-slate-200">
+                            <strong className="text-slate-700 dark:text-[#e3e3e3]">
                               {stageTitle}
                             </strong>
                           </p>
@@ -1488,7 +1488,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
 
                       <EndedModelBadge currentStage={stageTitle} />
 
-                      <div className="w-full py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 font-bold text-[11px] text-center cursor-not-allowed">
+                      <div className="w-full py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#9aa0a6] border border-slate-200 dark:border-[#3c4043] font-bold text-[11px] text-center cursor-not-allowed">
                         <span>🔒 تم الانتهاء وخرج بالفعل من هذه المرحلة</span>
                         <Lock className="w-3.5 h-3.5 inline ms-1" />
                       </div>
@@ -1497,7 +1497,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
                 })}
             </div>
           ) : (
-            <p className="text-center text-slate-500 dark:text-slate-400 text-xs py-4">
+            <p className="text-center text-slate-500 dark:text-[#9aa0a6] text-xs py-4">
               لا توجد قطع منتهية من قسم المكن حالياً.
             </p>
           )}
@@ -1505,18 +1505,18 @@ export const SewingView: React.FC<SewingViewProps> = ({
       )}
 
       {/* SECTION 2: Sewing Dispatches Table (Active vs Previous exclusively) */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-        <div className="p-6 border-b border-slate-200 dark:border-slate-800 space-y-3">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] shadow-sm overflow-hidden">
+        <div className="p-6 border-b border-slate-200 dark:border-[#3c4043] space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <Truck className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-              <h3 className="font-extrabold text-base text-slate-900 dark:text-slate-100">
+              <h3 className="font-extrabold text-base text-slate-900 dark:text-[#e3e3e3]">
                 {effectiveShowCompleted
                   ? 'سجل تشغيلات المكن السابقة (المستلمة)'
                   : 'سجل تشغيلات ورش المكن النشطة'}
               </h3>
             </div>
-            <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
+            <span className="text-xs text-slate-500 dark:text-[#9aa0a6] font-semibold">
               المعروض: {toLatinDigits(opsFilteredDispatches.length)} من {toLatinDigits(visibleDispatches.length)}
             </span>
           </div>
@@ -1535,7 +1535,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
 
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-start">
-            <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-700">
+            <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] font-bold border-b border-slate-200 dark:border-[#3c4043]">
               <tr>
                 <th className="px-6 py-3.5">الموديل وصورته</th>
                 <th className="px-6 py-3.5 text-center">القطعة المستهدفة</th>
@@ -1553,7 +1553,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
                 <th className="px-6 py-3.5 text-center">الإجراءات</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
               {opsFilteredDispatches.length > 0 ? (
                 opsFilteredDispatches.map((disp) => {
                   const m = models.find((model) => model.id === disp.model_id);
@@ -1565,11 +1565,11 @@ export const SewingView: React.FC<SewingViewProps> = ({
                     totalPieces > 0 ? Math.min(100, Math.round((receivedPieces / totalPieces) * 100)) : 0;
 
                   return (
-                    <tr key={disp.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition">
-                      <td className="px-6 py-4 font-bold text-slate-900 dark:text-slate-100">
+                    <tr key={disp.id} className="hover:bg-slate-50/80 dark:hover:bg-[#28292c]/70 transition">
+                      <td className="px-6 py-4 font-bold text-slate-900 dark:text-[#e3e3e3]">
                         <div className="flex items-center gap-3">
                           {m && (
-                            <div className="w-12 h-12 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-1 shrink-0 flex items-center justify-center overflow-hidden">
+                            <div className="w-12 h-12 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-1 shrink-0 flex items-center justify-center overflow-hidden">
                               <ZoomableImage
                                 src={m.image}
                                 alt={m.model_code}
@@ -1579,8 +1579,8 @@ export const SewingView: React.FC<SewingViewProps> = ({
                             </div>
                           )}
                           <div>
-                            <span className="block text-slate-900 dark:text-slate-100 font-extrabold text-sm">{m?.model_code || '—'}</span>
-                            <span className="text-[11px] text-slate-500 dark:text-slate-400">{m?.model_type || 'ملابس جاهزة'}</span>
+                            <span className="block text-slate-900 dark:text-[#e3e3e3] font-extrabold text-sm">{m?.model_code || '—'}</span>
+                            <span className="text-[11px] text-slate-500 dark:text-[#9aa0a6]">{m?.model_type || 'ملابس جاهزة'}</span>
                             {m?.entered_sewing_without_accessories_confirmation && !m?.accessories_ready_for_sewing && (
                               <span
                                 title={`دخل بدون تأكيد الإكسسوارات${
@@ -1621,29 +1621,29 @@ export const SewingView: React.FC<SewingViewProps> = ({
                         </div>
                       </td>
 
-                      <td className="px-6 py-4 font-extrabold text-slate-800 dark:text-slate-200">
+                      <td className="px-6 py-4 font-extrabold text-slate-800 dark:text-[#e3e3e3]">
                         <div className="flex items-center gap-1.5">
                           <Scissors className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                           <span>{disp.workshop_name}</span>
                         </div>
                         {disp.notes && (
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 font-normal mt-0.5 max-w-xs truncate">
+                          <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6] font-normal mt-0.5 max-w-xs truncate">
                             {disp.notes}
                           </p>
                         )}
                       </td>
 
-                      <td className="px-6 py-4 text-center font-black text-slate-900 dark:text-slate-100 text-sm">
+                      <td className="px-6 py-4 text-center font-black text-slate-900 dark:text-[#e3e3e3] text-sm">
                         <div>{totalPieces.toLocaleString('en-US')} ق</div>
                         <div className="mt-1.5 w-28 mx-auto">
-                          <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                          <div className="h-1.5 rounded-full bg-slate-200 dark:bg-[#323438] overflow-hidden">
                             <div
                               className={`h-full rounded-full ${
                                 remainingPieces === 0
                                   ? 'bg-emerald-600'
                                   : receivedPieces > 0
                                     ? 'bg-amber-500'
-                                    : 'bg-slate-300 dark:bg-slate-600'
+                                    : 'bg-slate-300 dark:bg-[#3c4043]'
                               }`}
                               style={{ width: `${progressPct}%` }}
                             />
@@ -1652,7 +1652,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
                             <span className="text-emerald-700 dark:text-emerald-400">
                               مستلم {receivedPieces.toLocaleString('en-US')}
                             </span>
-                            <span className={remainingPieces > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-slate-400 dark:text-slate-500'}>
+                            <span className={remainingPieces > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-slate-400 dark:text-[#9aa0a6]'}>
                               متبقي {remainingPieces.toLocaleString('en-US')}
                             </span>
                           </div>
@@ -1667,7 +1667,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
 
                       {canViewSewingPrices() && (
                         <>
-                          <td className="px-6 py-4 text-center font-mono font-bold text-slate-700 dark:text-slate-300">
+                          <td className="px-6 py-4 text-center font-mono font-bold text-slate-700 dark:text-[#c4c7c5]">
                             {disp.cost_per_piece ? `${disp.cost_per_piece} ج.م` : '—'}
                           </td>
                           <td className="px-6 py-4 text-center font-mono font-black text-emerald-700 dark:text-emerald-400">
@@ -1678,11 +1678,11 @@ export const SewingView: React.FC<SewingViewProps> = ({
                         </>
                       )}
 
-                      <td className="px-6 py-4 text-center text-slate-500 dark:text-slate-400 font-mono text-[11px]">
+                      <td className="px-6 py-4 text-center text-slate-500 dark:text-[#9aa0a6] font-mono text-[11px]">
                         {disp.dispatched_at}
                       </td>
 
-                      <td className="px-6 py-4 text-center font-mono font-bold text-slate-800 dark:text-slate-200">
+                      <td className="px-6 py-4 text-center font-mono font-bold text-slate-800 dark:text-[#e3e3e3]">
                         <div>{disp.expected_delivery_date || 'غير محدد'}</div>
                         {disp.received_at && (
                           <div className="mt-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
@@ -1730,7 +1730,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
                               onClick={() =>
                                 setPrintTarget({ modelId: m.id, tab: disp.piece_type || 'shirt' })
                               }
-                              className="p-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 transition cursor-pointer"
+                              className="p-1.5 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] transition cursor-pointer"
                               title="طباعة ورقة التشغيل الخاصة بهذه القطعة"
                             >
                               <Printer className="w-4 h-4" />
@@ -1777,7 +1777,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
                 })
               ) : (
                 <tr>
-                  <td colSpan={canViewSewingPrices() ? 10 : 8} className="px-6 py-8 text-center text-slate-400 dark:text-slate-500">
+                  <td colSpan={canViewSewingPrices() ? 10 : 8} className="px-6 py-8 text-center text-slate-400 dark:text-[#9aa0a6]">
                     لا توجد تشغيلات مسجلة تطابق البحث المحدد.
                   </td>
                 </tr>
@@ -1789,9 +1789,9 @@ export const SewingView: React.FC<SewingViewProps> = ({
 
       {/* DISPATCH TO SEWING MODAL */}
       {showDispatchModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl w-[95vw] sm:w-full max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+          <div className="bg-white dark:bg-[#1e1f20] rounded-2xl w-[95vw] sm:w-full max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-[#3c4043] animate-in fade-in zoom-in-95">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-[#3c4043]">
               <div className="flex items-center gap-2.5">
                 <div className={`w-9 h-9 rounded-2xl flex items-center justify-center text-white font-bold ${
                   PART_CARD_STYLES[dispatchPieceType]?.badgeColor || 'bg-indigo-600'
@@ -1799,17 +1799,17 @@ export const SewingView: React.FC<SewingViewProps> = ({
                   <Scissors className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-black text-slate-900 dark:text-slate-100 text-base">
+                  <h3 className="font-black text-slate-900 dark:text-[#e3e3e3] text-base">
                     تسجيل خروج لورشة الخياطة — [{dispatchPieceLabel}]
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
                     تحديد اسم ورشة المكن وتاريخ الاستلام المتوقع المستهدف
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setShowDispatchModal(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 hover:text-slate-700 dark:hover:text-slate-200 flex items-center justify-center cursor-pointer transition"
+                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6] hover:bg-slate-200 dark:hover:bg-[#323438] hover:text-slate-700 dark:hover:text-[#e3e3e3] flex items-center justify-center cursor-pointer transition"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1818,7 +1818,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
             <form onSubmit={handleSubmitDispatch} className="space-y-4 mt-4">
               {/* Piece Selection toggle inside modal */}
               <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                   {dispatchRoutingUnit
                     ? dispatchRoutingUnit.unit_type === 'group'
                       ? 'المجموعة المجمّعة المستهدفة للخياطة'
@@ -1868,7 +1868,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
                         className={`py-2 px-3 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
                           dispatchPieceType === part
                             ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300 ring-2 ring-indigo-500/20'
-                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
+                            : 'border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] hover:bg-slate-50 dark:hover:bg-[#323438]'
                         }`}
                       >
                         <Shirt className="w-4 h-4" />
@@ -1884,7 +1884,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
 
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1">
-                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300">
+                  <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5]">
                     اسم ورشة المكن / الخياطة *
                   </label>
                   {selectedSewingWorkshop &&
@@ -1913,7 +1913,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
                   required
                   value={workshopSelection}
                   onChange={(e) => setWorkshopSelection(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-hidden"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-xs font-bold bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-hidden"
                 >
                   <option value="">— اختر ورشة المكن / الخياطة —</option>
                   {sewingWorkshops.map((w) => (
@@ -1930,7 +1930,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
                     placeholder="اكتب اسم ورشة المكن / الخياطة يدوياً"
                     value={customWorkshopName}
                     onChange={(e) => setCustomWorkshopName(e.target.value)}
-                    className="mt-2 w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs font-bold focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-hidden"
+                    className="mt-2 w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] text-xs font-bold focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-hidden"
                   />
                 )}
                 {sewingWorkshops.length === 0 && (
@@ -1942,21 +1942,21 @@ export const SewingView: React.FC<SewingViewProps> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">عدد القطع المسلمة *</label>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">عدد القطع المسلمة *</label>
                   <input
                     type="number"
                     required
                     min={1}
                     value={piecesCount}
                     onChange={(e) => setPiecesCount(parseInt(e.target.value) || 0)}
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 text-xs text-center font-bold focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-hidden"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] text-xs text-center font-bold focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-hidden"
                   />
                   {selectedDispatchLimits.partCut > 0 && (
                     <p
                       className={`mt-1 text-[10px] font-bold ${
                         selectedDispatchLimits.alreadySent + piecesCount > selectedDispatchLimits.partCut
                           ? 'text-amber-700 dark:text-amber-400'
-                          : 'text-slate-500 dark:text-slate-400'
+                          : 'text-slate-500 dark:text-[#9aa0a6]'
                       }`}
                     >
                       المتاح من المقصوص: {selectedDispatchLimits.available.toLocaleString('en-US')} /{' '}
@@ -1973,7 +1973,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                  <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                     تاريخ الاستلام المتوقع من الورشة *
                   </label>
                   <input
@@ -1981,7 +1981,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
                     required
                     value={expectedDeliveryDate}
                     onChange={(e) => setExpectedDeliveryDate(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 text-xs font-mono font-bold focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-hidden"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] text-xs font-mono font-bold focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-hidden"
                   />
                 </div>
               </div>
@@ -2013,9 +2013,9 @@ export const SewingView: React.FC<SewingViewProps> = ({
                       return (
                         <li
                           key={acc.id}
-                          className="flex items-center justify-between gap-2 rounded-xl bg-white dark:bg-slate-900 border border-indigo-100 dark:border-indigo-900/60 px-2.5 py-1.5 text-[11px]"
+                          className="flex items-center justify-between gap-2 rounded-xl bg-white dark:bg-[#1e1f20] border border-indigo-100 dark:border-indigo-900/60 px-2.5 py-1.5 text-[11px]"
                         >
-                          <span className="font-bold text-slate-700 dark:text-slate-200 truncate">
+                          <span className="font-bold text-slate-700 dark:text-[#e3e3e3] truncate">
                             {acc.accessory_name}
                             {acc.unit ? ` (${acc.unit})` : ''}
                           </span>
@@ -2054,7 +2054,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
               {/* سعر تشغيل القطعة: يظهر فقط لمن يملك صلاحية تعديل أسعار المكن */}
               {canEditSewingPrices() && (
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                  <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                     سعر تشغيل القطعة (ج.م)
                   </label>
                   <input
@@ -2064,9 +2064,9 @@ export const SewingView: React.FC<SewingViewProps> = ({
                     value={sewingCost}
                     onChange={(e) => setSewingCost(e.target.value)}
                     placeholder="0.00"
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs text-center font-bold focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-hidden"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] text-xs text-center font-bold focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-hidden"
                   />
-                  <p className="mt-1 text-[10px] text-slate-400 dark:text-slate-500">
+                  <p className="mt-1 text-[10px] text-slate-400 dark:text-[#9aa0a6]">
                     يُحسب الإجمالي تلقائياً = السعر × عدد القطع المسلمة.
                   </p>
                 </div>
@@ -2075,7 +2075,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
               {/* Optional Sewing Notes gated by can_add_sewing_notes */}
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300">
+                  <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5]">
                     ملاحظات التشغيل والورشة (اختياري)
                   </label>
                   {!allowSewingNotes && (
@@ -2091,20 +2091,20 @@ export const SewingView: React.FC<SewingViewProps> = ({
                     value={dispatchNotes}
                     onChange={(e) => setDispatchNotes(e.target.value)}
                     placeholder="أي تعليمات خاصة بالخياطة، السرفلة، المقاسات، أو الإكسسوارات..."
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-hidden"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] text-xs focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-hidden"
                   ></textarea>
                 ) : (
-                  <div className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-[11px] text-slate-500 dark:text-slate-400">
+                  <div className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] text-[11px] text-slate-500 dark:text-[#9aa0a6]">
                     إدخال الملاحظات في قسم المكن غير مفعل لحسابك حالياً.
                   </div>
                 )}
               </div>
 
-              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+              <div className="pt-3 border-t border-slate-200 dark:border-[#3c4043] flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setShowDispatchModal(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer"
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] transition cursor-pointer"
                 >
                   إلغاء
                 </button>
@@ -2124,23 +2124,23 @@ export const SewingView: React.FC<SewingViewProps> = ({
       {/* RECEIVE FROM SEWING MODAL (TIMESTAMP-ONLY — COUNTING & EVALUATION HAPPEN IN QC) */}
       {receivingDispatch && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+          className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
           onClick={() => setReceivingDispatch(null)}
         >
           <div
-            className="bg-white dark:bg-slate-900 rounded-2xl w-[95vw] sm:w-full max-w-md max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95"
+            className="bg-white dark:bg-[#1e1f20] rounded-2xl w-[95vw] sm:w-full max-w-md max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-[#3c4043] animate-in fade-in zoom-in-95"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-[#3c4043]">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-2xl bg-emerald-600 text-white flex items-center justify-center">
                   <CheckCircle className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-black text-slate-900 dark:text-slate-100 text-base">
+                  <h3 className="font-black text-slate-900 dark:text-[#e3e3e3] text-base">
                     تسجيل استلام من ورشة المكن
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
                     {models.find((mm) => mm.id === receivingDispatch.model_id)?.model_code || 'موديل'} •{' '}
                     ورشة {receivingDispatch.workshop_name} •{' '}
                     {receivingDispatch.piece_label || getPartLabel(receivingDispatch.piece_type || 'shirt')}
@@ -2149,7 +2149,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
               </div>
               <button
                 onClick={() => setReceivingDispatch(null)}
-                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 hover:text-slate-700 dark:hover:text-slate-200 flex items-center justify-center cursor-pointer transition"
+                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6] hover:bg-slate-200 dark:hover:bg-[#323438] hover:text-slate-700 dark:hover:text-[#e3e3e3] flex items-center justify-center cursor-pointer transition"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2157,21 +2157,21 @@ export const SewingView: React.FC<SewingViewProps> = ({
 
             <form onSubmit={confirmReceiveFromSewing} className="space-y-4 mt-4">
               <div className="grid grid-cols-2 gap-2.5">
-                <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 p-3">
-                  <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">ورشة المكن</div>
-                  <div className="text-xs font-black text-slate-900 dark:text-slate-100 truncate">
+                <div className="rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] p-3">
+                  <div className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">ورشة المكن</div>
+                  <div className="text-xs font-black text-slate-900 dark:text-[#e3e3e3] truncate">
                     {receivingDispatch.workshop_name}
                   </div>
                 </div>
-                <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 p-3">
-                  <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">العدد المرسل</div>
-                  <div className="text-xs font-black text-slate-900 dark:text-slate-100">
+                <div className="rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] p-3">
+                  <div className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">العدد المرسل</div>
+                  <div className="text-xs font-black text-slate-900 dark:text-[#e3e3e3]">
                     {Number(receivingDispatch.pieces_count || 0).toLocaleString('en-US')} قطعة
                   </div>
                 </div>
-                <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 p-3">
-                  <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">تاريخ الخروج</div>
-                  <div className="text-xs font-mono font-bold text-slate-700 dark:text-slate-300">
+                <div className="rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] p-3">
+                  <div className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">تاريخ الخروج</div>
+                  <div className="text-xs font-mono font-bold text-slate-700 dark:text-[#c4c7c5]">
                     {receivingDispatch.dispatched_at || '—'}
                   </div>
                 </div>
@@ -2198,7 +2198,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
 
               {allowSewingNotes && (
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                  <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                     ملاحظات استلام المكن (اختياري)
                   </label>
                   <textarea
@@ -2206,23 +2206,23 @@ export const SewingView: React.FC<SewingViewProps> = ({
                     value={receiveNotes}
                     onChange={(e) => setReceiveNotes(e.target.value)}
                     placeholder="أي ملاحظات سريعة عند الاستلام من الورشة..."
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 focus:outline-hidden"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] text-xs focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 focus:outline-hidden"
                   />
                 </div>
               )}
 
-              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+              <div className="pt-3 border-t border-slate-200 dark:border-[#3c4043] flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setReceivingDispatch(null)}
-                  className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer"
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] transition cursor-pointer"
                 >
                   إلغاء
                 </button>
                 <button
                   type="submit"
                   disabled={isReceivingSubmitting}
-                  className="px-6 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 dark:disabled:bg-slate-700 disabled:text-slate-500 dark:disabled:text-slate-400 text-white font-bold text-xs shadow-sm transition cursor-pointer"
+                  className="px-6 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 dark:disabled:bg-[#323438] disabled:text-slate-500 dark:disabled:text-[#8e918f] text-white font-bold text-xs shadow-sm transition cursor-pointer"
                 >
                   {isReceivingSubmitting ? 'جارٍ التسجيل...' : 'تأكيد الاستلام وتحويل للعد'}
                 </button>
@@ -2234,18 +2234,18 @@ export const SewingView: React.FC<SewingViewProps> = ({
 
       {/* EXTRA ACCESSORY DISPENSE MODAL (بدل فاقد/تالف أو احتياج زائد) */}
       {extraAccessoryDispatch && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl w-[95vw] sm:w-full max-w-md max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+          <div className="bg-white dark:bg-[#1e1f20] rounded-2xl w-[95vw] sm:w-full max-w-md max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-[#3c4043] animate-in fade-in zoom-in-95">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-[#3c4043]">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-2xl bg-amber-500 text-white flex items-center justify-center">
                   <PackagePlus className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-black text-slate-900 dark:text-slate-100 text-base">
+                  <h3 className="font-black text-slate-900 dark:text-[#e3e3e3] text-base">
                     صرف إكسسوار إضافي لورشة المكن
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
                     ورشة: {extraAccessoryDispatch.workshop_name} •{' '}
                     {extraAccessoryDispatch.piece_label ||
                       getPartLabel(extraAccessoryDispatch.piece_type || 'shirt')}
@@ -2258,7 +2258,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
                   setExtraAccessoryId('');
                   setExtraAccessoryQty(1);
                 }}
-                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 hover:text-slate-700 dark:hover:text-slate-200 flex items-center justify-center cursor-pointer transition"
+                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6] hover:bg-slate-200 dark:hover:bg-[#323438] hover:text-slate-700 dark:hover:text-[#e3e3e3] flex items-center justify-center cursor-pointer transition"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2266,14 +2266,14 @@ export const SewingView: React.FC<SewingViewProps> = ({
 
             <form onSubmit={handleExtraAccessoryDispense} className="space-y-4 mt-4">
               <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                   صنف الإكسسوار *
                 </label>
                 <select
                   required
                   value={extraAccessoryId}
                   onChange={(e) => setExtraAccessoryId(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 focus:outline-hidden"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-xs font-bold bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 focus:outline-hidden"
                 >
                   <option value="">— اختر صنف الإكسسوار —</option>
                   {extraAccessoryOptions.map((row) => (
@@ -2291,7 +2291,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                   الكمية المصروفة *
                 </label>
                 <input
@@ -2301,7 +2301,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
                   step="0.001"
                   value={extraAccessoryQty || ''}
                   onChange={(e) => setExtraAccessoryQty(parseFloat(e.target.value) || 0)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-sm text-center font-black text-amber-700 dark:text-amber-300 focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 focus:outline-hidden"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-sm text-center font-black text-amber-700 dark:text-amber-300 focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 focus:outline-hidden"
                 />
                 {(() => {
                   const selected = extraAccessoryOptions.find(
@@ -2309,7 +2309,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
                   );
                   if (!selected) return null;
                   return (
-                    <p className="mt-1 text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                    <p className="mt-1 text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">
                       الرصيد المتاح بالمخزن: {Number(selected.stock).toLocaleString('en-US')}{' '}
                       {selected.acc.unit || ''}
                     </p>
@@ -2321,7 +2321,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
                 يُسجَّل الصرف على مخزن الإكسسوارات ويُربط بالموديل والورشة، ويُخصم من الرصيد فوراً.
               </div>
 
-              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+              <div className="pt-3 border-t border-slate-200 dark:border-[#3c4043] flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -2329,7 +2329,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
                     setExtraAccessoryId('');
                     setExtraAccessoryQty(1);
                   }}
-                  className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer"
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] transition cursor-pointer"
                 >
                   إلغاء
                 </button>
@@ -2348,17 +2348,17 @@ export const SewingView: React.FC<SewingViewProps> = ({
 
       {/* نافذة تأكيد تجاوز العدد المقصوص عند الإرسال لورشة المكن */}
       {overLimitConfirm && (
-        <div className="fixed inset-0 z-[60] bg-slate-900/70 dark:bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-md p-6 shadow-2xl border border-amber-200 dark:border-amber-800/60 animate-in fade-in zoom-in-95 space-y-4">
+        <div className="fixed inset-0 z-[60] bg-slate-900/70 dark:bg-black/80 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#1e1f20] rounded-2xl w-full max-w-md p-6 shadow-2xl border border-amber-200 dark:border-amber-800/60 animate-in fade-in zoom-in-95 space-y-4">
             <div className="flex items-start gap-3">
               <div className="w-11 h-11 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="font-black text-slate-900 dark:text-slate-100 text-base">
+                <h3 className="font-black text-slate-900 dark:text-[#e3e3e3] text-base">
                   تأكيد تجاوز العدد المقصوص للمكن
                 </h3>
-                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+                <p className="text-xs text-slate-600 dark:text-[#c4c7c5] mt-1 leading-relaxed">
                   الكمية المدخلة أكبر من الكمية المتاحة من المقصوص لهذه القطعة. سيتم تسجيل هذا التجاوز في سجل المراقبة (Audit Log).
                 </p>
               </div>
@@ -2366,13 +2366,13 @@ export const SewingView: React.FC<SewingViewProps> = ({
 
             <div className="grid grid-cols-3 gap-2 text-center bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-xl p-3">
               <div>
-                <span className="block text-[10px] font-bold text-slate-500 dark:text-slate-400">المتاح للإرسال</span>
-                <strong className="text-sm font-black font-mono text-slate-900 dark:text-slate-100">
+                <span className="block text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">المتاح للإرسال</span>
+                <strong className="text-sm font-black font-mono text-slate-900 dark:text-[#e3e3e3]">
                   {overLimitConfirm.available.toLocaleString('en-US')}
                 </strong>
               </div>
               <div>
-                <span className="block text-[10px] font-bold text-slate-500 dark:text-slate-400">الكمية المدخلة</span>
+                <span className="block text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">الكمية المدخلة</span>
                 <strong className="text-sm font-black font-mono text-indigo-700 dark:text-indigo-400">
                   {overLimitConfirm.requested.toLocaleString('en-US')}
                 </strong>
@@ -2385,19 +2385,19 @@ export const SewingView: React.FC<SewingViewProps> = ({
               </div>
             </div>
 
-            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-              إجمالي المقصوص للقطعة: <span className="font-mono text-slate-800 dark:text-slate-200">{overLimitConfirm.partCut.toLocaleString('en-US')}</span> قطعة
+            <p className="text-[11px] font-bold text-slate-500 dark:text-[#9aa0a6]">
+              إجمالي المقصوص للقطعة: <span className="font-mono text-slate-800 dark:text-[#e3e3e3]">{overLimitConfirm.partCut.toLocaleString('en-US')}</span> قطعة
               {overLimitConfirm.alreadySent > 0
                 ? ` • مُرسل سابقاً: ${overLimitConfirm.alreadySent.toLocaleString('en-US')} قطعة`
                 : ''}
             </p>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-[#3c4043]">
               <button
                 type="button"
                 onClick={() => setOverLimitConfirm(null)}
                 disabled={isDispatchSubmitting}
-                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-black transition cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-black transition cursor-pointer"
               >
                 تراجع وتعديل الكمية
               </button>

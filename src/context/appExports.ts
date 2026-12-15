@@ -560,9 +560,9 @@ export const buildExportActions = (ctx: AppInternalContext) => {
           fabric?.name || 'غير معروف',
           color.color_code,
           color.color_name || '-',
-          color.quantity,
-          color.reserved_quantity,
-          Number((color.quantity - color.reserved_quantity).toFixed(2)),
+          Number(Number(color.quantity || 0).toFixed(3)),
+          Number(Number(color.reserved_quantity || 0).toFixed(3)),
+          Number((color.quantity - color.reserved_quantity).toFixed(3)),
           fabric?.unit || 'كيلو',
           ...(showFabricPrices ? [unitPrice, Number((unitPrice * color.quantity).toFixed(2))] : [])
         ];

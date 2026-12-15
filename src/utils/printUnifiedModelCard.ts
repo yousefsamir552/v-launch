@@ -58,9 +58,11 @@ const fmtInt = (val: unknown): string => {
 
 const fmtNum = (val: unknown): string => {
   const n = Number(val || 0);
-  return (Number.isFinite(n) ? Number(n.toFixed(2)) : 0).toLocaleString('en-US', {
-    maximumFractionDigits: 2
-  });
+  return toLatinDigits(
+    (Number.isFinite(n) ? Number(n.toFixed(3)) : 0).toLocaleString('en-US', {
+      maximumFractionDigits: 3
+    })
+  );
 };
 
 const fmtDate = (val?: string | null): string => (val ? String(val).slice(0, 10) : '—');

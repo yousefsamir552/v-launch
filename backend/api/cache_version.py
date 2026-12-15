@@ -23,17 +23,25 @@ _VERSIONS = {
     'tasks': 1,
     'chat': 1,
     'branding': 1,
+    'custom_icons': 1,
 }
 
 DEFAULT_SAFETY_TTL_SECONDS = 20
 
-# Endpoints whose POST/PATCH writes are read-only presence pings or auth handshakes
-# and should NOT force-invalidate everyone's /api/state/ ETag.
+# Endpoints whose POST/PATCH writes are read-only presence pings, auth handshakes,
+# or client-side audit pings and should NOT invalidate /api/state/ or other domains.
 _NO_BUST_PATH_SUFFIXES = (
     '/auth/heartbeat/',
     '/auth/login/',
     '/auth/logout/',
     '/chat/typing/',
+    '/audit-logs/client-action/',
+)
+
+_NO_BUST_PATH_PREFIXES = (
+    '/api/push/',
+    '/api/reports/velocity-monitors/',
+    '/api/upload-image/',
 )
 
 
@@ -48,14 +56,13 @@ def bump_cache_version(*domains: str) -> int:
 
 
 def get_cache_version(domain: str = 'state', ttl_seconds: int = DEFAULT_SAFETY_TTL_SECONDS) -> str:
-    """Returns a version token combining the mutation counter and a short TTL bucket."""
+    """Returns a scoped version token combining this domain's counter and a short TTL bucket."""
     with _LOCK:
         ver = _VERSIONS.get(domain, 1)
-        gver = _VERSIONS.get('global', 1)
     if ttl_seconds and ttl_seconds > 0:
         bucket = int(time.time() // ttl_seconds)
-        return f'{ver}:{gver}:{bucket}'
-    return f'{ver}:{gver}'
+        return f'{ver}:{bucket}'
+    return f'{ver}'
 
 
 def reset_cache_versions() -> None:
@@ -138,13 +145,42 @@ class CacheVersionMutationMiddleware:
                     path = getattr(request, 'path', '') or ''
                     if path.startswith('/api/') and not any(
                         path.endswith(suffix) for suffix in _NO_BUST_PATH_SUFFIXES
+                    ) and not any(
+                        path.startswith(prefix) for prefix in _NO_BUST_PATH_PREFIXES
                     ):
-                        # Avoid busting state cache on empty personal-reminder checks.
+                        # Avoid busting caches on empty personal-reminder checks.
                         if path.endswith('/tasks/personal/check-reminders/'):
                             data = getattr(response, 'data', None)
                             if isinstance(data, dict) and int(data.get('reminders_sent', 0) or 0) == 0:
                                 return response
-                        bump_cache_version('state', 'notifications', 'tasks', 'chat')
+                            bump_cache_version('tasks', 'notifications')
+                            return response
+
+                        # Scope domain invalidation so non-state writes never thrash /api/state/.
+                        if path.startswith('/api/chat/'):
+                            bump_cache_version('chat')
+                        elif path.startswith('/api/notifications/'):
+                            bump_cache_version('notifications')
+                        elif (
+                            path.startswith('/api/tasks/personal/')
+                            or path.startswith('/api/tasks/delegated/')
+                            or path.startswith('/api/tasks/upload-media/')
+                            or path.startswith('/api/tasks/cron/')
+                        ):
+                            # Blocking DelegatedTask mutations bump 'state' via model signals.
+                            bump_cache_version('tasks', 'notifications')
+                        elif (
+                            path.startswith('/api/hr-')
+                            or path.startswith('/api/accounting/')
+                            or path.startswith('/api/finished-goods/')
+                        ):
+                            bump_cache_version('tasks', 'notifications')
+                        elif path.startswith('/api/branding/'):
+                            bump_cache_version('branding', 'state')
+                        elif path.startswith('/api/settings/custom-icons/'):
+                            bump_cache_version('custom_icons')
+                        else:
+                            bump_cache_version('state', 'notifications', 'tasks')
         except Exception:
             pass
         return response

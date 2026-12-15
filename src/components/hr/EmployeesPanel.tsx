@@ -393,11 +393,11 @@ export const EmployeesPanel: React.FC<{
   };
 
   return (
-    <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
-      <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+    <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/80 dark:border-[#3c4043] shadow-xs overflow-hidden">
+      <div className="p-4 border-b border-slate-100 dark:border-[#3c4043] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm font-black text-slate-900 dark:text-slate-100">ملفات الموظفين</h2>
-          <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+          <h2 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">ملفات الموظفين</h2>
+          <p className="text-[11px] font-bold text-slate-500 dark:text-[#9aa0a6] mt-0.5">
             الوظيفة تحدد القسم والمرتب، وكود الموظف هو نفس الـ ID المسجل على ماكينة البصمة.
           </p>
         </div>
@@ -419,7 +419,7 @@ export const EmployeesPanel: React.FC<{
             type="button"
             onClick={() => void handleDownloadImportTemplate()}
             disabled={isDownloadingTemplate}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-[11px] font-black transition cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] text-[11px] font-black transition cursor-pointer disabled:opacity-60"
           >
             <Download className="w-3.5 h-3.5" />
             {isDownloadingTemplate ? 'جاري التحميل...' : '📥 تحميل قالب Excel'}
@@ -445,7 +445,7 @@ export const EmployeesPanel: React.FC<{
         </div>
       </div>
 
-      <div className="p-4 bg-slate-50/60 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 grid grid-cols-1 md:grid-cols-3 gap-2">
+      <div className="p-4 bg-slate-50/60 dark:bg-[#28292c] border-b border-slate-100 dark:border-[#3c4043] grid grid-cols-1 md:grid-cols-3 gap-2">
         <div className="relative">
           <Search className="w-4 h-4 text-slate-400 absolute right-3 top-2.5" />
           <input
@@ -488,16 +488,16 @@ export const EmployeesPanel: React.FC<{
         <div className="p-10 text-center text-xs font-bold text-slate-400">جاري التحميل...</div>
       ) : filteredEmployees.length === 0 ? (
         <div className="p-10 text-center">
-          <Users className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
-          <p className="text-xs font-black text-slate-700 dark:text-slate-200">لا يوجد موظفون مطابقون</p>
-          <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-1">
+          <Users className="w-8 h-8 mx-auto text-slate-300 dark:text-[#8e918f] mb-2" />
+          <p className="text-xs font-black text-slate-700 dark:text-[#e3e3e3]">لا يوجد موظفون مطابقون</p>
+          <p className="text-[11px] font-bold text-slate-500 dark:text-[#9aa0a6] mt-1">
             تأكد من وجود وظائف أولاً، ثم أضف الموظف وحدد وظيفته ومرتبه الشهري.
           </p>
         </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-[11px]">
-            <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 font-black">
+            <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6] font-black">
               <tr>
                 <th className="px-3 py-2.5 text-start">كود البصمة</th>
                 <th className="px-3 py-2.5 text-start">اسم الموظف</th>
@@ -511,10 +511,10 @@ export const EmployeesPanel: React.FC<{
                 <th className="px-3 py-2.5 text-center">إجراءات</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
               {filteredEmployees.map((emp) => (
-                <tr key={emp.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/60 transition">
-                  <td className="px-3 py-2.5 font-mono text-slate-600 dark:text-slate-300">
+                <tr key={emp.id} className="hover:bg-slate-50/70 dark:hover:bg-[#28292c]/80 transition">
+                  <td className="px-3 py-2.5 font-mono text-slate-600 dark:text-[#c4c7c5]">
                     {emp.employee_code ? toLatinDigits(emp.employee_code) : '-'}
                   </td>
                   <td className="px-3 py-2.5">
@@ -522,7 +522,7 @@ export const EmployeesPanel: React.FC<{
                       <span className="w-7 h-7 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 flex items-center justify-center font-black text-[10px] shrink-0">
                         {(emp.name || '?').charAt(0)}
                       </span>
-                      <span className="font-black text-slate-800 dark:text-slate-100 truncate">{emp.name}</span>
+                      <span className="font-black text-slate-800 dark:text-[#e3e3e3] truncate">{emp.name}</span>
                       {!emp.skip_incomplete_review &&
                         Array.isArray(emp.missing_fields) &&
                         emp.missing_fields.length > 0 && (
@@ -542,9 +542,9 @@ export const EmployeesPanel: React.FC<{
                       )}
                     </div>
                   </td>
-                  <td className="px-3 py-2.5 font-bold text-slate-700 dark:text-slate-200">{emp.job_title || '-'}</td>
+                  <td className="px-3 py-2.5 font-bold text-slate-700 dark:text-[#e3e3e3]">{emp.job_title || '-'}</td>
                   <td className="px-3 py-2.5">
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold text-[10px] whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] font-bold text-[10px] whitespace-nowrap">
                       <Building2 className="w-3 h-3" />
                       {emp.department_label ||
                         HR_DEPARTMENT_LABELS[emp.department as HRDepartmentKey] ||
@@ -578,7 +578,7 @@ export const EmployeesPanel: React.FC<{
                     <span
                       className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
                         emp.is_active === false
-                          ? 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                          ? 'bg-slate-100 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6]'
                           : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60'
                       }`}
                     >
@@ -591,7 +591,7 @@ export const EmployeesPanel: React.FC<{
                         type="button"
                         onClick={() => openEdit(emp)}
                         title="تعديل"
-                        className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-indigo-600 dark:hover:text-indigo-300 transition cursor-pointer"
+                        className="p-1.5 rounded-lg text-slate-500 dark:text-[#9aa0a6] hover:bg-slate-100 dark:hover:bg-[#28292c] hover:text-indigo-600 dark:hover:text-indigo-300 transition cursor-pointer"
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
@@ -602,7 +602,7 @@ export const EmployeesPanel: React.FC<{
                           setDeleteError('');
                         }}
                         title="حذف"
-                        className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:text-rose-600 dark:hover:text-rose-300 transition cursor-pointer"
+                        className="p-1.5 rounded-lg text-slate-500 dark:text-[#9aa0a6] hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:text-rose-600 dark:hover:text-rose-300 transition cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -679,7 +679,7 @@ export const EmployeesPanel: React.FC<{
                 </div>
               ) : (
                 <div className="flex items-end">
-                  <p className="text-[10px] font-bold text-slate-400 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2.5 w-full">
+                  <p className="text-[10px] font-bold text-slate-400 bg-slate-50 dark:bg-[#28292c]/80 border border-slate-200 dark:border-[#3c4043] rounded-xl px-3 py-2.5 w-full">
                     المرتب الشهري مخفي — يتطلب صلاحية تبويب المرتبات. لن يتم تغيير مرتب
                     الموظف عند حفظ باقي البيانات.
                   </p>
@@ -776,8 +776,8 @@ export const EmployeesPanel: React.FC<{
             </div>
 
             {/* الوردية المخصصة ورصيد السماح المخصص للموظف */}
-            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 space-y-3">
-              <div className="text-[11px] font-black text-slate-800 dark:text-slate-100">
+            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-[#28292c]/80 border border-slate-200 dark:border-[#3c4043] space-y-3">
+              <div className="text-[11px] font-black text-slate-800 dark:text-[#e3e3e3]">
                 تخصيص الوردية ورصيد السماح للتأخير (اختياري — يُترك فارغاً لاستخدام الإعدادات العامة)
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
@@ -842,7 +842,7 @@ export const EmployeesPanel: React.FC<{
                           className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-[11px] font-bold cursor-pointer transition ${
                             checked
                               ? 'bg-indigo-100/70 dark:bg-indigo-950/50 border-indigo-400 dark:border-indigo-600 text-indigo-900 dark:text-indigo-200'
-                              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                              : 'bg-white dark:bg-[#1e1f20] border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#28292c]/80'
                           }`}
                         >
                           <input
@@ -854,7 +854,7 @@ export const EmployeesPanel: React.FC<{
                                 : form.recurring_bonus_plan_ids.filter((id) => id !== plan.id);
                               updateForm({ recurring_bonus_plan_ids: next });
                             }}
-                            className="rounded border-slate-300 dark:border-slate-700 accent-indigo-600 text-indigo-600 dark:text-indigo-400 bg-white dark:bg-slate-800/80"
+                            className="rounded border-slate-300 dark:border-[#3c4043] accent-indigo-600 text-indigo-600 dark:text-indigo-400 bg-white dark:bg-[#28292c]"
                           />
                           <span className="flex-1 truncate">{plan.name}</span>
                           <span className="font-mono text-[10px] font-black text-emerald-700 dark:text-emerald-300">
@@ -879,7 +879,7 @@ export const EmployeesPanel: React.FC<{
                 />
                 <label
                   className={`px-3 py-2 rounded-xl text-white text-[10px] font-black shrink-0 inline-flex items-center gap-1 cursor-pointer transition ${
-                    isPhotoUploading ? 'bg-slate-400 dark:bg-slate-600 cursor-wait' : 'bg-indigo-600 hover:bg-indigo-700'
+                    isPhotoUploading ? 'bg-slate-400 dark:bg-[#3c4043] cursor-wait' : 'bg-indigo-600 hover:bg-indigo-700'
                   }`}
                 >
                   <Upload className="w-3.5 h-3.5" />
@@ -897,7 +897,7 @@ export const EmployeesPanel: React.FC<{
                 <img
                   src={form.photo}
                   alt="صورة الموظف"
-                  className="w-14 h-14 object-cover rounded-xl border border-slate-200 dark:border-slate-800 mt-2"
+                  className="w-14 h-14 object-cover rounded-xl border border-slate-200 dark:border-[#3c4043] mt-2"
                 />
               )}
             </div>
@@ -913,14 +913,14 @@ export const EmployeesPanel: React.FC<{
               />
             </div>
 
-            <label className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 cursor-pointer">
+            <label className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#28292c]/80 border border-slate-200 dark:border-[#3c4043] cursor-pointer">
               <input
                 type="checkbox"
                 checked={form.is_active}
                 onChange={(event) => updateForm({ is_active: event.target.checked })}
                 className="w-4 h-4 accent-indigo-600"
               />
-              <span className="text-[11px] font-black text-slate-700 dark:text-slate-200">
+              <span className="text-[11px] font-black text-slate-700 dark:text-[#e3e3e3]">
                 الموظف نشط (يظهر في الحضور والمرتبات)
               </span>
             </label>
@@ -931,7 +931,7 @@ export const EmployeesPanel: React.FC<{
               <button
                 type="button"
                 onClick={closeForm}
-                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-black hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-black hover:bg-slate-200 dark:hover:bg-[#323438] transition cursor-pointer"
               >
                 إلغاء
               </button>
@@ -974,7 +974,7 @@ export const EmployeesPanel: React.FC<{
                   setDeleteTarget(null);
                   setDeleteError('');
                 }}
-                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-black hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-black hover:bg-slate-200 dark:hover:bg-[#323438] transition cursor-pointer"
               >
                 إلغاء
               </button>

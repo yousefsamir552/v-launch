@@ -295,7 +295,7 @@ export const NotificationSoundSettingsPanel: React.FC<NotificationSoundSettingsP
       return {
         text: 'غير مدعومة على هذا المتصفح',
         classes:
-          'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+          'bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] border-slate-200 dark:border-[#3c4043]'
       };
     }
     return {
@@ -334,17 +334,17 @@ export const NotificationSoundSettingsPanel: React.FC<NotificationSoundSettingsP
   return (
     <div className={compact ? 'space-y-4' : 'space-y-5'} dir="rtl">
       {/* Section 1: Real Device Web Push Notifications */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm p-4 sm:p-5 space-y-4">
+      <div className="bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl shadow-sm p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800/60 flex items-center justify-center shrink-0">
               <Bell className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100">
+              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-[#e3e3e3]">
                 إشعارات الجهاز (حتى لو الموقع مقفول)
               </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
+              <p className="text-xs text-slate-600 dark:text-[#c4c7c5] mt-0.5 leading-relaxed">
                 استقبل إشعارات الشات، رنات الاستدعاء، والمهام الموكلة مباشرة على الموبايل أو الكمبيوتر حتى عند إغلاق التبويب.
               </p>
             </div>
@@ -374,7 +374,7 @@ export const NotificationSoundSettingsPanel: React.FC<NotificationSoundSettingsP
             onClick={handleToggleDevicePush}
             className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
               pushStatus === 'subscribed'
-                ? 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
+                ? 'bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043]'
                 : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm'
             }`}
           >
@@ -412,7 +412,7 @@ export const NotificationSoundSettingsPanel: React.FC<NotificationSoundSettingsP
                 targetTab: 'tasks'
               });
             }}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] transition cursor-pointer"
           >
             <Play className="w-3.5 h-3.5" />
             <span>معاينة بانر داخلي</span>
@@ -420,12 +420,12 @@ export const NotificationSoundSettingsPanel: React.FC<NotificationSoundSettingsP
         </div>
 
         {/* Account-wide Push delivery toggle */}
-        <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 cursor-pointer">
+        <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] cursor-pointer">
           <div className="min-w-0">
-            <p className="text-xs font-black text-slate-900 dark:text-slate-100">
+            <p className="text-xs font-black text-slate-900 dark:text-[#e3e3e3]">
               استقبال إشعارات الدفع لهذا الحساب
             </p>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6]">
               عند إيقاف هذا الخيار يتم إيقاف إرسال إشعارات الدفع مؤقتاً على جميع أجهزتك دون حذف اشتراك الجهاز.
             </p>
           </div>
@@ -462,7 +462,7 @@ export const NotificationSoundSettingsPanel: React.FC<NotificationSoundSettingsP
         )}
 
         {/* Compact iOS Safari PWA Tip Box */}
-        <div className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-300">
+        <div className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-xs text-slate-700 dark:text-[#c4c7c5]">
           <Smartphone className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
           <p className="leading-relaxed font-semibold">
             على iPhone: افتح الموقع من Safari واضغط Share ← Add to Home Screen ثم افتحه من الشاشة الرئيسية لتفعيل الإشعارات.
@@ -471,10 +471,10 @@ export const NotificationSoundSettingsPanel: React.FC<NotificationSoundSettingsP
       </div>
 
       {/* Section 2: Custom Loud & Clear Sound Center */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm p-4 sm:p-5 space-y-4">
+      <div className="bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl shadow-sm p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] flex items-center justify-center shrink-0">
               {volumeDraft === 0 ? (
                 <VolumeX className="w-4 h-4 text-rose-500" />
               ) : (
@@ -482,16 +482,16 @@ export const NotificationSoundSettingsPanel: React.FC<NotificationSoundSettingsP
               )}
             </div>
             <div>
-              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100">
+              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-[#e3e3e3]">
                 إعدادات الأصوات والنغمات
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
                 تُحفظ تفضيلاتك تلقائياً وتُزامَن مع حسابك على جميع أجهزتك.
               </p>
             </div>
           </div>
 
-          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+          <span className="text-[11px] font-bold text-slate-500 dark:text-[#9aa0a6]">
             {isLoadingPreferences
               ? 'جارٍ التحميل...'
               : isSavingPreferences
@@ -501,15 +501,15 @@ export const NotificationSoundSettingsPanel: React.FC<NotificationSoundSettingsP
         </div>
 
         {/* Master Volume Slider (0% - 100%) */}
-        <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2">
+        <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] space-y-2">
           <div className="flex items-center justify-between gap-2">
             <label
               htmlFor="joneer-master-volume"
-              className="text-xs font-black text-slate-900 dark:text-slate-100 flex items-center gap-2"
+              className="text-xs font-black text-slate-900 dark:text-[#e3e3e3] flex items-center gap-2"
             >
               <span>مستوى الصوت العام</span>
             </label>
-            <span className="px-2.5 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-mono font-black text-indigo-600 dark:text-indigo-400">
+            <span className="px-2.5 py-0.5 rounded-lg bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] text-xs font-mono font-black text-indigo-600 dark:text-indigo-400">
               {toLatinDigits(volumeDraft)}%
             </span>
           </div>
@@ -523,7 +523,7 @@ export const NotificationSoundSettingsPanel: React.FC<NotificationSoundSettingsP
             value={volumeDraft}
             onChange={(e) => handleVolumeChange(Number(e.target.value))}
             dir="ltr"
-            className="w-full h-2 rounded-lg appearance-none cursor-pointer accent-indigo-600 bg-slate-200 dark:bg-slate-700"
+            className="w-full h-2 rounded-lg appearance-none cursor-pointer accent-indigo-600 bg-slate-200 dark:bg-[#323438]"
           />
 
           <div className="flex items-center justify-between text-[10px] font-mono font-bold text-slate-400" dir="ltr">
@@ -540,17 +540,17 @@ export const NotificationSoundSettingsPanel: React.FC<NotificationSoundSettingsP
             return (
               <div
                 key={row.field}
-                className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                className="p-3 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div className="flex items-start gap-2.5 min-w-0">
-                  <div className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shrink-0 mt-0.5">
+                  <div className="p-2 rounded-lg bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] shrink-0 mt-0.5">
                     {row.icon}
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-black text-slate-900 dark:text-slate-100">
+                    <p className="text-xs font-black text-slate-900 dark:text-[#e3e3e3]">
                       {row.label}
                     </p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6] mt-0.5">
                       {row.subtitle}
                     </p>
                   </div>
@@ -566,7 +566,7 @@ export const NotificationSoundSettingsPanel: React.FC<NotificationSoundSettingsP
                         playNotificationSound(nextKey, volumeDraft);
                       }
                     }}
-                    className="flex-1 sm:w-52 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+                    className="flex-1 sm:w-52 px-3 py-2 rounded-xl bg-white dark:bg-[#1e1f20] border border-slate-300 dark:border-[#3c4043] text-slate-900 dark:text-[#e3e3e3] text-xs font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
                   >
                     {getToneOptionsForField(row.field).map((opt) => (
                       <option key={opt.key} value={opt.key}>
@@ -672,7 +672,7 @@ export const NotificationSoundSettingsPanel: React.FC<NotificationSoundSettingsP
                     <label
                       className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black text-white transition cursor-pointer ${
                         busy
-                          ? 'bg-slate-400 dark:bg-slate-600 cursor-wait'
+                          ? 'bg-slate-400 dark:bg-[#3c4043] cursor-wait'
                           : 'bg-indigo-600 hover:bg-indigo-700'
                       }`}
                     >
@@ -731,12 +731,12 @@ export const NotificationSoundSettingsPanel: React.FC<NotificationSoundSettingsP
         </div>
 
         {/* In-App Visual Toast Banner Toggle */}
-        <label className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 cursor-pointer">
+        <label className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] cursor-pointer">
           <div className="min-w-0">
-            <p className="text-xs font-black text-slate-900 dark:text-slate-100">
+            <p className="text-xs font-black text-slate-900 dark:text-[#e3e3e3]">
               إظهار بانر الإشعارات داخل الموقع
             </p>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6] mt-0.5">
               عرض شريط تنبيه مرئي أنيق أعلى الشاشة عند وصول رسالة شات أو مهمة جديدة أثناء تصفحك للنظام.
             </p>
           </div>
@@ -749,12 +749,12 @@ export const NotificationSoundSettingsPanel: React.FC<NotificationSoundSettingsP
         </label>
 
         {/* Smart Sidebar Task Badge Preference Toggle */}
-        <label className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 cursor-pointer">
+        <label className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] cursor-pointer">
           <div className="min-w-0">
-            <p className="text-xs font-black text-slate-900 dark:text-slate-100">
+            <p className="text-xs font-black text-slate-900 dark:text-[#e3e3e3]">
               تضمين المهام التلقائية في عدّاد الشريط الجانبي
             </p>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6] mt-0.5">
               الافتراضي: إظهار المهام البشرية الفعلية فقط (الموكلة + بانتظار الموافقة + الشخصية) في عدّاد الشريط الجانبي دون تضخيمه بالتنبيهات التلقائية.
             </p>
           </div>

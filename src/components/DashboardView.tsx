@@ -185,23 +185,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       case 'مكتمل الإنتاج':
         return 'bg-teal-100 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300 border-teal-300 dark:border-teal-800/60';
       default:
-        return 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border-slate-300 dark:border-slate-700';
+        return 'bg-slate-100 dark:bg-[#28292c] text-slate-800 dark:text-[#e3e3e3] border-slate-300 dark:border-[#3c4043]';
     }
   };
 
   return (
     <div className="space-y-8 animate-in fade-in duration-200">
       {/* Top Welcome & Quick Actions */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 p-6 sm:p-8 rounded-2xl shadow-sm">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] text-slate-900 dark:text-[#e3e3e3] p-6 sm:p-8 rounded-2xl shadow-sm">
         <div>
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 text-indigo-700 dark:text-indigo-300 mb-3">
             <TrendingUp className="w-3.5 h-3.5" />
               (ERP v4.0)
           </span>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-[#e3e3e3]">
             Wellcome
           </h1>
-          <p className="text-slate-600 dark:text-slate-300 text-sm mt-1 max-w-xl">
+          <p className="text-slate-600 dark:text-[#c4c7c5] text-sm mt-1 max-w-xl">
             متابعة فورية متكاملة للمخازن، التصميم، القص، المطابع، الفرز، المكن، وحركة الموديلات الشاملة.
           </p>
         </div>
@@ -220,7 +220,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
           {hasPermission('fabric_warehouse', true) && (
             <button
               onClick={() => onNavigate('warehouse')}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-bold text-xs transition shadow-xs cursor-pointer"
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] font-bold text-xs transition shadow-xs cursor-pointer"
             >
               <Package className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
               <span>قسم المخازن</span>
@@ -230,7 +230,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
           {(hasPermission('models_tracking') || hasPermission('reports')) && (
             <button
               onClick={() => onNavigate('unified_model_cards')}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-bold text-xs transition shadow-xs cursor-pointer"
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] font-bold text-xs transition shadow-xs cursor-pointer"
             >
               <GitCommit className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
               <span>بطاقة الموديل الشاملة</span>
@@ -241,17 +241,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
 
       {/* Smart In-App Delivery Notifications Banner */}
       {appNotifications.length > 0 && (
-        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-4 sm:p-5 shadow-xs overflow-hidden">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800 mb-4">
+        <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/90 dark:border-[#3c4043] p-4 sm:p-5 shadow-xs overflow-hidden">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-[#3c4043] mb-4">
             <div className="flex items-center gap-2.5">
               <div className="p-2 bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 rounded-xl">
                 <Bell className="w-5 h-5 animate-bounce" />
               </div>
               <div>
-                <h3 className="font-extrabold text-sm text-slate-900 dark:text-slate-100">
+                <h3 className="font-extrabold text-sm text-slate-900 dark:text-[#e3e3e3]">
                   تنبيهات مواعيد الاستلام الذكية (المطابع وورش المكن والأسمبلي والأمبالاج)
                 </h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6]">
                   متابعة المواعيد المستهدفة للمطابع وورش المكن والتشطيب والمكواة والتعبئة والتغليف،
                   التنبيه المسبق قبل الموعد بيوم، وتنبيهات المتأخرات حتى تسجيل الاستلام الفعلي
                 </p>
@@ -309,22 +309,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                       {isToday && <Clock className="w-3 h-3" />}
                       <span>{notif.title}</span>
                     </span>
-                    <span className="font-mono text-xs font-black text-slate-900 dark:text-slate-100">
+                    <span className="font-mono text-xs font-black text-slate-900 dark:text-[#e3e3e3]">
                       موديل {notif.model_code}
                     </span>
                   </div>
 
-                  <p className="text-xs font-bold text-slate-800 dark:text-slate-100 leading-snug">
+                  <p className="text-xs font-bold text-slate-800 dark:text-[#e3e3e3] leading-snug">
                     {notif.message}
                   </p>
 
-                  <div className="pt-2 border-t border-black/5 dark:border-white/10 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                  <div className="pt-2 border-t border-black/5 dark:border-white/10 flex items-center justify-between text-[11px] text-slate-500 dark:text-[#9aa0a6] font-medium">
                     <span>{notif.source_name}</span>
-                    <span className="font-mono font-bold text-slate-700 dark:text-slate-200">تاريخ: {notif.expected_date}</span>
+                    <span className="font-mono font-bold text-slate-700 dark:text-[#e3e3e3]">تاريخ: {notif.expected_date}</span>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1 pt-1">
-                    <span className="text-[9px] font-black text-slate-500 dark:text-slate-400">تأجيل مؤقت:</span>
+                    <span className="text-[9px] font-black text-slate-500 dark:text-[#9aa0a6]">تأجيل مؤقت:</span>
                     {SNOOZE_OPTIONS.map((opt) => (
                       <button
                         key={opt.hours}
@@ -334,7 +334,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                           event.stopPropagation();
                           snoozeNotification(notif.id, opt.hours);
                         }}
-                        className="px-1.5 py-0.5 rounded-md bg-white/90 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-[9px] font-bold text-slate-700 dark:text-slate-200 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition cursor-pointer"
+                        className="px-1.5 py-0.5 rounded-md bg-white/90 dark:bg-[#28292c]/90 border border-slate-200 dark:border-[#3c4043] text-[9px] font-bold text-slate-700 dark:text-[#e3e3e3] hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition cursor-pointer"
                       >
                         ⏰ {opt.label}
                       </button>
@@ -349,33 +349,33 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
 
       {/* Primary 3 Metric Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:items-start">
-        <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs hover:shadow-md transition text-center group">
-          <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 flex items-center justify-center mx-auto mb-3 group-hover:scale-105 transition-transform">
+        <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-6 border border-slate-200/80 dark:border-[#3c4043] shadow-xs hover:shadow-md transition text-center group">
+          <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-[#28292c] text-slate-800 dark:text-[#e3e3e3] flex items-center justify-center mx-auto mb-3 group-hover:scale-105 transition-transform">
             <Layers className="w-6 h-6" />
           </div>
-          <h3 className="text-slate-500 dark:text-slate-400 text-sm font-semibold mb-1">إجمالي الموديلات</h3>
-          <p className="text-4xl font-extrabold text-slate-900 dark:text-slate-100 tracking-tight">{totalModels}</p>
+          <h3 className="text-slate-500 dark:text-[#9aa0a6] text-sm font-semibold mb-1">إجمالي الموديلات</h3>
+          <p className="text-4xl font-extrabold text-slate-900 dark:text-[#e3e3e3] tracking-tight">{totalModels}</p>
           <span className="text-xs text-slate-400 mt-2 block">موديل مسجل بالنظام</span>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs hover:shadow-md transition text-center group">
+        <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-6 border border-slate-200/80 dark:border-[#3c4043] shadow-xs hover:shadow-md transition text-center group">
           <div className="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto mb-3 group-hover:scale-105 transition-transform">
             <Palette className="w-6 h-6" />
           </div>
-          <h3 className="text-slate-500 dark:text-slate-400 text-sm font-semibold mb-1">ألوان الخامات</h3>
+          <h3 className="text-slate-500 dark:text-[#9aa0a6] text-sm font-semibold mb-1">ألوان الخامات</h3>
           <p className="text-4xl font-extrabold text-blue-600 dark:text-blue-400 tracking-tight">{totalFabrics}</p>
           <span className="text-xs text-slate-400 mt-2 block">ألوان متوفرة في المخزن</span>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs hover:shadow-md transition text-center group">
+        <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-6 border border-slate-200/80 dark:border-[#3c4043] shadow-xs hover:shadow-md transition text-center group">
           <div className="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto mb-3 group-hover:scale-105 transition-transform">
             <Users className="w-6 h-6" />
           </div>
-          <h3 className="text-slate-500 dark:text-slate-400 text-sm font-semibold mb-1">المتصلون الآن بالموقع</h3>
+          <h3 className="text-slate-500 dark:text-[#9aa0a6] text-sm font-semibold mb-1">المتصلون الآن بالموقع</h3>
           <p className="text-4xl font-extrabold text-emerald-600 dark:text-emerald-400 tracking-tight">{onlineUsers.length}</p>
           <span className="text-xs text-slate-400 mt-2 block">حسابات فاتحة للموقع خلال آخر 5 دقائق</span>
 
-          <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 text-right space-y-2 max-h-44 overflow-y-auto">
+          <div className="mt-4 pt-4 border-t border-slate-100 dark:border-[#3c4043] text-right space-y-2 max-h-44 overflow-y-auto">
             {onlineUsers.length > 0 ? (
               onlineUsers.map((u) => (
                 <div
@@ -387,10 +387,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                     <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
                   </span>
                   <div className="min-w-0 flex-1 text-right">
-                    <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                    <p className="text-xs font-bold text-slate-800 dark:text-[#e3e3e3] truncate">
                       {u.real_name || u.username}
                     </p>
-                    <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{u.role || 'موظف تشغيل'}</p>
+                    <p className="text-[10px] text-slate-500 dark:text-[#9aa0a6] truncate">{u.role || 'موظف تشغيل'}</p>
                   </div>
                 </div>
               ))
@@ -402,15 +402,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       </div>
 
       {/* Visual Factory Production Line Progress Bar */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-7 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-6">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-6 sm:p-7 border border-slate-200/80 dark:border-[#3c4043] shadow-xs space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200/60 dark:border-indigo-800/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
               <Activity className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">مؤشر تدفق خط الإنتاج الحي للمصنع</h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">توزيع الموديلات الحية على دورة التصنيع ونسب الإنجاز اللحظية</p>
+              <h3 className="text-base font-bold text-slate-900 dark:text-[#e3e3e3]">مؤشر تدفق خط الإنتاج الحي للمصنع</h3>
+              <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">توزيع الموديلات الحية على دورة التصنيع ونسب الإنجاز اللحظية</p>
             </div>
           </div>
 
@@ -439,7 +439,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
 
         {/* Visual Segmented Progress Bar */}
         <div className="space-y-2">
-          <div className="w-full h-5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden p-0.5 flex border border-slate-200 dark:border-slate-800 shadow-inner">
+          <div className="w-full h-5 bg-slate-100 dark:bg-[#28292c] rounded-full overflow-hidden p-0.5 flex border border-slate-200 dark:border-[#3c4043] shadow-inner">
             {inDesignPartItems > 0 && (
               <div
                 style={{ width: `${designPct}%` }}
@@ -607,17 +607,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       </div>
 
       {/* Per-part current stages + completed sets */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-7 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-6 sm:p-7 border border-slate-200/80 dark:border-[#3c4043] shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-orange-50 dark:bg-orange-950/40 border border-orange-200/60 dark:border-orange-800/60 flex items-center justify-center text-orange-600 dark:text-orange-400">
               <GitCommit className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+              <h3 className="text-base font-bold text-slate-900 dark:text-[#e3e3e3]">
                 المرحلة الحالية لكل قطعة • الأطقم المكتملة
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
                 كل قطعة (تيشرت / بنطلون / جاكيت) تتحرك مستقلة؛ الأطقم المكتملة للموديل = أقل عدد قطع
                 بين القطع.
               </p>
@@ -627,7 +627,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
             <span className="px-3 py-1 rounded-full bg-indigo-600 text-white">
               إجمالي الأطقم: {totalSets.toLocaleString('en-US')}
             </span>
-            <span className="px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800">
+            <span className="px-3 py-1 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043]">
               قطع قيد التشغيل: {totalPartItems.toLocaleString('en-US')}
             </span>
             <span className="px-3 py-1 rounded-full bg-orange-50 dark:bg-orange-950/40 text-orange-800 dark:text-orange-300 border border-orange-200 dark:border-orange-800/60">
@@ -646,17 +646,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
               return (
                 <div
                   key={model.id}
-                  className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/50 p-3"
+                  className="rounded-2xl border border-slate-200 dark:border-[#3c4043] bg-slate-50/60 dark:bg-[#28292c] p-3"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <button
                       type="button"
                       onClick={() => onNavigate('model_details', model.id)}
-                      className="text-xs font-black text-slate-900 dark:text-slate-100 hover:text-indigo-700 dark:hover:text-indigo-300 transition cursor-pointer"
+                      className="text-xs font-black text-slate-900 dark:text-[#e3e3e3] hover:text-indigo-700 dark:hover:text-indigo-300 transition cursor-pointer"
                     >
                       {model.model_code}
                     </button>
-                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200">
+                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3]">
                       أطقم: {modelSets(model).toLocaleString('en-US')}
                     </span>
                   </div>
@@ -666,11 +666,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                       return (
                         <span
                           key={part}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[10px] font-bold text-slate-700 dark:text-slate-200"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] text-[10px] font-bold text-slate-700 dark:text-[#e3e3e3]"
                         >
                           <span>{PART_EMOJI[part]}</span>
                           <span>{getPartLabel(part)}</span>
-                          <span className="text-slate-300 dark:text-slate-600">•</span>
+                          <span className="text-slate-300 dark:text-[#8e918f]">•</span>
                           <span className="text-indigo-700 dark:text-indigo-300">{PART_STAGE_LABELS[stage]}</span>
                         </span>
                       );
@@ -684,11 +684,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       </div>
 
       {/* Recent Models Table */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
-        <div className="p-4 sm:p-6 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/80 dark:border-[#3c4043] shadow-xs overflow-hidden">
+        <div className="p-4 sm:p-6 border-b border-slate-100 dark:border-[#3c4043] flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Clock className="w-5 h-5 text-slate-700 dark:text-slate-200" />
-            <h3 className="font-extrabold text-lg text-slate-900 dark:text-slate-100">🆕 أحدث الموديلات المسجلة</h3>
+            <Clock className="w-5 h-5 text-slate-700 dark:text-[#e3e3e3]" />
+            <h3 className="font-extrabold text-lg text-slate-900 dark:text-[#e3e3e3]">🆕 أحدث الموديلات المسجلة</h3>
           </div>
           {(hasPermission('models_tracking') || hasPermission('reports')) && (
             <button
@@ -703,7 +703,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
 
         <div className="overflow-x-auto">
           <table className="w-full text-start text-sm">
-            <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 text-xs font-bold border-b border-slate-200/80 dark:border-slate-800">
+            <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] text-xs font-bold border-b border-slate-200/80 dark:border-[#3c4043]">
               <tr>
                 <th className="px-6 py-3.5 text-start">الكود والصورة</th>
                 <th className="px-6 py-3.5 text-start">النوع</th>
@@ -712,20 +712,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                 <th className="px-6 py-3.5 text-center">الإجراء المباشر</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
               {recentModels.length > 0 ? (
                 recentModels.map((m) => (
-                  <tr key={m.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/60 transition">
-                    <td className="px-6 py-4 font-bold text-slate-900 dark:text-slate-100 flex items-center gap-3">
+                  <tr key={m.id} className="hover:bg-slate-50/80 dark:hover:bg-[#28292c]/80 transition">
+                    <td className="px-6 py-4 font-bold text-slate-900 dark:text-[#e3e3e3] flex items-center gap-3">
                       <ZoomableImage
                         src={m.image}
                         alt={m.model_code}
                         downloadName={`${m.model_code}.jpg`}
-                        className="w-10 h-10 rounded-xl object-contain bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-0.5"
+                        className="w-10 h-10 rounded-xl object-contain bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] p-0.5"
                       />
                       <span>{m.model_code}</span>
                     </td>
-                    <td className="px-6 py-4 text-slate-600 dark:text-slate-300 font-medium">{m.model_type || 'غير محدد'}</td>
+                    <td className="px-6 py-4 text-slate-600 dark:text-[#c4c7c5] font-medium">{m.model_type || 'غير محدد'}</td>
                     <td className="px-6 py-4">
                       <span
                         className={`inline-block px-3 py-1 rounded-full text-xs font-bold border ${getStatusBadge(
@@ -735,7 +735,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                         {m.status}
                       </span>
                     </td>
-                    <td className="px-6 py-4 text-center font-bold text-slate-800 dark:text-slate-100">
+                    <td className="px-6 py-4 text-center font-bold text-slate-800 dark:text-[#e3e3e3]">
                       {(m.target_cut_quantity || 0).toLocaleString('en-US')} ق
                     </td>
                     <td className="px-6 py-4 text-center">
@@ -762,7 +762,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                             onNavigate('model_details', m.id);
                           }
                         }}
-                        className="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 font-bold text-xs transition shadow-xs cursor-pointer"
+                        className="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3] hover:bg-indigo-600 hover:text-white hover:border-indigo-600 font-bold text-xs transition shadow-xs cursor-pointer"
                       >
                         متابعة الموديل
                       </button>

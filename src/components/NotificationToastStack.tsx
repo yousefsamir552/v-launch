@@ -90,7 +90,7 @@ export const NotificationToastStack: React.FC<NotificationToastStackProps> = ({ 
             key={toast.id}
             role="status"
             onClick={() => handleClick(toast)}
-            className="pointer-events-auto group relative overflow-hidden rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl hover:border-indigo-300 dark:hover:border-indigo-500/60 transition-all duration-200 cursor-pointer animate-in fade-in slide-in-from-top-3"
+            className="pointer-events-auto group relative overflow-hidden rounded-2xl bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] shadow-2xl hover:border-indigo-300 dark:hover:border-indigo-500/60 transition-all duration-200 cursor-pointer animate-in fade-in slide-in-from-top-3"
           >
             {/* Accent strip on right edge (RTL start) */}
             <div className={`absolute top-0 bottom-0 right-0 w-1.5 ${accentBar}`} />
@@ -115,10 +115,10 @@ export const NotificationToastStack: React.FC<NotificationToastStackProps> = ({ 
                     </span>
                   )}
                 </div>
-                <p className="text-xs font-black text-slate-900 dark:text-slate-100 leading-snug line-clamp-1">
+                <p className="text-xs font-black text-slate-900 dark:text-[#e3e3e3] leading-snug line-clamp-1">
                   {toast.title}
                 </p>
-                <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2">
+                <p className="text-[11px] font-semibold text-slate-600 dark:text-[#c4c7c5] leading-relaxed line-clamp-2">
                   {toast.body}
                 </p>
               </div>
@@ -130,7 +130,7 @@ export const NotificationToastStack: React.FC<NotificationToastStackProps> = ({ 
                   e.stopPropagation();
                   dismissToast(toast.id);
                 }}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition shrink-0 cursor-pointer"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:text-[#9aa0a6] dark:hover:text-[#e3e3e3] hover:bg-slate-100 dark:hover:bg-[#28292c] transition shrink-0 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>

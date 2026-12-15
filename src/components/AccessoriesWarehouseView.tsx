@@ -1118,14 +1118,14 @@ export const AccessoriesWarehouseView: React.FC = () => {
   return (
     <div className="space-y-6 min-w-0 overflow-x-hidden">
       {/* Top Tabs: Inventory grid vs. Model Issue Permits (أذونات صرف الموديلات) */}
-      <div className="flex items-center gap-2 bg-white dark:bg-slate-900 rounded-2xl p-1.5 border border-slate-200/80 dark:border-slate-800 shadow-xs w-full sm:w-fit">
+      <div className="flex items-center gap-2 bg-white dark:bg-[#1e1f20] rounded-2xl p-1.5 border border-slate-200/80 dark:border-[#3c4043] shadow-xs w-full sm:w-fit">
         <button
           type="button"
           onClick={() => setActiveTab('inventory')}
           className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
             activeTab === 'inventory'
               ? 'bg-indigo-600 text-white shadow-xs'
-              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              : 'text-slate-600 dark:text-[#c4c7c5] hover:bg-slate-100 dark:hover:bg-[#28292c]'
           }`}
         >
           <Layers className="w-4 h-4" />
@@ -1134,7 +1134,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
             className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
               activeTab === 'inventory'
                 ? 'bg-white/20 text-white'
-                : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
+                : 'bg-slate-200 dark:bg-[#323438] text-slate-700 dark:text-[#e3e3e3]'
             }`}
           >
             {totalItemsCount}
@@ -1146,7 +1146,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
           className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
             activeTab === 'permits'
               ? 'bg-indigo-600 text-white shadow-xs'
-              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              : 'text-slate-600 dark:text-[#c4c7c5] hover:bg-slate-100 dark:hover:bg-[#28292c]'
           }`}
         >
           <ClipboardList className="w-4 h-4" />
@@ -1166,19 +1166,19 @@ export const AccessoriesWarehouseView: React.FC = () => {
       {activeTab === 'inventory' && (
         <>
       {/* Top Header & Overview Stats */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-6 border border-slate-200/80 dark:border-[#3c4043] shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2.5">
               <span className="p-2 bg-pink-100 dark:bg-pink-950/50 text-pink-700 dark:text-pink-300 rounded-2xl">
                 <Sparkles className="w-5 h-5" />
               </span>
-              <h2 className="text-xl font-black text-slate-900 dark:text-slate-100">مخزن الإكسسوارات والمستلزمات</h2>
-              <span className="text-xs font-bold px-2.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-full border border-slate-200 dark:border-slate-800">
+              <h2 className="text-xl font-black text-slate-900 dark:text-[#e3e3e3]">مخزن الإكسسوارات والمستلزمات</h2>
+              <span className="text-xs font-bold px-2.5 py-0.5 bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] rounded-full border border-slate-200 dark:border-[#3c4043]">
                 {totalItemsCount} صنف مسجل
               </span>
             </div>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+            <p className="text-sm text-slate-500 dark:text-[#9aa0a6] mt-1">
               إدارة كميات وأنواع مستلزمات الإنتاج (بادجات، ورود، دانتيل، سوست، تيكت) بأصناف رصيد مستمر أو استخدام مخصص لموديل معين.
             </p>
           </div>
@@ -1191,7 +1191,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                 setHistorySearch('');
                 setShowHistoryModal(true);
               }}
-              className="flex items-center gap-1.5 px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-full transition cursor-pointer"
+              className="flex items-center gap-1.5 px-4 py-2 bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold rounded-full transition cursor-pointer"
               title="عرض سجل جميع حركات الإكسسوارات (توريد وصرف)"
             >
               <span>📜 سجل حركات الإكسسوارات</span>
@@ -1200,7 +1200,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowPrintInventoryModal(true)}
-              className="flex items-center gap-1.5 px-4 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-bold rounded-full shadow-xs transition cursor-pointer"
+              className="flex items-center gap-1.5 px-4 py-2 bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] text-xs font-bold rounded-full shadow-xs transition cursor-pointer"
               title="طباعة كشف جرد مفصل لمخزن الإكسسوارات"
             >
               <Printer className="w-4 h-4" />
@@ -1210,7 +1210,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowPrintAlertsModal(true)}
-              className="flex items-center gap-1.5 px-4 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-bold rounded-full shadow-xs transition cursor-pointer"
+              className="flex items-center gap-1.5 px-4 py-2 bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] text-xs font-bold rounded-full shadow-xs transition cursor-pointer"
               title="طباعة ورقة النواقص مفصلة للمشتريات"
             >
               <FileSpreadsheet className="w-4 h-4" />
@@ -1220,7 +1220,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
             <button
               type="button"
               onClick={exportAccessoryInventoryCsv}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-bold rounded-full transition shadow-xs cursor-pointer"
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] text-xs font-bold rounded-full transition shadow-xs cursor-pointer"
               title="تصدير شيت إكسيل"
             >
               <FileSpreadsheet className="w-4 h-4" />
@@ -1230,7 +1230,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
             <button
               type="button"
               onClick={exportAccessoryTransactionsCsv}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-bold rounded-full transition shadow-xs cursor-pointer"
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] text-xs font-bold rounded-full transition shadow-xs cursor-pointer"
               title="تصدير حركات الإكسسوارات"
             >
               <FileSpreadsheet className="w-4 h-4" />
@@ -1242,7 +1242,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowAddTypeModal(true)}
-                  className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-full transition cursor-pointer"
+                  className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold rounded-full transition cursor-pointer"
                 >
                   <FolderPlus className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                   <span>إضافة تصنيف</span>
@@ -1262,7 +1262,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
         </div>
 
         {/* Filter & Search Bar */}
-        <div className="mt-6 pt-5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+        <div className="mt-6 pt-5 border-t border-slate-100 dark:border-[#3c4043] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 overflow-x-auto w-full sm:w-auto pb-1 sm:pb-0">
             <button
               type="button"
@@ -1270,7 +1270,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
               className={`px-3 py-1.5 rounded-full text-xs font-bold transition shrink-0 cursor-pointer ${
                 selectedTypeId === 'all'
                   ? 'bg-indigo-600 text-white'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  : 'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-200 dark:hover:bg-[#323438]'
               }`}
             >
               الكل ({accessoryItems.length})
@@ -1285,7 +1285,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                   className={`px-3 py-1.5 rounded-full text-xs font-bold transition shrink-0 cursor-pointer ${
                     selectedTypeId === t.id
                       ? 'bg-indigo-600 text-white'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
+                      : 'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-200 dark:hover:bg-[#323438]'
                   }`}
                 >
                   {t.name} ({count})
@@ -1301,7 +1301,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
               className={`px-3 py-1.5 rounded-full text-xs font-black transition shrink-0 border cursor-pointer ${
                 showLowStockOnly
                   ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
-                  : 'bg-white dark:bg-slate-900 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-800/60 hover:bg-amber-50 dark:hover:bg-amber-950/50'
+                  : 'bg-white dark:bg-[#1e1f20] text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-800/60 hover:bg-amber-50 dark:hover:bg-amber-950/50'
               }`}
               title="عرض الأصناف التي وصلت إلى حد التنبيه أو أقل فقط"
             >
@@ -1317,7 +1317,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
               className={`px-3 py-1.5 rounded-full text-xs font-black transition shrink-0 border cursor-pointer ${
                 showAllItems
                   ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  : 'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border-slate-200 dark:border-[#3c4043] hover:bg-slate-200 dark:hover:bg-[#323438]'
               }`}
               title={
                 showAllItems
@@ -1341,7 +1341,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="بحث بالاسم، الكود، أو الموديل..."
-                className="w-full ps-9 pe-3 py-1.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-full text-xs focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100"
+                className="w-full ps-9 pe-3 py-1.5 bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] rounded-full text-xs focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-[#e3e3e3]"
               />
             </div>
           </div>
@@ -1350,14 +1350,14 @@ export const AccessoriesWarehouseView: React.FC = () => {
 
       {/* Range & Pagination Status Bar */}
       {totalFilteredCount > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs font-bold text-slate-600 dark:text-slate-300">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs font-bold text-slate-600 dark:text-[#c4c7c5]">
           <span className="tabular-nums">
             عرض{' '}
-            <strong className="font-black text-slate-900 dark:text-slate-100 font-mono">
+            <strong className="font-black text-slate-900 dark:text-[#e3e3e3] font-mono">
               {rangeStart.toLocaleString('en-US')}–{rangeEnd.toLocaleString('en-US')}
             </strong>{' '}
             من أصل{' '}
-            <strong className="font-black text-slate-900 dark:text-slate-100 font-mono">
+            <strong className="font-black text-slate-900 dark:text-[#e3e3e3] font-mono">
               {totalFilteredCount.toLocaleString('en-US')}
             </strong>{' '}
             إكسسوار
@@ -1388,23 +1388,23 @@ export const AccessoriesWarehouseView: React.FC = () => {
           return (
             <div
               key={item.id}
-              className={`bg-white dark:bg-slate-900 rounded-3xl border transition overflow-hidden flex flex-col justify-between group ${
-                isLow ? 'border-amber-300 dark:border-amber-800/60 ring-2 ring-amber-400/20' : 'border-slate-200 dark:border-slate-800 shadow-xs hover:shadow-md'
+              className={`bg-white dark:bg-[#1e1f20] rounded-3xl border transition overflow-hidden flex flex-col justify-between group ${
+                isLow ? 'border-amber-300 dark:border-amber-800/60 ring-2 ring-amber-400/20' : 'border-slate-200 dark:border-[#3c4043] shadow-xs hover:shadow-md'
               }`}
             >
               <div>
-                <div className="h-40 w-full overflow-hidden bg-slate-100 dark:bg-slate-800 border-b border-slate-100 dark:border-slate-800 relative">
+                <div className="h-40 w-full overflow-hidden bg-slate-100 dark:bg-[#28292c] border-b border-slate-100 dark:border-[#3c4043] relative">
                   <ZoomableImage
                     src={item.image}
                     alt={item.name}
                     downloadName={`${item.code || item.name}.jpg`}
                     placeholderVariant="accessory"
-                    className="w-full h-full object-contain bg-white dark:bg-slate-900 p-2 group-hover:scale-105 transition-transform duration-300"
+                    className="w-full h-full object-contain bg-white dark:bg-[#1e1f20] p-2 group-hover:scale-105 transition-transform duration-300"
                   />
 
                   {/* Top Badges */}
                   <div className="absolute top-2 start-2 flex flex-col gap-1 items-start">
-                    <span className="px-2 py-0.5 text-[10px] font-black bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-md font-mono shadow-2xs">
+                    <span className="px-2 py-0.5 text-[10px] font-black bg-slate-100 dark:bg-[#28292c] text-slate-800 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] rounded-md font-mono shadow-2xs">
                       {item.code}
                     </span>
                     <span className="px-2 py-0.5 text-[10px] font-bold bg-pink-600/90 text-white rounded-md">
@@ -1427,7 +1427,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handleOpenEdit(item)}
-                        className="p-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xs transition cursor-pointer"
+                        className="p-1.5 bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] rounded-lg shadow-xs transition cursor-pointer"
                         title="تعديل بيانات وحد التنبيه للصنف"
                       >
                         <Pencil className="w-3.5 h-3.5" />
@@ -1453,22 +1453,22 @@ export const AccessoriesWarehouseView: React.FC = () => {
                 </div>
 
                 <div className="p-4 space-y-2">
-                  <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm line-clamp-1" title={item.name}>
+                  <h3 className="font-bold text-slate-900 dark:text-[#e3e3e3] text-sm line-clamp-1" title={item.name}>
                     {item.name}
                   </h3>
 
-                  <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                  <div className="flex items-center justify-between text-xs text-slate-500 dark:text-[#9aa0a6]">
                     <span className="truncate">{supplier?.name || 'مورد عام'}</span>
                     {supplier?.phone && (
-                      <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300">{supplier.phone}</span>
+                      <span className="font-mono text-[11px] text-slate-600 dark:text-[#c4c7c5]">{supplier.phone}</span>
                     )}
                   </div>
 
-                  <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-800 space-y-2">
+                  <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-[#28292c]/80 border border-slate-100 dark:border-[#3c4043] space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <div>
                         <span className="text-[10px] text-slate-400 block">المتاح للتصميم:</span>
-                        <strong className={`text-base font-black font-mono ${isLow ? 'text-amber-600 dark:text-amber-400' : 'text-slate-900 dark:text-slate-100'}`}>
+                        <strong className={`text-base font-black font-mono ${isLow ? 'text-amber-600 dark:text-amber-400' : 'text-slate-900 dark:text-[#e3e3e3]'}`}>
                           {formatAccQty(available)} {item.unit}
                         </strong>
                       </div>
@@ -1478,7 +1478,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                           {isCustom ? 'الكمية المستهدفة:' : 'حد التنبيه:'}
                         </span>
                         <div className="flex items-center gap-1 justify-end">
-                          <span className="text-xs font-bold font-mono text-slate-700 dark:text-slate-200">
+                          <span className="text-xs font-bold font-mono text-slate-700 dark:text-[#e3e3e3]">
                             {isCustom
                               ? `${formatAccQty(item.target_quantity ?? threshold)} ${item.unit}`
                               : isCarryover || threshold <= 0
@@ -1499,12 +1499,12 @@ export const AccessoriesWarehouseView: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 border-t border-slate-200/70 dark:border-slate-800 pt-1.5 text-[10px] font-bold">
-                      <span className="text-slate-500 dark:text-slate-400">
+                    <div className="flex items-center justify-between gap-2 border-t border-slate-200/70 dark:border-[#3c4043] pt-1.5 text-[10px] font-bold">
+                      <span className="text-slate-500 dark:text-[#9aa0a6]">
                         الرصيد الفعلي:{' '}
-                        <strong className="text-slate-800 dark:text-slate-100 font-mono">{formatAccQty(item.quantity)} {item.unit}</strong>
+                        <strong className="text-slate-800 dark:text-[#e3e3e3] font-mono">{formatAccQty(item.quantity)} {item.unit}</strong>
                       </span>
-                      <span className="text-slate-500 dark:text-slate-400">
+                      <span className="text-slate-500 dark:text-[#9aa0a6]">
                         محجوز للموديلات:{' '}
                         <strong className="text-pink-700 dark:text-pink-300 font-mono">{formatAccQty(item.reserved_quantity)} {item.unit}</strong>
                       </span>
@@ -1536,13 +1536,13 @@ export const AccessoriesWarehouseView: React.FC = () => {
               </div>
 
               {/* Action Buttons */}
-              <div className="p-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-3 gap-2">
+              <div className="p-3 border-t border-slate-100 dark:border-[#3c4043] grid grid-cols-3 gap-2">
                 <button
                   type="button"
                   onClick={() => handleOpenTransaction(item, 'deduct')}
-                  className="py-2 px-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold rounded-xl transition flex items-center justify-center gap-1 cursor-pointer"
+                  className="py-2 px-2 bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-800 dark:text-[#e3e3e3] text-xs font-bold rounded-xl transition flex items-center justify-center gap-1 cursor-pointer"
                 >
-                  <ArrowUpDown className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />
+                  <ArrowUpDown className="w-3.5 h-3.5 text-slate-600 dark:text-[#c4c7c5]" />
                   <span>صرف / إضافة</span>
                 </button>
 
@@ -1575,14 +1575,14 @@ export const AccessoriesWarehouseView: React.FC = () => {
 
       {/* Pagination Controls */}
       {!showAllItems && totalPages > 1 && (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-4 py-3 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">
-          <span className="text-xs font-bold text-slate-600 dark:text-slate-300 tabular-nums">
+        <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] px-4 py-3 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">
+          <span className="text-xs font-bold text-slate-600 dark:text-[#c4c7c5] tabular-nums">
             عرض{' '}
-            <strong className="font-black text-slate-900 dark:text-slate-100 font-mono">
+            <strong className="font-black text-slate-900 dark:text-[#e3e3e3] font-mono">
               {rangeStart.toLocaleString('en-US')}–{rangeEnd.toLocaleString('en-US')}
             </strong>{' '}
             من أصل{' '}
-            <strong className="font-black text-slate-900 dark:text-slate-100 font-mono">
+            <strong className="font-black text-slate-900 dark:text-[#e3e3e3] font-mono">
               {totalFilteredCount.toLocaleString('en-US')}
             </strong>{' '}
             إكسسوار
@@ -1593,7 +1593,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
               type="button"
               disabled={safeCurrentPage <= 1}
               onClick={() => handleGoToPage(safeCurrentPage - 1)}
-              className="flex items-center gap-1 px-3.5 py-1.5 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-700 transition cursor-pointer"
+              className="flex items-center gap-1 px-3.5 py-1.5 rounded-full border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-[#323438] transition cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
               <span>السابق</span>
@@ -1603,7 +1603,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
               entry === 'ellipsis' ? (
                 <span
                   key={`acc-ellipsis-${idx}`}
-                  className="px-2 py-1 text-xs font-bold text-slate-400 dark:text-slate-500 select-none"
+                  className="px-2 py-1 text-xs font-bold text-slate-400 dark:text-[#9aa0a6] select-none"
                 >
                   …
                 </span>
@@ -1615,7 +1615,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                   className={`min-w-[34px] h-[34px] px-2.5 rounded-full text-xs font-black font-mono transition cursor-pointer ${
                     entry === safeCurrentPage
                       ? 'bg-indigo-600 text-white shadow-xs'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700'
+                      : 'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-200 dark:hover:bg-[#323438] border border-slate-200 dark:border-[#3c4043]'
                   }`}
                 >
                   {entry.toLocaleString('en-US')}
@@ -1627,7 +1627,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
               type="button"
               disabled={safeCurrentPage >= totalPages}
               onClick={() => handleGoToPage(safeCurrentPage + 1)}
-              className="flex items-center gap-1 px-3.5 py-1.5 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-700 transition cursor-pointer"
+              className="flex items-center gap-1 px-3.5 py-1.5 rounded-full border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-[#323438] transition cursor-pointer"
             >
               <span>التالي</span>
               <ChevronLeft className="w-4 h-4" />
@@ -1641,33 +1641,33 @@ export const AccessoriesWarehouseView: React.FC = () => {
       {/* Model Issue Permits Tab (أذونات صرف الموديلات) */}
       {activeTab === 'permits' && (
         <div className="space-y-5">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-xs">
+          <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-5 border border-slate-200/80 dark:border-[#3c4043] shadow-xs">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="p-2 bg-blue-100 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 rounded-2xl">
                     <ClipboardList className="w-5 h-5" />
                   </span>
-                  <h2 className="text-lg font-black text-slate-900 dark:text-slate-100">أذونات صرف إكسسوارات الموديلات</h2>
+                  <h2 className="text-lg font-black text-slate-900 dark:text-[#e3e3e3]">أذونات صرف إكسسوارات الموديلات</h2>
                   <span className="text-xs font-bold px-2.5 py-0.5 bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 rounded-full border border-amber-200 dark:border-amber-800/60">
                     {permitGroups.pending.length} موديل بانتظار الصرف
                   </span>
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                <p className="text-xs text-slate-500 dark:text-[#9aa0a6] mt-1 leading-relaxed">
                   الإكسسوار يبقى محجوزاً (خارج «المتاح للتصميم») حتى يؤكّد أمين المخزن الصرف الفعلي هنا.
                   يتم خصم الكميات من الرصيد الفعلي وإصدار إذن صرف A4 قابل للطباعة.
                 </p>
               </div>
 
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 rounded-xl p-1">
+                <div className="flex items-center gap-1 bg-slate-100 dark:bg-[#28292c] rounded-xl p-1">
                   <button
                     type="button"
                     onClick={() => setPermitStatusFilter('pending')}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                       permitStatusFilter === 'pending'
                         ? 'bg-indigo-600 text-white shadow-xs'
-                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
+                        : 'text-slate-600 dark:text-[#c4c7c5] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
                     }`}
                   >
                     بانتظار الصرف ({permitGroups.pending.length})
@@ -1678,7 +1678,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                       permitStatusFilter === 'issued'
                         ? 'bg-indigo-600 text-white shadow-xs'
-                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
+                        : 'text-slate-600 dark:text-[#c4c7c5] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
                     }`}
                   >
                     تم صرفها ({permitGroups.issued.length})
@@ -1696,21 +1696,21 @@ export const AccessoriesWarehouseView: React.FC = () => {
                     value={permitSearch}
                     onChange={(e) => setPermitSearch(e.target.value)}
                     placeholder="بحث بكود الموديل أو اسم الإكسسوار..."
-                    className="w-full ps-9 pe-3 py-1.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-full text-xs focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100"
+                    className="w-full ps-9 pe-3 py-1.5 bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] rounded-full text-xs focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-[#e3e3e3]"
                   />
                 </div>
               </div>
             </div>
           </div>
           {visiblePermitGroups.length === 0 ? (
-            <div className="bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center">
+            <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-dashed border-slate-300 dark:border-[#3c4043] p-10 text-center">
               <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto mb-2" />
-              <p className="text-sm font-black text-slate-800 dark:text-slate-100">
+              <p className="text-sm font-black text-slate-800 dark:text-[#e3e3e3]">
                 {permitIssuedMode
                   ? 'لا توجد أذونات صرف مؤكّدة بعد.'
                   : 'لا توجد إكسسوارات بانتظار الصرف حالياً.'}
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              <p className="text-xs text-slate-500 dark:text-[#9aa0a6] mt-1">
                 {permitIssuedMode
                   ? 'ستظهر هنا الموديلات التي تم تسليم إكسسواراتها من المخزن.'
                   : 'عند إضافة إكسسوارات لموديل في التصميم سيظهر إذن صرفه هنا تلقائياً.'}
@@ -1725,9 +1725,9 @@ export const AccessoriesWarehouseView: React.FC = () => {
                 return (
                   <div
                     key={model.id}
-                    className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden flex flex-col"
+                    className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200 dark:border-[#3c4043] shadow-xs overflow-hidden flex flex-col"
                   >
-                    <div className="p-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 flex items-start justify-between gap-3">
+                    <div className="p-4 border-b border-slate-100 dark:border-[#3c4043] bg-slate-50/70 dark:bg-[#28292c] flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-mono text-xs font-black bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 px-2 py-0.5 rounded-md">
@@ -1748,11 +1748,11 @@ export const AccessoriesWarehouseView: React.FC = () => {
                               : `${group.lines.length} صنف بانتظار الصرف`}
                           </span>
                         </div>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                        <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6] mt-1">
                           نوع الموديل:{' '}
-                          <strong className="text-slate-700 dark:text-slate-200">{model.model_type || '—'}</strong>
+                          <strong className="text-slate-700 dark:text-[#e3e3e3]">{model.model_type || '—'}</strong>
                           {' | '}العدد المستهدف:{' '}
-                          <strong className="text-slate-700 dark:text-slate-200">
+                          <strong className="text-slate-700 dark:text-[#e3e3e3]">
                             {Number(model.target_cut_quantity || 0).toLocaleString('en-US')}
                           </strong>{' '}
                           قطعة
@@ -1761,7 +1761,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handlePrintPermit(group, permitIssuedMode)}
-                        className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-[11px] font-bold rounded-lg transition cursor-pointer"
+                        className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] text-[11px] font-bold rounded-lg transition cursor-pointer"
                         title="طباعة إذن الصرف A4"
                       >
                         <Printer className="w-3.5 h-3.5" />
@@ -1770,9 +1770,9 @@ export const AccessoriesWarehouseView: React.FC = () => {
                     </div>
 
                     {!permitIssuedMode && (
-                      <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 border-b border-slate-100 dark:border-slate-800">
+                      <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 border-b border-slate-100 dark:border-[#3c4043]">
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                          <label className="block text-[11px] font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                             اسم المستلم (اختياري)
                           </label>
                           <input
@@ -1780,11 +1780,11 @@ export const AccessoriesWarehouseView: React.FC = () => {
                             value={form.issuedTo}
                             onChange={(e) => setPermitFormField(model.id, 'issuedTo', e.target.value)}
                             placeholder="اسم من يستلم الإكسسوارات"
-                            className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100"
+                            className="w-full px-3 py-1.5 bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] rounded-xl text-xs focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-[#e3e3e3]"
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                          <label className="block text-[11px] font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
                             ملاحظات (اختياري)
                           </label>
                           <input
@@ -1792,7 +1792,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                             value={form.notes}
                             onChange={(e) => setPermitFormField(model.id, 'notes', e.target.value)}
                             placeholder="ملاحظات تُطبع على الإذن"
-                            className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100"
+                            className="w-full px-3 py-1.5 bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] rounded-xl text-xs focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-[#e3e3e3]"
                           />
                         </div>
                       </div>
@@ -1807,7 +1807,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                     )}
 
                     <div className="p-4 space-y-2 flex-1">
-                      <div className="grid grid-cols-12 gap-2 text-[10px] font-black text-slate-500 dark:text-slate-400 px-1">
+                      <div className="grid grid-cols-12 gap-2 text-[10px] font-black text-slate-500 dark:text-[#9aa0a6] px-1">
                         <span className="col-span-5">الإكسسوار</span>
                         <span className="col-span-2 text-center">القسم</span>
                         <span className="col-span-2 text-center">المطلوب</span>
@@ -1830,16 +1830,16 @@ export const AccessoriesWarehouseView: React.FC = () => {
                             className={`grid grid-cols-12 gap-2 items-center rounded-xl border px-2 py-1.5 ${
                               insufficient
                                 ? 'border-rose-300 dark:border-rose-800/60 bg-rose-50/60 dark:bg-rose-950/40'
-                                : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/50'
+                                : 'border-slate-200 dark:border-[#3c4043] bg-slate-50/50 dark:bg-[#28292c]'
                             }`}
                           >
                             <div className="col-span-5 min-w-0">
                               <div className="flex items-center gap-1.5 min-w-0">
-                                <span className="font-mono text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 px-1 py-0.5 rounded shrink-0">
+                                <span className="font-mono text-[10px] bg-slate-200 dark:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] px-1 py-0.5 rounded shrink-0">
                                   {line.accessory_code || '—'}
                                 </span>
                                 <span
-                                  className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate"
+                                  className="text-xs font-bold text-slate-800 dark:text-[#e3e3e3] truncate"
                                   title={line.accessory_name}
                                 >
                                   {line.accessory_name}
@@ -1847,7 +1847,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                               </div>
                               <span
                                 className={`text-[10px] font-bold ${
-                                  insufficient ? 'text-rose-700 dark:text-rose-300' : 'text-slate-500 dark:text-slate-400'
+                                  insufficient ? 'text-rose-700 dark:text-rose-300' : 'text-slate-500 dark:text-[#9aa0a6]'
                                 }`}
                               >
                                 رصيد المخزن: {stockQty} {line.unit || 'قطعة'}
@@ -1855,11 +1855,11 @@ export const AccessoriesWarehouseView: React.FC = () => {
                               </span>
                             </div>
                             <div className="col-span-2 text-center">
-                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200">
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3]">
                                 {partLabel}
                               </span>
                             </div>
-                            <div className="col-span-2 text-center text-xs font-black font-mono text-slate-700 dark:text-slate-200">
+                            <div className="col-span-2 text-center text-xs font-black font-mono text-slate-700 dark:text-[#e3e3e3]">
                               {formatAccQty(line.planned_quantity || 0)}
                             </div>
                             <div className="col-span-3 flex justify-center">
@@ -1881,7 +1881,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                                       Math.max(0, Number(e.target.value) || 0)
                                     )
                                   }
-                                  className="w-20 px-2 py-1 bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-center font-bold focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100"
+                                  className="w-20 px-2 py-1 bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] rounded-lg text-xs text-center font-bold focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-[#e3e3e3]"
                                 />
                               )}
                             </div>
@@ -1891,10 +1891,10 @@ export const AccessoriesWarehouseView: React.FC = () => {
                     </div>
 
                     {!permitIssuedMode && (
-                      <div className="p-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/50 flex items-center justify-between gap-2">
-                        <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                      <div className="p-3 border-t border-slate-100 dark:border-[#3c4043] bg-slate-50/60 dark:bg-[#28292c] flex items-center justify-between gap-2">
+                        <div className="text-[11px] font-bold text-slate-600 dark:text-[#c4c7c5]">
                           إجمالي القطع المطلوب صرفها:{' '}
-                          <strong className="text-slate-900 dark:text-slate-100">
+                          <strong className="text-slate-900 dark:text-[#e3e3e3]">
                             {group.lines
                               .reduce(
                                 (sum, line) => sum + resolvePermitQuantity(model.id, line),
@@ -1924,41 +1924,41 @@ export const AccessoriesWarehouseView: React.FC = () => {
 
       {/* MODAL 0: ADD ACCESSORY TYPE */}
       {showAddTypeModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl w-[95vw] sm:w-full max-w-md max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
-              <h3 className="font-extrabold text-base text-slate-900 dark:text-slate-100">إضافة تصنيف إكسسوارات جديد</h3>
-              <button onClick={() => setShowAddTypeModal(false)} className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-100 cursor-pointer">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs">
+          <div className="bg-white dark:bg-[#1e1f20] rounded-3xl w-[95vw] sm:w-full max-w-md max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-[#3c4043] space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#3c4043] pb-3">
+              <h3 className="font-extrabold text-base text-slate-900 dark:text-[#e3e3e3]">إضافة تصنيف إكسسوارات جديد</h3>
+              <button onClick={() => setShowAddTypeModal(false)} className="text-slate-400 hover:text-slate-700 dark:hover:text-[#e3e3e3] cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
             <form onSubmit={handleCreateType} className="space-y-3">
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">اسم التصنيف *</label>
+                <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">اسم التصنيف *</label>
                 <input
                   type="text"
                   required
                   value={newTypeNameInput}
                   onChange={(e) => setNewTypeNameInput(e.target.value)}
                   placeholder="مثال: زراير، كباسين، كمر..."
-                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                  className="w-full px-3 py-2 border border-slate-300 dark:border-[#3c4043] rounded-xl text-xs text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">الوصف (اختياري)</label>
+                <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">الوصف (اختياري)</label>
                 <input
                   type="text"
                   value={newTypeDescInput}
                   onChange={(e) => setNewTypeDescInput(e.target.value)}
                   placeholder="وصف مختصر..."
-                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                  className="w-full px-3 py-2 border border-slate-300 dark:border-[#3c4043] rounded-xl text-xs text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowAddTypeModal(false)}
-                  className="px-4 py-2 text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-full cursor-pointer"
+                  className="px-4 py-2 text-xs font-bold bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] rounded-full cursor-pointer"
                 >
                   إلغاء
                 </button>
@@ -1976,16 +1976,16 @@ export const AccessoriesWarehouseView: React.FC = () => {
 
       {/* MODAL 1: ADD ACCESSORY ITEM (No price fields, dynamic minThreshold) */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl w-[95vw] sm:w-full max-w-xl max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
-            <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/70">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-white dark:bg-[#1e1f20] rounded-3xl w-[95vw] sm:w-full max-w-xl max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 dark:border-[#3c4043] overflow-hidden">
+            <div className="p-5 border-b border-slate-100 dark:border-[#3c4043] flex items-center justify-between bg-slate-50 dark:bg-[#28292c]/80">
               <div className="flex items-center gap-2">
                 <div className="p-2 bg-indigo-600 text-white rounded-xl">
                   <Plus className="w-5 h-5" />
                 </div>
-                <h3 className="font-extrabold text-base text-slate-900 dark:text-slate-100">إضافة إكسسوار / مستلزم جديد</h3>
+                <h3 className="font-extrabold text-base text-slate-900 dark:text-[#e3e3e3]">إضافة إكسسوار / مستلزم جديد</h3>
               </div>
-              <button onClick={() => setShowAddModal(false)} className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-100">
+              <button onClick={() => setShowAddModal(false)} className="text-slate-400 hover:text-slate-700 dark:hover:text-[#e3e3e3]">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -1995,7 +1995,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
               <div className="p-3.5 bg-blue-50/70 dark:bg-blue-950/40 rounded-2xl border border-blue-200 dark:border-blue-800/60 space-y-2">
                 <label className="block text-xs font-black text-blue-950 dark:text-blue-200">نوع استخدام الإكسسوار:</label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <label className="flex items-center gap-2 p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-blue-200 dark:border-blue-800/60 cursor-pointer">
+                  <label className="flex items-center gap-2 p-2.5 bg-white dark:bg-[#1e1f20] rounded-xl border border-blue-200 dark:border-blue-800/60 cursor-pointer">
                     <input
                       type="radio"
                       name="usageType"
@@ -2010,12 +2010,12 @@ export const AccessoriesWarehouseView: React.FC = () => {
                       className="text-blue-600 dark:text-blue-400"
                     />
                     <div>
-                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">رصيد مستمر (Stock)</span>
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400">صنف دائم يطلب عند انخفاض حد التنبيه</span>
+                      <span className="font-bold text-xs text-slate-900 dark:text-[#e3e3e3] block">رصيد مستمر (Stock)</span>
+                      <span className="text-[10px] text-slate-500 dark:text-[#9aa0a6]">صنف دائم يطلب عند انخفاض حد التنبيه</span>
                     </div>
                   </label>
 
-                  <label className="flex items-center gap-2 p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-blue-200 dark:border-blue-800/60 cursor-pointer">
+                  <label className="flex items-center gap-2 p-2.5 bg-white dark:bg-[#1e1f20] rounded-xl border border-blue-200 dark:border-blue-800/60 cursor-pointer">
                     <input
                       type="radio"
                       name="usageType"
@@ -2024,12 +2024,12 @@ export const AccessoriesWarehouseView: React.FC = () => {
                       className="text-blue-600 dark:text-blue-400"
                     />
                     <div>
-                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">استخدام واحد لموديل معين</span>
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400">ينتهي طلبه بمجرد توريد وسحب الكمية</span>
+                      <span className="font-bold text-xs text-slate-900 dark:text-[#e3e3e3] block">استخدام واحد لموديل معين</span>
+                      <span className="text-[10px] text-slate-500 dark:text-[#9aa0a6]">ينتهي طلبه بمجرد توريد وسحب الكمية</span>
                     </div>
                   </label>
 
-                  <label className="flex items-center gap-2 p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-blue-200 dark:border-blue-800/60 cursor-pointer">
+                  <label className="flex items-center gap-2 p-2.5 bg-white dark:bg-[#1e1f20] rounded-xl border border-blue-200 dark:border-blue-800/60 cursor-pointer">
                     <input
                       type="radio"
                       name="usageType"
@@ -2040,8 +2040,8 @@ export const AccessoriesWarehouseView: React.FC = () => {
                       className="text-blue-600 dark:text-blue-400"
                     />
                     <div>
-                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">📦 رصيد سابق / مرحّل</span>
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400">بضاعة موسم سابق تُصفّى (بدون تنبيهات)</span>
+                      <span className="font-bold text-xs text-slate-900 dark:text-[#e3e3e3] block">📦 رصيد سابق / مرحّل</span>
+                      <span className="text-[10px] text-slate-500 dark:text-[#9aa0a6]">بضاعة موسم سابق تُصفّى (بدون تنبيهات)</span>
                     </div>
                   </label>
                 </div>
@@ -2050,7 +2050,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                   <div className="pt-2 space-y-2">
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">الموديل المخصص له *</label>
+                        <label className="block text-[11px] font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">الموديل المخصص له *</label>
                         <select
                           required
                           value={addForm.customModelCode}
@@ -2067,7 +2067,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                                 : addForm.targetQuantity
                             });
                           }}
-                          className="w-full px-3 py-1.5 text-xs bg-white dark:bg-slate-800/80 rounded-xl border border-blue-300 dark:border-blue-800/60 focus:outline-hidden text-slate-900 dark:text-slate-100"
+                          className="w-full px-3 py-1.5 text-xs bg-white dark:bg-[#28292c] rounded-xl border border-blue-300 dark:border-blue-800/60 focus:outline-hidden text-slate-900 dark:text-[#e3e3e3]"
                         >
                           <option value="">-- اختر الموديل --</option>
                           {activeModels.map((m) => (
@@ -2079,7 +2079,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                         </select>
                       </div>
                       <div>
-                        <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">الكمية المطلوبة للموديل *</label>
+                        <label className="block text-[11px] font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">الكمية المطلوبة للموديل *</label>
                         <input
                           type="number"
                           min="0"
@@ -2087,13 +2087,13 @@ export const AccessoriesWarehouseView: React.FC = () => {
                           required
                           value={addForm.targetQuantity}
                           onChange={(e) => setAddForm({ ...addForm, targetQuantity: Number(e.target.value) })}
-                          className="w-full px-3 py-1.5 text-xs bg-white dark:bg-slate-800/80 rounded-xl border border-blue-300 dark:border-blue-800/60 focus:outline-hidden font-bold text-slate-900 dark:text-slate-100"
+                          className="w-full px-3 py-1.5 text-xs bg-white dark:bg-[#28292c] rounded-xl border border-blue-300 dark:border-blue-800/60 focus:outline-hidden font-bold text-slate-900 dark:text-[#e3e3e3]"
                         />
                       </div>
                     </div>
 
-                    <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-800/60 space-y-2">
-                      <label className="flex items-start gap-2 text-[11px] font-bold text-slate-800 dark:text-slate-100 cursor-pointer">
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-[#1e1f20] border border-blue-200 dark:border-blue-800/60 space-y-2">
+                      <label className="flex items-start gap-2 text-[11px] font-bold text-slate-800 dark:text-[#e3e3e3] cursor-pointer">
                         <input
                           type="checkbox"
                           checked={addForm.linkToModelAccessories}
@@ -2113,7 +2113,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                       {addForm.linkToModelAccessories && (
                         <div className="grid grid-cols-2 gap-2">
                           <div>
-                            <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">القسم المستهدف</label>
+                            <label className="block text-[11px] font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">القسم المستهدف</label>
                             <select
                               value={addForm.linkSection}
                               onChange={(e) =>
@@ -2122,7 +2122,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                                   linkSection: e.target.value as 'shirt' | 'pants' | 'jacket' | 'single'
                                 })
                               }
-                              className="w-full px-3 py-1.5 text-xs bg-white dark:bg-slate-800/80 rounded-xl border border-blue-300 dark:border-blue-800/60 focus:outline-hidden text-slate-900 dark:text-slate-100"
+                              className="w-full px-3 py-1.5 text-xs bg-white dark:bg-[#28292c] rounded-xl border border-blue-300 dark:border-blue-800/60 focus:outline-hidden text-slate-900 dark:text-[#e3e3e3]"
                             >
                               <option value="shirt">تيشرت</option>
                               <option value="pants">بنطلون</option>
@@ -2131,7 +2131,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                             </select>
                           </div>
                           <div>
-                            <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">استهلاك القطعة الواحدة</label>
+                            <label className="block text-[11px] font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">استهلاك القطعة الواحدة</label>
                             <input
                               type="number"
                               min="0.001"
@@ -2143,7 +2143,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                                   pieceConsumption: Number(e.target.value)
                                 })
                               }
-                              className="w-full px-3 py-1.5 text-xs bg-white dark:bg-slate-800/80 rounded-xl border border-blue-300 dark:border-blue-800/60 focus:outline-hidden font-bold text-slate-900 dark:text-slate-100"
+                              className="w-full px-3 py-1.5 text-xs bg-white dark:bg-[#28292c] rounded-xl border border-blue-300 dark:border-blue-800/60 focus:outline-hidden font-bold text-slate-900 dark:text-[#e3e3e3]"
                             />
                           </div>
                         </div>
@@ -2161,11 +2161,11 @@ export const AccessoriesWarehouseView: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">تصنيف الإكسسوار *</label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">تصنيف الإكسسوار *</label>
                   <select
                     value={addForm.typeId}
                     onChange={(e) => setAddForm({ ...addForm, typeId: e.target.value })}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-[#3c4043] focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                   >
                     {accessoryTypes.map((t) => (
                       <option key={t.id} value={t.id}>
@@ -2176,37 +2176,37 @@ export const AccessoriesWarehouseView: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">كود الصنف الفريد *</label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">كود الصنف الفريد *</label>
                   <input
                     type="text"
                     required
                     placeholder="مثال: BDG-99"
                     value={addForm.code}
                     onChange={(e) => setAddForm({ ...addForm, code: e.target.value })}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 font-mono uppercase focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-[#3c4043] font-mono uppercase focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">اسم الإكسسوار ووصفه *</label>
+                <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">اسم الإكسسوار ووصفه *</label>
                 <input
                   type="text"
                   required
                   placeholder="مثال: بادج نسر مذهب مطرز صدر"
                   value={addForm.name}
                   onChange={(e) => setAddForm({ ...addForm, name: e.target.value })}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-[#3c4043] focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                 />
               </div>
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">الوحدة</label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">الوحدة</label>
                   <select
                     value={addForm.unit}
                     onChange={(e) => setAddForm({ ...addForm, unit: e.target.value as AccessoryUnit })}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-[#3c4043] focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                   >
                     <option value="قطعة">قطعة</option>
                     <option value="دستة">دستة</option>
@@ -2219,21 +2219,21 @@ export const AccessoriesWarehouseView: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">الرصيد المستلم حالياً</label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">الرصيد المستلم حالياً</label>
                   <input
                     type="number"
                     min="0"
                     step="0.001"
                     value={addForm.quantity}
                     onChange={(e) => setAddForm({ ...addForm, quantity: Number(e.target.value) })}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 font-bold focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-[#3c4043] font-bold focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-amber-800 dark:text-amber-300 mb-1">حد التنبيه (الأمان)</label>
                   {addForm.usageType === 'carryover' ? (
-                    <div className="px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 font-black text-slate-500 dark:text-slate-400">
+                    <div className="px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-[#3c4043] bg-slate-100 dark:bg-[#28292c] font-black text-slate-500 dark:text-[#9aa0a6]">
                       ملغي (0)
                     </div>
                   ) : (
@@ -2275,7 +2275,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
 
               {canEditAccessoryPrices() && (
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">سعر الوحدة (ج.م)</label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">سعر الوحدة (ج.م)</label>
                   <input
                     type="number"
                     min="0"
@@ -2287,18 +2287,18 @@ export const AccessoriesWarehouseView: React.FC = () => {
                     placeholder="مثال: 12.50"
                     className="w-full px-3 py-2 text-xs rounded-xl border border-emerald-300 dark:border-emerald-800/60 bg-emerald-50/40 dark:bg-emerald-950/40 font-bold text-emerald-950 dark:text-emerald-200 focus:outline-hidden"
                   />
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+                  <p className="text-[10px] text-slate-500 dark:text-[#9aa0a6] mt-1">
                     يُستخدم لحساب قيمة المخزون وتكلفة الإكسسوار داخل الموديل.
                   </p>
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">المورد المعتمد</label>
+                <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">المورد المعتمد</label>
                 <select
                   value={addForm.supplierId}
                   onChange={(e) => setAddForm({ ...addForm, supplierId: e.target.value })}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-[#3c4043] focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                 >
                   <option value="">-- اختر مورد --</option>
                   {suppliers.map((s) => (
@@ -2311,8 +2311,8 @@ export const AccessoriesWarehouseView: React.FC = () => {
 
               {/* Image upload / URL */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">صورة الإكسسوار</label>
-                <div className="relative border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-4 text-center hover:bg-slate-50 dark:hover:bg-slate-800/60 hover:border-blue-400 dark:hover:border-blue-700 transition">
+                <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">صورة الإكسسوار</label>
+                <div className="relative border-2 border-dashed border-slate-300 dark:border-[#3c4043] rounded-2xl p-4 text-center hover:bg-slate-50 dark:hover:bg-[#28292c]/80 hover:border-blue-400 dark:hover:border-blue-700 transition">
                   <input
                     type="file"
                     accept="image/*"
@@ -2322,21 +2322,21 @@ export const AccessoriesWarehouseView: React.FC = () => {
                   />
                   {imageUploading ? (
                     <div className="flex flex-col items-center justify-center py-6 gap-1">
-                      <span className="text-xs font-bold text-slate-600 dark:text-slate-300">جارٍ رفع الصورة...</span>
+                      <span className="text-xs font-bold text-slate-600 dark:text-[#c4c7c5]">جارٍ رفع الصورة...</span>
                     </div>
                   ) : addForm.image ? (
                     <div className="flex flex-col items-center gap-1">
                       <img
                         src={addForm.image}
                         alt="معاينة صورة الإكسسوار"
-                        className="w-28 h-28 object-contain bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-1"
+                        className="w-28 h-28 object-contain bg-white dark:bg-[#1e1f20] rounded-xl border border-slate-200 dark:border-[#3c4043] p-1"
                       />
-                      <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">اضغط لتغيير الصورة</span>
+                      <span className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">اضغط لتغيير الصورة</span>
                     </div>
                   ) : (
                     <div className="flex flex-col items-center justify-center py-6">
                       <Upload className="w-7 h-7 text-slate-400 mb-1" />
-                      <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                      <span className="text-xs font-bold text-slate-600 dark:text-[#c4c7c5]">
                         اضغط لرفع صورة الإكسسوار من جهازك
                       </span>
                       <span className="text-[10px] text-slate-400 mt-0.5">PNG أو JPG</span>
@@ -2357,11 +2357,11 @@ export const AccessoriesWarehouseView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2">
+              <div className="pt-3 border-t border-slate-100 dark:border-[#3c4043] flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2 text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-full cursor-pointer"
+                  className="px-4 py-2 text-xs font-bold bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] rounded-full cursor-pointer"
                 >
                   إلغاء
                 </button>
@@ -2380,18 +2380,18 @@ export const AccessoriesWarehouseView: React.FC = () => {
 
       {/* MODAL 1.5: EDIT ACCESSORY ITEM (Allows editing min_threshold and all non-price fields) */}
       {showEditModal && editingItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl w-[95vw] sm:w-full max-w-xl max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
-            <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/70">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-white dark:bg-[#1e1f20] rounded-3xl w-[95vw] sm:w-full max-w-xl max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 dark:border-[#3c4043] overflow-hidden">
+            <div className="p-5 border-b border-slate-100 dark:border-[#3c4043] flex items-center justify-between bg-slate-50 dark:bg-[#28292c]/80">
               <div className="flex items-center gap-2">
                 <div className="p-2 bg-indigo-600 text-white rounded-xl">
                   <Pencil className="w-5 h-5" />
                 </div>
-                <h3 className="font-extrabold text-base text-slate-900 dark:text-slate-100">
+                <h3 className="font-extrabold text-base text-slate-900 dark:text-[#e3e3e3]">
                   تعديل بيانات وحد التنبيه: {editingItem.name}
                 </h3>
               </div>
-              <button onClick={() => setShowEditModal(false)} className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-100">
+              <button onClick={() => setShowEditModal(false)} className="text-slate-400 hover:text-slate-700 dark:hover:text-[#e3e3e3]">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -2400,7 +2400,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
               <div className="p-3.5 bg-blue-50/70 dark:bg-blue-950/40 rounded-2xl border border-blue-200 dark:border-blue-800/60 space-y-2">
                 <label className="block text-xs font-black text-blue-950 dark:text-blue-200">نوع استخدام الإكسسوار:</label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <label className="flex items-center gap-2 p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-blue-200 dark:border-blue-800/60 cursor-pointer">
+                  <label className="flex items-center gap-2 p-2.5 bg-white dark:bg-[#1e1f20] rounded-xl border border-blue-200 dark:border-blue-800/60 cursor-pointer">
                     <input
                       type="radio"
                       name="editUsageType"
@@ -2415,12 +2415,12 @@ export const AccessoriesWarehouseView: React.FC = () => {
                       className="text-blue-600 dark:text-blue-400"
                     />
                     <div>
-                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">رصيد مستمر (Stock)</span>
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400">صنف دائم يطلب عند انخفاض حد التنبيه</span>
+                      <span className="font-bold text-xs text-slate-900 dark:text-[#e3e3e3] block">رصيد مستمر (Stock)</span>
+                      <span className="text-[10px] text-slate-500 dark:text-[#9aa0a6]">صنف دائم يطلب عند انخفاض حد التنبيه</span>
                     </div>
                   </label>
 
-                  <label className="flex items-center gap-2 p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-blue-200 dark:border-blue-800/60 cursor-pointer">
+                  <label className="flex items-center gap-2 p-2.5 bg-white dark:bg-[#1e1f20] rounded-xl border border-blue-200 dark:border-blue-800/60 cursor-pointer">
                     <input
                       type="radio"
                       name="editUsageType"
@@ -2429,12 +2429,12 @@ export const AccessoriesWarehouseView: React.FC = () => {
                       className="text-blue-600 dark:text-blue-400"
                     />
                     <div>
-                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">استخدام واحد لموديل معين</span>
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400">ينتهي طلبه بمجرد توريد وسحب الكمية</span>
+                      <span className="font-bold text-xs text-slate-900 dark:text-[#e3e3e3] block">استخدام واحد لموديل معين</span>
+                      <span className="text-[10px] text-slate-500 dark:text-[#9aa0a6]">ينتهي طلبه بمجرد توريد وسحب الكمية</span>
                     </div>
                   </label>
 
-                  <label className="flex items-center gap-2 p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-blue-200 dark:border-blue-800/60 cursor-pointer">
+                  <label className="flex items-center gap-2 p-2.5 bg-white dark:bg-[#1e1f20] rounded-xl border border-blue-200 dark:border-blue-800/60 cursor-pointer">
                     <input
                       type="radio"
                       name="editUsageType"
@@ -2445,8 +2445,8 @@ export const AccessoriesWarehouseView: React.FC = () => {
                       className="text-blue-600 dark:text-blue-400"
                     />
                     <div>
-                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">📦 رصيد سابق / مرحّل</span>
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400">بضاعة موسم سابق تُصفّى (بدون تنبيهات)</span>
+                      <span className="font-bold text-xs text-slate-900 dark:text-[#e3e3e3] block">📦 رصيد سابق / مرحّل</span>
+                      <span className="text-[10px] text-slate-500 dark:text-[#9aa0a6]">بضاعة موسم سابق تُصفّى (بدون تنبيهات)</span>
                     </div>
                   </label>
                 </div>
@@ -2454,17 +2454,17 @@ export const AccessoriesWarehouseView: React.FC = () => {
                 {editForm.usageType === 'custom_model' && (
                   <div className="pt-2 grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">كود الموديل المخصص له *</label>
+                      <label className="block text-[11px] font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">كود الموديل المخصص له *</label>
                       <input
                         type="text"
                         required
                         value={editForm.customModelCode}
                         onChange={(e) => setEditForm({ ...editForm, customModelCode: e.target.value })}
-                        className="w-full px-3 py-1.5 text-xs bg-white dark:bg-slate-800/80 rounded-xl border border-blue-300 dark:border-blue-800/60 focus:outline-hidden text-slate-900 dark:text-slate-100"
+                        className="w-full px-3 py-1.5 text-xs bg-white dark:bg-[#28292c] rounded-xl border border-blue-300 dark:border-blue-800/60 focus:outline-hidden text-slate-900 dark:text-[#e3e3e3]"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">الكمية المطلوبة للموديل *</label>
+                      <label className="block text-[11px] font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">الكمية المطلوبة للموديل *</label>
                       <input
                         type="number"
                         min="0"
@@ -2472,7 +2472,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                         required
                         value={editForm.targetQuantity}
                         onChange={(e) => setEditForm({ ...editForm, targetQuantity: Number(e.target.value) })}
-                        className="w-full px-3 py-1.5 text-xs bg-white dark:bg-slate-800/80 rounded-xl border border-blue-300 dark:border-blue-800/60 focus:outline-hidden font-bold text-slate-900 dark:text-slate-100"
+                        className="w-full px-3 py-1.5 text-xs bg-white dark:bg-[#28292c] rounded-xl border border-blue-300 dark:border-blue-800/60 focus:outline-hidden font-bold text-slate-900 dark:text-[#e3e3e3]"
                       />
                     </div>
                   </div>
@@ -2481,11 +2481,11 @@ export const AccessoriesWarehouseView: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">تصنيف الإكسسوار *</label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">تصنيف الإكسسوار *</label>
                   <select
                     value={editForm.typeId}
                     onChange={(e) => setEditForm({ ...editForm, typeId: e.target.value })}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-[#3c4043] focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                   >
                     {accessoryTypes.map((t) => (
                       <option key={t.id} value={t.id}>
@@ -2496,35 +2496,35 @@ export const AccessoriesWarehouseView: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">كود الصنف *</label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">كود الصنف *</label>
                   <input
                     type="text"
                     required
                     value={editForm.code}
                     onChange={(e) => setEditForm({ ...editForm, code: e.target.value })}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 font-mono uppercase focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-[#3c4043] font-mono uppercase focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">اسم الإكسسوار ووصفه *</label>
+                <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">اسم الإكسسوار ووصفه *</label>
                 <input
                   type="text"
                   required
                   value={editForm.name}
                   onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-[#3c4043] focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                 />
               </div>
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">الوحدة</label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">الوحدة</label>
                   <select
                     value={editForm.unit}
                     onChange={(e) => setEditForm({ ...editForm, unit: e.target.value as AccessoryUnit })}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-[#3c4043] focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                   >
                     <option value="قطعة">قطعة</option>
                     <option value="دستة">دستة</option>
@@ -2537,21 +2537,21 @@ export const AccessoriesWarehouseView: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">الرصيد الفعلي الحالي</label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">الرصيد الفعلي الحالي</label>
                   <input
                     type="number"
                     min="0"
                     step="0.001"
                     value={editForm.quantity}
                     onChange={(e) => setEditForm({ ...editForm, quantity: Number(e.target.value) })}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 font-bold focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-[#3c4043] font-bold focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-amber-800 dark:text-amber-300 mb-1">حد التنبيه (الأمان)</label>
                   {editForm.usageType === 'carryover' ? (
-                    <div className="px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 font-black text-slate-500 dark:text-slate-400">
+                    <div className="px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-[#3c4043] bg-slate-100 dark:bg-[#28292c] font-black text-slate-500 dark:text-[#9aa0a6]">
                       ملغي (0)
                     </div>
                   ) : (
@@ -2593,7 +2593,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
 
               {canEditAccessoryPrices() && (
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">سعر الوحدة (ج.م)</label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">سعر الوحدة (ج.م)</label>
                   <input
                     type="number"
                     min="0"
@@ -2605,18 +2605,18 @@ export const AccessoriesWarehouseView: React.FC = () => {
                     placeholder="اتركه فارغاً للإبقاء على السعر الحالي"
                     className="w-full px-3 py-2 text-xs rounded-xl border border-emerald-300 dark:border-emerald-800/60 bg-emerald-50/40 dark:bg-emerald-950/40 font-bold text-emerald-950 dark:text-emerald-200 focus:outline-hidden"
                   />
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+                  <p className="text-[10px] text-slate-500 dark:text-[#9aa0a6] mt-1">
                     تحديث السعر يؤثر على تقييم قيمة المخزون والتقارير المالية فقط.
                   </p>
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">المورد المعتمد</label>
+                <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">المورد المعتمد</label>
                 <select
                   value={editForm.supplierId}
                   onChange={(e) => setEditForm({ ...editForm, supplierId: e.target.value })}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 focus:outline-hidden text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-[#3c4043] focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                 >
                   <option value="">-- اختر مورد --</option>
                   {suppliers.map((s) => (
@@ -2628,8 +2628,8 @@ export const AccessoriesWarehouseView: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">تحديث صورة الإكسسوار</label>
-                <div className="relative border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-4 text-center hover:bg-slate-50 dark:hover:bg-slate-800/60 hover:border-blue-400 dark:hover:border-blue-700 transition">
+                <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">تحديث صورة الإكسسوار</label>
+                <div className="relative border-2 border-dashed border-slate-300 dark:border-[#3c4043] rounded-2xl p-4 text-center hover:bg-slate-50 dark:hover:bg-[#28292c]/80 hover:border-blue-400 dark:hover:border-blue-700 transition">
                   <input
                     type="file"
                     accept="image/*"
@@ -2639,21 +2639,21 @@ export const AccessoriesWarehouseView: React.FC = () => {
                   />
                   {imageUploading ? (
                     <div className="flex flex-col items-center justify-center py-6 gap-1">
-                      <span className="text-xs font-bold text-slate-600 dark:text-slate-300">جارٍ رفع الصورة...</span>
+                      <span className="text-xs font-bold text-slate-600 dark:text-[#c4c7c5]">جارٍ رفع الصورة...</span>
                     </div>
                   ) : editForm.image ? (
                     <div className="flex flex-col items-center gap-1">
                       <img
                         src={editForm.image}
                         alt="معاينة صورة الإكسسوار"
-                        className="w-28 h-28 object-contain bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-1"
+                        className="w-28 h-28 object-contain bg-white dark:bg-[#1e1f20] rounded-xl border border-slate-200 dark:border-[#3c4043] p-1"
                       />
-                      <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">اضغط لتغيير الصورة</span>
+                      <span className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">اضغط لتغيير الصورة</span>
                     </div>
                   ) : (
                     <div className="flex flex-col items-center justify-center py-6">
                       <Upload className="w-7 h-7 text-slate-400 mb-1" />
-                      <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                      <span className="text-xs font-bold text-slate-600 dark:text-[#c4c7c5]">
                         اضغط لرفع صورة الإكسسوار من جهازك
                       </span>
                       <span className="text-[10px] text-slate-400 mt-0.5">PNG أو JPG</span>
@@ -2674,11 +2674,11 @@ export const AccessoriesWarehouseView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2">
+              <div className="pt-3 border-t border-slate-100 dark:border-[#3c4043] flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setShowEditModal(false)}
-                  className="px-4 py-2 text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-full cursor-pointer"
+                  className="px-4 py-2 text-xs font-bold bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] rounded-full cursor-pointer"
                 >
                   إلغاء
                 </button>
@@ -2697,9 +2697,9 @@ export const AccessoriesWarehouseView: React.FC = () => {
 
       {/* MODAL 1B: ACCESSORY TRANSACTION HISTORY */}
       {showHistoryModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl w-[95vw] sm:w-full max-w-5xl max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
-            <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-indigo-50 dark:bg-indigo-950/40">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-white dark:bg-[#1e1f20] rounded-3xl w-[95vw] sm:w-full max-w-5xl max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 dark:border-[#3c4043] overflow-hidden">
+            <div className="p-5 border-b border-slate-100 dark:border-[#3c4043] flex flex-wrap items-center justify-between gap-3 bg-indigo-50 dark:bg-indigo-950/40">
               <div className="flex items-center gap-2">
                 <div className="p-2 bg-indigo-600 text-white rounded-xl">
                   <FileSpreadsheet className="w-5 h-5" />
@@ -2720,7 +2720,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => exportAccessoryTransactionsCsv()}
-                  className="px-4 py-2 rounded-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-bold text-xs transition flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2 rounded-full bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] font-bold text-xs transition flex items-center gap-1.5 cursor-pointer"
                   title="تصدير سجل الحركات إلى ملف CSV"
                 >
                   <FileSpreadsheet className="w-4 h-4" />
@@ -2736,7 +2736,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
               </div>
             </div>
 
-            <div className="p-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 flex flex-wrap items-center gap-2">
+            <div className="p-4 border-b border-slate-100 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c]/80 flex flex-wrap items-center gap-2">
               <div className="relative flex-1 min-w-[220px]">
                 <Search className="w-4 h-4 text-slate-400 absolute start-3 top-2.5" />
                 <input
@@ -2744,7 +2744,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                   value={historySearch}
                   onChange={(e) => setHistorySearch(e.target.value)}
                   placeholder="بحث بالكود، اسم الصنف، مرجع الموديل، أو الملاحظات..."
-                  className="w-full ps-9 pe-3 py-2 bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs focus:outline-hidden focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-slate-100"
+                  className="w-full ps-9 pe-3 py-2 bg-white dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] rounded-xl text-xs focus:outline-hidden focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-[#e3e3e3]"
                 />
               </div>
 
@@ -2752,7 +2752,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setHistoryItemFilter(null)}
-                  className="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
+                  className="px-3 py-2 rounded-xl bg-white dark:bg-[#1e1f20] border border-slate-300 dark:border-[#3c4043] hover:bg-slate-100 dark:hover:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold transition cursor-pointer"
                 >
                   عرض حركات كل الأصناف
                 </button>
@@ -2763,28 +2763,28 @@ export const AccessoriesWarehouseView: React.FC = () => {
               {historyTransactions.length === 0 ? (
                 <div className="text-center py-12 space-y-2">
                   <p className="text-3xl">📭</p>
-                  <p className="text-sm font-black text-slate-800 dark:text-slate-100">لا توجد حركات مسجلة</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 font-bold">
+                  <p className="text-sm font-black text-slate-800 dark:text-[#e3e3e3]">لا توجد حركات مسجلة</p>
+                  <p className="text-xs text-slate-500 dark:text-[#9aa0a6] font-bold">
                     لم يتم تسجيل أي توريد أو صرف مطابق للفلاتر الحالية.
                   </p>
                 </div>
               ) : (
                 <table className="w-full text-xs border-collapse">
-                  <thead className="bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-black">
+                  <thead className="bg-slate-100 dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] font-black">
                     <tr>
-                      <th className="border border-slate-200 dark:border-slate-800 p-2 text-start">التاريخ والوقت</th>
-                      <th className="border border-slate-200 dark:border-slate-800 p-2 text-start">الكود</th>
-                      <th className="border border-slate-200 dark:border-slate-800 p-2 text-start">الصنف</th>
-                      <th className="border border-slate-200 dark:border-slate-800 p-2 text-center">نوع الحركة</th>
-                      <th className="border border-slate-200 dark:border-slate-800 p-2 text-center">الكمية</th>
-                      <th className="border border-slate-200 dark:border-slate-800 p-2 text-center">مرجع الموديل</th>
+                      <th className="border border-slate-200 dark:border-[#3c4043] p-2 text-start">التاريخ والوقت</th>
+                      <th className="border border-slate-200 dark:border-[#3c4043] p-2 text-start">الكود</th>
+                      <th className="border border-slate-200 dark:border-[#3c4043] p-2 text-start">الصنف</th>
+                      <th className="border border-slate-200 dark:border-[#3c4043] p-2 text-center">نوع الحركة</th>
+                      <th className="border border-slate-200 dark:border-[#3c4043] p-2 text-center">الكمية</th>
+                      <th className="border border-slate-200 dark:border-[#3c4043] p-2 text-center">مرجع الموديل</th>
                       {canViewAccessoryPrices() && (
                         <>
-                          <th className="border border-slate-200 dark:border-slate-800 p-2 text-center">سعر الوحدة</th>
-                          <th className="border border-slate-200 dark:border-slate-800 p-2 text-center">قيمة الحركة</th>
+                          <th className="border border-slate-200 dark:border-[#3c4043] p-2 text-center">سعر الوحدة</th>
+                          <th className="border border-slate-200 dark:border-[#3c4043] p-2 text-center">قيمة الحركة</th>
                         </>
                       )}
-                      <th className="border border-slate-200 dark:border-slate-800 p-2 text-start">ملاحظات</th>
+                      <th className="border border-slate-200 dark:border-[#3c4043] p-2 text-start">ملاحظات</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -2795,17 +2795,17 @@ export const AccessoriesWarehouseView: React.FC = () => {
                         tx.unit_price_snapshot !== null && tx.unit_price_snapshot !== undefined;
 
                       return (
-                        <tr key={tx.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60">
-                          <td className="border border-slate-200 dark:border-slate-800 p-2 font-mono text-[11px] text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                        <tr key={tx.id} className="hover:bg-slate-50 dark:hover:bg-[#28292c]/80">
+                          <td className="border border-slate-200 dark:border-[#3c4043] p-2 font-mono text-[11px] text-slate-700 dark:text-[#e3e3e3] whitespace-nowrap">
                             {tx.timestamp}
                           </td>
-                          <td className="border border-slate-200 dark:border-slate-800 p-2 font-mono font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                          <td className="border border-slate-200 dark:border-[#3c4043] p-2 font-mono font-bold text-slate-900 dark:text-[#e3e3e3] whitespace-nowrap">
                             {tx.accessory_code}
                           </td>
-                          <td className="border border-slate-200 dark:border-slate-800 p-2 font-bold text-slate-900 dark:text-slate-100">
+                          <td className="border border-slate-200 dark:border-[#3c4043] p-2 font-bold text-slate-900 dark:text-[#e3e3e3]">
                             {tx.accessory_name}
                           </td>
-                          <td className="border border-slate-200 dark:border-slate-800 p-2 text-center">
+                          <td className="border border-slate-200 dark:border-[#3c4043] p-2 text-center">
                             <span
                               className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${
                                 isAdd
@@ -2817,24 +2817,24 @@ export const AccessoriesWarehouseView: React.FC = () => {
                             </span>
                           </td>
                           <td
-                            className={`border border-slate-200 dark:border-slate-800 p-2 text-center font-black ${
+                            className={`border border-slate-200 dark:border-[#3c4043] p-2 text-center font-black ${
                               isAdd ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'
                             }`}
                           >
                             {isAdd ? '+' : '−'}
                             {formatAccQty(tx.amount || 0)}
                           </td>
-                          <td className="border border-slate-200 dark:border-slate-800 p-2 text-center font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                          <td className="border border-slate-200 dark:border-[#3c4043] p-2 text-center font-bold text-slate-700 dark:text-[#e3e3e3] whitespace-nowrap">
                             {tx.model_code_ref || '—'}
                           </td>
                           {canViewAccessoryPrices() && (
                             <>
-                              <td className="border border-slate-200 dark:border-slate-800 p-2 text-center font-bold text-slate-900 dark:text-slate-100">
+                              <td className="border border-slate-200 dark:border-[#3c4043] p-2 text-center font-bold text-slate-900 dark:text-[#e3e3e3]">
                                 {hasSnapshot
                                   ? `${snapshot.toLocaleString('en-US')} ج.م`
                                   : '—'}
                               </td>
-                              <td className="border border-slate-200 dark:border-slate-800 p-2 text-center font-black text-emerald-800 dark:text-emerald-300">
+                              <td className="border border-slate-200 dark:border-[#3c4043] p-2 text-center font-black text-emerald-800 dark:text-emerald-300">
                                 {hasSnapshot
                                   ? `${Number(
                                       (snapshot * Number(tx.amount || 0)).toFixed(2)
@@ -2843,7 +2843,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                               </td>
                             </>
                           )}
-                          <td className="border border-slate-200 dark:border-slate-800 p-2 text-slate-600 dark:text-slate-300">
+                          <td className="border border-slate-200 dark:border-[#3c4043] p-2 text-slate-600 dark:text-[#c4c7c5]">
                             {tx.notes || '—'}
                           </td>
                         </tr>
@@ -2854,11 +2854,11 @@ export const AccessoriesWarehouseView: React.FC = () => {
               )}
             </div>
 
-            <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 flex justify-end">
+            <div className="p-4 border-t border-slate-100 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c]/80 flex justify-end">
               <button
                 type="button"
                 onClick={() => setShowHistoryModal(false)}
-                className="px-6 py-2 text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-full cursor-pointer"
+                className="px-6 py-2 text-xs font-bold bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] rounded-full cursor-pointer"
               >
                 إغلاق
               </button>
@@ -2870,23 +2870,23 @@ export const AccessoriesWarehouseView: React.FC = () => {
       {/* MODAL 2: PRINT INVENTORY REPORT — exact A4 final print sheet preview */}
       {showPrintInventoryModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs animate-in fade-in"
           onClick={() => setShowPrintInventoryModal(false)}
         >
           <div
-            className="bg-white dark:bg-slate-900 rounded-3xl w-[96vw] sm:w-full max-w-6xl h-[92vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden"
+            className="bg-white dark:bg-[#1e1f20] rounded-3xl w-[96vw] sm:w-full max-w-6xl h-[92vh] flex flex-col shadow-2xl border border-slate-200 dark:border-[#3c4043] overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 no-print bg-slate-50 dark:bg-slate-800/70 shrink-0">
+            <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-[#3c4043] flex flex-wrap items-center justify-between gap-2 no-print bg-slate-50 dark:bg-[#28292c]/80 shrink-0">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 bg-indigo-600 text-white rounded-xl">
                   <Printer className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-base text-slate-900 dark:text-slate-100">
+                  <h3 className="font-extrabold text-base text-slate-900 dark:text-[#e3e3e3]">
                     معاينة تقرير جرد مخزن الإكسسوارات والمستلزمات (مطابق للطباعة النهائية A4)
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
                     نفس تنسيق ورقة الطباعة النهائية بالضبط قبل إرسالها للطابعة
                   </p>
                 </div>
@@ -2896,14 +2896,14 @@ export const AccessoriesWarehouseView: React.FC = () => {
                 <button
                   type="button"
                   onClick={handlePrintAccessoriesInventory}
-                  className="px-5 py-2 rounded-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-bold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+                  className="px-5 py-2 rounded-full bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] font-bold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer"
                 >
                   <Printer className="w-4 h-4" />
                   <span>طباعة الكشف (A4 أفقي)</span>
                 </button>
                 <button
                   onClick={() => setShowPrintInventoryModal(false)}
-                  className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-100 hover:bg-slate-200/50 dark:hover:bg-slate-700 cursor-pointer"
+                  className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-[#e3e3e3] hover:bg-slate-200/50 dark:hover:bg-[#323438] cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -2916,7 +2916,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                 ...buildAccessoriesInventoryPrintOptions(),
                 autoPrint: false
               })}
-              className="w-full flex-1 border-0 bg-slate-200/70 dark:bg-slate-700"
+              className="w-full flex-1 border-0 bg-slate-200/70 dark:bg-[#323438]"
             />
           </div>
         </div>
@@ -2925,14 +2925,14 @@ export const AccessoriesWarehouseView: React.FC = () => {
       {/* MODAL 3: PRINT DEFICIT SHEET FOR PROCUREMENT — exact A4 final print sheet preview */}
       {showPrintAlertsModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs animate-in fade-in"
           onClick={() => setShowPrintAlertsModal(false)}
         >
           <div
-            className="bg-white dark:bg-slate-900 rounded-3xl w-[96vw] sm:w-full max-w-6xl h-[92vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden"
+            className="bg-white dark:bg-[#1e1f20] rounded-3xl w-[96vw] sm:w-full max-w-6xl h-[92vh] flex flex-col shadow-2xl border border-slate-200 dark:border-[#3c4043] overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 no-print bg-amber-50 dark:bg-amber-950/40 shrink-0">
+            <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-[#3c4043] flex flex-wrap items-center justify-between gap-2 no-print bg-amber-50 dark:bg-amber-950/40 shrink-0">
               <div className="flex items-center gap-2">
                 <div className="p-2 bg-amber-500 text-white rounded-xl">
                   <AlertTriangle className="w-5 h-5" />
@@ -2951,14 +2951,14 @@ export const AccessoriesWarehouseView: React.FC = () => {
                 <button
                   type="button"
                   onClick={handlePrintAccessoriesAlerts}
-                  className="px-5 py-2 rounded-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-black text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+                  className="px-5 py-2 rounded-full bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] font-black text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer"
                 >
                   <Printer className="w-4 h-4" />
                   <span>طباعة ورقة المشتريات (A4 أفقي)</span>
                 </button>
                 <button
                   onClick={() => setShowPrintAlertsModal(false)}
-                  className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-100 cursor-pointer"
+                  className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-[#e3e3e3] cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -2966,39 +2966,39 @@ export const AccessoriesWarehouseView: React.FC = () => {
             </div>
 
             {/* Modal Tabs Bar */}
-            <div className="px-6 py-2.5 bg-slate-100 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2 no-print overflow-x-auto shrink-0">
-              <span className="text-xs font-bold text-slate-500 dark:text-slate-400 ms-1">عرض وتصفية التقرير:</span>
+            <div className="px-6 py-2.5 bg-slate-100 dark:bg-[#28292c] border-b border-slate-200 dark:border-[#3c4043] flex items-center gap-2 no-print overflow-x-auto shrink-0">
+              <span className="text-xs font-bold text-slate-500 dark:text-[#9aa0a6] ms-1">عرض وتصفية التقرير:</span>
               <button
                 type="button"
                 onClick={() => setModalAlertTab('all')}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
-                  modalAlertTab === 'all' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  modalAlertTab === 'all' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-white dark:bg-[#1e1f20] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-200 dark:hover:bg-[#323438]'
                 }`}
               >
                 <span>جميع النواقص</span>
-                <span className={`px-1.5 py-0.2 text-[10px] rounded-full font-bold ${modalAlertTab === 'all' ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'}`}>{lowStockItems.length}</span>
+                <span className={`px-1.5 py-0.2 text-[10px] rounded-full font-bold ${modalAlertTab === 'all' ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-[#323438] text-slate-700 dark:text-[#e3e3e3]'}`}>{lowStockItems.length}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setModalAlertTab('stock')}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
-                  modalAlertTab === 'stock' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  modalAlertTab === 'stock' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-white dark:bg-[#1e1f20] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-200 dark:hover:bg-[#323438]'
                 }`}
               >
                 <span>نواقص الإكسسوارات المستمرة (Stock)</span>
-                <span className={`px-1.5 py-0.2 text-[10px] rounded-full font-bold ${modalAlertTab === 'stock' ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'}`}>{stockDeficits.length}</span>
+                <span className={`px-1.5 py-0.2 text-[10px] rounded-full font-bold ${modalAlertTab === 'stock' ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-[#323438] text-slate-700 dark:text-[#e3e3e3]'}`}>{stockDeficits.length}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setModalAlertTab('custom_model')}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
-                  modalAlertTab === 'custom_model' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  modalAlertTab === 'custom_model' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-white dark:bg-[#1e1f20] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-200 dark:hover:bg-[#323438]'
                 }`}
               >
                 <span>نواقص إكسسوارات الموديلات (Model-Specific)</span>
-                <span className={`px-1.5 py-0.2 text-[10px] rounded-full font-bold ${modalAlertTab === 'custom_model' ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'}`}>{modelDeficits.length}</span>
+                <span className={`px-1.5 py-0.2 text-[10px] rounded-full font-bold ${modalAlertTab === 'custom_model' ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-[#323438] text-slate-700 dark:text-[#e3e3e3]'}`}>{modelDeficits.length}</span>
               </button>
             </div>
 
@@ -3008,7 +3008,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                 ...buildAccessoriesAlertsPrintOptions(),
                 autoPrint: false
               })}
-              className="w-full flex-1 border-0 bg-slate-200/70 dark:bg-slate-700"
+              className="w-full flex-1 border-0 bg-slate-200/70 dark:bg-[#323438]"
             />
           </div>
         </div>
@@ -3016,13 +3016,13 @@ export const AccessoriesWarehouseView: React.FC = () => {
 
       {/* MODAL 4: TRANSACTION (DEDUCT / ADD) */}
       {showTransactionModal && activeItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl w-[95vw] sm:w-full max-w-md max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
-              <h3 className="font-extrabold text-sm text-slate-900 dark:text-slate-100">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs">
+          <div className="bg-white dark:bg-[#1e1f20] rounded-3xl w-[95vw] sm:w-full max-w-md max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-[#3c4043] space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#3c4043] pb-3">
+              <h3 className="font-extrabold text-sm text-slate-900 dark:text-[#e3e3e3]">
                 تسجيل حركة: {activeItem.name} ({activeItem.code})
               </h3>
-              <button onClick={() => setShowTransactionModal(false)} className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-100 cursor-pointer">
+              <button onClick={() => setShowTransactionModal(false)} className="text-slate-400 hover:text-slate-700 dark:hover:text-[#e3e3e3] cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -3033,7 +3033,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                   type="button"
                   onClick={() => setTransForm({ ...transForm, operation: 'deduct' })}
                   className={`py-2 text-xs font-bold rounded-xl border cursor-pointer ${
-                    transForm.operation === 'deduct' ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-400 dark:border-rose-700 text-rose-700 dark:text-rose-300' : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                    transForm.operation === 'deduct' ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-400 dark:border-rose-700 text-rose-700 dark:text-rose-300' : 'bg-slate-50 dark:bg-[#28292c]/80 border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3]'
                   }`}
                 >
                   صرف للتشغيل
@@ -3042,7 +3042,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                   type="button"
                   onClick={() => setTransForm({ ...transForm, operation: 'add' })}
                   className={`py-2 text-xs font-bold rounded-xl border cursor-pointer ${
-                    transForm.operation === 'add' ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300' : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                    transForm.operation === 'add' ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300' : 'bg-slate-50 dark:bg-[#28292c]/80 border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3]'
                   }`}
                 >
                   إضافة / توريد (+)
@@ -3050,7 +3050,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">الكمية ({activeItem.unit}) *</label>
+                <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">الكمية ({activeItem.unit}) *</label>
                 <input
                   type="number"
                   min="0.001"
@@ -3058,18 +3058,18 @@ export const AccessoriesWarehouseView: React.FC = () => {
                   required
                   value={transForm.amount}
                   onChange={(e) => setTransForm({ ...transForm, amount: Number(e.target.value) })}
-                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl font-bold text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                  className="w-full px-3 py-2 border border-slate-300 dark:border-[#3c4043] rounded-xl font-bold text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">رقم الموديل / إذن الصرف</label>
+                <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">رقم الموديل / إذن الصرف</label>
                 <input
                   type="text"
                   placeholder="مثال: M-101"
                   value={transForm.modelCodeRef}
                   onChange={(e) => setTransForm({ ...transForm, modelCodeRef: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                  className="w-full px-3 py-2 border border-slate-300 dark:border-[#3c4043] rounded-xl text-xs text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                 />
               </div>
 
@@ -3077,7 +3077,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowTransactionModal(false)}
-                  className="flex-1 py-2 text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl cursor-pointer"
+                  className="flex-1 py-2 text-xs font-bold bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] rounded-xl cursor-pointer"
                 >
                   إلغاء
                 </button>
@@ -3096,31 +3096,31 @@ export const AccessoriesWarehouseView: React.FC = () => {
 
       {/* MODAL 5: REORDER / WHATSAPP ORDER MODAL */}
       {reorderItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl w-[95vw] sm:w-full max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
-              <h3 className="font-extrabold text-base text-slate-900 dark:text-slate-100">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs">
+          <div className="bg-white dark:bg-[#1e1f20] rounded-3xl w-[95vw] sm:w-full max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-[#3c4043] space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#3c4043] pb-3">
+              <h3 className="font-extrabold text-base text-slate-900 dark:text-[#e3e3e3]">
                 طلب توريد: {reorderItem.item.name} ({reorderItem.item.code})
               </h3>
-              <button onClick={() => setReorderItem(null)} className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-100 cursor-pointer">
+              <button onClick={() => setReorderItem(null)} className="text-slate-400 hover:text-slate-700 dark:hover:text-[#e3e3e3] cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="bg-slate-50 dark:bg-slate-800/70 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 text-xs space-y-1">
+            <div className="bg-slate-50 dark:bg-[#28292c]/80 p-3 rounded-2xl border border-slate-200 dark:border-[#3c4043] text-xs space-y-1">
               <div className="flex justify-between">
-                <span className="text-slate-500 dark:text-slate-400">المورد المعتمد:</span>
-                <strong className="text-slate-900 dark:text-slate-100">{reorderItem.supplier?.name || 'مورد عام'}</strong>
+                <span className="text-slate-500 dark:text-[#9aa0a6]">المورد المعتمد:</span>
+                <strong className="text-slate-900 dark:text-[#e3e3e3]">{reorderItem.supplier?.name || 'مورد عام'}</strong>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500 dark:text-slate-400">الرصيد المتاح حالياً:</span>
+                <span className="text-slate-500 dark:text-[#9aa0a6]">الرصيد المتاح حالياً:</span>
                 <strong className="text-rose-700 dark:text-rose-300 font-bold">{reorderItem.available} {reorderItem.item.unit}</strong>
               </div>
             </div>
 
             <form onSubmit={handleConfirmReorderReceive} className="space-y-3">
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">
                   الكمية المطلوبة للتوريد ({reorderItem.item.unit}) *
                 </label>
                 <input
@@ -3130,18 +3130,18 @@ export const AccessoriesWarehouseView: React.FC = () => {
                   required
                   value={reorderQty}
                   onChange={(e) => setReorderQty(Number(e.target.value))}
-                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl font-bold text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                  className="w-full px-3 py-2 border border-slate-300 dark:border-[#3c4043] rounded-xl font-bold text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">ملاحظات الطلبية</label>
+                <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">ملاحظات الطلبية</label>
                 <input
                   type="text"
                   placeholder="ملاحظات للمورد..."
                   value={reorderNotes}
                   onChange={(e) => setReorderNotes(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800/80"
+                  className="w-full px-3 py-2 border border-slate-300 dark:border-[#3c4043] rounded-xl text-xs text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
                 />
               </div>
 

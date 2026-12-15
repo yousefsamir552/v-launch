@@ -544,14 +544,14 @@ export const ModelHistoryUndoView: React.FC = () => {
   if (!canRollbackModelStage()) {
     return (
       <div className="max-w-2xl mx-auto py-12 px-4">
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-rose-200 dark:border-rose-800/60 p-8 text-center space-y-3 shadow-sm">
+        <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-rose-200 dark:border-rose-800/60 p-8 text-center space-y-3 shadow-sm">
           <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center">
             <ShieldAlert className="w-7 h-7" />
           </div>
-          <h2 className="text-lg font-black text-slate-900 dark:text-slate-100">
+          <h2 className="text-lg font-black text-slate-900 dark:text-[#e3e3e3]">
             ليس لديك صلاحية الوصول إلى «سجل المراحل والتراجع»
           </h2>
-          <p className="text-xs text-slate-600 dark:text-slate-300">
+          <p className="text-xs text-slate-600 dark:text-[#c4c7c5]">
             هذه الصفحة محمية بصلاحية مستقلة (سجل المراحل والتراجع — History / Undo) ومفعّلة افتراضياً للإدارة العليا فقط.
           </p>
         </div>
@@ -562,7 +562,7 @@ export const ModelHistoryUndoView: React.FC = () => {
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* Header */}
-      <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm relative overflow-hidden">
+      <div className="bg-white dark:bg-[#1e1f20] text-slate-900 dark:text-[#e3e3e3] rounded-2xl border border-slate-200 dark:border-[#3c4043] p-6 shadow-sm relative overflow-hidden">
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-start gap-4">
             <div className="w-12 h-12 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
@@ -570,28 +570,28 @@ export const ModelHistoryUndoView: React.FC = () => {
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-xl font-black text-slate-900 dark:text-slate-100">
+                <h1 className="text-xl font-black text-slate-900 dark:text-[#e3e3e3]">
                   سجل المراحل والتراجع (History / Undo)
                 </h1>
                 <span className="px-2.5 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-[11px] font-black font-mono">
                   Ctrl+Z آمن وموثّق
                 </span>
               </div>
-              <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 max-w-2xl leading-relaxed">
+              <p className="text-xs text-slate-600 dark:text-[#c4c7c5] mt-1 max-w-2xl leading-relaxed">
                 إرجاع أي موديل خطوة أو أكثر للخلف بأمان ذري كامل عند حدوث خطأ إدخال أو تحويل مبكر، مع حفظ نسخة كاملة دائمة (Snapshot) في سجل التراجعات وسجل المراقبة العام واسترداد خامات القماش/التغليف تلقائياً عند الحاجة.
               </p>
             </div>
           </div>
 
           {/* Tabs Switcher */}
-          <div className="flex items-center gap-2 bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-1.5 rounded-xl shrink-0">
+          <div className="flex items-center gap-2 bg-slate-100 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-1.5 rounded-xl shrink-0">
             <button
               type="button"
               onClick={() => setActiveTab('rollback')}
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
                 activeTab === 'rollback'
                   ? 'bg-indigo-600 text-white shadow-xs'
-                  : 'text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700'
+                  : 'text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-200/70 dark:hover:bg-[#323438]'
               }`}
             >
               <RotateCcw className="w-4 h-4" />
@@ -603,7 +603,7 @@ export const ModelHistoryUndoView: React.FC = () => {
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
                 activeTab === 'history'
                   ? 'bg-indigo-600 text-white shadow-xs'
-                  : 'text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700'
+                  : 'text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-200/70 dark:hover:bg-[#323438]'
               }`}
             >
               <History className="w-4 h-4" />
@@ -622,7 +622,7 @@ export const ModelHistoryUndoView: React.FC = () => {
       {activeTab === 'rollback' && (
         <div className="space-y-4">
           {/* Search & Filters Bar */}
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] p-4 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -630,7 +630,7 @@ export const ModelHistoryUndoView: React.FC = () => {
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="بحث فوري بكود الموديل أو الاسم..."
-                className="w-full pr-10 pl-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-xs font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+                className="w-full pr-10 pl-3 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#8e918f] text-xs font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
               />
             </div>
 
@@ -639,7 +639,7 @@ export const ModelHistoryUndoView: React.FC = () => {
               <select
                 value={stageFilter}
                 onChange={(e) => setStageFilter(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-xs font-bold bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
               >
                 <option value="all">كل المراحل الحالية ({activeModels.length})</option>
                 {STAGE_ORDER.map((st) => (
@@ -653,7 +653,7 @@ export const ModelHistoryUndoView: React.FC = () => {
             <select
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-xs font-bold bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
             >
               <option value="all">كل الأنواع / الجنس</option>
               {distinctTypes.map((t) => (
@@ -666,7 +666,7 @@ export const ModelHistoryUndoView: React.FC = () => {
             <select
               value={sizeFilter}
               onChange={(e) => setSizeFilter(e.target.value)}
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-xs font-bold bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
             >
               <option value="all">كل فئات المقاسات</option>
               {sizeDefs.map((sd) => (
@@ -686,11 +686,11 @@ export const ModelHistoryUndoView: React.FC = () => {
                   <div
                     key={model.id}
                     onClick={() => void openModelPreview(model)}
-                    className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-rose-400 dark:hover:border-rose-500/60 shadow-sm hover:shadow-md p-4 flex flex-col justify-between gap-3 transition cursor-pointer group"
+                    className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] hover:border-rose-400 dark:hover:border-rose-500/60 shadow-sm hover:shadow-md p-4 flex flex-col justify-between gap-3 transition cursor-pointer group"
                   >
                     <div className="flex items-start gap-3">
                       <div
-                        className="w-16 h-16 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 p-1 shrink-0 overflow-hidden flex items-center justify-center"
+                        className="w-16 h-16 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] p-1 shrink-0 overflow-hidden flex items-center justify-center"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <ZoomableImage
@@ -702,28 +702,28 @@ export const ModelHistoryUndoView: React.FC = () => {
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-1">
-                          <h3 className="font-black text-sm text-slate-900 dark:text-slate-100 truncate font-mono">
+                          <h3 className="font-black text-sm text-slate-900 dark:text-[#e3e3e3] truncate font-mono">
                             {model.model_code}
                           </h3>
                           <ChevronLeft className="w-4 h-4 text-slate-400 group-hover:text-rose-600 dark:group-hover:text-rose-400 transition shrink-0" />
                         </div>
-                        <p className="text-[11px] font-bold text-slate-600 dark:text-slate-400 truncate mt-0.5">
+                        <p className="text-[11px] font-bold text-slate-600 dark:text-[#9aa0a6] truncate mt-0.5">
                           {model.model_type || 'بدون نوع محدد'}
                         </p>
                         {sizeCategoryName && (
-                          <span className="inline-block mt-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-bold">
+                          <span className="inline-block mt-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#c4c7c5] text-[10px] font-bold">
                             {sizeCategoryName}
                           </span>
                         )}
                       </div>
                     </div>
 
-                    <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                    <div className="pt-2.5 border-t border-slate-100 dark:border-[#3c4043] flex items-center justify-between gap-2">
                       <span
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black border ${
                           canStepBack
                             ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/60'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                            : 'bg-slate-100 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6] border-slate-200 dark:border-[#3c4043]'
                         }`}
                       >
                         <Layers className="w-3 h-3" />
@@ -744,7 +744,7 @@ export const ModelHistoryUndoView: React.FC = () => {
               })}
             </div>
           ) : (
-            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-10 text-center text-slate-400 text-sm font-bold">
+            <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] shadow-sm p-10 text-center text-slate-400 text-sm font-bold">
               لا توجد موديلات مطابقة لخيارات البحث والفلترة الحالية.
             </div>
           )}
@@ -753,14 +753,14 @@ export const ModelHistoryUndoView: React.FC = () => {
 
       {/* TAB 2: Audit History */}
       {activeTab === 'history' && (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-          <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] shadow-sm overflow-hidden">
+          <div className="p-5 border-b border-slate-100 dark:border-[#3c4043] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <History className="w-5 h-5 text-rose-600 dark:text-rose-400" />
-              <h2 className="font-black text-base text-slate-900 dark:text-slate-100">
+              <h2 className="font-black text-base text-slate-900 dark:text-[#e3e3e3]">
                 سجل عمليات التراجع الدائم (Audit History)
               </h2>
-              <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-black font-mono">
+              <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] text-xs font-black font-mono">
                 {logs.length}
               </span>
             </div>
@@ -776,13 +776,13 @@ export const ModelHistoryUndoView: React.FC = () => {
                     if (e.key === 'Enter') void loadLogs(logsSearch.trim());
                   }}
                   placeholder="بحث بكود الموديل أو المنفّذ أو السبب..."
-                  className="pr-9 pl-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-xs font-bold w-64 focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+                  className="pr-9 pl-3 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#8e918f] text-xs font-bold w-64 focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
                 />
               </div>
               <button
                 type="button"
                 onClick={() => void loadLogs(logsSearch.trim())}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-black transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-black transition cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isLoadingLogs ? 'animate-spin' : ''}`} />
                 <span>تحديث</span>
@@ -792,7 +792,7 @@ export const ModelHistoryUndoView: React.FC = () => {
 
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-start">
-              <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-700">
+              <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] font-bold border-b border-slate-200 dark:border-[#3c4043]">
                 <tr>
                   <th className="px-5 py-3.5">الموديل</th>
                   <th className="px-5 py-3.5">نطاق التراجع / القطعة</th>
@@ -803,7 +803,7 @@ export const ModelHistoryUndoView: React.FC = () => {
                   <th className="px-5 py-3.5 text-center">البيانات المتراجع عنها</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
                 {isLoadingLogs ? (
                   <tr>
                     <td colSpan={7} className="px-5 py-10 text-center text-slate-400 font-bold">
@@ -830,8 +830,8 @@ export const ModelHistoryUndoView: React.FC = () => {
                     const fromDisplay = row.from_step_label || row.from_stage_label || row.from_stage;
                     const toDisplay = row.to_step_label || row.to_stage_label || row.to_stage;
                     return (
-                      <tr key={row.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition">
-                        <td className="px-5 py-3.5 font-black text-slate-900 dark:text-slate-100 font-mono text-sm">
+                      <tr key={row.id} className="hover:bg-slate-50/80 dark:hover:bg-[#28292c]/80 transition">
+                        <td className="px-5 py-3.5 font-black text-slate-900 dark:text-[#e3e3e3] font-mono text-sm">
                           {row.model_code}
                         </td>
                         <td className="px-5 py-3.5">
@@ -839,7 +839,7 @@ export const ModelHistoryUndoView: React.FC = () => {
                             className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black border ${
                               isPieceScope
                                 ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/60'
-                                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                                : 'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#c4c7c5] border-slate-200 dark:border-[#3c4043]'
                             }`}
                           >
                             {isPieceScope ? <GitBranch className="w-3 h-3 shrink-0" /> : <Layers className="w-3 h-3 shrink-0" />}
@@ -856,19 +856,19 @@ export const ModelHistoryUndoView: React.FC = () => {
                               {toDisplay}
                             </span>
                             {row.from_step_index != null && row.to_step_index != null && (
-                              <span className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400">
+                              <span className="text-[10px] font-mono font-bold text-slate-500 dark:text-[#9aa0a6]">
                                 (خطوة {row.from_step_index} ⬅️ {row.to_step_index})
                               </span>
                             )}
                           </div>
                         </td>
-                        <td className="px-5 py-3.5 font-bold text-slate-800 dark:text-slate-200">
+                        <td className="px-5 py-3.5 font-bold text-slate-800 dark:text-[#e3e3e3]">
                           {row.performed_by || '—'}
                         </td>
-                        <td className="px-5 py-3.5 text-center font-mono text-slate-600 dark:text-slate-400 font-bold">
+                        <td className="px-5 py-3.5 text-center font-mono text-slate-600 dark:text-[#9aa0a6] font-bold">
                           {row.created_at}
                         </td>
-                        <td className="px-5 py-3.5 text-slate-700 dark:text-slate-300 font-semibold max-w-sm">
+                        <td className="px-5 py-3.5 text-slate-700 dark:text-[#c4c7c5] font-semibold max-w-sm">
                           {row.reason}
                         </td>
                         <td className="px-5 py-3.5 text-center">
@@ -903,7 +903,7 @@ export const ModelHistoryUndoView: React.FC = () => {
       {/* MODAL 1: Model Details & Stage Rollback */}
       {selectedModel && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/65 dark:bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+          className="fixed inset-0 z-50 bg-slate-900/65 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
           onClick={() => {
             if (!isRollingBack) {
               setSelectedModel(null);
@@ -912,13 +912,13 @@ export const ModelHistoryUndoView: React.FC = () => {
           }}
         >
           <div
-            className="bg-white dark:bg-slate-900 rounded-2xl w-[96vw] sm:w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-150"
+            className="bg-white dark:bg-[#1e1f20] rounded-2xl w-[96vw] sm:w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 dark:border-[#3c4043] animate-in fade-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/80 flex items-center justify-between gap-3 shrink-0">
+            <div className="px-6 py-4 border-b border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-12 h-12 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-1 shrink-0 overflow-hidden flex items-center justify-center">
+                <div className="w-12 h-12 rounded-xl bg-white dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-1 shrink-0 overflow-hidden flex items-center justify-center">
                   <ZoomableImage
                     src={selectedModel.image}
                     alt={selectedModel.model_code}
@@ -926,10 +926,10 @@ export const ModelHistoryUndoView: React.FC = () => {
                   />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="font-black text-base text-slate-900 dark:text-slate-100 truncate">
+                  <h3 className="font-black text-base text-slate-900 dark:text-[#e3e3e3] truncate">
                     إرجاع مرحلة الموديل: <span className="font-mono">{selectedModel.model_code}</span>
                   </h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-400 font-bold">
+                  <p className="text-xs text-slate-600 dark:text-[#9aa0a6] font-bold">
                     {selectedModel.model_type || 'ملابس جاهزة'}
                     {preview ? ` — المرحلة الحالية: ${preview.current_stage_label}` : ''}
                   </p>
@@ -942,7 +942,7 @@ export const ModelHistoryUndoView: React.FC = () => {
                   setSelectedModel(null);
                   setPreview(null);
                 }}
-                className="p-2 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer"
+                className="p-2 rounded-full bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-600 dark:text-[#c4c7c5] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -951,7 +951,7 @@ export const ModelHistoryUndoView: React.FC = () => {
             {/* Modal Body */}
             <div className="p-6 overflow-y-auto flex-1 space-y-5">
               {isLoadingPreview ? (
-                <div className="py-12 text-center text-slate-500 dark:text-slate-400 text-sm font-bold">
+                <div className="py-12 text-center text-slate-500 dark:text-[#9aa0a6] text-sm font-bold">
                   جارٍ تحليل المسار الزمني وسجلات الموديل...
                 </div>
               ) : previewError ? (
@@ -963,7 +963,7 @@ export const ModelHistoryUndoView: React.FC = () => {
                   {/* Rollback Scope Selector (قطعة محددة vs الموديل بالكامل) */}
                   {rollbackablePieces.length > 0 && (
                     <div className="space-y-2">
-                      <h4 className="font-black text-xs text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                      <h4 className="font-black text-xs text-slate-800 dark:text-[#e3e3e3] flex items-center gap-1.5">
                         <GitBranch className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                         <span>نطاق التراجع (Rollback Scope)</span>
                       </h4>
@@ -974,18 +974,18 @@ export const ModelHistoryUndoView: React.FC = () => {
                           className={`text-right p-3.5 rounded-2xl border-2 transition cursor-pointer ${
                             rollbackScope === 'piece'
                               ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/40 shadow-xs'
-                              : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:border-slate-300 dark:hover:border-slate-600'
+                              : 'border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] hover:border-slate-300 dark:hover:border-[#5f6368]'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-black text-xs sm:text-sm text-slate-900 dark:text-slate-100">
+                            <span className="font-black text-xs sm:text-sm text-slate-900 dark:text-[#e3e3e3]">
                               قطعة محددة (موصى به)
                             </span>
                             <span className="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black font-mono">
                               {rollbackablePieces.length} قطعة
                             </span>
                           </div>
-                          <p className="text-[11px] text-slate-600 dark:text-slate-300 font-semibold mt-1">
+                          <p className="text-[11px] text-slate-600 dark:text-[#c4c7c5] font-semibold mt-1">
                             إرجاع قطعة / جزء واحد فقط إلى خطوة سابقة دون المساس بباقي قطع الموديل.
                           </p>
                         </button>
@@ -996,18 +996,18 @@ export const ModelHistoryUndoView: React.FC = () => {
                           className={`text-right p-3.5 rounded-2xl border-2 transition cursor-pointer ${
                             rollbackScope === 'model'
                               ? 'border-rose-600 bg-rose-50/70 dark:bg-rose-950/40 shadow-xs'
-                              : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:border-slate-300 dark:hover:border-slate-600'
+                              : 'border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] hover:border-slate-300 dark:hover:border-[#5f6368]'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-black text-xs sm:text-sm text-slate-900 dark:text-slate-100">
+                            <span className="font-black text-xs sm:text-sm text-slate-900 dark:text-[#e3e3e3]">
                               الموديل بالكامل
                             </span>
-                            <span className="px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[10px] font-black">
+                            <span className="px-2 py-0.5 rounded-full bg-slate-200 dark:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-[10px] font-black">
                               تراجع شامل
                             </span>
                           </div>
-                          <p className="text-[11px] text-slate-600 dark:text-slate-300 font-semibold mt-1">
+                          <p className="text-[11px] text-slate-600 dark:text-[#c4c7c5] font-semibold mt-1">
                             إرجاع جميع قطع وسجلات الموديل معاً (بما فيها الرجوع للتصميم واسترداد القماش).
                           </p>
                         </button>
@@ -1020,21 +1020,21 @@ export const ModelHistoryUndoView: React.FC = () => {
                     <div className="space-y-4">
                       {/* Grouped Piece Picker */}
                       <div className="space-y-2.5">
-                        <h4 className="font-black text-xs text-slate-800 dark:text-slate-200">
+                        <h4 className="font-black text-xs text-slate-800 dark:text-[#e3e3e3]">
                           اختر القطعة المحددة المراد التراجع بها:
                         </h4>
                         <div className="space-y-2.5">
                           {groupedRollbackablePieces.map((grp) => (
                             <div
                               key={grp.groupLabel}
-                              className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2"
+                              className="p-3 rounded-2xl bg-slate-50 dark:bg-[#28292c]/70 border border-slate-200 dark:border-[#3c4043] space-y-2"
                             >
                               <div className="flex items-center justify-between gap-2">
                                 <span className="text-[11px] font-black text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
                                   <Layers className="w-3.5 h-3.5 shrink-0" />
                                   <span>{grp.groupLabel}</span>
                                 </span>
-                                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 font-mono">
+                                <span className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6] font-mono">
                                   {grp.pieces.length} {grp.pieces.length === 1 ? 'قطعة' : 'قطع'}
                                 </span>
                               </div>
@@ -1048,16 +1048,16 @@ export const ModelHistoryUndoView: React.FC = () => {
                                       onClick={() => handleSelectPiece(pc)}
                                       className={`text-right p-3 rounded-xl border-2 transition cursor-pointer ${
                                         isPicked
-                                          ? 'border-indigo-600 bg-white dark:bg-slate-900 shadow-xs'
-                                          : 'border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/70 hover:border-indigo-300 dark:hover:border-indigo-500/60'
+                                          ? 'border-indigo-600 bg-white dark:bg-[#1e1f20] shadow-xs'
+                                          : 'border-slate-200 dark:border-[#3c4043] bg-white/80 dark:bg-[#1e1f20]/70 hover:border-indigo-300 dark:hover:border-indigo-500/60'
                                       }`}
                                     >
                                       <div className="flex items-center justify-between gap-2">
-                                        <span className="font-black text-xs text-slate-900 dark:text-slate-100 truncate">
+                                        <span className="font-black text-xs text-slate-900 dark:text-[#e3e3e3] truncate">
                                           {pc.group_name ? `${pc.group_name} ← ${pc.piece_name}` : pc.piece_name}
                                         </span>
                                         {pc.steps_count ? (
-                                          <span className="font-mono text-[10px] font-black px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
+                                          <span className="font-mono text-[10px] font-black px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] shrink-0">
                                             {Math.min(pc.current_step_index || 1, pc.steps_count)}/{pc.steps_count}
                                           </span>
                                         ) : null}
@@ -1090,8 +1090,8 @@ export const ModelHistoryUndoView: React.FC = () => {
                       {selectedPieceObj && (
                         <div className="space-y-3">
                           {selectedPieceObj.steps.length > 0 && (
-                            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-1.5">
-                              <p className="text-[11px] font-black text-slate-700 dark:text-slate-200">
+                            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-[#28292c]/80 border border-slate-200 dark:border-[#3c4043] space-y-1.5">
+                              <p className="text-[11px] font-black text-slate-700 dark:text-[#e3e3e3]">
                                 مسار خطوات «{selectedPieceObj.piece_name}»:
                               </p>
                               <div className="flex flex-wrap gap-1.5">
@@ -1103,7 +1103,7 @@ export const ModelHistoryUndoView: React.FC = () => {
                                         ? 'bg-indigo-600 text-white border-indigo-600 font-black'
                                         : st.is_completed
                                         ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
-                                        : 'bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                                        : 'bg-white dark:bg-[#1e1f20] text-slate-500 dark:text-[#9aa0a6] border-slate-200 dark:border-[#3c4043]'
                                     }`}
                                   >
                                     <span className="font-mono">#{st.step_index}</span>
@@ -1116,12 +1116,12 @@ export const ModelHistoryUndoView: React.FC = () => {
                           )}
 
                           {selectedPieceObj.available_targets.length === 0 ? (
-                            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-center text-xs font-bold text-slate-500 dark:text-slate-400">
+                            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-center text-xs font-bold text-slate-500 dark:text-[#9aa0a6]">
                               القطعة «{selectedPieceObj.piece_name}» حالياً في أول خطوة ولا توجد خطوة سابقة للتراجع إليها.
                             </div>
                           ) : (
                             <div className="space-y-2">
-                              <h4 className="font-black text-xs text-slate-800 dark:text-slate-200">
+                              <h4 className="font-black text-xs text-slate-800 dark:text-[#e3e3e3]">
                                 اختر الخطوة / المرحلة المستهدفة للقطعة «{selectedPieceObj.piece_name}»:
                               </h4>
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1137,14 +1137,14 @@ export const ModelHistoryUndoView: React.FC = () => {
                                       onClick={() => setSelectedPieceTargetKey(tKey)}
                                       className={`text-right p-3.5 rounded-2xl border-2 transition ${
                                         isBlocked
-                                          ? 'border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-800/40 opacity-75 cursor-not-allowed'
+                                          ? 'border-slate-200 dark:border-[#3c4043] bg-slate-100/80 dark:bg-[#28292c]/50 opacity-75 cursor-not-allowed'
                                           : isPicked
                                           ? 'border-rose-600 bg-rose-50/70 dark:bg-rose-950/40 shadow-xs cursor-pointer'
-                                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:border-slate-300 dark:hover:border-slate-600 cursor-pointer'
+                                          : 'border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] hover:border-slate-300 dark:hover:border-[#5f6368] cursor-pointer'
                                       }`}
                                     >
                                       <div className="flex items-center justify-between gap-2">
-                                        <span className="font-black text-xs sm:text-sm text-slate-900 dark:text-slate-100">
+                                        <span className="font-black text-xs sm:text-sm text-slate-900 dark:text-[#e3e3e3]">
                                           {opt.target_step_index != null ? `خطوة #${opt.target_step_index}: ` : ''}
                                           {opt.label}
                                         </span>
@@ -1172,7 +1172,7 @@ export const ModelHistoryUndoView: React.FC = () => {
                                           <span>{opt.blocked_reason}</span>
                                         </p>
                                       ) : (
-                                        <p className="text-[11px] text-slate-600 dark:text-slate-300 font-bold mt-1">
+                                        <p className="text-[11px] text-slate-600 dark:text-[#c4c7c5] font-bold mt-1">
                                           سجلات هذه القطعة المتأثرة:{' '}
                                           <strong className="text-rose-700 dark:text-rose-400 font-mono">
                                             {opt.impact.total_records}
@@ -1210,9 +1210,9 @@ export const ModelHistoryUndoView: React.FC = () => {
                                   {selectedPieceTargetObj.impact.items.map((item) => (
                                     <div
                                       key={item.key}
-                                      className="flex items-center justify-between px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800/60 text-xs"
+                                      className="flex items-center justify-between px-3 py-2 rounded-xl bg-white dark:bg-[#1e1f20] border border-amber-200 dark:border-amber-800/60 text-xs"
                                     >
-                                      <span className="font-bold text-slate-800 dark:text-slate-200">{item.label}</span>
+                                      <span className="font-bold text-slate-800 dark:text-[#e3e3e3]">{item.label}</span>
                                       <span className="px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 font-black font-mono">
                                         {item.count}
                                       </span>
@@ -1220,7 +1220,7 @@ export const ModelHistoryUndoView: React.FC = () => {
                                   ))}
                                 </div>
                               ) : (
-                                <p className="text-xs font-bold text-amber-900 dark:text-amber-200 bg-white/70 dark:bg-slate-900/70 rounded-xl px-3 py-2 border border-amber-200 dark:border-amber-800/60">
+                                <p className="text-xs font-bold text-amber-900 dark:text-amber-200 bg-white/70 dark:bg-[#1e1f20]/70 rounded-xl px-3 py-2 border border-amber-200 dark:border-amber-800/60">
                                   لا توجد سجلات تشغيلية لاحقة ستمسح لهذه القطعة — سيتم إرجاع خطوة القطعة فقط إلى «{selectedPieceTargetObj.label}».
                                 </p>
                               )}
@@ -1230,7 +1230,7 @@ export const ModelHistoryUndoView: React.FC = () => {
                           {/* Mandatory Reason for Piece Rollback */}
                           {selectedPieceTargetObj && (
                             <div className="space-y-1.5">
-                              <label className="block text-xs font-black text-slate-800 dark:text-slate-200">
+                              <label className="block text-xs font-black text-slate-800 dark:text-[#e3e3e3]">
                                 سبب التراجع (إجباري — يُسجّل باسم القطعة في سجل التراجعات وسجل المراقبة) *
                               </label>
                               <textarea
@@ -1238,7 +1238,7 @@ export const ModelHistoryUndoView: React.FC = () => {
                                 value={rollbackReason}
                                 onChange={(e) => setRollbackReason(e.target.value)}
                                 placeholder={`مثال: تم إدخال قطعة «${selectedPieceObj.piece_name}» بالخطأ للمرحلة التالية قبل مراجعة العدد...`}
-                                className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-xs font-bold focus:ring-2 focus:ring-rose-500 focus:outline-hidden"
+                                className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#8e918f] text-xs font-bold focus:ring-2 focus:ring-rose-500 focus:outline-hidden"
                               />
                             </div>
                           )}
@@ -1250,7 +1250,7 @@ export const ModelHistoryUndoView: React.FC = () => {
                       {/* FULL-MODEL ROLLBACK PANEL (Existing Backwards-Compatible Flow) */}
                       <div className="space-y-2.5">
                         <div className="flex items-center justify-between">
-                          <h4 className="font-black text-xs text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                          <h4 className="font-black text-xs text-slate-800 dark:text-[#e3e3e3] flex items-center gap-1.5">
                             <Clock className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                             <span>المسار الزمني للمراحل التي مر بها الموديل</span>
                           </h4>
@@ -1259,14 +1259,14 @@ export const ModelHistoryUndoView: React.FC = () => {
                           </span>
                         </div>
 
-                        <div className="flex flex-wrap gap-2 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
+                        <div className="flex flex-wrap gap-2 p-3 rounded-2xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043]">
                           {preview.timeline.map((step) => (
                             <div
                               key={step.stage}
                               className={`px-3 py-2 rounded-xl border text-xs ${
                                 step.is_current
                                   ? 'bg-indigo-600 text-white border-indigo-700 font-black shadow-xs'
-                                  : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700 font-bold'
+                                  : 'bg-white dark:bg-[#1e1f20] text-slate-800 dark:text-[#e3e3e3] border-slate-200 dark:border-[#3c4043] font-bold'
                               }`}
                             >
                               <div className="flex items-center gap-1.5">
@@ -1275,7 +1275,7 @@ export const ModelHistoryUndoView: React.FC = () => {
                               </div>
                               <div
                                 className={`text-[10px] mt-0.5 ${
-                                  step.is_current ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'
+                                  step.is_current ? 'text-indigo-100' : 'text-slate-500 dark:text-[#9aa0a6]'
                                 }`}
                               >
                                 {step.summary}
@@ -1302,7 +1302,7 @@ export const ModelHistoryUndoView: React.FC = () => {
                               {preview.routing_pieces.map((rp) => (
                                 <span
                                   key={rp.piece_id}
-                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/60 text-[11px] font-bold text-slate-800 dark:text-slate-200"
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white dark:bg-[#1e1f20] border border-indigo-200 dark:border-indigo-800/60 text-[11px] font-bold text-slate-800 dark:text-[#e3e3e3]"
                                 >
                                   <span className="font-black text-indigo-700 dark:text-indigo-300">
                                     {rp.group_name ? `${rp.group_name} / ` : ''}
@@ -1320,19 +1320,19 @@ export const ModelHistoryUndoView: React.FC = () => {
 
                       {/* Available Target Stages */}
                       {preview.available_targets.length === 0 ? (
-                        <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-center space-y-1">
+                        <div className="p-5 rounded-2xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-center space-y-1">
                           <CheckCircle2 className="w-7 h-7 text-slate-400 mx-auto" />
-                          <p className="text-sm font-black text-slate-700 dark:text-slate-200">
+                          <p className="text-sm font-black text-slate-700 dark:text-[#e3e3e3]">
                             الموديل حالياً في أول مرحلة (مرحلة التصميم)
                           </p>
-                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                          <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
                             لا توجد مراحل سابقة للتراجع إليها.
                           </p>
                         </div>
                       ) : (
                         <>
                           <div className="space-y-2.5">
-                            <h4 className="font-black text-xs text-slate-800 dark:text-slate-200">
+                            <h4 className="font-black text-xs text-slate-800 dark:text-[#e3e3e3]">
                               اختر المرحلة المستهدفة للرجوع إليها:
                             </h4>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1346,11 +1346,11 @@ export const ModelHistoryUndoView: React.FC = () => {
                                     className={`text-right p-3.5 rounded-2xl border-2 transition cursor-pointer ${
                                       isSelected
                                         ? 'border-rose-600 bg-rose-50/70 dark:bg-rose-950/40 shadow-xs'
-                                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:border-slate-300 dark:hover:border-slate-600'
+                                        : 'border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] hover:border-slate-300 dark:hover:border-[#5f6368]'
                                     }`}
                                   >
                                     <div className="flex items-center justify-between gap-2">
-                                      <span className="font-black text-sm text-slate-900 dark:text-slate-100">
+                                      <span className="font-black text-sm text-slate-900 dark:text-[#e3e3e3]">
                                         {opt.label}
                                       </span>
                                       <span className="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black">
@@ -1362,7 +1362,7 @@ export const ModelHistoryUndoView: React.FC = () => {
                                             : 'خطوات'}
                                       </span>
                                     </div>
-                                    <p className="text-[11px] text-slate-600 dark:text-slate-300 font-bold mt-1">
+                                    <p className="text-[11px] text-slate-600 dark:text-[#c4c7c5] font-bold mt-1">
                                       سجلات سيتم التراجع عنها: <strong className="text-rose-700 dark:text-rose-400 font-mono">{opt.impact.total_records}</strong>
                                     </p>
                                   </button>
@@ -1391,9 +1391,9 @@ export const ModelHistoryUndoView: React.FC = () => {
                                   {selectedTargetObj.impact.items.map((item) => (
                                     <div
                                       key={item.key}
-                                      className="flex items-center justify-between px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800/60 text-xs"
+                                      className="flex items-center justify-between px-3 py-2 rounded-xl bg-white dark:bg-[#1e1f20] border border-amber-200 dark:border-amber-800/60 text-xs"
                                     >
-                                      <span className="font-bold text-slate-800 dark:text-slate-200">{item.label}</span>
+                                      <span className="font-bold text-slate-800 dark:text-[#e3e3e3]">{item.label}</span>
                                       <span className="px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 font-black font-mono">
                                         {item.count}
                                       </span>
@@ -1401,7 +1401,7 @@ export const ModelHistoryUndoView: React.FC = () => {
                                   ))}
                                 </div>
                               ) : (
-                                <p className="text-xs font-bold text-amber-900 dark:text-amber-200 bg-white/70 dark:bg-slate-900/70 rounded-xl px-3 py-2 border border-amber-200 dark:border-amber-800/60">
+                                <p className="text-xs font-bold text-amber-900 dark:text-amber-200 bg-white/70 dark:bg-[#1e1f20]/70 rounded-xl px-3 py-2 border border-amber-200 dark:border-amber-800/60">
                                   لا توجد سجلات تشغيلية لاحقة ستمسح — سيتم إرجاع حالة الموديل ومراحله فقط إلى «{selectedTargetObj.label}».
                                 </p>
                               )}
@@ -1446,7 +1446,7 @@ export const ModelHistoryUndoView: React.FC = () => {
 
                           {/* Mandatory Reason */}
                           <div className="space-y-1.5">
-                            <label className="block text-xs font-black text-slate-800 dark:text-slate-200">
+                            <label className="block text-xs font-black text-slate-800 dark:text-[#e3e3e3]">
                               سبب التراجع (إجباري — يُسجّل في سجل التراجعات وسجل المراقبة) *
                             </label>
                             <textarea
@@ -1454,7 +1454,7 @@ export const ModelHistoryUndoView: React.FC = () => {
                               value={rollbackReason}
                               onChange={(e) => setRollbackReason(e.target.value)}
                               placeholder="مثال: تم تحويل الموديل للمكن بالخطأ قبل إتمام تعديل أعداد الفرز بعد الطباعة..."
-                              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-xs font-bold focus:ring-2 focus:ring-rose-500 focus:outline-hidden"
+                              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#8e918f] text-xs font-bold focus:ring-2 focus:ring-rose-500 focus:outline-hidden"
                             />
                           </div>
                         </>
@@ -1466,7 +1466,7 @@ export const ModelHistoryUndoView: React.FC = () => {
             </div>
 
             {/* Modal Footer */}
-            <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/80 flex items-center justify-end gap-2 shrink-0">
+            <div className="px-6 py-4 border-t border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] flex items-center justify-end gap-2 shrink-0">
               <button
                 type="button"
                 disabled={isRollingBack}
@@ -1474,7 +1474,7 @@ export const ModelHistoryUndoView: React.FC = () => {
                   setSelectedModel(null);
                   setPreview(null);
                 }}
-                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-black transition cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-black transition cursor-pointer"
               >
                 إغلاق
               </button>
@@ -1505,16 +1505,16 @@ export const ModelHistoryUndoView: React.FC = () => {
       {/* MODAL 2: Permanent Snapshot Viewer */}
       {snapshotLog && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/65 dark:bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+          className="fixed inset-0 z-50 bg-slate-900/65 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
           onClick={() => setSnapshotLog(null)}
         >
           <div
-            className="bg-white dark:bg-slate-900 rounded-2xl w-[96vw] sm:w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-150"
+            className="bg-white dark:bg-[#1e1f20] rounded-2xl w-[96vw] sm:w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 dark:border-[#3c4043] animate-in fade-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/80 flex items-center justify-between gap-3 shrink-0">
+            <div className="px-6 py-4 border-b border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] flex items-center justify-between gap-3 shrink-0">
               <div>
-                <h3 className="font-black text-base text-slate-900 dark:text-slate-100">
+                <h3 className="font-black text-base text-slate-900 dark:text-[#e3e3e3]">
                   البيانات المتراجع عنها (Snapshot) — موديل{' '}
                   <span className="font-mono">{snapshotLog.model_code}</span>
                   {(snapshotLog.scope === 'piece' || snapshotLog.deleted_records_snapshot?.scope === 'piece') && (
@@ -1523,7 +1523,7 @@ export const ModelHistoryUndoView: React.FC = () => {
                     </span>
                   )}
                 </h3>
-                <p className="text-xs text-slate-600 dark:text-slate-400 font-bold mt-0.5">
+                <p className="text-xs text-slate-600 dark:text-[#9aa0a6] font-bold mt-0.5">
                   من «{snapshotLog.from_step_label || snapshotLog.from_stage_label}» ⬅️ إلى «{snapshotLog.to_step_label || snapshotLog.to_stage_label}» • بواسطة{' '}
                   {snapshotLog.performed_by} • <span className="font-mono">{snapshotLog.created_at}</span>
                 </p>
@@ -1532,7 +1532,7 @@ export const ModelHistoryUndoView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowRawJson((v) => !v)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-black cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-black cursor-pointer"
                 >
                   <FileJson className="w-3.5 h-3.5" />
                   <span>{showRawJson ? 'عرض منسّق' : 'عرض JSON كامل'}</span>
@@ -1540,7 +1540,7 @@ export const ModelHistoryUndoView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setSnapshotLog(null)}
-                  className="p-2 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer"
+                  className="p-2 rounded-full bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-600 dark:text-[#c4c7c5] cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1555,7 +1555,7 @@ export const ModelHistoryUndoView: React.FC = () => {
               {showRawJson ? (
                 <pre
                   dir="ltr"
-                  className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-emerald-300 font-mono text-[11px] overflow-x-auto leading-relaxed"
+                  className="p-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-[#3c4043] text-slate-800 dark:text-emerald-300 font-mono text-[11px] overflow-x-auto leading-relaxed"
                 >
                   {JSON.stringify(snapshotLog.deleted_records_snapshot, null, 2)}
                 </pre>
@@ -1579,10 +1579,10 @@ export const ModelHistoryUndoView: React.FC = () => {
                           return (
                             <div
                               key={key}
-                              className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex items-center justify-between"
+                              className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] flex items-center justify-between"
                             >
-                              <span className="font-bold text-slate-600 dark:text-slate-300">{labels[key] || key}</span>
-                              <span className="font-black font-mono text-slate-900 dark:text-slate-100">
+                              <span className="font-bold text-slate-600 dark:text-[#c4c7c5]">{labels[key] || key}</span>
+                              <span className="font-black font-mono text-slate-900 dark:text-[#e3e3e3]">
                                 {Number(count) || 0}
                               </span>
                             </div>
@@ -1604,7 +1604,7 @@ export const ModelHistoryUndoView: React.FC = () => {
                             (entry: any, idx: number) => (
                               <span
                                 key={idx}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/60 text-[11px] font-bold text-slate-800 dark:text-slate-200"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-[#1e1f20] border border-indigo-200 dark:border-indigo-800/60 text-[11px] font-bold text-slate-800 dark:text-[#e3e3e3]"
                               >
                                 <span className="font-black text-indigo-700 dark:text-indigo-300">
                                   {entry.piece_name}
@@ -1648,16 +1648,16 @@ export const ModelHistoryUndoView: React.FC = () => {
                     const arr = snapshotLog.deleted_records_snapshot?.[key];
                     if (!Array.isArray(arr) || arr.length === 0) return null;
                     return (
-                      <div key={key} className="border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden">
-                        <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/80 font-black text-slate-800 dark:text-slate-100 flex items-center justify-between border-b border-slate-200 dark:border-slate-700">
+                      <div key={key} className="border border-slate-200 dark:border-[#3c4043] rounded-2xl overflow-hidden">
+                        <div className="px-4 py-2.5 bg-slate-50 dark:bg-[#28292c] font-black text-slate-800 dark:text-[#e3e3e3] flex items-center justify-between border-b border-slate-200 dark:border-[#3c4043]">
                           <span>{title}</span>
-                          <span className="font-mono text-slate-600 dark:text-slate-300">{arr.length}</span>
+                          <span className="font-mono text-slate-600 dark:text-[#c4c7c5]">{arr.length}</span>
                         </div>
-                        <div className="p-3 space-y-2 bg-white dark:bg-slate-900 max-h-56 overflow-y-auto">
+                        <div className="p-3 space-y-2 bg-white dark:bg-[#1e1f20] max-h-56 overflow-y-auto">
                           {arr.map((entry: any, idx: number) => (
                             <div
                               key={idx}
-                              className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 font-mono text-[11px] text-slate-800 dark:text-slate-200 break-words"
+                              className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] font-mono text-[11px] text-slate-800 dark:text-[#e3e3e3] break-words"
                               dir="ltr"
                             >
                               {JSON.stringify(entry)}

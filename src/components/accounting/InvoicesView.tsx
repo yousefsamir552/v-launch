@@ -784,16 +784,16 @@ export const InvoicesView: React.FC = () => {
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
       {/* Header */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] shadow-sm p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 flex items-center justify-center text-indigo-700 dark:text-indigo-300 shrink-0">
             <Receipt className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-[#e3e3e3] tracking-tight">
               الفواتير
             </h1>
-            <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-xs font-bold text-slate-500 dark:text-[#9aa0a6] mt-0.5">
               إصدار فواتير المبيعات بالكيبورد السريع، الخصم الذري من مخزن الإنتاج التام، والطباعة الفورية
             </p>
           </div>
@@ -804,7 +804,7 @@ export const InvoicesView: React.FC = () => {
             type="button"
             onClick={() => fetchData()}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold transition cursor-pointer disabled:opacity-60"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             <span>تحديث</span>
@@ -830,7 +830,7 @@ export const InvoicesView: React.FC = () => {
 
       {/* KPI Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-emerald-200 dark:border-emerald-800/60 p-4 shadow-sm">
+        <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-emerald-200 dark:border-emerald-800/60 p-4 shadow-sm">
           <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">فواتير البيع الفعّالة</p>
           <p className="text-2xl font-black text-emerald-700 dark:text-emerald-300 mt-1" dir="ltr">
             {formatInt(stats.activeSalesCount)}
@@ -839,7 +839,7 @@ export const InvoicesView: React.FC = () => {
             {formatInt(stats.totalSalesPieces)} قطعة مباعة
           </p>
         </div>
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-amber-200 dark:border-amber-800/60 p-4 shadow-sm">
+        <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-amber-200 dark:border-amber-800/60 p-4 shadow-sm">
           <p className="text-[11px] font-bold text-amber-800 dark:text-amber-300">فواتير المرتجع الفعّالة</p>
           <p className="text-2xl font-black text-amber-700 dark:text-amber-300 mt-1" dir="ltr">
             {formatInt(stats.activeReturnsCount)}
@@ -848,25 +848,25 @@ export const InvoicesView: React.FC = () => {
             {formatInt(stats.totalReturnPieces)} قطعة مرتجعة ({formatMoney(stats.totalReturns)})
           </p>
         </div>
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-indigo-200 dark:border-indigo-800/60 p-4 shadow-sm">
+        <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-indigo-200 dark:border-indigo-800/60 p-4 shadow-sm">
           <p className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">إجمالي المبيعات الفعّالة</p>
           <p className="text-2xl font-black text-indigo-700 dark:text-indigo-300 mt-1" dir="ltr">
             {formatMoney(stats.totalSales)}
           </p>
         </div>
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
-          <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300">صافي المبيعات بعد المرتجعات</p>
-          <p className="text-2xl font-black text-slate-900 dark:text-slate-100 mt-1" dir="ltr">
+        <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] p-4 shadow-sm">
+          <p className="text-[11px] font-bold text-slate-600 dark:text-[#c4c7c5]">صافي المبيعات بعد المرتجعات</p>
+          <p className="text-2xl font-black text-slate-900 dark:text-[#e3e3e3] mt-1" dir="ltr">
             {formatMoney(stats.netSales)}
           </p>
         </div>
       </div>
 
       {/* Invoices Log Toolbar */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 space-y-3">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] shadow-sm p-4 space-y-3">
         {/* Quick Document Type Tabs */}
-        <div className="flex items-center justify-between gap-2 flex-wrap border-b border-slate-100 dark:border-slate-800 pb-3">
-          <div className="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-1 rounded-xl">
+        <div className="flex items-center justify-between gap-2 flex-wrap border-b border-slate-100 dark:border-[#3c4043] pb-3">
+          <div className="inline-flex items-center gap-1 bg-slate-100 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-1 rounded-xl">
             {(
               [
                 {
@@ -892,7 +892,7 @@ export const InvoicesView: React.FC = () => {
                     ? tab.key === 'returns'
                       ? 'bg-amber-500 text-white shadow-sm'
                       : 'bg-indigo-600 text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
+                    : 'text-slate-600 dark:text-[#c4c7c5] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
                 }`}
               >
                 {tab.label}
@@ -900,8 +900,8 @@ export const InvoicesView: React.FC = () => {
             ))}
           </div>
 
-          <div className="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-1 rounded-xl">
-            <Filter className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 mr-1.5" />
+          <div className="inline-flex items-center gap-1 bg-slate-100 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-1 rounded-xl">
+            <Filter className="w-3.5 h-3.5 text-slate-500 dark:text-[#9aa0a6] mr-1.5" />
             {(
               [
                 { key: 'all', label: 'كل الحالات' },
@@ -916,7 +916,7 @@ export const InvoicesView: React.FC = () => {
                 className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer ${
                   statusFilter === opt.key
                     ? 'bg-indigo-600 text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
+                    : 'text-slate-600 dark:text-[#c4c7c5] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
                 }`}
               >
                 {opt.label}
@@ -933,7 +933,7 @@ export const InvoicesView: React.FC = () => {
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="ابحث برقم الفاتورة / المرتجع أو اسم العميل أو كود الموديل..."
-              className="w-full pr-10 pl-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40 text-xs font-bold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none transition"
+              className="w-full pr-10 pl-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40 text-xs font-bold text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#8e918f] outline-none transition"
             />
           </div>
 
@@ -941,7 +941,7 @@ export const InvoicesView: React.FC = () => {
             <select
               value={customerFilter}
               onChange={(e) => setCustomerFilter(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-bold text-slate-900 dark:text-slate-100 outline-none cursor-pointer dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100"
+              className="px-3 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-900 dark:text-[#e3e3e3] outline-none cursor-pointer dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100"
             >
               <option value="">كل العملاء</option>
               {customers.map((c) => (
@@ -951,12 +951,12 @@ export const InvoicesView: React.FC = () => {
               ))}
             </select>
 
-            <div className="inline-flex items-center gap-1.5 bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2">
-              <ArrowUpDown className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+            <div className="inline-flex items-center gap-1.5 bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] rounded-xl px-3 py-2">
+              <ArrowUpDown className="w-3.5 h-3.5 text-slate-500 dark:text-[#9aa0a6]" />
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as InvoiceSortKey)}
-                className="bg-transparent text-xs font-bold text-slate-900 dark:text-slate-100 outline-none cursor-pointer dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100"
+                className="bg-transparent text-xs font-bold text-slate-900 dark:text-[#e3e3e3] outline-none cursor-pointer dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100"
               >
                 <option value="date_desc">التاريخ: الأحدث أولاً</option>
                 <option value="date_asc">التاريخ: الأقدم أولاً</option>
@@ -971,7 +971,7 @@ export const InvoicesView: React.FC = () => {
       </div>
 
       {/* Unified Invoices & Returns Log Table */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] shadow-sm overflow-hidden">
         {error ? (
           <div className="p-8 text-center text-rose-600 dark:text-rose-400 text-xs font-bold">{error}</div>
         ) : loading ? (
@@ -980,8 +980,8 @@ export const InvoicesView: React.FC = () => {
           </div>
         ) : filteredDocuments.length === 0 ? (
           <div className="p-12 text-center space-y-3">
-            <Receipt className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto" />
-            <p className="text-sm font-black text-slate-600 dark:text-slate-300">
+            <Receipt className="w-10 h-10 text-slate-300 dark:text-[#8e918f] mx-auto" />
+            <p className="text-sm font-black text-slate-600 dark:text-[#c4c7c5]">
               {invoices.length === 0 && salesReturns.length === 0
                 ? 'لم يتم إصدار أي فواتير أو مرتجعات بعد'
                 : 'لا توجد مستندات مطابقة للبحث أو الفلتر'}
@@ -1000,7 +1000,7 @@ export const InvoicesView: React.FC = () => {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-right min-w-[980px]">
-              <thead className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-black">
+              <thead className="bg-slate-50 dark:bg-[#28292c] border-b border-slate-200 dark:border-[#3c4043] text-slate-600 dark:text-[#c4c7c5] font-black">
                 <tr>
                   <th className="px-4 py-3.5 text-center">النوع</th>
                   <th className="px-4 py-3.5 text-center">رقم المستند</th>
@@ -1012,7 +1012,7 @@ export const InvoicesView: React.FC = () => {
                   <th className="px-4 py-3.5 text-center">الإجراءات</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
                 {filteredDocuments.map((entry) => {
                   const isReturn = entry.kind === 'return';
                   const doc = entry.doc;
@@ -1021,7 +1021,7 @@ export const InvoicesView: React.FC = () => {
                   return (
                     <tr
                       key={`${entry.kind}-${doc.id}`}
-                      className={`hover:bg-slate-50/80 dark:hover:bg-slate-800/60 transition ${
+                      className={`hover:bg-slate-50/80 dark:hover:bg-[#28292c]/80 transition ${
                         isCancelled
                           ? 'bg-rose-50/30 dark:bg-rose-950/40'
                           : isReturn
@@ -1055,7 +1055,7 @@ export const InvoicesView: React.FC = () => {
                         </span>
                       </td>
                       <td className="px-4 py-3.5">
-                        <div className="font-black text-slate-900 dark:text-slate-100 text-sm">
+                        <div className="font-black text-slate-900 dark:text-[#e3e3e3] text-sm">
                           {doc.customer_name}
                         </div>
                         {doc.factory_name && (
@@ -1064,13 +1064,13 @@ export const InvoicesView: React.FC = () => {
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 text-center font-mono font-bold text-slate-600 dark:text-slate-300" dir="ltr">
+                      <td className="px-4 py-3.5 text-center font-mono font-bold text-slate-600 dark:text-[#c4c7c5]" dir="ltr">
                         {toLatinDigits(entry.date)}
                       </td>
                       <td className="px-4 py-3.5 text-center">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-[11px]">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] font-bold text-[11px]">
                           <span>{formatInt(doc.total_items_count)} صنف</span>
-                          <span className="text-slate-300 dark:text-slate-600">•</span>
+                          <span className="text-slate-300 dark:text-[#8e918f]">•</span>
                           <span>{formatInt(doc.total_pieces_count)} قطعة</span>
                         </span>
                       </td>
@@ -1113,7 +1113,7 @@ export const InvoicesView: React.FC = () => {
                                 ? setDetailsReturn(entry.doc)
                                 : setDetailsInvoice(entry.doc)
                             }
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-[11px] transition cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] font-bold text-[11px] transition cursor-pointer"
                           >
                             <Eye className="w-3.5 h-3.5" />
                             <span>التفاصيل</span>
@@ -1135,7 +1135,7 @@ export const InvoicesView: React.FC = () => {
                                 });
                               }
                             }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-bold text-[11px] transition cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] font-bold text-[11px] transition cursor-pointer"
                           >
                             <Printer className="w-3.5 h-3.5" />
                             <span>طباعة</span>
@@ -1173,22 +1173,22 @@ export const InvoicesView: React.FC = () => {
       {/* ================================================================= */}
       {createOpen && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto"
+          className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto"
           onClick={() => !submitting && setCreateOpen(false)}
         >
           <div
-            className="w-full max-w-5xl max-h-[94vh] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
+            className="w-full max-w-5xl max-h-[94vh] bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] shadow-sm flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Invoice Top Header (RTL: Right = Invoice Info, Left = Factory Logo) */}
-            <div className="px-5 sm:px-6 py-4 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4 shrink-0">
+            <div className="px-5 sm:px-6 py-4 bg-slate-50 dark:bg-[#28292c] border-b border-slate-200 dark:border-[#3c4043] flex items-center justify-between gap-4 shrink-0">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-11 h-11 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm">
                   <Receipt className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100">
+                    <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-[#e3e3e3]">
                       إنشاء فاتورة جديدة
                     </h2>
                     <span
@@ -1198,7 +1198,7 @@ export const InvoicesView: React.FC = () => {
                       #{toLatinDigits(String(nextInvoiceNumber))}
                     </span>
                   </div>
-                  <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1 mt-0.5">
+                  <p className="text-[11px] font-bold text-slate-500 dark:text-[#9aa0a6] flex items-center gap-1 mt-0.5">
                     <Keyboard className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                     <span>
                       اكتب كود الموديل واضغط Enter ← ثم الكمية واضغط Enter لفتح سطر جديد تلقائياً
@@ -1209,14 +1209,14 @@ export const InvoicesView: React.FC = () => {
 
               {/* Factory Logo on Top-Left (Left side in RTL) + Close Button */}
               <div className="flex items-center gap-3 shrink-0">
-                <div className="hidden sm:flex items-center gap-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-1.5 shadow-sm">
+                <div className="hidden sm:flex items-center gap-2.5 bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-xl px-3 py-1.5 shadow-sm">
                   <div className="text-left">
                     <div className="text-[10px] font-bold text-slate-400">المصنع / البراند</div>
-                    <div className="text-xs font-black text-slate-900 dark:text-slate-100 max-w-[140px] truncate">
+                    <div className="text-xs font-black text-slate-900 dark:text-[#e3e3e3] max-w-[140px] truncate">
                       {resolvedHeaderFactory.name || '—'}
                     </div>
                   </div>
-                  <div className="w-11 h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/80 flex items-center justify-center overflow-hidden shrink-0">
+                  <div className="w-11 h-11 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] flex items-center justify-center overflow-hidden shrink-0">
                     {resolvedHeaderFactory.logo_url ? (
                       <img
                         src={resolvedHeaderFactory.logo_url}
@@ -1232,7 +1232,7 @@ export const InvoicesView: React.FC = () => {
                   type="button"
                   disabled={submitting}
                   onClick={() => setCreateOpen(false)}
-                  className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 transition cursor-pointer"
+                  className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] flex items-center justify-center text-slate-600 dark:text-[#c4c7c5] transition cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -1251,13 +1251,13 @@ export const InvoicesView: React.FC = () => {
               {/* Invoice Header Controls: Customer, Date, Factory */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1.5">
+                  <label className="block text-xs font-black text-slate-700 dark:text-[#e3e3e3] mb-1.5">
                     العميل <span className="text-rose-600 dark:text-rose-400">*</span>
                   </label>
                   <select
                     value={selectedCustomerId}
                     onChange={(e) => setSelectedCustomerId(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40 text-xs font-bold text-slate-900 dark:text-slate-100 outline-none bg-white dark:bg-slate-800/80 dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40 text-xs font-bold text-slate-900 dark:text-[#e3e3e3] outline-none bg-white dark:bg-[#28292c] dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100"
                   >
                     <option value="">— اختر العميل —</option>
                     {customers.map((c) => (
@@ -1275,7 +1275,7 @@ export const InvoicesView: React.FC = () => {
                         className={`px-2 py-0.5 rounded-full border ${
                           Number(selectedCustomer.discount_percentage || 0) > 0
                             ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                            : 'bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] border-slate-200 dark:border-[#3c4043]'
                         }`}
                       >
                         نسبة خصم العميل:{' '}
@@ -1286,7 +1286,7 @@ export const InvoicesView: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1.5">
+                  <label className="block text-xs font-black text-slate-700 dark:text-[#e3e3e3] mb-1.5">
                     تاريخ الفاتورة
                   </label>
                   <input
@@ -1294,18 +1294,18 @@ export const InvoicesView: React.FC = () => {
                     dir="ltr"
                     value={invoiceDate}
                     onChange={(e) => setInvoiceDate(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40 text-xs font-mono font-bold text-slate-900 dark:text-slate-100 outline-none bg-white dark:bg-slate-800/80"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40 text-xs font-mono font-bold text-slate-900 dark:text-[#e3e3e3] outline-none bg-white dark:bg-[#28292c]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1.5">
+                  <label className="block text-xs font-black text-slate-700 dark:text-[#e3e3e3] mb-1.5">
                     المصنع / اللوجو على الفاتورة
                   </label>
                   <select
                     value={selectedFactoryId}
                     onChange={(e) => setSelectedFactoryId(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40 text-xs font-bold text-slate-900 dark:text-slate-100 outline-none bg-white dark:bg-slate-800/80 dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40 text-xs font-bold text-slate-900 dark:text-[#e3e3e3] outline-none bg-white dark:bg-[#28292c] dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100"
                   >
                     <option value="">
                       المصنع الأساسي ({branding.company_name || 'Joneer'}) / تلقائي من الموديل
@@ -1320,10 +1320,10 @@ export const InvoicesView: React.FC = () => {
               </div>
 
               {/* Cashier-Style Items Table */}
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+              <div className="rounded-2xl border border-slate-200 dark:border-[#3c4043] overflow-hidden">
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs text-center min-w-[780px]">
-                    <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-black border-b border-slate-200 dark:border-slate-700">
+                    <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] font-black border-b border-slate-200 dark:border-[#3c4043]">
                       <tr>
                         <th className="px-2.5 py-3 w-12">م</th>
                         <th className="px-2.5 py-3 w-36">كود الموديل</th>
@@ -1334,7 +1334,7 @@ export const InvoicesView: React.FC = () => {
                         <th className="px-2 py-3 w-14">حذف</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
                       {rows.map((row, idx) => {
                         const qtyNum = parseInt(toLatinDigits(row.quantityInput).trim(), 10) || 0;
                         const lineTotal =
@@ -1345,7 +1345,7 @@ export const InvoicesView: React.FC = () => {
                           <React.Fragment key={row.rowId}>
                             <tr
                               className={`transition ${
-                                row.rowError ? 'bg-rose-50/60 dark:bg-rose-950/40' : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/60'
+                                row.rowError ? 'bg-rose-50/60 dark:bg-rose-950/40' : 'hover:bg-slate-50/70 dark:hover:bg-[#28292c]/80'
                               }`}
                             >
                               <td className="px-2.5 py-2.5 font-mono font-black text-slate-400" dir="ltr">
@@ -1373,12 +1373,12 @@ export const InvoicesView: React.FC = () => {
                                     }
                                   }}
                                   placeholder="كود + Enter"
-                                  className={`w-full px-2.5 py-2 rounded-xl border text-center font-mono font-black text-xs outline-none transition placeholder:text-slate-400 dark:placeholder:text-slate-500 ${
+                                  className={`w-full px-2.5 py-2 rounded-xl border text-center font-mono font-black text-xs outline-none transition placeholder:text-slate-400 dark:placeholder:text-[#8e918f] ${
                                     row.lookupStatus === 'found'
-                                      ? 'border-emerald-300 dark:border-emerald-800/60 bg-emerald-50/40 dark:bg-emerald-950/40 text-slate-900 dark:text-slate-100 focus:border-emerald-500'
+                                      ? 'border-emerald-300 dark:border-emerald-800/60 bg-emerald-50/40 dark:bg-emerald-950/40 text-slate-900 dark:text-[#e3e3e3] focus:border-emerald-500'
                                       : row.lookupStatus === 'error'
                                       ? 'border-rose-300 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 focus:border-rose-500'
-                                      : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40'
+                                      : 'border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40'
                                   }`}
                                 />
                               </td>
@@ -1394,7 +1394,7 @@ export const InvoicesView: React.FC = () => {
                                   onChange={(e) => handleQuantityChange(row.rowId, e.target.value)}
                                   onKeyDown={(e) => handleQuantityKeyDown(e, row, idx)}
                                   placeholder="الكمية + Enter"
-                                  className="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-center font-mono font-black text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40 outline-none"
+                                  className="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-center font-mono font-black text-xs text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#8e918f] focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40 outline-none"
                                 />
                               </td>
                               <td className="px-3 py-2 text-right">
@@ -1404,7 +1404,7 @@ export const InvoicesView: React.FC = () => {
                                   </span>
                                 ) : row.modelId ? (
                                   <div>
-                                    <div className="font-bold text-slate-800 dark:text-slate-100">{row.description}</div>
+                                    <div className="font-bold text-slate-800 dark:text-[#e3e3e3]">{row.description}</div>
                                     <div className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 mt-0.5">
                                       المتاح في المخزن التام:{' '}
                                       <span dir="ltr" className="font-mono font-black">
@@ -1417,7 +1417,7 @@ export const InvoicesView: React.FC = () => {
                                   <span className="text-slate-400">—</span>
                                 )}
                               </td>
-                              <td className="px-2.5 py-2 font-mono font-black text-slate-800 dark:text-slate-100" dir="ltr">
+                              <td className="px-2.5 py-2 font-mono font-black text-slate-800 dark:text-[#e3e3e3]" dir="ltr">
                                 {row.modelId ? formatMoney(row.unitPrice) : '—'}
                               </td>
                               <td className="px-2.5 py-2 font-mono font-black text-emerald-700 dark:text-emerald-300 text-sm" dir="ltr">
@@ -1448,11 +1448,11 @@ export const InvoicesView: React.FC = () => {
                   </table>
                 </div>
 
-                <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                <div className="px-4 py-2.5 bg-slate-50 dark:bg-[#28292c] border-t border-slate-200 dark:border-[#3c4043] flex items-center justify-between">
                   <button
                     type="button"
                     onClick={handleAddRowManual}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 border border-slate-300 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-indigo-700 text-indigo-700 dark:text-indigo-300 font-bold text-xs transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-[#28292c] hover:bg-indigo-50 dark:hover:bg-indigo-950/50 border border-slate-300 dark:border-[#3c4043] hover:border-indigo-300 dark:hover:border-indigo-700 text-indigo-700 dark:text-indigo-300 font-bold text-xs transition cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>إضافة سطر جديد</span>
@@ -1466,7 +1466,7 @@ export const InvoicesView: React.FC = () => {
               {/* Notes + Invoice Summary */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
                 <div>
-                  <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1.5">
+                  <label className="block text-xs font-black text-slate-700 dark:text-[#e3e3e3] mb-1.5">
                     ملاحظات الفاتورة <span className="text-slate-400 font-semibold">(اختياري)</span>
                   </label>
                   <textarea
@@ -1474,29 +1474,29 @@ export const InvoicesView: React.FC = () => {
                     value={invoiceNotes}
                     onChange={(e) => setInvoiceNotes(e.target.value)}
                     placeholder="أي ملاحظات إضافية تُطبع أسفل الفاتورة..."
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40 text-xs font-bold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none resize-none bg-white dark:bg-slate-800/80"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40 text-xs font-bold text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#8e918f] outline-none resize-none bg-white dark:bg-[#28292c]"
                   />
                 </div>
 
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 p-4 space-y-2.5">
-                  <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-300">
+                <div className="rounded-2xl border border-slate-200 dark:border-[#3c4043] bg-slate-50/80 dark:bg-[#28292c] p-4 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-[#c4c7c5]">
                     <span>إجمالي الأصناف</span>
-                    <span className="font-mono font-black text-slate-900 dark:text-slate-100" dir="ltr">
+                    <span className="font-mono font-black text-slate-900 dark:text-[#e3e3e3]" dir="ltr">
                       {formatInt(draftSummary.totalItems)}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-300">
+                  <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-[#c4c7c5]">
                     <span>إجمالي عدد القطع</span>
-                    <span className="font-mono font-black text-slate-900 dark:text-slate-100" dir="ltr">
+                    <span className="font-mono font-black text-slate-900 dark:text-[#e3e3e3]" dir="ltr">
                       {formatInt(draftSummary.totalPieces)} قطعة
                     </span>
                   </div>
-                  <div className="border-t border-slate-200 dark:border-slate-800 pt-2.5 space-y-2">
+                  <div className="border-t border-slate-200 dark:border-[#3c4043] pt-2.5 space-y-2">
                     {draftSummary.discountPct > 0 ? (
                       <>
-                        <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-200">
+                        <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-[#e3e3e3]">
                           <span>إجمالي السعر</span>
-                          <span className="font-mono font-black text-slate-900 dark:text-slate-100" dir="ltr">
+                          <span className="font-mono font-black text-slate-900 dark:text-[#e3e3e3]" dir="ltr">
                             {formatMoney(draftSummary.subtotal)}
                           </span>
                         </div>
@@ -1508,7 +1508,7 @@ export const InvoicesView: React.FC = () => {
                             - {formatMoney(draftSummary.discountAmount)}
                           </span>
                         </div>
-                        <div className="flex items-center justify-between text-sm font-black text-emerald-700 dark:text-emerald-300 border-t border-slate-300 dark:border-slate-700 pt-2">
+                        <div className="flex items-center justify-between text-sm font-black text-emerald-700 dark:text-emerald-300 border-t border-slate-300 dark:border-[#3c4043] pt-2">
                           <span>إجمالي السعر بعد الخصم</span>
                           <span className="font-mono text-base" dir="ltr">
                             {formatMoney(draftSummary.totalAfterDiscount)}
@@ -1529,12 +1529,12 @@ export const InvoicesView: React.FC = () => {
             </div>
 
             {/* Modal Footer Actions */}
-            <div className="px-6 py-4 bg-slate-50 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2.5 shrink-0">
+            <div className="px-6 py-4 bg-slate-50 dark:bg-[#28292c] border-t border-slate-200 dark:border-[#3c4043] flex items-center justify-end gap-2.5 shrink-0">
               <button
                 type="button"
                 disabled={submitting}
                 onClick={() => setCreateOpen(false)}
-                className="px-5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
+                className="px-5 py-2.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold transition cursor-pointer"
               >
                 إلغاء
               </button>
@@ -1557,14 +1557,14 @@ export const InvoicesView: React.FC = () => {
       {/* ================================================================= */}
       {detailsInvoice && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+          className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
           onClick={() => setDetailsInvoice(null)}
         >
           <div
-            className="w-full max-w-4xl max-h-[92vh] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
+            className="w-full max-w-4xl max-h-[92vh] bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] shadow-sm flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-6 py-4 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4 shrink-0">
+            <div className="px-6 py-4 bg-slate-50 dark:bg-[#28292c] border-b border-slate-200 dark:border-[#3c4043] flex items-center justify-between gap-4 shrink-0">
               <div className="flex items-center gap-3">
                 <span
                   dir="ltr"
@@ -1573,10 +1573,10 @@ export const InvoicesView: React.FC = () => {
                   #{toLatinDigits(String(detailsInvoice.invoice_number))}
                 </span>
                 <div>
-                  <h2 className="text-base font-black text-slate-900 dark:text-slate-100">
+                  <h2 className="text-base font-black text-slate-900 dark:text-[#e3e3e3]">
                     تفاصيل الفاتورة — {detailsInvoice.customer_name}
                   </h2>
-                  <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  <p className="text-[11px] font-bold text-slate-500 dark:text-[#9aa0a6]">
                     التاريخ: <span dir="ltr">{toLatinDigits(detailsInvoice.invoice_date)}</span>
                     {detailsInvoice.created_by_name ? ` • بواسطة: ${detailsInvoice.created_by_name}` : ''}
                   </p>
@@ -1588,13 +1588,13 @@ export const InvoicesView: React.FC = () => {
                   <img
                     src={detailsInvoice.factory_logo_url}
                     alt={detailsInvoice.factory_name}
-                    className="w-10 h-10 rounded-xl border border-slate-200 dark:border-slate-800 object-contain bg-white dark:bg-slate-900 p-0.5"
+                    className="w-10 h-10 rounded-xl border border-slate-200 dark:border-[#3c4043] object-contain bg-white dark:bg-[#1e1f20] p-0.5"
                   />
                 )}
                 <button
                   type="button"
                   onClick={() => setDetailsInvoice(null)}
-                  className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 transition cursor-pointer"
+                  className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] flex items-center justify-center text-slate-600 dark:text-[#c4c7c5] transition cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1617,9 +1617,9 @@ export const InvoicesView: React.FC = () => {
                 </div>
               )}
 
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+              <div className="rounded-2xl border border-slate-200 dark:border-[#3c4043] overflow-hidden">
                 <table className="w-full text-xs text-center">
-                  <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-black border-b border-slate-200 dark:border-slate-700">
+                  <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] font-black border-b border-slate-200 dark:border-[#3c4043]">
                     <tr>
                       <th className="px-3 py-2.5 w-12">م</th>
                       <th className="px-3 py-2.5">كود الموديل</th>
@@ -1629,22 +1629,22 @@ export const InvoicesView: React.FC = () => {
                       <th className="px-3 py-2.5">الإجمالي</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
                     {(detailsInvoice.items || []).map((item, idx) => (
                       <tr key={item.id || idx}>
                         <td className="px-3 py-2.5 font-mono text-slate-400" dir="ltr">
                           {formatInt(item.line_number || idx + 1)}
                         </td>
-                        <td className="px-3 py-2.5 font-mono font-black text-slate-900 dark:text-slate-100" dir="ltr">
+                        <td className="px-3 py-2.5 font-mono font-black text-slate-900 dark:text-[#e3e3e3]" dir="ltr">
                           {toLatinDigits(item.model_code)}
                         </td>
-                        <td className="px-3 py-2.5 font-mono font-bold text-slate-800 dark:text-slate-100" dir="ltr">
+                        <td className="px-3 py-2.5 font-mono font-bold text-slate-800 dark:text-[#e3e3e3]" dir="ltr">
                           {formatInt(item.quantity_pieces)}
                         </td>
-                        <td className="px-3 py-2.5 text-right font-bold text-slate-700 dark:text-slate-200">
+                        <td className="px-3 py-2.5 text-right font-bold text-slate-700 dark:text-[#e3e3e3]">
                           {item.description || '—'}
                         </td>
-                        <td className="px-3 py-2.5 font-mono font-bold text-slate-800 dark:text-slate-100" dir="ltr">
+                        <td className="px-3 py-2.5 font-mono font-bold text-slate-800 dark:text-[#e3e3e3]" dir="ltr">
                           {formatMoney(item.unit_price)}
                         </td>
                         <td className="px-3 py-2.5 font-mono font-black text-emerald-700 dark:text-emerald-300" dir="ltr">
@@ -1657,32 +1657,32 @@ export const InvoicesView: React.FC = () => {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2 text-xs font-bold">
+                <div className="rounded-2xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] p-4 space-y-2 text-xs font-bold">
                   <div className="flex justify-between">
-                    <span className="text-slate-500 dark:text-slate-400">إجمالي الأصناف</span>
-                    <span className="font-mono font-black text-slate-900 dark:text-slate-100" dir="ltr">
+                    <span className="text-slate-500 dark:text-[#9aa0a6]">إجمالي الأصناف</span>
+                    <span className="font-mono font-black text-slate-900 dark:text-[#e3e3e3]" dir="ltr">
                       {formatInt(detailsInvoice.total_items_count)}
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-500 dark:text-slate-400">إجمالي عدد القطع</span>
-                    <span className="font-mono font-black text-slate-900 dark:text-slate-100" dir="ltr">
+                    <span className="text-slate-500 dark:text-[#9aa0a6]">إجمالي عدد القطع</span>
+                    <span className="font-mono font-black text-slate-900 dark:text-[#e3e3e3]" dir="ltr">
                       {formatInt(detailsInvoice.total_pieces_count)} قطعة
                     </span>
                   </div>
                   {detailsInvoice.notes && (
-                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-slate-600 dark:text-slate-300">
+                    <div className="pt-2 border-t border-slate-100 dark:border-[#3c4043] text-slate-600 dark:text-[#c4c7c5]">
                       ملاحظات: {detailsInvoice.notes}
                     </div>
                   )}
                 </div>
 
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/80 p-4 space-y-2 text-xs font-bold">
+                <div className="rounded-2xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] p-4 space-y-2 text-xs font-bold">
                   {Number(detailsInvoice.discount_percentage || 0) > 0 ? (
                     <>
                       <div className="flex justify-between">
-                        <span className="text-slate-600 dark:text-slate-300">إجمالي السعر</span>
-                        <span className="font-mono font-black text-slate-900 dark:text-slate-100" dir="ltr">
+                        <span className="text-slate-600 dark:text-[#c4c7c5]">إجمالي السعر</span>
+                        <span className="font-mono font-black text-slate-900 dark:text-[#e3e3e3]" dir="ltr">
                           {formatMoney(detailsInvoice.subtotal)}
                         </span>
                       </div>
@@ -1694,7 +1694,7 @@ export const InvoicesView: React.FC = () => {
                           - {formatMoney(detailsInvoice.discount_amount)}
                         </span>
                       </div>
-                      <div className="flex justify-between text-sm font-black text-emerald-700 dark:text-emerald-300 border-t border-slate-200 dark:border-slate-700 pt-2">
+                      <div className="flex justify-between text-sm font-black text-emerald-700 dark:text-emerald-300 border-t border-slate-200 dark:border-[#3c4043] pt-2">
                         <span>إجمالي السعر بعد الخصم</span>
                         <span className="font-mono" dir="ltr">
                           {formatMoney(detailsInvoice.total_amount)}
@@ -1713,7 +1713,7 @@ export const InvoicesView: React.FC = () => {
               </div>
             </div>
 
-            <div className="px-6 py-4 bg-slate-50 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+            <div className="px-6 py-4 bg-slate-50 dark:bg-[#28292c] border-t border-slate-200 dark:border-[#3c4043] flex items-center justify-between gap-2 shrink-0">
               <div>
                 {allowCancel && detailsInvoice.status === 'active' && (
                   <button
@@ -1739,7 +1739,7 @@ export const InvoicesView: React.FC = () => {
                       siteLogo: globalSettings?.logo
                     })
                   }
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-black transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] text-xs font-black transition cursor-pointer"
                 >
                   <Printer className="w-4 h-4" />
                   <span>طباعة الفاتورة</span>
@@ -1747,7 +1747,7 @@ export const InvoicesView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setDetailsInvoice(null)}
-                  className="px-5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
+                  className="px-5 py-2.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold transition cursor-pointer"
                 >
                   إغلاق
                 </button>
@@ -1793,11 +1793,11 @@ export const InvoicesView: React.FC = () => {
       {/* ================================================================= */}
       {cancelTarget && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => !cancelling && setCancelTarget(null)}
         >
           <div
-            className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden animate-in zoom-in-95 duration-150"
+            className="w-full max-w-md bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] shadow-sm overflow-hidden animate-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-6 py-4 bg-rose-50 dark:bg-rose-950/40 border-b border-rose-200 dark:border-rose-800/60 flex items-center justify-between">
@@ -1821,9 +1821,9 @@ export const InvoicesView: React.FC = () => {
 
             <form onSubmit={handleConfirmCancel} className="p-6 space-y-4">
               {cancelTarget.kind === 'sale' ? (
-                <p className="text-xs font-bold text-slate-700 dark:text-slate-200 leading-relaxed">
+                <p className="text-xs font-bold text-slate-700 dark:text-[#e3e3e3] leading-relaxed">
                   سيتم تحويل الفاتورة الخاصة بالعميل{' '}
-                  <strong className="text-slate-900 dark:text-slate-100">«{cancelTarget.doc.customer_name}»</strong> إلى حالة{' '}
+                  <strong className="text-slate-900 dark:text-[#e3e3e3]">«{cancelTarget.doc.customer_name}»</strong> إلى حالة{' '}
                   <strong className="text-rose-700 dark:text-rose-300">ملغاة</strong> دون حذفها، وسيتم إرجاع{' '}
                   <strong className="text-emerald-700 dark:text-emerald-300" dir="ltr">
                     {formatInt(cancelTarget.doc.total_pieces_count)}
@@ -1831,9 +1831,9 @@ export const InvoicesView: React.FC = () => {
                   قطعة تلقائياً إلى مخزن الإنتاج التام.
                 </p>
               ) : (
-                <p className="text-xs font-bold text-slate-700 dark:text-slate-200 leading-relaxed">
+                <p className="text-xs font-bold text-slate-700 dark:text-[#e3e3e3] leading-relaxed">
                   سيتم تحويل فاتورة المرتجع الخاصة بالعميل{' '}
-                  <strong className="text-slate-900 dark:text-slate-100">«{cancelTarget.doc.customer_name}»</strong> إلى حالة{' '}
+                  <strong className="text-slate-900 dark:text-[#e3e3e3]">«{cancelTarget.doc.customer_name}»</strong> إلى حالة{' '}
                   <strong className="text-rose-700 dark:text-rose-300">ملغاة</strong> دون حذفها، وسيتم إعادة خصم{' '}
                   <strong className="text-amber-800 dark:text-amber-300" dir="ltr">
                     {formatInt(cancelTarget.doc.total_pieces_count)}
@@ -1843,7 +1843,7 @@ export const InvoicesView: React.FC = () => {
               )}
 
               <div>
-                <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1.5">
+                <label className="block text-xs font-black text-slate-700 dark:text-[#e3e3e3] mb-1.5">
                   سبب الإلغاء
                 </label>
                 <textarea
@@ -1852,7 +1852,7 @@ export const InvoicesView: React.FC = () => {
                   value={cancelReason}
                   onChange={(e) => setCancelReason(e.target.value)}
                   placeholder="اذكر سبب الإلغاء..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-rose-400 focus:ring-2 focus:ring-rose-100 dark:focus:ring-rose-900/40 text-xs font-bold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none resize-none bg-white dark:bg-slate-800/80"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] focus:border-rose-400 focus:ring-2 focus:ring-rose-100 dark:focus:ring-rose-900/40 text-xs font-bold text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#8e918f] outline-none resize-none bg-white dark:bg-[#28292c]"
                 />
               </div>
 
@@ -1861,7 +1861,7 @@ export const InvoicesView: React.FC = () => {
                   type="button"
                   disabled={cancelling}
                   onClick={() => setCancelTarget(null)}
-                  className="px-5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
+                  className="px-5 py-2.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold transition cursor-pointer"
                 >
                   تراجع
                 </button>

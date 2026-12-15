@@ -46,7 +46,7 @@ const statusBadgeStyle = (status: SecondaryReqStatus) => {
   if (status === 'in_progress') {
     return 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800/60';
   }
-  return 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700';
+  return 'bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] border-slate-200 dark:border-[#3c4043]';
 };
 
 const StatusIcon: React.FC<{ status: SecondaryReqStatus; className?: string }> = ({
@@ -55,7 +55,7 @@ const StatusIcon: React.FC<{ status: SecondaryReqStatus; className?: string }> =
 }) => {
   if (status === 'received') return <CheckCircle2 className={`${className} text-emerald-600 dark:text-emerald-400`} />;
   if (status === 'in_progress') return <Clock className={`${className} text-amber-600 dark:text-amber-400`} />;
-  return <CircleDashed className={`${className} text-slate-400 dark:text-slate-500`} />;
+  return <CircleDashed className={`${className} text-slate-400 dark:text-[#9aa0a6]`} />;
 };
 
 const emptyRecordForModel = (model: DesignModel): ModelSecondaryRequirement => ({
@@ -97,8 +97,8 @@ const emptyRecordForModel = (model: DesignModel): ModelSecondaryRequirement => (
 });
 
 const inputCls =
-  'w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-bold text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 dark:disabled:bg-slate-800/40 disabled:text-slate-500 dark:disabled:text-slate-500';
-const labelCls = 'block text-[11px] font-black text-slate-600 dark:text-slate-300 mb-1';
+  'w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 dark:disabled:bg-[#28292c]/50 disabled:text-slate-500 dark:disabled:text-[#8e918f]';
+const labelCls = 'block text-[11px] font-black text-slate-600 dark:text-[#c4c7c5] mb-1';
 
 export const ModelSecondaryRequirementsView: React.FC = () => {
   const {
@@ -332,17 +332,17 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
   return (
     <div className="max-w-7xl mx-auto space-y-5">
       {/* Header */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] p-6 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-3">
             <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
               <Sparkles className="w-6 h-6" />
             </div>
             <div>
-              <h2 className="text-xl font-black text-slate-900 dark:text-slate-100">المتطلبات الثانوية للموديلات</h2>
-              <p className="text-[12px] text-slate-600 dark:text-slate-300 font-semibold mt-1 leading-relaxed">
+              <h2 className="text-xl font-black text-slate-900 dark:text-[#e3e3e3]">المتطلبات الثانوية للموديلات</h2>
+              <p className="text-[12px] text-slate-600 dark:text-[#c4c7c5] font-semibold mt-1 leading-relaxed">
                 متابعة مستقلة لتجهيزات كل موديل: التصوير ← ورق التصوير ← الباركود ← الكروت
-                <span className="block text-[11px] text-slate-400 dark:text-slate-400 mt-0.5">
+                <span className="block text-[11px] text-slate-400 dark:text-[#9aa0a6] mt-0.5">
                   اضغط على كارت أي موديل لتحديث الحالات والأعداد والتواريخ وأسماء الاستوديوهات والمطابع (تتزامن تلقائياً مع جاهزية الموديلات).
                 </span>
               </p>
@@ -350,9 +350,9 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center">
-            <div className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
-              <span className="block text-[10px] text-slate-600 dark:text-slate-400 font-bold">الإجمالي</span>
-              <strong className="text-sm font-black font-mono text-slate-900 dark:text-slate-100">{stats.total.toLocaleString('en-US')}</strong>
+            <div className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043]">
+              <span className="block text-[10px] text-slate-600 dark:text-[#9aa0a6] font-bold">الإجمالي</span>
+              <strong className="text-sm font-black font-mono text-slate-900 dark:text-[#e3e3e3]">{stats.total.toLocaleString('en-US')}</strong>
             </div>
             <div className="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60">
               <span className="block text-[10px] text-emerald-700 dark:text-emerald-300 font-bold">مكتمل</span>
@@ -379,25 +379,25 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
       </div>
 
       {/* Search & Filters */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] p-4 shadow-sm space-y-3">
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="relative flex-grow min-w-[220px]">
-            <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute top-1/2 -translate-y-1/2 start-3" />
+            <Search className="w-4 h-4 text-slate-400 dark:text-[#9aa0a6] absolute top-1/2 -translate-y-1/2 start-3" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="بحث فوري بكود الموديل أو النوع أو اسم المصور/المطبعة..."
-              className="w-full ps-9 pe-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-bold text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full ps-9 pe-3 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
           <div className="flex items-center gap-1.5">
-            <Filter className="w-4 h-4 text-slate-400 dark:text-slate-500" />
+            <Filter className="w-4 h-4 text-slate-400 dark:text-[#9aa0a6]" />
             <select
               value={stageFilter}
               onChange={(e) => setStageFilter(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="px-3 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-900 dark:text-[#e3e3e3] focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
               <option value="all">جميع المراحل ({activeModels.length})</option>
               {uniqueStages.map((st) => (
@@ -429,7 +429,7 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
                 className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] font-black border transition cursor-pointer ${
                   active
                     ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                    : 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                    : 'bg-slate-50 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border-slate-200 dark:border-[#3c4043] hover:bg-slate-100 dark:hover:bg-[#323438]'
                 }`}
               >
                 <span>{f.label}</span>
@@ -437,7 +437,7 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
                   className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
                     active
                       ? 'bg-white/20 text-white'
-                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                      : 'bg-white dark:bg-[#1e1f20] text-slate-700 dark:text-[#c4c7c5] border border-slate-200 dark:border-[#3c4043]'
                   }`}
                 >
                   {f.count.toLocaleString('en-US')}
@@ -450,9 +450,9 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
 
       {/* Cards Grid */}
       {filteredRows.length === 0 ? (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-12 text-center shadow-sm">
-          <Camera className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
-          <p className="text-sm font-black text-slate-700 dark:text-slate-300">لا توجد موديلات مطابقة للبحث أو الفلتر المحدد</p>
+        <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-dashed border-slate-300 dark:border-[#3c4043] p-12 text-center shadow-sm">
+          <Camera className="w-10 h-10 text-slate-300 dark:text-[#8e918f] mx-auto mb-3" />
+          <p className="text-sm font-black text-slate-700 dark:text-[#c4c7c5]">لا توجد موديلات مطابقة للبحث أو الفلتر المحدد</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -463,29 +463,29 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
                 key={model.id}
                 type="button"
                 onClick={() => openModal(model)}
-                className={`group text-right bg-white dark:bg-slate-900 rounded-2xl border overflow-hidden shadow-sm hover:shadow-md transition flex flex-col cursor-pointer ${
+                className={`group text-right bg-white dark:bg-[#1e1f20] rounded-2xl border overflow-hidden shadow-sm hover:shadow-md transition flex flex-col cursor-pointer ${
                   isAllDone
                     ? 'border-emerald-300 dark:border-emerald-700/70 hover:border-emerald-400 dark:hover:border-emerald-500'
-                    : 'border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/50'
+                    : 'border-slate-200 dark:border-[#3c4043] hover:border-indigo-300 dark:hover:border-indigo-500/50'
                 }`}
               >
                 {/* Model Image */}
-                <div className="relative h-44 w-full bg-slate-50 dark:bg-slate-800/80 overflow-hidden flex items-center justify-center border-b border-slate-200 dark:border-slate-800">
+                <div className="relative h-44 w-full bg-slate-50 dark:bg-[#28292c] overflow-hidden flex items-center justify-center border-b border-slate-200 dark:border-[#3c4043]">
                   {model.image ? (
                     <img
                       src={model.image}
                       alt={model.model_code}
-                      className="w-full h-full object-contain bg-white dark:bg-slate-900 group-hover:scale-[1.02] transition-transform duration-200"
+                      className="w-full h-full object-contain bg-white dark:bg-[#1e1f20] group-hover:scale-[1.02] transition-transform duration-200"
                     />
                   ) : (
-                    <div className="flex flex-col items-center gap-1 text-slate-400 dark:text-slate-500">
-                      <ImageIcon className="w-8 h-8 text-slate-300 dark:text-slate-600" />
+                    <div className="flex flex-col items-center gap-1 text-slate-400 dark:text-[#9aa0a6]">
+                      <ImageIcon className="w-8 h-8 text-slate-300 dark:text-[#8e918f]" />
                       <span className="text-[10px] font-bold">بدون صورة</span>
                     </div>
                   )}
 
                   {/* Stage Badge */}
-                  <span className="absolute top-2.5 start-2.5 px-2.5 py-1 rounded-full bg-white/95 dark:bg-slate-900/90 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-[10px] font-black backdrop-blur-xs shadow-xs">
+                  <span className="absolute top-2.5 start-2.5 px-2.5 py-1 rounded-full bg-white/95 dark:bg-[#1e1f20]/90 text-slate-800 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] text-[10px] font-black backdrop-blur-xs shadow-xs">
                     {model.status || 'مرحلة التصميم'}
                   </span>
 
@@ -500,10 +500,10 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
                 <div className="p-3.5 flex-1 flex flex-col gap-3 w-full">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <h3 className="text-sm font-black font-mono text-slate-900 dark:text-slate-100 truncate">
+                      <h3 className="text-sm font-black font-mono text-slate-900 dark:text-[#e3e3e3] truncate">
                         {toLatinDigits(model.model_code)}
                       </h3>
-                      <p className="text-[11px] font-bold text-slate-600 dark:text-slate-400 truncate">
+                      <p className="text-[11px] font-bold text-slate-600 dark:text-[#9aa0a6] truncate">
                         {model.model_type || 'نوع غير محدد'}
                       </p>
                     </div>
@@ -577,21 +577,21 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
       {/* Detailed 4-Section Modal */}
       {selectedModel && draft && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+          className="fixed inset-0 z-50 bg-slate-900/50 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
           onClick={closeModal}
         >
           <div
-            className="bg-white dark:bg-slate-900 rounded-2xl w-[96vw] max-w-4xl max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden animate-in fade-in zoom-in-95"
+            className="bg-white dark:bg-[#1e1f20] rounded-2xl w-[96vw] max-w-4xl max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 dark:border-[#3c4043] overflow-hidden animate-in fade-in zoom-in-95"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/80 flex items-center justify-between gap-3">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 {selectedModel.image ? (
                   <img
                     src={selectedModel.image}
                     alt={selectedModel.model_code}
-                    className="w-12 h-12 rounded-xl object-contain bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shrink-0"
+                    className="w-12 h-12 rounded-xl object-contain bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] shrink-0"
                   />
                 ) : (
                   <div className="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
@@ -599,11 +599,11 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
                   </div>
                 )}
                 <div className="min-w-0">
-                  <h3 className="font-black text-slate-900 dark:text-slate-100 text-base truncate">
+                  <h3 className="font-black text-slate-900 dark:text-[#e3e3e3] text-base truncate">
                     المتطلبات الثانوية — موديل{' '}
                     <span className="font-mono text-indigo-600 dark:text-indigo-400">{toLatinDigits(selectedModel.model_code)}</span>
                   </h3>
-                  <p className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
+                  <p className="text-[11px] font-bold text-slate-600 dark:text-[#9aa0a6]">
                     {selectedModel.model_type || '—'} • المرحلة الحالية: {selectedModel.status}
                   </p>
                 </div>
@@ -611,7 +611,7 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
               <button
                 type="button"
                 onClick={closeModal}
-                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer shrink-0 transition"
+                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] flex items-center justify-center cursor-pointer shrink-0 transition"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1025,12 +1025,12 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
               </section>
 
               {/* Footer Actions */}
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-[#3c4043]">
                 <button
                   type="button"
                   onClick={closeModal}
                   disabled={isSaving}
-                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-black transition cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-black transition cursor-pointer"
                 >
                   إغلاق
                 </button>

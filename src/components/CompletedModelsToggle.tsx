@@ -57,7 +57,7 @@ export const CompletedModelsToggle: React.FC<CompletedModelsToggleProps> = ({
       className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full border text-[11px] font-black transition shadow-xs cursor-pointer ${
         enabled
           ? `${TONE_ACTIVE[tone]} text-white`
-          : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
+          : 'bg-white dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border-slate-300 dark:border-[#3c4043] hover:bg-slate-50 dark:hover:bg-[#323438]'
       } ${className}`}
     >
       <History className="w-4 h-4" />
@@ -65,7 +65,7 @@ export const CompletedModelsToggle: React.FC<CompletedModelsToggleProps> = ({
       {typeof count === 'number' && (
         <span
           className={`min-w-[20px] h-5 px-1 rounded-full text-[10px] flex items-center justify-center font-black ${
-            enabled ? 'bg-white/25 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
+            enabled ? 'bg-white/25 text-white' : 'bg-slate-100 dark:bg-[#323438] text-slate-700 dark:text-[#e3e3e3]'
           }`}
         >
           {count}
@@ -75,7 +75,7 @@ export const CompletedModelsToggle: React.FC<CompletedModelsToggleProps> = ({
       <span
         dir="ltr"
         className={`relative inline-flex h-4 w-7 items-center rounded-full transition ${
-          enabled ? 'bg-white/40' : 'bg-slate-300 dark:bg-slate-600'
+          enabled ? 'bg-white/40' : 'bg-slate-300 dark:bg-[#3c4043]'
         }`}
       >
         <span
@@ -100,11 +100,11 @@ export const EndedModelBadge: React.FC<EndedModelBadgeProps> = ({
   className = ''
 }) => (
   <span
-    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 text-[10px] font-black ${className}`}
+    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-200 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border border-slate-300 dark:border-[#3c4043] text-[10px] font-black ${className}`}
   >
     <CheckCircle2 className="w-3.5 h-3.5" />
     <span>منتهي في هذا القسم</span>
-    {currentStage && <span className="text-slate-500 dark:text-slate-400 font-bold">— حالياً في {currentStage}</span>}
+    {currentStage && <span className="text-slate-500 dark:text-[#9aa0a6] font-bold">— حالياً في {currentStage}</span>}
   </span>
 );
 

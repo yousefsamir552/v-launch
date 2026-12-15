@@ -366,7 +366,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         id: 'dashboard',
         label: 'الرئيسية',
         icon: LayoutDashboard,
-        color: 'text-slate-700 dark:text-slate-300',
+        color: 'text-slate-700 dark:text-[#c4c7c5]',
         isVisible: true
       },
       {
@@ -384,7 +384,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         id: 'design',
         label: 'التصميم',
         icon: Palette,
-        color: 'text-slate-700 dark:text-slate-300',
+        color: 'text-slate-700 dark:text-[#c4c7c5]',
         isVisible: hasPermission('design')
       },
       {
@@ -869,7 +869,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           id: 'settings',
           label: 'الإعدادات',
           icon: Settings,
-          color: 'text-slate-600 dark:text-slate-300',
+          color: 'text-slate-600 dark:text-[#c4c7c5]',
           accent: 'slate',
           alertCount: anomalyBadge > 0 ? anomalyBadge : undefined
         });
@@ -907,22 +907,22 @@ export const Navbar: React.FC<NavbarProps> = ({
     <>
       {/* Mobile Top Sticky Header */}
       {isCardsMode ? (
-        <header className="no-print lg:hidden sticky top-0 z-30 w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs border-b border-slate-200/80 dark:border-slate-800 px-3 py-2 flex items-center justify-between gap-2 shadow-2xs">
+        <header className="no-print lg:hidden sticky top-0 z-30 w-full bg-white/95 dark:bg-[#1e1f20]/95 backdrop-blur-xs border-b border-slate-200/80 dark:border-[#3c4043] px-3 py-2 flex items-center justify-between gap-2 shadow-2xs">
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={() => handleNavClick('nav_cards')}
-              className="flex items-center gap-2 font-black text-sm text-slate-900 dark:text-slate-100 min-w-0 cursor-pointer"
+              className="flex items-center gap-2 font-black text-sm text-slate-900 dark:text-[#e3e3e3] min-w-0 cursor-pointer"
               title={siteName}
             >
               {isImageLogo ? (
                 <img
                   src={siteLogo}
                   alt={siteName}
-                  className="w-8 h-8 rounded-full object-contain bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-0.5 shrink-0"
+                  className="w-8 h-8 rounded-full object-contain bg-white dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-0.5 shrink-0"
                 />
               ) : (
-                <span className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-base shrink-0">
+                <span className="w-8 h-8 rounded-full bg-slate-100 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] flex items-center justify-center text-base shrink-0">
                   {siteLogo || '🏭'}
                 </span>
               )}
@@ -963,7 +963,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={toggleTheme}
-              className="p-2 rounded-xl border bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-amber-300 hover:bg-slate-200/80 dark:hover:bg-slate-700 transition cursor-pointer"
+              className="p-2 rounded-xl border bg-slate-100 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-amber-300 hover:bg-slate-200/80 dark:hover:bg-[#323438] transition cursor-pointer"
               title={isDark ? 'Light Mode' : 'Night Mode'}
               aria-label={isDark ? 'Light Mode' : 'Night Mode'}
             >
@@ -976,7 +976,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               className={`p-2 rounded-xl border transition cursor-pointer ${
                 currentTab === 'nav_cards'
                   ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
-                  : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200/80 dark:hover:bg-slate-700'
+                  : 'bg-slate-100 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-200/80 dark:hover:bg-[#323438]'
               }`}
               title="صفحة كروت التنقل"
               aria-label="صفحة كروت التنقل"
@@ -1005,13 +1005,13 @@ export const Navbar: React.FC<NavbarProps> = ({
               className={`relative p-2 rounded-full border transition cursor-pointer ${
                 unreadMessagesCount > 0
                   ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300'
-                  : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                  : 'bg-slate-100 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3]'
               }`}
               title="الرسائل الداخلية"
             >
               <AppIcon iconKey="chat" fallback={MessageSquare} className="w-4 h-4" />
               {unreadMessagesCount > 0 && (
-                <span className="absolute -top-1 -end-1 min-w-[17px] h-[17px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white dark:ring-slate-900">
+                <span className="absolute -top-1 -end-1 min-w-[17px] h-[17px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white dark:ring-[#1e1f20]">
                   {toLatinDigits(unreadMessagesCount)}
                 </span>
               )}
@@ -1023,7 +1023,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               className={`relative p-2 rounded-full border transition cursor-pointer ${
                 unreadNotificationsCount > 0
                   ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
-                  : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                  : 'bg-slate-100 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3]'
               }`}
               title="التنبيهات"
             >
@@ -1038,14 +1038,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={() => setProfileModalOpen(true)}
-              className="rounded-full overflow-hidden border border-slate-200 dark:border-slate-700 shadow-2xs cursor-pointer shrink-0"
+              className="rounded-full overflow-hidden border border-slate-200 dark:border-[#3c4043] shadow-2xs cursor-pointer shrink-0"
               title="حسابي الشخصي"
             >
               {currentUser?.avatar ? (
                 <img
                   src={currentUser.avatar}
                   alt={currentUser?.real_name || 'avatar'}
-                  className="w-8 h-8 object-cover bg-white dark:bg-slate-800"
+                  className="w-8 h-8 object-cover bg-white dark:bg-[#28292c]"
                 />
               ) : (
                 <div className="w-8 h-8 bg-indigo-600 text-white flex items-center justify-center text-xs font-black">
@@ -1065,7 +1065,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         </header>
       ) : (
-        <header className="no-print lg:hidden sticky top-0 z-30 w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs border-b border-slate-200/80 dark:border-slate-800 px-3 py-2.5 flex items-center justify-between gap-2 shadow-2xs">
+        <header className="no-print lg:hidden sticky top-0 z-30 w-full bg-white/95 dark:bg-[#1e1f20]/95 backdrop-blur-xs border-b border-slate-200/80 dark:border-[#3c4043] px-3 py-2.5 flex items-center justify-between gap-2 shadow-2xs">
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
@@ -1079,13 +1079,13 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={() => handleNavClick('dashboard')}
-              className="flex items-center gap-2 font-black text-sm text-slate-900 dark:text-slate-100 min-w-0 cursor-pointer"
+              className="flex items-center gap-2 font-black text-sm text-slate-900 dark:text-[#e3e3e3] min-w-0 cursor-pointer"
             >
               {isImageLogo ? (
                 <img
                   src={siteLogo}
                   alt={siteName}
-                  className="w-7 h-7 rounded-lg object-contain bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-0.5 shrink-0"
+                  className="w-7 h-7 rounded-lg object-contain bg-white dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-0.5 shrink-0"
                 />
               ) : (
                 <span className="text-lg shrink-0">{siteLogo || '🏭'}</span>
@@ -1127,7 +1127,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={toggleTheme}
-              className="p-2 rounded-full border bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-amber-300 hover:bg-slate-200/80 dark:hover:bg-slate-700 transition cursor-pointer"
+              className="p-2 rounded-full border bg-slate-100 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-amber-300 hover:bg-slate-200/80 dark:hover:bg-[#323438] transition cursor-pointer"
               title={isDark ? 'Light Mode' : 'Night Mode'}
               aria-label={isDark ? 'Light Mode' : 'Night Mode'}
             >
@@ -1143,13 +1143,13 @@ export const Navbar: React.FC<NavbarProps> = ({
               className={`relative p-2 rounded-full border transition cursor-pointer ${
                 unreadMessagesCount > 0
                   ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300'
-                  : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                  : 'bg-slate-100 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3]'
               }`}
               title="المراسلات والمحادثات الداخلية"
             >
               <AppIcon iconKey="chat" fallback={MessageSquare} className="w-4 h-4" />
               {unreadMessagesCount > 0 && (
-                <span className="absolute -top-1 -end-1 min-w-[17px] h-[17px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white dark:ring-slate-900">
+                <span className="absolute -top-1 -end-1 min-w-[17px] h-[17px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white dark:ring-[#1e1f20]">
                   {toLatinDigits(unreadMessagesCount)}
                 </span>
               )}
@@ -1161,7 +1161,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               className={`relative p-2 rounded-full border transition cursor-pointer ${
                 unreadNotificationsCount > 0
                   ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
-                  : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                  : 'bg-slate-100 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3]'
               }`}
               title="التنبيهات والإشعارات"
             >
@@ -1180,7 +1180,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       {!isCardsMode && mobileMenuOpen && (
         <div
           onClick={() => setMobileMenuOpen(false)}
-          className="no-print lg:hidden fixed inset-0 bg-slate-900/40 dark:bg-slate-950/70 backdrop-blur-xs z-40"
+          className="no-print lg:hidden fixed inset-0 bg-slate-900/40 dark:bg-black/70 backdrop-blur-xs z-40"
         />
       )}
 
@@ -1190,7 +1190,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       {/*        ... Theme Toggle + Logout at bottom                            */}
       {/* ===================================================================== */}
       {isCardsMode && (
-        <aside className="no-print hidden lg:flex fixed top-0 left-0 bottom-0 z-40 w-[68px] bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800 shadow-xs flex-col items-center py-3.5 px-2 gap-3">
+        <aside className="no-print hidden lg:flex fixed top-0 left-0 bottom-0 z-40 w-[68px] bg-white dark:bg-[#1e1f20] border-r border-slate-200/80 dark:border-[#3c4043] shadow-xs flex-col items-center py-3.5 px-2 gap-3">
           {/* 1. Factory Logo */}
           <button
             type="button"
@@ -1198,7 +1198,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             onMouseEnter={(e) => showRailTooltip(e, `${siteName} — الرئيسية`)}
             onMouseLeave={hideRailTooltip}
             title={siteName}
-            className="w-11 h-11 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500 flex items-center justify-center shadow-2xs transition hover:scale-105 cursor-pointer shrink-0 overflow-hidden"
+            className="w-11 h-11 rounded-2xl bg-slate-50 dark:bg-[#28292c] border border-slate-200/90 dark:border-[#3c4043] hover:border-slate-400 dark:hover:border-[#5f6368] flex items-center justify-center shadow-2xs transition hover:scale-105 cursor-pointer shrink-0 overflow-hidden"
           >
             {isImageLogo ? (
               <img src={siteLogo} alt={siteName} className="w-8 h-8 object-contain" />
@@ -1219,13 +1219,13 @@ export const Navbar: React.FC<NavbarProps> = ({
             }
             onMouseLeave={hideRailTooltip}
             title="حسابي الشخصي"
-            className="w-10 h-10 rounded-full border-2 border-slate-200 dark:border-slate-700 hover:border-indigo-500 overflow-hidden shadow-xs transition hover:scale-105 cursor-pointer shrink-0"
+            className="w-10 h-10 rounded-full border-2 border-slate-200 dark:border-[#3c4043] hover:border-indigo-500 overflow-hidden shadow-xs transition hover:scale-105 cursor-pointer shrink-0"
           >
             {currentUser?.avatar ? (
               <img
                 src={currentUser.avatar}
                 alt={currentUser?.real_name || 'avatar'}
-                className="w-full h-full object-cover bg-white dark:bg-slate-800"
+                className="w-full h-full object-cover bg-white dark:bg-[#28292c]"
               />
             ) : (
               <div className="w-full h-full bg-indigo-600 text-white flex items-center justify-center text-sm font-black">
@@ -1234,7 +1234,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </button>
 
-          <div className="w-7 h-px bg-slate-200/80 dark:bg-slate-800" />
+          <div className="w-7 h-px bg-slate-200/80 dark:bg-[#28292c]" />
 
           {/* Quick Search (Cmd+K / Ctrl+K) */}
           {onOpenGlobalSearch && (
@@ -1263,12 +1263,12 @@ export const Navbar: React.FC<NavbarProps> = ({
             className={`relative w-10 h-10 rounded-2xl border flex items-center justify-center transition cursor-pointer shrink-0 ${
               unreadMessagesCount > 0
                 ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60'
-                : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
+                : 'bg-slate-50 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-100 dark:hover:bg-[#323438]'
             }`}
           >
             <AppIcon iconKey="chat" fallback={MessageSquare} className="w-4 h-4" />
             {unreadMessagesCount > 0 && (
-              <span className="absolute -top-1 -end-1 min-w-[17px] h-[17px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white dark:ring-slate-900">
+              <span className="absolute -top-1 -end-1 min-w-[17px] h-[17px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white dark:ring-[#1e1f20]">
                 {toLatinDigits(unreadMessagesCount)}
               </span>
             )}
@@ -1284,7 +1284,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             className={`relative w-10 h-10 rounded-2xl border flex items-center justify-center transition cursor-pointer shrink-0 ${
               unreadNotificationsCount > 0
                 ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/60'
-                : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
+                : 'bg-slate-50 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-100 dark:hover:bg-[#323438]'
             }`}
           >
             <AppIcon iconKey="notifications" fallback={Bell} className="w-4 h-4" />
@@ -1335,14 +1335,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             className={`w-11 h-11 rounded-2xl flex items-center justify-center transition cursor-pointer shrink-0 border ${
               currentTab === 'nav_cards'
                 ? 'bg-indigo-600 text-white border-indigo-600 shadow-md scale-105 dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
-                : 'bg-indigo-50 dark:bg-slate-800 text-indigo-700 dark:text-[#8ab4f8] border-indigo-200 dark:border-slate-700 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 dark:hover:bg-[#8ab4f8]/15 dark:hover:text-[#8ab4f8] dark:hover:border-[#8ab4f8]/30'
+                : 'bg-indigo-50 dark:bg-[#28292c] text-indigo-700 dark:text-[#8ab4f8] border-indigo-200 dark:border-[#3c4043] hover:bg-indigo-600 hover:text-white hover:border-indigo-600 dark:hover:bg-[#8ab4f8]/15 dark:hover:text-[#8ab4f8] dark:hover:border-[#8ab4f8]/30'
             }`}
           >
             <AppIcon iconKey="nav_cards" fallback={LayoutGrid} className="w-5 h-5" />
           </button>
 
           {/* 6. Theme Toggle + Logout at Bottom */}
-          <div className="mt-auto pt-3 border-t border-slate-200/80 dark:border-slate-800 w-full flex flex-col items-center gap-2">
+          <div className="mt-auto pt-3 border-t border-slate-200/80 dark:border-[#3c4043] w-full flex flex-col items-center gap-2">
             <button
               type="button"
               onClick={toggleTheme}
@@ -1351,7 +1351,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               }
               onMouseLeave={hideRailTooltip}
               aria-label={isDark ? 'Light Mode' : 'Night Mode'}
-              className="w-10 h-10 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-amber-300 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center transition cursor-pointer"
+              className="w-10 h-10 rounded-2xl bg-slate-100 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-amber-300 hover:bg-slate-200 dark:hover:bg-[#323438] flex items-center justify-center transition cursor-pointer"
             >
               {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
@@ -1373,7 +1373,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       {/* MODE 2A: SIDEBAR COLLAPSED SLIM RAIL (Desktop lg: only when collapsed) */}
       {/* ===================================================================== */}
       {!isCardsMode && sidebarCollapsed && (
-        <aside className="no-print hidden lg:flex fixed top-0 left-0 bottom-0 z-40 w-[68px] bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800 shadow-xs flex-col items-center py-3 px-2 gap-2.5">
+        <aside className="no-print hidden lg:flex fixed top-0 left-0 bottom-0 z-40 w-[68px] bg-white dark:bg-[#1e1f20] border-r border-slate-200/80 dark:border-[#3c4043] shadow-xs flex-col items-center py-3 px-2 gap-2.5">
           {/* Logo Bubble */}
           <button
             type="button"
@@ -1381,7 +1381,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             onMouseEnter={(e) => showRailTooltip(e, siteName)}
             onMouseLeave={hideRailTooltip}
             title={siteName}
-            className="w-10 h-10 rounded-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500 flex items-center justify-center shadow-2xs transition hover:scale-105 cursor-pointer shrink-0 overflow-hidden"
+            className="w-10 h-10 rounded-full bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] hover:border-slate-400 dark:hover:border-[#5f6368] flex items-center justify-center shadow-2xs transition hover:scale-105 cursor-pointer shrink-0 overflow-hidden"
           >
             {isImageLogo ? (
               <img src={siteLogo} alt={siteName} className="w-7 h-7 object-contain" />
@@ -1402,13 +1402,13 @@ export const Navbar: React.FC<NavbarProps> = ({
             }
             onMouseLeave={hideRailTooltip}
             title="حسابي الشخصي"
-            className="w-9 h-9 rounded-full border-2 border-slate-200 dark:border-slate-700 hover:border-indigo-500 overflow-hidden shadow-2xs transition hover:scale-105 cursor-pointer shrink-0"
+            className="w-9 h-9 rounded-full border-2 border-slate-200 dark:border-[#3c4043] hover:border-indigo-500 overflow-hidden shadow-2xs transition hover:scale-105 cursor-pointer shrink-0"
           >
             {currentUser?.avatar ? (
               <img
                 src={currentUser.avatar}
                 alt={currentUser?.real_name || 'avatar'}
-                className="w-full h-full object-cover bg-white dark:bg-slate-800"
+                className="w-full h-full object-cover bg-white dark:bg-[#28292c]"
               />
             ) : (
               <div className="w-full h-full bg-indigo-600 text-white flex items-center justify-center text-xs font-black">
@@ -1427,7 +1427,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             className={`relative w-9 h-9 rounded-xl border flex items-center justify-center transition cursor-pointer shrink-0 ${
               unreadNotificationsCount > 0
                 ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/60'
-                : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                : 'bg-slate-50 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-600 dark:text-[#c4c7c5] hover:bg-slate-100 dark:hover:bg-[#323438]'
             }`}
           >
             <AppIcon iconKey="notifications" fallback={Bell} className="w-4 h-4" />
@@ -1450,12 +1450,12 @@ export const Navbar: React.FC<NavbarProps> = ({
             className={`relative w-9 h-9 rounded-xl border flex items-center justify-center transition cursor-pointer shrink-0 ${
               unreadMessagesCount > 0
                 ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60'
-                : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                : 'bg-slate-50 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-600 dark:text-[#c4c7c5] hover:bg-slate-100 dark:hover:bg-[#323438]'
             }`}
           >
             <AppIcon iconKey="chat" fallback={MessageSquare} className="w-4 h-4" />
             {unreadMessagesCount > 0 && (
-              <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white dark:ring-slate-900">
+              <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center shadow-xs ring-2 ring-white dark:ring-[#1e1f20]">
                 {toLatinDigits(unreadMessagesCount)}
               </span>
             )}
@@ -1474,13 +1474,13 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           )}
 
-          <div className="w-7 h-px bg-slate-200 dark:bg-slate-800 shrink-0" />
+          <div className="w-7 h-px bg-slate-200 dark:bg-[#28292c] shrink-0" />
 
           {/* Authorized Section Icons */}
           <div className="flex-1 w-full overflow-y-auto overflow-x-hidden flex flex-col items-center gap-1.5 py-0.5">
             {slimRailSections.map((group, gIdx) => (
               <React.Fragment key={group.id}>
-                {gIdx > 0 && <div className="w-6 h-px bg-slate-200/80 dark:bg-slate-800 my-1 shrink-0" />}
+                {gIdx > 0 && <div className="w-6 h-px bg-slate-200/80 dark:bg-[#28292c] my-1 shrink-0" />}
                 {group.items.map((item) => {
                   const Icon = item.icon;
                   const active = isTabActive(item.id);
@@ -1501,7 +1501,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer shrink-0 ${
                         active
                           ? activeClass
-                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100'
+                          : 'text-slate-600 dark:text-[#c4c7c5] hover:bg-slate-100 dark:hover:bg-[#28292c] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
                       }`}
                     >
                       <AppIcon
@@ -1525,7 +1525,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                             {toLatinDigits((item.alertCount || 0) > 99 ? '99+' : item.alertCount || 0)}
                           </span>
                         ) : (
-                          <span className="absolute -top-0.5 -end-0.5 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white dark:ring-slate-900" />
+                          <span className="absolute -top-0.5 -end-0.5 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white dark:ring-[#1e1f20]" />
                         ))}
                       {item.secondaryMutedDot && (
                         <span
@@ -1542,7 +1542,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
 
           {/* Theme Toggle + Expand Sidebar + Logout */}
-          <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800 w-full flex flex-col items-center gap-1.5 shrink-0">
+          <div className="pt-2 border-t border-slate-200/80 dark:border-[#3c4043] w-full flex flex-col items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={toggleTheme}
@@ -1551,7 +1551,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               }
               onMouseLeave={hideRailTooltip}
               aria-label={isDark ? 'Light Mode' : 'Night Mode'}
-              className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-amber-300 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center transition cursor-pointer"
+              className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-amber-300 hover:bg-slate-200 dark:hover:bg-[#323438] flex items-center justify-center transition cursor-pointer"
             >
               {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
@@ -1587,17 +1587,17 @@ export const Navbar: React.FC<NavbarProps> = ({
       {/* ===================================================================== */}
       {!isCardsMode && (
         <aside
-          className={`no-print fixed top-0 left-0 bottom-0 z-50 lg:z-40 w-[82vw] max-w-72 lg:w-72 bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800 shadow-xl lg:shadow-xs flex flex-col justify-between transition-transform duration-200 ${
+          className={`no-print fixed top-0 left-0 bottom-0 z-50 lg:z-40 w-[82vw] max-w-72 lg:w-72 bg-white dark:bg-[#1e1f20] border-r border-slate-200/80 dark:border-[#3c4043] shadow-xl lg:shadow-xs flex flex-col justify-between transition-transform duration-200 ${
             sidebarCollapsed ? 'lg:hidden' : ''
           } ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
         >
         {/* 1. Top Section: Brand, Utility Icons, Compact Profile & Tasks Shortcut */}
-        <div className="p-3.5 border-b border-slate-200/80 dark:border-slate-800 space-y-2.5">
+        <div className="p-3.5 border-b border-slate-200/80 dark:border-[#3c4043] space-y-2.5">
           {/* Brand Header */}
           <div className="flex items-center justify-between gap-2">
             <button
               onClick={() => handleNavClick('dashboard')}
-              className="flex items-center gap-2 font-black text-sm text-slate-900 dark:text-slate-100 hover:opacity-90 transition cursor-pointer min-w-0"
+              className="flex items-center gap-2 font-black text-sm text-slate-900 dark:text-[#e3e3e3] hover:opacity-90 transition cursor-pointer min-w-0"
             >
               {isImageLogo ? (
                 <img
@@ -1778,7 +1778,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-black transition cursor-pointer border ${
                 isAnyProductionActive
                   ? 'bg-indigo-600 text-white border-transparent shadow-xs dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
-                  : 'bg-slate-100/80 dark:bg-slate-800/80 text-slate-800 dark:text-slate-200 border-transparent hover:bg-slate-200/70 dark:hover:bg-slate-700/80'
+                  : 'bg-slate-100/80 dark:bg-[#28292c] text-slate-800 dark:text-[#e3e3e3] border-transparent hover:bg-slate-200/70 dark:hover:bg-[#323438]/80'
               }`}
             >
               <div className="flex items-center gap-2.5">
@@ -1801,7 +1801,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
 
             {productionOpen && (
-              <div className="pr-3 pl-1 py-1 space-y-1 border-r-2 border-slate-200 dark:border-slate-800 mr-3">
+              <div className="pr-3 pl-1 py-1 space-y-1 border-r-2 border-slate-200 dark:border-[#3c4043] mr-3">
                 {productionNavEntries.map((entry) => {
                   if (entry.kind === 'group') {
                     const GroupIcon = entry.icon;
@@ -1825,8 +1825,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                           aria-expanded={isGroupOpen}
                           className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer text-start ${
                             isGroupActive
-                              ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 ring-1 ring-slate-200 dark:ring-slate-700'
-                              : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                              ? 'bg-slate-100 dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] ring-1 ring-slate-200 dark:ring-[#3c4043]'
+                              : 'text-slate-700 dark:text-[#c4c7c5] hover:bg-slate-100 dark:hover:bg-[#28292c]'
                           }`}
                         >
                           <span className="flex items-center gap-2.5 min-w-0">
@@ -1859,7 +1859,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         </button>
 
                         {isGroupOpen && (
-                          <div className="pr-3 pl-0.5 py-0.5 space-y-0.5 border-r-2 border-slate-200/80 dark:border-slate-800 mr-3">
+                          <div className="pr-3 pl-0.5 py-0.5 space-y-0.5 border-r-2 border-slate-200/80 dark:border-[#3c4043] mr-3">
                             {entry.children.map((child) => {
                               const ChildIcon = child.icon;
                               const isChildActive = isTabActive(child.id);
@@ -1872,7 +1872,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                                   className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[11.5px] font-bold transition cursor-pointer text-start border ${
                                     isChildActive
                                       ? 'bg-indigo-600 text-white border-transparent shadow-xs dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
-                                      : 'text-slate-600 dark:text-slate-300 border-transparent hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100'
+                                      : 'text-slate-600 dark:text-[#c4c7c5] border-transparent hover:bg-slate-100 dark:hover:bg-[#28292c] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
                                   }`}
                                 >
                                   <span className="flex items-center gap-2 min-w-0">
@@ -1930,7 +1930,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer text-start border ${
                         isActive
                           ? 'bg-indigo-600 text-white border-transparent shadow-xs dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
-                          : 'text-slate-700 dark:text-slate-300 border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'
+                          : 'text-slate-700 dark:text-[#c4c7c5] border-transparent hover:bg-slate-100 dark:hover:bg-[#28292c]'
                       }`}
                     >
                       <AppIcon
@@ -1957,7 +1957,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-black transition cursor-pointer border ${
                 isAnyAccountingActive
                   ? 'bg-emerald-600 text-white border-transparent shadow-xs dark:bg-emerald-400/15 dark:text-emerald-300 dark:border-emerald-400/30 dark:shadow-none'
-                  : 'text-slate-700 dark:text-slate-200 border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'
+                  : 'text-slate-700 dark:text-[#e3e3e3] border-transparent hover:bg-slate-100 dark:hover:bg-[#28292c]'
               }`}
             >
               <div className="flex items-center gap-2.5">
@@ -1978,7 +1978,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
 
             {accountingOpen && (
-              <div className="pr-3 pl-1 py-1 space-y-1 border-r-2 border-slate-200 dark:border-slate-800 mr-3">
+              <div className="pr-3 pl-1 py-1 space-y-1 border-r-2 border-slate-200 dark:border-[#3c4043] mr-3">
                 {accountingSubItems.map((item) => {
                   const Icon = item.icon;
                   const isActive = isTabActive(item.id);
@@ -1990,7 +1990,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer text-start border ${
                         isActive
                           ? 'bg-emerald-600 text-white border-transparent shadow-xs dark:bg-emerald-400/15 dark:text-emerald-300 dark:border-emerald-400/30 dark:shadow-none'
-                          : 'text-slate-700 dark:text-slate-300 border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'
+                          : 'text-slate-700 dark:text-[#c4c7c5] border-transparent hover:bg-slate-100 dark:hover:bg-[#28292c]'
                       }`}
                     >
                       <AppIcon
@@ -2018,7 +2018,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-black transition cursor-pointer border ${
                 isAnyHrActive
                   ? 'bg-purple-600 text-white border-transparent shadow-xs dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
-                  : 'text-slate-700 dark:text-slate-200 border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'
+                  : 'text-slate-700 dark:text-[#e3e3e3] border-transparent hover:bg-slate-100 dark:hover:bg-[#28292c]'
               }`}
             >
               <div className="flex items-center gap-2.5">
@@ -2039,7 +2039,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
 
             {hrOpen && (
-              <div className="pr-3 pl-1 py-1 space-y-1 border-r-2 border-slate-200 dark:border-slate-800 mr-3">
+              <div className="pr-3 pl-1 py-1 space-y-1 border-r-2 border-slate-200 dark:border-[#3c4043] mr-3">
                 {hrSubItems.map((item) => {
                   const Icon = item.icon;
                   const isActive = isTabActive(item.id);
@@ -2050,7 +2050,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer text-start border ${
                         isActive
                           ? 'bg-purple-600 text-white border-transparent shadow-xs dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
-                          : 'text-slate-700 dark:text-slate-300 border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'
+                          : 'text-slate-700 dark:text-[#c4c7c5] border-transparent hover:bg-slate-100 dark:hover:bg-[#28292c]'
                       }`}
                     >
                       <AppIcon
@@ -2143,7 +2143,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       {railTooltip && isDesktopSlimRail && (
         <div
           style={{ top: railTooltip.top }}
-          className="no-print hidden lg:flex fixed left-[76px] -translate-y-1/2 z-[60] pointer-events-none px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-800 text-white border border-slate-700/60 text-[11px] font-bold shadow-lg whitespace-nowrap animate-in fade-in duration-100"
+          className="no-print hidden lg:flex fixed left-[76px] -translate-y-1/2 z-[60] pointer-events-none px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-[#28292c] text-white border border-slate-700/60 text-[11px] font-bold shadow-lg whitespace-nowrap animate-in fade-in duration-100"
         >
           {railTooltip.label}
         </div>
@@ -2159,17 +2159,17 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div
             className={`no-print fixed inset-x-3 sm:inset-x-auto ${
               isDesktopSlimRail ? 'sm:left-20' : 'sm:left-4'
-            } top-16 sm:w-96 max-w-[calc(100vw-1.5rem)] max-h-[80vh] flex flex-col bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 py-3 z-50 animate-in fade-in zoom-in-95 duration-150`}
+            } top-16 sm:w-96 max-w-[calc(100vw-1.5rem)] max-h-[80vh] flex flex-col bg-white dark:bg-[#1e1f20] rounded-2xl shadow-2xl border border-slate-200 dark:border-[#3c4043] py-3 z-50 animate-in fade-in zoom-in-95 duration-150`}
           >
-            <div className="px-4 pb-2 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
+            <div className="px-4 pb-2 border-b border-slate-100 dark:border-[#3c4043] flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-2 min-w-0">
                 <Bell className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-                <h4 className="font-black text-xs text-slate-900 dark:text-slate-100 truncate">
+                <h4 className="font-black text-xs text-slate-900 dark:text-[#e3e3e3] truncate">
                   إشعارات المواعيد وخامات التشغيل
                 </h4>
               </div>
               <div className="flex items-center gap-1 shrink-0">
-                <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5]">
                   {toLatinDigits(appNotifications.length)} إشعار
                 </span>
                 {snoozedNotificationsCount > 0 && (
@@ -2200,14 +2200,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                   }}
                   title="إعدادات الإشعارات والأصوات"
                   aria-label="إعدادات الإشعارات والأصوات"
-                  className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 border border-slate-200 dark:border-slate-700 transition cursor-pointer"
+                  className="p-1.5 rounded-lg bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 border border-slate-200 dark:border-[#3c4043] transition cursor-pointer"
                 >
                   <Settings className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
 
-            <div className="overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 p-2 space-y-1 flex-1">
+            <div className="overflow-y-auto divide-y divide-slate-100 dark:divide-[#3c4043]/70 p-2 space-y-1 flex-1">
               {appNotifications.length > 0 ? (
                 appNotifications.map((notif) => {
                   const isCritical = notif.urgency === 'critical';
@@ -2281,7 +2281,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                             )}
                             <span>{notif.title}</span>
                           </span>
-                          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
+                          <span className="text-[10px] text-slate-500 dark:text-[#9aa0a6] font-mono">
                             {notif.kind === 'task'
                               ? notif.model_code
                                 ? `مهمة • ${toLatinDigits(notif.model_code)}`
@@ -2299,15 +2299,15 @@ export const Navbar: React.FC<NavbarProps> = ({
                           }}
                           title="إخفاء / مسح الإشعار"
                           aria-label="إخفاء الإشعار"
-                          className="p-1 rounded-lg bg-white/80 dark:bg-[#28292c] border border-slate-200/80 dark:border-[#3c4043] text-slate-500 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-300 dark:hover:border-rose-700 transition cursor-pointer shrink-0"
+                          className="p-1 rounded-lg bg-white/80 dark:bg-[#28292c] border border-slate-200/80 dark:border-[#3c4043] text-slate-500 dark:text-[#c4c7c5] hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-300 dark:hover:border-rose-700 transition cursor-pointer shrink-0"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                      <p className="font-bold text-slate-800 dark:text-slate-200 text-[11px] leading-relaxed">
+                      <p className="font-bold text-slate-800 dark:text-[#e3e3e3] text-[11px] leading-relaxed">
                         {notif.message}
                       </p>
-                      <div className="flex items-center justify-between gap-1 flex-wrap text-[10px] text-slate-500 dark:text-slate-400 pt-1">
+                      <div className="flex items-center justify-between gap-1 flex-wrap text-[10px] text-slate-500 dark:text-[#9aa0a6] pt-1">
                         <span>
                           {notif.kind === 'task'
                             ? notif.source_name || 'قائمة المهام'
@@ -2323,8 +2323,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                             : `تاريخ الاستلام: ${toLatinDigits(notif.expected_date || '')}`}
                         </span>
                       </div>
-                      <div className="flex flex-wrap items-center gap-1 pt-1.5 mt-1 border-t border-white/70 dark:border-slate-700/70">
-                        <span className="text-[9px] font-black text-slate-500 dark:text-slate-400">تأجيل مؤقت:</span>
+                      <div className="flex flex-wrap items-center gap-1 pt-1.5 mt-1 border-t border-white/70 dark:border-[#3c4043]/70">
+                        <span className="text-[9px] font-black text-slate-500 dark:text-[#9aa0a6]">تأجيل مؤقت:</span>
                         {SNOOZE_OPTIONS.map((opt) => (
                           <button
                             key={opt.hours}
@@ -2334,7 +2334,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                               e.stopPropagation();
                               snoozeNotification(notif.id, opt.hours);
                             }}
-                            className="px-1.5 py-0.5 rounded-md bg-white/90 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[9px] font-bold text-slate-700 dark:text-slate-200 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition cursor-pointer"
+                            className="px-1.5 py-0.5 rounded-md bg-white/90 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-[9px] font-bold text-slate-700 dark:text-[#e3e3e3] hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition cursor-pointer"
                           >
                             ⏰ {opt.label}
                           </button>
@@ -2346,7 +2346,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               ) : (
                 <div className="py-8 text-center text-slate-400">
                   <CheckCircle2 className="w-8 h-8 mx-auto mb-1 text-emerald-500" />
-                  <p className="font-bold text-xs text-slate-700 dark:text-slate-200">لا توجد تنبيهات متأخرة أو عاجلة حالياً</p>
+                  <p className="font-bold text-xs text-slate-700 dark:text-[#e3e3e3]">لا توجد تنبيهات متأخرة أو عاجلة حالياً</p>
                   {snoozedNotificationsCount > 0 && (
                     <p className="mt-1 text-[10px] font-bold text-amber-600 dark:text-amber-400">
                       {snoozedNotificationsCount} تنبيه مؤجل — اضغط «↺ استعادة» لإظهاره.
@@ -2362,18 +2362,18 @@ export const Navbar: React.FC<NavbarProps> = ({
       {/* Coming Soon Modal for Accounting & HR */}
       {comingSoonModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-xs p-3 sm:p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/75 backdrop-blur-xs p-3 sm:p-4"
           onClick={() => setComingSoonModal(null)}
         >
           <div
-            className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-[95vw] sm:w-full max-w-sm max-h-[90vh] overflow-y-auto p-5 sm:p-6 text-center space-y-4 animate-in fade-in zoom-in-95 duration-150"
+            className="bg-white dark:bg-[#1e1f20] rounded-2xl shadow-2xl border border-slate-200 dark:border-[#3c4043] w-[95vw] sm:w-full max-w-sm max-h-[90vh] overflow-y-auto p-5 sm:p-6 text-center space-y-4 animate-in fade-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto text-2xl">
               ⏳
             </div>
-            <h3 className="font-black text-base text-slate-900 dark:text-slate-100">قسم {comingSoonModal}</h3>
-            <p className="text-sm font-bold text-slate-700 dark:text-slate-300 leading-relaxed">
+            <h3 className="font-black text-base text-slate-900 dark:text-[#e3e3e3]">قسم {comingSoonModal}</h3>
+            <p className="text-sm font-bold text-slate-700 dark:text-[#c4c7c5] leading-relaxed">
               قريباً - فضوا يوسف شوية وهو هيظبطه
             </p>
             <button

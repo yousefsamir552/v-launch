@@ -192,23 +192,23 @@ export const ImageCropperModal: React.FC<ImageCropperModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[70] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-[70] bg-slate-900/70 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
       onPointerMove={handlePointerMove}
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
     >
-      <div className="bg-white dark:bg-slate-900 rounded-3xl w-[95vw] sm:w-full max-w-4xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col max-h-[90vh] overflow-hidden">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-3xl w-[95vw] sm:w-full max-w-4xl shadow-2xl border border-slate-200 dark:border-[#3c4043] flex flex-col max-h-[90vh] overflow-hidden">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex items-start justify-between gap-3 px-5 py-3.5 border-b border-slate-200 dark:border-[#3c4043]">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-2xl bg-indigo-600 text-white flex items-center justify-center">
               <CropIcon className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-black text-slate-900 dark:text-slate-100 text-sm">
+              <h3 className="font-black text-slate-900 dark:text-[#e3e3e3] text-sm">
                 تعديل / قص صورة الموديل — {pieceLabel}
               </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+              <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6] leading-relaxed">
                 قص مؤقت للمعاينة والطباعة فقط، ولا يؤثر على الصورة الأصلية المحفوظة بالموديل.
               </p>
             </div>
@@ -216,7 +216,7 @@ export const ImageCropperModal: React.FC<ImageCropperModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 shrink-0 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-slate-100 flex items-center justify-center cursor-pointer"
+            className="w-8 h-8 shrink-0 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-400 hover:text-slate-700 dark:hover:text-[#e3e3e3] flex items-center justify-center cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -226,31 +226,31 @@ export const ImageCropperModal: React.FC<ImageCropperModalProps> = ({
           {/* محرر القص */}
           <div className="space-y-3 min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-black text-slate-500 dark:text-slate-400 me-1">قص سريع:</span>
+              <span className="text-[11px] font-black text-slate-500 dark:text-[#9aa0a6] me-1">قص سريع:</span>
               <button
                 type="button"
                 onClick={presetFull}
-                className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold cursor-pointer"
+                className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-bold cursor-pointer"
               >
                 الصورة كاملة
               </button>
               <button
                 type="button"
                 onClick={presetTop}
-                className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold cursor-pointer"
+                className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-bold cursor-pointer"
               >
                 الجزء العلوي
               </button>
               <button
                 type="button"
                 onClick={presetBottom}
-                className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold cursor-pointer"
+                className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-bold cursor-pointer"
               >
                 الجزء السفلي
               </button>
             </div>
 
-            <div className="rounded-2xl bg-slate-100 dark:bg-slate-800 p-3 flex items-center justify-center">
+            <div className="rounded-2xl bg-slate-100 dark:bg-[#28292c] p-3 flex items-center justify-center">
               <div className="relative inline-block max-w-full overflow-hidden rounded-lg select-none touch-none">
                 <img
                   ref={imgRef}
@@ -293,7 +293,7 @@ export const ImageCropperModal: React.FC<ImageCropperModalProps> = ({
               </div>
             </div>
 
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+            <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6] leading-relaxed">
               اسحب المستطيل لتحريكه، أو اسحب أحد أركانه لتغيير حجمه. استخدم «إعادة تعيين الصورة
               الأصلية» للرجوع للصورة كاملة.
             </p>
@@ -301,9 +301,9 @@ export const ImageCropperModal: React.FC<ImageCropperModalProps> = ({
 
           {/* المعاينة والأزرار */}
           <div className="space-y-2.5">
-            <p className="text-[11px] font-black text-slate-600 dark:text-slate-300">معاينة مباشرة</p>
+            <p className="text-[11px] font-black text-slate-600 dark:text-[#c4c7c5]">معاينة مباشرة</p>
             <div
-              className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 overflow-hidden flex items-center justify-center p-2"
+              className="rounded-xl border border-slate-300 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c]/80 overflow-hidden flex items-center justify-center p-2"
               style={{ minHeight: 140 }}
             >
               {ready && rect.w > 0 && rect.h > 0 ? (
@@ -350,7 +350,7 @@ export const ImageCropperModal: React.FC<ImageCropperModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-black cursor-pointer"
+              className="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-black cursor-pointer"
             >
               إلغاء
             </button>

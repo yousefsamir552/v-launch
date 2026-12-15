@@ -24,12 +24,12 @@ export const IncomingRingOverlay: React.FC = () => {
 
   const overlay = (
     <div
-      className="fixed inset-0 z-[220] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
+      className="fixed inset-0 z-[220] bg-slate-950/60 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
       role="alertdialog"
       aria-modal="true"
       aria-label="رنة واردة من الشات الداخلي"
     >
-      <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border-2 border-amber-400 dark:border-amber-500/70 w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-3xl shadow-2xl border-2 border-amber-400 dark:border-amber-500/70 w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200">
         <div className="bg-gradient-to-l from-amber-500 via-orange-500 to-rose-500 p-6 text-white text-center relative">
           <div className="w-16 h-16 mx-auto rounded-full bg-white/20 backdrop-blur-xs flex items-center justify-center mb-3 shadow-lg animate-bounce">
             <BellRing className="w-8 h-8 text-white" />
@@ -42,7 +42,7 @@ export const IncomingRingOverlay: React.FC = () => {
           </p>
         </div>
 
-        <div className="p-5 bg-white dark:bg-slate-900 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+        <div className="p-5 bg-white dark:bg-[#1e1f20] flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
           <button
             type="button"
             onClick={handleOpenChat}

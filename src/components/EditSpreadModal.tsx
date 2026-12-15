@@ -245,10 +245,10 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-      <div className="bg-white dark:bg-slate-900 rounded-3xl w-[95vw] sm:w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden animate-in fade-in zoom-in-95">
+    <div className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-3xl w-[95vw] sm:w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 dark:border-[#3c4043] overflow-hidden animate-in fade-in zoom-in-95">
         {/* HEADER */}
-        <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 bg-rose-50/80 dark:bg-rose-950/40 flex items-start justify-between gap-3">
+        <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-[#3c4043] bg-rose-50/80 dark:bg-rose-950/40 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h3 className="text-sm font-black text-rose-950 dark:text-rose-200 flex items-center gap-2">
               <Scissors className="w-4 h-4 text-rose-700 dark:text-rose-300 shrink-0" />
@@ -264,7 +264,7 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
             type="button"
             onClick={onClose}
             title="إغلاق"
-            className="p-1.5 rounded-full text-slate-500 dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-white dark:hover:bg-slate-800 transition cursor-pointer shrink-0"
+            className="p-1.5 rounded-full text-slate-500 dark:text-[#9aa0a6] hover:text-rose-700 dark:hover:text-rose-300 hover:bg-white dark:hover:bg-[#28292c] transition cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -279,8 +279,8 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
           )}
 
           {/* النوع: قطعة أساسية / قصة فرعية */}
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 space-y-2">
-            <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-100">
+          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#28292c]/80 border border-slate-200 dark:border-[#3c4043] space-y-2">
+            <label className="block text-xs font-extrabold text-slate-800 dark:text-[#e3e3e3]">
               نوع الفرشة والقطعة
             </label>
             <div className="flex flex-wrap gap-1.5">
@@ -292,7 +292,7 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
                   className={`px-3 py-1.5 rounded-full border text-[11px] font-black transition cursor-pointer ${
                     partType === part
                       ? 'bg-rose-600 text-white border-rose-600'
-                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:border-rose-400 dark:hover:border-rose-700'
+                      : 'bg-white dark:bg-[#1e1f20] text-slate-600 dark:text-[#c4c7c5] border-slate-300 dark:border-[#3c4043] hover:border-rose-400 dark:hover:border-rose-700'
                   }`}
                 >
                   {PART_EMOJI[part]} {getPartLabel(part)}
@@ -306,7 +306,7 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
                 className={`px-3 py-2 rounded-xl border text-[11px] font-black transition cursor-pointer ${
                   !isSubCut
                     ? 'bg-emerald-600 text-white border-emerald-600'
-                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:border-emerald-400 dark:hover:border-emerald-700'
+                    : 'bg-white dark:bg-[#1e1f20] text-slate-600 dark:text-[#c4c7c5] border-slate-300 dark:border-[#3c4043] hover:border-emerald-400 dark:hover:border-emerald-700'
                 }`}
               >
                 ✅ قطعة أساسية (تُجمع على العدد)
@@ -317,7 +317,7 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
                 className={`px-3 py-2 rounded-xl border text-[11px] font-black transition cursor-pointer ${
                   isSubCut
                     ? 'bg-amber-500 text-white border-amber-500'
-                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:border-amber-400 dark:hover:border-amber-700'
+                    : 'bg-white dark:bg-[#1e1f20] text-slate-600 dark:text-[#c4c7c5] border-slate-300 dark:border-[#3c4043] hover:border-amber-400 dark:hover:border-amber-700'
                 }`}
               >
                 🧩 قصة / جزء فرعي (قماش فقط)
@@ -329,7 +329,7 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
                 value={subCutLabel}
                 onChange={(e) => setSubCutLabel(e.target.value)}
                 placeholder={`اسم القصة الفرعية (مثال: قصة ${getPartLabel(partType)})`}
-                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800/80 border border-amber-300 dark:border-amber-800/60 text-xs font-bold focus:ring-2 focus:ring-amber-500 focus:outline-hidden text-slate-900 dark:text-slate-100"
+                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#28292c] border border-amber-300 dark:border-amber-800/60 text-xs font-bold focus:ring-2 focus:ring-amber-500 focus:outline-hidden text-slate-900 dark:text-[#e3e3e3]"
               />
             )}
           </div>
@@ -337,8 +337,8 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
           {/* الفَرّاش والمقصدار */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 flex items-center gap-1 text-[11px] font-extrabold text-slate-700 dark:text-slate-200">
-                <User className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+              <label className="mb-1 flex items-center gap-1 text-[11px] font-extrabold text-slate-700 dark:text-[#e3e3e3]">
+                <User className="w-3.5 h-3.5 text-slate-500 dark:text-[#9aa0a6]" />
                 <span>الفَرّاش (Spreader) *</span>
               </label>
               <input
@@ -346,12 +346,12 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
                 value={spreaderName}
                 onChange={(e) => setSpreaderName(e.target.value)}
                 placeholder="اسم عامل الفرش"
-                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-xs font-bold focus:ring-2 focus:ring-rose-500 focus:outline-hidden text-slate-900 dark:text-slate-100"
+                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-xs font-bold focus:ring-2 focus:ring-rose-500 focus:outline-hidden text-slate-900 dark:text-[#e3e3e3]"
               />
             </div>
             <div>
-              <label className="mb-1 flex items-center gap-1 text-[11px] font-extrabold text-slate-700 dark:text-slate-200">
-                <Scissors className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+              <label className="mb-1 flex items-center gap-1 text-[11px] font-extrabold text-slate-700 dark:text-[#e3e3e3]">
+                <Scissors className="w-3.5 h-3.5 text-slate-500 dark:text-[#9aa0a6]" />
                 <span>المقصدار (القاصص) *</span>
               </label>
               <input
@@ -359,7 +359,7 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
                 value={cutterName}
                 onChange={(e) => setCutterName(e.target.value)}
                 placeholder="اسم المقصدار"
-                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-xs font-bold focus:ring-2 focus:ring-rose-500 focus:outline-hidden text-slate-900 dark:text-slate-100"
+                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-xs font-bold focus:ring-2 focus:ring-rose-500 focus:outline-hidden text-slate-900 dark:text-[#e3e3e3]"
               />
             </div>
           </div>
@@ -385,7 +385,7 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
               {layerRows.map((row, idx) => (
                 <div
                   key={row.key}
-                  className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-rose-200/80 dark:border-rose-800/60 shadow-2xs space-y-2"
+                  className="p-3 rounded-xl bg-white dark:bg-[#1e1f20] border border-rose-200/80 dark:border-rose-800/60 shadow-2xs space-y-2"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-black text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded-md border border-rose-200 dark:border-rose-800/60">
@@ -405,7 +405,7 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
 
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
                     <div className="sm:col-span-8">
-                      <label className="mb-1 block text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                      <label className="mb-1 block text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">
                         اللون ({getPartLabel(partType)})
                       </label>
                       {row.isCustomColor ||
@@ -416,7 +416,7 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
                             value={row.color_name}
                             onChange={(e) => setLayerField(idx, { color_name: e.target.value })}
                             placeholder="اكتب اللون يدوياً..."
-                            className="w-full px-3 py-2 rounded-lg border border-amber-300 dark:border-amber-800/60 bg-amber-50/40 dark:bg-amber-950/40 text-xs font-bold focus:ring-2 focus:ring-amber-500 focus:outline-hidden text-slate-900 dark:text-slate-100"
+                            className="w-full px-3 py-2 rounded-lg border border-amber-300 dark:border-amber-800/60 bg-amber-50/40 dark:bg-amber-950/40 text-xs font-bold focus:ring-2 focus:ring-amber-500 focus:outline-hidden text-slate-900 dark:text-[#e3e3e3]"
                           />
                           <button
                             type="button"
@@ -427,7 +427,7 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
                               })
                             }
                             title="الرجوع لألوان هذه القطعة"
-                            className="shrink-0 px-2 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 text-[10px] font-bold cursor-pointer"
+                            className="shrink-0 px-2 py-2 rounded-lg bg-white dark:bg-[#1e1f20] border border-slate-300 dark:border-[#3c4043] text-slate-500 dark:text-[#9aa0a6] hover:text-rose-600 dark:hover:text-rose-300 text-[10px] font-bold cursor-pointer"
                           >
                             ✕
                           </button>
@@ -436,7 +436,7 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
                         <select
                           value={row.color_name}
                           onChange={(e) => handleColorSelect(idx, e.target.value)}
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-bold focus:ring-2 focus:ring-rose-500 focus:outline-hidden bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#3c4043] text-xs font-bold focus:ring-2 focus:ring-rose-500 focus:outline-hidden bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3]"
                         >
                           <option value="">-- اختر لون --</option>
                           {availableColors.map((colOption) => (
@@ -450,7 +450,7 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
                     </div>
 
                     <div className="sm:col-span-4">
-                      <label className="mb-1 block text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                      <label className="mb-1 block text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">
                         عدد الراقات
                       </label>
                       <input
@@ -475,7 +475,7 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
                 value={customColorInput}
                 onChange={(e) => setCustomColorInput(e.target.value)}
                 placeholder="إضافة لون آخر سريع..."
-                className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-[11px] focus:outline-hidden focus:border-rose-400 text-slate-900 dark:text-slate-100"
+                className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-white dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-[11px] focus:outline-hidden focus:border-rose-400 text-slate-900 dark:text-[#e3e3e3]"
               />
               <button
                 type="button"
@@ -501,7 +501,7 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
           <div className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-200">
+                <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-[#e3e3e3]">
                   عدد القطع في الراق *
                 </label>
                 <input
@@ -514,12 +514,12 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-200">
+                <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-[#e3e3e3]">
                   إجمالي وزن الراق (كجم) *
                 </label>
                 <input
                   type="number"
-                  step="any"
+                  step="0.001"
                   min="0.001"
                   value={layerWeightInput}
                   onChange={(e) => setLayerWeightInput(toLatinDigits(e.target.value))}
@@ -557,7 +557,7 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-[11px] font-extrabold text-slate-700 dark:text-slate-200">
+                <label className="mb-1 block text-[11px] font-extrabold text-slate-700 dark:text-[#e3e3e3]">
                   درجة الصبغة
                 </label>
                 <input
@@ -565,12 +565,12 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
                   value={shadeDegree}
                   onChange={(e) => setShadeDegree(e.target.value)}
                   placeholder="مثال: درجة أولى"
-                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-xs font-bold focus:ring-2 focus:ring-rose-500 focus:outline-hidden text-slate-900 dark:text-slate-100"
+                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-xs font-bold focus:ring-2 focus:ring-rose-500 focus:outline-hidden text-slate-900 dark:text-[#e3e3e3]"
                 />
               </div>
               <div>
-                <label className="mb-1 flex items-center gap-1 text-[11px] font-extrabold text-slate-700 dark:text-slate-200">
-                  <StickyNote className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                <label className="mb-1 flex items-center gap-1 text-[11px] font-extrabold text-slate-700 dark:text-[#e3e3e3]">
+                  <StickyNote className="w-3.5 h-3.5 text-slate-500 dark:text-[#9aa0a6]" />
                   <span>ملاحظات القص</span>
                   {!canWriteNotes && <Lock className="w-3 h-3.5 text-amber-600 dark:text-amber-400" />}
                 </label>
@@ -582,7 +582,7 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
                   placeholder={
                     canWriteNotes ? 'ملاحظات العامل...' : 'لا تملك صلاحية كتابة ملاحظات القص'
                   }
-                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-xs font-bold focus:ring-2 focus:ring-rose-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-slate-800/40 disabled:text-slate-400 dark:disabled:text-slate-500 disabled:cursor-not-allowed text-slate-900 dark:text-slate-100"
+                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-xs font-bold focus:ring-2 focus:ring-rose-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-[#28292c]/50 disabled:text-slate-400 dark:disabled:text-[#8e918f] disabled:cursor-not-allowed text-slate-900 dark:text-[#e3e3e3]"
                 />
               </div>
             </div>
@@ -590,15 +590,15 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
         </div>
 
         {/* FOOTER */}
-        <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 flex flex-wrap items-center justify-between gap-2">
-          <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+        <div className="p-4 border-t border-slate-100 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c]/80 flex flex-wrap items-center justify-between gap-2">
+          <div className="text-[11px] font-bold text-slate-600 dark:text-[#c4c7c5]">
             القطع بعد الحفظ: <span className="text-rose-700 dark:text-rose-300 font-black">{totalPieces}</span> قطعة
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold transition cursor-pointer"
             >
               إلغاء
             </button>

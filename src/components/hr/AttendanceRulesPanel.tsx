@@ -258,14 +258,14 @@ export const AttendanceRulesPanel: React.FC<{
 
   return (
     <div className="space-y-4">
-      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
-        <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-start gap-3">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/80 dark:border-[#3c4043] shadow-xs overflow-hidden">
+        <div className="p-4 border-b border-slate-100 dark:border-[#3c4043] flex items-start gap-3">
           <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
             <Clock className="w-4 h-4" />
           </div>
           <div>
-            <h2 className="text-sm font-black text-slate-900 dark:text-slate-100">المواعيد الرسمية للعمل</h2>
-            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+            <h2 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">المواعيد الرسمية للعمل</h2>
+            <p className="text-[11px] font-bold text-slate-500 dark:text-[#9aa0a6] mt-0.5">
               تُطبق هذه المواعيد على كل الموظفين ما لم يتم استثناؤهم بقواعد خاصة داخل سجل الحضور.
             </p>
           </div>
@@ -396,13 +396,13 @@ export const AttendanceRulesPanel: React.FC<{
         </div>
       </div>
 
-      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
-        <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/80 dark:border-[#3c4043] shadow-xs overflow-hidden">
+        <div className="p-4 border-b border-slate-100 dark:border-[#3c4043] flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-black text-slate-900 dark:text-slate-100">
+            <h2 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
               قواعد التأخير والانصراف المبكر والغياب
             </h2>
-            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-[11px] font-bold text-slate-500 dark:text-[#9aa0a6] mt-0.5">
               كل قاعدة تحدد شريحة التأخير أو الانصراف ومقدار الخصم وطريقة تطبيقه.
             </p>
           </div>
@@ -420,22 +420,22 @@ export const AttendanceRulesPanel: React.FC<{
           <div className="p-10 text-center text-xs font-bold text-slate-400">جاري التحميل...</div>
         ) : rules.length === 0 ? (
           <div className="p-10 text-center">
-            <Coffee className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
-            <p className="text-xs font-black text-slate-700 dark:text-slate-200">لا توجد قواعد مسجلة</p>
-            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-1">
+            <Coffee className="w-8 h-8 mx-auto text-slate-300 dark:text-[#8e918f] mb-2" />
+            <p className="text-xs font-black text-slate-700 dark:text-[#e3e3e3]">لا توجد قواعد مسجلة</p>
+            <p className="text-[11px] font-bold text-slate-500 dark:text-[#9aa0a6] mt-1">
               أضف قاعدة جديدة لتحديد خصم التأخير أو الانصراف المبكر أو الغياب.
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
             {rules.map((rule, index) => (
               <div key={`${rule.id}-${index}`} className="p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-black flex items-center justify-center">
+                    <span className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] text-[10px] font-black flex items-center justify-center">
                       {index + 1}
                     </span>
-                    <span className="text-[11px] font-black text-slate-800 dark:text-slate-100">
+                    <span className="text-[11px] font-black text-slate-800 dark:text-[#e3e3e3]">
                       {VIOLATION_LABELS[rule.violation_type] || rule.violation_type}
                     </span>
                     <span
@@ -510,7 +510,7 @@ export const AttendanceRulesPanel: React.FC<{
                         updateRule(index, { from_minutes: Number(event.target.value) })
                       }
                       disabled={rule.violation_type === 'absence'}
-                      className={`${inputClass} font-mono disabled:bg-slate-100 dark:disabled:bg-slate-800/40 disabled:text-slate-400 dark:disabled:text-slate-500`}
+                      className={`${inputClass} font-mono disabled:bg-slate-100 dark:disabled:bg-[#28292c]/50 disabled:text-slate-400 dark:disabled:text-[#8e918f]`}
                     />
                   </div>
                   <div>
@@ -523,7 +523,7 @@ export const AttendanceRulesPanel: React.FC<{
                         updateRule(index, { to_minutes: Number(event.target.value) })
                       }
                       disabled={rule.violation_type === 'absence'}
-                      className={`${inputClass} font-mono disabled:bg-slate-100 dark:disabled:bg-slate-800/40 disabled:text-slate-400 dark:disabled:text-slate-500`}
+                      className={`${inputClass} font-mono disabled:bg-slate-100 dark:disabled:bg-[#28292c]/50 disabled:text-slate-400 dark:disabled:text-[#8e918f]`}
                     />
                   </div>
                   <div>
@@ -556,14 +556,14 @@ export const AttendanceRulesPanel: React.FC<{
                   </div>
                 </div>
                 {rule.violation_type === 'late_arrival' && (
-                  <label className="inline-flex items-center gap-2 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer pt-1">
+                  <label className="inline-flex items-center gap-2 text-[11px] font-bold text-slate-700 dark:text-[#e3e3e3] cursor-pointer pt-1">
                     <input
                       type="checkbox"
                       checked={Boolean(rule.uses_monthly_grace)}
                       onChange={(event) =>
                         updateRule(index, { uses_monthly_grace: event.target.checked })
                       }
-                      className="rounded border-slate-300 dark:border-slate-700 accent-indigo-600 text-indigo-600 dark:text-indigo-400 focus:ring-indigo-500 bg-white dark:bg-slate-800/80"
+                      className="rounded border-slate-300 dark:border-[#3c4043] accent-indigo-600 text-indigo-600 dark:text-indigo-400 focus:ring-indigo-500 bg-white dark:bg-[#28292c]"
                     />
                     <span>
                       تُخصم من رصيد السماح الشهري (لا يُخصم طالما الإجمالي ضمن الرصيد، وعند التجاوز يُخصم الكل بأثر رجعي)
@@ -576,14 +576,14 @@ export const AttendanceRulesPanel: React.FC<{
         )}
 
         {/* قسم مواعيد وقواعد العمل الإضافي */}
-        <div className="border-t border-slate-100 dark:border-slate-800">
+        <div className="border-t border-slate-100 dark:border-[#3c4043]">
           <div className="p-4 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 bg-blue-50/40 dark:bg-blue-950/40">
             <div>
-              <h3 className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+              <h3 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3] flex items-center gap-1.5">
                 <Timer className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                 مواعيد وقواعد العمل الإضافي
               </h3>
-              <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-1">
+              <p className="text-[11px] font-bold text-slate-500 dark:text-[#9aa0a6] mt-1">
                 تُطبق شريحة الإضافي تلقائياً عندما تكون بصمة الانصراف ضمن الميعاد أو بعده.
               </p>
             </div>
@@ -602,11 +602,11 @@ export const AttendanceRulesPanel: React.FC<{
               لا توجد قواعد إضافي مسجلة — أضف ميعاداً لتُحسب مكافأة الإضافي تلقائياً.
             </div>
           ) : (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
               {overtimeRules.map((rule, index) => (
                 <div key={`${rule.id}-${index}`} className="p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-black text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                    <span className="text-[11px] font-black text-slate-800 dark:text-[#e3e3e3] flex items-center gap-2">
                       <span className="w-6 h-6 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 text-[10px] font-black flex items-center justify-center">
                         {index + 1}
                       </span>
@@ -714,10 +714,10 @@ export const AttendanceRulesPanel: React.FC<{
         </div>
 
 
-        <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/50 space-y-3">
+        <div className="px-4 py-3 border-t border-slate-100 dark:border-[#3c4043] bg-slate-50/60 dark:bg-[#28292c] space-y-3">
           <ErrorNote message={formError} />
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+            <p className="text-[11px] font-bold text-slate-500 dark:text-[#9aa0a6]">
               يتم احتساب الخصومات من هذه القواعد داخل سجل الحضور ثم تُخصم في المرتبات.
             </p>
             <div className="flex flex-wrap items-center gap-2">
@@ -725,7 +725,7 @@ export const AttendanceRulesPanel: React.FC<{
                 type="button"
                 onClick={() => void handleReapply()}
                 disabled={isReapplying || isLoading}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-black transition cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-black transition cursor-pointer disabled:opacity-60"
               >
                 <RefreshCw className={`w-4 h-4 ${isReapplying ? 'animate-spin' : ''}`} />
                 {isReapplying ? 'جاري إعادة التطبيق...' : 'إعادة تطبيق القواعد على سجلات الشهر'}

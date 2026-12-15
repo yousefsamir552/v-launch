@@ -39,10 +39,10 @@ const ACTION_TYPE_STYLES: Record<string, string> = {
   print: 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60',
   permission: 'bg-fuchsia-50 dark:bg-fuchsia-950/40 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-200 dark:border-fuchsia-800/60',
   login: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60',
-  logout: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800',
+  logout: 'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border-slate-200 dark:border-[#3c4043]',
   upload: 'bg-cyan-50 dark:bg-cyan-950/40 text-cyan-700 dark:text-cyan-300 border-cyan-200 dark:border-cyan-800/60',
   model_stage_rollback: 'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800/60',
-  custom: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800',
+  custom: 'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border-slate-200 dark:border-[#3c4043]',
 };
 
 interface FilterState {
@@ -79,8 +79,8 @@ const EMPTY_META: AuditLogFiltersMeta = {
 };
 
 const inputClass =
-  'w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 px-3 py-2 text-xs font-bold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20';
-const labelClass = 'mb-1.5 block text-[11px] font-black text-slate-500 dark:text-slate-400';
+  'w-full rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] px-3 py-2 text-xs font-bold text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#8e918f] outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20';
+const labelClass = 'mb-1.5 block text-[11px] font-black text-slate-500 dark:text-[#9aa0a6]';
 
 export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onBack }) => {
   const { logAction } = useApp();
@@ -231,7 +231,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onBack }) => {
         <div className="flex items-center gap-2">
           <ShieldCheck className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />
           <div>
-            <h2 className="text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
+            <h2 className="text-2xl font-black text-slate-900 dark:text-[#e3e3e3] tracking-tight">
               🕵️ سجل المراقبة وتتبع العمليات
             </h2>
             <p className="text-xs font-bold text-slate-400 mt-1">
@@ -244,13 +244,13 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onBack }) => {
           <button
             type="button"
             onClick={exportAuditCsv}
-            className="flex items-center gap-2 px-5 py-2 rounded-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-bold text-xs shadow-xs transition cursor-pointer"
+            className="flex items-center gap-2 px-5 py-2 rounded-full bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] font-bold text-xs shadow-xs transition cursor-pointer"
           >
             <span>📊 تصدير Excel</span>
           </button>
           <button
             onClick={onBack}
-            className="flex items-center gap-2 px-5 py-2 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-bold text-xs shadow-xs transition cursor-pointer"
+            className="flex items-center gap-2 px-5 py-2 rounded-full bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] font-bold text-xs shadow-xs transition cursor-pointer"
           >
             <ArrowRight className="w-4 h-4" />
             <span>← العودة للإعدادات</span>
@@ -258,9 +258,9 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onBack }) => {
         </div>
       </div>
 
-      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs p-4 md:p-5 space-y-4">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/80 dark:border-[#3c4043] shadow-xs p-4 md:p-5 space-y-4">
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2 text-slate-800 dark:text-slate-100 font-black text-sm">
+          <div className="flex items-center gap-2 text-slate-800 dark:text-[#e3e3e3] font-black text-sm">
             <Filter className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             <span>فلاتر المراقبة</span>
             {activeFiltersCount > 0 && (
@@ -273,7 +273,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onBack }) => {
             <button
               type="button"
               onClick={() => setReloadKey((key) => key + 1)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-bold text-[11px] transition cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] font-bold text-[11px] transition cursor-pointer"
               title="تحديث السجلات"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
@@ -432,11 +432,11 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onBack }) => {
       </div>
 
 
-      <div className="flex items-center justify-between gap-2 flex-wrap text-xs font-bold text-slate-500 dark:text-slate-400">
+      <div className="flex items-center justify-between gap-2 flex-wrap text-xs font-bold text-slate-500 dark:text-[#9aa0a6]">
         <div className="flex items-center gap-2">
           <Activity className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           <span>
-            إجمالي السجلات المطابقة: <span className="text-slate-900 dark:text-slate-100">{totalCount}</span>
+            إجمالي السجلات المطابقة: <span className="text-slate-900 dark:text-[#e3e3e3]">{totalCount}</span>
           </span>
           {isLoading && <span className="text-emerald-600 dark:text-emerald-400">جاري التحديث…</span>}
         </div>
@@ -447,10 +447,10 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onBack }) => {
         )}
       </div>
 
-      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/80 dark:border-[#3c4043] shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-center min-w-[1100px]">
-            <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-800">
+            <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] font-bold border-b border-slate-200 dark:border-[#3c4043]">
               <tr>
                 <th className="px-4 py-3.5 text-center whitespace-nowrap">التاريخ والوقت</th>
                 <th className="px-4 py-3.5 text-start">المستخدم</th>
@@ -460,7 +460,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onBack }) => {
                 <th className="px-4 py-3.5 text-center">IP Address</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
               {isLoading && logs.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-10 text-slate-400 font-bold">
@@ -495,15 +495,15 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onBack }) => {
                   return (
                   <tr
                     key={log.id}
-                    className={`hover:bg-slate-50/70 dark:hover:bg-slate-800/60 transition align-top ${
+                    className={`hover:bg-slate-50/70 dark:hover:bg-[#28292c]/80 transition align-top ${
                       isCompletedEdit ? 'bg-amber-50/50 dark:bg-amber-950/40' : ''
                     }`}
                   >
-                    <td dir="ltr" className="px-4 py-3.5 text-slate-500 dark:text-slate-400 font-mono whitespace-nowrap">
+                    <td dir="ltr" className="px-4 py-3.5 text-slate-500 dark:text-[#9aa0a6] font-mono whitespace-nowrap">
                       {log.timestamp || '—'}
                     </td>
                     <td className="px-4 py-3.5 text-start">
-                      <div className="font-bold text-slate-900 dark:text-slate-100">
+                      <div className="font-bold text-slate-900 dark:text-[#e3e3e3]">
                         {log.userFullName || log.userName}
                       </div>
                       {log.userFullName && log.userName && log.userFullName !== log.userName && (
@@ -513,7 +513,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onBack }) => {
                       )}
                     </td>
                     <td className="px-4 py-3.5">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-[11px]">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] font-bold text-[11px]">
                         <Building2 className="w-3 h-3" />
                         {log.section === 'accounting' ? 'الحسابات' : (log.section || '—')}
                       </span>
@@ -522,14 +522,14 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onBack }) => {
                       <span
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border font-bold text-[11px] ${
                           ACTION_TYPE_STYLES[log.actionType || ''] ||
-                          'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800'
+                          'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border-slate-200 dark:border-[#3c4043]'
                         }`}
                       >
                         <Activity className="w-3 h-3" />
                         {log.action || '—'}
                       </span>
                       {log.targetName && (
-                        <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 font-bold">
+                        <div className="mt-1 text-[11px] text-slate-500 dark:text-[#9aa0a6] font-bold">
                           {log.targetName}
                         </div>
                       )}
@@ -543,7 +543,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onBack }) => {
                       )}
                       <div
                         className={`leading-6 font-medium ${
-                          isCompletedEdit ? 'text-amber-900 dark:text-amber-200' : 'text-slate-700 dark:text-slate-200'
+                          isCompletedEdit ? 'text-amber-900 dark:text-amber-200' : 'text-slate-700 dark:text-[#e3e3e3]'
                         }`}
                       >
                         {(log.details || '—').split(COMPLETED_MODEL_MARKER).join('').trim() || '—'}
@@ -555,7 +555,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onBack }) => {
                               key={`${log.id}-${change.field}-${index}`}
                               className="flex flex-wrap items-center gap-1.5 text-[11px]"
                             >
-                              <span className="font-bold text-slate-600 dark:text-slate-300">{change.label}:</span>
+                              <span className="font-bold text-slate-600 dark:text-[#c4c7c5]">{change.label}:</span>
                               <span className="px-1.5 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-100 dark:border-rose-800/60 line-through decoration-rose-300">
                                 {change.old || '—'}
                               </span>
@@ -581,15 +581,15 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onBack }) => {
       </div>
 
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="text-xs text-slate-500 dark:text-slate-400 font-bold">
-          عرض {logs.length} من إجمالي <span className="text-slate-900 dark:text-slate-100">{totalCount}</span> سجل
+        <div className="text-xs text-slate-500 dark:text-[#9aa0a6] font-bold">
+          عرض {logs.length} من إجمالي <span className="text-slate-900 dark:text-[#e3e3e3]">{totalCount}</span> سجل
         </div>
         <div className="flex items-center gap-2">
           <button
             type="button"
             disabled={!canGoPrev || isLoading}
             onClick={() => setPage((current) => Math.max(1, current - 1))}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-full border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] hover:bg-slate-50 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] font-bold text-xs disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
             السابق
@@ -601,7 +601,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onBack }) => {
             type="button"
             disabled={!canGoNext || isLoading}
             onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-full border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] hover:bg-slate-50 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] font-bold text-xs disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
           >
             التالي
             <ChevronLeft className="w-4 h-4" />

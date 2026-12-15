@@ -79,7 +79,7 @@ const AttendanceStatCard: React.FC<{
   icon: React.ReactNode;
 }> = ({ label, value, hint, tone, icon }) => {
   const tones: Record<string, string> = {
-    slate: 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200',
+    slate: 'bg-white dark:bg-[#1e1f20] border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3]',
     emerald: 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300',
     rose: 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300',
     amber: 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60 text-amber-700 dark:text-amber-300',
@@ -267,22 +267,22 @@ const UnmatchedBiometricCodesModal: React.FC<{
       onClick={onClose}
     >
       <div
-        className="bg-white dark:bg-slate-900 w-[97vw] max-w-5xl h-[86vh] max-h-[760px] rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col relative"
+        className="bg-white dark:bg-[#1e1f20] w-[97vw] max-w-5xl h-[86vh] max-h-[760px] rounded-3xl shadow-2xl border border-slate-200 dark:border-[#3c4043] overflow-hidden flex flex-col relative"
         onClick={(event) => event.stopPropagation()}
       >
         {/* الهيدر */}
-        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-gradient-to-l from-amber-50/90 dark:from-amber-950/40 via-white dark:via-slate-900 to-white dark:to-slate-900 flex items-center justify-between gap-3 shrink-0">
+        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-[#3c4043] bg-gradient-to-l from-amber-50/90 dark:from-amber-950/40 via-white dark:via-[#1e1f20] to-white dark:to-[#1e1f20] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-2xl bg-amber-100 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
               <AlertTriangle className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">مراجعة أكواد البصمة غير المعروفة</h3>
+                <h3 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">مراجعة أكواد البصمة غير المعروفة</h3>
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800/60 text-[11px] font-black font-mono">
                   الأكواد المتبقية: {formatLatinNumber(items.length)}
                 </span>
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 text-[11px] font-black font-mono">
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] text-[11px] font-black font-mono">
                   إجمالي الأيام: {formatLatinNumber(totalPunches)}
                 </span>
                 {resolvedCountSession > 0 && (
@@ -292,7 +292,7 @@ const UnmatchedBiometricCodesModal: React.FC<{
                   </span>
                 )}
               </div>
-              <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-[11px] font-bold text-slate-500 dark:text-[#9aa0a6] mt-0.5">
                 اربط كل كود بصمة غير معروف بموظف موجود لاستيراد بصماته فوراً، أو تجاهله دون التأثير على باقي الشيت
               </p>
             </div>
@@ -300,7 +300,7 @@ const UnmatchedBiometricCodesModal: React.FC<{
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-100 transition cursor-pointer shrink-0"
+            className="p-2 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-[#28292c] hover:text-slate-700 dark:hover:text-[#e3e3e3] transition cursor-pointer shrink-0"
             title="إغلاق"
           >
             <X className="w-4 h-4" />
@@ -313,10 +313,10 @@ const UnmatchedBiometricCodesModal: React.FC<{
             <div className="w-16 h-16 rounded-3xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
               <CheckCircle2 className="w-8 h-8" />
             </div>
-            <h4 className="text-base font-black text-slate-900 dark:text-slate-100">
+            <h4 className="text-base font-black text-slate-900 dark:text-[#e3e3e3]">
               ممتاز! لا توجد أكواد بصمة غير معروفة
             </h4>
-            <p className="text-xs font-bold text-slate-500 dark:text-slate-400 max-w-md">
+            <p className="text-xs font-bold text-slate-500 dark:text-[#9aa0a6] max-w-md">
               تمت معالجة جميع أكواد البصمة المعلّقة، وسجلات الحضور محدّثة تلقائياً.
             </p>
             <button
@@ -330,8 +330,8 @@ const UnmatchedBiometricCodesModal: React.FC<{
         ) : (
           <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
             {/* القائمة الجانبية */}
-            <aside className="w-full md:w-80 lg:w-[330px] border-b md:border-b-0 md:border-l border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 flex flex-col min-h-0 max-h-[34vh] md:max-h-none shrink-0">
-              <div className="p-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2">
+            <aside className="w-full md:w-80 lg:w-[330px] border-b md:border-b-0 md:border-l border-slate-200 dark:border-[#3c4043] bg-slate-50/70 dark:bg-[#28292c] flex flex-col min-h-0 max-h-[34vh] md:max-h-none shrink-0">
+              <div className="p-3 border-b border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] space-y-2">
                 <div className="relative">
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-2.5" />
                   <input
@@ -341,7 +341,7 @@ const UnmatchedBiometricCodesModal: React.FC<{
                     className={`${inputClass} pr-8 py-1.5 text-[11px]`}
                   />
                 </div>
-                <div className="flex items-center justify-between text-[10px] font-black text-slate-500 dark:text-slate-400 px-0.5">
+                <div className="flex items-center justify-between text-[10px] font-black text-slate-500 dark:text-[#9aa0a6] px-0.5">
                   <span>الأكواد المعلّقة</span>
                   <span className="font-mono">
                     {formatLatinNumber(filteredItems.length)} / {formatLatinNumber(items.length)}
@@ -349,7 +349,7 @@ const UnmatchedBiometricCodesModal: React.FC<{
                 </div>
               </div>
 
-              <div className="flex-1 overflow-y-auto divide-y divide-slate-200/70 dark:divide-slate-800">
+              <div className="flex-1 overflow-y-auto divide-y divide-slate-200/70 dark:divide-[#3c4043]/70">
                 {filteredItems.length === 0 ? (
                   <div className="p-5 text-center text-[11px] font-bold text-slate-400">
                     لا توجد أكواد مطابقة للبحث
@@ -365,13 +365,13 @@ const UnmatchedBiometricCodesModal: React.FC<{
                         className={`w-full text-right px-3.5 py-2.5 transition cursor-pointer flex flex-col gap-1 ${
                           isSelected
                             ? 'bg-amber-50 dark:bg-amber-950/40 border-r-4 border-r-amber-500'
-                            : 'hover:bg-white dark:hover:bg-slate-800'
+                            : 'hover:bg-white dark:hover:bg-[#28292c]'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span
                             className={`text-xs font-black font-mono ${
-                              isSelected ? 'text-amber-900 dark:text-amber-200' : 'text-slate-800 dark:text-slate-100'
+                              isSelected ? 'text-amber-900 dark:text-amber-200' : 'text-slate-800 dark:text-[#e3e3e3]'
                             }`}
                           >
                             كود: {toLatinDigits(item.biometric_code)}
@@ -380,7 +380,7 @@ const UnmatchedBiometricCodesModal: React.FC<{
                             {formatLatinNumber(item.days_count)} يوم
                           </span>
                         </div>
-                        <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-slate-500 dark:text-slate-400 font-mono">
+                        <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6] font-mono">
                           <span>
                             {item.first_date}
                             {item.last_date && item.last_date !== item.first_date ? ` ← ${item.last_date}` : ''}
@@ -394,7 +394,7 @@ const UnmatchedBiometricCodesModal: React.FC<{
               </div>
 
               {/* زر مسح الكل */}
-              <div className="p-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0">
+              <div className="p-3 border-t border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] shrink-0">
                 <button
                   type="button"
                   onClick={() => {
@@ -410,17 +410,17 @@ const UnmatchedBiometricCodesModal: React.FC<{
             </aside>
 
             {/* بطاقة الإجراء للكود المختار */}
-            <section className="flex-1 min-w-0 overflow-y-auto p-5 bg-white dark:bg-slate-900">
+            <section className="flex-1 min-w-0 overflow-y-auto p-5 bg-white dark:bg-[#1e1f20]">
               {currentItem && (
                 <form onSubmit={handleResolve} className="max-w-2xl mx-auto space-y-4">
                   {/* بطاقة بيانات الكود */}
                   <div className="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                       <div className="text-[10px] font-black text-amber-700 dark:text-amber-300">كود البصمة غير المربوط</div>
-                      <div className="text-xl font-black font-mono text-slate-900 dark:text-slate-100 mt-0.5">
+                      <div className="text-xl font-black font-mono text-slate-900 dark:text-[#e3e3e3] mt-0.5">
                         {toLatinDigits(currentItem.biometric_code)}
                       </div>
-                      <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mt-0.5">
+                      <p className="text-[11px] font-bold text-slate-600 dark:text-[#c4c7c5] mt-0.5">
                         له{' '}
                         <span className="font-mono font-black text-amber-900 dark:text-amber-200">
                           {formatLatinNumber(currentItem.days_count)}
@@ -433,7 +433,7 @@ const UnmatchedBiometricCodesModal: React.FC<{
                       type="button"
                       onClick={() => void handleDismissOne()}
                       disabled={isDismissingOne || isResolving}
-                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-[11px] font-black transition cursor-pointer shrink-0 disabled:opacity-60"
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-[#1e1f20] hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-[11px] font-black transition cursor-pointer shrink-0 disabled:opacity-60"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       {isDismissingOne ? 'جاري الحذف...' : 'تجاهل / حذف هذا الكود'}
@@ -441,8 +441,8 @@ const UnmatchedBiometricCodesModal: React.FC<{
                   </div>
 
                   {/* ربط الكود بموظف موجود */}
-                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 space-y-3">
-                    <div className="flex items-center gap-2 text-slate-900 dark:text-slate-100">
+                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#28292c]/80 border border-slate-200 dark:border-[#3c4043] space-y-3">
+                    <div className="flex items-center gap-2 text-slate-900 dark:text-[#e3e3e3]">
                       <Link2 className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                       <h4 className="text-xs font-black">ربط الكود بموظف موجود واستيراد بصماته فوراً</h4>
                     </div>
@@ -480,12 +480,12 @@ const UnmatchedBiometricCodesModal: React.FC<{
                       </select>
                     </div>
 
-                    <label className="flex items-start gap-2 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer select-none">
+                    <label className="flex items-start gap-2 text-[11px] font-bold text-slate-700 dark:text-[#e3e3e3] cursor-pointer select-none">
                       <input
                         type="checkbox"
                         checked={updateEmployeeCode}
                         onChange={(event) => setUpdateEmployeeCode(event.target.checked)}
-                        className="mt-0.5 rounded border-slate-300 dark:border-slate-700 accent-indigo-600 text-indigo-600 dark:text-indigo-400 focus:ring-indigo-500 bg-white dark:bg-slate-800/80"
+                        className="mt-0.5 rounded border-slate-300 dark:border-[#3c4043] accent-indigo-600 text-indigo-600 dark:text-indigo-400 focus:ring-indigo-500 bg-white dark:bg-[#28292c]"
                       />
                       <span>
                         حفظ كود البصمة <strong className="font-mono">{toLatinDigits(currentItem.biometric_code)}</strong>{' '}
@@ -518,18 +518,18 @@ const UnmatchedBiometricCodesModal: React.FC<{
                   </div>
 
                   {/* معاينة البصمات والتواريخ المسجلة لهذا الكود */}
-                  <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
-                    <div className="px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                      <span className="text-[11px] font-black text-slate-700 dark:text-slate-200">
+                  <div className="rounded-2xl border border-slate-200 dark:border-[#3c4043] overflow-hidden">
+                    <div className="px-3.5 py-2.5 bg-slate-50 dark:bg-[#28292c]/80 border-b border-slate-200 dark:border-[#3c4043] flex items-center justify-between">
+                      <span className="text-[11px] font-black text-slate-700 dark:text-[#e3e3e3]">
                         البصمات والتواريخ المسجّلة لهذا الكود
                       </span>
-                      <span className="text-[10px] font-black font-mono text-slate-500 dark:text-slate-400">
+                      <span className="text-[10px] font-black font-mono text-slate-500 dark:text-[#9aa0a6]">
                         {formatLatinNumber(currentItem.punches.length)} سجل
                       </span>
                     </div>
                     <div className="max-h-56 overflow-y-auto">
                       <table className="w-full text-right text-[11px]">
-                        <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 font-black border-b border-slate-200 dark:border-slate-800 sticky top-0">
+                        <thead className="bg-slate-50/80 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6] font-black border-b border-slate-200 dark:border-[#3c4043] sticky top-0">
                           <tr>
                             <th className="px-3 py-2">التاريخ</th>
                             <th className="px-3 py-2">وقت الحضور</th>
@@ -537,7 +537,7 @@ const UnmatchedBiometricCodesModal: React.FC<{
                             <th className="px-3 py-2">الحالة المتوقعة</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
                           {currentItem.punches.map((punch) => {
                             const statusBadge =
                               punch.check_in && punch.check_out
@@ -555,14 +555,14 @@ const UnmatchedBiometricCodesModal: React.FC<{
                                       cls: 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
                                     };
                             return (
-                              <tr key={`${punch.id}-${punch.work_date}`} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/60">
-                                <td className="px-3 py-2 font-mono font-bold text-slate-800 dark:text-slate-100">
+                              <tr key={`${punch.id}-${punch.work_date}`} className="hover:bg-slate-50/60 dark:hover:bg-[#28292c]/80">
+                                <td className="px-3 py-2 font-mono font-bold text-slate-800 dark:text-[#e3e3e3]">
                                   {punch.work_date}
                                 </td>
-                                <td className="px-3 py-2 font-mono font-bold text-slate-700 dark:text-slate-200">
+                                <td className="px-3 py-2 font-mono font-bold text-slate-700 dark:text-[#e3e3e3]">
                                   {punch.check_in || '—'}
                                 </td>
-                                <td className="px-3 py-2 font-mono font-bold text-slate-700 dark:text-slate-200">
+                                <td className="px-3 py-2 font-mono font-bold text-slate-700 dark:text-[#e3e3e3]">
                                   {punch.check_out || '—'}
                                 </td>
                                 <td className="px-3 py-2">
@@ -588,16 +588,16 @@ const UnmatchedBiometricCodesModal: React.FC<{
         {/* نافذة التأكيد الصريحة لمسح جميع الأكواد غير المعروفة */}
         {confirmClearAll && (
           <div className="absolute inset-0 z-20 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white dark:bg-slate-900 rounded-3xl border border-rose-200 dark:border-rose-800/60 shadow-2xl max-w-md w-full p-5 space-y-4">
+            <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-rose-200 dark:border-rose-800/60 shadow-2xl max-w-md w-full p-5 space-y-4">
               <div className="flex items-start gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-rose-100 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
                   <AlertTriangle className="w-5 h-5" />
                 </div>
                 <div>
-                  <h4 className="text-sm font-black text-slate-900 dark:text-slate-100">
+                  <h4 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
                     تأكيد مسح جميع أكواد البصمة غير المعروفة
                   </h4>
-                  <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+                  <p className="text-[11px] font-bold text-slate-600 dark:text-[#c4c7c5] mt-1 leading-relaxed">
                     سيتم تجاهل وحذف{' '}
                     <strong className="font-mono text-rose-700 dark:text-rose-300">{formatLatinNumber(items.length)}</strong> كود
                     غير معروف بإجمالي{' '}
@@ -612,7 +612,7 @@ const UnmatchedBiometricCodesModal: React.FC<{
                   type="button"
                   onClick={() => setConfirmClearAll(false)}
                   disabled={isClearingAll}
-                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-black transition cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-black transition cursor-pointer"
                 >
                   إلغاء
                 </button>
@@ -1319,22 +1319,22 @@ export const AttendanceRecordsPanel: React.FC<{
   };
 
   return (
-    <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
-      <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3">
+    <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/80 dark:border-[#3c4043] shadow-xs overflow-hidden">
+      <div className="p-4 border-b border-slate-100 dark:border-[#3c4043] flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm font-black text-slate-900 dark:text-slate-100">سجل الحضور والانصراف</h2>
-          <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+          <h2 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">سجل الحضور والانصراف</h2>
+          <p className="text-[11px] font-bold text-slate-500 dark:text-[#9aa0a6] mt-0.5">
             سجلات البصمة اليومية وخصومات التأخير، مع مراجعة يدوية قبل الخصم من المرتب عند الحاجة.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {/* زرّي الإكسيل ملتصقين: تحميل قالب فارغ + رفع شيت البصمة وتفريغه بالـ ID */}
-          <div className="inline-flex rounded-xl overflow-hidden border border-slate-300 dark:border-slate-600 shadow-xs">
+          <div className="inline-flex rounded-xl overflow-hidden border border-slate-300 dark:border-[#3c4043] shadow-xs">
             <button
               type="button"
               onClick={() => void handleDownloadTemplate()}
               disabled={isDownloading}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-[11px] font-black hover:bg-slate-50 dark:hover:bg-slate-700 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-l border-slate-300 dark:border-slate-600"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-white dark:bg-[#28292c] text-slate-800 dark:text-[#e3e3e3] text-[11px] font-black hover:bg-slate-50 dark:hover:bg-[#323438] transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-l border-slate-300 dark:border-[#3c4043]"
             >
               {isDownloading ? (
                 <RefreshCw className="w-4 h-4 animate-spin" />
@@ -1372,7 +1372,7 @@ export const AttendanceRecordsPanel: React.FC<{
           <button
             type="button"
             onClick={handlePrintDailyReport}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 text-[11px] font-black transition cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] text-[11px] font-black transition cursor-pointer"
           >
             <FileText className="w-4 h-4" />
             طباعة تقرير حضور يومي
@@ -1395,7 +1395,7 @@ export const AttendanceRecordsPanel: React.FC<{
         </div>
       </div>
 
-      <div className="p-4 bg-slate-50/60 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 grid grid-cols-1 md:grid-cols-3 gap-2">
+      <div className="p-4 bg-slate-50/60 dark:bg-[#28292c] border-b border-slate-100 dark:border-[#3c4043] grid grid-cols-1 md:grid-cols-3 gap-2">
         <input
           type="month"
           value={month}
@@ -1501,14 +1501,14 @@ export const AttendanceRecordsPanel: React.FC<{
 
       {/* التبديل بين عرض اليوم الواحد وعرض الموظف */}
       <div className="px-4 pt-3 flex flex-wrap items-center gap-2">
-        <div className="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+        <div className="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043]">
           <button
             type="button"
             onClick={() => setViewMode('day')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-black transition cursor-pointer ${
               viewMode === 'day'
                 ? 'bg-indigo-600 text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
+                : 'text-slate-600 dark:text-[#c4c7c5] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
             }`}
           >
             <LayoutList className="w-3.5 h-3.5" />
@@ -1520,7 +1520,7 @@ export const AttendanceRecordsPanel: React.FC<{
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-black transition cursor-pointer ${
               viewMode === 'employee'
                 ? 'bg-indigo-600 text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
+                : 'text-slate-600 dark:text-[#c4c7c5] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
             }`}
           >
             <UsersRound className="w-3.5 h-3.5" />
@@ -1564,7 +1564,7 @@ export const AttendanceRecordsPanel: React.FC<{
               setSelectedEmployee('');
               setOnlyNeedsDecision(false);
             }}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-black text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-black text-slate-500 dark:text-[#9aa0a6] hover:bg-slate-100 dark:hover:bg-[#28292c] transition cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
             إلغاء التصفية
@@ -1580,7 +1580,7 @@ export const AttendanceRecordsPanel: React.FC<{
               ? 'bg-amber-500 border-amber-600 text-white shadow-xs'
               : summary.needsDecision > 0
                 ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/70'
-                : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                : 'bg-slate-50 dark:bg-[#28292c]/80 border-slate-200 dark:border-[#3c4043] text-slate-500 dark:text-[#9aa0a6] hover:bg-slate-100 dark:hover:bg-[#28292c]'
           }`}
         >
           <AlertTriangle className="w-3.5 h-3.5" />
@@ -1588,10 +1588,10 @@ export const AttendanceRecordsPanel: React.FC<{
           <span
             className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono font-black ${
               onlyNeedsDecision
-                ? 'bg-white/20 dark:bg-slate-900/20 text-white'
+                ? 'bg-white/20 dark:bg-[#1e1f20]/20 text-white'
                 : summary.needsDecision > 0
                   ? 'bg-amber-200 dark:bg-amber-900/50 text-amber-900 dark:text-amber-200'
-                  : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                  : 'bg-slate-200 dark:bg-[#323438] text-slate-600 dark:text-[#c4c7c5]'
             }`}
           >
             {summary.needsDecision}
@@ -1599,8 +1599,8 @@ export const AttendanceRecordsPanel: React.FC<{
         </button>
       </div>
 
-      <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 text-[11px] font-black text-slate-700 dark:text-slate-200">
+      <div className="px-4 py-3 border-b border-slate-100 dark:border-[#3c4043] flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-[#28292c]/80 border border-slate-200 dark:border-[#3c4043] text-[11px] font-black text-slate-700 dark:text-[#e3e3e3]">
           <CalendarDays className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
           السجلات المعروضة: {visibleRecords.length}
         </span>
@@ -1637,7 +1637,7 @@ export const AttendanceRecordsPanel: React.FC<{
                 className={`shrink-0 px-3 py-2 rounded-xl border text-right transition cursor-pointer ${
                   isActive
                     ? 'bg-indigo-600 border-indigo-600 text-white'
-                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-indigo-300 dark:hover:border-indigo-500/50'
+                    : 'bg-white dark:bg-[#1e1f20] border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3] hover:border-indigo-300 dark:hover:border-indigo-500/50'
                 }`}
               >
                 <p className="text-[11px] font-black whitespace-nowrap">
@@ -1645,7 +1645,7 @@ export const AttendanceRecordsPanel: React.FC<{
                 </p>
                 <p
                   className={`text-[10px] font-bold whitespace-nowrap mt-0.5 ${
-                    isActive ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'
+                    isActive ? 'text-indigo-100' : 'text-slate-500 dark:text-[#9aa0a6]'
                   }`}
                 >
                   {group.present} حضور • {group.absent} غياب
@@ -1661,9 +1661,9 @@ export const AttendanceRecordsPanel: React.FC<{
       {viewMode === 'employee' && selectedEmployee && monthlyBreakdown.length > 0 && (
         <div className="px-4 pt-3 flex flex-wrap gap-2">
           {monthlyBreakdown.map((row) => (
-            <div key={row.month} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2">
-              <p className="text-[11px] font-black text-slate-700 dark:text-slate-200 font-mono">{row.month}</p>
-              <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+            <div key={row.month} className="rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] px-3 py-2">
+              <p className="text-[11px] font-black text-slate-700 dark:text-[#e3e3e3] font-mono">{row.month}</p>
+              <p className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">
                 {row.present} حضور • {row.absent} غياب • {row.missing} بصمة ناقصة
               </p>
               <p className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 font-mono">
@@ -1678,16 +1678,16 @@ export const AttendanceRecordsPanel: React.FC<{
         <div className="p-10 text-center text-xs font-bold text-slate-400">جاري التحميل...</div>
       ) : visibleRecords.length === 0 ? (
         <div className="p-10 text-center">
-          <Clock className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
-          <p className="text-xs font-black text-slate-700 dark:text-slate-200">لا توجد سجلات حضور مطابقة للاختيار الحالي</p>
-          <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-1">
+          <Clock className="w-8 h-8 mx-auto text-slate-300 dark:text-[#8e918f] mb-2" />
+          <p className="text-xs font-black text-slate-700 dark:text-[#e3e3e3]">لا توجد سجلات حضور مطابقة للاختيار الحالي</p>
+          <p className="text-[11px] font-bold text-slate-500 dark:text-[#9aa0a6] mt-1">
             حمّل قالب البصمة الفارغ وارفعه بعد ملء الأوقات، أو أضف سجلاً يدوياً للمراجعة.
           </p>
         </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
-            <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400">
+            <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6]">
               <tr>
                 <th className="text-right px-4 py-2.5 font-black whitespace-nowrap">التاريخ</th>
                 <th className="text-right px-4 py-2.5 font-black whitespace-nowrap">الموظف</th>
@@ -1699,12 +1699,12 @@ export const AttendanceRecordsPanel: React.FC<{
                 <th className="text-center px-4 py-2.5 font-black whitespace-nowrap">إجراءات</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
               {visibleRecords.map((record) => {
                 const employee = employees.find((item) => item.id === record.employee_id);
                 return (
-                  <tr key={record.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/60">
-                    <td className="px-4 py-3 font-mono font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                  <tr key={record.id} className="hover:bg-slate-50/60 dark:hover:bg-[#28292c]/80">
+                    <td className="px-4 py-3 font-mono font-bold text-slate-700 dark:text-[#e3e3e3] whitespace-nowrap">
                       <p>{record.date}</p>
                       <p className="text-[10px] font-bold text-slate-400 flex items-center gap-1">
                         {formatDayLabel(record.date)}
@@ -1718,14 +1718,14 @@ export const AttendanceRecordsPanel: React.FC<{
                       </p>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <p className="font-black text-slate-900 dark:text-slate-100">
+                      <p className="font-black text-slate-900 dark:text-[#e3e3e3]">
                         {record.employee_name || employee?.name || '-'}
                       </p>
                       <p className="font-bold text-[10px] text-slate-400 font-mono">
                         {record.employee_code || employee?.employee_code || '-'}
                       </p>
                     </td>
-                    <td className="px-4 py-3 text-center font-mono font-bold text-slate-600 dark:text-slate-300">
+                    <td className="px-4 py-3 text-center font-mono font-bold text-slate-600 dark:text-[#c4c7c5]">
                       <span className={!record.check_in ? 'text-rose-600 dark:text-rose-400' : undefined}>
                         {record.check_in || '—'}
                       </span>
@@ -1733,7 +1733,7 @@ export const AttendanceRecordsPanel: React.FC<{
                         <p className="text-[9px] font-black text-rose-600 dark:text-rose-400 mt-0.5">نسيان بصمة</p>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-center font-mono font-bold text-slate-600 dark:text-slate-300">
+                    <td className="px-4 py-3 text-center font-mono font-bold text-slate-600 dark:text-[#c4c7c5]">
                       <span className={!record.check_out ? 'text-rose-600 dark:text-rose-400' : undefined}>
                         {record.check_out || '—'}
                       </span>
@@ -1870,7 +1870,7 @@ export const AttendanceRecordsPanel: React.FC<{
                           </div>
                         </div>
                       ) : record.is_excused ? (
-                        <p className="mt-1 text-[10px] font-bold text-slate-500 dark:text-slate-400">بعذر</p>
+                        <p className="mt-1 text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">بعذر</p>
                       ) : null}
                       {record.status === 'missing_punch' && (
                         <button
@@ -1885,10 +1885,10 @@ export const AttendanceRecordsPanel: React.FC<{
                       )}
                     </td>
                     <td className="px-4 py-3 text-center whitespace-nowrap">
-                      <p className="font-black text-slate-800 dark:text-slate-100 font-mono">
+                      <p className="font-black text-slate-800 dark:text-[#e3e3e3] font-mono">
                         {Number(record.calculated_deduction_days) || 0} يوم
                       </p>
-                      <p className="font-bold text-[10px] text-slate-500 dark:text-slate-400 font-mono">
+                      <p className="font-bold text-[10px] text-slate-500 dark:text-[#9aa0a6] font-mono">
                         {Number(record.calculated_deduction_hours) || 0} ساعة
                       </p>
                       {(Number(record.overtime_days) || 0) > 0 ||
@@ -1915,7 +1915,7 @@ export const AttendanceRecordsPanel: React.FC<{
                           record.review_status === 'pending_review'
                             ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
                             : record.review_status === 'rejected'
-                              ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                              ? 'bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] border-slate-200 dark:border-[#3c4043]'
                               : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
                         }`}
                       >
@@ -1957,7 +1957,7 @@ export const AttendanceRecordsPanel: React.FC<{
                           className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-black transition cursor-pointer ${
                             record.is_excused
                               ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-100 dark:hover:bg-emerald-950/70'
-                              : 'text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 hover:text-emerald-700 dark:hover:text-emerald-300 hover:border-emerald-200 dark:hover:border-emerald-700'
+                              : 'text-slate-600 dark:text-[#c4c7c5] bg-slate-50 dark:bg-[#28292c]/80 border border-slate-200 dark:border-[#3c4043] hover:bg-emerald-50 dark:hover:bg-emerald-950/50 hover:text-emerald-700 dark:hover:text-emerald-300 hover:border-emerald-200 dark:hover:border-emerald-700'
                           }`}
                         >
                           <FileText className="w-3 h-3" />
@@ -2065,7 +2065,7 @@ export const AttendanceRecordsPanel: React.FC<{
             </div>
 
             {form.status === 'absent' || form.status === 'leave' ? (
-              <div className="space-y-2 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800">
+              <div className="space-y-2 p-3 rounded-2xl bg-slate-50 dark:bg-[#28292c]/80 border border-slate-200 dark:border-[#3c4043]">
                 <label className={labelClass}>قرار الغياب (اختر أحد الخيارات الثلاثة)</label>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
                   {(
@@ -2075,21 +2075,21 @@ export const AttendanceRecordsPanel: React.FC<{
                         label: '🔴 بدون عذر (خصم يومين)',
                         hint: '1 يوم غياب + 1 يوم جزاء + خصم الأحد',
                         activeClass: 'bg-rose-600 text-white border-rose-700',
-                        idleClass: 'bg-white dark:bg-slate-900 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60 hover:bg-rose-50 dark:hover:bg-rose-950/40'
+                        idleClass: 'bg-white dark:bg-[#1e1f20] text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60 hover:bg-rose-50 dark:hover:bg-rose-950/40'
                       },
                       {
                         key: 'excused_unpaid',
                         label: '🟡 بعذر (خصم اليوم فقط)',
                         hint: 'خصم اليوم بدون جزاء إضافي (ويدخل في عدّاد الأحد)',
                         activeClass: 'bg-amber-500 text-white border-amber-600',
-                        idleClass: 'bg-white dark:bg-slate-900 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60 hover:bg-amber-50 dark:hover:bg-amber-950/40'
+                        idleClass: 'bg-white dark:bg-[#1e1f20] text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60 hover:bg-amber-50 dark:hover:bg-amber-950/40'
                       },
                       {
                         key: 'paid_company',
                         label: '🟢 على حساب الشركة (مدفوع)',
                         hint: 'مدفوع الأجر بالكامل 100%',
                         activeClass: 'bg-emerald-600 text-white border-emerald-700',
-                        idleClass: 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+                        idleClass: 'bg-white dark:bg-[#1e1f20] text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
                       }
                     ] as const
                   ).map((opt) => {
@@ -2132,14 +2132,14 @@ export const AttendanceRecordsPanel: React.FC<{
               </div>
             ) : (
               <>
-                <label className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 cursor-pointer">
+                <label className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#28292c]/80 border border-slate-200 dark:border-[#3c4043] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={form.is_excused}
                     onChange={(event) => updateForm({ is_excused: event.target.checked })}
                     className="w-4 h-4 accent-indigo-600"
                   />
-                  <span className="text-[11px] font-black text-slate-700 dark:text-slate-200">
+                  <span className="text-[11px] font-black text-slate-700 dark:text-[#e3e3e3]">
                     تأخير / انصراف بعذر (إلغاء خصم التأخير على هذا اليوم)
                   </span>
                 </label>
@@ -2267,7 +2267,7 @@ export const AttendanceRecordsPanel: React.FC<{
               <button
                 type="button"
                 onClick={closeForm}
-                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-black hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-black hover:bg-slate-200 dark:hover:bg-[#323438] transition cursor-pointer"
               >
                 إلغاء
               </button>
@@ -2295,12 +2295,12 @@ export const AttendanceRecordsPanel: React.FC<{
           maxWidthClass="max-w-md"
         >
           <div className="space-y-3">
-            <div className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800">
-              <p className="text-[11px] font-black text-slate-800 dark:text-slate-100">
+            <div className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#28292c]/80 border border-slate-200 dark:border-[#3c4043]">
+              <p className="text-[11px] font-black text-slate-800 dark:text-[#e3e3e3]">
                 {timeTarget.employee_name || '-'}{' '}
                 <span className="font-mono text-slate-400">({timeTarget.employee_code || '-'})</span>
               </p>
-              <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 font-mono mt-0.5">
+              <p className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6] font-mono mt-0.5">
                 {formatDayLabel(timeTarget.date)} — {timeTarget.date}
               </p>
             </div>
@@ -2347,7 +2347,7 @@ export const AttendanceRecordsPanel: React.FC<{
                   setTimeTarget(null);
                   setTimeError('');
                 }}
-                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-black hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-black hover:bg-slate-200 dark:hover:bg-[#323438] transition cursor-pointer"
               >
                 إلغاء
               </button>
@@ -2376,14 +2376,14 @@ export const AttendanceRecordsPanel: React.FC<{
           maxWidthClass="max-w-md"
         >
           <div className="space-y-3">
-            <div className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800">
-              <p className="text-[11px] font-black text-slate-800 dark:text-slate-100">
+            <div className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#28292c]/80 border border-slate-200 dark:border-[#3c4043]">
+              <p className="text-[11px] font-black text-slate-800 dark:text-[#e3e3e3]">
                 {excuseTarget.employee_name || '-'}{' '}
                 <span className="font-mono text-slate-400">
                   ({excuseTarget.employee_code || '-'})
                 </span>
               </p>
-              <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 font-mono mt-0.5">
+              <p className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6] font-mono mt-0.5">
                 {formatDayLabel(excuseTarget.date)} — {excuseTarget.date}
               </p>
             </div>
@@ -2416,7 +2416,7 @@ export const AttendanceRecordsPanel: React.FC<{
                   setExcuseTarget(null);
                   setExcuseError('');
                 }}
-                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-black hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-black hover:bg-slate-200 dark:hover:bg-[#323438] transition cursor-pointer"
               >
                 إلغاء
               </button>
@@ -2477,7 +2477,7 @@ export const AttendanceRecordsPanel: React.FC<{
                   setDeleteTarget(null);
                   setDeleteError('');
                 }}
-                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-black hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-black hover:bg-slate-200 dark:hover:bg-[#323438] transition cursor-pointer"
               >
                 إلغاء
               </button>
