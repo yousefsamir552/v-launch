@@ -494,6 +494,18 @@ export const ADMIN_AND_SETTINGS_PERMISSIONS_LIST: {
     label: 'اعتماد وتصحيح انحرافات الخامات',
     description: 'اعتماد/تجاهل الانحرافات أو التراجع عنها أو التصحيح اليدوي مع تسوية المخزن ذرياً',
     badge: 'حساس'
+  },
+  {
+    key: 'confirm_accessories_ready',
+    label: 'تأكيد جاهزية إكسسوارات الموديل للمكن',
+    description: 'تأكيد جاهزية إكسسوارات الموديل قبل الدخول للمكن وتلقي تنبيهات تجاوز بوابة الإكسسوارات',
+    badge: 'إكسسوارات'
+  },
+  {
+    key: 'fabric_cycle_count',
+    label: 'إجراء واعتماد الجرد الفعلي لمخزن القماش',
+    description: 'إدخال الأوزان الفعلية بالميزان وتسوية فروقات مخزن القماش ذرياً وعرض أرشيف الجرود السابقة',
+    badge: 'حساس'
   }
 ];
 
@@ -688,7 +700,9 @@ export const DEFAULT_PERMISSIONS: RolePermissions = {
   tasks_delegate: false,
   view_model_costing_profitability: false,
   material_anomaly_alerts: false,
-  material_anomaly_resolve: false
+  material_anomaly_resolve: false,
+  confirm_accessories_ready: false,
+  fabric_cycle_count: false
 };
 
 export const RoleManagementSection: React.FC = () => {
@@ -945,6 +959,8 @@ export const RoleManagementSection: React.FC = () => {
         next.view_model_costing_profitability = false;
         next.material_anomaly_alerts = true;
         next.material_anomaly_resolve = false;
+        next.confirm_accessories_ready = true;
+        next.fabric_cycle_count = false;
       } else if (preset === 'all_view') {
         SYSTEM_SECTIONS.forEach((s) => {
           (next as any)[`${s.key}_view`] = true;

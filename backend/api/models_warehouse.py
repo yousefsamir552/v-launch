@@ -591,3 +591,81 @@ class MaterialAnomalyEvent(models.Model):
         return f'[{self.severity}] {self.anomaly_type} — {self.model_code_snapshot or self.material_name_snapshot}'
 
 
+class FabricCycleCountSession(models.Model):
+    """جلسة جرد فعلي وتسوية ميزان دورية لمخزن القماش."""
+    title = models.CharField(max_length=200, verbose_name='عنوان الجرد')
+    note = models.TextField(blank=True, default='', verbose_name='ملاحظات')
+    total_items_counted = models.IntegerField(default=0, verbose_name='عدد الألوان المجردة')
+    items_with_variance = models.IntegerField(default=0, verbose_name='عدد الألوان ذات الفروقات')
+    total_shortage_kg = models.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        default=Decimal('0'),
+        verbose_name='إجمالي العجز (كجم)',
+    )
+    total_surplus_kg = models.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        default=Decimal('0'),
+        verbose_name='إجمالي الزيادة (كجم)',
+    )
+    created_by = models.CharField(max_length=150, blank=True, default='', verbose_name='تم الجرد بواسطة')
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='تاريخ الجرد')
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        verbose_name = 'جلسة جرد فعلي لمخزن القماش'
+        verbose_name_plural = 'جلسات الجرد الفعلي لمخزن القماش'
+
+    def __str__(self):
+        return f'{self.title} ({self.total_items_counted} لون)'
+
+
+class FabricCycleCountItem(models.Model):
+    """بند لون قماش واحد داخل جلسة الجرد الفعلي بالميزان."""
+    session = models.ForeignKey(
+        FabricCycleCountSession,
+        on_delete=models.CASCADE,
+        related_name='items',
+        verbose_name='جلسة الجرد',
+    )
+    fabric_color = models.ForeignKey(
+        FabricColor,
+        on_delete=models.PROTECT,
+        related_name='cycle_count_items',
+        verbose_name='لون القماش',
+    )
+    fabric_label = models.CharField(max_length=200, verbose_name='وصف الخامة واللون')
+    system_kg_before = models.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        verbose_name='الرصيد الدفتري قبل الجرد',
+    )
+    actual_scale_kg = models.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        verbose_name='الوزن الفعلي على الميزان',
+    )
+    variance_kg = models.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        verbose_name='الفرق (كجم)',
+    )
+    variance_pct = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        default=Decimal('0'),
+        verbose_name='نسبة الفرق %',
+    )
+    note = models.TextField(blank=True, default='', verbose_name='ملاحظات')
+
+    class Meta:
+        ordering = ['id']
+        verbose_name = 'بند جرد فعلي للقماش'
+        verbose_name_plural = 'بنود الجرد الفعلي للقماش'
+
+    def __str__(self):
+        return f'{self.fabric_label}: {self.system_kg_before} -> {self.actual_scale_kg} ({self.variance_kg})'
+
+
+

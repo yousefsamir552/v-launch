@@ -37,6 +37,7 @@ import { currentStageLabel, stageRank, stageBeyond } from '../utils/completedMod
 import { resolveDefaultGoodQtyForCell, findSavedQcCell } from '../utils/qcCutDefaults';
 import { qcPartStageCounts } from '../utils/qcStageCounts';
 import { resolveQCStageWorkshopSummary } from '../utils/qcWorkshopContext';
+import { resolveQCFacilityForPrint } from '../utils/printFacilityResolver';
 import { ZoomableImage } from './ZoomableImage';
 import { SortBySelect, compareNatural, toTimestamp } from './SortBySelect';
 import { useModalBackHandler } from '../utils/mobileBackNav';
@@ -790,8 +791,29 @@ export const QCView: React.FC<QCViewProps> = ({
   };
 
   // Opens the QC Print Preview & Image Cropper modal before printing a blank A4 manual-count sheet.
-  const handlePrintManualSheet = (model: Model, onlyPart?: GarmentPart) => {
+  const handlePrintManualSheet = (
+    model: Model,
+    onlyPart?: GarmentPart,
+    routingCtx?: {
+      routingPieceId?: number | null;
+      routingGroupId?: number | null;
+      cycleNumber?: number | null;
+      pieceLabel?: string;
+    }
+  ) => {
     const parts = onlyPart ? [onlyPart] : getModelParts(model.id);
+    const facility = resolveQCFacilityForPrint({
+      stage: activeTab,
+      model,
+      part: onlyPart,
+      routingGroupId: routingCtx?.routingGroupId ?? null,
+      routingPieceId: routingCtx?.routingPieceId ?? null,
+      cycleNumber: routingCtx?.cycleNumber ?? null,
+      pieceLabel: routingCtx?.pieceLabel,
+      printDispatches,
+      sewingDispatches,
+      normalizePartKey
+    });
     setQcPrintPreview({
       mode: 'manual',
       siteName: globalSettings?.site_name,
@@ -815,7 +837,15 @@ export const QCView: React.FC<QCViewProps> = ({
       parts: parts.map((part) => ({
         key: part,
         colors: getModelColorList(model.id, part)
-      }))
+      })),
+      ...(facility
+        ? {
+            facilityLabel: facility.facilityLabel,
+            facilityName: facility.facilityName,
+            printshopName: facility.printshopName,
+            sewingWorkshopName: facility.sewingWorkshopName
+          }
+        : {})
     });
   };
 
@@ -1494,7 +1524,14 @@ export const QCView: React.FC<QCViewProps> = ({
                       </button>
                     )}
                     <button
-                      onClick={() => handlePrintManualSheet(model, part)}
+                      onClick={() =>
+                        handlePrintManualSheet(model, part, {
+                          routingPieceId: routingPiece?.id ?? null,
+                          routingGroupId: routingGroupId ?? null,
+                          cycleNumber: cycleNumber ?? null,
+                          pieceLabel: routingGroupName || routingPiece?.name
+                        })
+                      }
                       className="w-full py-2 px-4 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Printer className="w-4 h-4" />
@@ -1608,7 +1645,14 @@ export const QCView: React.FC<QCViewProps> = ({
                         <span>تم تحويله مسبقاً — لا يمكن إعادة الترحيل</span>
                       </div>
                       <button
-                        onClick={() => handlePrintManualSheet(model, part)}
+                        onClick={() =>
+                          handlePrintManualSheet(model, part, {
+                            routingPieceId: routingPiece?.id ?? null,
+                            routingGroupId: routingPiece?.group_id ?? null,
+                            cycleNumber: cycleNumber ?? null,
+                            pieceLabel: routingPiece?.group_name || routingPiece?.name
+                          })
+                        }
                         className="w-full py-2 px-4 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Printer className="w-4 h-4" />

@@ -19,9 +19,23 @@ import {
   StickyNote,
   RotateCcw,
   Pencil,
-  AlertTriangle
+  AlertTriangle,
+  Sparkles,
+  Undo2
 } from 'lucide-react';
-import { CuttingRecord, CuttingSpreadLayer, GarmentPart, ModelRequirement, ModelRoutingCuttingUnit, PART_EMOJI, getPartLabel, PART_STAGE_LABELS, PartStage } from '../types';
+import {
+  CuttingFabricDispositionType,
+  CuttingRecord,
+  CuttingSpreadLayer,
+  GarmentPart,
+  ModelRequirement,
+  ModelRoutingCuttingUnit,
+  PART_EMOJI,
+  getPartLabel,
+  PART_STAGE_LABELS,
+  PartStage
+} from '../types';
+import { api } from '../api/client';
 import { EditSpreadModal } from './EditSpreadModal';
 import { printCuttingOrder } from '../utils/printCuttingOrder';
 import { EndedModelBadge } from './CompletedModelsToggle';
@@ -44,11 +58,29 @@ const CUSTOM_COLOR_OPTION = '__custom_color__';
  */
 type SpreadLayerRow = CuttingSpreadLayer & { isCustomColor?: boolean };
 
+type SurplusActionMode = 'return' | 'trims_details' | 'cutting_waste';
+
+const TRIMS_DETAIL_PRESET_CHIPS: string[] = [
+  'شرايط أديداس',
+  'بييه / كول',
+  'جيوب / أساور',
+  'شريط جنب / أكمام'
+];
+
 /**
- * مسودة إدخال إرجاع فائض بند واحد: كمية العيوب + صافي الفائض المرتجع + ملاحظات.
- * القيم نصية لتسمح بالكتابة الحرة داخل الحقول ثم تُحوَّل لأرقام عند الإرسال.
+ * مسودة إدخال إقفال أو إرجاع فائض بند واحد:
+ * - mode: إرجاع للمخزن | تفاصيل وشرايط | هالك وبواقي قص
+ * - defect + net: لوضع الإرجاع للمخزن
+ * - closeWeight: لوضعي التفاصيل والهالك
+ * - notes: ملاحظات اختيارية
  */
-type SurplusDraft = { defect: string; net: string; notes: string };
+type SurplusDraft = {
+  mode: SurplusActionMode;
+  defect: string;
+  net: string;
+  closeWeight: string;
+  notes: string;
+};
 
 export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
   modelId,
@@ -72,6 +104,8 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
     finishCuttingToQC,
     exportCuttingCsv,
     returnFabricFromCutting,
+    refreshState,
+    addFlashMessage,
     hasPermission,
     hasSpecificPermission,
     canAddCuttingNotes,
@@ -81,8 +115,14 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
 
   const canEdit = hasPermission('cutting', true);
   const canWriteNotes = canAddCuttingNotes();
-  // إرجاع الفائض متاح لمن يعدّل القص أو يعدّل مخزن القماش.
-  const canReturnSurplus = canEdit || hasSpecificPermission('fabric_warehouse_edit');
+  // إرجاع الفائض أو إقفاله متاح لمن يعدّل القص أو يعدّل مخزن القماش أو الإدارة (ويشمل Sudo تلقائياً).
+  const canReturnSurplus =
+    canEdit ||
+    hasSpecificPermission('fabric_warehouse_edit') ||
+    hasSpecificPermission('manage_permissions');
+  // التراجع عن إقفال متبقي القص محصور في تعديل القص أو manage_permissions أو Sudo.
+  const canUndoDisposition =
+    canEdit || hasSpecificPermission('manage_permissions');
   const model = models.find((m) => m.id === modelId);
   const modelReqs = requirements.filter((r) => r.model_id === modelId);
   const modelCuttingRecords = cuttingRecords.filter((r) => r.model_id === modelId);
@@ -295,9 +335,10 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isCustomRouting, customCuttingUnits.map((u) => u.unit_key).join('|'), selectedUnitKey, modelParts.join('|'), selectedPart]);
 
-  // حالة إرجاع فائض القماش إلى المخزن (إدخال مباشر داخل بطاقة كل بند)
+  // حالة إرجاع / إقفال متبقي القماش (إدخال مباشر داخل بطاقة كل بند)
   const [surplusDrafts, setSurplusDrafts] = useState<Record<string, SurplusDraft>>({});
   const [returningSurplusReqId, setReturningSurplusReqId] = useState<string | null>(null);
+  const [deletingDispositionId, setDeletingDispositionId] = useState<number | null>(null);
 
   if (!model) {
     return (
@@ -313,8 +354,13 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
     );
   }
 
-  // البنود المصروفة للقص والتي ما زال لها رصيد قابل للإرجاع كمخزون.
-  const returnableReqs = modelReqs.filter((r) => Number(r.planned_quantity) > 0);
+  // البنود المصروفة للقص والتي ما زال لها رصيد مفتوح أو إقفال متبقي قص مسجل.
+  const returnableReqs = modelReqs.filter(
+    (r) =>
+      Number(r.planned_quantity) > 0 ||
+      Number(r.returnable_surplus_kg || 0) > 0 ||
+      Number(r.closed_disposition_kg || 0) > 0
+  );
 
   const roundQty = (value: number): number => Math.round((Number(value) || 0) * 100) / 100;
 
@@ -377,7 +423,13 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
     return roundQty(consumed);
   };
 
-  const emptySurplusDraft: SurplusDraft = { defect: '0', net: '', notes: '' };
+  const emptySurplusDraft: SurplusDraft = {
+    mode: 'return',
+    defect: '0',
+    net: '',
+    closeWeight: '',
+    notes: ''
+  };
   const getSurplusDraft = (reqId: string): SurplusDraft => surplusDrafts[reqId] || emptySurplusDraft;
 
   const setSurplusDraftField = (reqId: string, patch: Partial<SurplusDraft>) =>
@@ -388,7 +440,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
 
   /**
    * تفصيل الفائض لكل بند (مبني على دفتر الصرف الفعلي من المخزن):
-   * الفائض القابل للإرجاع = max(0, المصروف الفعلي من المخزن - المقصوص في الفرشات)
+   * الفائض القابل للإرجاع = max(0, المصروف الفعلي - المقصوص في الفرشات - المقفول كتفاصيل/هالك قص)
    * وليس (المخطط بالتصميم - المقصوص) لمنع إرجاع أي فائض وهمي.
    */
   const surplusBreakdownFor = (req: ModelRequirement) => {
@@ -401,10 +453,16 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
       hasLedger && req.actual_cut_kg !== undefined && req.actual_cut_kg !== null
         ? roundQty(Math.max(0, Number(req.actual_cut_kg) || 0))
         : consumedInSpreadsForReq(req);
+    const trimsDetailsKg = roundQty(Math.max(0, Number(req.trims_details_kg) || 0));
+    const cuttingWasteKg = roundQty(Math.max(0, Number(req.cutting_waste_kg) || 0));
+    const closedDispositionKg = roundQty(
+      Math.max(0, Number(req.closed_disposition_kg ?? trimsDetailsKg + cuttingWasteKg) || 0)
+    );
+    const dispositions = Array.isArray(req.dispositions) ? req.dispositions : [];
     const maxReturnable =
       hasLedger && req.returnable_surplus_kg !== undefined && req.returnable_surplus_kg !== null
         ? roundQty(Math.max(0, Number(req.returnable_surplus_kg) || 0))
-        : roundQty(Math.max(0, actualIssued - consumed));
+        : roundQty(Math.max(0, actualIssued - consumed - closedDispositionKg));
     const colorPlannedTotal =
       req.color_planned_total_kg !== undefined && req.color_planned_total_kg !== null
         ? roundQty(Math.max(0, Number(req.color_planned_total_kg) || 0))
@@ -414,10 +472,16 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
       Math.abs(colorPlannedTotal - actualIssued) >= 0.01 &&
       actualIssued < colorPlannedTotal;
     const draft = getSurplusDraft(req.id);
-    const defect = Math.max(0, roundQty(Number(draft.defect) || 0));
+    const defect = Math.max(0, roundQty(Number(toLatinDigits(draft.defect)) || 0));
     const defaultNet = roundQty(Math.max(0, maxReturnable - defect));
     const net =
-      draft.net.trim() === '' ? defaultNet : Math.max(0, roundQty(Number(draft.net) || 0));
+      draft.net.trim() === ''
+        ? defaultNet
+        : Math.max(0, roundQty(Number(toLatinDigits(draft.net)) || 0));
+    const closeWeight =
+      draft.closeWeight.trim() === ''
+        ? maxReturnable
+        : Math.max(0, roundQty(Number(toLatinDigits(draft.closeWeight)) || 0));
     const color = fabricColors.find((c) => c.id === req.color_id);
     const unit = (color ? fabrics.find((f) => f.id === color.fabric_id)?.unit : '') || 'كجم';
     const isValid =
@@ -425,28 +489,41 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
       net + defect > 0 &&
       net + defect <= maxReturnable + 0.0005 &&
       net + defect <= planned + 0.0005;
+    const isCloseValid =
+      maxReturnable > 0 &&
+      closeWeight > 0 &&
+      closeWeight <= maxReturnable + 0.0005;
+    const isFullySettled = maxReturnable <= 0 && !hasHistoricalMismatch;
     return {
       planned,
       colorPlannedTotal,
       issued: actualIssued,
       consumed,
+      trimsDetailsKg,
+      cuttingWasteKg,
+      closedDispositionKg,
+      dispositions,
       maxReturnable,
       hasHistoricalMismatch,
+      isFullySettled,
       defect,
       defaultNet,
       net,
+      closeWeight,
       unit,
       draft,
-      isValid
+      isValid,
+      isCloseValid
     };
   };
 
   /** تغيير كمية العيوب يعيد حساب صافي الفائض تلقائياً (الفائض القابل للإرجاع - العيوب). */
   const handleSurplusDefectChange = (req: ModelRequirement, value: string) => {
+    const clean = toLatinDigits(value);
     const breakdown = surplusBreakdownFor(req);
-    const defect = Math.max(0, roundQty(Number(value) || 0));
+    const defect = Math.max(0, roundQty(Number(clean) || 0));
     const nextNet = roundQty(Math.max(0, breakdown.maxReturnable - defect));
-    setSurplusDraftField(req.id, { defect: value, net: String(nextNet) });
+    setSurplusDraftField(req.id, { defect: clean, net: String(nextNet) });
   };
 
   const handleReturnSurplus = async (req: ModelRequirement) => {
@@ -468,6 +545,50 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
         delete next[req.id];
         return next;
       });
+    }
+  };
+
+  const handleCloseSurplusDisposition = async (
+    req: ModelRequirement,
+    dispositionType: CuttingFabricDispositionType
+  ) => {
+    if (returningSurplusReqId) return;
+    const breakdown = surplusBreakdownFor(req);
+    if (!breakdown.isCloseValid) return;
+    setReturningSurplusReqId(req.id);
+    try {
+      const res = await api.closeCuttingFabricSurplus(modelId, {
+        fabric_color_id: req.color_id,
+        disposition_type: dispositionType,
+        weight_kg: breakdown.closeWeight,
+        note: breakdown.draft.notes.trim()
+      });
+      await refreshState();
+      setSurplusDrafts((prev) => {
+        const next = { ...prev };
+        delete next[req.id];
+        return next;
+      });
+      addFlashMessage(res?.message || 'تم إقفال متبقي قماش القص بنجاح.');
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر إقفال متبقي القماش.', 'danger');
+    } finally {
+      setReturningSurplusReqId(null);
+    }
+  };
+
+  const handleDeleteDisposition = async (dispositionId: number, label: string) => {
+    if (deletingDispositionId !== null) return;
+    if (!window.confirm(`هل تريد إلغاء إقفال المتبقي (${label}) وإعادة فتح الرصيد؟`)) return;
+    setDeletingDispositionId(dispositionId);
+    try {
+      const res = await api.deleteCuttingFabricDisposition(modelId, dispositionId);
+      await refreshState();
+      addFlashMessage(res?.message || 'تم إلغاء إقفال المتبقي وإعادة فتح الرصيد.');
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر إلغاء إقفال المتبقي.', 'danger');
+    } finally {
+      setDeletingDispositionId(null);
     }
   };
 
@@ -1063,29 +1184,29 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
         </div>
       )}
 
-      {/* Surplus Fabric Return Card — إرجاع ما لم يُستخدم من الأقمشة المصروفة للقص */}
+      {/* 3-Way Surplus Fabric Disposition Card — إقفال وإرجاع متبقي الأقمشة المصروفة للقص */}
       {returnableReqs.length > 0 && (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-emerald-200 dark:border-emerald-800/60 shadow-sm">
+        <div className="bg-white dark:bg-[#1e1f20] rounded-2xl p-5 border border-emerald-200 dark:border-[#3c4043] shadow-sm">
           <div className="flex items-start justify-between gap-3 flex-wrap mb-3">
             <div className="flex items-center gap-2.5">
               <span className="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-center shrink-0">
                 <RotateCcw className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
               </span>
               <div>
-                <h2 className="text-sm font-black text-emerald-900 dark:text-emerald-300">
-                  ↩️ إرجاع فائض الأقمشة إلى المخزن
+                <h2 className="text-sm font-black text-emerald-900 dark:text-[#e3e3e3]">
+                  ↩️ إرجاع وإقفال متبقي أقمشة القص
                 </h2>
-                <p className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
-                  يُحسب المستهلك تلقائياً من الفرشات المسجلة — عدّل العيوب وصافي الفائض ثم أرجعه للمخزن
+                <p className="text-[11px] font-bold text-slate-600 dark:text-[#c4c7c5]">
+                  أرجِع القماش السليم للمخزن أو أقفِله كتفاصيل/شرايط للموديل أو هالك قص بدون تعديل رصيد المخزن
                 </p>
               </div>
             </div>
-            <span className="px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 text-[10px] font-black">
-              {returnableReqs.length.toLocaleString('en-US')} بند قابل للإرجاع
+            <span className="px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 text-[10px] font-black tabular-nums">
+              {toLatinDigits(returnableReqs.length)} بند قماش
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
             {returnableReqs.map((req) => {
               const col = fabricColors.find((c) => c.id === req.color_id);
               const fab = col ? fabrics.find((f) => f.id === col.fabric_id) : undefined;
@@ -1093,24 +1214,34 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                 colorPlannedTotal,
                 issued,
                 consumed,
+                trimsDetailsKg,
+                cuttingWasteKg,
+                closedDispositionKg,
+                dispositions,
                 maxReturnable,
                 hasHistoricalMismatch,
+                isFullySettled,
                 net,
+                closeWeight,
                 unit,
                 draft,
-                isValid
+                isValid,
+                isCloseValid
               } = surplusBreakdownFor(req);
               const isBusy = returningSurplusReqId === req.id;
               const isReturnBlocked = maxReturnable <= 0;
+              const activeMode: SurplusActionMode = draft.mode || 'return';
               const fmtQty = (value: number) =>
-                toLatinDigits(value.toLocaleString('en-US', { maximumFractionDigits: 2 }));
+                toLatinDigits(value.toLocaleString('en-US', { maximumFractionDigits: 3 }));
               return (
                 <div
                   key={req.id}
                   className={`rounded-xl border p-3 flex flex-col gap-2.5 ${
                     hasHistoricalMismatch
                       ? 'border-amber-300 dark:border-amber-700/70 bg-amber-50/40 dark:bg-[#28292c]'
-                      : 'border-emerald-200/80 dark:border-emerald-800/50 bg-emerald-50/40 dark:bg-[#28292c]'
+                      : isFullySettled
+                      ? 'border-emerald-300 dark:border-emerald-800/60 bg-emerald-50/50 dark:bg-[#28292c]'
+                      : 'border-emerald-200/80 dark:border-[#3c4043] bg-emerald-50/30 dark:bg-[#28292c]'
                   }`}
                 >
                   <div className="min-w-0">
@@ -1158,85 +1289,344 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                       </p>
                     </div>
                     <div className="rounded-lg bg-white dark:bg-[#1e1f20] border border-emerald-200 dark:border-emerald-800/60 px-2 py-1.5">
-                      <p className="text-[9px] font-bold text-slate-500 dark:text-[#c4c7c5]">الفائض القابل للإرجاع</p>
+                      <p className="text-[9px] font-bold text-slate-500 dark:text-[#c4c7c5]">المتبقي المفتوح</p>
                       <p className="text-[11px] font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
                         {fmtQty(maxReturnable)} {unit}
                       </p>
                     </div>
                   </div>
 
-                  {canReturnSurplus ? (
+                  {isFullySettled ? (
+                    <div className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-100/90 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-800/70 text-emerald-800 dark:text-emerald-300 text-[11px] font-black">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>✓ تم إقفال رصيد هذا اللون بالكامل (صفر متبقي)</span>
+                    </div>
+                  ) : canReturnSurplus ? (
                     <>
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <label className="block">
-                          <span className="block text-[10px] font-extrabold text-amber-800 dark:text-amber-300 mb-1">
-                            عيوب القماش ({unit || 'وحدة'})
-                          </span>
-                          <input
-                            type="number"
-                            min={0}
-                            max={maxReturnable}
-                            step="0.01"
-                            disabled={isReturnBlocked}
-                            value={isReturnBlocked ? '0' : draft.defect}
-                            onChange={(event) => handleSurplusDefectChange(req, event.target.value)}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-200 dark:focus:ring-amber-900/50 outline-none text-xs font-black text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#1e1f20] disabled:opacity-50 disabled:cursor-not-allowed"
-                          />
-                        </label>
-                        <label className="block">
-                          <span className="block text-[10px] font-extrabold text-emerald-800 dark:text-emerald-300 mb-1">
-                            صافي الفائض للإرجاع
-                          </span>
-                          <input
-                            type="number"
-                            min={0}
-                            max={maxReturnable}
-                            step="0.01"
-                            disabled={isReturnBlocked}
-                            value={isReturnBlocked ? 0 : net}
-                            onChange={(event) => setSurplusDraftField(req.id, { net: event.target.value })}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 dark:focus:ring-emerald-900/50 outline-none text-xs font-black text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#1e1f20] disabled:opacity-50 disabled:cursor-not-allowed"
-                          />
-                        </label>
+                      {/* 3-Way Compact Mode Tabs */}
+                      <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043]">
+                        <button
+                          type="button"
+                          onClick={() => setSurplusDraftField(req.id, { mode: 'return' })}
+                          className={`px-1.5 py-1.5 rounded-lg text-[10px] font-black transition cursor-pointer truncate ${
+                            activeMode === 'return'
+                              ? 'bg-emerald-600 text-white shadow-xs'
+                              : 'text-slate-600 dark:text-[#c4c7c5] hover:bg-white dark:hover:bg-[#28292c]'
+                          }`}
+                        >
+                          إرجاع للمخزن
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSurplusDraftField(req.id, {
+                              mode: 'trims_details',
+                              closeWeight: draft.closeWeight || String(maxReturnable)
+                            })
+                          }
+                          className={`px-1.5 py-1.5 rounded-lg text-[10px] font-black transition cursor-pointer truncate ${
+                            activeMode === 'trims_details'
+                              ? 'bg-indigo-600 text-white shadow-xs'
+                              : 'text-slate-600 dark:text-[#c4c7c5] hover:bg-white dark:hover:bg-[#28292c]'
+                          }`}
+                        >
+                          تفاصيل / شرايط
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSurplusDraftField(req.id, {
+                              mode: 'cutting_waste',
+                              closeWeight: draft.closeWeight || String(maxReturnable)
+                            })
+                          }
+                          className={`px-1.5 py-1.5 rounded-lg text-[10px] font-black transition cursor-pointer truncate ${
+                            activeMode === 'cutting_waste'
+                              ? 'bg-amber-500 text-white shadow-xs'
+                              : 'text-slate-600 dark:text-[#c4c7c5] hover:bg-white dark:hover:bg-[#28292c]'
+                          }`}
+                        >
+                          هالك / بواقي
+                        </button>
                       </div>
 
-                      {canWriteNotes && (
-                        <input
-                          type="text"
-                          disabled={isReturnBlocked}
-                          value={draft.notes}
-                          onChange={(event) => setSurplusDraftField(req.id, { notes: event.target.value })}
-                          placeholder="ملاحظات الإرجاع (اختياري)"
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#3c4043] focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 dark:focus:ring-emerald-900/50 outline-none text-[11px] font-bold text-slate-800 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] bg-white dark:bg-[#1e1f20] disabled:opacity-50 disabled:cursor-not-allowed"
-                        />
-                      )}
+                      {activeMode === 'return' ? (
+                        <>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <label className="block">
+                              <span className="block text-[10px] font-extrabold text-amber-800 dark:text-amber-300 mb-1">
+                                عيوب القماش ({unit || 'وحدة'})
+                              </span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={maxReturnable}
+                                step="any"
+                                disabled={isReturnBlocked}
+                                value={isReturnBlocked ? '0' : draft.defect}
+                                onChange={(event) => handleSurplusDefectChange(req, event.target.value)}
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-200 dark:focus:ring-amber-900/50 outline-none text-xs font-black text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#1e1f20] disabled:opacity-50 disabled:cursor-not-allowed tabular-nums"
+                              />
+                            </label>
+                            <label className="block">
+                              <span className="block text-[10px] font-extrabold text-emerald-800 dark:text-emerald-300 mb-1">
+                                صافي الفائض للإرجاع
+                              </span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={maxReturnable}
+                                step="any"
+                                disabled={isReturnBlocked}
+                                value={isReturnBlocked ? 0 : net}
+                                onChange={(event) =>
+                                  setSurplusDraftField(req.id, { net: toLatinDigits(event.target.value) })
+                                }
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 dark:focus:ring-emerald-900/50 outline-none text-xs font-black text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#1e1f20] disabled:opacity-50 disabled:cursor-not-allowed tabular-nums"
+                              />
+                            </label>
+                          </div>
 
-                      {!isReturnBlocked && !isValid && (
-                        <p className="text-[9px] font-bold text-rose-600 dark:text-rose-400">
-                          يجب أن يكون (صافي الفائض + العيوب) أكبر من صفر ولا يتجاوز الفائض القابل للإرجاع ({fmtQty(maxReturnable)} {unit}).
-                        </p>
-                      )}
+                          {canWriteNotes && (
+                            <input
+                              type="text"
+                              disabled={isReturnBlocked}
+                              value={draft.notes}
+                              onChange={(event) => setSurplusDraftField(req.id, { notes: event.target.value })}
+                              placeholder="ملاحظات الإرجاع (اختياري)"
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#3c4043] focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 dark:focus:ring-emerald-900/50 outline-none text-[11px] font-bold text-slate-800 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] bg-white dark:bg-[#1e1f20] disabled:opacity-50 disabled:cursor-not-allowed"
+                            />
+                          )}
 
-                      <button
-                        type="button"
-                        onClick={() => handleReturnSurplus(req)}
-                        disabled={isReturnBlocked || !isValid || !!returningSurplusReqId}
-                        className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-extrabold transition cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        <RotateCcw className="w-3 h-3" />
-                        <span>
-                          {isReturnBlocked
-                            ? 'لا يوجد فائض فعلي للإرجاع'
-                            : isBusy
-                            ? 'جارٍ الإرجاع...'
-                            : 'إرجاع الفائض للمخزن'}
-                        </span>
-                      </button>
+                          {!isReturnBlocked && !isValid && (
+                            <p className="text-[9px] font-bold text-rose-600 dark:text-rose-400">
+                              يجب أن يكون (صافي الفائض + العيوب) أكبر من صفر ولا يتجاوز الفائض القابل للإرجاع ({fmtQty(maxReturnable)} {unit}).
+                            </p>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => handleReturnSurplus(req)}
+                            disabled={isReturnBlocked || !isValid || !!returningSurplusReqId}
+                            className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-extrabold transition cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>
+                              {isReturnBlocked
+                                ? 'لا يوجد فائض فعلي للإرجاع'
+                                : isBusy
+                                ? 'جارٍ الإرجاع...'
+                                : 'إرجاع الفائض للمخزن'}
+                            </span>
+                          </button>
+                        </>
+                      ) : activeMode === 'trims_details' ? (
+                        <>
+                          {/* Quick preset chips for model details & trims */}
+                          <div className="flex flex-wrap gap-1">
+                            {TRIMS_DETAIL_PRESET_CHIPS.map((chip) => {
+                              const isSelected = draft.notes.trim() === chip;
+                              return (
+                                <button
+                                  key={chip}
+                                  type="button"
+                                  disabled={isReturnBlocked}
+                                  onClick={() => setSurplusDraftField(req.id, { notes: chip })}
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition cursor-pointer disabled:opacity-50 ${
+                                    isSelected
+                                      ? 'bg-indigo-600 text-white border-indigo-600'
+                                      : 'bg-white dark:bg-[#1e1f20] text-indigo-700 dark:text-[#8ab4f8] border-indigo-200 dark:border-[#3c4043] hover:border-indigo-400'
+                                  }`}
+                                >
+                                  {chip}
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                            <label className="block">
+                              <span className="block text-[10px] font-extrabold text-indigo-800 dark:text-[#8ab4f8] mb-1">
+                                الوزن المخصص ({unit || 'كجم'})
+                              </span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={maxReturnable}
+                                step="any"
+                                disabled={isReturnBlocked}
+                                value={isReturnBlocked ? '0' : draft.closeWeight === '' ? String(maxReturnable) : draft.closeWeight}
+                                onChange={(event) =>
+                                  setSurplusDraftField(req.id, { closeWeight: toLatinDigits(event.target.value) })
+                                }
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-indigo-300 dark:border-[#3c4043] focus:border-indigo-500 outline-none text-xs font-black text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#1e1f20] disabled:opacity-50 tabular-nums"
+                              />
+                            </label>
+                            <label className="block">
+                              <span className="block text-[10px] font-extrabold text-slate-600 dark:text-[#c4c7c5] mb-1">
+                                بيان التفاصيل (اختياري)
+                              </span>
+                              <input
+                                type="text"
+                                disabled={isReturnBlocked}
+                                value={draft.notes}
+                                onChange={(event) => setSurplusDraftField(req.id, { notes: event.target.value })}
+                                placeholder="شرايط أديداس، بييه، كول..."
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#3c4043] focus:border-indigo-500 outline-none text-[11px] font-bold text-slate-800 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] bg-white dark:bg-[#1e1f20] disabled:opacity-50"
+                              />
+                            </label>
+                          </div>
+
+                          <p className="text-[9px] font-bold text-indigo-700 dark:text-[#8ab4f8]">
+                            يُستهلك ضمن تفاصيل الموديل (بدون استرداد لرصيد المخزن ولا يُحسب هالك قص).
+                          </p>
+
+                          {!isReturnBlocked && !isCloseValid && (
+                            <p className="text-[9px] font-bold text-rose-600 dark:text-rose-400">
+                              الوزن يجب أن يكون أكبر من 0 ولا يتجاوز المتبقي المفتوح ({fmtQty(maxReturnable)} {unit}).
+                            </p>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => handleCloseSurplusDisposition(req, 'trims_details')}
+                            disabled={isReturnBlocked || !isCloseValid || !!returningSurplusReqId}
+                            className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-extrabold transition cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            <Sparkles className="w-3 h-3" />
+                            <span>
+                              {isBusy
+                                ? 'جارٍ الإقفال...'
+                                : `إقفال ${fmtQty(closeWeight)} ${unit} كتفاصيل / شرايط`}
+                            </span>
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                            <label className="block">
+                              <span className="block text-[10px] font-extrabold text-amber-800 dark:text-amber-300 mb-1">
+                                وزن هالك القص ({unit || 'كجم'})
+                              </span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={maxReturnable}
+                                step="any"
+                                disabled={isReturnBlocked}
+                                value={isReturnBlocked ? '0' : draft.closeWeight === '' ? String(maxReturnable) : draft.closeWeight}
+                                onChange={(event) =>
+                                  setSurplusDraftField(req.id, { closeWeight: toLatinDigits(event.target.value) })
+                                }
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700 focus:border-amber-500 outline-none text-xs font-black text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#1e1f20] disabled:opacity-50 tabular-nums"
+                              />
+                            </label>
+                            <label className="block">
+                              <span className="block text-[10px] font-extrabold text-slate-600 dark:text-[#c4c7c5] mb-1">
+                                ملاحظة الهالك (اختياري)
+                              </span>
+                              <input
+                                type="text"
+                                disabled={isReturnBlocked}
+                                value={draft.notes}
+                                onChange={(event) => setSurplusDraftField(req.id, { notes: event.target.value })}
+                                placeholder="قصاقيص / بواقي فرشة..."
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#3c4043] focus:border-amber-500 outline-none text-[11px] font-bold text-slate-800 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] bg-white dark:bg-[#1e1f20] disabled:opacity-50"
+                              />
+                            </label>
+                          </div>
+
+                          <p className="text-[9px] font-bold text-amber-700 dark:text-amber-300">
+                            يُقفل كهالك قص / بواقي ويُغلق المتبقي بدون إعادة للمخزن.
+                          </p>
+
+                          {!isReturnBlocked && !isCloseValid && (
+                            <p className="text-[9px] font-bold text-rose-600 dark:text-rose-400">
+                              الوزن يجب أن يكون أكبر من 0 ولا يتجاوز المتبقي المفتوح ({fmtQty(maxReturnable)} {unit}).
+                            </p>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => handleCloseSurplusDisposition(req, 'cutting_waste')}
+                            disabled={isReturnBlocked || !isCloseValid || !!returningSurplusReqId}
+                            className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-full bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-extrabold transition cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            <Scissors className="w-3 h-3" />
+                            <span>
+                              {isBusy
+                                ? 'جارٍ الإقفال...'
+                                : `إقفال ${fmtQty(closeWeight)} ${unit} كهالك / بواقي`}
+                            </span>
+                          </button>
+                        </>
+                      )}
                     </>
                   ) : (
                     <p className="text-[10px] font-bold text-slate-400 dark:text-[#8e918f]">
-                      🔒 إرجاع الفائض يتطلب صلاحية تعديل القص أو تعديل مخزن القماش.
+                      🔒 إرجاع أو إقفال المتبقي يتطلب صلاحية تعديل القص أو تعديل مخزن القماش.
                     </p>
+                  )}
+
+                  {/* Mini breakdown & undo list whenever closed_disposition_kg > 0 */}
+                  {closedDispositionKg > 0 && (
+                    <div className="pt-2 border-t border-slate-200/80 dark:border-[#3c4043] space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2 text-[10px] font-extrabold text-slate-700 dark:text-[#c4c7c5] tabular-nums">
+                        <span className="text-indigo-700 dark:text-[#8ab4f8]">
+                          تفاصيل/شرايط: {fmtQty(trimsDetailsKg)} {unit}
+                        </span>
+                        <span className="opacity-50">•</span>
+                        <span className="text-amber-700 dark:text-amber-300">
+                          هالك قص: {fmtQty(cuttingWasteKg)} {unit}
+                        </span>
+                      </div>
+
+                      {dispositions.length > 0 && (
+                        <div className="space-y-1">
+                          {dispositions.map((disp) => {
+                            const isTrim = disp.disposition_type === 'trims_details';
+                            const label = `${isTrim ? 'تفاصيل/شرايط' : 'هالك قص'} — ${fmtQty(disp.weight_kg)} ${unit}`;
+                            return (
+                              <div
+                                key={disp.id}
+                                className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-white/90 dark:bg-[#1e1f20] border border-slate-200/80 dark:border-[#3c4043] text-[10px]"
+                              >
+                                <div className="min-w-0 truncate">
+                                  <span
+                                    className={`font-black ${
+                                      isTrim
+                                        ? 'text-indigo-700 dark:text-[#8ab4f8]'
+                                        : 'text-amber-700 dark:text-amber-300'
+                                    }`}
+                                  >
+                                    {isTrim ? 'تفاصيل/شرايط' : 'هالك قص'}
+                                  </span>
+                                  <span className="mx-1 font-black text-slate-900 dark:text-[#e3e3e3] tabular-nums">
+                                    {fmtQty(disp.weight_kg)} {unit}
+                                  </span>
+                                  {disp.note && (
+                                    <span className="text-slate-500 dark:text-[#8e918f]">
+                                      • {disp.note}
+                                    </span>
+                                  )}
+                                </div>
+                                {canUndoDisposition && (
+                                  <button
+                                    type="button"
+                                    disabled={deletingDispositionId === disp.id}
+                                    onClick={() => handleDeleteDisposition(disp.id, label)}
+                                    title="إلغاء هذا الإقفال وإعادة فتح الرصيد"
+                                    className="p-1 rounded-md text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer shrink-0 disabled:opacity-40"
+                                  >
+                                    <Undo2 className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
               );

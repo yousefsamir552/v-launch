@@ -658,6 +658,8 @@ DEFAULT_ROLES_SEED = [
             'tasks_delegate': True,
             'material_anomaly_alerts': True,
             'material_anomaly_resolve': True,
+            'confirm_accessories_ready': True,
+            'fabric_cycle_count': True,
         }
     },
     {

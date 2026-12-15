@@ -27,6 +27,10 @@ export type QCPrintPreviewConfig =
       parts: ManualCountSheetPart[];
       inspectorName?: string;
       notes?: string;
+      printshopName?: string;
+      sewingWorkshopName?: string;
+      facilityLabel?: string;
+      facilityName?: string;
     }
   | {
       mode: 'worker_matrix';
@@ -41,6 +45,10 @@ export type QCPrintPreviewConfig =
       sizes: string[];
       parts: QCWorkerMatrixPart[];
       notes?: string;
+      printshopName?: string;
+      sewingWorkshopName?: string;
+      facilityLabel?: string;
+      facilityName?: string;
     };
 
 interface QCPrintPreviewModalProps {
@@ -184,6 +192,17 @@ export const QCPrintPreviewModal: React.FC<QCPrintPreviewModalProps> = ({ config
                     <span className="text-[10px] font-bold text-slate-500 block">القطع المشمولة بالورقة</span>
                     <strong className="text-xs font-black text-black">{partsSummary || '—'}</strong>
                   </div>
+
+                  {(config.facilityName || config.printshopName || config.sewingWorkshopName) && (
+                    <div className="rounded-xl bg-white border border-black p-2.5 space-y-0.5">
+                      <span className="text-[10px] font-bold text-slate-600 block">
+                        {config.facilityLabel || (config.printshopName ? 'المطبعة' : 'ورشة المكن')}
+                      </span>
+                      <strong className="text-xs font-black text-black">
+                        {config.facilityName || config.printshopName || config.sewingWorkshopName}
+                      </strong>
+                    </div>
+                  )}
 
                   <div className="rounded-xl bg-white border border-slate-200 p-2.5 space-y-1.5">
                     <span className="text-[10px] font-bold text-slate-500 block">

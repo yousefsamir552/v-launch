@@ -303,6 +303,15 @@ export const PERMISSION_DOMAIN_GROUPS: PermissionDomainGroup[] = [
         keywords: 'مخزن قماش اقمشة الوان رصيد'
       },
       {
+        kind: 'boolean',
+        permKey: 'fabric_cycle_count',
+        label: 'إجراء واعتماد الجرد الفعلي لمخزن القماش',
+        description: 'إدخال الأوزان الفعلية بالميزان وتسوية فروقات رصيد القماش وأرشفة تقارير الجرد',
+        keywords: 'جرد فعلي ميزان تسوية مخزن قماش عجز زيادة حساس',
+        sensitive: true,
+        tone: 'rose'
+      },
+      {
         kind: 'pair',
         sectionKey: 'accessories_warehouse',
         viewKey: 'accessories_warehouse_view',
@@ -310,6 +319,14 @@ export const PERMISSION_DOMAIN_GROUPS: PermissionDomainGroup[] = [
         label: 'مخزن الإكسسوارات',
         description: 'أصناف ومجموعات الإكسسوارات والصرف وتنبيهات الحد الأدنى',
         keywords: 'مخزن اكسسوارات مجموعات صرف'
+      },
+      {
+        kind: 'boolean',
+        permKey: 'confirm_accessories_ready',
+        label: 'تأكيد جاهزية إكسسوارات الموديل للمكن',
+        description: 'تأكيد جاهزية إكسسوارات الموديل قبل الدخول لقسم المكن (أو إلغاء التأكيد) وتلقي تنبيهات التجاوز',
+        keywords: 'تأكيد جاهزية اكسسوارات مكن بوابة خياطة',
+        tone: 'emerald'
       },
       {
         kind: 'pair',
@@ -835,7 +852,9 @@ const _EXHAUSTIVE_ROLE_PERMISSION_CHECK: Record<keyof RolePermissions, true> = {
   tasks_delegated: true,
   tasks_delegate: true,
   material_anomaly_alerts: true,
-  material_anomaly_resolve: true
+  material_anomaly_resolve: true,
+  confirm_accessories_ready: true,
+  fabric_cycle_count: true
 };
 
 export const ALL_MAPPED_PERMISSION_KEYS: (keyof RolePermissions)[] = PERMISSION_DOMAIN_GROUPS.flatMap(

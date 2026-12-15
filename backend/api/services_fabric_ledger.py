@@ -24,6 +24,8 @@ from django.utils import timezone
 from .audit_utils import log_action
 from .cache_version import bump_cache_version
 from .models_production import (
+    CUTTING_DISPOSITION_TYPE_LABELS,
+    CuttingFabricDisposition,
     CuttingRecord,
     ModelItem,
     ModelRequirement,
@@ -117,6 +119,10 @@ def _empty_ledger_entry(model_id: int, color_id: int) -> dict:
         'total_returned_kg': Decimal('0.000'),
         'total_defect_kg': Decimal('0.000'),
         'actual_cut_kg': Decimal('0.000'),
+        'trims_details_kg': Decimal('0.000'),
+        'cutting_waste_kg': Decimal('0.000'),
+        'closed_disposition_kg': Decimal('0.000'),
+        'dispositions': [],
         'has_cutting_spreads': False,
         'returnable_surplus_kg': Decimal('0.000'),
         'discrepancy_kg': Decimal('0.000'),
@@ -269,6 +275,50 @@ def compute_fabric_ledger_for_models(
                         spread_hits_by_key[(mid, cid)] += 1
                         break
 
+    # 3.5) Bulk query: CuttingFabricDisposition rows (ONE batched query, zero N+1)
+    trims_by_key = defaultdict(lambda: Decimal('0.000'))
+    waste_by_key = defaultdict(lambda: Decimal('0.000'))
+    dispositions_by_key = defaultdict(list)
+
+    disp_qs = (
+        CuttingFabricDisposition.objects.filter(model_id__in=clean_ids)
+        .order_by('-created_at', '-id')
+        .values(
+            'id',
+            'model_id',
+            'fabric_color_id',
+            'fabric_color__client_id',
+            'disposition_type',
+            'weight_kg',
+            'note',
+            'created_by',
+            'created_at',
+        )
+    )
+    for row in disp_qs:
+        mid = row['model_id']
+        cid = row['fabric_color_id']
+        if not mid or not cid:
+            continue
+        w = max(Decimal('0.000'), to_dec(row['weight_kg'], Decimal('0'), places=3))
+        dtype = str(row['disposition_type'] or '').strip()
+        if dtype == 'trims_details':
+            trims_by_key[(mid, cid)] = (trims_by_key[(mid, cid)] + w).quantize(Decimal('0.001'))
+        elif dtype == 'cutting_waste':
+            waste_by_key[(mid, cid)] = (waste_by_key[(mid, cid)] + w).quantize(Decimal('0.001'))
+        dispositions_by_key[(mid, cid)].append({
+            'id': row['id'],
+            'model_id': mid,
+            'fabric_color_id': row['fabric_color__client_id'] or str(cid),
+            'fabric_color_pk': cid,
+            'disposition_type': dtype,
+            'disposition_type_label': CUTTING_DISPOSITION_TYPE_LABELS.get(dtype, dtype),
+            'weight_kg': float(w),
+            'note': row['note'] or '',
+            'created_by': row['created_by'] or '',
+            'created_at': row['created_at'].isoformat() if row['created_at'] else '',
+        })
+
     # 4) Assemble final ledger dictionary
     all_keys = (
         set(planned_by_key.keys())
@@ -276,6 +326,7 @@ def compute_fabric_ledger_for_models(
         | set(returned_by_key.keys())
         | set(defect_by_key.keys())
         | set(cut_by_key.keys())
+        | set(dispositions_by_key.keys())
     )
     result = {}
     for key in all_keys:
@@ -287,7 +338,13 @@ def compute_fabric_ledger_for_models(
         raw_net = (deducted - returned - defect).quantize(Decimal('0.001'))
         actual_issued = max(Decimal('0.000'), raw_net).quantize(Decimal('0.001'))
         actual_cut = cut_by_key.get(key, Decimal('0.000'))
-        returnable_surplus = max(Decimal('0.000'), actual_issued - actual_cut).quantize(Decimal('0.001'))
+        trims_details = trims_by_key.get(key, Decimal('0.000'))
+        cutting_waste = waste_by_key.get(key, Decimal('0.000'))
+        closed_disposition = (trims_details + cutting_waste).quantize(Decimal('0.001'))
+        returnable_surplus = max(
+            Decimal('0.000'),
+            actual_issued - actual_cut - closed_disposition,
+        ).quantize(Decimal('0.001'))
         discrepancy = (planned - actual_issued).quantize(Decimal('0.001'))
         cut_minus_issued = (actual_cut - actual_issued).quantize(Decimal('0.001'))
 
@@ -301,6 +358,10 @@ def compute_fabric_ledger_for_models(
             'total_returned_kg': returned,
             'total_defect_kg': defect,
             'actual_cut_kg': actual_cut,
+            'trims_details_kg': trims_details,
+            'cutting_waste_kg': cutting_waste,
+            'closed_disposition_kg': closed_disposition,
+            'dispositions': list(dispositions_by_key.get(key, [])),
             'has_cutting_spreads': spread_hits_by_key.get(key, 0) > 0,
             'returnable_surplus_kg': returnable_surplus,
             'discrepancy_kg': discrepancy,

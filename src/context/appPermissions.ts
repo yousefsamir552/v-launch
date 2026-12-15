@@ -165,7 +165,9 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
         tasks_delegated: true,
         tasks_delegate: true,
         material_anomaly_alerts: true,
-        material_anomaly_resolve: true
+        material_anomaly_resolve: true,
+        confirm_accessories_ready: true,
+        fabric_cycle_count: true
       };
     }
 
@@ -532,6 +534,26 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
     );
   };
 
+  // تأكيد جاهزية إكسسوارات الموديل للمكن (confirm_accessories_ready / manage_permissions / Sudo)
+  const canConfirmAccessoriesReady = (): boolean => {
+    if (!currentUser) return false;
+    if (currentUser.username?.toLowerCase() === 'sudo' || currentUser.is_sudo) return true;
+    return (
+      hasSpecificPermission('manage_permissions') ||
+      hasSpecificPermission('confirm_accessories_ready')
+    );
+  };
+
+  // إجراء واعتماد الجرد الفعلي لمخزن القماش (fabric_cycle_count / manage_permissions / Sudo)
+  const canPerformFabricCycleCount = (): boolean => {
+    if (!currentUser) return false;
+    if (currentUser.username?.toLowerCase() === 'sudo' || currentUser.is_sudo) return true;
+    return (
+      hasSpecificPermission('manage_permissions') ||
+      hasSpecificPermission('fabric_cycle_count')
+    );
+  };
+
   const canAccessSettings = (): boolean => {
     // كل مستخدم مسجّل الدخول يمكنه الوصول لشاشة الإعدادات لتخصيص إعدادات الإشعارات والأصوات الشخصية،
     // بينما تبقى جميع التبويبات الإدارية داخل SettingsView محمية بصلاحياتها المخصصة.
@@ -800,6 +822,8 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
     canViewModelCostingProfitability,
     canViewMaterialAnomalies,
     canResolveMaterialAnomalies,
+    canConfirmAccessoriesReady,
+    canPerformFabricCycleCount,
     currentUserRank,
     visibleRankLevels,
     visibleRankOptions,

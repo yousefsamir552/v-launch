@@ -23,6 +23,8 @@ from .models import (
     MATERIAL_ANOMALY_ALERTS_PERM_KEY,
     MATERIAL_ANOMALY_RESOLVE_PERM_KEY,
     MATERIAL_ANOMALY_PERM_KEYS,
+    CONFIRM_ACCESSORIES_READY_PERM_KEY,
+    FABRIC_CYCLE_COUNT_PERM_KEY,
 )
 
 
@@ -134,6 +136,28 @@ def can_resolve_material_anomalies(profile) -> bool:
         return True
     has_perm = getattr(profile, 'has_perm', None)
     return bool(callable(has_perm) and has_perm(MATERIAL_ANOMALY_RESOLVE_PERM_KEY))
+
+
+def can_confirm_accessories_ready(profile) -> bool:
+    """صلاحية تأكيد جاهزية إكسسوارات الموديل للمكن (confirm_accessories_ready / manage_permissions / Sudo)."""
+    profile = _unwrap_profile(profile)
+    if profile is None:
+        return False
+    if _is_sudo_or_admin_profile(profile):
+        return True
+    has_perm = getattr(profile, 'has_perm', None)
+    return bool(callable(has_perm) and has_perm(CONFIRM_ACCESSORIES_READY_PERM_KEY))
+
+
+def can_perform_fabric_cycle_count(profile) -> bool:
+    """صلاحية إجراء واعتماد الجرد الفعلي لمخزن القماش (fabric_cycle_count / manage_permissions / Sudo)."""
+    profile = _unwrap_profile(profile)
+    if profile is None:
+        return False
+    if _is_sudo_or_admin_profile(profile):
+        return True
+    has_perm = getattr(profile, 'has_perm', None)
+    return bool(callable(has_perm) and has_perm(FABRIC_CYCLE_COUNT_PERM_KEY))
 
 
 def can_view_model_costing_profitability(profile) -> bool:
@@ -248,6 +272,30 @@ class CanResolveMaterialAnomalies(permissions.BasePermission):
             return False
         request.user_profile = profile
         return can_resolve_material_anomalies(profile)
+
+
+class CanConfirmAccessoriesReady(permissions.BasePermission):
+    """يتحقق من صلاحية تأكيد جاهزية إكسسوارات الموديل للمكن (confirm_accessories_ready)."""
+    message = 'ليس لديك صلاحية تأكيد جاهزية إكسسوارات الموديل للمكن (confirm_accessories_ready).'
+
+    def has_permission(self, request, view):
+        profile = resolve_profile_from_request(request)
+        if profile is None:
+            return False
+        request.user_profile = profile
+        return can_confirm_accessories_ready(profile)
+
+
+class CanPerformFabricCycleCount(permissions.BasePermission):
+    """يتحقق من صلاحية إجراء واعتماد الجرد الفعلي لمخزن القماش (fabric_cycle_count)."""
+    message = 'ليس لديك صلاحية إجراء أو عرض الجرد الفعلي لمخزن القماش (fabric_cycle_count).'
+
+    def has_permission(self, request, view):
+        profile = resolve_profile_from_request(request)
+        if profile is None:
+            return False
+        request.user_profile = profile
+        return can_perform_fabric_cycle_count(profile)
 
 
 class CanViewModelCostingProfitability(permissions.BasePermission):

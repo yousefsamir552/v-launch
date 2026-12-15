@@ -43,6 +43,15 @@ import {
 } from '../utils/printShared';
 import { SortBySelect, compareNatural, toTimestamp } from './SortBySelect';
 import {
+  AdvancedFilterFunnelButton,
+  AdvancedFilterFunnelPanel,
+  AdvancedFunnelFilterState,
+  EMPTY_ADVANCED_FUNNEL_STATE,
+  countActiveAdvancedFilters,
+  matchesAdvancedFunnelFilter
+} from './AdvancedFilterFunnel';
+import { buildPieceFilterOptions } from './OperationsLogFilterBar';
+import {
   ModelRoutingCompactCardStrip,
   ModelRoutingTrackerModal
 } from './ModelRoutingLiveTrackerSection';
@@ -300,6 +309,7 @@ interface ModelReadinessViewProps {
 export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, onNavigate }) => {
   const {
     models,
+    factories,
     sizeDefs,
     cuttingRecords,
     qcRecords,
@@ -317,12 +327,15 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
     hasPermission,
     hasAssemblyPackagingAccess,
     canViewPreviousModels,
+    canConfirmAccessoriesReady,
+    toggleModelAccessoriesReady,
     globalSettings,
     logAction,
     addFlashMessage
   } = useApp();
 
   const canSeePrevious = canViewPreviousModels();
+  const allowConfirmAccessories = canConfirmAccessoriesReady();
   const cfg = STAGE_CONFIGS[stage];
   const StageIcon = cfg.icon;
 
@@ -336,6 +349,11 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
   const [sizeCategoryFilter, setSizeCategoryFilter] = useState<string>('all');
   const [issuesOnly, setIssuesOnly] = useState<boolean>(false);
   const [photoCardFilter, setPhotoCardFilter] = useState<PhotoCardFilter>('all');
+  const [funnelOpen, setFunnelOpen] = useState<boolean>(false);
+  const [funnelFilter, setFunnelFilter] = useState<AdvancedFunnelFilterState>(
+    EMPTY_ADVANCED_FUNNEL_STATE
+  );
+  const [togglingAccModelId, setTogglingAccModelId] = useState<string | null>(null);
   const [routingTrackerModel, setRoutingTrackerModel] = useState<DesignModel | null>(null);
 
   useEffect(() => {
@@ -948,6 +966,49 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
 
   const bucketItems = indexed[effectiveBucket];
 
+  const getReadinessModelFacilities = (item: ReadinessCardItem): string[] => {
+    const names = new Set<string>(item.activeVendors.map((v: string) => String(v || '').trim()).filter(Boolean));
+    const mId = item.model.id;
+    printDispatches
+      .filter((d) => d.model_id === mId && d.shop_name)
+      .forEach((d) => names.add(String(d.shop_name || '').trim()));
+    sewingDispatches
+      .filter((d) => d.model_id === mId && d.workshop_name)
+      .forEach((d) => names.add(String(d.workshop_name || '').trim()));
+    finishingRecords
+      .filter((r) => r.model_id === mId && r.vendor_name)
+      .forEach((r) => names.add(String(r.vendor_name || '').trim()));
+    assemblyStageRecords
+      .filter((r) => r.model_id === mId && r.vendor_name)
+      .forEach((r) => names.add(String(r.vendor_name || '').trim()));
+    if (item.model.print_house_name) names.add(item.model.print_house_name.trim());
+    if (item.model.sewing_workshop) names.add(item.model.sewing_workshop.trim());
+    return Array.from(names).filter(Boolean);
+  };
+
+  const readinessFacilityOptions = useMemo(() => {
+    const names = new Set<string>();
+    bucketItems.forEach((item) => getReadinessModelFacilities(item).forEach((n) => names.add(n)));
+    return Array.from(names).sort((a, b) => a.localeCompare(b, 'ar'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bucketItems, printDispatches, sewingDispatches, finishingRecords, assemblyStageRecords]);
+
+  const readinessPieceOptions = useMemo(
+    () =>
+      buildPieceFilterOptions(
+        bucketItems.flatMap((item) => [
+          ...(item.model.routing_groups || []).map((g) => g.name),
+          ...(item.model.routing_pieces || []).map((p) => p.name)
+        ])
+      ),
+    [bucketItems]
+  );
+
+  const readinessModelTypes = useMemo(
+    () => Array.from(new Set(bucketItems.map((i) => i.model.model_type || '').filter(Boolean))),
+    [bucketItems]
+  );
+
   // Apply Search, Smart Filters & Sort By
   const filteredItems = useMemo(() => {
     const q = toLatinDigits(searchQuery).trim().toLowerCase();
@@ -964,6 +1025,20 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
       if (
         photoCardFilter === 'both_done' &&
         !(item.photoStatus === 'done' && item.cardStatus === 'done')
+      ) {
+        return false;
+      }
+      const itemPieces = [
+        ...item.parts.flatMap((p) => [p, getPartLabel(p)]),
+        ...(item.model.routing_groups || []).map((g) => g.name),
+        ...(item.model.routing_pieces || []).map((p) => p.name)
+      ];
+      if (
+        !matchesAdvancedFunnelFilter(funnelFilter, {
+          model: item.model,
+          facilityNames: getReadinessModelFacilities(item),
+          pieceValues: itemPieces
+        })
       ) {
         return false;
       }
@@ -987,7 +1062,8 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
       if (sortBy === 'oldest') return toTimestamp(a.model.created_at) - toTimestamp(b.model.created_at);
       return compareNatural(a.model.model_code, b.model.model_code);
     });
-  }, [bucketItems, searchQuery, genderFilter, sizeCategoryFilter, issuesOnly, photoCardFilter, sortBy]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bucketItems, searchQuery, genderFilter, sizeCategoryFilter, issuesOnly, photoCardFilter, sortBy, funnelFilter, printDispatches, sewingDispatches, finishingRecords, assemblyStageRecords]);
 
   // Dynamic KPIs for current tab & filters
   const kpis = useMemo(() => {
@@ -1458,12 +1534,25 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
     });
   };
 
+  const advancedFilterCount = countActiveAdvancedFilters(funnelFilter);
+
   const hasActiveFilters =
     searchQuery.trim() !== '' ||
     genderFilter !== 'all' ||
     sizeCategoryFilter !== 'all' ||
     issuesOnly ||
-    photoCardFilter !== 'all';
+    photoCardFilter !== 'all' ||
+    advancedFilterCount > 0;
+
+  const handleQuickToggleAccessoriesReady = async (m: DesignModel) => {
+    if (!allowConfirmAccessories || togglingAccModelId === m.id) return;
+    setTogglingAccModelId(m.id);
+    try {
+      await toggleModelAccessoriesReady(m.id, !m.accessories_ready_for_sewing);
+    } finally {
+      setTogglingAccModelId(null);
+    }
+  };
 
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
@@ -1760,6 +1849,12 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
               <span>بها عيوب / عجز</span>
             </button>
 
+            <AdvancedFilterFunnelButton
+              open={funnelOpen}
+              onToggle={() => setFunnelOpen((v) => !v)}
+              activeCount={advancedFilterCount}
+            />
+
             {hasActiveFilters && (
               <button
                 type="button"
@@ -1769,6 +1864,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                   setSizeCategoryFilter('all');
                   setIssuesOnly(false);
                   setPhotoCardFilter('all');
+                  setFunnelFilter(EMPTY_ADVANCED_FUNNEL_STATE);
                 }}
                 className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer shrink-0"
               >
@@ -1776,6 +1872,17 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
               </button>
             )}
           </div>
+
+          <AdvancedFilterFunnelPanel
+            open={funnelOpen}
+            value={funnelFilter}
+            onChange={setFunnelFilter}
+            facilityLabel="الورشة / المطبعة"
+            facilityOptions={readinessFacilityOptions}
+            pieceOptions={readinessPieceOptions}
+            factories={factories}
+            modelTypes={readinessModelTypes}
+          />
         </div>
       </div>
 
@@ -1945,6 +2052,62 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                         : 'لم يتصور'}
                     </span>
                   </span>
+
+                  {/* Quick Accessories Readiness Status / Toggle Pill */}
+                  {allowConfirmAccessories ? (
+                    <button
+                      type="button"
+                      disabled={togglingAccModelId === model.id}
+                      onClick={() => void handleQuickToggleAccessoriesReady(model)}
+                      title={
+                        model.accessories_ready_for_sewing
+                          ? `تم تأكيد جاهزية الإكسسوارات للمكن${model.accessories_ready_confirmed_by ? ` بواسطة ${model.accessories_ready_confirmed_by}` : ''} — اضغط لإلغاء التأكيد`
+                          : 'اضغط لتأكيد جاهزية إكسسوارات الموديل للمكن'
+                      }
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-black transition cursor-pointer disabled:opacity-60 ${
+                        model.accessories_ready_for_sewing
+                          ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700/70 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
+                          : model.entered_sewing_without_accessories_confirmation
+                          ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border-amber-400 dark:border-amber-600/80 hover:bg-amber-200/70'
+                          : 'bg-amber-50 dark:bg-[#28292c] text-amber-800 dark:text-amber-300 border-amber-200 dark:border-[#3c4043] hover:bg-amber-100 dark:hover:bg-[#333539]'
+                      }`}
+                    >
+                      {model.accessories_ready_for_sewing ? (
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                      ) : (
+                        <Clock className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {togglingAccModelId === model.id
+                          ? 'جاري التحديث...'
+                          : model.accessories_ready_for_sewing
+                          ? 'إكسسوار جاهز ✓'
+                          : 'إكسسوار غير مؤكد'}
+                      </span>
+                    </button>
+                  ) : (
+                    <span
+                      title={
+                        model.accessories_ready_for_sewing
+                          ? `تم تأكيد جاهزية الإكسسوارات للمكن${model.accessories_ready_confirmed_by ? ` بواسطة ${model.accessories_ready_confirmed_by}` : ''}`
+                          : 'بانتظار تأكيد جاهزية الإكسسوارات للمكن'
+                      }
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-black ${
+                        model.accessories_ready_for_sewing
+                          ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+                          : 'bg-amber-50 dark:bg-[#28292c] text-amber-800 dark:text-amber-300 border-amber-200 dark:border-[#3c4043]'
+                      }`}
+                    >
+                      {model.accessories_ready_for_sewing ? (
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                      ) : (
+                        <Clock className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {model.accessories_ready_for_sewing ? 'إكسسوار جاهز ✓' : 'إكسسوار غير مؤكد'}
+                      </span>
+                    </span>
+                  )}
 
                   <span
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-bold ${

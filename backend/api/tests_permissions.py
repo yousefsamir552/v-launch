@@ -503,6 +503,8 @@ class DepartmentPriceIsolationTests(PermissionTestBase):
                 'piece_type': 'shirt', 'cost_per_piece': 7,
             },
         )
+        self.model.accessories_ready_for_sewing = True
+        self.model.save(update_fields=['accessories_ready_for_sewing'])
         view.request = request
         view.kwargs = {'pk': str(self.model.pk)}
         response = view.dispatch_to_sewing(request, pk=str(self.model.pk))

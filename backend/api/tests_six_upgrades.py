@@ -158,6 +158,7 @@ class SixUpgradesBackendTests(TestCase):
             total_cut_pieces=100,
             cut_shirt_pieces=100,
             cut_pants_pieces=100,
+            accessories_ready_for_sewing=True,
         )
 
         # بدون allow_over_limit -> مرفوض (400)

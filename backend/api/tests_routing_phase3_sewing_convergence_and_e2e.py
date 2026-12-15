@@ -175,6 +175,7 @@ class DynamicModelRoutingPhase3E2ETests(TestCase):
             status='في القص',
             target_cut_quantity=100,
             garment_composition='single_piece',
+            accessories_ready_for_sewing=True,
             garment_parts=['shirt'],
         )
         save_model_routing(
@@ -703,6 +704,7 @@ class DynamicModelRoutingPhase3E2ETests(TestCase):
             status='في القص',
             target_cut_quantity=60,
             garment_composition='single_piece',
+            accessories_ready_for_sewing=True,
             garment_parts=['pants'],
         )
         save_model_routing(
@@ -793,6 +795,7 @@ class DynamicModelRoutingPhase3E2ETests(TestCase):
             status='في قسم المكن',
             target_cut_quantity=80,
             total_cut_pieces=80,
+            accessories_ready_for_sewing=True,
             cut_shirt_pieces=80,
             cut_pants_pieces=80,
             garment_composition='two_pieces',

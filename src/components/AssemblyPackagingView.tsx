@@ -43,6 +43,22 @@ import {
   WorkshopEvaluationTarget,
   createInitialEvaluationDraft
 } from './WorkshopEvaluationModal';
+import {
+  EMPTY_OPERATIONS_LOG_FILTER,
+  OperationsLogFilterBar,
+  OperationsLogFilterState,
+  buildFacilityOptionsWithCounts,
+  buildPieceFilterOptions,
+  matchesOperationsLogFilter
+} from './OperationsLogFilterBar';
+import {
+  AdvancedFilterFunnelButton,
+  AdvancedFilterFunnelPanel,
+  AdvancedFunnelFilterState,
+  EMPTY_ADVANCED_FUNNEL_STATE,
+  countActiveAdvancedFilters,
+  matchesAdvancedFunnelFilter
+} from './AdvancedFilterFunnel';
 
 type AssemblySortKey = 'code_asc' | 'code_desc' | 'qty_desc' | 'qty_asc' | 'newest' | 'oldest';
 
@@ -1732,6 +1748,9 @@ export const AssemblyPackagingView: React.FC<AssemblyPackagingViewProps> = ({
 }) => {
   const {
     models,
+    factories,
+    workshops,
+    sewingDispatches,
     packagingRequirements,
     finishingRecords,
     assemblyStageRecords,
@@ -1747,6 +1766,13 @@ export const AssemblyPackagingView: React.FC<AssemblyPackagingViewProps> = ({
   const pageMeta = STAGE_PAGE_META[fixedTab];
   const [searchTerm, setSearchTerm] = useState('');
   const [sortBy, setSortBy] = useState<AssemblySortKey>('code_asc');
+  const [funnelOpen, setFunnelOpen] = useState(false);
+  const [funnelFilter, setFunnelFilter] = useState<AdvancedFunnelFilterState>(
+    EMPTY_ADVANCED_FUNNEL_STATE
+  );
+  const [opsLogFilter, setOpsLogFilter] = useState<OperationsLogFilterState>(
+    EMPTY_OPERATIONS_LOG_FILTER
+  );
   const [showCompleted, setShowCompleted] = useState(false);
   const [deepLinkCompletedOverride, setDeepLinkCompletedOverride] = useState(false);
   const effectiveShowCompleted =
@@ -1763,15 +1789,111 @@ export const AssemblyPackagingView: React.FC<AssemblyPackagingViewProps> = ({
     );
   }, [models, finishingRecords, assemblyStageRecords]);
 
+  const getModelTabFacilities = (model: DesignModel): string[] => {
+    const names: string[] = [];
+    if (activeTab === 'finishing') {
+      finishingRecords
+        .filter((r) => r.model_id === model.id)
+        .forEach((r) => {
+          if (r.vendor_name) names.push(r.vendor_name.trim());
+        });
+    } else {
+      assemblyStageRecords
+        .filter((r) => r.model_id === model.id && r.stage === activeTab)
+        .forEach((r) => {
+          if (r.vendor_name) names.push(r.vendor_name.trim());
+        });
+    }
+    if (names.length === 0) {
+      sewingDispatches
+        .filter((d) => d.model_id === model.id)
+        .forEach((d) => {
+          if (d.workshop_name) names.push(d.workshop_name.trim());
+        });
+      if (model.sewing_workshop) names.push(model.sewing_workshop.trim());
+    }
+    return Array.from(new Set(names.filter(Boolean)));
+  };
+
+  const getModelTabStartDate = (model: DesignModel): string | null => {
+    if (activeTab === 'finishing') {
+      const recs = finishingRecords.filter((r) => r.model_id === model.id && r.entry_date);
+      const open = recs.find((r) => !r.is_received);
+      return (open || recs[0])?.entry_date || model.created_at || null;
+    }
+    const recs = assemblyStageRecords.filter(
+      (r) => r.model_id === model.id && r.stage === activeTab && r.entry_date
+    );
+    const open = recs.find((r) => !r.is_completed);
+    return (open || recs[0])?.entry_date || model.created_at || null;
+  };
+
+  const getModelPieceLabels = (model: DesignModel): string[] => {
+    const labels: string[] = [];
+    modelParts(model).forEach((p) => {
+      labels.push(p, getPartLabel(p));
+    });
+    (model.routing_groups || []).forEach((g) => {
+      if (g.name) labels.push(g.name);
+    });
+    (model.routing_pieces || []).forEach((p) => {
+      if (p.name) labels.push(p.name);
+    });
+    return Array.from(new Set(labels.filter(Boolean)));
+  };
+
+  const assemblyFunnelFacilityOptions = useMemo(() => {
+    const names = new Set<string>();
+    eligibleModels.forEach((m) => getModelTabFacilities(m).forEach((n) => names.add(n)));
+    workshops
+      .filter((w) => {
+        const types = Array.isArray(w.workshop_type) ? w.workshop_type : [];
+        return types.length === 0 || types.includes(activeTab as WorkshopType);
+      })
+      .forEach((w) => {
+        if (w.name) names.add(w.name.trim());
+      });
+    return Array.from(names).filter(Boolean).sort((a, b) => a.localeCompare(b, 'ar'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eligibleModels, finishingRecords, assemblyStageRecords, sewingDispatches, workshops, activeTab]);
+
+  const assemblyPieceOptions = useMemo(
+    () =>
+      buildPieceFilterOptions(
+        eligibleModels.flatMap((m) => [
+          ...(m.routing_groups || []).map((g) => g.name),
+          ...(m.routing_pieces || []).map((p) => p.name)
+        ])
+      ),
+    [eligibleModels]
+  );
+
+  const assemblyModelTypes = useMemo(
+    () => Array.from(new Set(eligibleModels.map((m) => m.model_type || '').filter(Boolean))),
+    [eligibleModels]
+  );
+
   const visibleModels = useMemo(() => {
     const term = toLatinDigits(searchTerm).trim().toLowerCase();
-    if (!term) return eligibleModels;
-    return eligibleModels.filter(
-      (model) =>
+    return eligibleModels.filter((model) => {
+      if (
+        !matchesAdvancedFunnelFilter(funnelFilter, {
+          model,
+          facilityNames: getModelTabFacilities(model),
+          pieceValues: getModelPieceLabels(model)
+        })
+      ) {
+        return false;
+      }
+      if (!term) return true;
+      return (
         model.model_code.toLowerCase().includes(term) ||
-        (model.model_type || '').toLowerCase().includes(term)
-    );
-  }, [eligibleModels, searchTerm]);
+        (model.model_type || '').toLowerCase().includes(term) ||
+        getModelTabFacilities(model).some((f) => f.toLowerCase().includes(term))
+      );
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eligibleModels, searchTerm, funnelFilter, finishingRecords, assemblyStageRecords, sewingDispatches, activeTab]);
 
   /** كل القطع وصلت إلى المرحلة المطلوبة أو تجاوزتها. */
   const allPartsAtOrBeyond = (model: DesignModel, stage: PartStage) => {
@@ -1875,6 +1997,45 @@ export const AssemblyPackagingView: React.FC<AssemblyPackagingViewProps> = ({
     models
   ]);
 
+  const opsAssemblyFacilityOptions = useMemo(
+    () =>
+      buildFacilityOptionsWithCounts(
+        sortedModels.flatMap((m) => getModelTabFacilities(m))
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sortedModels, finishingRecords, assemblyStageRecords, sewingDispatches, activeTab]
+  );
+
+  const opsFilteredModels = useMemo(
+    () =>
+      sortedModels.filter((model) => {
+        const facs = getModelTabFacilities(model);
+        const pieces = getModelPieceLabels(model);
+        const matchesFacilityOrAll =
+          opsLogFilter.facility === 'all' ||
+          facs.some((f) => f.toLowerCase() === opsLogFilter.facility.trim().toLowerCase());
+        if (!matchesFacilityOrAll) return false;
+        return matchesOperationsLogFilter(
+          { ...opsLogFilter, facility: 'all' },
+          {
+            searchTexts: [model.model_code, model.model_type, ...facs, ...pieces],
+            pieceValues: pieces,
+            startDate: getModelTabStartDate(model),
+            factoryId: model.factory_id || model.factory || null
+          }
+        );
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sortedModels, opsLogFilter, finishingRecords, assemblyStageRecords, sewingDispatches, activeTab]
+  );
+
+  const tabFacilityLabel =
+    activeTab === 'finishing'
+      ? 'ورشة التشطيب'
+      : activeTab === 'ironing'
+      ? 'ورشة المكواة'
+      : 'ورشة التغليف';
+
   return (
     <div className="max-w-7xl mx-auto space-y-5 min-w-0 overflow-x-hidden">
       {/* Header */}
@@ -1909,8 +2070,8 @@ export const AssemblyPackagingView: React.FC<AssemblyPackagingViewProps> = ({
         </div>
       </div>
 
-      {/* Search + Sort + Previous Models (No internal stage-switching tabs) */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+      {/* Search + Sort + Funnel + Previous Models (No internal stage-switching tabs) */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative flex-grow min-w-[200px]">
             <Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3" />
@@ -1918,7 +2079,7 @@ export const AssemblyPackagingView: React.FC<AssemblyPackagingViewProps> = ({
               type="text"
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
-              placeholder="بحث بكود الموديل أو النوع..."
+              placeholder="بحث بكود الموديل أو النوع أو الورشة..."
               className="w-full ps-9 pe-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
             />
           </div>
@@ -1927,6 +2088,11 @@ export const AssemblyPackagingView: React.FC<AssemblyPackagingViewProps> = ({
             onChange={(v) => setSortBy(v as AssemblySortKey)}
             options={ASSEMBLY_SORT_OPTIONS}
           />
+          <AdvancedFilterFunnelButton
+            open={funnelOpen}
+            onToggle={() => setFunnelOpen((v) => !v)}
+            activeCount={countActiveAdvancedFilters(funnelFilter)}
+          />
           <CompletedModelsToggle
             enabled={effectiveShowCompleted}
             count={completedCountForTab(activeTab)}
@@ -1934,22 +2100,57 @@ export const AssemblyPackagingView: React.FC<AssemblyPackagingViewProps> = ({
             tone="orange"
           />
         </div>
+        <AdvancedFilterFunnelPanel
+          open={funnelOpen}
+          value={funnelFilter}
+          onChange={setFunnelFilter}
+          facilityLabel={tabFacilityLabel}
+          facilityOptions={assemblyFunnelFacilityOptions}
+          pieceOptions={assemblyPieceOptions}
+          factories={factories}
+          modelTypes={assemblyModelTypes}
+        />
+      </div>
+
+      {/* Active Operations Log Instant Filter Bar */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+          <h3 className="text-sm font-black text-slate-800 dark:text-[#e3e3e3]">
+            {effectiveShowCompleted
+              ? `سجل التشغيلات المنتهية — ${pageMeta.title}`
+              : `سجل التشغيلات والموديلات النشطة — ${pageMeta.title}`}
+          </h3>
+          <span className="text-xs font-bold text-slate-500 dark:text-[#9aa0a6]">
+            المعروض: {toLatinDigits(opsFilteredModels.length)} من {toLatinDigits(sortedModels.length)}
+          </span>
+        </div>
+        <OperationsLogFilterBar
+          value={opsLogFilter}
+          onChange={setOpsLogFilter}
+          totalCount={sortedModels.length}
+          filteredCount={opsFilteredModels.length}
+          facilityMode="workshop"
+          facilityOptions={opsAssemblyFacilityOptions}
+          pieceOptions={assemblyPieceOptions}
+          factories={factories}
+          placeholder="تصفية سريعة بكود الموديل أو الورشة أو القطعة..."
+        />
       </div>
 
       {/* Cards grid */}
-      {sortedModels.length === 0 ? (
+      {opsFilteredModels.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center shadow-sm">
           <Package className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
           <p className="text-sm font-black text-slate-700 dark:text-slate-200">
-            لا توجد موديلات في قسم الأسمبلي والأمبالاج
+            لا توجد موديلات مطابقة في {pageMeta.title}
           </p>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-1">
-            تظهر الموديلات هنا بعد اكتمال العد والفرز بعد المكن.
+            تظهر الموديلات هنا بعد اكتمال العد والفرز بعد المكن أو عدّل خيارات التصفية.
           </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {sortedModels.map((model) => {
+          {opsFilteredModels.map((model) => {
             const ended = isDoneForTab(model, activeTab);
             // منع أي إجراء تحويل مسبق على موديل منتهٍ من هذا التبويب.
             const effectiveCanEdit = canEdit && !ended;

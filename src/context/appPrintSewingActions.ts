@@ -94,6 +94,25 @@ export const buildPrintSewingActions = (ctx: AppInternalContext) => {
     notes?: string;
     clientId?: string;
     allowOverLimit?: boolean;
+    overrideAccessoriesGate?: boolean;
+    confirmModelCode?: string;
+    overrideReason?: string;
+    onAccessoriesGateBlocked?: (payload: {
+      code: string;
+      detail: string;
+      model_id: number | string;
+      model_ext_id?: string;
+      model_code: string;
+      accessories_summary: Array<{
+        name: string;
+        code?: string;
+        unit?: string;
+        target_type?: string;
+        required: number;
+        issued: number;
+        is_issued: boolean;
+      }>;
+    }) => void;
   }): Promise<boolean> => {
     const targetModel = models.find((m) => m.id === data.modelId);
     const dispId = data.clientId || makeIdempotentRequestId('disp');
@@ -362,6 +381,25 @@ export const buildPrintSewingActions = (ctx: AppInternalContext) => {
     notes?: string;
     clientId?: string;
     allowOverLimit?: boolean;
+    overrideAccessoriesGate?: boolean;
+    confirmModelCode?: string;
+    overrideReason?: string;
+    onAccessoriesGateBlocked?: (payload: {
+      code: string;
+      detail: string;
+      model_id: number | string;
+      model_ext_id?: string;
+      model_code: string;
+      accessories_summary: Array<{
+        name: string;
+        code?: string;
+        unit?: string;
+        target_type?: string;
+        required: number;
+        issued: number;
+        is_issued: boolean;
+      }>;
+    }) => void;
   }): Promise<boolean> => {
     const targetModel = models.find((m) => m.id === data.modelId);
     const resolvedType = data.pieceType || 'shirt';
@@ -436,7 +474,14 @@ export const buildPrintSewingActions = (ctx: AppInternalContext) => {
         user_name: currentUser?.real_name || 'مسؤول خطوط الخياطة',
         // حقول السعر تُرسل فقط عند امتلاك edit_sewing_prices (الباك إند يرفض غير المصرح).
         ...(canSetPrice ? { cost_per_piece: piecePrice, total_cost: totalPrice } : {}),
-        ...(data.allowOverLimit ? { allow_over_limit: true } : {})
+        ...(data.allowOverLimit ? { allow_over_limit: true } : {}),
+        ...(data.overrideAccessoriesGate
+          ? {
+              override_accessories_gate: true,
+              confirm_model_code: data.confirmModelCode || '',
+              override_reason: data.overrideReason || ''
+            }
+          : {})
       })
       .then((saved) => {
         setSewingDispatches((prev) => prev.map((d) => (d.id === dispId ? saved : d)));
@@ -449,7 +494,19 @@ export const buildPrintSewingActions = (ctx: AppInternalContext) => {
         return true;
       })
       .catch((err) => {
+        setSewingDispatches((prev) => prev.filter((d) => d.id !== dispId));
         refreshState();
+        if (err?.status === 409 && err?.data?.code === 'accessories_not_ready') {
+          if (data.onAccessoriesGateBlocked) {
+            data.onAccessoriesGateBlocked(err.data);
+          } else {
+            addFlashMessage(
+              err.data?.detail || 'لم يتم تأكيد جاهزية إكسسوارات هذا الموديل للمكن بعد.',
+              'warning'
+            );
+          }
+          return false;
+        }
         addFlashMessage(err.message || 'فشل تسجيل خروج الخياطة في الباك إند', 'danger');
         return false;
       });

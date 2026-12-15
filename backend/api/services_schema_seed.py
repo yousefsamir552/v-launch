@@ -106,6 +106,22 @@ def ensure_schema_columns():
                 # نظام خط سير الموديل الديناميكي — الموديلات القائمة تبقى على 'legacy' دون أي تأثير.
                 if 'routing_mode' not in cols:
                     cursor.execute("ALTER TABLE api_modelitem ADD COLUMN routing_mode varchar(20) NOT NULL DEFAULT 'legacy';")
+                # Manual Accessories Readiness Confirmation & Sewing Entry Soft-Gate (0066)
+                dt_col_type = 'timestamp with time zone' if connection.vendor == 'postgresql' else 'datetime'
+                if 'accessories_ready_for_sewing' not in cols:
+                    cursor.execute('ALTER TABLE api_modelitem ADD COLUMN accessories_ready_for_sewing boolean NOT NULL DEFAULT false;')
+                if 'accessories_ready_confirmed_by' not in cols:
+                    cursor.execute("ALTER TABLE api_modelitem ADD COLUMN accessories_ready_confirmed_by varchar(150) NOT NULL DEFAULT '';")
+                if 'accessories_ready_confirmed_at' not in cols:
+                    cursor.execute(f'ALTER TABLE api_modelitem ADD COLUMN accessories_ready_confirmed_at {dt_col_type} NULL;')
+                if 'entered_sewing_without_accessories_confirmation' not in cols:
+                    cursor.execute('ALTER TABLE api_modelitem ADD COLUMN entered_sewing_without_accessories_confirmation boolean NOT NULL DEFAULT false;')
+                if 'sewing_accessories_override_by' not in cols:
+                    cursor.execute("ALTER TABLE api_modelitem ADD COLUMN sewing_accessories_override_by varchar(150) NOT NULL DEFAULT '';")
+                if 'sewing_accessories_override_at' not in cols:
+                    cursor.execute(f'ALTER TABLE api_modelitem ADD COLUMN sewing_accessories_override_at {dt_col_type} NULL;')
+                if 'sewing_accessories_override_reason' not in cols:
+                    cursor.execute("ALTER TABLE api_modelitem ADD COLUMN sewing_accessories_override_reason text NOT NULL DEFAULT '';")
 
             if 'api_cuttingrecord' in table_names:
                 cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_cuttingrecord')]
@@ -1279,6 +1295,74 @@ def ensure_schema_columns():
                     'ON api_materialanomalyevent (occurred_at);'
                 )
                 table_names.append('api_materialanomalyevent')
+
+            # 0067: إقفال متبقي القص (CuttingFabricDisposition) والجرد الفعلي للميزان (FabricCycleCount)
+            if 'api_cuttingfabricdisposition' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_cuttingfabricdisposition (
+                        id {pk_def},
+                        model_id {fk_type} NOT NULL REFERENCES api_modelitem(id) ON DELETE CASCADE,
+                        fabric_color_id {fk_type} NOT NULL REFERENCES api_fabriccolor(id) ON DELETE RESTRICT,
+                        disposition_type varchar(32) NOT NULL,
+                        weight_kg numeric(10,3) NOT NULL DEFAULT 0.000,
+                        note text NOT NULL DEFAULT '',
+                        created_by varchar(150) NOT NULL DEFAULT '',
+                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                ''')
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_cuttingfabricdisposition_model_idx '
+                    'ON api_cuttingfabricdisposition (model_id);'
+                )
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_cuttingfabricdisposition_color_idx '
+                    'ON api_cuttingfabricdisposition (fabric_color_id);'
+                )
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_cuttingfabricdisposition_type_idx '
+                    'ON api_cuttingfabricdisposition (disposition_type);'
+                )
+                table_names.append('api_cuttingfabricdisposition')
+
+            if 'api_fabriccyclecountsession' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_fabriccyclecountsession (
+                        id {pk_def},
+                        title varchar(200) NOT NULL,
+                        note text NOT NULL DEFAULT '',
+                        total_items_counted integer NOT NULL DEFAULT 0,
+                        items_with_variance integer NOT NULL DEFAULT 0,
+                        total_shortage_kg numeric(12,3) NOT NULL DEFAULT 0.000,
+                        total_surplus_kg numeric(12,3) NOT NULL DEFAULT 0.000,
+                        created_by varchar(150) NOT NULL DEFAULT '',
+                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                ''')
+                table_names.append('api_fabriccyclecountsession')
+
+            if 'api_fabriccyclecountitem' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_fabriccyclecountitem (
+                        id {pk_def},
+                        session_id {fk_type} NOT NULL REFERENCES api_fabriccyclecountsession(id) ON DELETE CASCADE,
+                        fabric_color_id {fk_type} NOT NULL REFERENCES api_fabriccolor(id) ON DELETE RESTRICT,
+                        fabric_label varchar(200) NOT NULL,
+                        system_kg_before numeric(12,3) NOT NULL DEFAULT 0.000,
+                        actual_scale_kg numeric(12,3) NOT NULL DEFAULT 0.000,
+                        variance_kg numeric(12,3) NOT NULL DEFAULT 0.000,
+                        variance_pct numeric(8,2) NOT NULL DEFAULT 0.00,
+                        note text NOT NULL DEFAULT ''
+                    );
+                ''')
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_fabriccyclecountitem_session_idx '
+                    'ON api_fabriccyclecountitem (session_id);'
+                )
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_fabriccyclecountitem_color_idx '
+                    'ON api_fabriccyclecountitem (fabric_color_id);'
+                )
+                table_names.append('api_fabriccyclecountitem')
         # Only mark as done after a fully successful pass so transient failures retry.
         _SCHEMA_ENSURED = True
     except Exception:
@@ -1687,6 +1771,8 @@ NOTIFICATION_STAGE_PERMISSION = {
     'executive': 'executive_dashboard',
     'tasks': 'tasks',
     'material_anomaly': 'material_anomaly_alerts',
+    'accessories_readiness': 'confirm_accessories_ready',
+    'fabric_cycle_count': 'fabric_cycle_count',
 }
 
 
@@ -1720,6 +1806,8 @@ def _profile_has_notification_permission(profile, permission_key: str, stage: st
         can_access_dozens_packing,
         can_access_executive_dashboard,
         can_access_finished_goods_warehouse,
+        can_confirm_accessories_ready,
+        can_perform_fabric_cycle_count,
         can_view_material_anomalies,
         user_has_accounting_access,
         user_has_hr_access,
@@ -1727,6 +1815,10 @@ def _profile_has_notification_permission(profile, permission_key: str, stage: st
 
     if key in ('material_anomaly', 'material_anomaly_alerts', 'material_anomaly_resolve'):
         return can_view_material_anomalies(profile)
+    if key in ('accessories_readiness', 'confirm_accessories_ready'):
+        return can_confirm_accessories_ready(profile)
+    if key == 'fabric_cycle_count':
+        return can_perform_fabric_cycle_count(profile)
     if key == 'tasks':
         return can_access_any_tasks(profile)
     if key == 'hr':

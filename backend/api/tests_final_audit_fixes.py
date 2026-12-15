@@ -309,7 +309,9 @@ class InventorySafetyModelFkAndIdempotencyTests(TestCase):
         self.assertEqual(res_del_ok.status_code, status.HTTP_200_OK)
 
     def test_pipeline_guards_on_print_and_sewing_dispatch_and_idempotency(self):
-        design_model = ModelItem.objects.create(model_code='PIPE-DES', status='مرحلة التصميم')
+        design_model = ModelItem.objects.create(
+            model_code='PIPE-DES', status='مرحلة التصميم', accessories_ready_for_sewing=True
+        )
         # ممنوع إرسال موديل في التصميم للمطبعة أو المكن
         res_p = self.client.post('/api/dispatches/', {
             'model_id': design_model.pk, 'shop_name': 'مطبعة أ', 'pieces_count': 10, 'piece_type': 'shirt'
@@ -322,7 +324,8 @@ class InventorySafetyModelFkAndIdempotencyTests(TestCase):
 
         # موديل مقصوص (50 تيشرت): رفض تجاوز الكمية المقصوصة + توحيد رد إعادة المحاولة
         cut_model = ModelItem.objects.create(
-            model_code='PIPE-CUT', status='في القص', total_cut_pieces=50, cut_shirt_pieces=50
+            model_code='PIPE-CUT', status='في القص', total_cut_pieces=50, cut_shirt_pieces=50,
+            accessories_ready_for_sewing=True,
         )
         res_over_print = self.client.post('/api/dispatches/', {
             'model_id': cut_model.pk, 'shop_name': 'مطبعة أ', 'pieces_count': 80, 'piece_type': 'shirt'

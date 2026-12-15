@@ -34,6 +34,8 @@ export interface DozenSheetOptions {
   afterSewingMatrix?: AfterSewingMatrix | null;
   startedAtDisplay?: string;
   notes?: string;
+  /** ورشة المكن المسؤولة عن خياطة الموديل (اختياري). */
+  sewingWorkshopName?: string;
 }
 
 export const formatDozensLabel = (dozens: number, remainder: number): string => {
@@ -187,6 +189,9 @@ const DOZEN_SHEET_CSS = `
   }
   .dz-info-cell.wide {
     grid-column: span 2;
+  }
+  .dz-info-cell.full {
+    grid-column: 1 / -1;
   }
   .dz-info-label {
     font-size: 8.5px;
@@ -370,7 +375,8 @@ export const printDozenSheet = (options: DozenSheetOptions): void => {
     expectedRemainderPieces = 0,
     afterSewingMatrix = null,
     startedAtDisplay = '',
-    notes = ''
+    notes = '',
+    sewingWorkshopName = ''
   } = options;
 
   const identity = resolvePrintIdentity({
@@ -473,6 +479,14 @@ export const printDozenSheet = (options: DozenSheetOptions): void => {
             <span class="dz-info-label">الدست المتوقعة</span>
             <span class="dz-info-val">${escapeHtml(expectedText)}</span>
           </div>
+          ${
+            String(sewingWorkshopName || '').trim()
+              ? `<div class="dz-info-cell full">
+                  <span class="dz-info-label">ورشة المكن</span>
+                  <span class="dz-info-val">${escapeHtml(toLatinDigits(sewingWorkshopName))}</span>
+                </div>`
+              : ''
+          }
         </div>
       </div>
 

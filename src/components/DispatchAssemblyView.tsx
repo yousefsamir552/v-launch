@@ -27,6 +27,22 @@ import {
   WorkshopEvaluationModal,
   WorkshopEvaluationTarget
 } from './WorkshopEvaluationModal';
+import {
+  EMPTY_OPERATIONS_LOG_FILTER,
+  OperationsLogFilterBar,
+  OperationsLogFilterState,
+  buildFacilityOptionsWithCounts,
+  buildPieceFilterOptions,
+  matchesOperationsLogFilter
+} from './OperationsLogFilterBar';
+import {
+  AdvancedFilterFunnelButton,
+  AdvancedFilterFunnelPanel,
+  AdvancedFunnelFilterState,
+  EMPTY_ADVANCED_FUNNEL_STATE,
+  countActiveAdvancedFilters,
+  matchesAdvancedFunnelFilter
+} from './AdvancedFilterFunnel';
 
 /** نوع تشغيل افتراضي يُرسل للباك إند بعد إخفاء حقل "نوع التشغيل" من الواجهة. */
 const DEFAULT_PRINT_TYPE = 'سلك سكرين مائي';
@@ -64,6 +80,7 @@ export const DispatchAssemblyView: React.FC<DispatchAssemblyViewProps> = ({
     updateDispatchStatus,
     skipPrintToSewing,
     workshops,
+    factories,
     workshopEvaluations,
     openWhatsAppOrder,
     hasPermission,
@@ -81,6 +98,13 @@ export const DispatchAssemblyView: React.FC<DispatchAssemblyViewProps> = ({
 
   const [searchTerm, setSearchTerm] = useState('');
   const [sortBy, setSortBy] = useState<PrintSortKey>('newest');
+  const [funnelOpen, setFunnelOpen] = useState(false);
+  const [funnelFilter, setFunnelFilter] = useState<AdvancedFunnelFilterState>(
+    EMPTY_ADVANCED_FUNNEL_STATE
+  );
+  const [opsLogFilter, setOpsLogFilter] = useState<OperationsLogFilterState>(
+    EMPTY_OPERATIONS_LOG_FILTER
+  );
   const [showCompleted, setShowCompleted] = useState(false);
   const [deepLinkCompletedOverride, setDeepLinkCompletedOverride] = useState(false);
   const effectiveShowCompleted = (showCompleted && canSeePrevious) || deepLinkCompletedOverride;
@@ -231,9 +255,55 @@ export const DispatchAssemblyView: React.FC<DispatchAssemblyViewProps> = ({
     );
   };
 
+  const printFunnelFacilityOptions = useMemo(() => {
+    const names = new Set<string>();
+    printDispatches.forEach((d) => {
+      if (d.shop_name) names.add(d.shop_name.trim());
+    });
+    workshops
+      .filter((w) => {
+        const types = Array.isArray(w.workshop_type) ? w.workshop_type : [];
+        return types.length === 0 || types.includes('printing') || types.includes('embroidery');
+      })
+      .forEach((w) => {
+        if (w.name) names.add(w.name.trim());
+      });
+    return Array.from(names).filter(Boolean).sort((a, b) => a.localeCompare(b, 'ar'));
+  }, [printDispatches, workshops]);
+
+  const printPieceOptions = useMemo(
+    () =>
+      buildPieceFilterOptions([
+        ...readyPartCards.map((c) => c.routingPiece?.name || getPartLabel(c.part)),
+        ...printDispatches.map(
+          (d) => d.routing_piece_name || d.routing_group_name || d.piece_label || ''
+        )
+      ]),
+    [readyPartCards, printDispatches]
+  );
+
+  const printModelTypes = useMemo(
+    () => Array.from(new Set(models.filter((m) => !m.is_deleted).map((m) => m.model_type || '').filter(Boolean))),
+    [models]
+  );
+
   const filteredReadyPartCards = useMemo(() => {
     const q = toLatinDigits(searchTerm).trim().toLowerCase();
     const list = readyPartCards.filter(({ model, part, routingPiece }) => {
+      const modelPrintShops = [
+        ...printDispatches.filter((d) => d.model_id === model.id).map((d) => d.shop_name),
+        model.print_house_name,
+        model.print_house
+      ];
+      if (
+        !matchesAdvancedFunnelFilter(funnelFilter, {
+          model,
+          facilityNames: modelPrintShops,
+          pieceValues: [part, getPartLabel(part), routingPiece?.name, routingPiece?.group_name]
+        })
+      ) {
+        return false;
+      }
       if (!q) return true;
       return (
         (model.model_code || '').toLowerCase().includes(q) ||
@@ -251,11 +321,25 @@ export const DispatchAssemblyView: React.FC<DispatchAssemblyViewProps> = ({
       if (sortBy === 'oldest') return toTimestamp(a.model.created_at) - toTimestamp(b.model.created_at);
       return toTimestamp(b.model.created_at) - toTimestamp(a.model.created_at);
     });
-  }, [readyPartCards, searchTerm, sortBy, qcRecords]);
+  }, [readyPartCards, searchTerm, sortBy, qcRecords, funnelFilter, printDispatches]);
 
   const filteredEndedPartCards = useMemo(() => {
     const q = toLatinDigits(searchTerm).trim().toLowerCase();
     const list = endedPartCards.filter(({ model, part, routingPiece }) => {
+      const modelPrintShops = [
+        ...printDispatches.filter((d) => d.model_id === model.id).map((d) => d.shop_name),
+        model.print_house_name,
+        model.print_house
+      ];
+      if (
+        !matchesAdvancedFunnelFilter(funnelFilter, {
+          model,
+          facilityNames: modelPrintShops,
+          pieceValues: [part, getPartLabel(part), routingPiece?.name, routingPiece?.group_name]
+        })
+      ) {
+        return false;
+      }
       if (!q) return true;
       return (
         (model.model_code || '').toLowerCase().includes(q) ||
@@ -273,15 +357,30 @@ export const DispatchAssemblyView: React.FC<DispatchAssemblyViewProps> = ({
       if (sortBy === 'oldest') return toTimestamp(a.model.created_at) - toTimestamp(b.model.created_at);
       return toTimestamp(b.model.created_at) - toTimestamp(a.model.created_at);
     });
-  }, [endedPartCards, searchTerm, sortBy, qcRecords]);
+  }, [endedPartCards, searchTerm, sortBy, qcRecords, funnelFilter, printDispatches]);
 
   const visibleDispatches = useMemo(() => {
     const q = toLatinDigits(searchTerm).trim().toLowerCase();
     const list = printDispatches.filter((disp) => {
       const isDone = disp.status === 'تم الاستلام بالمصنع';
       if (effectiveShowCompleted ? !isDone : isDone) return false;
-      if (!q) return true;
       const m = models.find((mm) => mm.id === disp.model_id);
+      if (
+        !matchesAdvancedFunnelFilter(funnelFilter, {
+          model: m,
+          facilityNames: [disp.shop_name],
+          pieceValues: [
+            disp.piece_type,
+            getPartLabel((disp.piece_type as GarmentPart) || 'shirt'),
+            disp.piece_label,
+            disp.routing_piece_name,
+            disp.routing_group_name
+          ]
+        })
+      ) {
+        return false;
+      }
+      if (!q) return true;
       return (
         (m?.model_code || '').toLowerCase().includes(q) ||
         (disp.shop_name || '').toLowerCase().includes(q) ||
@@ -302,7 +401,56 @@ export const DispatchAssemblyView: React.FC<DispatchAssemblyViewProps> = ({
       if (sortBy === 'oldest') return toTimestamp(a.dispatched_at) - toTimestamp(b.dispatched_at);
       return toTimestamp(b.dispatched_at) - toTimestamp(a.dispatched_at);
     });
-  }, [printDispatches, models, searchTerm, sortBy, effectiveShowCompleted]);
+  }, [printDispatches, models, searchTerm, sortBy, effectiveShowCompleted, funnelFilter]);
+
+  const opsPrintFacilityOptions = useMemo(
+    () => buildFacilityOptionsWithCounts(visibleDispatches.map((d) => d.shop_name)),
+    [visibleDispatches]
+  );
+
+  const opsPrintPieceOptions = useMemo(
+    () =>
+      buildPieceFilterOptions(
+        visibleDispatches.map(
+          (d) => d.routing_piece_name || d.routing_group_name || d.piece_label || ''
+        )
+      ),
+    [visibleDispatches]
+  );
+
+  const opsFilteredDispatches = useMemo(
+    () =>
+      visibleDispatches.filter((disp) => {
+        const m = models.find((mm) => mm.id === disp.model_id);
+        const label =
+          disp.routing_piece_name ||
+          disp.routing_group_name ||
+          disp.piece_label ||
+          getPartLabel((disp.piece_type as GarmentPart) || 'shirt');
+        return matchesOperationsLogFilter(opsLogFilter, {
+          searchTexts: [
+            m?.model_code,
+            m?.model_type,
+            disp.shop_name,
+            label,
+            disp.print_location,
+            disp.print_details,
+            disp.notes
+          ],
+          facilityName: disp.shop_name,
+          pieceValues: [
+            disp.piece_type,
+            label,
+            disp.piece_label,
+            disp.routing_piece_name,
+            disp.routing_group_name
+          ],
+          startDate: disp.dispatched_at,
+          factoryId: m?.factory_id || m?.factory || null
+        });
+      }),
+    [visibleDispatches, models, opsLogFilter]
+  );
 
   const [showModal, setShowModal] = useState(false);
   const [modelId, setModelId] = useState(readyModels[0]?.id || '');
@@ -583,6 +731,11 @@ export const DispatchAssemblyView: React.FC<DispatchAssemblyViewProps> = ({
             onChange={(v) => setSortBy(v as PrintSortKey)}
             options={PRINT_SORT_OPTIONS}
           />
+          <AdvancedFilterFunnelButton
+            open={funnelOpen}
+            onToggle={() => setFunnelOpen((v) => !v)}
+            activeCount={countActiveAdvancedFilters(funnelFilter)}
+          />
           <CompletedModelsToggle
             enabled={effectiveShowCompleted}
             count={endedPartCards.length}
@@ -590,6 +743,16 @@ export const DispatchAssemblyView: React.FC<DispatchAssemblyViewProps> = ({
             tone="teal"
           />
         </div>
+        <AdvancedFilterFunnelPanel
+          open={funnelOpen}
+          value={funnelFilter}
+          onChange={setFunnelFilter}
+          facilityLabel="المطبعة / ورشة التطريز"
+          facilityOptions={printFunnelFacilityOptions}
+          pieceOptions={printPieceOptions}
+          factories={factories}
+          modelTypes={printModelTypes}
+        />
       </div>
 
       {/* Ready Models / Parts — Unified Section 3 Card Grid (hidden exclusively when viewing previous/completed models) */}
@@ -779,18 +942,31 @@ export const DispatchAssemblyView: React.FC<DispatchAssemblyViewProps> = ({
 
       {/* Dispatches Tracking Table — unified layout matching SewingView active dispatches */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-        <div className="p-6 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Truck className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-            <h3 className="font-extrabold text-base text-slate-900 dark:text-slate-100">
-              {effectiveShowCompleted
-                ? 'سجل تشغيلات المطابع والتطريز السابقة (المستلمة)'
-                : 'سجل تشغيلات المطابع والتطريز النشطة'}
-            </h3>
+        <div className="p-6 border-b border-slate-200 dark:border-slate-800 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Truck className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+              <h3 className="font-extrabold text-base text-slate-900 dark:text-slate-100">
+                {effectiveShowCompleted
+                  ? 'سجل تشغيلات المطابع والتطريز السابقة (المستلمة)'
+                  : 'سجل تشغيلات المطابع والتطريز النشطة'}
+              </h3>
+            </div>
+            <span className="text-xs text-slate-600 dark:text-slate-400 font-semibold">
+              المعروض: {toLatinDigits(opsFilteredDispatches.length)} من {toLatinDigits(visibleDispatches.length)}
+            </span>
           </div>
-          <span className="text-xs text-slate-600 dark:text-slate-400 font-semibold">
-            المعروض: {visibleDispatches.length}
-          </span>
+          <OperationsLogFilterBar
+            value={opsLogFilter}
+            onChange={setOpsLogFilter}
+            totalCount={visibleDispatches.length}
+            filteredCount={opsFilteredDispatches.length}
+            facilityMode="printshop"
+            facilityOptions={opsPrintFacilityOptions}
+            pieceOptions={opsPrintPieceOptions}
+            factories={factories}
+            placeholder="بحث بكود الموديل أو اسم المطبعة أو التفاصيل..."
+          />
         </div>
 
         <div className="overflow-x-auto">
@@ -814,8 +990,8 @@ export const DispatchAssemblyView: React.FC<DispatchAssemblyViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800">
-              {visibleDispatches.length > 0 ? (
-                visibleDispatches.map((disp) => {
+              {opsFilteredDispatches.length > 0 ? (
+                opsFilteredDispatches.map((disp) => {
                   const m = models.find((model) => model.id === disp.model_id);
                   const isShirt = (disp.piece_type || 'shirt') === 'shirt';
                   const totalPieces = Math.max(0, Number(disp.pieces_count || 0));

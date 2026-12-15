@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 import { GarmentPart, getPartLabel, ImageCropRegion, Model, QCRecord, SewingDispatch } from '../types';
 import { formatLatinDate, toLatinDigits } from '../utils/latinDigits';
 import { printSewingSheets, SewingSheetOptions } from '../utils/printSewingSheet';
+import { resolveSewingWorkshopsForPrint } from '../utils/printFacilityResolver';
 import { ImageCropperModal } from './ImageCropperModal';
 import { SewingSheetData, SewingSheetPreview } from './SewingSheetPreview';
 
@@ -57,13 +58,29 @@ export const resolvePartSewingFallbackCount = (
   return safePos(model.target_cut_quantity);
 };
 
-/** يبحث عن تشغيلة المكن الأنسب لقطعة محددة (النشطة أولاً ثم الأحدث). */
+const normalizeDispatchPartKey = (raw?: string | null): GarmentPart => {
+  const s = String(raw || '').trim().toLowerCase();
+  if (s === 'pants' || s.includes('بنطلون') || s.includes('بنطال') || s.includes('شورت')) return 'pants';
+  if (s === 'jacket' || s.includes('جاكيت') || s.includes('سويت')) return 'jacket';
+  if (s === 'single' || s.includes('قطعة واحدة') || s.includes('كامل')) return 'single';
+  return 'shirt';
+};
+
+/** يبحث عن تشغيلة المكن الأنسب لقطعة محددة (يدعم النمط التقليدي وخط السير الديناميكي). */
 export const findPartSewingDispatch = (
   dispatches: SewingDispatch[],
   modelId: string,
   part: GarmentPart
 ): SewingDispatch | null => {
-  const matching = dispatches.filter((d) => d.model_id === modelId && d.piece_type === part);
+  const matching = dispatches.filter(
+    (d) =>
+      d.model_id === modelId &&
+      (d.piece_type === part ||
+        normalizeDispatchPartKey(d.piece_type) === part ||
+        (d.piece_label && normalizeDispatchPartKey(d.piece_label) === part) ||
+        (d.routing_group_name && normalizeDispatchPartKey(d.routing_group_name) === part) ||
+        (d.routing_piece_name && normalizeDispatchPartKey(d.routing_piece_name) === part))
+  );
   if (matching.length === 0) return null;
   const open = matching.find((d) => d.status !== 'تم الاستلام');
   return open || matching[matching.length - 1] || null;
@@ -143,9 +160,14 @@ export const SewingPrintModal: React.FC<SewingPrintModalProps> = ({
         ? Number(dispatch.pieces_count)
         : fallbackPieces;
 
-    const workshopName = dispatch
-      ? dispatch.workshop_name || '—'
-      : 'لم يُرسل للورشة بعد';
+    const resolvedWorkshop =
+      dispatch?.workshop_name?.trim() ||
+      resolveSewingWorkshopsForPrint({
+        model,
+        sewingDispatches,
+        part: piece
+      });
+    const workshopName = resolvedWorkshop || 'لم يُرسل للورشة بعد';
 
     const dispatchDate = dispatch?.dispatched_at
       ? toLatinDigits(dispatch.dispatched_at)

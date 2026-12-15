@@ -38,6 +38,10 @@ export interface AssemblyProductionSheetOptions {
   assemblyStageRecords?: AssemblyStageRecord[];
   packagingRequirement?: PackagingRequirement | null;
   packagingMaterialRules?: PackagingMaterialRule[];
+  /** Override/explicit facility names (auto-resolved from stage records when omitted). */
+  sewingWorkshopName?: string;
+  finishingWorkshopName?: string;
+  ironingWorkshopName?: string;
 }
 
 const fmtInt = (val: unknown): string => {
@@ -144,16 +148,25 @@ export const printAssemblyProductionSheet = (options: AssemblyProductionSheetOpt
   const sewingWorkshopsList = Array.from(
     new Set(
       [
-        ...sewingDispatches.map((d) =>
-          d.piece_label || d.piece_type
-            ? `${d.workshop_name} (${d.piece_label || getPartLabel(d.piece_type)})`
-            : d.workshop_name
-        ),
+        ...(options.sewingWorkshopName ? [options.sewingWorkshopName] : []),
+        ...sewingDispatches.map((d) => {
+          const w = String(d.workshop_name || '').trim();
+          if (!w) return '';
+          const partLbl = d.routing_group_name || d.routing_piece_name || d.piece_label || (d.piece_type ? getPartLabel(d.piece_type as any) : '');
+          return partLbl ? `${w} (${partLbl})` : w;
+        }),
         model.sewing_workshop || ''
       ].filter(Boolean)
     )
   );
-  const sewingWorkshopDisplay = sewingWorkshopsList.length ? sewingWorkshopsList.join(' • ') : '—';
+  const sewingWorkshopDisplay = sewingWorkshopsList.length ? sewingWorkshopsList.join(' / ') : '—';
+
+  const finishingWorkshopDisplay =
+    String(options.finishingWorkshopName || '').trim() ||
+    Array.from(new Set(finishingRecords.map((r) => String(r.vendor_name || '').trim()).filter(Boolean))).join(' / ');
+  const ironingWorkshopDisplay =
+    String(options.ironingWorkshopName || '').trim() ||
+    Array.from(new Set(ironingRecords.map((r) => String(r.vendor_name || '').trim()).filter(Boolean))).join(' / ');
 
   const requiredMaterials = computeRequiredPackagingMaterials(
     model,
@@ -282,7 +295,9 @@ export const printAssemblyProductionSheet = (options: AssemblyProductionSheetOpt
         <div class="p-field"><span class="p-k">نوع / اسم الموديل</span><span class="p-v">${escapeHtml(model.model_type || '—')}</span></div>
         <div class="p-field"><span class="p-k">فئة المقاسات</span><span class="p-v">${escapeHtml(sizeCategoryName)}</span></div>
         <div class="p-field"><span class="p-k">الأطقم المتوقعة</span><span class="p-v num">${fmtInt(expectedSets)} طقم</span></div>
-        <div class="p-field full"><span class="p-k">ورشة المكن (الخياطة)</span><span class="p-v">${escapeHtml(sewingWorkshopDisplay)}</span></div>
+        <div class="p-field full"><span class="p-k">ورشة المكن (الخياطة)</span><span class="p-v">${escapeHtml(toLatinDigits(sewingWorkshopDisplay))}</span></div>
+        ${finishingWorkshopDisplay ? `<div class="p-field"><span class="p-k">ورشة التشطيب</span><span class="p-v">${escapeHtml(toLatinDigits(finishingWorkshopDisplay))}</span></div>` : ''}
+        ${ironingWorkshopDisplay ? `<div class="p-field"><span class="p-k">ورشة المكواة</span><span class="p-v">${escapeHtml(toLatinDigits(ironingWorkshopDisplay))}</span></div>` : ''}
         <div class="p-field full"><span class="p-k">المقاسات المعتمدة</span><span class="p-v chips">${sizeChipsHtml}</span></div>
         <div class="p-field full"><span class="p-k">الألوان</span><span class="p-v chips">${colorChipsHtml}</span></div>
       </div>
@@ -377,7 +392,18 @@ export const printAssemblyProductionSheet = (options: AssemblyProductionSheetOpt
       subBrand: resolvedSubBrand,
       title: 'ورقة إنتاج التشطيب والتغليف والكارت',
       subtitle: `قسم الأسمبلي والأمبالاج — موديل ${cleanCode}`,
-      metaItems: [`الأطقم المتوقعة: ${fmtInt(expectedSets)} طقم`],
+      metaItems: [
+        `الأطقم المتوقعة: ${fmtInt(expectedSets)} طقم`,
+        ...(sewingWorkshopDisplay && sewingWorkshopDisplay !== '—'
+          ? [`ورشة المكن: ${toLatinDigits(sewingWorkshopDisplay)}`]
+          : []),
+        ...(finishingWorkshopDisplay
+          ? [`ورشة التشطيب: ${toLatinDigits(finishingWorkshopDisplay)}`]
+          : []),
+        ...(ironingWorkshopDisplay
+          ? [`ورشة المكواة: ${toLatinDigits(ironingWorkshopDisplay)}`]
+          : [])
+      ],
       compact: true,
       qrCode: {
         url: buildModelQrUrl(model.id, qrTargetTab),
@@ -394,10 +420,10 @@ export const printAssemblyProductionSheet = (options: AssemblyProductionSheetOpt
         display: flex;
         align-items: center;
         justify-content: center;
-        border: 1px solid #cbd5e1;
+        border: 1.5px solid #000000;
         border-radius: 6px;
         overflow: hidden;
-        background: #f8fafc;
+        background: #ffffff;
       }
       .thumb img { width: 100%; height: 100%; object-fit: contain; }
       table.asm-table { font-size: 9.5px; margin-bottom: 5px; }
@@ -413,10 +439,11 @@ export const printAssemblyProductionSheet = (options: AssemblyProductionSheetOpt
       }
       .pkg-grid table.asm-table { margin-bottom: 0; }
       .photo-summary {
-        border: 1px solid #94a3b8;
+        border: 1.5px solid #000000;
         border-radius: 5px;
         padding: 6px 8px;
-        background: #f8fafc;
+        background: #ffffff;
+        color: #000000;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
@@ -427,7 +454,7 @@ export const printAssemblyProductionSheet = (options: AssemblyProductionSheetOpt
         justify-content: space-between;
         align-items: center;
         gap: 6px;
-        border-bottom: 1px dotted #cbd5e1;
+        border-bottom: 1px dotted #000000;
         padding: 3px 0;
       }
       .ps-row:last-child { border-bottom: none; }

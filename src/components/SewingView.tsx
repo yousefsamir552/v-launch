@@ -44,6 +44,26 @@ import {
   WorkshopEvaluationModal,
   WorkshopEvaluationTarget
 } from './WorkshopEvaluationModal';
+import {
+  EMPTY_OPERATIONS_LOG_FILTER,
+  OperationsLogFilterBar,
+  OperationsLogFilterState,
+  buildFacilityOptionsWithCounts,
+  buildPieceFilterOptions,
+  matchesOperationsLogFilter
+} from './OperationsLogFilterBar';
+import {
+  AdvancedFilterFunnelButton,
+  AdvancedFilterFunnelPanel,
+  AdvancedFunnelFilterState,
+  EMPTY_ADVANCED_FUNNEL_STATE,
+  countActiveAdvancedFilters,
+  matchesAdvancedFunnelFilter
+} from './AdvancedFilterFunnel';
+import {
+  AccessoriesGateModalData,
+  AccessoriesReadinessGateModal
+} from './AccessoriesReadinessGateModal';
 
 type SewingSortKey = 'newest' | 'oldest' | 'code_asc' | 'code_desc' | 'qty_desc' | 'qty_asc';
 
@@ -100,6 +120,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
     dispatchModelToSewing, 
     receiveModelFromSewing,
     workshops,
+    factories,
     workshopEvaluations,
     accessories,
     accessoryItems,
@@ -123,6 +144,15 @@ export const SewingView: React.FC<SewingViewProps> = ({
     tab: 'both' | GarmentPart;
   } | null>(null);
   const [pieceFilter, setPieceFilter] = useState<'all' | GarmentPart>('all');
+  const [funnelOpen, setFunnelOpen] = useState(false);
+  const [funnelFilter, setFunnelFilter] = useState<AdvancedFunnelFilterState>(
+    EMPTY_ADVANCED_FUNNEL_STATE
+  );
+  const [opsLogFilter, setOpsLogFilter] = useState<OperationsLogFilterState>(
+    EMPTY_OPERATIONS_LOG_FILTER
+  );
+  const [accGateModal, setAccGateModal] = useState<AccessoriesGateModalData | null>(null);
+  const pendingOverLimitFlagRef = useRef<boolean>(false);
   const [showCompleted, setShowCompleted] = useState(false);
   const [deepLinkCompletedOverride, setDeepLinkCompletedOverride] = useState(false);
   const effectiveShowCompleted =
@@ -485,10 +515,57 @@ export const SewingView: React.FC<SewingViewProps> = ({
       : resolvePartSewingFallbackCount(m, part, qcRecords);
   };
 
+  const sewingFunnelFacilityOptions = useMemo(() => {
+    const names = new Set<string>();
+    sewingDispatches.forEach((d) => {
+      if (d.workshop_name) names.add(d.workshop_name.trim());
+    });
+    workshops
+      .filter((w) => {
+        const types = Array.isArray(w.workshop_type) ? w.workshop_type : [];
+        return types.length === 0 || types.includes('sewing');
+      })
+      .forEach((w) => {
+        if (w.name) names.add(w.name.trim());
+      });
+    return Array.from(names).filter(Boolean).sort((a, b) => a.localeCompare(b, 'ar'));
+  }, [sewingDispatches, workshops]);
+
+  const sewingPieceOptions = useMemo(
+    () =>
+      buildPieceFilterOptions([
+        ...readyPartCards.map((c) => c.routingUnit?.name || getPartLabel(c.part)),
+        ...sewingDispatches.map(
+          (d) => d.routing_group_name || d.routing_piece_name || d.piece_label || ''
+        )
+      ]),
+    [readyPartCards, sewingDispatches]
+  );
+
+  const sewingModelTypes = useMemo(
+    () => Array.from(new Set(models.filter((m) => !m.is_deleted).map((m) => m.model_type || '').filter(Boolean))),
+    [models]
+  );
+
   const filteredReadyPartCards = useMemo(() => {
     const q = toLatinDigits(searchTerm).trim().toLowerCase();
     const list = readyPartCards.filter(({ model, part, routingUnit }) => {
       if (pieceFilter !== 'all' && part !== pieceFilter) return false;
+      const modelSewingWorkshops = [
+        ...sewingDispatches.filter((d) => d.model_id === model.id).map((d) => d.workshop_name),
+        model.sewing_workshop,
+        model.sewing_shirt_workshop,
+        model.sewing_pants_workshop
+      ];
+      if (
+        !matchesAdvancedFunnelFilter(funnelFilter, {
+          model,
+          facilityNames: modelSewingWorkshops,
+          pieceValues: [part, getPartLabel(part), routingUnit?.name, ...(routingUnit?.piece_names || [])]
+        })
+      ) {
+        return false;
+      }
       if (!q) return true;
       const openDisp = sewingDispatches.find(
         (d) => d.model_id === model.id && d.piece_type === part && d.status !== 'تم الاستلام'
@@ -510,12 +587,25 @@ export const SewingView: React.FC<SewingViewProps> = ({
       if (sortBy === 'oldest') return toTimestamp(a.model.created_at) - toTimestamp(b.model.created_at);
       return toTimestamp(b.model.created_at) - toTimestamp(a.model.created_at);
     });
-  }, [readyPartCards, pieceFilter, searchTerm, sortBy, sewingDispatches, qcRecords]);
+  }, [readyPartCards, pieceFilter, searchTerm, sortBy, sewingDispatches, qcRecords, funnelFilter]);
 
   const filteredEndedPartCards = useMemo(() => {
     const q = toLatinDigits(searchTerm).trim().toLowerCase();
     const list = endedPartCards.filter(({ model, part, customLabel }) => {
       if (pieceFilter !== 'all' && part !== pieceFilter) return false;
+      const modelSewingWorkshops = [
+        ...sewingDispatches.filter((d) => d.model_id === model.id).map((d) => d.workshop_name),
+        model.sewing_workshop
+      ];
+      if (
+        !matchesAdvancedFunnelFilter(funnelFilter, {
+          model,
+          facilityNames: modelSewingWorkshops,
+          pieceValues: [part, getPartLabel(part), customLabel]
+        })
+      ) {
+        return false;
+      }
       if (!q) return true;
       return (
         toLatinDigits(model.model_code || '').toLowerCase().includes(q) ||
@@ -532,7 +622,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
       if (sortBy === 'oldest') return toTimestamp(a.model.created_at) - toTimestamp(b.model.created_at);
       return toTimestamp(b.model.created_at) - toTimestamp(a.model.created_at);
     });
-  }, [endedPartCards, pieceFilter, searchTerm, sortBy]);
+  }, [endedPartCards, pieceFilter, searchTerm, sortBy, funnelFilter, sewingDispatches]);
 
   const filteredDispatches = useMemo(() => {
     const q = toLatinDigits(searchTerm).trim().toLowerCase();
@@ -551,7 +641,12 @@ export const SewingView: React.FC<SewingViewProps> = ({
           ? disp.piece_type
           : resolveGarmentPartForUnit(undefined, label);
       const matchesPiece = pieceFilter === 'all' || resolvedPart === pieceFilter;
-      return matchesSearch && matchesPiece;
+      if (!matchesSearch || !matchesPiece) return false;
+      return matchesAdvancedFunnelFilter(funnelFilter, {
+        model: m,
+        facilityNames: [disp.workshop_name],
+        pieceValues: [resolvedPart, getPartLabel(resolvedPart), label, disp.piece_type]
+      });
     });
     return [...list].sort((a, b) => {
       const ma = models.find((mm) => mm.id === a.model_id);
@@ -563,12 +658,47 @@ export const SewingView: React.FC<SewingViewProps> = ({
       if (sortBy === 'oldest') return toTimestamp(a.dispatched_at) - toTimestamp(b.dispatched_at);
       return toTimestamp(b.dispatched_at) - toTimestamp(a.dispatched_at);
     });
-  }, [sewingDispatches, models, searchTerm, pieceFilter, sortBy]);
+  }, [sewingDispatches, models, searchTerm, pieceFilter, sortBy, funnelFilter]);
 
   const activeDispatches = filteredDispatches.filter(d => d.status !== 'تم الاستلام');
   const visibleDispatches = effectiveShowCompleted
     ? filteredDispatches.filter(d => d.status === 'تم الاستلام')
     : activeDispatches;
+
+  const opsFacilityOptions = useMemo(
+    () => buildFacilityOptionsWithCounts(visibleDispatches.map((d) => d.workshop_name)),
+    [visibleDispatches]
+  );
+
+  const opsPieceOptions = useMemo(
+    () =>
+      buildPieceFilterOptions(
+        visibleDispatches.map(
+          (d) => d.routing_group_name || d.routing_piece_name || d.piece_label || ''
+        )
+      ),
+    [visibleDispatches]
+  );
+
+  const opsFilteredDispatches = useMemo(
+    () =>
+      visibleDispatches.filter((disp) => {
+        const m = models.find((mod) => mod.id === disp.model_id);
+        const label =
+          disp.routing_group_name ||
+          disp.routing_piece_name ||
+          disp.piece_label ||
+          getPartLabel((disp.piece_type as GarmentPart) || 'shirt');
+        return matchesOperationsLogFilter(opsLogFilter, {
+          searchTexts: [m?.model_code, m?.model_type, disp.workshop_name, label, disp.notes],
+          facilityName: disp.workshop_name,
+          pieceValues: [disp.piece_type, label, disp.piece_label, disp.routing_group_name, disp.routing_piece_name],
+          startDate: disp.dispatched_at,
+          factoryId: m?.factory_id || m?.factory || null
+        });
+      }),
+    [visibleDispatches, models, opsLogFilter]
+  );
 
   const openDispatchModal = (
     model: Model,
@@ -692,11 +822,19 @@ export const SewingView: React.FC<SewingViewProps> = ({
     return { partCut, alreadySent, available };
   }, [models, selectedModelId, dispatchPieceType, dispatchRoutingUnit, sewingDispatches]);
 
-  const executeDispatchSubmit = async (allowOverLimit: boolean) => {
+  const executeDispatchSubmit = async (
+    allowOverLimit: boolean,
+    overrideOpts?: {
+      overrideAccessoriesGate: boolean;
+      confirmModelCode: string;
+      overrideReason: string;
+    }
+  ) => {
     if (submitLockRef.current || isDispatchSubmitting) return;
     if (!pendingDispatchReqIdRef.current) {
       pendingDispatchReqIdRef.current = makeIdempotentRequestId('sew-disp');
     }
+    pendingOverLimitFlagRef.current = allowOverLimit;
     const reqId = pendingDispatchReqIdRef.current;
     submitLockRef.current = true;
     setIsDispatchSubmitting(true);
@@ -715,7 +853,22 @@ export const SewingView: React.FC<SewingViewProps> = ({
         // يظهر ويُرسل فقط لمن يملك صلاحية تعديل أسعار المكن.
         costPerPiece: canEditSewingPrices() ? Math.max(0, parseFloat(sewingCost) || 0) : undefined,
         notes: allowSewingNotes ? dispatchNotes.trim() : '',
-        allowOverLimit
+        allowOverLimit,
+        ...(overrideOpts
+          ? {
+              overrideAccessoriesGate: overrideOpts.overrideAccessoriesGate,
+              confirmModelCode: overrideOpts.confirmModelCode,
+              overrideReason: overrideOpts.overrideReason
+            }
+          : {}),
+        onAccessoriesGateBlocked: (payload) => {
+          setAccGateModal({
+            modelId: selectedModelId,
+            modelCode: payload.model_code || models.find((m) => m.id === selectedModelId)?.model_code || '',
+            detail: payload.detail,
+            accessoriesSummary: payload.accessories_summary || []
+          });
+        }
       });
     } finally {
       submitLockRef.current = false;
@@ -725,6 +878,7 @@ export const SewingView: React.FC<SewingViewProps> = ({
     if (ok) {
       pendingDispatchReqIdRef.current = null;
       setOverLimitConfirm(null);
+      setAccGateModal(null);
       setShowDispatchModal(false);
       setSelectedModelId('');
       setDispatchRoutingUnit(null);
@@ -971,6 +1125,12 @@ export const SewingView: React.FC<SewingViewProps> = ({
             options={SEWING_SORT_OPTIONS}
           />
 
+          <AdvancedFilterFunnelButton
+            open={funnelOpen}
+            onToggle={() => setFunnelOpen((v) => !v)}
+            activeCount={countActiveAdvancedFilters(funnelFilter)}
+          />
+
           <CompletedModelsToggle
             enabled={effectiveShowCompleted}
             count={endedPartCards.length}
@@ -978,6 +1138,17 @@ export const SewingView: React.FC<SewingViewProps> = ({
             tone="emerald"
           />
         </div>
+
+        <AdvancedFilterFunnelPanel
+          open={funnelOpen}
+          value={funnelFilter}
+          onChange={setFunnelFilter}
+          facilityLabel="ورشة المكن"
+          facilityOptions={sewingFunnelFacilityOptions}
+          pieceOptions={sewingPieceOptions}
+          factories={factories}
+          modelTypes={sewingModelTypes}
+        />
       </div>
 
       {/* Top Stat Cards */}
@@ -1335,18 +1506,31 @@ export const SewingView: React.FC<SewingViewProps> = ({
 
       {/* SECTION 2: Sewing Dispatches Table (Active vs Previous exclusively) */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-        <div className="p-6 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Truck className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-            <h3 className="font-extrabold text-base text-slate-900 dark:text-slate-100">
-              {effectiveShowCompleted
-                ? 'سجل تشغيلات المكن السابقة (المستلمة)'
-                : 'سجل تشغيلات ورش المكن النشطة'}
-            </h3>
+        <div className="p-6 border-b border-slate-200 dark:border-slate-800 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Truck className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+              <h3 className="font-extrabold text-base text-slate-900 dark:text-slate-100">
+                {effectiveShowCompleted
+                  ? 'سجل تشغيلات المكن السابقة (المستلمة)'
+                  : 'سجل تشغيلات ورش المكن النشطة'}
+              </h3>
+            </div>
+            <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
+              المعروض: {toLatinDigits(opsFilteredDispatches.length)} من {toLatinDigits(visibleDispatches.length)}
+            </span>
           </div>
-          <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
-            المعروض: {visibleDispatches.length}
-          </span>
+          <OperationsLogFilterBar
+            value={opsLogFilter}
+            onChange={setOpsLogFilter}
+            totalCount={visibleDispatches.length}
+            filteredCount={opsFilteredDispatches.length}
+            facilityMode="workshop"
+            facilityOptions={opsFacilityOptions}
+            pieceOptions={opsPieceOptions}
+            factories={factories}
+            placeholder="بحث بكود الموديل أو اسم الورشة أو الملاحظات..."
+          />
         </div>
 
         <div className="overflow-x-auto">
@@ -1370,8 +1554,8 @@ export const SewingView: React.FC<SewingViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {visibleDispatches.length > 0 ? (
-                visibleDispatches.map((disp) => {
+              {opsFilteredDispatches.length > 0 ? (
+                opsFilteredDispatches.map((disp) => {
                   const m = models.find((model) => model.id === disp.model_id);
                   const isShirt = disp.piece_type === 'shirt';
                   const totalPieces = Math.max(0, Number(disp.pieces_count || 0));
@@ -1397,6 +1581,16 @@ export const SewingView: React.FC<SewingViewProps> = ({
                           <div>
                             <span className="block text-slate-900 dark:text-slate-100 font-extrabold text-sm">{m?.model_code || '—'}</span>
                             <span className="text-[11px] text-slate-500 dark:text-slate-400">{m?.model_type || 'ملابس جاهزة'}</span>
+                            {m?.entered_sewing_without_accessories_confirmation && !m?.accessories_ready_for_sewing && (
+                              <span
+                                title={`دخل بدون تأكيد الإكسسوارات${
+                                  m.sewing_accessories_override_by ? ` • بواسطة: ${m.sewing_accessories_override_by}` : ''
+                                }${m.sewing_accessories_override_reason ? ` • السبب: ${m.sewing_accessories_override_reason}` : ''}`}
+                                className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-600/60 text-[10px] font-black"
+                              >
+                                ⚠️ دخل بدون تأكيد الإكسسوارات
+                              </span>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -2231,6 +2425,20 @@ export const SewingView: React.FC<SewingViewProps> = ({
 
       {/* نافذة تقييم ورشة المكن */}
       <WorkshopEvaluationModal target={evalTarget} onClose={() => setEvalTarget(null)} />
+
+      {/* بوابة تأكيد جاهزية الإكسسوارات (Soft-Gate Override Modal) */}
+      <AccessoriesReadinessGateModal
+        data={accGateModal}
+        submitting={isDispatchSubmitting}
+        onCancel={() => setAccGateModal(null)}
+        onConfirmOverride={({ confirmModelCode, overrideReason }) => {
+          void executeDispatchSubmit(pendingOverLimitFlagRef.current, {
+            overrideAccessoriesGate: true,
+            confirmModelCode,
+            overrideReason
+          });
+        }}
+      />
     </div>
   );
 };

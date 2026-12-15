@@ -26,6 +26,7 @@ import { useBranding } from '../context/BrandingContext';
 import { ThumbImage, ZoomableImage } from './ZoomableImage';
 import { ModelQrCodeBadge } from './ModelQrCodeBadge';
 import { ModelChatterPanel } from './ModelChatterPanel';
+import { AccessoriesReadinessBanner } from './AccessoriesReadinessBanner';
 import {
   ModelRoutingCardGroupsBreakdown,
   ModelRoutingLiveTrackerPanel
@@ -160,6 +161,7 @@ export const UnifiedModelCardsView: React.FC<{
     fabrics,
     fabricColors,
     requirements,
+    modelAccessories,
     cuttingRecords,
     qcRecords,
     printDispatches,
@@ -168,6 +170,8 @@ export const UnifiedModelCardsView: React.FC<{
     assemblyStageRecords,
     packagingRequirements,
     getModelColorList,
+    canConfirmAccessoriesReady,
+    toggleModelAccessoriesReady,
     getModelSizeList,
     getPartStages,
     hasPermission,
@@ -728,6 +732,10 @@ export const UnifiedModelCardsView: React.FC<{
         const sizes = getModelSizeList(model.id);
         const colors = getModelColorList(model.id);
         const modelReqs = requirements.filter((r) => r.model_id === model.id);
+        const mAccessories =
+          modelAccessories.filter((a) => a.model_id === model.id).length > 0
+            ? modelAccessories.filter((a) => a.model_id === model.id)
+            : model.accessories || [];
         const expectedSets = modelPackagingPieces(model);
         const packRec = mAsm.find((r) => r.stage === 'packaging');
         const destRec = mAsm.find((r) => r.stage === 'dest');
@@ -1179,6 +1187,66 @@ export const UnifiedModelCardsView: React.FC<{
                               </tr>
                             );
                           })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+
+                {/* 3b. Accessories & Sewing Readiness Confirmation */}
+                <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+                  <h3 className="text-sm font-black text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>الإكسسوارات وجاهزية الدخول للمكن ({toLatinDigits(mAccessories.length)})</span>
+                  </h3>
+
+                  <AccessoriesReadinessBanner
+                    model={model}
+                    accessories={mAccessories}
+                    canConfirm={canConfirmAccessoriesReady()}
+                    onToggle={toggleModelAccessoriesReady}
+                  />
+
+                  {mAccessories.length > 0 && (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs">
+                        <thead>
+                          <tr className="border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
+                            <th className="py-2 text-right">الإكسسوار</th>
+                            <th className="py-2 text-center">القطعة</th>
+                            <th className="py-2 text-center">المطلوب</th>
+                            <th className="py-2 text-center">المصروف</th>
+                            <th className="py-2 text-center">الحالة</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                          {mAccessories.map((acc) => (
+                            <tr key={acc.id}>
+                              <td className="py-2 font-bold text-slate-800 dark:text-slate-200">
+                                {acc.accessory_name || acc.accessory_code || '—'}
+                              </td>
+                              <td className="py-2 text-center text-slate-600 dark:text-slate-300">
+                                {getPartLabel((acc.target_type as GarmentPart) || 'shirt')}
+                              </td>
+                              <td className="py-2 text-center tabular-nums font-bold text-slate-800 dark:text-slate-200">
+                                {fmtNum(acc.planned_quantity)} {acc.unit || ''}
+                              </td>
+                              <td className="py-2 text-center tabular-nums font-bold text-emerald-700 dark:text-emerald-400">
+                                {fmtNum(acc.issued_quantity)} {acc.unit || ''}
+                              </td>
+                              <td className="py-2 text-center">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                                    acc.is_issued
+                                      ? 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300'
+                                      : 'bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300'
+                                  }`}
+                                >
+                                  {acc.is_issued ? 'تم الصرف ✓' : 'غير مصروف'}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
                         </tbody>
                       </table>
                     </div>

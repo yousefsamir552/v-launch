@@ -151,6 +151,42 @@ class ModelItem(models.Model):
         db_index=True,
         verbose_name="وضع خط السير",
     )
+    # Manual Accessories Readiness Confirmation & Sewing Entry Soft-Gate
+    accessories_ready_for_sewing = models.BooleanField(
+        default=False,
+        verbose_name="تأكيد جاهزية إكسسوارات الموديل للمكن",
+    )
+    accessories_ready_confirmed_by = models.CharField(
+        max_length=150,
+        blank=True,
+        default='',
+        verbose_name="مؤكِّد جاهزية الإكسسوارات",
+    )
+    accessories_ready_confirmed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="تاريخ تأكيد جاهزية الإكسسوارات",
+    )
+    entered_sewing_without_accessories_confirmation = models.BooleanField(
+        default=False,
+        verbose_name="دخل المكن بدون تأكيد جاهزية الإكسسوارات",
+    )
+    sewing_accessories_override_by = models.CharField(
+        max_length=150,
+        blank=True,
+        default='',
+        verbose_name="المسؤول عن تجاوز بوابة الإكسسوارات",
+    )
+    sewing_accessories_override_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="تاريخ تجاوز بوابة الإكسسوارات",
+    )
+    sewing_accessories_override_reason = models.TextField(
+        blank=True,
+        default='',
+        verbose_name="سبب الدخول للمكن بدون تأكيد الإكسسوارات",
+    )
     is_deleted = models.BooleanField(default=False, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -451,6 +487,57 @@ class CuttingSpreadLayer(models.Model):
 
     def __str__(self):
         return f"{self.color_name}: {self.layers_count} راق"
+
+
+CUTTING_DISPOSITION_TYPE_CHOICES = [
+    ('trims_details', 'تفاصيل وملحقات الموديل'),
+    ('cutting_waste', 'هالك قص / بواقي'),
+]
+CUTTING_DISPOSITION_TYPE_LABELS = dict(CUTTING_DISPOSITION_TYPE_CHOICES)
+
+
+class CuttingFabricDisposition(models.Model):
+    """
+    إقفال متبقي القماش المصروف للقص (بدون استرداد لرصيد المخزن):
+    - trims_details: تخصيص لتفاصيل/ملحقات الموديل (شرايط، بييه، كول، أساور، جيوب)
+    - cutting_waste: إقفال كهالك قص / بواقي
+    """
+    DISPOSITION_TYPE_CHOICES = CUTTING_DISPOSITION_TYPE_CHOICES
+
+    model = models.ForeignKey(
+        ModelItem,
+        on_delete=models.CASCADE,
+        related_name='fabric_dispositions',
+        verbose_name="الموديل",
+    )
+    fabric_color = models.ForeignKey(
+        FabricColor,
+        on_delete=models.PROTECT,
+        related_name='cutting_dispositions',
+        verbose_name="لون القماش",
+    )
+    disposition_type = models.CharField(
+        max_length=32,
+        choices=DISPOSITION_TYPE_CHOICES,
+        db_index=True,
+        verbose_name="نوع الإقفال",
+    )
+    weight_kg = models.DecimalField(
+        max_digits=10,
+        decimal_places=3,
+        verbose_name="الوزن (كجم)",
+    )
+    note = models.TextField(blank=True, default='', verbose_name="ملاحظات")
+    created_by = models.CharField(max_length=150, blank=True, default='', verbose_name="بواسطة")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاريخ التسجيل")
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        verbose_name = "إقفال متبقي قص"
+        verbose_name_plural = "إقفالات متبقي القص"
+
+    def __str__(self):
+        return f"{self.model.model_code} — {self.fabric_color.color_code} ({self.get_disposition_type_display()}: {self.weight_kg})"
 
 
 class QCRecord(models.Model):

@@ -530,6 +530,15 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(data)
     }),
+  getFabricCycleCounts: () =>
+    request<import('../types').FabricCycleCountSession[]>('/fabric-cycle-counts/', {
+      cache: 'no-store'
+    }),
+  createFabricCycleCount: (payload: import('../types').FabricCycleCountCreatePayload) =>
+    request<import('../types').FabricCycleCountSession>('/fabric-cycle-counts/', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }),
 
   // الإكسسوارات والتصنيفات ومجموعات الإكسسوارات وحركات الصرف (Accessories)
   getAccessoryTransactions: () => request<any[]>('/accessory-transactions/'),
@@ -752,6 +761,50 @@ export const api = {
         headers: { 'X-Audit-Section': 'القص' }
       }
     ),
+  closeCuttingFabricSurplus: (
+    modelId: string,
+    payload: {
+      fabric_color_id: string | number;
+      disposition_type: import('../types').CuttingFabricDispositionType;
+      weight_kg: number;
+      note?: string;
+    }
+  ) =>
+    request<{
+      message: string;
+      disposition: import('../types').CuttingFabricDispositionItem;
+      ledger: {
+        trims_details_kg: number;
+        cutting_waste_kg: number;
+        closed_disposition_kg: number;
+        returnable_surplus_kg: number;
+        dispositions: import('../types').CuttingFabricDispositionItem[];
+      };
+      requirements: import('../types').ModelRequirement[];
+    }>(`/models/${encodeURIComponent(modelId)}/close-fabric-surplus/`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: { 'X-Audit-Section': 'القص' }
+    }),
+  deleteCuttingFabricDisposition: (modelId: string, dispositionId: number) =>
+    request<{
+      message: string;
+      deleted_disposition_id: number;
+      ledger: {
+        trims_details_kg: number;
+        cutting_waste_kg: number;
+        closed_disposition_kg: number;
+        returnable_surplus_kg: number;
+        dispositions: import('../types').CuttingFabricDispositionItem[];
+      };
+      requirements: import('../types').ModelRequirement[];
+    }>(
+      `/models/${encodeURIComponent(modelId)}/close-fabric-surplus/${encodeURIComponent(String(dispositionId))}/`,
+      {
+        method: 'DELETE',
+        headers: { 'X-Audit-Section': 'القص' }
+      }
+    ),
   finishCuttingToQC: (
     modelId: string,
     userName?: string,
@@ -783,6 +836,11 @@ export const api = {
     request<any>(`/models/${encodeURIComponent(modelId)}/dispatch_to_sewing/`, {
       method: 'POST',
       body: JSON.stringify(data)
+    }),
+  toggleAccessoriesReady: (modelId: string, ready?: boolean) =>
+    request<any>(`/models/${encodeURIComponent(modelId)}/toggle-accessories-ready/`, {
+      method: 'POST',
+      body: JSON.stringify(ready === undefined ? {} : { ready })
     }),
   finishSewingToQC: (modelId: string, data: any) =>
     request<any>(`/models/${encodeURIComponent(modelId)}/finish_sewing/`, {

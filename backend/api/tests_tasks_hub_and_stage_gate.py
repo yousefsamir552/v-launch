@@ -426,6 +426,7 @@ class TasksHubAndStageGateTests(APITestCase):
             garment_composition='single_piece',
             garment_parts=['single'],
             part_stages={'single': 'qc_after_print'},
+            accessories_ready_for_sewing=True,
         )
 
         # Place gate on sewing with requires_manager_approval=True

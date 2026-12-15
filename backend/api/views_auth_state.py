@@ -708,6 +708,7 @@ class StateViewSet(viewsets.ViewSet):
                 .select_related('factory', 'secondary_requirement', 'packaging_requirement')
                 .prefetch_related(
                     'timeline', 'accessories__model', 'requirements', 'requirements__color',
+                    'fabric_dispositions__fabric_color',
                     'routing_groups', 'routing_pieces', 'routing_pieces__group', 'routing_pieces__steps',
                 ),
                 many=True,

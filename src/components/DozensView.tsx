@@ -22,6 +22,7 @@ import { SortBySelect, compareNatural, toTimestamp } from './SortBySelect';
 import { CompletedModelsToggle } from './CompletedModelsToggle';
 import { toLatinDigits } from '../utils/latinDigits';
 import { printDozenSheet, formatDozensLabel } from '../utils/printDozenSheet';
+import { resolveSewingWorkshopsForPrint } from '../utils/printFacilityResolver';
 import { useModalBackHandler } from '../utils/mobileBackNav';
 import type {
   DozensDashboardResponse,
@@ -72,6 +73,8 @@ export const DozensView: React.FC<DozensViewProps> = ({
 }) => {
   const {
     globalSettings,
+    models,
+    sewingDispatches,
     sizeDefs,
     getModelSizeList,
     canViewPreviousModels,
@@ -230,6 +233,21 @@ export const DozensView: React.FC<DozensViewProps> = ({
       item.after_sewing_matrix?.sizes && item.after_sewing_matrix.sizes.length > 0
         ? item.after_sewing_matrix.sizes
         : getModelSizeList(item.model_id);
+    const matchedModel = models.find((m) => m.id === item.model_id);
+    const sewingWorkshopName = matchedModel
+      ? resolveSewingWorkshopsForPrint({
+          model: matchedModel,
+          sewingDispatches,
+          includePartSuffixWhenMultiple: true
+        })
+      : Array.from(
+          new Set(
+            sewingDispatches
+              .filter((d) => d.model_id === item.model_id)
+              .map((d) => String(d.workshop_name || '').trim())
+              .filter(Boolean)
+          )
+        ).join(' / ');
     printDozenSheet({
       siteName: globalSettings.site_name,
       siteLogo: globalSettings.logo,
@@ -249,7 +267,8 @@ export const DozensView: React.FC<DozensViewProps> = ({
       expectedDozens: item.expected_dozens,
       expectedRemainderPieces: item.expected_remainder_pieces,
       afterSewingMatrix: item.after_sewing_matrix,
-      startedAtDisplay: 'started_at_display' in item ? item.started_at_display : ''
+      startedAtDisplay: 'started_at_display' in item ? item.started_at_display : '',
+      sewingWorkshopName
     });
   };
 

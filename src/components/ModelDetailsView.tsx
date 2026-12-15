@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { toLatinDigits } from '../utils/latinDigits';
 import { ZoomableImage } from './ZoomableImage';
+import { AccessoriesReadinessBanner } from './AccessoriesReadinessBanner';
 import { EditModelModal } from './EditModelModal';
 import { DuplicateModelModal } from './DuplicateModelModal';
 import { ModelRoutingBuilderModal } from './ModelRoutingBuilderModal';
@@ -132,6 +133,8 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
     hasPermission,
     canAddDesignNotes,
     canViewGlobalSettings,
+    canConfirmAccessoriesReady,
+    toggleModelAccessoriesReady,
     addFlashMessage
   } = useApp();
 
@@ -1828,6 +1831,13 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
               <p className="text-[10px] text-slate-500 dark:text-slate-400 -mt-2">
                 زر المطابقة يعيد حساب الكمية الإجمالية المطلوبة لكل إكسسوار حسب العدد المقصوص فعلياً ويحفظ الخطة، بينما تغيير العدد المستهدف في الأعلى يزامن الكميات تلقائياً قبل الحفظ.
               </p>
+
+              <AccessoriesReadinessBanner
+                model={model}
+                accessories={modelAccs}
+                canConfirm={canConfirmAccessoriesReady()}
+                onToggle={toggleModelAccessoriesReady}
+              />
 
               {/* Subsection 1: T-Shirt Accessories (only for models that include a shirt part) */}
               {canAddShirt && (

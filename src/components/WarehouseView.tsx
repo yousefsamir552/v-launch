@@ -31,10 +31,12 @@ import {
   Scissors,
   Shirt,
   Ruler,
-  Tag
+  Tag,
+  Scale
 } from 'lucide-react';
 import { DesignModel, Fabric, FabricColor, FabricTransaction, ModelRequirement, Supplier } from '../types';
 import { api } from '../api/client';
+import { FabricCycleCountModal } from './FabricCycleCountModal';
 import {
   buildPrintDocumentHtml,
   escapeHtml,
@@ -238,6 +240,7 @@ export const WarehouseView: React.FC = () => {
     hasPermission,
     canViewFabricPrices,
     canEditFabricPrices,
+    canPerformFabricCycleCount,
     canSendWhatsApp,
     formatSupplierWhatsappMessage,
     openWhatsAppOrder,
@@ -247,8 +250,10 @@ export const WarehouseView: React.FC = () => {
   } = useApp();
 
   const [showPrintInventoryModal, setShowPrintInventoryModal] = useState(false);
+  const [showCycleCountModal, setShowCycleCountModal] = useState(false);
 
   const canEdit = hasPermission('fabric_warehouse', true);
+  const canCycleCount = canPerformFabricCycleCount();
 
   // Sub-view inside Fabric Warehouse: 'inventory' (المخزن والبطاقات) vs 'alerts' (صفحة التنبيهات الخاصة بالقماش)
   const [fabricSubView, setFabricSubView] = useState<FabricViewSubTab>('inventory');
@@ -1546,6 +1551,18 @@ export const WarehouseView: React.FC = () => {
                 <span>سجل الحركات</span>
               </button>
 
+              {canCycleCount && (
+                <button
+                  type="button"
+                  onClick={() => setShowCycleCountModal(true)}
+                  className="flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-sm cursor-pointer"
+                  title="الجرد الفعلي الدوري وتسوية الميزان لمخزن القماش"
+                >
+                  <Scale className="w-4 h-4" />
+                  <span>جرد فعلي (ميزان)</span>
+                </button>
+              )}
+
               {canEdit && (
                 <button
                   type="button"
@@ -2533,7 +2550,19 @@ export const WarehouseView: React.FC = () => {
                                   {colorFabric?.name}
                                 </span>
                               )}
-                              {canEdit && (
+                              {canCycleCount && (
+                <button
+                  type="button"
+                  onClick={() => setShowCycleCountModal(true)}
+                  className="flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-sm cursor-pointer"
+                  title="الجرد الفعلي الدوري وتسوية الميزان لمخزن القماش"
+                >
+                  <Scale className="w-4 h-4" />
+                  <span>جرد فعلي (ميزان)</span>
+                </button>
+              )}
+
+              {canEdit && (
                                 <button
                                   type="button"
                                   onClick={() => handleOpenEditColor(color)}
@@ -2633,7 +2662,19 @@ export const WarehouseView: React.FC = () => {
                               {/* Action Buttons Row with Reorder Button */}
                               {isLow ? (
                                 <div className="flex items-center gap-2 mt-2">
-                                  {canEdit && (
+                                  {canCycleCount && (
+                <button
+                  type="button"
+                  onClick={() => setShowCycleCountModal(true)}
+                  className="flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-sm cursor-pointer"
+                  title="الجرد الفعلي الدوري وتسوية الميزان لمخزن القماش"
+                >
+                  <Scale className="w-4 h-4" />
+                  <span>جرد فعلي (ميزان)</span>
+                </button>
+              )}
+
+              {canEdit && (
                                     <button
                                       type="button"
                                       onClick={() => handleOpenTransaction(color.id)}
@@ -3434,7 +3475,19 @@ export const WarehouseView: React.FC = () => {
 
                   {/* Action Buttons */}
                   <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row gap-2">
-                    {canEdit && (
+                    {canCycleCount && (
+                <button
+                  type="button"
+                  onClick={() => setShowCycleCountModal(true)}
+                  className="flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-sm cursor-pointer"
+                  title="الجرد الفعلي الدوري وتسوية الميزان لمخزن القماش"
+                >
+                  <Scale className="w-4 h-4" />
+                  <span>جرد فعلي (ميزان)</span>
+                </button>
+              )}
+
+              {canEdit && (
                       <button
                         type="submit"
                         className="flex-1 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-xs transition shadow-md shadow-emerald-500/20 flex items-center justify-center gap-1.5 cursor-pointer"
@@ -3523,6 +3576,13 @@ export const WarehouseView: React.FC = () => {
                 />
               </div>
             </div>
+          )}
+
+          {canCycleCount && (
+            <FabricCycleCountModal
+              open={showCycleCountModal}
+              onClose={() => setShowCycleCountModal(false)}
+            />
           )}
       </div>
     </div>

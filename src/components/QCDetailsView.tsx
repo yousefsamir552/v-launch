@@ -33,6 +33,7 @@ import {
 } from '../utils/qcCutDefaults';
 import { qcPartStageCounts } from '../utils/qcStageCounts';
 import { resolveQCStageWorkshopSummary } from '../utils/qcWorkshopContext';
+import { resolveQCFacilityForPrint } from '../utils/printFacilityResolver';
 import { useModalBackHandler } from '../utils/mobileBackNav';
 import {
   InlineEvaluationDraft,
@@ -647,6 +648,15 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
       ? 'العد بعد الطباعة'
       : 'العد بعد المكن';
 
+  const resolvedPrintFacility = resolveQCFacilityForPrint({
+    stage: selectedStage,
+    model,
+    part: selectedPart,
+    printDispatches,
+    sewingDispatches,
+    normalizePartKey
+  });
+
   const handlePrintWorkerSheet = () => {
     const notesText = [model.design_notes, model.notes_shirt, model.notes_pants, model.notes_jacket]
       .filter((t) => t && String(t).trim())
@@ -677,7 +687,15 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
         colors: printMatrixByPart[part]?.colors || [],
         matrix: printMatrixByPart[part]?.matrix || {}
       })),
-      notes: notesText
+      notes: notesText,
+      ...(resolvedPrintFacility
+        ? {
+            facilityLabel: resolvedPrintFacility.facilityLabel,
+            facilityName: resolvedPrintFacility.facilityName,
+            printshopName: resolvedPrintFacility.printshopName,
+            sewingWorkshopName: resolvedPrintFacility.sewingWorkshopName
+          }
+        : {})
     });
   };
 
@@ -730,7 +748,15 @@ export const QCDetailsView: React.FC<QCDetailsViewProps> = ({
                 parts: modelParts.map((part) => ({
                   key: part,
                   colors: getModelColorList(modelId, part)
-                }))
+                })),
+                ...(resolvedPrintFacility
+                  ? {
+                      facilityLabel: resolvedPrintFacility.facilityLabel,
+                      facilityName: resolvedPrintFacility.facilityName,
+                      printshopName: resolvedPrintFacility.printshopName,
+                      sewingWorkshopName: resolvedPrintFacility.sewingWorkshopName
+                    }
+                  : {})
               })
             }
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 font-bold text-xs shadow-sm transition cursor-pointer"

@@ -5,12 +5,13 @@ from .models import (
     SystemSetting, GlobalSettings, Role, UserProfile, SizeDef, Supplier, Workshop,
     WORKSHOP_TYPE_KEYS, WORKSHOP_TYPE_LABELS,
     Fabric, FabricColor, FabricTransaction,
+    FabricCycleCountSession, FabricCycleCountItem,
     AccessoryType, Accessory, AccessoryTransaction,
     PurchaseRequest,
     FactoryBrand,
     ModelItem, ModelRequirement, ModelAccessory, ModelTimeline,
     ModelRoutingGroup, ModelRoutingPiece, ModelRoutingStep,
-    CuttingRecord, CuttingSpreadLayer, QCRecord, PrintDispatch,
+    CuttingRecord, CuttingSpreadLayer, CuttingFabricDisposition, CUTTING_DISPOSITION_TYPE_LABELS, QCRecord, PrintDispatch,
     SewingDispatch, AppNotification, InternalMessage, AuditLog, ModelStageRollbackLog,
     PackagingRequirement, ModelSecondaryRequirement, FinishingRecord, AssemblyStageRecord,
     DozenProductionRun, DozenProductionLog, FinishedGoodsStock,
@@ -427,6 +428,71 @@ class FabricTransactionSerializer(serializers.ModelSerializer):
         }
 
 
+class FabricCycleCountItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = FabricCycleCountItem
+        fields = '__all__'
+
+    def to_representation(self, instance):
+        return {
+            'id': instance.pk,
+            'session_id': instance.session_id,
+            'fabric_color_id': get_ext_id(instance.fabric_color),
+            'fabric_color_pk': instance.fabric_color_id,
+            'fabric_label': instance.fabric_label or '',
+            'system_kg_before': float(instance.system_kg_before or 0),
+            'actual_scale_kg': float(instance.actual_scale_kg or 0),
+            'variance_kg': float(instance.variance_kg or 0),
+            'variance_pct': float(instance.variance_pct or 0),
+            'note': instance.note or '',
+        }
+
+
+class FabricCycleCountSessionSerializer(serializers.ModelSerializer):
+    items = FabricCycleCountItemSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = FabricCycleCountSession
+        fields = '__all__'
+
+    def to_representation(self, instance):
+        return {
+            'id': instance.pk,
+            'title': instance.title or '',
+            'note': instance.note or '',
+            'total_items_counted': int(instance.total_items_counted or 0),
+            'items_with_variance': int(instance.items_with_variance or 0),
+            'total_shortage_kg': float(instance.total_shortage_kg or 0),
+            'total_surplus_kg': float(instance.total_surplus_kg or 0),
+            'created_by': instance.created_by or '',
+            'created_at': instance.created_at.isoformat() if instance.created_at else '',
+            'items': FabricCycleCountItemSerializer(
+                instance.items.all(), many=True, context=self.context
+            ).data,
+        }
+
+
+class CuttingFabricDispositionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CuttingFabricDisposition
+        fields = '__all__'
+
+    def to_representation(self, instance):
+        dtype = instance.disposition_type or ''
+        return {
+            'id': instance.pk,
+            'model_id': instance.model_id,
+            'fabric_color_id': get_ext_id(instance.fabric_color),
+            'fabric_color_pk': instance.fabric_color_id,
+            'disposition_type': dtype,
+            'disposition_type_label': CUTTING_DISPOSITION_TYPE_LABELS.get(dtype, dtype),
+            'weight_kg': float(instance.weight_kg or 0),
+            'note': instance.note or '',
+            'created_by': instance.created_by or '',
+            'created_at': instance.created_at.isoformat() if instance.created_at else '',
+        }
+
+
 class AccessoryTypeSerializer(serializers.ModelSerializer):
     class Meta:
         model = AccessoryType
@@ -589,6 +655,10 @@ class ModelRequirementSerializer(serializers.ModelSerializer):
         planned_val = float(instance.planned_quantity or 0)
         actual_issued = float(entry['actual_net_issued_kg']) if entry else 0.0
         actual_cut = float(entry['actual_cut_kg']) if entry else 0.0
+        trims_details_kg = float(entry['trims_details_kg']) if entry else 0.0
+        cutting_waste_kg = float(entry['cutting_waste_kg']) if entry else 0.0
+        closed_disposition_kg = float(entry['closed_disposition_kg']) if entry else 0.0
+        dispositions = list(entry.get('dispositions') or []) if entry else []
         returnable_surplus = float(entry['returnable_surplus_kg']) if entry else 0.0
         color_planned_total = float(entry['planned_kg']) if entry else planned_val
         discrepancy_kg = float(entry['discrepancy_kg']) if entry else round(planned_val - actual_issued, 3)
@@ -601,6 +671,10 @@ class ModelRequirementSerializer(serializers.ModelSerializer):
             'planned_quantity': planned_val,
             'actual_issued_kg': actual_issued,
             'actual_cut_kg': actual_cut,
+            'trims_details_kg': trims_details_kg,
+            'cutting_waste_kg': cutting_waste_kg,
+            'closed_disposition_kg': closed_disposition_kg,
+            'dispositions': dispositions,
             'returnable_surplus_kg': returnable_surplus,
             'color_planned_total_kg': color_planned_total,
             'discrepancy_kg': discrepancy_kg,
@@ -1093,8 +1167,28 @@ class ModelItemSerializer(serializers.ModelSerializer):
             'routing_sewing_units': routing_summary['routing_sewing_units'],
             'routing_live_tracker': routing_summary['routing_live_tracker'],
             'active_stage_holds': active_holds,
+            'accessories_ready_for_sewing': bool(getattr(instance, 'accessories_ready_for_sewing', False)),
+            'accessories_ready_confirmed_by': getattr(instance, 'accessories_ready_confirmed_by', '') or '',
+            'accessories_ready_confirmed_at': (
+                instance.accessories_ready_confirmed_at.isoformat()
+                if getattr(instance, 'accessories_ready_confirmed_at', None)
+                else None
+            ),
+            'entered_sewing_without_accessories_confirmation': bool(
+                getattr(instance, 'entered_sewing_without_accessories_confirmation', False)
+            ),
+            'sewing_accessories_override_by': getattr(instance, 'sewing_accessories_override_by', '') or '',
+            'sewing_accessories_override_at': (
+                instance.sewing_accessories_override_at.isoformat()
+                if getattr(instance, 'sewing_accessories_override_at', None)
+                else None
+            ),
+            'sewing_accessories_override_reason': getattr(instance, 'sewing_accessories_override_reason', '') or '',
             'timeline': ModelTimelineSerializer(instance.timeline.all(), many=True, context=self.context).data,
             'accessories': ModelAccessorySerializer(instance.accessories.all(), many=True, context=self.context).data,
+            'fabric_dispositions': CuttingFabricDispositionSerializer(
+                instance.fabric_dispositions.all(), many=True, context=self.context
+            ).data,
         }
 
 

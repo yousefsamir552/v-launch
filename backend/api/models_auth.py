@@ -112,6 +112,12 @@ MATERIAL_ANOMALY_PERM_KEYS = (
     MATERIAL_ANOMALY_RESOLVE_PERM_KEY,
 )
 
+# صلاحية تأكيد جاهزية إكسسوارات الموديل للمكن (Manual Accessories Readiness Gate).
+CONFIRM_ACCESSORIES_READY_PERM_KEY = 'confirm_accessories_ready'
+
+# صلاحية إجراء واعتماد الجرد الفعلي وتسوية الميزان لمخزن القماش (Fabric Cycle Count).
+FABRIC_CYCLE_COUNT_PERM_KEY = 'fabric_cycle_count'
+
 # القيم الافتراضية لتفضيلات الواجهة والتنقل المحفوظة على حساب كل مستخدم.
 DEFAULT_UI_PREFERENCES = {
     'nav_mode': 'sidebar',        # 'sidebar' | 'cards'
@@ -596,6 +602,10 @@ class Role(models.Model):
             # Material Anomaly & Tampering Monitor (رقابة الخامات والانحرافات)
             'material_anomaly_alerts': False,
             'material_anomaly_resolve': False,
+            # Manual Accessories Readiness Confirmation (تأكيد جاهزية إكسسوارات الموديل للمكن)
+            'confirm_accessories_ready': False,
+            # Periodic Physical Fabric Cycle Count / Scale Stocktake (الجرد الفعلي لمخزن القماش)
+            'fabric_cycle_count': False,
         }
         if isinstance(self.permissions_json, dict) and self.permissions_json:
             base.update(self.permissions_json)

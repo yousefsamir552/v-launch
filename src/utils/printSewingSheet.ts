@@ -185,13 +185,21 @@ const renderSheet = (options: SewingSheetOptions): string => {
       : '';
 
   const cleanModelCode = toLatinDigits(options.modelCode);
+  const cleanWorkshopName = String(options.workshopName || '').trim();
+  const hasAssignedWorkshop =
+    Boolean(cleanWorkshopName) &&
+    cleanWorkshopName !== '—' &&
+    cleanWorkshopName !== 'لم يُرسل للورشة بعد';
   const headerHtml = renderUnifiedPrintHeader({
     siteName: options.siteName,
     logo: options.logo,
     subBrand: options.subBrand,
     title: `أمر تشغيل ورشة المكن — ورقة ${pieceLabel}`,
     subtitle: 'قسم الخياطة والمكن',
-    metaItems: [`الموديل: ${cleanModelCode}`],
+    metaItems: [
+      `الموديل: ${cleanModelCode}`,
+      ...(hasAssignedWorkshop ? [`ورشة المكن: ${toLatinDigits(cleanWorkshopName)}`] : [])
+    ],
     compact: true,
     qrCode: {
       url: buildModelQrUrl(options.modelId || options.modelCode, 'sewing'),
@@ -202,7 +210,7 @@ const renderSheet = (options: SewingSheetOptions): string => {
 
   const dispatchDateText = toLatinDigits(options.dispatchDate || '—');
   const expectedDateText = toLatinDigits(options.expectedDate || '—');
-  const workshopText = options.workshopName || 'لم يُرسل للورشة بعد';
+  const workshopText = cleanWorkshopName || 'لم يُرسل للورشة بعد';
 
   return `
     ${headerHtml}

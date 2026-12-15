@@ -6,6 +6,7 @@ from .views import (
     RoleViewSet, UserProfileViewSet, SizeDefViewSet, SupplierViewSet,
     WorkshopViewSet,
     FabricViewSet, FabricColorViewSet, FabricTransactionViewSet,
+    FabricCycleCountListCreateView,
     AccessoryTypeViewSet, AccessoryGroupViewSet, AccessoryViewSet, AccessoryTransactionViewSet,
     PurchaseRequestViewSet,
     FactoryBrandViewSet,
@@ -143,6 +144,8 @@ urlpatterns = [
     path('branding/logo/', BrandingLogoView.as_view(), name='branding-logo'),
     path('media/image/', MediaImageServeView.as_view(), name='media-image'),
     path('global-search/', GlobalSearchView.as_view(), name='global-search'),
+    # الجرد الفعلي الدوري وتسوية الميزان لمخزن القماش (Periodic Physical Fabric Cycle Count)
+    path('fabric-cycle-counts/', FabricCycleCountListCreateView.as_view(), name='fabric-cycle-counts'),
     # نقاط نهاية مختصرة لقالب الحضور ومراجعة أكواد البصمة غير المعروفة (متطابقة مع HRAttendanceRecordViewSet)
     path(
         'hr-attendance/import-template/',

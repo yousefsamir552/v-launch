@@ -1,6 +1,17 @@
+from decimal import Decimal, ROUND_HALF_UP
+from rest_framework.views import APIView
 from .views_common import *
 from .views_common import _truthy_permission_keys, _accessory_price_snapshot, _safe_actor_user
-from .services_anomaly import record_material_anomaly
+from .cache_version import bump_cache_version
+from .models import (
+    CuttingFabricDisposition,
+    FabricCycleCountItem,
+    FabricCycleCountSession,
+)
+from .permissions import CanPerformFabricCycleCount
+from .serializers import FabricCycleCountSessionSerializer
+from .services_anomaly import record_material_anomaly, suppress_anomaly_recording
+from .services_fabric_ledger import fmt_dec, to_dec
 
 logger = logging.getLogger(__name__)
 
@@ -151,6 +162,8 @@ class FabricViewSet(BasePermViewSet):
         has_history = (
             FabricTransaction.objects.filter(Q(fabric=fab) | Q(color__fabric=fab)).exists()
             or ModelRequirement.objects.filter(color__fabric=fab).exists()
+            or CuttingFabricDisposition.objects.filter(fabric_color__fabric=fab).exists()
+            or FabricCycleCountItem.objects.filter(fabric_color__fabric=fab).exists()
         )
         fab_name = fab.name
         if has_history:
@@ -398,9 +411,14 @@ class FabricColorViewSet(BasePermViewSet):
                 {'detail': 'لا يمكن حذف هذا اللون لوجود كمية محجوزة لموديلات قيد التصميم.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        if FabricTransaction.objects.filter(color=col).exists() or ModelRequirement.objects.filter(color=col).exists():
+        if (
+            FabricTransaction.objects.filter(color=col).exists()
+            or ModelRequirement.objects.filter(color=col).exists()
+            or CuttingFabricDisposition.objects.filter(fabric_color=col).exists()
+            or FabricCycleCountItem.objects.filter(fabric_color=col).exists()
+        ):
             return Response(
-                {'detail': 'لا يمكن حذف هذا اللون لوجود سجل حركات مخزنية أو موديلات مرتبطة به.'},
+                {'detail': 'لا يمكن حذف هذا اللون لوجود سجل حركات مخزنية أو جرد أو موديلات مرتبطة به.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         label = f"{col.fabric.name} - {col.color_code}" if col.fabric_id else col.color_code
@@ -1924,6 +1942,302 @@ class AccessoryGroupViewSet(viewsets.ViewSet):
             'total_refunded_quantity': float(total_refunded_qty),
             'accessory_groups': updated_groups,
         })
+
+
+class FabricCycleCountListCreateView(APIView):
+    """
+    الجرد الفعلي الدوري وتسوية الميزان لمخزن القماش (Periodic Physical Fabric Cycle Count):
+    - GET  /api/fabric-cycle-counts/  -> قائمة جلسات الجرد السابقة مع البنود (بدون N+1)
+    - POST /api/fabric-cycle-counts/  -> تسجيل جلسة جرد وتسوية أرصدة القماش ذرياً
+    """
+    permission_classes = [CanPerformFabricCycleCount]
+
+    def get(self, request):
+        sessions = (
+            FabricCycleCountSession.objects.all()
+            .prefetch_related('items', 'items__fabric_color')
+            .order_by('-created_at', '-id')
+        )
+        return Response(
+            FabricCycleCountSessionSerializer(
+                sessions, many=True, context={'request': request}
+            ).data
+        )
+
+    def post(self, request):
+        data = request.data if isinstance(request.data, dict) else {}
+        raw_items = data.get('items')
+        if not isinstance(raw_items, list) or len(raw_items) == 0:
+            return Response(
+                {'error': 'يجب إدخال لون واحد على الأقل لتسجيل الجرد الفعلي.', 'detail': 'يجب إدخال لون واحد على الأقل لتسجيل الجرد الفعلي.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        today_str = timezone.localdate().strftime('%Y/%m/%d')
+        title = str(data.get('title') or '').strip() or f'جرد مخزن القماش — {today_str}'
+        title = title[:200]
+        session_note = str(data.get('note') or '').strip()
+
+        profile = getattr(request, 'user_profile', None)
+        actor_name = (
+            str(getattr(profile, 'real_name', '') or '').strip()
+            or str(getattr(profile, 'username', '') or '').strip()
+            or 'مسؤول المخزن'
+        )
+        now_str = timezone.now().strftime('%Y-%m-%d %H:%M')
+
+        parsed_items = []
+        seen_color_pks = set()
+        for idx, raw in enumerate(raw_items):
+            if not isinstance(raw, dict):
+                return Response(
+                    {'error': f'صيغة البند رقم {idx + 1} غير صالحة.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            color_ref = raw.get('fabric_color_id') or raw.get('color_id')
+            if not color_ref:
+                return Response(
+                    {'error': f'يجب تحديد لون القماش في البند رقم {idx + 1}.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            col_obj = resolve_by_id(FabricColor, color_ref)
+            if col_obj is None:
+                return Response(
+                    {'error': f'لون القماش غير موجود ({color_ref}).'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if col_obj.pk in seen_color_pks:
+                return Response(
+                    {'error': f'تكرار لون القماش ({col_obj.color_code}) داخل نفس جلسة الجرد غير مسموح.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            seen_color_pks.add(col_obj.pk)
+
+            raw_actual = raw.get('actual_scale_kg')
+            if raw_actual is None or str(raw_actual).strip() == '':
+                return Response(
+                    {'error': f'يجب إدخال الوزن الفعلي على الميزان للون ({col_obj.color_code}).'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            actual_dec = to_dec(raw_actual, Decimal('-1'), places=3)
+            if actual_dec < Decimal('0'):
+                return Response(
+                    {'error': f'الوزن الفعلي على الميزان لا يمكن أن يكون سالباً للون ({col_obj.color_code}).'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            item_note = str(raw.get('note') or '').strip()
+            parsed_items.append({
+                'color_pk': col_obj.pk,
+                'actual_scale_kg': actual_dec,
+                'note': item_note,
+            })
+
+        sorted_pks = sorted(seen_color_pks)
+        significant_shortages = []
+        audit_changes = []
+
+        with suppress_anomaly_recording():
+            with transaction.atomic():
+                locked_colors = {
+                    c.pk: c
+                    for c in FabricColor.objects.select_for_update(of=('self',))
+                    .filter(pk__in=sorted_pks)
+                    .order_by('pk')
+                }
+                fabric_ids = {c.fabric_id for c in locked_colors.values() if c.fabric_id}
+                fabrics_by_id = {
+                    f.pk: f for f in Fabric.objects.filter(pk__in=fabric_ids)
+                }
+
+                total_items_counted = 0
+                items_with_variance = 0
+                total_shortage_kg = Decimal('0.000')
+                total_surplus_kg = Decimal('0.000')
+                item_rows_to_create = []
+
+                for entry in parsed_items:
+                    col = locked_colors.get(entry['color_pk'])
+                    if col is None:
+                        continue
+                    fabric = fabrics_by_id.get(col.fabric_id)
+                    fab_name = (fabric.name if fabric else '') or ''
+                    unit_lbl = (fabric.unit if fabric and fabric.unit else 'كجم')
+                    code_str = col.color_code or ''
+                    name_str = col.color_name or ''
+                    base_label = f'{fab_name} - {code_str}' if (fab_name and code_str) else (fab_name or code_str)
+                    fabric_label = (f'{base_label} ({name_str})' if name_str else base_label)[:200]
+
+                    system_before = to_dec(col.quantity, Decimal('0'), places=3)
+                    actual_scale = entry['actual_scale_kg']
+                    variance_kg = (actual_scale - system_before).quantize(Decimal('0.001'))
+
+                    if system_before > Decimal('0'):
+                        raw_pct = ((variance_kg / system_before) * Decimal('100')).quantize(
+                            Decimal('0.01'), rounding=ROUND_HALF_UP
+                        )
+                        variance_pct = max(Decimal('-999999.99'), min(Decimal('999999.99'), raw_pct))
+                    elif variance_kg > Decimal('0'):
+                        variance_pct = Decimal('100.00')
+                    else:
+                        variance_pct = Decimal('0.00')
+
+                    total_items_counted += 1
+                    has_variance = abs(variance_kg) >= Decimal('0.01')
+                    if has_variance:
+                        items_with_variance += 1
+                        if variance_kg < Decimal('0'):
+                            total_shortage_kg = (total_shortage_kg + abs(variance_kg)).quantize(Decimal('0.001'))
+                        else:
+                            total_surplus_kg = (total_surplus_kg + variance_kg).quantize(Decimal('0.001'))
+
+                        col.quantity = float(actual_scale)
+                        col.save(update_fields=['quantity'])
+
+                        txn_note = (
+                            f'تسوية جرد فعلي (ميزان) — {title}: '
+                            f'من {fmt_dec(system_before)} إلى {fmt_dec(actual_scale)} كجم'
+                        )
+                        if entry['note']:
+                            txn_note += f' | {entry["note"]}'
+
+                        FabricTransaction.objects.create(
+                            color=col,
+                            fabric=fabric,
+                            model=None,
+                            model_code_ref='',
+                            notes=txn_note,
+                            operation='add' if variance_kg > Decimal('0') else 'deduct',
+                            amount=float(abs(variance_kg)),
+                            unit_price_snapshot=col.price_per_unit or 0,
+                            supplier=None,
+                            timestamp=now_str,
+                        )
+
+                        audit_changes.append({
+                            'field': f'color_{col.pk}',
+                            'label': fabric_label,
+                            'old': f'{fmt_dec(system_before)} {unit_lbl}',
+                            'new': f'{fmt_dec(actual_scale)} {unit_lbl} ({("+" if variance_kg > 0 else "")}{fmt_dec(variance_kg)} {unit_lbl})',
+                        })
+
+                        if variance_kg < Decimal('0') and (
+                            abs(variance_kg) >= Decimal('5') or abs(variance_pct) >= Decimal('2')
+                        ):
+                            significant_shortages.append({
+                                'color_pk': col.pk,
+                                'fabric_id': col.fabric_id,
+                                'fabric_name': fab_name,
+                                'color_code': code_str,
+                                'color_name': name_str,
+                                'unit': unit_lbl,
+                                'fabric_label': fabric_label,
+                                'system_before': system_before,
+                                'actual_scale': actual_scale,
+                                'variance_kg': variance_kg,
+                                'variance_pct': variance_pct,
+                            })
+
+                    item_rows_to_create.append({
+                        'fabric_color': col,
+                        'fabric_label': fabric_label,
+                        'system_kg_before': system_before,
+                        'actual_scale_kg': actual_scale,
+                        'variance_kg': variance_kg,
+                        'variance_pct': variance_pct,
+                        'note': entry['note'],
+                    })
+
+                session = FabricCycleCountSession.objects.create(
+                    title=title,
+                    note=session_note,
+                    total_items_counted=total_items_counted,
+                    items_with_variance=items_with_variance,
+                    total_shortage_kg=total_shortage_kg,
+                    total_surplus_kg=total_surplus_kg,
+                    created_by=actor_name[:150],
+                )
+
+                FabricCycleCountItem.objects.bulk_create([
+                    FabricCycleCountItem(session=session, **row)
+                    for row in item_rows_to_create
+                ])
+
+                sync_reserved_quantities()
+
+                summary_details = (
+                    f'اعتماد الجرد الفعلي (ميزان): {title} — '
+                    f'تم جرد {total_items_counted} لون، فروقات: {items_with_variance}، '
+                    f'إجمالي العجز: -{fmt_dec(total_shortage_kg)} كجم، '
+                    f'إجمالي الزيادة: +{fmt_dec(total_surplus_kg)} كجم'
+                )
+                if session_note:
+                    summary_details += f' | ملاحظات: {session_note}'
+
+                log_action(
+                    request,
+                    section='مخزن القماش',
+                    action_type='fabric_cycle_count',
+                    target_name=title,
+                    details=summary_details,
+                    changes=audit_changes,
+                    user=profile,
+                    include_sudo=True,
+                )
+
+        # Outside suppress_anomaly_recording(): notify MaterialAnomalyEvent on significant shortages
+        anomalies_created = 0
+        for shortage in significant_shortages:
+            v_kg = shortage['variance_kg']
+            v_pct = shortage['variance_pct']
+            record_material_anomaly(
+                anomaly_type='manual_stock_adjustment',
+                severity='critical' if abs(v_kg) >= Decimal('20') else 'high',
+                material_type='fabric',
+                material_id_snapshot=str(shortage['color_pk']),
+                material_name_snapshot=shortage['fabric_label'],
+                before_payload={
+                    'target_kind': 'fabric_color',
+                    'action': 'cycle_count',
+                    'session_id': session.pk,
+                    'session_title': session.title,
+                    'color_id': shortage['color_pk'],
+                    'fabric_id': shortage['fabric_id'],
+                    'fabric_name': shortage['fabric_name'],
+                    'color_code': shortage['color_code'],
+                    'color_name': shortage['color_name'],
+                    'unit': shortage['unit'],
+                    'warehouse_stock': float(shortage['system_before']),
+                },
+                after_payload={
+                    'target_kind': 'fabric_color',
+                    'action': 'cycle_count',
+                    'session_id': session.pk,
+                    'session_title': session.title,
+                    'color_id': shortage['color_pk'],
+                    'fabric_id': shortage['fabric_id'],
+                    'fabric_name': shortage['fabric_name'],
+                    'color_code': shortage['color_code'],
+                    'color_name': shortage['color_name'],
+                    'unit': shortage['unit'],
+                    'warehouse_stock': float(shortage['actual_scale']),
+                    'variance_kg': float(v_kg),
+                    'variance_pct': float(v_pct),
+                },
+                stock_delta=v_kg,
+                actor_profile=profile,
+            )
+            anomalies_created += 1
+
+        bump_cache_version('state', 'notifications')
+        session = (
+            FabricCycleCountSession.objects.prefetch_related('items', 'items__fabric_color')
+            .get(pk=session.pk)
+        )
+        serialized = FabricCycleCountSessionSerializer(session, context={'request': request}).data
+        serialized['anomalies_created_count'] = anomalies_created
+        return Response(serialized, status=status.HTTP_201_CREATED)
+
 
 
 

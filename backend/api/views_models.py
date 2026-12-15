@@ -9,6 +9,12 @@ from .permissions import (
     can_rollback_model_stage,
     CanAccessModelSecondaryRequirements,
     can_resolve_material_anomalies,
+    can_confirm_accessories_ready,
+)
+from .cache_version import bump_cache_version
+from .services_accessories_gate import (
+    check_accessories_readiness_gate,
+    record_accessories_gate_override,
 )
 from .services_anomaly import record_material_anomaly
 from .services_fabric_ledger import (
@@ -23,7 +29,14 @@ from .services_tasks import (
     assert_model_not_blocked_for_stage,
     stage_blocked_response,
 )
-from .models_production import ModelRoutingGroup, ModelRoutingPiece, ModelRoutingStep
+from .models_production import (
+    CUTTING_DISPOSITION_TYPE_LABELS,
+    CuttingFabricDisposition,
+    ModelRoutingGroup,
+    ModelRoutingPiece,
+    ModelRoutingStep,
+)
+from .serializers import CuttingFabricDispositionSerializer
 from .services_routing import (
     QC_STAGE_TO_ROUTING_KEY,
     RoutingValidationError,
@@ -588,6 +601,7 @@ class FactoryBrandViewSet(BasePermViewSet):
 class ModelItemViewSet(BasePermViewSet):
     queryset = ModelItem.objects.filter(is_deleted=False).select_related('factory').prefetch_related(
         'timeline', 'accessories', 'requirements', 'requirements__color',
+        'fabric_dispositions__fabric_color',
         'routing_groups', 'routing_pieces', 'routing_pieces__steps',
         'cutting_records', 'qc_records', 'dispatches', 'sewing_dispatches',
     )
@@ -603,6 +617,8 @@ class ModelItemViewSet(BasePermViewSet):
         'update_plan': 'design',
         'issue_fabric_to_cutting': 'design',
         'return_fabric_to_warehouse': 'cutting',
+        'close_fabric_surplus': 'cutting',
+        'delete_fabric_surplus_disposition': 'cutting',
         'finish_cutting': 'cutting',
         'record_qc_count': 'qc',
         'finish_qc_approval': 'qc',
@@ -678,14 +694,26 @@ class ModelItemViewSet(BasePermViewSet):
             ):
                 raise PermissionDenied('ليس لديك صلاحية عرض الموديلات')
             return
-        # إرجاع فائض القماش للمخزن متاح لقسم القص أو لمخزن القماش (تعديل).
-        if action_name == 'return_fabric_to_warehouse' and profile.has_perm('fabric_warehouse_edit'):
+        # إرجاع فائض القماش للمخزن وإقفال متبقي القص متاح لقسم القص أو لمخزن القماش (تعديل) أو الإدارة.
+        if action_name in ('return_fabric_to_warehouse', 'close_fabric_surplus') and (
+            profile.has_perm('fabric_warehouse_edit') or profile.has_perm('manage_permissions')
+        ):
             return
+        # حذف / إلغاء إقفال متبقي القص محصور في تعديل القص أو manage_permissions أو Sudo.
+        if action_name == 'delete_fabric_surplus_disposition':
+            if profile.has_perm('cutting_edit') or profile.has_perm('manage_permissions'):
+                return
+            raise PermissionDenied('ليس لديك صلاحية إلغاء إقفال متبقي قماش القص')
         # صرف وتسليم إكسسوارات الموديل محصور في صلاحية تعديل مخزن الإكسسوارات فقط.
         if action_name == 'issue_accessories' and profile.has_perm('accessories_warehouse_edit'):
             return
         if action_name == 'issue_accessories':
             raise PermissionDenied('صرف الإكسسوارات مخصص لصلاحية مخزن الإكسسوارات فقط')
+        # تأكيد جاهزية إكسسوارات الموديل للمكن (confirm_accessories_ready / manage_permissions / Sudo).
+        if action_name == 'toggle_accessories_ready':
+            if not can_confirm_accessories_ready(profile):
+                raise PermissionDenied('ليس لديك صلاحية تأكيد جاهزية إكسسوارات الموديل للمكن (confirm_accessories_ready)')
+            return
         # فحص واسترداد أرصدة الموديلات المحذوفة متاح لحساب sudo أو مدير النظام أو من يملك صلاحية تصحيح رقابة الخامات.
         if action_name == 'refund_deleted_inventory' and (
             profile.has_perm('manage_permissions') or can_resolve_material_anomalies(profile)
@@ -2027,10 +2055,11 @@ class ModelItemViewSet(BasePermViewSet):
             color_code = col.color_code or ''
             color_name = col.color_name or ''
 
-            # حارس صلب مبني على دفتر الصرف الفعلي (FabricTransaction) - المقصوص الفعلي في الفرشات
+            # حارس صلب مبني على دفتر الصرف الفعلي (FabricTransaction) - المقصوص الفعلي في الفرشات - الإقفالات
             ledger = get_model_color_fabric_ledger(model, col.pk)
             actual_net_issued_dec = ledger['actual_net_issued_kg']
             actual_cut_dec = ledger['actual_cut_kg']
+            closed_disp_dec = ledger.get('closed_disposition_kg', Decimal('0.000'))
             returnable_surplus_dec = ledger['returnable_surplus_kg']
 
             if total_settled_dec > returnable_surplus_dec + Decimal('0.0005'):
@@ -2043,10 +2072,15 @@ class ModelItemViewSet(BasePermViewSet):
                         f'يوجد فرق تاريخي يتطلب التسوية أولاً في شاشة «رقابة الخامات والانحرافات».'
                     )
                 else:
+                    closed_part = (
+                        f'، والمقفول كتفاصيل/هالك قص {fmt_dec(closed_disp_dec)} {unit}'
+                        if closed_disp_dec > Decimal('0')
+                        else ''
+                    )
                     err_msg = (
                         f'لا يمكن إرجاع/تسوية {fmt_dec(total_settled_dec)} {unit} للون ({color_code or color_name}): '
                         f'المصروف الفعلي من المخزن {fmt_dec(actual_net_issued_dec)} {unit}، '
-                        f'والمقصوص فعلياً بالفرشات {fmt_dec(actual_cut_dec)} {unit}، '
+                        f'والمقصوص فعلياً بالفرشات {fmt_dec(actual_cut_dec)} {unit}{closed_part}، '
                         f'والحد الأقصى للفائض القابل للإرجاع هو {fmt_dec(returnable_surplus_dec)} {unit} فقط.'
                     )
                 return Response(
@@ -2055,6 +2089,7 @@ class ModelItemViewSet(BasePermViewSet):
                         'detail': err_msg,
                         'actual_issued_kg': float(actual_net_issued_dec),
                         'actual_cut_kg': float(actual_cut_dec),
+                        'closed_disposition_kg': float(closed_disp_dec),
                         'returnable_surplus_kg': float(returnable_surplus_dec),
                     },
                     status=status.HTTP_400_BAD_REQUEST,
@@ -2217,6 +2252,294 @@ class ModelItemViewSet(BasePermViewSet):
                 FabricTransactionSerializer(defect_txn, context={'request': request}).data
                 if defect_txn else None
             ),
+        })
+
+    @action(detail=True, methods=['post'], url_path='close-fabric-surplus')
+    def close_fabric_surplus(self, request, pk=None):
+        """
+        إقفال متبقي قماش القص دون إرجاع للمخزن:
+        - trims_details: تخصيص لتفاصيل/ملحقات الموديل (شرايط، بييه، كول، أساور، جيوب)
+        - cutting_waste: إقفال كهالك قص / بواقي
+        """
+        target_model = self.get_object()
+        if target_model.status in DESIGN_STAGES:
+            return Response(
+                {'error': 'لا يمكن إقفال متبقي قماش لموديل ما زال في مرحلة التصميم ولم يُصرف له قماش بعد.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        color_ref = (
+            request.data.get('fabric_color_id')
+            or request.data.get('fabricColorId')
+            or request.data.get('color_id')
+            or request.data.get('colorId')
+        )
+        if not color_ref:
+            return Response(
+                {'error': 'يجب تحديد لون القماش (fabric_color_id).'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        disposition_type = str(request.data.get('disposition_type') or '').strip()
+        if disposition_type not in ('trims_details', 'cutting_waste'):
+            return Response(
+                {'error': 'نوع الإقفال غير صالح؛ المسموح trims_details أو cutting_waste فقط.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        raw_weight = request.data.get('weight_kg')
+        if raw_weight is None or str(raw_weight).strip() == '':
+            return Response(
+                {'error': 'يجب إدخال الوزن المراد إقفاله (weight_kg).'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        weight_dec = to_dec(raw_weight, Decimal('-1'), places=3)
+        if weight_dec <= Decimal('0'):
+            return Response(
+                {'error': 'الوزن المراد إقفاله يجب أن يكون أكبر من صفر.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        note = str(request.data.get('note') or '').strip()
+        profile = getattr(request, 'user_profile', None)
+        actor_name = (
+            str(getattr(profile, 'real_name', '') or '').strip()
+            or str(getattr(profile, 'username', '') or '').strip()
+            or 'مسؤول القص'
+        )
+        now_str = timezone.now().strftime('%Y-%m-%d %H:%M')
+        type_label = CUTTING_DISPOSITION_TYPE_LABELS.get(disposition_type, disposition_type)
+
+        with transaction.atomic():
+            model = ModelItem.objects.select_for_update(of=('self',)).get(pk=target_model.pk)
+            col = resolve_by_id(FabricColor, color_ref)
+            if col is None:
+                return Response(
+                    {'error': 'لون القماش غير موجود.'},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+            fabric = Fabric.objects.filter(pk=col.fabric_id).first() if col.fabric_id else None
+            unit = (fabric.unit if fabric and fabric.unit else 'كجم')
+            color_label = f'{col.color_code}' + (f' ({col.color_name})' if col.color_name else '')
+
+            ledger = get_model_color_fabric_ledger(model, col.pk)
+            returnable_surplus_dec = ledger['returnable_surplus_kg']
+            if weight_dec > returnable_surplus_dec:
+                err_msg = (
+                    f'لا يمكن إقفال {fmt_dec(weight_dec)} {unit} للون ({color_label}): '
+                    f'الحد الأقصى للمتبقي المفتوح هو {fmt_dec(returnable_surplus_dec)} {unit} فقط.'
+                )
+                return Response(
+                    {
+                        'error': err_msg,
+                        'detail': err_msg,
+                        'returnable_surplus_kg': float(returnable_surplus_dec),
+                        'actual_issued_kg': float(ledger['actual_net_issued_kg']),
+                        'actual_cut_kg': float(ledger['actual_cut_kg']),
+                        'closed_disposition_kg': float(ledger['closed_disposition_kg']),
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            disp = CuttingFabricDisposition.objects.create(
+                model=model,
+                fabric_color=col,
+                disposition_type=disposition_type,
+                weight_kg=weight_dec,
+                note=note,
+                created_by=actor_name[:150],
+            )
+
+            updated_ledger_map = compute_fabric_ledger_for_models([model.pk], models_by_id={model.pk: model})
+            updated_entry = updated_ledger_map.get((model.pk, col.pk))
+            remaining_after = (
+                updated_entry['returnable_surplus_kg'] if updated_entry else Decimal('0.000')
+            )
+
+            tl_note = (
+                f'إقفال متبقي قماش القص ({type_label}) للون {color_label} بوزن {fmt_dec(weight_dec)} {unit} '
+                f'(بدون تعديل رصيد المخزن) | المتبقي المفتوح بعد الإقفال: {fmt_dec(remaining_after)} {unit}'
+            )
+            if note:
+                tl_note += f' | ملاحظة: {note}'
+
+            ModelTimeline.objects.create(
+                model=model,
+                stage='القص',
+                title=f'إقفال متبقي قص: {type_label}',
+                notes=tl_note,
+                user=actor_name,
+                timestamp_str=now_str,
+                details={
+                    'phase_type': 'cutting_fabric_disposition',
+                    'disposition_id': disp.pk,
+                    'disposition_type': disposition_type,
+                    'color_id': get_ext_id(col),
+                    'color_code': col.color_code,
+                    'color_name': col.color_name,
+                    'weight_kg': float(weight_dec),
+                    'remaining_surplus_kg': float(remaining_after),
+                    'note': note,
+                },
+            )
+
+            log_action(
+                request,
+                section='القص',
+                action_type='cutting_fabric_disposition',
+                target_name=f'{model.model_code} - {color_label}',
+                details=tl_note,
+                changes=[
+                    {'field': 'disposition_type', 'label': 'نوع الإقفال', 'old': 'متبقي مفتوح', 'new': type_label},
+                    {
+                        'field': 'weight_kg',
+                        'label': f'الوزن المقفول ({color_label})',
+                        'old': '0',
+                        'new': f'{fmt_dec(weight_dec)} {unit}',
+                    },
+                    {
+                        'field': 'returnable_surplus_kg',
+                        'label': 'المتبقي القابل للإرجاع',
+                        'old': f'{fmt_dec(returnable_surplus_dec)} {unit}',
+                        'new': f'{fmt_dec(remaining_after)} {unit}',
+                    },
+                ],
+                user=profile,
+                include_sudo=True,
+            )
+            request._audit_already_logged = True
+
+        bump_cache_version('state', 'notifications')
+        reqs = list(ModelRequirement.objects.select_related('model', 'color').filter(model=model))
+        return Response(
+            {
+                'message': f'تم إقفال {fmt_dec(weight_dec)} {unit} ({type_label}) بنجاح دون تعديل رصيد المخزن.',
+                'disposition': CuttingFabricDispositionSerializer(disp, context={'request': request}).data,
+                'ledger': {
+                    'trims_details_kg': float(updated_entry['trims_details_kg']) if updated_entry else 0.0,
+                    'cutting_waste_kg': float(updated_entry['cutting_waste_kg']) if updated_entry else 0.0,
+                    'closed_disposition_kg': float(updated_entry['closed_disposition_kg']) if updated_entry else 0.0,
+                    'returnable_surplus_kg': float(remaining_after),
+                    'dispositions': list(updated_entry['dispositions']) if updated_entry else [],
+                },
+                'requirements': ModelRequirementSerializer(
+                    reqs, many=True, context={'request': request, 'fabric_ledger_map': updated_ledger_map}
+                ).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(
+        detail=True,
+        methods=['delete'],
+        url_path=r'close-fabric-surplus/(?P<disposition_id>\d+)',
+    )
+    def delete_fabric_surplus_disposition(self, request, pk=None, disposition_id=None):
+        """إلغاء / حذف إقفال متبقي قماش قص مسجّل وإعادة فتح الرصيد القابل للتسوية."""
+        target_model = self.get_object()
+        profile = getattr(request, 'user_profile', None)
+        actor_name = (
+            str(getattr(profile, 'real_name', '') or '').strip()
+            or str(getattr(profile, 'username', '') or '').strip()
+            or 'مسؤول القص'
+        )
+        now_str = timezone.now().strftime('%Y-%m-%d %H:%M')
+
+        with transaction.atomic():
+            model = ModelItem.objects.select_for_update(of=('self',)).get(pk=target_model.pk)
+            disp = (
+                CuttingFabricDisposition.objects.select_for_update(of=('self',))
+                .filter(pk=disposition_id, model=model)
+                .first()
+            )
+            if disp is None:
+                return Response(
+                    {'error': 'سجل إقفال المتبقي غير موجود أو لا يتبع هذا الموديل.'},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
+            col_pk = disp.fabric_color_id
+            col = FabricColor.objects.filter(pk=col_pk).first()
+            fabric = Fabric.objects.filter(pk=col.fabric_id).first() if col and col.fabric_id else None
+            unit = (fabric.unit if fabric and fabric.unit else 'كجم')
+            color_label = (
+                f'{col.color_code}' + (f' ({col.color_name})' if col.color_name else '')
+                if col
+                else str(col_pk)
+            )
+            weight_dec = to_dec(disp.weight_kg, Decimal('0'), places=3)
+            dtype = disp.disposition_type
+            type_label = CUTTING_DISPOSITION_TYPE_LABELS.get(dtype, dtype)
+            old_note = disp.note or ''
+            disp_pk = disp.pk
+
+            disp.delete()
+
+            updated_ledger_map = compute_fabric_ledger_for_models([model.pk], models_by_id={model.pk: model})
+            updated_entry = updated_ledger_map.get((model.pk, col_pk))
+            remaining_after = (
+                updated_entry['returnable_surplus_kg'] if updated_entry else Decimal('0.000')
+            )
+
+            tl_note = (
+                f'إلغاء إقفال متبقي قص #{disp_pk} ({type_label}) للون {color_label} بوزن {fmt_dec(weight_dec)} {unit} '
+                f'| المتبقي المفتوح الآن: {fmt_dec(remaining_after)} {unit}'
+            )
+            if old_note:
+                tl_note += f' | الملاحظة السابقة: {old_note}'
+
+            ModelTimeline.objects.create(
+                model=model,
+                stage='القص',
+                title='إلغاء إقفال متبقي قص',
+                notes=tl_note,
+                user=actor_name,
+                timestamp_str=now_str,
+                details={
+                    'phase_type': 'cutting_fabric_disposition_delete',
+                    'disposition_id': disp_pk,
+                    'disposition_type': dtype,
+                    'color_id': get_ext_id(col) if col else str(col_pk),
+                    'weight_kg': float(weight_dec),
+                    'remaining_surplus_kg': float(remaining_after),
+                },
+            )
+
+            log_action(
+                request,
+                section='القص',
+                action_type='cutting_fabric_disposition_delete',
+                target_name=f'{model.model_code} - {color_label}',
+                details=tl_note,
+                changes=[
+                    {'field': 'disposition_type', 'label': 'الإقفال الملغى', 'old': f'{type_label} ({fmt_dec(weight_dec)} {unit})', 'new': 'ملغى'},
+                    {
+                        'field': 'returnable_surplus_kg',
+                        'label': 'المتبقي القابل للإرجاع',
+                        'old': '—',
+                        'new': f'{fmt_dec(remaining_after)} {unit}',
+                    },
+                ],
+                user=profile,
+                include_sudo=True,
+            )
+            request._audit_already_logged = True
+
+        bump_cache_version('state', 'notifications')
+        reqs = list(ModelRequirement.objects.select_related('model', 'color').filter(model=model))
+        return Response({
+            'message': f'تم إلغاء إقفال {fmt_dec(weight_dec)} {unit} ({type_label}) وإعادة فتح الرصيد.',
+            'deleted_disposition_id': disp_pk,
+            'ledger': {
+                'trims_details_kg': float(updated_entry['trims_details_kg']) if updated_entry else 0.0,
+                'cutting_waste_kg': float(updated_entry['cutting_waste_kg']) if updated_entry else 0.0,
+                'closed_disposition_kg': float(updated_entry['closed_disposition_kg']) if updated_entry else 0.0,
+                'returnable_surplus_kg': float(remaining_after),
+                'dispositions': list(updated_entry['dispositions']) if updated_entry else [],
+            },
+            'requirements': ModelRequirementSerializer(
+                reqs, many=True, context={'request': request, 'fabric_ledger_map': updated_ledger_map}
+            ).data,
         })
 
     @action(detail=True, methods=['post'])
@@ -2421,6 +2744,85 @@ class ModelItemViewSet(BasePermViewSet):
         refreshed = self.get_queryset().get(pk=model.pk)
         return Response(ModelItemSerializer(refreshed, context={'request': request}).data)
 
+    @action(detail=True, methods=['post'], url_path='toggle-accessories-ready')
+    def toggle_accessories_ready(self, request, pk=None):
+        """
+        POST /api/models/<id>/toggle-accessories-ready/
+        Manually confirms or revokes accessories readiness for Sewing entry.
+        Guarded by confirm_accessories_ready, manage_permissions, or Sudo.
+        """
+        profile = getattr(request, 'user_profile', None)
+        if not can_confirm_accessories_ready(profile):
+            raise PermissionDenied('ليس لديك صلاحية تأكيد جاهزية إكسسوارات الموديل للمكن (confirm_accessories_ready)')
+
+        model = self.get_object()
+        data = request.data if isinstance(request.data, dict) else {}
+        actor_name = (
+            str(getattr(profile, 'real_name', '') or '').strip()
+            or str(getattr(profile, 'username', '') or '').strip()
+            or str(data.get('user_name') or data.get('user') or 'مستخدم النظام').strip()
+            or 'مستخدم النظام'
+        )
+
+        with transaction.atomic():
+            locked = ModelItem.objects.select_for_update(of=('self',)).get(pk=model.pk)
+            old_ready = bool(locked.accessories_ready_for_sewing)
+            if 'ready' in data and data['ready'] is not None:
+                target_ready = parse_bool_flag(data['ready'], default=not old_ready)
+            else:
+                target_ready = not old_ready
+
+            if target_ready:
+                locked.accessories_ready_for_sewing = True
+                locked.accessories_ready_confirmed_by = actor_name[:150]
+                locked.accessories_ready_confirmed_at = timezone.now()
+                locked.entered_sewing_without_accessories_confirmation = False
+                update_fields = [
+                    'accessories_ready_for_sewing',
+                    'accessories_ready_confirmed_by',
+                    'accessories_ready_confirmed_at',
+                    'entered_sewing_without_accessories_confirmation',
+                    'updated_at',
+                ]
+            else:
+                locked.accessories_ready_for_sewing = False
+                locked.accessories_ready_confirmed_by = ''
+                locked.accessories_ready_confirmed_at = None
+                update_fields = [
+                    'accessories_ready_for_sewing',
+                    'accessories_ready_confirmed_by',
+                    'accessories_ready_confirmed_at',
+                    'updated_at',
+                ]
+
+            locked._skip_timeline_signal = True
+            locked.save(update_fields=update_fields)
+
+        action_label = (
+            f'تأكيد جاهزية إكسسوارات الموديل {locked.model_code} للمكن'
+            if target_ready
+            else f'إلغاء تأكيد جاهزية إكسسوارات الموديل {locked.model_code} للمكن'
+        )
+        set_audit_meta(
+            request,
+            section='مخزن الإكسسوارات',
+            action_type='status_change',
+            target_name=locked.model_code,
+            details=f'{action_label} بواسطة {actor_name}',
+            changes=[
+                {
+                    'field': 'accessories_ready_for_sewing',
+                    'label': 'جاهزية الإكسسوارات للمكن',
+                    'old': 'جاهز ومؤكد' if old_ready else 'غير مؤكد',
+                    'new': 'جاهز ومؤكد' if target_ready else 'غير مؤكد',
+                }
+            ],
+            include_sudo=True,
+        )
+        bump_cache_version('state', 'notifications')
+        refreshed = self.get_queryset().get(pk=locked.pk)
+        return Response(ModelItemSerializer(refreshed, context={'request': request}).data)
+
     @action(detail=True, methods=['post'])
     def dispatch_to_sewing(self, request, pk=None):
         model = self.get_object()
@@ -2498,6 +2900,11 @@ class ModelItemViewSet(BasePermViewSet):
         except ModelStageBlockedError as exc:
             return stage_blocked_response(exc)
 
+        # Manual Accessories Readiness Soft-Gate (Legacy + Dynamic Visual Routing)
+        gate_check = check_accessories_readiness_gate(model, request.data)
+        if not gate_check['allowed']:
+            return Response(gate_check['payload'], status=status.HTTP_409_CONFLICT)
+
         if client_id:
             existing_disp = SewingDispatch.objects.select_related('model', 'routing_group', 'routing_piece').filter(client_id=str(client_id)).first()
             if existing_disp:
@@ -2517,6 +2924,16 @@ class ModelItemViewSet(BasePermViewSet):
             )
         except ValueError as exc:
             return Response({'detail': str(exc), 'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        if gate_check.get('overridden'):
+            record_accessories_gate_override(
+                model.pk,
+                actor_profile=profile,
+                actor_name=user,
+                workshop_name=workshop_name,
+                reason=gate_check.get('reason', ''),
+                request=request,
+            )
         over_meta = getattr(disp, '_over_limit_meta', None)
         if over_meta:
             set_audit_meta(

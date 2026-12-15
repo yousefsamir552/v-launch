@@ -89,7 +89,8 @@ export const NOTIFICATION_STAGE_PERMISSION: Record<AppNotification['stage'], str
   dest: 'dozens_packing',
   materials: 'assembly_packaging',
   tasks: 'tasks',
-  material_anomaly: 'material_anomaly_alerts'
+  material_anomaly: 'material_anomaly_alerts',
+  accessories_readiness: 'confirm_accessories_ready'
 };
 
 export const makeIdempotentRequestId = (prefix: string): string => {
@@ -421,6 +422,8 @@ export interface AppContextType {
   refreshTasksSummary: () => Promise<void>;
   canViewMaterialAnomalies: () => boolean;
   canResolveMaterialAnomalies: () => boolean;
+  canConfirmAccessoriesReady: () => boolean;
+  canPerformFabricCycleCount: () => boolean;
   materialAnomalyOpenCount: number;
   materialAnomalyCriticalCount: number;
   refreshMaterialAnomalySummary: () => Promise<void>;
@@ -812,7 +815,27 @@ export interface AppContextType {
     notes?: string;
     clientId?: string;
     allowOverLimit?: boolean;
+    overrideAccessoriesGate?: boolean;
+    confirmModelCode?: string;
+    overrideReason?: string;
+    onAccessoriesGateBlocked?: (payload: {
+      code: string;
+      detail: string;
+      model_id: number | string;
+      model_ext_id?: string;
+      model_code: string;
+      accessories_summary: Array<{
+        name: string;
+        code?: string;
+        unit?: string;
+        target_type?: string;
+        required: number;
+        issued: number;
+        is_issued: boolean;
+      }>;
+    }) => void;
   }) => Promise<boolean>;
+  toggleModelAccessoriesReady: (modelId: string, ready?: boolean) => Promise<DesignModel | null>;
   receiveModelFromSewing: (
     dispatchId: string,
     modelId?: string,

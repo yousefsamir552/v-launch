@@ -206,6 +206,12 @@ export interface RolePermissions {
   // Material Anomaly & Tampering Monitor (رقابة الخامات والانحرافات)
   material_anomaly_alerts?: boolean;
   material_anomaly_resolve?: boolean;
+
+  // Manual Accessories Readiness Confirmation (تأكيد جاهزية إكسسوارات الموديل للمكن)
+  confirm_accessories_ready?: boolean;
+
+  // Periodic Physical Fabric Cycle Count / Scale Stocktake (الجرد الفعلي لمخزن القماش)
+  fabric_cycle_count?: boolean;
 }
 
 export type NavigationMode = 'sidebar' | 'cards';
@@ -730,6 +736,14 @@ export interface DesignModel {
   routing_live_tracker?: ModelRoutingLiveTracker;
   /** مهام موكلة نشطة توقف تقدم هذا الموديل عند مرحلة أو خطوة خط سير معينة. */
   active_stage_holds?: ModelStageHoldSummary[];
+  /** Manual Accessories Readiness Confirmation & Sewing Entry Soft-Gate */
+  accessories_ready_for_sewing?: boolean;
+  accessories_ready_confirmed_by?: string;
+  accessories_ready_confirmed_at?: string | null;
+  entered_sewing_without_accessories_confirmation?: boolean;
+  sewing_accessories_override_by?: string;
+  sewing_accessories_override_at?: string | null;
+  sewing_accessories_override_reason?: string;
   timeline?: ModelTimelineEvent[];
   accessories?: ModelAccessory[];
 }
@@ -1009,6 +1023,58 @@ export interface RoutingConversionExecutePayload {
   }>;
 }
 
+export type CuttingFabricDispositionType = 'trims_details' | 'cutting_waste';
+
+export interface CuttingFabricDispositionItem {
+  id: number;
+  model_id: number;
+  fabric_color_id: string;
+  fabric_color_pk: number;
+  disposition_type: CuttingFabricDispositionType;
+  disposition_type_label: string;
+  weight_kg: number;
+  note: string;
+  created_by: string;
+  created_at: string;
+}
+
+export interface FabricCycleCountItem {
+  id: number;
+  session_id: number;
+  fabric_color_id: string;
+  fabric_color_pk: number;
+  fabric_label: string;
+  system_kg_before: number;
+  actual_scale_kg: number;
+  variance_kg: number;
+  variance_pct: number;
+  note: string;
+}
+
+export interface FabricCycleCountSession {
+  id: number;
+  title: string;
+  note: string;
+  total_items_counted: number;
+  items_with_variance: number;
+  total_shortage_kg: number;
+  total_surplus_kg: number;
+  created_by: string;
+  created_at: string;
+  items: FabricCycleCountItem[];
+  anomalies_created_count?: number;
+}
+
+export interface FabricCycleCountCreatePayload {
+  title?: string;
+  note?: string;
+  items: Array<{
+    fabric_color_id: string | number;
+    actual_scale_kg: number | string;
+    note?: string;
+  }>;
+}
+
 export interface ModelRequirement {
   id: string;
   model_id: string;
@@ -1020,7 +1086,15 @@ export interface ModelRequirement {
   actual_issued_kg?: number;
   /** إجمالي المقصوص فعلياً في فرشات القص لهذا اللون على الموديل. */
   actual_cut_kg?: number;
-  /** الفائض الحقيقي القابل للإرجاع = max(0, actual_issued_kg - actual_cut_kg). */
+  /** إجمالي ما تم تخصيصه لتفاصيل/ملحقات الموديل (شرايط/بييه/كول/أساور/جيوب). */
+  trims_details_kg?: number;
+  /** إجمالي ما تم إقفاله كهالك قص / بواقي. */
+  cutting_waste_kg?: number;
+  /** مجموع الإقفالات المغلقة (trims_details_kg + cutting_waste_kg). */
+  closed_disposition_kg?: number;
+  /** قائمة سجلات إقفال متبقي القص لهذا اللون على الموديل. */
+  dispositions?: CuttingFabricDispositionItem[];
+  /** الفائض الحقيقي القابل للإرجاع = max(0, actual_issued_kg - actual_cut_kg - closed_disposition_kg). */
   returnable_surplus_kg?: number;
   /** إجمالي الوزن المخطط في التصميم لهذا اللون عبر كل أجزاء الموديل. */
   color_planned_total_kg?: number;
@@ -1885,7 +1959,8 @@ export type NotificationStage =
   | 'dest'
   | 'materials'
   | 'tasks'
-  | 'material_anomaly';
+  | 'material_anomaly'
+  | 'accessories_readiness';
 
 export interface AppNotification {
   id: string;
@@ -1901,7 +1976,7 @@ export interface AppNotification {
   is_read?: boolean;
   created_at: string;
   /** يميز تنبيهات خامات التشغيل وتنبيهات قائمة المهام ورقابة الخامات عن تنبيهات مواعيد الاستلام. */
-  kind?: 'delivery' | 'material' | 'task' | 'material_anomaly';
+  kind?: 'delivery' | 'material' | 'task' | 'material_anomaly' | 'accessories_readiness';
   /** رابط داخلي للانتقال إلى شاشة خامات التشغيل أو رقابة الخامات عند الضغط على التنبيه. */
   link_tab?: string;
   /** مفتاح الصلاحية المطلوبة لرؤية هذا التنبيه (بدونها لا يظهر للمستخدم). */

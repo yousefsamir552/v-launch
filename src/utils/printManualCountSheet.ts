@@ -35,6 +35,13 @@ export interface ManualCountSheetOptions {
   parts: ManualCountSheetPart[];
   inspectorName?: string;
   notes?: string;
+  /** اسم المطبعة (لورقة العد بعد الطباعة). */
+  printshopName?: string;
+  /** اسم ورشة المكن (لورقة العد بعد المكن). */
+  sewingWorkshopName?: string;
+  /** تسمية وقيمة الجهة/الورشة الموحّدة (اختياري). */
+  facilityLabel?: string;
+  facilityName?: string;
 }
 
 export interface QCWorkerMatrixPart {
@@ -57,6 +64,10 @@ export interface QCWorkerMatrixSheetOptions {
   sizes: string[];
   parts: QCWorkerMatrixPart[];
   notes?: string;
+  printshopName?: string;
+  sewingWorkshopName?: string;
+  facilityLabel?: string;
+  facilityName?: string;
 }
 
 /**
@@ -250,6 +261,13 @@ const QC_SHARED_PRINT_CSS = `
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .qc-meta-item.qc-meta-full {
+    grid-column: 1 / -1;
+    border-top: 1px dashed #000000;
+    padding-top: 3px;
+    margin-top: 1px;
+    white-space: normal;
   }
   .qc-meta-k {
     font-weight: 900;
@@ -541,6 +559,25 @@ export const printManualCountSheet = (options: ManualCountSheetOptions): void =>
          </div>`
       : '';
 
+  const resolvedFacility = (() => {
+    const directName = String(options.facilityName || '').trim();
+    if (directName) {
+      return {
+        label: String(options.facilityLabel || '').trim() || 'الورشة / المطبعة',
+        name: toLatinDigits(directName)
+      };
+    }
+    const ps = String(options.printshopName || '').trim();
+    if (ps) return { label: 'المطبعة', name: toLatinDigits(ps) };
+    const sw = String(options.sewingWorkshopName || '').trim();
+    if (sw) return { label: 'ورشة المكن', name: toLatinDigits(sw) };
+    return null;
+  })();
+
+  const facilityMetaRowHtml = resolvedFacility
+    ? `<div class="qc-meta-item qc-meta-full"><span class="qc-meta-k">${escapeHtml(resolvedFacility.label)}:</span><span class="qc-meta-v">${escapeHtml(resolvedFacility.name)}</span></div>`
+    : '';
+
   const bodyHtml = `
     ${renderQcStageBannerHtml(options.stageLabel)}
     ${renderQcHeroImageHtml(options.imageUrl, options.imageCrop, options.modelCode)}
@@ -551,6 +588,7 @@ export const printManualCountSheet = (options: ManualCountSheetOptions): void =>
         <div class="qc-meta-item"><span class="qc-meta-k">النوع:</span><span class="qc-meta-v">${escapeHtml(options.modelType || '—')}</span></div>
         <div class="qc-meta-item"><span class="qc-meta-k">المرحلة:</span><span class="qc-meta-v">${escapeHtml(bannerLabel)}</span></div>
         <div class="qc-meta-item"><span class="qc-meta-k">التاريخ:</span><span class="qc-meta-v num"><span dir="ltr" style="unicode-bidi: isolate;">${escapeHtml(today)}</span></span></div>
+        ${facilityMetaRowHtml}
       </div>
     </div>
 
@@ -578,7 +616,10 @@ export const printManualCountSheet = (options: ManualCountSheetOptions): void =>
       subBrand: options.subBrand,
       title: 'ورقة العد والفرز اليدوي',
       subtitle: `قسم الفرز والجودة — ${bannerLabel}`,
-      metaItems: [`الموديل: ${modelCodeText}`],
+      metaItems: [
+        `الموديل: ${modelCodeText}`,
+        ...(resolvedFacility ? [`${resolvedFacility.label}: ${resolvedFacility.name}`] : [])
+      ],
       compact: true,
       qrCode: {
         url: buildModelQrUrl(options.modelId || options.modelCode, 'qc'),
@@ -757,6 +798,25 @@ export const printQCWorkerMatrixSheet = (options: QCWorkerMatrixSheetOptions): v
          </div>`
       : '';
 
+  const resolvedFacility = (() => {
+    const directName = String(options.facilityName || '').trim();
+    if (directName) {
+      return {
+        label: String(options.facilityLabel || '').trim() || 'الورشة / المطبعة',
+        name: toLatinDigits(directName)
+      };
+    }
+    const ps = String(options.printshopName || '').trim();
+    if (ps) return { label: 'المطبعة', name: toLatinDigits(ps) };
+    const sw = String(options.sewingWorkshopName || '').trim();
+    if (sw) return { label: 'ورشة المكن', name: toLatinDigits(sw) };
+    return null;
+  })();
+
+  const facilityMetaRowHtml = resolvedFacility
+    ? `<div class="qc-meta-item qc-meta-full"><span class="qc-meta-k">${escapeHtml(resolvedFacility.label)}:</span><span class="qc-meta-v">${escapeHtml(resolvedFacility.name)}</span></div>`
+    : '';
+
   const bodyHtml = `
     ${renderQcStageBannerHtml(options.stageLabel)}
     ${renderQcHeroImageHtml(options.imageUrl, options.imageCrop, options.modelCode)}
@@ -767,6 +827,7 @@ export const printQCWorkerMatrixSheet = (options: QCWorkerMatrixSheetOptions): v
         <div class="qc-meta-item"><span class="qc-meta-k">النوع:</span><span class="qc-meta-v">${escapeHtml(options.modelType || '—')}</span></div>
         <div class="qc-meta-item"><span class="qc-meta-k">المرحلة:</span><span class="qc-meta-v">${escapeHtml(bannerLabel)}</span></div>
         <div class="qc-meta-item"><span class="qc-meta-k">التاريخ:</span><span class="qc-meta-v num"><span dir="ltr" style="unicode-bidi: isolate;">${escapeHtml(today)}</span></span></div>
+        ${facilityMetaRowHtml}
       </div>
     </div>
 
@@ -787,6 +848,7 @@ export const printQCWorkerMatrixSheet = (options: QCWorkerMatrixSheetOptions): v
       subBrand: options.subBrand,
       title: `مصفوفة الفرز والعد — ${bannerLabel}`,
       subtitle: `قسم الفرز والكنترول والجودة — موديل ${modelCodeText}`,
+      metaItems: resolvedFacility ? [`${resolvedFacility.label}: ${resolvedFacility.name}`] : undefined,
       compact: true,
       qrCode: {
         url: buildModelQrUrl(options.modelId || options.modelCode, 'qc'),
