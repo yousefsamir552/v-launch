@@ -1,4 +1,7 @@
 import {
+  GarmentComposition,
+  GarmentPart,
+  ModelRoutingPayload,
   ModelRoutingStep,
   RoutingCanvasEdge,
   RoutingCanvasLayout,
@@ -491,7 +494,7 @@ export function autoLayoutCanvas(canvasLayout: RoutingCanvasLayout): RoutingCanv
   };
 }
 
-// --- 3 قوالب جاهزة بضغطة زر ---
+// --- 3 قوالب جاهزة على مستوى القطعة الواحدة (Non-Destructive Per-Piece Presets) ---
 
 export interface BuilderGroupDraft {
   id: string;
@@ -508,11 +511,22 @@ export interface BuilderPieceDraft {
   canvas_layout: RoutingCanvasLayout;
 }
 
-export interface RoutingPresetTemplate {
+export interface PieceRoutingPreset {
   id: string;
   title: string;
   subtitle: string;
-  build: () => { groups: BuilderGroupDraft[]; pieces: BuilderPieceDraft[] };
+  buildLayout: () => RoutingCanvasLayout;
+}
+
+export interface QuickGroupStarter {
+  id: string;
+  label: string;
+  subtitle: string;
+  buildAppend: (
+    makeId: (prefix: string) => string,
+    existingGroupsCount: number,
+    existingPiecesCount: number
+  ) => { groups: BuilderGroupDraft[]; pieces: BuilderPieceDraft[] };
 }
 
 function makeChainCanvas(
@@ -550,137 +564,254 @@ function makeChainCanvas(
   return { nodes, edges };
 }
 
-export const ROUTING_PRESET_TEMPLATES: RoutingPresetTemplate[] = [
+const layoutNoPrint = (): RoutingCanvasLayout =>
+  makeChainCanvas([
+    'design',
+    'cutting',
+    'sewing',
+    'qc_after_sewing',
+    'finishing',
+    'ironing',
+    'packaging',
+    'dozens',
+  ]);
+
+const layoutWithPrint = (): RoutingCanvasLayout =>
+  makeChainCanvas([
+    'design',
+    'cutting',
+    'qc_before_print',
+    'printing',
+    'qc_after_print',
+    'sewing',
+    'qc_after_sewing',
+    'finishing',
+    'ironing',
+    'packaging',
+    'dozens',
+  ]);
+
+const layoutPrintAndEmbroidery = (): RoutingCanvasLayout =>
+  makeChainCanvas(
+    [
+      'design',
+      'cutting',
+      'qc_before_print',
+      'printing',
+      'qc_after_print',
+      'sewing',
+      'qc_after_sewing',
+      'finishing',
+      'ironing',
+      'packaging',
+      'dozens',
+    ],
+    [{ fromIdx: 4, toIdx: 3, loopCount: 1 }]
+  );
+
+export const PIECE_ROUTING_PRESETS: PieceRoutingPreset[] = [
   {
-    id: 'standard_set',
-    title: 'طقم عادي (تيشرت طباعة + بنطلون بدون طباعة)',
-    subtitle: 'تيشرت يمر بالطباعة + بنطلون مباشر للمكن',
-    build: () => {
-      const grpShirt = 'grp_tpl_shirt';
-      const grpPants = 'grp_tpl_pants';
-      return {
-        groups: [
-          { id: grpShirt, name: 'تيشرت', garment_type: 'tshirt', sort_order: 0 },
-          { id: grpPants, name: 'بنطلون', garment_type: 'pants', sort_order: 1 },
-        ],
-        pieces: [
-          {
-            id: 'pc_tpl_shirt',
-            name: 'تيشرت',
-            group_id: grpShirt,
-            sort_order: 0,
-            canvas_layout: makeChainCanvas([
-              'design',
-              'cutting',
-              'qc_before_print',
-              'printing',
-              'qc_after_print',
-              'sewing',
-              'qc_after_sewing',
-              'finishing',
-              'ironing',
-              'packaging',
-              'dozens',
-            ]),
-          },
-          {
-            id: 'pc_tpl_pants',
-            name: 'بنطلون',
-            group_id: grpPants,
-            sort_order: 1,
-            canvas_layout: makeChainCanvas([
-              'design',
-              'cutting',
-              'sewing',
-              'qc_after_sewing',
-              'finishing',
-              'ironing',
-              'packaging',
-              'dozens',
-            ]),
-          },
-        ],
-      };
-    },
+    id: 'piece_no_print',
+    title: 'قطعة بدون طباعة',
+    subtitle: 'قص ← مكن ← تشطيب / دست',
+    buildLayout: layoutNoPrint,
   },
   {
-    id: 'tshirt_chest_2cycles_sleeve_1cycle',
-    title: 'تيشرت (صدر طباعة + تطريز دورتين، وكم طباعة مرة — مجمّعين في «تيشرت»)',
-    subtitle: 'مجموعة تيشرت تضم الصدر (دورتين طباعة/تطريز) + الكم (دورة واحدة)',
-    build: () => {
-      const grpShirt = 'grp_tpl_tshirt_multi';
-      return {
-        groups: [{ id: grpShirt, name: 'تيشرت', garment_type: 'tshirt', sort_order: 0 }],
-        pieces: [
-          {
-            id: 'pc_tpl_chest',
-            name: 'صدر',
-            group_id: grpShirt,
-            sort_order: 0,
-            canvas_layout: makeChainCanvas(
-              [
-                'design',
-                'cutting',
-                'qc_before_print',
-                'printing',
-                'qc_after_print',
-                'sewing',
-                'qc_after_sewing',
-                'finishing',
-                'ironing',
-                'packaging',
-                'dozens',
-              ],
-              [{ fromIdx: 4, toIdx: 3, loopCount: 1 }]
-            ),
-          },
-          {
-            id: 'pc_tpl_sleeve',
-            name: 'كم',
-            group_id: grpShirt,
-            sort_order: 1,
-            canvas_layout: makeChainCanvas([
-              'design',
-              'cutting',
-              'qc_before_print',
-              'printing',
-              'qc_after_print',
-              'sewing',
-              'qc_after_sewing',
-              'finishing',
-              'ironing',
-              'packaging',
-              'dozens',
-            ]),
-          },
-        ],
-      };
-    },
+    id: 'piece_with_print',
+    title: 'قطعة بطباعة',
+    subtitle: 'قص ← عد قبل الطباعة ← مطبعة / تطريز ← عد بعد الطباعة ← مكن ← تشطيب / دست',
+    buildLayout: layoutWithPrint,
   },
   {
-    id: 'single_direct_sewing',
-    title: 'قطعة واحدة للمكن مباشرة (بدون طباعة)',
-    subtitle: 'التصميم ← القص ← المكن والخياطة ← التجهيز النهائي',
-    build: () => ({
-      groups: [],
-      pieces: [
-        {
-          id: 'pc_tpl_single',
-          name: 'قطعة واحدة',
-          group_id: null,
-          sort_order: 0,
-          canvas_layout: makeChainCanvas([
-            'design',
-            'cutting',
-            'sewing',
-            'qc_after_sewing',
-            'finishing',
-            'ironing',
-            'packaging',
-            'dozens',
-          ]),
-        },
-      ],
-    }),
+    id: 'piece_print_embroidery',
+    title: 'قطعة بطباعة + تطريز',
+    subtitle:
+      'قص ← عد قبل الطباعة ← مطبعة (دور 1) ← عد ← تطريز (دور 2) ← عد بعد الطباعة ← مكن ← تشطيب / دست',
+    buildLayout: layoutPrintAndEmbroidery,
   },
 ];
+
+export const QUICK_GROUP_STARTERS: QuickGroupStarter[] = [
+  {
+    id: 'quick_tshirt',
+    label: '+ تيشيرت',
+    subtitle: 'إضافة مجموعة تيشيرت جاهزة بقطعة واحدة بالطباعة دون مسح العناصر الموجودة',
+    buildAppend: (makeId, grpOffset, pcOffset) => {
+      const grpId = makeId('grp');
+      return {
+        groups: [
+          {
+            id: grpId,
+            name: 'تيشيرت',
+            garment_type: 'tshirt',
+            sort_order: grpOffset,
+          },
+        ],
+        pieces: [
+          {
+            id: makeId('pc'),
+            name: 'تيشيرت',
+            group_id: grpId,
+            sort_order: pcOffset,
+            canvas_layout: layoutWithPrint(),
+          },
+        ],
+      };
+    },
+  },
+  {
+    id: 'quick_pants',
+    label: '+ بنطلون',
+    subtitle: 'إضافة مجموعة بنطلون جاهزة بدون طباعة دون مسح العناصر الموجودة',
+    buildAppend: (makeId, grpOffset, pcOffset) => {
+      const grpId = makeId('grp');
+      return {
+        groups: [
+          {
+            id: grpId,
+            name: 'بنطلون',
+            garment_type: 'pants',
+            sort_order: grpOffset,
+          },
+        ],
+        pieces: [
+          {
+            id: makeId('pc'),
+            name: 'بنطلون',
+            group_id: grpId,
+            sort_order: pcOffset,
+            canvas_layout: layoutNoPrint(),
+          },
+        ],
+      };
+    },
+  },
+  {
+    id: 'quick_tshirt_pants_set',
+    label: '+ طقم تيشيرت وبنطلون',
+    subtitle: 'إضافة مجموعتي تيشيرت (بطباعة) وبنطلون (بدون طباعة) دون مسح العناصر الموجودة',
+    buildAppend: (makeId, grpOffset, pcOffset) => {
+      const grpShirt = makeId('grp');
+      const grpPants = makeId('grp');
+      return {
+        groups: [
+          {
+            id: grpShirt,
+            name: 'تيشيرت',
+            garment_type: 'tshirt',
+            sort_order: grpOffset,
+          },
+          {
+            id: grpPants,
+            name: 'بنطلون',
+            garment_type: 'pants',
+            sort_order: grpOffset + 1,
+          },
+        ],
+        pieces: [
+          {
+            id: makeId('pc'),
+            name: 'تيشيرت',
+            group_id: grpShirt,
+            sort_order: pcOffset,
+            canvas_layout: layoutWithPrint(),
+          },
+          {
+            id: makeId('pc'),
+            name: 'بنطلون',
+            group_id: grpPants,
+            sort_order: pcOffset + 1,
+            canvas_layout: layoutNoPrint(),
+          },
+        ],
+      };
+    },
+  },
+];
+
+export function derivePartCompositionFromRoutingPayload(
+  payload: ModelRoutingPayload | null | undefined
+): { composition: GarmentComposition; parts: GarmentPart[] } {
+  if (!payload) return { composition: 'two_pieces', parts: ['shirt', 'pants'] };
+
+  const shirtTokens = [
+    'tshirt',
+    't-shirt',
+    'tee',
+    'shirt',
+    'body',
+    'تيشرت',
+    'تيشيرت',
+    'تي شيرت',
+    'صدر',
+    'كم',
+    'ضهر',
+    'ظهر',
+    'كابيشو',
+    'بودي',
+  ];
+  const pantsTokens = [
+    'pants',
+    'pant',
+    'trouser',
+    'trousers',
+    'shorts',
+    'short',
+    'bermuda',
+    'بنطلون',
+    'بنطال',
+    'شورت',
+    'برمودا',
+  ];
+  const jacketTokens = ['jacket', 'جاكيت', 'معطف', 'سويتشرت', 'هودي'];
+
+  const detected: GarmentPart[] = [];
+  const scanText = (val: unknown) => {
+    const txt = String(val || '').trim().toLowerCase();
+    if (!txt) return;
+    if (pantsTokens.some((tok) => txt.includes(tok)) && !detected.includes('pants')) {
+      detected.push('pants');
+    }
+    if (jacketTokens.some((tok) => txt.includes(tok)) && !detected.includes('jacket')) {
+      detected.push('jacket');
+    }
+    if (shirtTokens.some((tok) => txt.includes(tok)) && !detected.includes('shirt')) {
+      detected.push('shirt');
+    }
+  };
+
+  for (const g of payload.groups || []) {
+    scanText(g.garment_type);
+    scanText(g.name);
+  }
+  for (const p of payload.pieces || []) {
+    scanText(p.name);
+  }
+
+  const orderMap: Record<string, number> = { shirt: 0, pants: 1, jacket: 2 };
+  const ordered = [...detected].sort((a, b) => (orderMap[a] ?? 9) - (orderMap[b] ?? 9));
+
+  if (
+    ordered.includes('jacket') &&
+    (ordered.includes('shirt') || ordered.includes('pants'))
+  ) {
+    return { composition: 'three_pieces', parts: ordered };
+  }
+  if (ordered.includes('shirt') && ordered.includes('pants')) {
+    return { composition: 'two_pieces', parts: ['shirt', 'pants'] };
+  }
+  if (ordered.length === 1 && ordered[0] === 'pants') {
+    return { composition: 'pants_only', parts: ['pants'] };
+  }
+  if (ordered.length === 1 && ordered[0] === 'shirt') {
+    return { composition: 'tshirt_only', parts: ['shirt'] };
+  }
+  if (ordered.length === 1 && ordered[0] === 'jacket') {
+    return { composition: 'tshirt_only', parts: ['jacket'] };
+  }
+
+  if ((payload.groups || []).length >= 2 || (payload.pieces || []).length >= 2) {
+    return { composition: 'two_pieces', parts: ['shirt', 'pants'] };
+  }
+  return { composition: 'tshirt_only', parts: ['single'] };
+}

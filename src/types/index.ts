@@ -966,6 +966,45 @@ export interface ModelRoutingResponse {
   pieces: ModelRoutingPiece[];
 }
 
+export interface RoutingConversionPreviewPiece {
+  piece_index: number;
+  piece_name: string;
+  group_name: string;
+  total_steps: number;
+  allowed_steps: ModelRoutingStep[];
+  all_steps: ModelRoutingStep[];
+  default_step_index: number;
+}
+
+export interface RoutingConversionPreviewResponse {
+  model_id: string;
+  model_code: string;
+  routing_mode: ModelRoutingMode;
+  is_legacy_with_progress: boolean;
+  highest_reached_stage: RoutingStageKey | 'completed';
+  highest_reached_stage_label: string;
+  highest_stage_rank: number;
+  consumed_summary: {
+    fabric_kg_used: number;
+    spreads_count: number;
+    issued_accessories_count: number;
+    qc_records_count: number;
+    print_dispatches_count: number;
+    sewing_dispatches_count: number;
+  };
+  pieces: RoutingConversionPreviewPiece[];
+}
+
+export interface RoutingConversionExecutePayload {
+  mode: 'reset_and_refund' | 'preserve_and_place';
+  routing_payload: ModelRoutingPayload;
+  piece_placements?: Array<{
+    piece_index: number;
+    piece_name: string;
+    target_step_index: number;
+  }>;
+}
+
 export interface ModelRequirement {
   id: string;
   model_id: string;

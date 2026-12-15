@@ -22,20 +22,23 @@ import {
 import { api } from '../api/client';
 import { useApp } from '../context/AppContext';
 import { useModalBackHandler } from '../utils/mobileBackNav';
+import { toLatinDigits } from '../utils/latinDigits';
 import {
   ModelRoutingPayload,
   ModelRoutingResponse,
   RoutingCanvasEdge,
   RoutingCanvasLayout,
   RoutingCanvasNode,
+  RoutingConversionPreviewResponse,
   RoutingStageKey,
 } from '../types';
 import {
   BuilderGroupDraft,
   BuilderPieceDraft,
   GARMENT_GROUP_PRESETS,
+  PIECE_ROUTING_PRESETS,
+  QUICK_GROUP_STARTERS,
   QUICK_PIECE_SUGGESTIONS,
-  ROUTING_PRESET_TEMPLATES,
   ROUTING_STAGE_CATEGORIES,
   ROUTING_STAGE_MAP,
   autoLayoutCanvas,
@@ -255,6 +258,19 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
   const [loading, setLoading] = useState(Boolean(modelId));
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [presetHint, setPresetHint] = useState<string | null>(null);
+
+  // Safe Legacy-to-Dynamic Conversion Choice Modal state
+  const [conversionPreview, setConversionPreview] =
+    useState<RoutingConversionPreviewResponse | null>(null);
+  const [conversionPendingPayload, setConversionPendingPayload] =
+    useState<ModelRoutingPayload | null>(null);
+  const [conversionMode, setConversionMode] = useState<
+    'reset_and_refund' | 'preserve_and_place' | null
+  >(null);
+  const [piecePlacements, setPiecePlacements] = useState<Record<number, number>>({});
+  const [converting, setConverting] = useState(false);
+  const [conversionError, setConversionError] = useState<string | null>(null);
 
   const [groups, setGroups] = useState<BuilderGroupDraft[]>([]);
   const [pieces, setPieces] = useState<BuilderPieceDraft[]>([]);
@@ -473,20 +489,65 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
     setShowGroupNameModal(true);
   };
 
-  // Apply preset template
-  const handleApplyTemplate = (templateId: string) => {
+  // Non-destructive per-piece preset application (NEVER wipes groups or sibling pieces!)
+  const handleApplyTemplate = (presetId: string) => {
     if (readOnly) return;
-    const tpl = ROUTING_PRESET_TEMPLATES.find((t) => t.id === templateId);
-    if (!tpl) return;
-    const built = tpl.build();
-    setGroups(built.groups);
-    setPieces(built.pieces);
-    setActivePieceId(built.pieces[0]?.id || null);
-    setIsGroupSelectMode(false);
-    setSelectedPieceIdsForGroup([]);
+    const preset = PIECE_ROUTING_PRESETS.find((t) => t.id === presetId);
+    if (!preset) return;
+
+    setPresetHint(null);
+    setSaveError(null);
     setSelectedEdgeId(null);
     setSelectedNodeId(null);
+
+    if (pieces.length === 0) {
+      const starterId = makeId('pc');
+      const starterPiece: BuilderPieceDraft = {
+        id: starterId,
+        name: 'قطعة 1',
+        group_id: null,
+        sort_order: 0,
+        canvas_layout: preset.buildLayout(),
+      };
+      setPieces([starterPiece]);
+      setActivePieceId(starterId);
+      return;
+    }
+
+    let targetId = activePieceId;
+    if (!targetId) {
+      if (pieces.length === 1) {
+        targetId = pieces[0].id;
+        setActivePieceId(targetId);
+      } else {
+        const msg = 'اختر القطعة المراد تطبيق القالب عليها أولاً';
+        setPresetHint(msg);
+        addFlashMessage(msg, 'warning');
+        return;
+      }
+    }
+
+    const nextLayout = preset.buildLayout();
+    setPieces((prev) =>
+      prev.map((p) => (p.id === targetId ? { ...p, canvas_layout: nextLayout } : p))
+    );
+  };
+
+  // 1-Click Quick Group Starter (appends group + starter piece(s) without wiping existing items!)
+  const handleQuickGroupStarter = (starterId: string) => {
+    if (readOnly) return;
+    const starter = QUICK_GROUP_STARTERS.find((s) => s.id === starterId);
+    if (!starter) return;
+    const added = starter.buildAppend(makeId, groups.length, pieces.length);
+    setGroups((prev) => [...prev, ...added.groups]);
+    setPieces((prev) => [...prev, ...added.pieces]);
+    if (added.pieces[0]) {
+      setActivePieceId(added.pieces[0].id);
+    }
+    setPresetHint(null);
     setSaveError(null);
+    setSelectedEdgeId(null);
+    setSelectedNodeId(null);
   };
 
   // Add stage node onto canvas (click or drop)
@@ -765,6 +826,21 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
 
     setSaving(true);
     try {
+      const preview = await api.previewRoutingConversion(modelId, payload);
+      if (preview.is_legacy_with_progress) {
+        const initPlacements: Record<number, number> = {};
+        for (const p of preview.pieces || []) {
+          initPlacements[p.piece_index] = p.default_step_index;
+        }
+        setPiecePlacements(initPlacements);
+        setConversionMode(null);
+        setConversionError(null);
+        setConversionPendingPayload(payload);
+        setConversionPreview(preview);
+        setSaving(false);
+        return;
+      }
+
       const saved = await api.saveModelRouting(modelId, payload);
       addFlashMessage(`تم حفظ خط سير الموديل ${saved.model_code} بنجاح`);
       await refreshState();
@@ -774,6 +850,57 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
       setSaveError(err?.message || 'فشل حفظ خط سير الموديل. يرجى مراجعة الرسمة والمحاولة مرة أخرى.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleConfirmConversion = async () => {
+    if (!modelId || !conversionPreview || !conversionPendingPayload || converting) return;
+    if (!conversionMode) {
+      setConversionError('يرجى اختيار طريقة التحويل أولاً.');
+      return;
+    }
+
+    if (conversionMode === 'preserve_and_place') {
+      const blockedPiece = conversionPreview.pieces.find((p) => p.allowed_steps.length === 0);
+      if (blockedPiece) {
+        setConversionError(
+          `القطعة «${blockedPiece.piece_name}» لا تحتوي على خطوات متاحة حتى مرحلة «${conversionPreview.highest_reached_stage_label}». أضف مرحلة أبكر أو اختر البدء من الصفر.`
+        );
+        return;
+      }
+    }
+
+    setConverting(true);
+    setConversionError(null);
+    try {
+      const placements =
+        conversionMode === 'preserve_and_place'
+          ? conversionPreview.pieces.map((p) => ({
+              piece_index: p.piece_index,
+              piece_name: p.piece_name,
+              target_step_index: piecePlacements[p.piece_index] ?? p.default_step_index,
+            }))
+          : undefined;
+
+      const saved = await api.convertToDynamicRouting(modelId, {
+        mode: conversionMode,
+        routing_payload: conversionPendingPayload,
+        ...(placements ? { piece_placements: placements } : {}),
+      });
+      addFlashMessage(
+        conversionMode === 'reset_and_refund'
+          ? `تم تحويل الموديل ${saved.model_code} واسترداد الخامات وإعادة البدء من التصميم`
+          : `تم تحويل الموديل ${saved.model_code} مع الإبقاء على الخامات وتحديد مراحل القطع`
+      );
+      setConversionPreview(null);
+      setConversionPendingPayload(null);
+      await refreshState();
+      onSaved?.(saved);
+      onClose();
+    } catch (err: any) {
+      setConversionError(err?.message || 'تعذّر إتمام التحويل. يرجى مراجعة الاختيارات والمحاولة مرة أخرى.');
+    } finally {
+      setConverting(false);
     }
   };
 
@@ -881,6 +1008,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                                         togglePieceForGroup(member.id);
                                       } else {
                                         setActivePieceId(member.id);
+                                        setPresetHint(null);
                                         setSelectedEdgeId(null);
                                         setSelectedNodeId(null);
                                       }
@@ -981,6 +1109,7 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                             togglePieceForGroup(piece.id);
                           } else {
                             setActivePieceId(piece.id);
+                            setPresetHint(null);
                             setSelectedEdgeId(null);
                             setSelectedNodeId(null);
                           }
@@ -1146,24 +1275,67 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
             </div>
           </div>
 
-          {/* شريط القوالب الجاهزة (3 قوالب بضغطة زر) */}
+          {/* شريط قوالب القطعة الواحدة + الإضافة السريعة للمجموعات (بدون مسح العناصر الموجودة) */}
           {!readOnly && (
-            <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-slate-500 dark:text-slate-400">
-                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                <span>قوالب جاهزة:</span>
-              </span>
-              {ROUTING_PRESET_TEMPLATES.map((tpl, idx) => (
-                <button
-                  key={tpl.id}
-                  type="button"
-                  onClick={() => handleApplyTemplate(tpl.id)}
-                  title={tpl.subtitle}
-                  className="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-slate-700 dark:text-slate-200 hover:text-indigo-700 dark:hover:text-indigo-300 border border-slate-200 dark:border-slate-700 text-[11px] font-bold transition cursor-pointer"
+            <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {/* 3 قوالب على مستوى القطعة المختارة فقط */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-slate-600 dark:text-slate-300">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                    <span>
+                      قوالب القطعة
+                      {activePiece ? ` (${activePiece.name})` : ''}:
+                    </span>
+                  </span>
+                  {PIECE_ROUTING_PRESETS.map((preset, idx) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => handleApplyTemplate(preset.id)}
+                      title={preset.subtitle}
+                      className="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-slate-800 dark:text-slate-100 hover:text-indigo-700 dark:hover:text-indigo-300 border border-slate-200 dark:border-slate-700 text-[11px] font-bold transition cursor-pointer"
+                    >
+                      {idx + 1}. {preset.title}
+                    </button>
+                  ))}
+                </div>
+
+                {/* إضافة سريعة بضغطة زر دون مسح الموجود */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-extrabold text-slate-500 dark:text-slate-400">
+                    إضافة سريعة:
+                  </span>
+                  {QUICK_GROUP_STARTERS.map((starter) => (
+                    <button
+                      key={starter.id}
+                      type="button"
+                      onClick={() => handleQuickGroupStarter(starter.id)}
+                      title={starter.subtitle}
+                      className="px-2.5 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 text-[11px] font-extrabold transition cursor-pointer"
+                    >
+                      {starter.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {presetHint && (
+                <div
+                  role="status"
+                  className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200 text-[11px] font-extrabold flex items-center justify-between gap-2"
                 >
-                  {idx + 1}. {tpl.title}
-                </button>
-              ))}
+                  <span>⚠️ {presetHint}</span>
+                  <button
+                    type="button"
+                    onClick={() => setPresetHint(null)}
+                    className="p-0.5 rounded hover:bg-amber-200/50 dark:hover:bg-amber-900/50 cursor-pointer"
+                    aria-label="إغلاق التنبيه"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1949,6 +2121,223 @@ export const ModelRoutingBuilderModal: React.FC<ModelRoutingBuilderModalProps> =
                   className="px-4 py-2.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
                 >
                   إلغاء
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* نافذة التحويل الآمن من النظام التقليدي (Legacy) إلى خط السير الديناميكي */}
+        {conversionPreview && (
+          <div className="fixed inset-0 z-[70] bg-slate-900/65 dark:bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+            <div
+              dir="rtl"
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150 my-auto"
+            >
+              {/* رأس التحذير + ملخص الخامات والمراحل المسجلة */}
+              <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                    <AlertTriangle className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-black text-slate-900 dark:text-slate-100">
+                      تحويل آمن من النظام التقليدي إلى خط السير الديناميكي
+                    </h3>
+                    <p className="text-xs font-bold text-amber-800 dark:text-amber-300 mt-1 leading-relaxed">
+                      تنبيه: هذا الموديل ({toLatinDigits(conversionPreview.model_code)}) يعمل بالنظام القديم وله خامات/مراحل مسجلة:{' '}
+                      <span className="font-black">
+                        {toLatinDigits(conversionPreview.consumed_summary.fabric_kg_used)} كجم قماش
+                      </span>{' '}
+                      •{' '}
+                      <span className="font-black">
+                        {toLatinDigits(conversionPreview.consumed_summary.issued_accessories_count)} إكسسوار مصروف
+                      </span>{' '}
+                      •{' '}
+                      <span className="font-black">
+                        {toLatinDigits(conversionPreview.consumed_summary.spreads_count)} فرشة قص
+                      </span>{' '}
+                      • أعلى مرحلة:{' '}
+                      <span className="underline">{conversionPreview.highest_reached_stage_label}</span>
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={converting}
+                  onClick={() => {
+                    setConversionPreview(null);
+                    setConversionPendingPayload(null);
+                    setConversionError(null);
+                  }}
+                  className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-40"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* الخيار الأول: البدء من الصفر واسترداد الخامات للمخازن */}
+              <button
+                type="button"
+                disabled={converting}
+                onClick={() => {
+                  setConversionMode('reset_and_refund');
+                  setConversionError(null);
+                }}
+                className={`w-full text-right p-4 rounded-2xl border-2 transition cursor-pointer ${
+                  conversionMode === 'reset_and_refund'
+                    ? 'border-rose-600 bg-rose-50/70 dark:bg-rose-950/35'
+                    : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-rose-300 dark:hover:border-rose-700'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                      <span>1. البدء من الصفر واسترداد الخامات للمخازن</span>
+                    </div>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                      يتم إرجاع كل القماش والإكسسوارات المصروفة إلى أرصدة المخازن ذرياً مع تسجيل حركات الاسترداد، ومسح سجلات القص والفرز والورش السابقة، والبدء بجميع القطع في خط السير الجديد من مرحلة التصميم.
+                    </p>
+                  </div>
+                  <span
+                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-0.5 ${
+                      conversionMode === 'reset_and_refund'
+                        ? 'border-rose-600 bg-rose-600 text-white'
+                        : 'border-slate-400 dark:border-slate-500'
+                    }`}
+                  >
+                    {conversionMode === 'reset_and_refund' && <Check className="w-3 h-3" />}
+                  </span>
+                </div>
+              </button>
+
+              {/* الخيار الثاني: الإبقاء على الخامات وتحديد المرحلة الحالية لكل قطعة */}
+              <div
+                className={`rounded-2xl border-2 transition ${
+                  conversionMode === 'preserve_and_place'
+                    ? 'border-indigo-600 bg-indigo-50/60 dark:bg-indigo-950/30'
+                    : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-indigo-300 dark:hover:border-indigo-700'
+                }`}
+              >
+                <button
+                  type="button"
+                  disabled={converting}
+                  onClick={() => {
+                    setConversionMode('preserve_and_place');
+                    setConversionError(null);
+                  }}
+                  className="w-full text-right p-4 cursor-pointer"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="text-sm font-black text-slate-900 dark:text-slate-100">
+                        2. الإبقاء على الخامات وتحديد المرحلة الحالية لكل قطعة
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                        تبقى الخامات والإكسسوارات المصروفة كما هي بدون استرداد، وتحدد المرحلة الحالية لكل قطعة جديدة بشرط ألا تتجاوز أعلى مرحلة وصل إليها الموديل ({conversionPreview.highest_reached_stage_label}).
+                      </p>
+                    </div>
+                    <span
+                      className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-0.5 ${
+                        conversionMode === 'preserve_and_place'
+                          ? 'border-indigo-600 bg-indigo-600 text-white'
+                          : 'border-slate-400 dark:border-slate-500'
+                      }`}
+                    >
+                      {conversionMode === 'preserve_and_place' && <Check className="w-3 h-3" />}
+                    </span>
+                  </div>
+                </button>
+
+                {conversionMode === 'preserve_and_place' && (
+                  <div className="px-4 pb-4 pt-1 space-y-2.5 border-t border-indigo-200/70 dark:border-indigo-800/50">
+                    <div className="flex items-center justify-between text-[11px] font-bold text-indigo-800 dark:text-indigo-300 pt-2">
+                      <span>اختر المرحلة الحالية لكل قطعة:</span>
+                      <span className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800">
+                        الحد الأقصى: {conversionPreview.highest_reached_stage_label}
+                      </span>
+                    </div>
+                    <div className="space-y-2">
+                      {conversionPreview.pieces.map((p) => {
+                        const selectedVal = piecePlacements[p.piece_index] ?? p.default_step_index;
+                        return (
+                          <div
+                            key={`${p.piece_index}-${p.piece_name}`}
+                            className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="text-xs font-black text-slate-900 dark:text-slate-100">
+                                {p.piece_name}
+                              </span>
+                              {p.group_name && (
+                                <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold">
+                                  {p.group_name}
+                                </span>
+                              )}
+                            </div>
+
+                            {p.allowed_steps.length > 0 ? (
+                              <select
+                                value={selectedVal}
+                                disabled={converting}
+                                onChange={(e) =>
+                                  setPiecePlacements((prev) => ({
+                                    ...prev,
+                                    [p.piece_index]: Number(e.target.value),
+                                  }))
+                                }
+                                className="min-w-[210px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 text-xs font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+                              >
+                                {p.allowed_steps.map((st) => (
+                                  <option key={st.step_index} value={st.step_index}>
+                                    {toLatinDigits(st.step_index)}. {st.label}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              <span className="text-[11px] font-bold text-rose-600 dark:text-rose-400">
+                                لا توجد خطوات مسموحة حتى {conversionPreview.highest_reached_stage_label}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {conversionError && (
+                <div
+                  role="alert"
+                  className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 px-3 py-2 text-xs font-bold text-rose-700 dark:text-rose-300 flex items-center gap-2"
+                >
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{conversionError}</span>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  disabled={converting}
+                  onClick={() => {
+                    setConversionPreview(null);
+                    setConversionPendingPayload(null);
+                    setConversionError(null);
+                  }}
+                  className="px-5 py-2.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer disabled:opacity-50"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="button"
+                  disabled={converting || !conversionMode}
+                  onClick={handleConfirmConversion}
+                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-extrabold shadow-sm transition cursor-pointer"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>{converting ? 'جارٍ التنفيذ...' : 'تأكيد التحويل والحفظ'}</span>
                 </button>
               </div>
             </div>

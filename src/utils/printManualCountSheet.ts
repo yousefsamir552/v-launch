@@ -271,7 +271,7 @@ const QC_SHARED_PRINT_CSS = `
     page-break-inside: avoid;
   }
   .part-sec-title {
-    background: #f8f9fa;
+    background: #ffffff;
     border: 1.6px solid #000000;
     border-bottom: none;
     padding: 4px 8px;
@@ -289,6 +289,7 @@ const QC_SHARED_PRINT_CSS = `
     font-size: 11.5px;
     margin-bottom: 0;
     color: #000000 !important;
+    background: #ffffff !important;
   }
   table.qc-grid th,
   table.qc-grid td {
@@ -296,39 +297,45 @@ const QC_SHARED_PRINT_CSS = `
     padding: 4px 4px;
     text-align: center;
     color: #000000 !important;
+    background: #ffffff !important;
     vertical-align: middle;
   }
   table.qc-grid th {
-    background: #f8f9fa !important;
+    background: #ffffff !important;
     font-size: 11.5px;
     font-weight: 900 !important;
     color: #000000 !important;
   }
+  table.qc-grid td.c-color,
+  table.qc-grid th.c-color,
   table.qc-grid td.c-size,
   table.qc-grid th.c-size {
     text-align: center;
     font-weight: 900;
     font-size: 12px;
-    background: #f8f9fa !important;
+    background: #ffffff !important;
+    color: #000000 !important;
   }
   table.qc-grid td.cell {
     height: var(--cell-h, 28px);
     background: #ffffff !important;
     font-weight: 800;
   }
+  table.qc-grid td.c-color-total,
   table.qc-grid td.c-size-total {
     background: #ffffff !important;
     font-weight: 900;
   }
+  table.qc-grid tr.row-size-total td,
   table.qc-grid tr.row-color-total td {
-    background: #f8f9fa !important;
+    background: #ffffff !important;
     font-weight: 900 !important;
     font-size: 12px;
     height: 30px;
     border-top: 2px solid #000000 !important;
   }
   table.qc-grid tr.row-grand-total td {
-    background: #f8f9fa !important;
+    background: #ffffff !important;
     font-weight: 900 !important;
     font-size: 13.5px;
     height: 34px;
@@ -337,7 +344,7 @@ const QC_SHARED_PRINT_CSS = `
   }
   .qc-grand-total-box {
     border: 2px solid #000000;
-    background: #f8f9fa;
+    background: #ffffff;
     border-radius: 6px;
     padding: 6px 12px;
     margin-bottom: 6px;
@@ -400,8 +407,8 @@ const QC_SHARED_PRINT_CSS = `
   }
 `;
 
-const computeSizeRowHeightPx = (sizesCount: number, partsCount: number): number => {
-  const safeRows = Math.max(1, sizesCount * Math.max(1, partsCount));
+const computeColorRowHeightPx = (colorsCount: number, partsCount: number): number => {
+  const safeRows = Math.max(1, colorsCount * Math.max(1, partsCount));
   const availablePx = 310; // النصف السفلي لصفحة A4 بالطول بعد الصورة الكبيرة (114mm) والبيانات
   const overheadPerPart = 92;
   const usable = Math.max(120, availablePx - partsCount * overheadPerPart);
@@ -409,10 +416,17 @@ const computeSizeRowHeightPx = (sizesCount: number, partsCount: number): number 
   return Math.max(22, Math.min(38, ideal));
 };
 
+const formatSizeColumnHeader = (sizeLabel: string): string => {
+  const clean = toLatinDigits(sizeLabel).trim();
+  if (!clean) return 'مقاس';
+  return clean.includes('مقاس') ? clean : `مقاس ${clean}`;
+};
+
 /**
  * Opens a print-ready single-page A4 manual counting sheet (portrait, hero model photo in top half,
- * sizes × colors table in bottom half with «إجمالي المقاس» column, «إجمالي اللون» row,
- * and prominent «الإجمالي الكلي للموديل» row/box) in pure solid black (#000) with Latin digits.
+ * colors × sizes table in bottom half matching the on-screen QC Matrix: Colors as rows on the right,
+ * Sizes as columns across the top, «إجمالي اللون» and «الهالك» columns on the left, «إجمالي المقاس»
+ * summary row at the bottom, and prominent «الإجمالي الكلي للموديل» row/box) in pure #fff/#000 with Latin digits.
  */
 export const printManualCountSheet = (options: ManualCountSheetOptions): void => {
   const bannerLabel = normalizeQcBannerStageLabel(options.stageLabel);
@@ -438,51 +452,55 @@ export const printManualCountSheet = (options: ManualCountSheetOptions): void =>
     colors: p.colors.length > 0 ? p.colors : ['لون 1', 'لون 2', 'لون 3']
   }));
 
-  const cellHeightPx = computeSizeRowHeightPx(sizes.length, normalizedParts.length);
+  const maxColorsPerPart = Math.max(
+    1,
+    ...normalizedParts.map((p) => p.colors.length)
+  );
+  const cellHeightPx = computeColorRowHeightPx(maxColorsPerPart, normalizedParts.length);
   const today = formatCleanLatinDate(new Date());
 
   const partSections = normalizedParts
     .map((part) => {
-      const colorCols = part.colors;
-      const headColorCells = colorCols
-        .map((color) => `<th>${escapeHtml(toLatinDigits(color))}</th>`)
+      const colorRows = part.colors;
+      const headSizeCells = sizes
+        .map((sz) => `<th class="num">${escapeHtml(formatSizeColumnHeader(sz))}</th>`)
         .join('');
 
-      const bodyRows = sizes
-        .map((sz) => {
-          const colorCells = colorCols.map(() => '<td class="cell"></td>').join('');
+      const bodyRows = colorRows
+        .map((color) => {
+          const sizeCells = sizes.map(() => '<td class="cell"></td>').join('');
           return `<tr>
-            <td class="c-size num">${escapeHtml(sz)}</td>
-            ${colorCells}
-            <td class="cell c-size-total"></td>
-            <td class="cell c-size-total"></td>
+            <td class="c-color">${escapeHtml(toLatinDigits(color))}</td>
+            ${sizeCells}
+            <td class="cell c-color-total"></td>
+            <td class="cell c-color-total"></td>
           </tr>`;
         })
         .join('');
 
-      const colorTotalCells = colorCols.map(() => '<td class="num"></td>').join('');
-      const totalColsCount = colorCols.length + 3;
+      const sizeTotalCells = sizes.map(() => '<td class="num"></td>').join('');
+      const totalColsCount = sizes.length + 3;
 
       return `
         <section class="part-sec">
           <div class="part-sec-title">
             <span>القطعة: ${escapeHtml(getPartLabel(part.key))}</span>
-            <span class="num">${colorCols.length} لون × ${sizes.length} مقاس</span>
+            <span class="num">${colorRows.length} لون × ${sizes.length} مقاس</span>
           </div>
           <table class="qc-grid" style="--cell-h: ${cellHeightPx}px">
             <thead>
               <tr>
-                <th class="c-size" style="width:13%">المقاس / اللون</th>
-                ${headColorCells}
-                <th style="width:14%">إجمالي المقاس</th>
-                <th style="width:11%">الهالك</th>
+                <th class="c-color" style="width:16%">اللون / المقاس</th>
+                ${headSizeCells}
+                <th style="width:13%">إجمالي اللون</th>
+                <th style="width:10%">الهالك</th>
               </tr>
             </thead>
             <tbody>${bodyRows}</tbody>
             <tfoot>
-              <tr class="row-color-total">
-                <td>إجمالي اللون</td>
-                ${colorTotalCells}
+              <tr class="row-size-total">
+                <td>إجمالي المقاس</td>
+                ${sizeTotalCells}
                 <td></td>
                 <td></td>
               </tr>
@@ -577,8 +595,9 @@ export const printManualCountSheet = (options: ManualCountSheetOptions): void =>
 /**
  * طباعة ورقة مصفوفة الفرز للعامل (بالأرقام المسجلة أو الخانات الفارغة) في صفحة A4 بالطول:
  * - صورة الموديل كبيرة جداً في النصف العلوي (114mm).
- * - جدول مقاسات × ألوان مع عمود «إجمالي المقاس» وصف «إجمالي اللون» وصف «الإجمالي الكلي للموديل».
- * - خطوط وحدود سوداء صريحة (#000) وأرقام إنجليزية (0123456789).
+ * - جدول ألوان × مقاسات مطابق تماماً لمصفوفة الفرز على الشاشة (الألوان صفوفاً على اليمين،
+ *   والمقاسات أعمدة بالأعلى، مع عمود «إجمالي اللون» و«الهالك» وصف «إجمالي المقاس» وصف «الإجمالي الكلي للموديل»).
+ * - خلفية بيضاء صريحة (#ffffff) وخطوط وحدود سوداء صريحة (#000000) وأرقام إنجليزية (0123456789).
  */
 export const printQCWorkerMatrixSheet = (options: QCWorkerMatrixSheetOptions): void => {
   const bannerLabel = normalizeQcBannerStageLabel(options.stageLabel);
@@ -591,11 +610,14 @@ export const printQCWorkerMatrixSheet = (options: QCWorkerMatrixSheetOptions): v
     modelCodeText
   );
 
-  const sizes = (options.sizes.length > 0 ? options.sizes : ['S', 'M', 'L', 'XL']).map((s) =>
-    toLatinDigits(s)
-  );
+  const rawSizes = options.sizes.length > 0 ? options.sizes : ['S', 'M', 'L', 'XL'];
+  const sizes = rawSizes.map((s) => toLatinDigits(s));
   const parts = options.parts.length > 0 ? options.parts : [];
-  const cellHeightPx = computeSizeRowHeightPx(sizes.length, Math.max(1, parts.length));
+  const maxColorsPerPart = Math.max(
+    1,
+    ...parts.map((p) => (p.colors.length > 0 ? p.colors.length : 1))
+  );
+  const cellHeightPx = computeColorRowHeightPx(maxColorsPerPart, Math.max(1, parts.length));
   const today = formatCleanLatinDate(new Date());
 
   let grandModelGood = 0;
@@ -603,25 +625,26 @@ export const printQCWorkerMatrixSheet = (options: QCWorkerMatrixSheetOptions): v
 
   const partTablesHtml = parts
     .map((part) => {
-      const colorCols = part.colors.length > 0 ? part.colors : ['—'];
+      const colorRows = part.colors.length > 0 ? part.colors : ['—'];
       let partGoodTotal = 0;
       let partDefTotal = 0;
 
-      const colorTotals = colorCols.map(() => ({ good: 0, defect: 0 }));
+      const sizeTotals = sizes.map(() => ({ good: 0, defect: 0 }));
 
-      const bodyRows = sizes
-        .map((sz) => {
-          let sizeGood = 0;
-          let sizeDef = 0;
-          const colorCells = colorCols
-            .map((col, cIdx) => {
-              const c = part.matrix[`${col}___${sz}`];
+      const bodyRows = colorRows
+        .map((col) => {
+          let colorGood = 0;
+          let colorDef = 0;
+          const sizeCells = sizes
+            .map((sz, sIdx) => {
+              const rawSz = rawSizes[sIdx];
+              const c = part.matrix[`${col}___${rawSz}`] || part.matrix[`${col}___${sz}`];
               const g = Number(c?.good) || 0;
               const d = Number(c?.defect) || 0;
-              sizeGood += g;
-              sizeDef += d;
-              colorTotals[cIdx].good += g;
-              colorTotals[cIdx].defect += d;
+              colorGood += g;
+              colorDef += d;
+              sizeTotals[sIdx].good += g;
+              sizeTotals[sIdx].defect += d;
               if (g > 0 || d > 0) {
                 return `<td class="cell num">${g.toLocaleString('en-US')}${
                   d > 0 ? ` / ${d.toLocaleString('en-US')}` : ''
@@ -630,13 +653,13 @@ export const printQCWorkerMatrixSheet = (options: QCWorkerMatrixSheetOptions): v
               return '<td class="cell"></td>';
             })
             .join('');
-          partGoodTotal += sizeGood;
-          partDefTotal += sizeDef;
+          partGoodTotal += colorGood;
+          partDefTotal += colorDef;
           return `<tr>
-            <td class="c-size num">${escapeHtml(sz)}</td>
-            ${colorCells}
-            <td class="cell c-size-total num">${sizeGood > 0 ? sizeGood.toLocaleString('en-US') : ''}</td>
-            <td class="cell c-size-total num">${sizeDef > 0 ? sizeDef.toLocaleString('en-US') : ''}</td>
+            <td class="c-color">${escapeHtml(toLatinDigits(col))}</td>
+            ${sizeCells}
+            <td class="cell c-color-total num">${colorGood > 0 ? colorGood.toLocaleString('en-US') : ''}</td>
+            <td class="cell c-color-total num">${colorDef > 0 ? colorDef.toLocaleString('en-US') : ''}</td>
           </tr>`;
         })
         .join('');
@@ -644,17 +667,17 @@ export const printQCWorkerMatrixSheet = (options: QCWorkerMatrixSheetOptions): v
       grandModelGood += partGoodTotal;
       grandModelDef += partDefTotal;
 
-      const colorTotalCells = colorTotals
+      const sizeTotalCells = sizeTotals
         .map(
-          (ct) =>
+          (st) =>
             `<td class="num">${
-              ct.good > 0 || ct.defect > 0
-                ? `${ct.good.toLocaleString('en-US')}${ct.defect > 0 ? ` / ${ct.defect.toLocaleString('en-US')}` : ''}`
+              st.good > 0 || st.defect > 0
+                ? `${st.good.toLocaleString('en-US')}${st.defect > 0 ? ` / ${st.defect.toLocaleString('en-US')}` : ''}`
                 : ''
             }</td>`
         )
         .join('');
-      const totalColsCount = colorCols.length + 3;
+      const totalColsCount = sizes.length + 3;
 
       return `<section class="part-sec">
         <div class="part-sec-title">
@@ -664,22 +687,22 @@ export const printQCWorkerMatrixSheet = (options: QCWorkerMatrixSheetOptions): v
         <table class="qc-grid" style="--cell-h: ${cellHeightPx}px">
           <thead>
             <tr>
-              <th class="c-size" style="width:13%">المقاس / اللون</th>
-              ${colorCols
+              <th class="c-color" style="width:16%">اللون / المقاس</th>
+              ${sizes
                 .map(
-                  (col) =>
-                    `<th>${escapeHtml(toLatinDigits(col))}<div class="th-sub">سليم / هالك</div></th>`
+                  (sz) =>
+                    `<th class="num">${escapeHtml(formatSizeColumnHeader(sz))}<div class="th-sub">سليم / هالك</div></th>`
                 )
                 .join('')}
-              <th style="width:14%">إجمالي المقاس</th>
-              <th style="width:11%">الهالك</th>
+              <th style="width:13%">إجمالي اللون</th>
+              <th style="width:10%">الهالك</th>
             </tr>
           </thead>
           <tbody>${bodyRows}</tbody>
           <tfoot>
-            <tr class="row-color-total">
-              <td>إجمالي اللون</td>
-              ${colorTotalCells}
+            <tr class="row-size-total">
+              <td>إجمالي المقاس</td>
+              ${sizeTotalCells}
               <td class="num">${partGoodTotal > 0 ? partGoodTotal.toLocaleString('en-US') : ''}</td>
               <td class="num">${partDefTotal > 0 ? partDefTotal.toLocaleString('en-US') : ''}</td>
             </tr>

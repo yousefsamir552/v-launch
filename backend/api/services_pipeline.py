@@ -910,8 +910,8 @@ def _resolve_refund_supplier(item):
     return None
 
 
-def refund_model_consumed_inventory(model, user_name=''):
-    """استرداد آمن (Idempotent) لخامات وإكسسوارات موديل محذوف إلى المخزن.
+def refund_model_consumed_inventory(model, user_name='', reason_note=None):
+    """استرداد آمن (Idempotent) لخامات وإكسسوارات موديل إلى المخزن.
 
     لكل ``color_id`` و``accessory_id`` مرتبط بالموديل (عبر ``model_code_ref``)
     يُحسب الصافي المنصرف فعلياً = مجموع حركات ``deduct`` - مجموع حركات ``add``.
@@ -928,9 +928,15 @@ def refund_model_consumed_inventory(model, user_name=''):
     now_str = timezone.now().strftime('%Y-%m-%d %H:%M')
     model_code = (model.model_code or '').strip()
 
-    refund_note = f"استرداد تلقائي لخامات الموديل المحذوف {model_code}"
-    if user_name:
+    refund_note = (
+        str(reason_note).strip()
+        if reason_note
+        else f"استرداد تلقائي لخامات الموديل المحذوف {model_code}"
+    )
+    if user_name and not reason_note:
         refund_note += f" بواسطة {user_name}"
+    elif user_name and reason_note and user_name not in refund_note:
+        refund_note += f" — بواسطة {user_name}"
 
     fabric_details = []
     accessory_details = []
@@ -988,7 +994,7 @@ def refund_model_consumed_inventory(model, user_name=''):
                 continue
             try:
                 col = (
-                    FabricColor.objects.select_for_update()
+                    FabricColor.objects.select_for_update(of=('self',))
                     .select_related('fabric')
                     .get(pk=color_id)
                 )
@@ -1077,7 +1083,7 @@ def refund_model_consumed_inventory(model, user_name=''):
                 if net <= 0:
                     continue
                 try:
-                    sr = PackagingMaterialSizeRule.objects.select_for_update().select_related('rule').get(pk=sr_id)
+                    sr = PackagingMaterialSizeRule.objects.select_for_update(of=('self',)).select_related('rule').get(pk=sr_id)
                 except PackagingMaterialSizeRule.DoesNotExist:
                     continue
                 sr.current_stock = round(float(sr.current_stock or 0) + net, 3)

@@ -64,6 +64,8 @@ ACTION_TYPE_LABELS = {
     'logout': 'تسجيل خروج',
     'upload': 'رفع ملف',
     'model_stage_rollback': 'تراجع عن مرحلة موديل',
+    'routing_converted_reset_refund': 'تحويل لخط السير الديناميكي (استرداد وإعادة البدء)',
+    'routing_converted_preserve_place': 'تحويل لخط السير الديناميكي (الإبقاء وتحديد المراحل)',
     'database_backup_downloaded': 'تحميل نسخة قاعدة البيانات',
     'custom': 'إجراء',
 }

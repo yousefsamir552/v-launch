@@ -7,10 +7,10 @@ import { ModelRoutingBuilderModal } from './ModelRoutingBuilderModal';
 import { getOriginalImageUrl } from '../utils/mediaUrl';
 import { ThumbImage } from './ZoomableImage';
 import { X, Upload, Layers, FileText, Lock, Image as ImageIcon, Building2 } from 'lucide-react';
+import { toLatinDigits } from '../utils/latinDigits';
 import {
   DesignModel,
   GarmentComposition,
-  GARMENT_COMPOSITION_ORDER,
   GARMENT_COMPOSITION_LABELS,
   DEFAULT_GARMENT_COMPOSITION
 } from '../types';
@@ -27,7 +27,9 @@ interface EditModelModalProps {
  */
 export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }) => {
   useModalBackHandler(true, onClose);
-  const { sizeDefs, factories, updateDesignModelBasicInfo, canAddDesignNotes } = useApp();
+  const { models, sizeDefs, factories, updateDesignModelBasicInfo, canAddDesignNotes } = useApp();
+  const liveModel = models.find((m) => m.id === model.id) || model;
+  const isCustomRouting = liveModel.routing_mode === 'custom';
   const { branding } = useBranding();
   const mainFactoryName = branding.company_name || 'Joneer';
   const canWriteNotes = canAddDesignNotes();
@@ -93,7 +95,7 @@ export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }
         model_type: modelType,
         factory_id: factoryId || null,
         size_category_id: sizeCategoryId,
-        garment_composition: garmentComposition,
+        ...(isCustomRouting ? {} : { garment_composition: garmentComposition }),
         target_cut_quantity: Math.max(1, Number(targetCutQuantity) || 1),
         design_notes: designNotes
       };
@@ -292,33 +294,58 @@ export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }
             </select>
           </div>
 
-          {/* 5) تكوين القطع */}
-          <div>
-            <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
-              <Layers className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-              <span>تكوين قطع الموديل *</span>
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              {GARMENT_COMPOSITION_ORDER.map((comp) => {
-                const active = garmentComposition === comp;
-                return (
-                  <button
-                    key={comp}
-                    type="button"
-                    disabled={saving}
-                    onClick={() => setGarmentComposition(comp)}
-                    className={`px-3 py-2.5 rounded-xl border text-xs font-bold transition text-right cursor-pointer disabled:cursor-not-allowed ${
-                      active
-                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                        : 'bg-white dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500'
-                    }`}
-                  >
-                    {GARMENT_COMPOSITION_LABELS[comp]}
-                  </button>
-                );
-              })}
+          {/* 5) خط سير الموديل / النظام التقليدي */}
+          {isCustomRouting ? (
+            <div className="rounded-xl bg-emerald-50/75 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 p-3.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2">
+                  <Layers className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span className="text-xs font-extrabold text-emerald-950 dark:text-emerald-200">
+                    🔀 خط سير الموديل الديناميكي
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black">
+                    مسار مخصص
+                  </span>
+                </div>
+                <span className="text-[11px] font-bold text-emerald-800/85 dark:text-emerald-300/85 block">
+                  {toLatinDigits((liveModel.routing_groups || []).length)} مجموعة •{' '}
+                  {toLatinDigits((liveModel.routing_pieces_summary || []).length)} قطعة
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => setShowRoutingBuilder(true)}
+                className="px-3.5 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-xs transition cursor-pointer disabled:opacity-50"
+              >
+                🔀 تعديل خط سير الموديل
+              </button>
             </div>
-          </div>
+          ) : (
+            <div className="rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 p-3.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700 text-[11px] font-black">
+                    يعمل بالنظام التقليدي (Legacy)
+                  </span>
+                  <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                    ({GARMENT_COMPOSITION_LABELS[garmentComposition]})
+                  </span>
+                </div>
+                <span className="text-[10px] font-bold text-amber-800/85 dark:text-amber-300/85 block">
+                  يمكنك الترقية والتحويل إلى خط سير الموديل الديناميكي مع خيار حفظ الخامات أو استردادها
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => setShowRoutingBuilder(true)}
+                className="px-3.5 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-xs transition cursor-pointer disabled:opacity-50 shrink-0"
+              >
+                🔀 خط سير الموديل
+              </button>
+            </div>
+          )}
 
           {/* 6) ملاحظات التصميم */}
           <div>
@@ -346,28 +373,6 @@ export const EditModelModal: React.FC<EditModelModalProps> = ({ model, onClose }
               }
               className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden disabled:bg-slate-100 dark:disabled:bg-slate-800/40 disabled:text-slate-400 dark:disabled:text-slate-500"
             />
-          </div>
-
-          {/* 6.5) خط سير الموديل الديناميكي */}
-          <div className="rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 p-3 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <span className="text-xs font-extrabold text-indigo-950 dark:text-indigo-200 block">
-                🔀 خط سير الموديل الديناميكي
-              </span>
-              <span className="text-[10px] text-indigo-700/85 dark:text-indigo-300/80">
-                {model.routing_mode === 'custom'
-                  ? `مسار مخصص: ${(model.routing_pieces_summary || []).length} قطعة، ${(model.routing_groups || []).length} مجموعة`
-                  : 'يعمل حالياً بالنظام التقليدي (Legacy) — يمكنك رسم خط سير مخصص في أي وقت'}
-              </span>
-            </div>
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => setShowRoutingBuilder(true)}
-              className="px-3.5 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-xs transition cursor-pointer disabled:opacity-50"
-            >
-              🔀 خط سير الموديل
-            </button>
           </div>
 
           {formError && (

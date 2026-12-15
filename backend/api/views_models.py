@@ -22,6 +22,9 @@ from .services_routing import (
     advance_pieces_after_cutting,
     advance_routing_group_stage,
     advance_routing_piece,
+    build_routing_conversion_preview,
+    convert_legacy_model_to_dynamic_routing,
+    derive_part_composition_from_routing_payload,
     get_model_cutting_units,
     get_piece_current_step,
     get_piece_ordered_steps,
@@ -483,6 +486,8 @@ class ModelItemViewSet(BasePermViewSet):
         'part_stages': 'assembly_packaging',
         'duplicate': 'design',
         'routing': 'design',
+        'routing_conversion_preview': 'design',
+        'convert_to_dynamic_routing': 'design',
         'create': 'design',
         'destroy': 'design',
     }
@@ -551,7 +556,10 @@ class ModelItemViewSet(BasePermViewSet):
             return
         section = self.MODEL_ACTION_SECTIONS.get(action_name)
         if section:
-            require_edit = request.method not in permissions.SAFE_METHODS
+            require_edit = (
+                request.method not in permissions.SAFE_METHODS
+                and action_name != 'routing_conversion_preview'
+            )
             if not self._section_allowed(profile, section, require_edit=require_edit):
                 raise PermissionDenied('ليس لديك صلاحية تنفيذ هذا الإجراء في هذا القسم')
             return
@@ -582,10 +590,40 @@ class ModelItemViewSet(BasePermViewSet):
             target_qty = int(parse_finite_float(raw_target, 'العدد المستهدف للقص', default=100, minimum=0))
         except ValueError as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        garment_composition = data.get('garment_composition') or data.get('garmentComposition') or DEFAULT_GARMENT_COMPOSITION
-        if garment_composition not in COMPOSITION_TO_PARTS:
-            garment_composition = DEFAULT_GARMENT_COMPOSITION
-        garment_parts = list(COMPOSITION_TO_PARTS[garment_composition])
+        raw_routing_payload = data.get('routing_payload')
+        if raw_routing_payload is None:
+            raw_routing_payload = data.get('routingPayload')
+        routing_mode_req = str(data.get('routing_mode') or data.get('routingMode') or '').strip().lower()
+        has_routing_payload = raw_routing_payload not in (None, '', {})
+        if routing_mode_req == 'custom' and not has_routing_payload:
+            return Response(
+                {'detail': 'مطلوب تحديد قطع وخط سير الموديل عند إنشاء موديل بنظام خط السير المخصص.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        compiled_routing = None
+        if has_routing_payload:
+            try:
+                compiled_routing = validate_and_compile_routing_payload(raw_routing_payload)
+            except RoutingValidationError as exc:
+                return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            if routing_mode_req == 'custom' and len(compiled_routing.get('groups') or []) == 0:
+                return Response(
+                    {'detail': 'يجب تحديد مجموعة واحدة وقطعة واحدة على الأقل في خط سير الموديل.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        explicit_comp = data.get('garment_composition')
+        if explicit_comp in (None, ''):
+            explicit_comp = data.get('garmentComposition')
+        if has_routing_payload and not explicit_comp:
+            garment_composition, garment_parts = derive_part_composition_from_routing_payload(raw_routing_payload)
+        else:
+            garment_composition = explicit_comp or DEFAULT_GARMENT_COMPOSITION
+            if garment_composition not in COMPOSITION_TO_PARTS:
+                garment_composition = DEFAULT_GARMENT_COMPOSITION
+            garment_parts = list(COMPOSITION_TO_PARTS[garment_composition])
+
         design_notes = (data.get('design_notes') or data.get('designNotes') or '') if can_design_notes else ''
         notes_shirt = (data.get('notes_shirt') or data.get('notesShirt') or '') if can_design_notes else ''
         notes_pants = (data.get('notes_pants') or data.get('notesPants') or '') if can_design_notes else ''
@@ -602,16 +640,6 @@ class ModelItemViewSet(BasePermViewSet):
             factory_obj = resolve_by_id(FactoryBrand, raw_factory)
             if factory_obj is None:
                 return Response({'detail': 'المصنع / البراند المحدد غير موجود'}, status=status.HTTP_400_BAD_REQUEST)
-
-        raw_routing_payload = data.get('routing_payload')
-        if raw_routing_payload is None:
-            raw_routing_payload = data.get('routingPayload')
-        has_routing_payload = raw_routing_payload not in (None, '', {})
-        if has_routing_payload:
-            try:
-                validate_and_compile_routing_payload(raw_routing_payload)
-            except RoutingValidationError as exc:
-                return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
         with transaction.atomic():
             model = ModelItem(
@@ -3718,6 +3746,60 @@ class ModelItemViewSet(BasePermViewSet):
 
         refreshed = ModelItem.objects.get(pk=model.pk)
         return Response(serialize_model_routing(refreshed))
+
+    @action(detail=True, methods=['post'], url_path='routing-conversion-preview')
+    def routing_conversion_preview(self, request, pk=None):
+        """
+        POST /api/models/<id>/routing-conversion-preview/
+        يفحص هل الموديل Legacy وله خامات/مراحل مسجلة، ويحسب أعلى مرحلة وصل إليها
+        والخطوات المسموحة لكل قطعة في خط السير المقترح.
+        """
+        model = self.get_object()
+        payload = request.data if isinstance(request.data, dict) else {}
+        proposed_routing = payload.get('routing_payload') or payload.get('routingPayload') or payload
+        try:
+            preview = build_routing_conversion_preview(model, proposed_routing)
+        except RoutingValidationError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(preview)
+
+    @action(detail=True, methods=['post'], url_path='convert-to-dynamic-routing')
+    def convert_to_dynamic_routing(self, request, pk=None):
+        """
+        POST /api/models/<id>/convert-to-dynamic-routing/
+        ينفذ تحويل موديل Legacy (له خامات أو مراحل مسجلة) إلى خط السير الديناميكي بأحد وضعين:
+        - reset_and_refund: استرداد الخامات للمخازن + مسح السجلات القديمة + بدء كل القطع من التصميم.
+        - preserve_and_place: الإبقاء على الخامات + وضع كل قطعة عند خطوة لا تتجاوز highest_reached_stage.
+        """
+        model = self.get_object()
+        profile = getattr(request, 'user_profile', None)
+        if not is_sudo_account(profile):
+            if profile is None or not profile.has_perm('design_edit'):
+                raise PermissionDenied('ليس لديك صلاحية تحويل خط سير الموديل في قسم التصميم')
+
+        data = request.data if isinstance(request.data, dict) else {}
+        mode = data.get('mode')
+        routing_payload = data.get('routing_payload') or data.get('routingPayload')
+        if routing_payload is None:
+            routing_payload = {
+                'groups': data.get('groups', []),
+                'pieces': data.get('pieces', []),
+            }
+        piece_placements = data.get('piece_placements') or data.get('piecePlacements')
+
+        try:
+            result = convert_legacy_model_to_dynamic_routing(
+                model,
+                mode=mode,
+                routing_payload=routing_payload,
+                piece_placements=piece_placements,
+                request=request,
+                profile=profile,
+            )
+        except RoutingValidationError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(result)
 
 
 class ModelRequirementViewSet(BasePermViewSet):

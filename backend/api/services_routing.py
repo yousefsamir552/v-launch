@@ -1773,3 +1773,556 @@ def build_model_routing_summary(
         'routing_sewing_units': sewing_units,
         'routing_live_tracker': live_tracker,
     }
+
+
+def derive_part_composition_from_routing_payload(payload: dict):
+    """
+    يشتق تكوين القطع المتوافق مع النظام القديم (`garment_composition`, `garment_parts`)
+    من مجموعات وقطع خط السير الديناميكي لضمان استمرار عمل كل التقارير والفلاتر القديمة.
+    """
+    if not isinstance(payload, dict):
+        return 'two_pieces', ['shirt', 'pants']
+
+    raw_groups = payload.get('groups') or []
+    raw_pieces = payload.get('pieces') or []
+
+    shirt_tokens = (
+        'tshirt', 't-shirt', 'tee', 'shirt', 'body',
+        'تيشرت', 'تيشيرت', 'تي شيرت', 'صدر', 'كم', 'ضهر', 'ظهر', 'كابيشو', 'بودي',
+    )
+    pants_tokens = (
+        'pants', 'pant', 'trouser', 'trousers', 'shorts', 'short', 'bermuda',
+        'بنطلون', 'بنطال', 'شورت', 'برمودا',
+    )
+    jacket_tokens = ('jacket', 'جاكيت', 'معطف', 'سويتشرت', 'هودي')
+
+    detected = []
+
+    def _scan_text(text_val):
+        txt = str(text_val or '').strip().lower()
+        if not txt:
+            return
+        if any(tok in txt for tok in pants_tokens) and 'pants' not in detected:
+            detected.append('pants')
+        if any(tok in txt for tok in jacket_tokens) and 'jacket' not in detected:
+            detected.append('jacket')
+        if any(tok in txt for tok in shirt_tokens) and 'shirt' not in detected:
+            detected.append('shirt')
+
+    for grp in raw_groups:
+        if isinstance(grp, dict):
+            _scan_text(grp.get('garment_type'))
+            _scan_text(grp.get('name'))
+
+    for pc in raw_pieces:
+        if isinstance(pc, dict):
+            _scan_text(pc.get('name'))
+
+    order_map = {'shirt': 0, 'pants': 1, 'jacket': 2}
+    ordered_parts = sorted(detected, key=lambda k: order_map.get(k, 9))
+
+    if 'jacket' in ordered_parts and ('shirt' in ordered_parts or 'pants' in ordered_parts):
+        return 'three_pieces', ordered_parts
+    if 'shirt' in ordered_parts and 'pants' in ordered_parts:
+        return 'two_pieces', ['shirt', 'pants']
+    if ordered_parts == ['pants']:
+        return 'pants_only', ['pants']
+    if ordered_parts == ['shirt']:
+        return 'tshirt_only', ['shirt']
+    if ordered_parts == ['jacket']:
+        return 'tshirt_only', ['jacket']
+
+    if len(raw_groups) >= 2 or len(raw_pieces) >= 2:
+        return 'two_pieces', ['shirt', 'pants']
+    return 'tshirt_only', ['single']
+
+
+def _stage_rank_for_routing(stage_key: str) -> int:
+    raw = str(stage_key or '').strip()
+    if raw == 'dest':
+        raw = 'dozens'
+    if raw == 'completed':
+        return len(ROUTING_STAGE_KEYS)
+    return ROUTING_STAGE_ORDER_MAP.get(raw, 0)
+
+
+def inspect_model_routing_progress(model: ModelItem) -> dict:
+    """
+    يفحص حالة الموديل الحالية (هل هو Legacy وله خامات/مراحل مسجلة؟ وما أعلى مرحلة وصل إليها
+    وملخص الخامات المصروفة) بشكل آمن لـ PostgreSQL.
+    """
+    from decimal import Decimal
+    from django.db.models import Q
+    from .models import (
+        AccessoryTransaction,
+        AssemblyStageRecord,
+        FabricTransaction,
+        FinishingRecord,
+        ModelAccessory,
+    )
+    from .services_rollback import resolve_model_current_stage
+
+    routing_mode = getattr(model, 'routing_mode', None) or 'legacy'
+    model_code = (model.model_code or '').strip()
+
+    spreads_count = CuttingRecord.objects.filter(model=model).count()
+    qc_count = QCRecord.objects.filter(model=model).count()
+    print_count = PrintDispatch.objects.filter(model=model).count()
+    sewing_count = SewingDispatch.objects.filter(model=model).count()
+    finishing_count = FinishingRecord.objects.filter(model=model).count()
+    assembly_count = AssemblyStageRecord.objects.filter(model=model).count()
+
+    has_stage_records = any([
+        spreads_count, qc_count, print_count, sewing_count, finishing_count, assembly_count,
+    ])
+
+    txn_q = Q(model=model)
+    if model_code:
+        txn_q = txn_q | Q(model__isnull=True, model_code_ref__iexact=model_code)
+
+    fabric_net = {}
+    for txn in FabricTransaction.objects.filter(txn_q).values('color_id', 'operation', 'amount'):
+        cid = txn['color_id']
+        if cid is None:
+            continue
+        amt = float(txn['amount'] or 0)
+        if txn['operation'] == 'deduct':
+            fabric_net[cid] = fabric_net.get(cid, 0.0) + amt
+        elif txn['operation'] in ('add', 'defect'):
+            fabric_net[cid] = fabric_net.get(cid, 0.0) - amt
+    fabric_kg_used = round(sum(v for v in fabric_net.values() if v > 0), 2)
+
+    acc_net = {}
+    for txn in AccessoryTransaction.objects.filter(txn_q).values('accessory_id', 'operation', 'amount'):
+        aid = txn['accessory_id']
+        if aid is None:
+            continue
+        amt = float(txn['amount'] or 0)
+        if txn['operation'] == 'deduct':
+            acc_net[aid] = acc_net.get(aid, 0.0) + amt
+        elif txn['operation'] == 'add':
+            acc_net[aid] = acc_net.get(aid, 0.0) - amt
+
+    issued_model_acc_count = ModelAccessory.objects.filter(model=model, is_issued=True).count()
+    positive_acc_txns = sum(1 for v in acc_net.values() if round(v, 3) > 0)
+    issued_accessories_count = max(issued_model_acc_count, positive_acc_txns)
+
+    has_consumed_materials = (fabric_kg_used > 0) or (issued_accessories_count > 0)
+    raw_status = (getattr(model, 'status', '') or '').strip()
+    in_non_design_status = raw_status not in ('مرحلة التصميم', 'تصميم', '')
+
+    is_legacy_with_progress = (
+        routing_mode == 'legacy'
+        and (has_stage_records or has_consumed_materials or in_non_design_status)
+    )
+
+    # حساب أعلى مرحلة وصل إليها الموديل فعلياً (بدون تجاوزها أبداً)
+    candidates = ['design']
+    resolved = resolve_model_current_stage(model)
+    if resolved == 'dest':
+        resolved = 'dozens'
+    candidates.append(resolved)
+
+    if spreads_count > 0 or fabric_kg_used > 0:
+        candidates.append('cutting')
+    if QCRecord.objects.filter(model=model, stage='before_print').exists():
+        candidates.append('qc_before_print')
+    if print_count > 0:
+        candidates.append('printing')
+    if QCRecord.objects.filter(model=model, stage='after_print').exists():
+        candidates.append('qc_after_print')
+    if sewing_count > 0:
+        candidates.append('sewing')
+    if QCRecord.objects.filter(model=model, stage='after_sewing').exists():
+        candidates.append('qc_after_sewing')
+    if finishing_count > 0:
+        candidates.append('finishing')
+    for st in AssemblyStageRecord.objects.filter(model=model).values_list('stage', flat=True):
+        candidates.append('dozens' if st == 'dest' else st)
+    if isinstance(model.part_stages, dict):
+        for st in model.part_stages.values():
+            norm_st = 'dozens' if st == 'dest' else str(st or '').strip()
+            if norm_st in ROUTING_STAGE_SET or norm_st == 'completed':
+                candidates.append(norm_st)
+
+    highest_stage = max(candidates, key=_stage_rank_for_routing)
+    highest_rank = _stage_rank_for_routing(highest_stage)
+    highest_label = (
+        'مكتمل الإنتاج'
+        if highest_stage == 'completed'
+        else ROUTING_STAGE_LABELS.get(highest_stage, highest_stage)
+    )
+
+    return {
+        'routing_mode': routing_mode,
+        'is_legacy_with_progress': is_legacy_with_progress,
+        'has_stage_records': has_stage_records,
+        'has_consumed_materials': has_consumed_materials,
+        'highest_reached_stage': highest_stage,
+        'highest_reached_stage_label': highest_label,
+        'highest_stage_rank': highest_rank,
+        'consumed_summary': {
+            'fabric_kg_used': fabric_kg_used,
+            'spreads_count': spreads_count,
+            'issued_accessories_count': issued_accessories_count,
+            'qc_records_count': qc_count,
+            'print_dispatches_count': print_count,
+            'sewing_dispatches_count': sewing_count,
+        },
+    }
+
+
+def build_routing_conversion_preview(model: ModelItem, proposed_payload: dict) -> dict:
+    """
+    يبني معاينة تحويل الموديل التقليدي إلى خط سير ديناميكي مخصص:
+    - يكشف هل للموديل استهلاك خامات أو مراحل مسجلة (is_legacy_with_progress).
+    - يحسب أعلى مرحلة وصل إليها الموديل (highest_reached_stage).
+    - يقيّد الخطوات المسموحة لكل قطعة في المخطط المقترح بحيث لا تتجاوز أعلى مرحلة.
+    """
+    compiled = validate_and_compile_routing_payload(proposed_payload)
+    progress = inspect_model_routing_progress(model)
+    highest_rank = progress['highest_stage_rank']
+
+    groups_spec = compiled['groups']
+    pieces_preview = []
+    for idx, pspec in enumerate(compiled['pieces']):
+        grp_name = (
+            groups_spec[pspec['group_idx']]['name']
+            if pspec['group_idx'] is not None and pspec['group_idx'] < len(groups_spec)
+            else ''
+        )
+        all_steps = pspec['steps']
+        allowed_steps = [
+            st for st in all_steps
+            if _stage_rank_for_routing(st['stage_key']) <= highest_rank
+        ]
+        if not allowed_steps and all_steps:
+            # في حال لم تبدأ القطعة بمرحلة design وكانت أعلى مرحلة هي design، نتيح الخطوة الأولى على الأقل إذا كانت <= rank، وإلا تبقى فارغة
+            allowed_steps = []
+        default_step_idx = (
+            allowed_steps[-1]['step_index']
+            if allowed_steps
+            else (all_steps[0]['step_index'] if all_steps else 1)
+        )
+        pieces_preview.append({
+            'piece_index': idx,
+            'piece_name': pspec['name'],
+            'group_name': grp_name,
+            'total_steps': len(all_steps),
+            'allowed_steps': allowed_steps,
+            'all_steps': all_steps,
+            'default_step_index': default_step_idx,
+        })
+
+    return {
+        'model_id': model.client_id or str(model.pk),
+        'model_code': model.model_code,
+        'routing_mode': progress['routing_mode'],
+        'is_legacy_with_progress': progress['is_legacy_with_progress'],
+        'highest_reached_stage': progress['highest_reached_stage'],
+        'highest_reached_stage_label': progress['highest_reached_stage_label'],
+        'highest_stage_rank': highest_rank,
+        'consumed_summary': progress['consumed_summary'],
+        'pieces': pieces_preview,
+    }
+
+
+def convert_legacy_model_to_dynamic_routing(
+    model: ModelItem,
+    *,
+    mode: str,
+    routing_payload: dict,
+    piece_placements=None,
+    request=None,
+    profile=None,
+):
+    """
+    تحويل ذري آمن من النظام التقليدي (Legacy) إلى خط السير الديناميكي:
+    - mode == 'reset_and_refund': استرداد ذري للقماش والإكسسوارات للمخازن، مسح سجلات التنفيذ،
+      وحفظ خط السير الجديد مع بدء جميع القطع من الخطوة 1 (التصميم).
+    - mode == 'preserve_and_place': الإبقاء على الخامات والسجلات، والتحقق الصارم سيرفرياً من أن
+      موضع كل قطعة لا يتجاوز highest_reached_stage للموديل.
+    """
+    from decimal import Decimal
+    from django.utils import timezone
+    from .audit_utils import log_action
+    from .models import (
+        AssemblyStageRecord,
+        DozenProductionRun,
+        FinishingRecord,
+        ModelTimeline,
+        PackagingRequirement,
+        WorkshopEvaluation,
+    )
+    from .services_pipeline import refund_model_consumed_inventory
+
+    clean_mode = str(mode or '').strip()
+    if clean_mode not in ('reset_and_refund', 'preserve_and_place'):
+        raise RoutingValidationError(
+            'وضع التحويل غير صالح؛ يجب اختيار "reset_and_refund" أو "preserve_and_place".'
+        )
+
+    compiled = validate_and_compile_routing_payload(routing_payload)
+    derived_comp, derived_parts = derive_part_composition_from_routing_payload(routing_payload)
+
+    performed_by = 'مسؤول التصميم'
+    if profile is not None:
+        performed_by = (
+            str(getattr(profile, 'real_name', '') or '').strip()
+            or str(getattr(profile, 'username', '') or '').strip()
+            or performed_by
+        )
+
+    with transaction.atomic():
+        locked_model = ModelItem.objects.select_for_update(of=('self',)).get(pk=model.pk)
+        old_mode = locked_model.routing_mode or 'legacy'
+        progress = inspect_model_routing_progress(locked_model)
+        highest_rank = progress['highest_stage_rank']
+        highest_label = progress['highest_reached_stage_label']
+
+        piece_step_targets = {}
+        refund_summary = None
+
+        if clean_mode == 'reset_and_refund':
+            refund_summary = refund_model_consumed_inventory(
+                locked_model,
+                user_name=performed_by,
+                reason_note=(
+                    f'استرداد تلقائي لخامات الموديل {locked_model.model_code} '
+                    f'عند التحويل لخط السير الديناميكي وإعادة البدء من الصفر'
+                ),
+            )
+
+            # مسح سجلات مراحل التنفيذ القديمة مع الإبقاء على خطة الخامات والإكسسوارات (ModelRequirement / ModelAccessory)
+            WorkshopEvaluation.objects.filter(model=locked_model).delete()
+            DozenProductionRun.objects.filter(model=locked_model).delete()
+            AssemblyStageRecord.objects.filter(model=locked_model).delete()
+            PackagingRequirement.objects.filter(model=locked_model).delete()
+            FinishingRecord.objects.filter(model=locked_model).delete()
+            SewingDispatch.objects.filter(model=locked_model).delete()
+            PrintDispatch.objects.filter(model=locked_model).delete()
+            QCRecord.objects.filter(model=locked_model).delete()
+            CuttingRecord.objects.filter(model=locked_model).delete()
+
+            locked_model.total_cut_pieces = 0
+            locked_model.cut_shirt_pieces = 0
+            locked_model.cut_pants_pieces = 0
+            locked_model.cut_jacket_pieces = 0
+            locked_model.qc_shirt_pieces = 0
+            locked_model.qc_pants_pieces = 0
+            locked_model.qc_jacket_pieces = 0
+            locked_model.count_before_print = 0
+            locked_model.count_after_print = 0
+            locked_model.count_after_sewing = 0
+            locked_model.cut_at = None
+            locked_model.cutter_name = None
+            locked_model.spreader_name = None
+            locked_model.print_house = None
+            locked_model.print_expected_date = None
+            locked_model.print_cost_per_piece = Decimal('0.00')
+            locked_model.sewing_workshop = None
+            locked_model.sewing_expected_date = None
+            locked_model.sewing_pieces_count = 0
+            locked_model.sewing_shirt_workshop = None
+            locked_model.sewing_shirt_expected_date = None
+            locked_model.sewing_shirt_status = 'ready'
+            locked_model.sewing_shirt_pieces = 0
+            locked_model.sewing_pants_workshop = None
+            locked_model.sewing_pants_expected_date = None
+            locked_model.sewing_pants_status = 'ready'
+            locked_model.sewing_pants_pieces = 0
+            locked_model.part_stages = {}
+            locked_model.status = 'مرحلة التصميم'
+
+            for idx, pspec in enumerate(compiled['pieces']):
+                first_step_idx = int(pspec['steps'][0]['step_index']) if pspec['steps'] else 1
+                piece_step_targets[idx] = first_step_idx
+
+        else:
+            # mode == 'preserve_and_place'
+            if not isinstance(piece_placements, list) or len(piece_placements) == 0:
+                raise RoutingValidationError(
+                    'يرجى تحديد المرحلة الحالية لكل قطعة في خط السير الجديد.'
+                )
+
+            by_index = {}
+            by_name = {}
+            for raw_item in piece_placements:
+                if not isinstance(raw_item, dict):
+                    continue
+                raw_step = raw_item.get('target_step_index')
+                if raw_step is None:
+                    raw_step = raw_item.get('step_index')
+                try:
+                    target_step_idx = int(raw_step)
+                except (TypeError, ValueError):
+                    raise RoutingValidationError('رقم الخطوة المستهدفة غير صالح لأحد القطع.')
+
+                p_idx = raw_item.get('piece_index')
+                if p_idx is not None and p_idx != '':
+                    try:
+                        by_index[int(p_idx)] = target_step_idx
+                    except (TypeError, ValueError):
+                        pass
+                p_name = str(
+                    raw_item.get('piece_name')
+                    or raw_item.get('piece_temp_id_or_name')
+                    or raw_item.get('name')
+                    or ''
+                ).strip().lower()
+                if p_name:
+                    by_name[p_name] = target_step_idx
+
+            for idx, pspec in enumerate(compiled['pieces']):
+                steps_list = pspec['steps']
+                if idx in by_index:
+                    target_idx = by_index[idx]
+                elif pspec['name'].strip().lower() in by_name:
+                    target_idx = by_name[pspec['name'].strip().lower()]
+                else:
+                    raise RoutingValidationError(
+                        f'يرجى تحديد المرحلة الحالية للقطعة «{pspec["name"]}».'
+                    )
+
+                chosen_step = next(
+                    (s for s in steps_list if int(s['step_index']) == target_idx),
+                    None,
+                )
+                if chosen_step is None:
+                    raise RoutingValidationError(
+                        f'الخطوة #{target_idx} غير موجودة في مسار القطعة «{pspec["name"]}».'
+                    )
+
+                step_rank = _stage_rank_for_routing(chosen_step['stage_key'])
+                if step_rank > highest_rank:
+                    raise RoutingValidationError(
+                        f'لا يمكن وضع القطعة «{pspec["name"]}» في مرحلة «{chosen_step["label"]}» '
+                        f'لأنها أعلى من أعلى مرحلة وصل إليها الموديل ({highest_label}).'
+                    )
+                piece_step_targets[idx] = target_idx
+
+        # حفظ المجموعات والقطع والخطوات الجديدة داخل المعاملة الذرية
+        ModelRoutingPiece.objects.filter(model_item=locked_model).delete()
+        ModelRoutingGroup.objects.filter(model_item=locked_model).delete()
+
+        created_groups = []
+        for gspec in compiled['groups']:
+            grp = ModelRoutingGroup.objects.create(
+                model_item=locked_model,
+                name=gspec['name'],
+                garment_type=gspec['garment_type'],
+                sort_order=gspec['sort_order'],
+            )
+            created_groups.append(grp)
+
+        placement_summary = []
+        total_steps = 0
+        for idx, pspec in enumerate(compiled['pieces']):
+            grp_obj = created_groups[pspec['group_idx']] if pspec['group_idx'] is not None else None
+            steps_list = pspec['steps']
+            step_idx = piece_step_targets.get(idx, 1)
+
+            piece_obj = ModelRoutingPiece.objects.create(
+                model_item=locked_model,
+                group=grp_obj,
+                name=pspec['name'],
+                sort_order=pspec['sort_order'],
+                current_step_index=step_idx,
+                canvas_layout=pspec['canvas_layout'],
+            )
+            ModelRoutingStep.objects.bulk_create([
+                ModelRoutingStep(
+                    piece=piece_obj,
+                    step_index=st['step_index'],
+                    stage_key=st['stage_key'],
+                    cycle_number=st['cycle_number'],
+                    source_node_id=st['source_node_id'],
+                    label=st['label'],
+                )
+                for st in steps_list
+            ])
+            total_steps += len(steps_list)
+            chosen_step = next((s for s in steps_list if int(s['step_index']) == step_idx), steps_list[0])
+            placement_summary.append({
+                'piece_name': pspec['name'],
+                'group_name': grp_obj.name if grp_obj else '',
+                'step_index': step_idx,
+                'stage_key': chosen_step['stage_key'],
+                'step_label': chosen_step['label'],
+            })
+
+        locked_model.routing_mode = 'custom'
+        locked_model.garment_composition = derived_comp
+        locked_model.garment_parts = derived_parts
+
+        if clean_mode == 'preserve_and_place':
+            sync_custom_model_status(locked_model, save=False)
+
+        locked_model._skip_timeline_signal = True
+        locked_model.save()
+
+        now_str = timezone.localtime(timezone.now()).strftime('%Y-%m-%d %H:%M')
+        if clean_mode == 'reset_and_refund':
+            tl_title = 'تحويل الموديل لخط السير الديناميكي (استرداد الخامات وإعادة البدء)'
+            tl_notes = (
+                f'تم تحويل الموديل {locked_model.model_code} إلى خط السير الديناميكي ({len(compiled["pieces"])} قطعة). '
+                f'تم استرداد {refund_summary["fabric_total_quantity"]:g} كجم قماش و{refund_summary["accessories_count"]} إكسسوار للمخازن '
+                f'وإعادة كل القطع لمرحلة التصميم.'
+            )
+            audit_action = 'routing_converted_reset_refund'
+            audit_changes = [
+                {'field': 'routing_mode', 'label': 'وضع خط السير', 'old': old_mode, 'new': 'custom'},
+                {'field': 'conversion_mode', 'label': 'طريقة التحويل', 'old': '—', 'new': 'استرداد الخامات وإعادة البدء'},
+                {'field': 'fabric_refunded_kg', 'label': 'القماش المسترد (كجم)', 'old': '0', 'new': str(refund_summary['fabric_total_quantity'])},
+                {'field': 'accessories_refunded', 'label': 'الإكسسوارات المستردة', 'old': '0', 'new': str(refund_summary['accessories_count'])},
+            ]
+        else:
+            places_text = '، '.join(
+                f"{p['piece_name']}: {p['step_label']}" for p in placement_summary
+            )
+            tl_title = 'تحويل الموديل لخط السير الديناميكي (الإبقاء على الخامات وتحديد المراحل)'
+            tl_notes = (
+                f'تم تحويل الموديل {locked_model.model_code} إلى خط السير الديناميكي مع الإبقاء على الخامات '
+                f'({places_text}).'
+            )
+            audit_action = 'routing_converted_preserve_place'
+            audit_changes = [
+                {'field': 'routing_mode', 'label': 'وضع خط السير', 'old': old_mode, 'new': 'custom'},
+                {'field': 'conversion_mode', 'label': 'طريقة التحويل', 'old': '—', 'new': 'الإبقاء على الخامات وتحديد المرحلة'},
+                {'field': 'piece_placements', 'label': 'توزيع القطع', 'old': '—', 'new': places_text},
+            ]
+
+        ModelTimeline.objects.create(
+            model=locked_model,
+            stage=locked_model.status,
+            title=tl_title,
+            notes=tl_notes,
+            user=performed_by,
+            timestamp_str=now_str,
+            details={
+                'phase_type': 'routing_conversion',
+                'conversion_mode': clean_mode,
+                'placements': placement_summary,
+                'refund_summary': refund_summary,
+            },
+        )
+
+        log_action(
+            request,
+            section='التصميم',
+            action_type=audit_action,
+            target_name=locked_model.model_code,
+            details=tl_notes,
+            changes=audit_changes,
+            user=profile,
+            include_sudo=True,
+        )
+        if request is not None:
+            request._audit_already_logged = True
+
+    refreshed = ModelItem.objects.get(pk=locked_model.pk)
+    result = serialize_model_routing(refreshed)
+    result['conversion_mode'] = clean_mode
+    if refund_summary is not None:
+        result['refund_summary'] = refund_summary
+    return result

@@ -1,4 +1,5 @@
 import { api, auditContextHeaders } from '../api/client';
+import { derivePartCompositionFromRoutingPayload } from '../utils/routingCompiler';
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import {
   User,
@@ -100,9 +101,15 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
 
     const newModelId = 'mod-' + Date.now();
     const targetCutQty = data.targetCutQuantity || 100;
+    const derivedFromRouting = data.routingPayload
+      ? derivePartCompositionFromRoutingPayload(data.routingPayload)
+      : null;
     const garmentComposition: GarmentComposition =
-      data.garmentComposition || DEFAULT_GARMENT_COMPOSITION;
-    const garmentParts = partsForComposition(garmentComposition);
+      data.garmentComposition || derivedFromRouting?.composition || DEFAULT_GARMENT_COMPOSITION;
+    const garmentParts =
+      data.garmentComposition
+        ? partsForComposition(data.garmentComposition)
+        : derivedFromRouting?.parts || partsForComposition(garmentComposition);
     const allowedDesignNotes = canAddDesignNotes() ? (data.designNotes || '') : '';
     const allowedShirtNotes = canAddDesignNotes() ? (data.notesShirt || '') : '';
     const allowedPantsNotes = canAddDesignNotes() ? (data.notesPants || '') : '';
@@ -170,8 +177,9 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
         size_category_id: data.sizeCategoryId,
         image: newModel.image,
         target_cut_quantity: targetCutQty,
-        garment_composition: garmentComposition,
-        garment_parts: garmentParts,
+        ...(data.garmentComposition
+          ? { garment_composition: garmentComposition, garment_parts: garmentParts }
+          : {}),
         design_notes: allowedDesignNotes,
         notes_shirt: allowedShirtNotes,
         notes_pants: allowedPantsNotes,

@@ -1391,38 +1391,40 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
         {/* Right Column: Requirements, Separated Accessories, Markers & Notes */}
         <div className="lg:col-span-7 space-y-6">
           <form onSubmit={handleSavePlan} className="space-y-6">
-            {/* Model Garment Composition (drives parts in Cutting & QC) */}
-            <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-              <div>
-                <h3 className="font-extrabold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                  <Layers className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                  <span>تكوين قطع الموديل:</span>
-                </h3>
-                <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
-                  يحدد القطع التي تظهر في أقسام القص والفرز (تيشيرت / بنطلون / جاكيت). الموديلات القديمة تُعامل كقطعتين افتراضياً.
-                </p>
+            {/* Model Garment Composition (only shown for legacy models; custom models derive composition from routing) */}
+            {model.routing_mode !== 'custom' && (
+              <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+                <div>
+                  <h3 className="font-extrabold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                    <Layers className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                    <span>تكوين قطع الموديل (النظام التقليدي):</span>
+                  </h3>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+                    يحدد القطع التي تظهر في أقسام القص والفرز (تيشيرت / بنطلون / جاكيت). الموديلات القديمة تُعامل كقطعتين افتراضياً.
+                  </p>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {GARMENT_COMPOSITION_ORDER.map((comp) => {
+                    const active = currentComposition === comp;
+                    return (
+                      <button
+                        key={comp}
+                        type="button"
+                        disabled={!canEdit}
+                        onClick={() => handleChangeComposition(comp)}
+                        className={`px-3 py-2.5 rounded-xl border text-xs font-bold transition text-center ${
+                          active
+                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                            : 'bg-white dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500'
+                        } ${!canEdit ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
+                      >
+                        {GARMENT_COMPOSITION_LABELS[comp]}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {GARMENT_COMPOSITION_ORDER.map((comp) => {
-                  const active = currentComposition === comp;
-                  return (
-                    <button
-                      key={comp}
-                      type="button"
-                      disabled={!canEdit}
-                      onClick={() => handleChangeComposition(comp)}
-                      className={`px-3 py-2.5 rounded-xl border text-xs font-bold transition text-center ${
-                        active
-                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                          : 'bg-white dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500'
-                      } ${!canEdit ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
-                    >
-                      {GARMENT_COMPOSITION_LABELS[comp]}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            )}
 
             {/* ملخص خط سير الموديل الديناميكي */}
             <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">

@@ -53,6 +53,8 @@ import type {
   GlobalSearchResponse,
   ModelRoutingPayload,
   ModelRoutingResponse,
+  RoutingConversionPreviewResponse,
+  RoutingConversionExecutePayload,
   ModelChatterItem,
   ModelChatterResponse,
   DuplicateModelResponse,
@@ -1819,6 +1821,22 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(payload)
     }),
+  previewRoutingConversion: (modelId: string, payload: ModelRoutingPayload) =>
+    request<RoutingConversionPreviewResponse>(
+      `/models/${encodeURIComponent(modelId)}/routing-conversion-preview/`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      }
+    ),
+  convertToDynamicRouting: (modelId: string, payload: RoutingConversionExecutePayload) =>
+    request<ModelRoutingResponse & { conversion_mode?: string; refund_summary?: any }>(
+      `/models/${encodeURIComponent(modelId)}/convert-to-dynamic-routing/`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      }
+    ),
 
   forwardChatMessage: (messageId: number, target_conversation_ids: number[]) =>
     request<{
