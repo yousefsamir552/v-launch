@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { useModalBackHandler } from '../utils/mobileBackNav';
+import { PermissionsMatrixEditor } from './PermissionsMatrixEditor';
 import {
   CustomRole,
   RolePermissions,
@@ -481,6 +482,18 @@ export const ADMIN_AND_SETTINGS_PERMISSIONS_LIST: {
     label: 'تقرير التكلفة والربحية للموديلات (صلاحية عليا)',
     description: 'الاطلاع على التكلفة التفصيلية لكل موديل (قماش، إكسسوار، طباعة، مكن، تغليف) وصافي الربح وهامش الربح % — مفعّلة افتراضياً لحساب Sudo فقط',
     badge: 'صلاحية عليا جداً'
+  },
+  {
+    key: 'material_anomaly_alerts',
+    label: 'استلام إشعارات وعرض رقابة الخامات',
+    description: 'استلام تنبيهات الانحرافات الفورية وعرض سجل رقابة الخامات والفروقات في الإعدادات',
+    badge: 'رقابة خامات'
+  },
+  {
+    key: 'material_anomaly_resolve',
+    label: 'اعتماد وتصحيح انحرافات الخامات',
+    description: 'اعتماد/تجاهل الانحرافات أو التراجع عنها أو التصحيح اليدوي مع تسوية المخزن ذرياً',
+    badge: 'حساس'
   }
 ];
 
@@ -673,7 +686,9 @@ export const DEFAULT_PERMISSIONS: RolePermissions = {
   tasks_automated: false,
   tasks_delegated: true,
   tasks_delegate: false,
-  view_model_costing_profitability: false
+  view_model_costing_profitability: false,
+  material_anomaly_alerts: false,
+  material_anomaly_resolve: false
 };
 
 export const RoleManagementSection: React.FC = () => {
@@ -708,11 +723,8 @@ export const RoleManagementSection: React.FC = () => {
   const isPermissionVisible = (permKey: string): boolean =>
     hasSpecificPermission(permKey) || Boolean((permissions as any)[permKey]);
 
-  // Permissions modal main section (4 sections) + role rank
+  // Role rank options
   const rankOptions = visibleRankOptions();
-  const [permSection, setPermSection] = useState<'manufacturing' | 'hr' | 'admin' | 'roles'>(
-    'manufacturing'
-  );
   const [roleRank, setRoleRank] = useState<number>(() =>
     Number(visibleRankOptions()[visibleRankOptions().length - 1]?.value ?? 3)
   );
@@ -768,7 +780,6 @@ export const RoleManagementSection: React.FC = () => {
     setPermissions({ ...DEFAULT_PERMISSIONS });
     setDelegatable([]);
     setRoleRank(Number(visibleRankOptions()[visibleRankOptions().length - 1]?.value ?? 3));
-    setPermSection('manufacturing');
     setModalOpen(true);
   };
 
@@ -788,7 +799,6 @@ export const RoleManagementSection: React.FC = () => {
     setRoleRank(
       allowedRanks.includes(currentRank) ? currentRank : allowedRanks[allowedRanks.length - 1] ?? 3
     );
-    setPermSection('manufacturing');
     setModalOpen(true);
   };
 
@@ -851,6 +861,19 @@ export const RoleManagementSection: React.FC = () => {
       if (!newVal && key === 'view_sewing_prices') next.edit_sewing_prices = false;
       if (!newVal && key === 'view_assembly_prices') next.edit_assembly_prices = false;
 
+      return next;
+    });
+  };
+
+  const handleBulkSetGroup = (keys: (keyof RolePermissions)[], enabled: boolean) => {
+    setPermissions((prev) => {
+      const next = { ...prev };
+      keys.forEach((key) => {
+        if (enabled && (!hasSpecificPermission(String(key)) || !canDelegatePermission(String(key)))) {
+          return;
+        }
+        (next as any)[key] = enabled;
+      });
       return next;
     });
   };
@@ -920,6 +943,8 @@ export const RoleManagementSection: React.FC = () => {
         next.tasks_delegated = true;
         next.tasks_delegate = true;
         next.view_model_costing_profitability = false;
+        next.material_anomaly_alerts = true;
+        next.material_anomaly_resolve = false;
       } else if (preset === 'all_view') {
         SYSTEM_SECTIONS.forEach((s) => {
           (next as any)[`${s.key}_view`] = true;
@@ -1341,746 +1366,31 @@ export const RoleManagementSection: React.FC = () => {
                 </div>
               </div>
 
-              {/* Permissions Section Switcher (3 main sections + رتب عند السماح) */}
-              <div
-                className={`grid grid-cols-2 gap-2 ${
-                  showRankSection ? 'lg:grid-cols-4' : 'lg:grid-cols-3'
-                }`}
-              >
-                {[
-                  { id: 'manufacturing', label: 'التصنيع', hint: 'الأقسام والملاحظات والأسعار', icon: Boxes },
-                  { id: 'hr', label: 'الموارد البشرية', hint: 'تبويبات HR المستقلة', icon: Users },
-                  { id: 'admin', label: 'الإدارة والإعدادات', hint: 'الحسابات والإعدادات العامة', icon: Settings },
-                  // يظهر تبويب الأدوار والرتب فقط لمن يملك خيارات مستوى فعلية
-                  // (رتبة 3 لا يعلم بوجود نظام رتب أصلاً، ورتبة 2 مثبتة على العام).
-                  ...(showRankSection
-                    ? [{ id: 'roles', label: 'الأدوار والرتب', hint: 'نطاق الرؤية والتحكم للدور', icon: ShieldCheck }]
-                    : [])
-                ].map((tab) => {
-                  const Icon = tab.icon;
-                  const active = permSection === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() =>
-                        setPermSection(tab.id as 'manufacturing' | 'hr' | 'admin' | 'roles')
-                      }
-                      className={`p-3 rounded-2xl border text-start transition cursor-pointer ${
-                        active
-                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                          : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 font-black text-xs">
-                        <Icon className="w-4 h-4" />
-                        <span>{tab.label}</span>
-                      </div>
-                      <span
-                        className={`block text-[10px] mt-0.5 ${
-                          active ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'
-                        }`}
-                      >
-                        {tab.hint}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+              {/* 8 Domain Groups Permissions Matrix (Search + Filters + Bulk Select + Sensitive Badges) */}
+              <PermissionsMatrixEditor
+                permissions={permissions}
+                delegatable={delegatable}
+                isPermissionVisible={isPermissionVisible}
+                canGrantPermission={(key) => hasSpecificPermission(key) && canDelegatePermission(key)}
+                canDelegatePermission={canDelegatePermission}
+                onToggleSectionPair={handleToggle}
+                onToggleBooleanPerm={handleToggleBooleanPerm}
+                onBulkSetGroup={handleBulkSetGroup}
+                onToggleDelegatable={toggleDelegatable}
+              />
 
-              {/* ===== SECTION 1: MANUFACTURING ===== */}
-              {permSection === 'manufacturing' && (
-                <>
-              {/* SECTION 1: System Modules (View / Edit Grid) */}
-              <div>
-                <h4 className="text-sm font-extrabold text-slate-900 dark:text-slate-100 mb-3 flex items-center gap-2">
-                  <span>1. صلاحيات الأقسام الرئيسية ({SYSTEM_SECTIONS.length} أقسام):</span>
-                </h4>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {SYSTEM_SECTIONS.filter(
-                    (sec) =>
-                      isPermissionVisible(`${sec.key}_view`) ||
-                      isPermissionVisible(`${sec.key}_edit`)
-                  ).map((sec) => {
-                    const viewKey = `${sec.key}_view` as keyof RolePermissions;
-                    const editKey = `${sec.key}_edit` as keyof RolePermissions;
-                    const canView = Boolean(permissions[viewKey]);
-                    const canEdit = Boolean(permissions[editKey]);
-                    const Icon = sec.icon;
-
-                    return (
-                      <div
-                        key={sec.key}
-                        className={`p-3.5 rounded-2xl border transition-all ${
-                          canView ? 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 shadow-2xs' : 'bg-slate-50/70 dark:bg-slate-800/50 border-slate-200 dark:border-slate-800 opacity-70'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2 mb-2">
-                          <div className="flex items-center gap-2.5">
-                            <div className={`p-2 rounded-xl ${sec.bgColor} ${sec.color}`}>
-                              <Icon className="w-4 h-4" />
-                            </div>
-                            <div>
-                              <span className="font-extrabold text-sm text-slate-900 dark:text-slate-100 block leading-tight">
-                                {sec.label}
-                              </span>
-                              <span className="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-1">
-                                {sec.description}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-2 mt-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                          <button
-                            type="button"
-                            onClick={() => handleToggle(sec.key, 'view')}
-                            className={`flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl text-xs font-bold transition border cursor-pointer ${
-                              canView
-                                ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60 shadow-2xs'
-                                : 'bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
-                            }`}
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                            <span>رؤية ومشاهدة</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleToggle(sec.key, 'edit')}
-                            className={`flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl text-xs font-bold transition border cursor-pointer ${
-                              canEdit
-                                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60 shadow-2xs'
-                                : 'bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
-                            }`}
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                            <span>تعديل وحفظ</span>
-                          </button>
-                        </div>
-
-                        {(canView || canEdit) && (
-                          <div className="grid grid-cols-2 gap-2 mt-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                            <div className="flex justify-center">
-                              <DelegationBadge
-                                permKey={String(viewKey)}
-                                granted={Boolean(canView)}
-                                isDelegatable={delegatable.includes(String(viewKey))}
-                                canDelegate={canDelegatePermission(String(viewKey))}
-                                onToggle={toggleDelegatable}
-                                scope="view"
-                                label="رؤية"
-                              />
-                            </div>
-                            <div className="flex justify-center">
-                              <DelegationBadge
-                                permKey={String(editKey)}
-                                granted={Boolean(canEdit)}
-                                isDelegatable={delegatable.includes(String(editKey))}
-                                canDelegate={canDelegatePermission(String(editKey))}
-                                onToggle={toggleDelegatable}
-                                scope="edit"
-                                label="تعديل"
-                              />
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* SECTION 2: Department Notes Permissions (Task 4) */}
-              <div className="bg-purple-50/60 dark:bg-purple-950/40 rounded-3xl p-5 border border-purple-200/90 dark:border-purple-800/60 space-y-4">
-                <div className="flex items-center gap-2.5">
-                  <div className="p-2 bg-purple-600 text-white rounded-xl shadow-xs">
-                    <FileText className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h4 className="font-black text-sm text-purple-950 dark:text-purple-200">
-                      2. صلاحيات تسجيل الملاحظات المستقلة لكل قسم (Notes Permissions)
-                    </h4>
-                    <p className="text-[11px] text-purple-800 dark:text-purple-300">
-                      وصول الموظف للقسم لا يعني قدرته على كتابة ملاحظة؛ حدد بدقة الأقسام التي يحق لهذا الدور كتابة ملاحظات بها.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                  {NOTES_PERMISSIONS_LIST.filter((np) => isPermissionVisible(String(np.key))).map((np) => (
-                    <label
-                      key={np.key}
-                      className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-purple-200 dark:border-purple-800/60 hover:border-purple-400 dark:hover:border-purple-700 cursor-pointer transition shadow-2xs"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={Boolean(permissions[np.key])}
-                        onChange={() => handleToggleBooleanPerm(np.key)}
-                        className="w-4 h-4 text-purple-600 dark:text-purple-400 rounded-sm focus:ring-purple-500"
-                      />
-                      <div className="text-start flex-1">
-                        <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">{np.label}</span>
-                        <span className="text-[10px] text-slate-500 dark:text-slate-400">{np.description}</span>
-                      </div>
-                      <DelegationBadge
-                        permKey={String(np.key)}
-                        granted={Boolean(permissions[np.key])}
-                        isDelegatable={delegatable.includes(String(np.key))}
-                        canDelegate={canDelegatePermission(String(np.key))}
-                        onToggle={toggleDelegatable}
-                        tone="purple"
-                      />
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              {/* Model Readiness Per-Stage Permissions (جاهزية الموديلات — 6 مراحل مستقلة) */}
-              {READINESS_PERMISSIONS_LIST.some((rp) => isPermissionVisible(String(rp.permKey))) && (
-                <div className="bg-emerald-50/60 dark:bg-emerald-950/40 rounded-3xl p-5 border border-emerald-200/90 dark:border-emerald-800/60 space-y-4">
-                  <div className="flex items-center gap-2.5">
-                    <div className="p-2 bg-emerald-600 text-white rounded-xl shadow-xs">
-                      <CheckCircle2 className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h4 className="font-black text-sm text-emerald-950 dark:text-emerald-200">
-                        صلاحيات جاهزية الموديلات (Model Readiness — مستقلة لكل مرحلة)
-                      </h4>
-                      <p className="text-[11px] text-emerald-800 dark:text-emerald-300">
-                        حدّد بدقة مراحل الجاهزية التي يحق لهذا الدور فتحها ومتابعتها من القائمة الجانبية.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                    {READINESS_PERMISSIONS_LIST.filter((rp) =>
-                      isPermissionVisible(String(rp.permKey))
-                    ).map((rp) => (
-                      <label
-                        key={rp.key}
-                        className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-emerald-200 dark:border-emerald-800/60 hover:border-emerald-400 dark:hover:border-emerald-700 cursor-pointer transition shadow-2xs"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={Boolean(permissions[rp.permKey])}
-                          onChange={() => handleToggleBooleanPerm(rp.permKey)}
-                          className="w-4 h-4 text-emerald-600 dark:text-emerald-400 rounded-sm focus:ring-emerald-500"
-                        />
-                        <div className="text-start flex-1">
-                          <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">{rp.label}</span>
-                          <span className="text-[10px] text-slate-500 dark:text-slate-400">{rp.description}</span>
-                        </div>
-                        <DelegationBadge
-                          permKey={String(rp.permKey)}
-                          granted={Boolean(permissions[rp.permKey])}
-                          isDelegatable={delegatable.includes(String(rp.permKey))}
-                          canDelegate={canDelegatePermission(String(rp.permKey))}
-                          onToggle={toggleDelegatable}
-                          tone="emerald"
-                        />
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-                </>
-              )}
-
-              {/* ===== SECTION 2: HUMAN RESOURCES (Per-Tab) ===== */}
-              {permSection === 'hr' && (
-                <div className="bg-rose-50/60 dark:bg-rose-950/40 rounded-3xl p-5 border border-rose-200/90 dark:border-rose-800/60 space-y-4">
-                  <div className="flex items-center gap-2.5">
-                    <div className="p-2 bg-rose-600 text-white rounded-xl shadow-xs">
-                      <Users className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h4 className="font-black text-sm text-rose-950 dark:text-rose-200">
-                        صلاحيات تبويبات الموارد البشرية (Per-Tab HR Permissions)
-                      </h4>
-                      <p className="text-[11px] text-rose-800 dark:text-rose-300">
-                        كل تبويب له صلاحية مستقلة. منح «إدارة الموارد البشرية» العامة يفتح كل
-                        التبويبات تلقائياً.
-                      </p>
-                    </div>
-                  </div>
-
-                  {isPermissionVisible('can_manage_hr') && (
-                  <label className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-rose-300 dark:border-rose-800/60 hover:border-rose-500 cursor-pointer transition shadow-2xs">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(permissions.can_manage_hr)}
-                      onChange={() => handleToggleBooleanPerm('can_manage_hr')}
-                      className="w-4 h-4 text-rose-600 dark:text-rose-400 rounded-sm focus:ring-rose-500"
-                    />
-                    <div className="text-start flex-1">
-                      <span className="font-black text-xs text-rose-950 dark:text-rose-200 block">
-                        صلاحية إدارة الموارد البشرية كاملة (Master)
-                      </span>
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400">
-                        تمنح كل تبويبات الموارد البشرية دفعة واحدة
-                      </span>
-                    </div>
-                    <DelegationBadge
-                      permKey="can_manage_hr"
-                      granted={Boolean(permissions.can_manage_hr)}
-                      isDelegatable={delegatable.includes('can_manage_hr')}
-                      canDelegate={canDelegatePermission('can_manage_hr')}
-                      onToggle={toggleDelegatable}
-                      tone="rose"
-                    />
-                  </label>
-                  )}
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {HR_PERMISSIONS_LIST.filter(
-                      (hp) =>
-                        Boolean(permissions.can_manage_hr) ||
-                        isPermissionVisible(String(hp.permKey))
-                    ).map((hp) => {
-                      const masterOn = Boolean(permissions.can_manage_hr);
-                      const enabled = masterOn || Boolean(permissions[hp.permKey]);
-                      return (
-                        <label
-                          key={hp.key}
-                          className={`flex items-center gap-3 p-3 rounded-2xl border transition shadow-2xs ${
-                            enabled
-                              ? 'bg-white dark:bg-slate-900 border-rose-300 dark:border-rose-800/60'
-                              : 'bg-slate-50/70 dark:bg-slate-800/50 border-slate-200 dark:border-slate-800 opacity-80'
-                          } ${masterOn ? 'cursor-not-allowed' : 'cursor-pointer hover:border-rose-400 dark:hover:border-rose-700'}`}
-                        >
-                          <input
-                            type="checkbox"
-                            disabled={masterOn}
-                            checked={enabled}
-                            onChange={() => handleToggleBooleanPerm(hp.permKey)}
-                            className="w-4 h-4 text-rose-600 dark:text-rose-400 rounded-sm focus:ring-rose-500"
-                          />
-                          <div className="text-start flex-1">
-                            <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">
-                              {hp.label}
-                            </span>
-                            <span className="text-[10px] text-slate-500 dark:text-slate-400">{hp.description}</span>
-                          </div>
-                          <DelegationBadge
-                            permKey={String(hp.permKey)}
-                            granted={!masterOn && Boolean(permissions[hp.permKey])}
-                            isDelegatable={delegatable.includes(String(hp.permKey))}
-                            canDelegate={canDelegatePermission(String(hp.permKey))}
-                            onToggle={toggleDelegatable}
-                            tone="rose"
-                          />
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* ===== SECTION 3: ADMIN & SETTINGS ===== */}
-              {permSection === 'admin' && (
-                <>
-              {/* SECTION 3: Dynamic Administrative & Global Site Settings Permissions (Tasks 2 & 3) */}
-              <div className="bg-indigo-50/60 dark:bg-indigo-950/40 rounded-3xl p-5 border border-indigo-200/90 dark:border-indigo-800/60 space-y-4">
-                <div className="flex items-center gap-2.5">
-                  <div className="p-2 bg-indigo-600 text-white rounded-xl shadow-xs">
-                    <Settings className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h4 className="font-black text-sm text-indigo-950 dark:text-indigo-200">
-                      3. الصلاحيات الإدارية وإعدادات الموقع العامة (Admin & Global Settings)
-                    </h4>
-                    <p className="text-[11px] text-indigo-800 dark:text-indigo-300">
-                      يمكنك منح أي من هذه الصلاحيات لأي دور وظيفي أو مستخدم (بما في ذلك صلاحية إدارة الصلاحيات وتعديل الهيدر والرسائل).
-                    </p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                  {ADMIN_AND_SETTINGS_PERMISSIONS_LIST.filter((ap) => isPermissionVisible(String(ap.key))).map((ap) => (
-                    <label
-                      key={ap.key}
-                      className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-indigo-200 dark:border-indigo-800/60 hover:border-indigo-400 dark:hover:border-indigo-700 cursor-pointer transition shadow-2xs"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={Boolean(permissions[ap.key])}
-                        onChange={() => handleToggleBooleanPerm(ap.key)}
-                        className="w-4 h-4 text-indigo-600 dark:text-indigo-400 rounded-sm focus:ring-indigo-500"
-                      />
-                      <div className="text-start flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-bold text-xs text-slate-900 dark:text-slate-100">{ap.label}</span>
-                          {ap.badge && (
-                            <span className="px-1.5 py-0.2 rounded-full bg-indigo-100 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-300 text-[9px] font-black">
-                              {ap.badge}
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-[10px] text-slate-500 dark:text-slate-400 block">{ap.description}</span>
-                      </div>
-                      <DelegationBadge
-                        permKey={String(ap.key)}
-                        granted={Boolean(permissions[ap.key])}
-                        isDelegatable={delegatable.includes(String(ap.key))}
-                        canDelegate={canDelegatePermission(String(ap.key))}
-                        onToggle={toggleDelegatable}
-                        tone="indigo"
-                      />
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-                </>
-              )}
-
-              {/* ===== SECTION 4: MANUFACTURING (Financial & WhatsApp) ===== */}
-              {permSection === 'manufacturing' && (
-                <>
-              {/* SECTION 4: Fine-grained Financial & WhatsApp Permissions */}
-              <div className="bg-amber-50/60 dark:bg-amber-950/40 rounded-3xl p-5 border border-amber-200/90 dark:border-amber-800/60 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="p-2 bg-amber-500 text-white rounded-xl shadow-xs">
-                      <Coins className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h4 className="font-black text-sm text-amber-950 dark:text-amber-200">
-                        4. الصلاحيات المالية والتواصل الحساس (Financial & WhatsApp)
-                      </h4>
-                      <p className="text-[11px] text-amber-800 dark:text-amber-300">
-                        من يمتلك هذه الخيارات فقط هو من تظهر له خانات الأسعار والتكلفة وأزرار طلبات الواتساب في النظام.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                  {/* Fabric Prices */}
-                  <label
-                    style={{ display: isPermissionVisible('view_fabric_prices') ? undefined : 'none' }}
-                    className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-amber-200 dark:border-amber-800/60 hover:border-amber-400 dark:hover:border-amber-700 cursor-pointer transition shadow-2xs"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={permissions.view_fabric_prices}
-                      onChange={() => handleToggleBooleanPerm('view_fabric_prices')}
-                      className="w-4 h-4 text-amber-600 dark:text-amber-400 rounded-sm focus:ring-amber-500"
-                    />
-                    <div className="text-start flex-1">
-                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">رؤية أسعار القماش</span>
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400">إظهار أسعار الكيلو/التوب في مخزن الأقمشة</span>
-                    </div>
-                    <DelegationBadge
-                      permKey="view_fabric_prices"
-                      granted={Boolean(permissions.view_fabric_prices)}
-                      isDelegatable={delegatable.includes('view_fabric_prices')}
-                      canDelegate={canDelegatePermission('view_fabric_prices')}
-                      onToggle={toggleDelegatable}
-                      tone="amber"
-                    />
-                  </label>
-
-                  <label
-                    style={{ display: isPermissionVisible('edit_fabric_prices') ? undefined : 'none' }}
-                    className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-amber-200 dark:border-amber-800/60 hover:border-amber-400 dark:hover:border-amber-700 cursor-pointer transition shadow-2xs"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={permissions.edit_fabric_prices}
-                      onChange={() => handleToggleBooleanPerm('edit_fabric_prices')}
-                      className="w-4 h-4 text-amber-600 dark:text-amber-400 rounded-sm focus:ring-amber-500"
-                    />
-                    <div className="text-start flex-1">
-                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">تعديل أسعار القماش</span>
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400">السماح بتحديث سعر الوحدة لألوان الأقمشة</span>
-                    </div>
-                    <DelegationBadge
-                      permKey="edit_fabric_prices"
-                      granted={Boolean(permissions.edit_fabric_prices)}
-                      isDelegatable={delegatable.includes('edit_fabric_prices')}
-                      canDelegate={canDelegatePermission('edit_fabric_prices')}
-                      onToggle={toggleDelegatable}
-                      tone="amber"
-                    />
-                  </label>
-
-                  {/* Accessory Prices */}
-                  <label
-                    style={{ display: isPermissionVisible('view_accessory_prices') ? undefined : 'none' }}
-                    className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-amber-200 dark:border-amber-800/60 hover:border-amber-400 dark:hover:border-amber-700 cursor-pointer transition shadow-2xs"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={permissions.view_accessory_prices}
-                      onChange={() => handleToggleBooleanPerm('view_accessory_prices')}
-                      className="w-4 h-4 text-amber-600 dark:text-amber-400 rounded-sm focus:ring-amber-500"
-                    />
-                    <div className="text-start flex-1">
-                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">رؤية أسعار الإكسسوارات</span>
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400">إظهار سعر القطعة في مخزن الإكسسوارات والمستلزمات</span>
-                    </div>
-                    <DelegationBadge
-                      permKey="view_accessory_prices"
-                      granted={Boolean(permissions.view_accessory_prices)}
-                      isDelegatable={delegatable.includes('view_accessory_prices')}
-                      canDelegate={canDelegatePermission('view_accessory_prices')}
-                      onToggle={toggleDelegatable}
-                      tone="amber"
-                    />
-                  </label>
-
-                  <label
-                    style={{ display: isPermissionVisible('edit_accessory_prices') ? undefined : 'none' }}
-                    className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-amber-200 dark:border-amber-800/60 hover:border-amber-400 dark:hover:border-amber-700 cursor-pointer transition shadow-2xs"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={permissions.edit_accessory_prices}
-                      onChange={() => handleToggleBooleanPerm('edit_accessory_prices')}
-                      className="w-4 h-4 text-amber-600 dark:text-amber-400 rounded-sm focus:ring-amber-500"
-                    />
-                    <div className="text-start flex-1">
-                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">تعديل أسعار الإكسسوارات</span>
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400">السماح بتحديث وتعديل أسعار أصناف الإكسسوارات</span>
-                    </div>
-                    <DelegationBadge
-                      permKey="edit_accessory_prices"
-                      granted={Boolean(permissions.edit_accessory_prices)}
-                      isDelegatable={delegatable.includes('edit_accessory_prices')}
-                      canDelegate={canDelegatePermission('edit_accessory_prices')}
-                      onToggle={toggleDelegatable}
-                      tone="amber"
-                    />
-                  </label>
-
-                  {/* Printing Prices */}
-                  <label
-                    style={{ display: isPermissionVisible('view_printing_prices') ? undefined : 'none' }}
-                    className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-amber-200 dark:border-amber-800/60 hover:border-amber-400 dark:hover:border-amber-700 cursor-pointer transition shadow-2xs"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={permissions.view_printing_prices}
-                      onChange={() => handleToggleBooleanPerm('view_printing_prices')}
-                      className="w-4 h-4 text-amber-600 dark:text-amber-400 rounded-sm focus:ring-amber-500"
-                    />
-                    <div className="text-start flex-1">
-                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">رؤية أسعار المطابع</span>
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400">إظهار سعر طباعة القطعة والإجمالي</span>
-                    </div>
-                    <DelegationBadge
-                      permKey="view_printing_prices"
-                      granted={Boolean(permissions.view_printing_prices)}
-                      isDelegatable={delegatable.includes('view_printing_prices')}
-                      canDelegate={canDelegatePermission('view_printing_prices')}
-                      onToggle={toggleDelegatable}
-                      tone="amber"
-                    />
-                  </label>
-
-                  <label
-                    style={{ display: isPermissionVisible('edit_printing_prices') ? undefined : 'none' }}
-                    className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-amber-200 dark:border-amber-800/60 hover:border-amber-400 dark:hover:border-amber-700 cursor-pointer transition shadow-2xs"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={permissions.edit_printing_prices}
-                      onChange={() => handleToggleBooleanPerm('edit_printing_prices')}
-                      className="w-4 h-4 text-amber-600 dark:text-amber-400 rounded-sm focus:ring-amber-500"
-                    />
-                    <div className="text-start flex-1">
-                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">تعديل أسعار المطابع</span>
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400">تسجيل وتعديل سعر تشغيل المطابع</span>
-                    </div>
-                    <DelegationBadge
-                      permKey="edit_printing_prices"
-                      granted={Boolean(permissions.edit_printing_prices)}
-                      isDelegatable={delegatable.includes('edit_printing_prices')}
-                      canDelegate={canDelegatePermission('edit_printing_prices')}
-                      onToggle={toggleDelegatable}
-                      tone="amber"
-                    />
-                  </label>
-
-                  {/* Sewing Prices */}
-                  <label
-                    style={{ display: isPermissionVisible('view_sewing_prices') ? undefined : 'none' }}
-                    className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-amber-200 dark:border-amber-800/60 hover:border-amber-400 dark:hover:border-amber-700 cursor-pointer transition shadow-2xs"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={permissions.view_sewing_prices}
-                      onChange={() => handleToggleBooleanPerm('view_sewing_prices')}
-                      className="w-4 h-4 text-amber-600 dark:text-amber-400 rounded-sm focus:ring-amber-500"
-                    />
-                    <div className="text-start flex-1">
-                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">رؤية أسعار المكن والخياطة</span>
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400">إظهار سعر تشغيل القطعة في ورش المكن</span>
-                    </div>
-                    <DelegationBadge
-                      permKey="view_sewing_prices"
-                      granted={Boolean(permissions.view_sewing_prices)}
-                      isDelegatable={delegatable.includes('view_sewing_prices')}
-                      canDelegate={canDelegatePermission('view_sewing_prices')}
-                      onToggle={toggleDelegatable}
-                      tone="amber"
-                    />
-                  </label>
-
-                  <label
-                    style={{ display: isPermissionVisible('edit_sewing_prices') ? undefined : 'none' }}
-                    className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-amber-200 dark:border-amber-800/60 hover:border-amber-400 dark:hover:border-amber-700 cursor-pointer transition shadow-2xs"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={permissions.edit_sewing_prices}
-                      onChange={() => handleToggleBooleanPerm('edit_sewing_prices')}
-                      className="w-4 h-4 text-amber-600 dark:text-amber-400 rounded-sm focus:ring-amber-500"
-                    />
-                    <div className="text-start flex-1">
-                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">تعديل أسعار المكن والخياطة</span>
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400">تسجيل وتعديل سعر تشغيل ورش المكن</span>
-                    </div>
-                    <DelegationBadge
-                      permKey="edit_sewing_prices"
-                      granted={Boolean(permissions.edit_sewing_prices)}
-                      isDelegatable={delegatable.includes('edit_sewing_prices')}
-                      canDelegate={canDelegatePermission('edit_sewing_prices')}
-                      onToggle={toggleDelegatable}
-                      tone="amber"
-                    />
-                  </label>
-
-                  {/* Assembly & Packaging Prices (تشطيب/مكواة/تعبئة/خامات) */}
-                  <label
-                    style={{ display: isPermissionVisible('view_assembly_prices') ? undefined : 'none' }}
-                    className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-amber-200 dark:border-amber-800/60 hover:border-amber-400 dark:hover:border-amber-700 cursor-pointer transition shadow-2xs"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={permissions.view_assembly_prices}
-                      onChange={() => handleToggleBooleanPerm('view_assembly_prices')}
-                      className="w-4 h-4 text-amber-600 dark:text-amber-400 rounded-sm focus:ring-amber-500"
-                    />
-                    <div className="text-start flex-1">
-                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">رؤية أسعار الأسمبلي والأمبالاج</span>
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400">أسعار التشطيب/المكواة/التعبئة وخامات التشغيل</span>
-                    </div>
-                    <DelegationBadge
-                      permKey="view_assembly_prices"
-                      granted={Boolean(permissions.view_assembly_prices)}
-                      isDelegatable={delegatable.includes('view_assembly_prices')}
-                      canDelegate={canDelegatePermission('view_assembly_prices')}
-                      onToggle={toggleDelegatable}
-                      tone="amber"
-                    />
-                  </label>
-
-                  <label
-                    style={{ display: isPermissionVisible('edit_assembly_prices') ? undefined : 'none' }}
-                    className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-amber-200 dark:border-amber-800/60 hover:border-amber-400 dark:hover:border-amber-700 cursor-pointer transition shadow-2xs"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={permissions.edit_assembly_prices}
-                      onChange={() => handleToggleBooleanPerm('edit_assembly_prices')}
-                      className="w-4 h-4 text-amber-600 dark:text-amber-400 rounded-sm focus:ring-amber-500"
-                    />
-                    <div className="text-start flex-1">
-                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">تعديل أسعار الأسمبلي والأمبالاج</span>
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400">تسجيل وتعديل أسعار المراحل وخامات التشغيل</span>
-                    </div>
-                    <DelegationBadge
-                      permKey="edit_assembly_prices"
-                      granted={Boolean(permissions.edit_assembly_prices)}
-                      isDelegatable={delegatable.includes('edit_assembly_prices')}
-                      canDelegate={canDelegatePermission('edit_assembly_prices')}
-                      onToggle={toggleDelegatable}
-                      tone="amber"
-                    />
-                  </label>
-
-                  {/* WhatsApp Orders Permission */}
-                  <label
-                    style={{ display: isPermissionVisible('send_whatsapp_requests') ? undefined : 'none' }}
-                    className="sm:col-span-2 flex items-center gap-3 p-3 bg-emerald-50/80 dark:bg-emerald-950/40 rounded-2xl border border-emerald-300 dark:border-emerald-800/60 hover:border-emerald-500 cursor-pointer transition shadow-2xs"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={permissions.send_whatsapp_requests}
-                      onChange={() => handleToggleBooleanPerm('send_whatsapp_requests')}
-                      className="w-4 h-4 text-emerald-600 dark:text-emerald-400 rounded-sm focus:ring-emerald-500"
-                    />
-                    <div className="text-start flex-1">
-                      <span className="font-black text-xs text-emerald-950 dark:text-emerald-200 block flex items-center gap-1.5">
-                        <MessageCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                        إرسال طلبات النواقص عبر الواتساب (WhatsApp Direct Ordering)
-                      </span>
-                      <span className="text-[11px] text-emerald-800 dark:text-emerald-300">
-                        إظهار أزرار التواصل المباشر وإرسال طلبات النواقص للموردين عبر الواتساب في مخازن الأقمشة والإكسسوارات.
-                      </span>
-                    </div>
-                    <DelegationBadge
-                      permKey="send_whatsapp_requests"
-                      granted={Boolean(permissions.send_whatsapp_requests)}
-                      isDelegatable={delegatable.includes('send_whatsapp_requests')}
-                      canDelegate={canDelegatePermission('send_whatsapp_requests')}
-                      onToggle={toggleDelegatable}
-                      tone="emerald"
-                    />
-                  </label>
-
-                  {/* Internal Messaging Permission */}
-                  <label
-                    style={{ display: isPermissionVisible('send_internal_messages') ? undefined : 'none' }}
-                    className="sm:col-span-2 flex items-center gap-3 p-3 bg-blue-50/80 dark:bg-blue-950/40 rounded-2xl border border-blue-300 dark:border-blue-800/60 hover:border-blue-500 cursor-pointer transition shadow-2xs"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={permissions.send_internal_messages}
-                      onChange={() => handleToggleBooleanPerm('send_internal_messages')}
-                      className="w-4 h-4 text-blue-600 dark:text-blue-400 rounded-sm focus:ring-blue-500"
-                    />
-                    <div className="text-start flex-1">
-                      <span className="font-black text-xs text-blue-950 dark:text-blue-200 block flex items-center gap-1.5">
-                        <Send className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                        إرسال الرسائل والمراسلات الداخلية (Can Send Internal Messages)
-                      </span>
-                      <span className="text-[11px] text-blue-800 dark:text-blue-300">
-                        السماح للمستخدم بإرسال ومراسلة الزملاء مباشرة في نظام الرسائل والتوجيهات الداخلية.
-                      </span>
-                    </div>
-                    <DelegationBadge
-                      permKey="send_internal_messages"
-                      granted={Boolean(permissions.send_internal_messages)}
-                      isDelegatable={delegatable.includes('send_internal_messages')}
-                      canDelegate={canDelegatePermission('send_internal_messages')}
-                      onToggle={toggleDelegatable}
-                      tone="blue"
-                    />
-                  </label>
-                </div>
-              </div>
-
-                </>
-              )}
-
-              {/* ===== SECTION 5: ROLES & RANKS ===== */}
-              {permSection === 'roles' && showRankSection && (
-                <div className="bg-violet-50/60 dark:bg-violet-950/40 rounded-3xl p-5 border border-violet-200/90 dark:border-violet-800/60 space-y-4">
+              {/* Role Hierarchical Rank Scope (Strict Less-Than — hidden from rank-3 viewers) */}
+              {showRankSection && (
+                <div className="bg-violet-50/60 dark:bg-[#28292c] rounded-2xl p-4 sm:p-5 border border-violet-200/90 dark:border-[#3c4043] space-y-3.5">
                   <div className="flex items-center gap-2.5">
                     <div className="p-2 bg-violet-600 text-white rounded-xl shadow-xs">
-                      <ShieldCheck className="w-5 h-5" />
+                      <ShieldCheck className="w-4 h-4" />
                     </div>
                     <div>
-                      <h4 className="font-black text-sm text-violet-950 dark:text-violet-200">
-                        نطاق الرؤية والتحكم للدور
+                      <h4 className="font-black text-xs sm:text-sm text-violet-950 dark:text-[#e3e3e3]">
+                        نطاق الرؤية والتحكم للدور (الرتبة الهرمية)
                       </h4>
-                      <p className="text-[11px] text-violet-800 dark:text-violet-300">
+                      <p className="text-[11px] text-violet-800 dark:text-[#c4c7c5]">
                         اختر النطاق المناسب لهذا الدور: كل نطاق يرى ويدير النطاقات الأقل منه فقط.
                       </p>
                     </div>
@@ -2092,8 +1402,8 @@ export const RoleManagementSection: React.FC = () => {
                         key={opt.value}
                         className={`flex items-center gap-3 p-3 rounded-2xl border cursor-pointer transition ${
                           roleRank === Number(opt.value)
-                            ? 'bg-white dark:bg-slate-900 border-violet-500 ring-2 ring-violet-100 dark:ring-violet-800/60'
-                            : 'bg-white/70 dark:bg-slate-900/70 border-violet-200 dark:border-violet-800/60 hover:border-violet-400 dark:hover:border-violet-700'
+                            ? 'bg-white dark:bg-[#1e1f20] border-violet-500 ring-2 ring-violet-100 dark:ring-violet-800/40'
+                            : 'bg-white/70 dark:bg-[#1e1f20]/70 border-violet-200 dark:border-[#3c4043] hover:border-violet-400 dark:hover:border-violet-600'
                         }`}
                       >
                         <input
@@ -2104,8 +1414,12 @@ export const RoleManagementSection: React.FC = () => {
                           className="w-4 h-4 text-violet-600 dark:text-violet-400"
                         />
                         <div className="text-start">
-                          <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">{opt.label}</span>
-                          <span className="text-[10px] text-slate-500 dark:text-slate-400">{opt.description}</span>
+                          <span className="font-bold text-xs text-slate-900 dark:text-[#e3e3e3] block">
+                            {opt.label}
+                          </span>
+                          <span className="text-[10px] text-slate-500 dark:text-[#c4c7c5]">
+                            {opt.description}
+                          </span>
                         </div>
                       </label>
                     ))}

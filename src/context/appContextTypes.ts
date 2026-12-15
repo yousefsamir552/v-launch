@@ -88,7 +88,8 @@ export const NOTIFICATION_STAGE_PERMISSION: Record<AppNotification['stage'], str
   packaging: 'assembly_packaging',
   dest: 'dozens_packing',
   materials: 'assembly_packaging',
-  tasks: 'tasks'
+  tasks: 'tasks',
+  material_anomaly: 'material_anomaly_alerts'
 };
 
 export const makeIdempotentRequestId = (prefix: string): string => {
@@ -418,6 +419,11 @@ export interface AppContextType {
   tasksActionableCount: number;
   tasksAutomatedCount: number;
   refreshTasksSummary: () => Promise<void>;
+  canViewMaterialAnomalies: () => boolean;
+  canResolveMaterialAnomalies: () => boolean;
+  materialAnomalyOpenCount: number;
+  materialAnomalyCriticalCount: number;
+  refreshMaterialAnomalySummary: () => Promise<void>;
   canViewModelCostingProfitability: () => boolean;
 
   // User Navigation & UI Preferences (تفضيلات التنقل والواجهة لكل مستخدم)

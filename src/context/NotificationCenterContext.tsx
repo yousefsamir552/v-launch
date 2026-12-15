@@ -72,6 +72,9 @@ const MAX_VISIBLE_TOASTS = 3;
 const AUTO_DISMISS_MS = 6000;
 
 function resolveNotificationTargetTab(notif: AppNotification): string {
+  if (notif.kind === 'material_anomaly' || notif.stage === 'material_anomaly') {
+    return 'settings';
+  }
   if (notif.kind === 'task' || notif.stage === 'tasks') return 'tasks';
   if (notif.kind === 'material' || notif.stage === 'materials') return 'packaging_materials';
   if (notif.stage === 'finishing') return 'finishing';

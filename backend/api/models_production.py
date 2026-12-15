@@ -655,6 +655,7 @@ class AppNotification(models.Model):
         ('dest', 'قسم الدَست'),
         ('materials', 'خامات التشغيل'),
         ('tasks', 'قائمة المهام'),
+        ('material_anomaly', 'رقابة الخامات والانحرافات'),
     ]
 
     user = models.ForeignKey(

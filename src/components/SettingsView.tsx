@@ -38,7 +38,8 @@ import {
   MapPin,
   ImageOff,
   Sun,
-  Moon
+  Moon,
+  ShieldAlert
 } from 'lucide-react';
 import {
   NavigationMode,
@@ -53,6 +54,7 @@ import { AccessoryGroupsManager } from './AccessoryGroupsManager';
 import { FactoryBrandsSection } from './FactoryBrandsSection';
 import { NotificationSoundSettingsPanel } from './NotificationSoundSettingsPanel';
 import { CustomIconsManagerSection } from './CustomIconsManagerSection';
+import { MaterialAnomalyMonitorView } from './MaterialAnomalyMonitorView';
 import { toLatinDigits } from '../utils/latinDigits';
 
 interface SettingsViewProps {
@@ -65,6 +67,7 @@ type SettingsTab =
   | 'notifications_sound'
   | 'users'
   | 'roles'
+  | 'material_anomalies'
   | 'global_settings'
   | 'accessory_groups'
   | 'sizes_suppliers'
@@ -107,6 +110,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     canEditHeaderSettings,
     canEditMessageTemplates,
     canCustomizeNavigation,
+    canViewMaterialAnomalies,
+    materialAnomalyOpenCount,
     uiPreferences,
     updateUiPreferences,
     currentUser,
@@ -142,15 +147,39 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const hasSizesOrSuppliersPerm = canManageSizes() || canManageSuppliers();
   const hasAuditLogsPerm = canViewAuditLogs();
   const hasNavCustomizePerm = canCustomizeNavigation();
+  const hasMaterialAnomalyPerm = canViewMaterialAnomalies();
 
   const [activeTab, setActiveTab] = useState<SettingsTab>(() => {
+    try {
+      const qs = new URLSearchParams(window.location.search);
+      const requestedTab = qs.get('settings_tab');
+      if (requestedTab === 'material_anomalies' && canViewMaterialAnomalies()) {
+        return 'material_anomalies';
+      }
+    } catch {
+      // ignore
+    }
     if (canManageUsers()) return 'users';
     if (canManagePermissions()) return 'roles';
+    if (canViewMaterialAnomalies()) return 'material_anomalies';
     if (canViewGlobalSettings()) return 'global_settings';
     if (canManageSizes() || canManageSuppliers()) return 'sizes_suppliers';
     if (canCustomizeNavigation()) return 'nav_customization';
     return 'notifications_sound';
   });
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent)?.detail;
+      if (detail?.tab === 'material_anomalies' && canViewMaterialAnomalies()) {
+        setActiveTab('material_anomalies');
+      }
+    };
+    window.addEventListener('joneer:open-settings-tab', handler as EventListener);
+    return () => {
+      window.removeEventListener('joneer:open-settings-tab', handler as EventListener);
+    };
+  }, [canViewMaterialAnomalies]);
 
   // Navigation & UI Customization Form State
   const [navModeDraft, setNavModeDraft] = useState<NavigationMode>(uiPreferences.nav_mode);
@@ -697,36 +726,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   // -------------------------------------------------------------------------
-  // فحص واسترداد خامات الموديلات المحذوفة سابقاً (sudo / مدير النظام)
+  // (انتقل فحص واسترداد خامات الموديلات المحذوفة إلى تبويب رقابة الخامات والانحرافات)
   // -------------------------------------------------------------------------
-  const [refundBusy, setRefundBusy] = useState(false);
-  const [refundReport, setRefundReport] = useState<any | null>(null);
-
-  const handleRefundDeletedInventory = async () => {
-    if (!isSudo && !canManagePermissions()) return;
-    setRefundBusy(true);
-    setRefundReport(null);
-    try {
-      const result = await api.refundDeletedInventory();
-      setRefundReport(result);
-      const count = result?.total_models_refunded ?? 0;
-      if (count > 0) {
-        addFlashMessage(
-          `تم استرداد خامات وإكسسوارات ${count} موديل محذوف إلى المخزن بنجاح (قماش ${
-            result?.total_fabric_quantity ?? 0
-          } + إكسسوارات ${result?.total_accessories_quantity ?? 0})`,
-          'success'
-        );
-      } else {
-        addFlashMessage('لا توجد موديلات محذوفة لها خامات مصروفة بانتظار الاسترداد', 'info');
-      }
-      await refreshState();
-    } catch (err: any) {
-      addFlashMessage(err?.message || 'فشل فحص واسترداد خامات الموديلات المحذوفة', 'danger');
-    } finally {
-      setRefundBusy(false);
-    }
-  };
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
@@ -784,6 +785,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             >
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>إدارة الصلاحيات</span>
+            </button>
+          )}
+
+          {hasMaterialAnomalyPerm && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('material_anomalies')}
+              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                activeTab === 'material_anomalies'
+                  ? 'bg-rose-600 text-white shadow-xs'
+                  : 'text-rose-700 dark:text-rose-300 hover:text-rose-900 dark:hover:text-rose-200 hover:bg-rose-50 dark:hover:bg-rose-950/50 font-bold'
+              }`}
+            >
+              <ShieldAlert className="w-3.5 h-3.5" />
+              <span>رقابة الخامات والانحرافات</span>
+              {materialAnomalyOpenCount > 0 && (
+                <span
+                  className={`px-1.5 py-0.2 text-[10px] rounded-full font-mono tabular-nums font-black ${
+                    activeTab === 'material_anomalies'
+                      ? 'bg-white/20 text-white'
+                      : 'bg-rose-600 text-white'
+                  }`}
+                >
+                  {toLatinDigits(materialAnomalyOpenCount)}
+                </span>
+              )}
             </button>
           )}
 
@@ -886,6 +913,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* Tab 1: Roles Management */}
       {activeTab === 'roles' && hasRolesPerm && <RoleManagementSection />}
+
+      {/* Tab: Material Anomaly & Tampering Monitor (رقابة الخامات والانحرافات) */}
+      {activeTab === 'material_anomalies' && hasMaterialAnomalyPerm && (
+        <MaterialAnomalyMonitorView />
+      )}
 
       {/* Tab 2: Global Site Settings & General Tools */}
       {activeTab === 'global_settings' && hasGlobalSettingsPerm && (
@@ -1445,76 +1477,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </form>
         <CustomIconsManagerSection />
 
-        {/* Advanced Admin Maintenance Tools (Refund Deleted Inventory + Sudo Factory Reset) */}
-        {(isSudo || canManagePermissions()) && (
-          <div className="grid gap-4 lg:grid-cols-2">
-            {/* فحص واسترداد خامات الموديلات المحذوفة سابقاً — sudo / مدير النظام */}
-            <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-indigo-200 dark:border-[#3c4043] shadow-xs p-5 space-y-3">
-              <div className="flex items-start gap-3">
-                <div className="p-2.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-[#8ab4f8]">
-                  <RotateCcw className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
-                    استرداد خامات الموديلات المحذوفة سابقاً
-                  </h3>
-                  <p className="text-[11px] font-semibold text-slate-500 dark:text-[#c4c7c5] leading-relaxed mt-1">
-                    فحص آمن للموديلات المحذوفة سابقاً وإعادة ما صُرف فعلياً من قماش وإكسسوارات
-                    إلى المخزن. لا يُكرَّر الاسترداد أبداً حتى عند الضغط أكثر من مرة.
-                  </p>
-                </div>
-              </div>
-
-              {refundReport && (
-                <div className="rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-3 space-y-2 max-h-60 overflow-y-auto">
-                  <p className="text-[11px] font-black text-slate-700 dark:text-[#e3e3e3]">
-                    نتيجة الفحص: {toLatinDigits(refundReport.total_models_refunded ?? 0)} موديل تم استرداد أرصدته
-                    {Number(refundReport.total_deleted_models ?? 0) > 0
-                      ? ` (من إجمالي ${toLatinDigits(refundReport.total_deleted_models)} موديل محذوف)`
-                      : ''}
-                  </p>
-                  {(refundReport.refunded_models || []).map((m: any) => (
-                    <div
-                      key={m.model_id || m.model_code}
-                      className="border border-slate-200 dark:border-[#3c4043] rounded-lg p-2 space-y-0.5"
-                    >
-                      <p className="text-[11px] font-black text-slate-800 dark:text-[#e3e3e3]">{m.model_code}</p>
-                      {(m.fabric_details || []).map((f: any) => (
-                        <p
-                          key={`fab-${m.model_code}-${f.color_id}`}
-                          className="text-[10px] font-semibold text-slate-600 dark:text-[#c4c7c5]"
-                        >
-                          قماش: {f.fabric_name} ({f.color_code}) +{toLatinDigits(f.quantity)} {f.unit}
-                        </p>
-                      ))}
-                      {(m.accessory_details || []).map((a: any) => (
-                        <p
-                          key={`acc-${m.model_code}-${a.accessory_id}`}
-                          className="text-[10px] font-semibold text-slate-600 dark:text-[#c4c7c5]"
-                        >
-                          إكسسوار: {a.accessory_name} ({a.accessory_code}) +{toLatinDigits(a.quantity)} {a.unit}
-                        </p>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={handleRefundDeletedInventory}
-                disabled={refundBusy}
-                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-md transition disabled:opacity-60 cursor-pointer"
-              >
-                <RotateCcw className="w-4 h-4" />
-                <span>
-                  {refundBusy
-                    ? 'جارٍ الفحص والاسترداد...'
-                    : '↩️ فحص واسترداد خامات الموديلات المحذوفة سابقاً'}
-                </span>
-              </button>
-            </div>
-
+        {/* Advanced Admin Maintenance Tools (Sudo Factory Reset — Deleted-Models Recovery moved to Material Anomaly Monitor tab) */}
+        {isSudo && (
+          <div className="grid gap-4">
             {/* Selective factory reset — sudo only */}
             {isSudo && (
               <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-rose-200 dark:border-rose-800/60 shadow-xs p-5 space-y-3">

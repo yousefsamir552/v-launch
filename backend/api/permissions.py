@@ -20,6 +20,9 @@ from .models import (
     TASKS_DELEGATED_PERM_KEY,
     TASKS_DELEGATE_PERM_KEY,
     TASKS_PERM_KEYS,
+    MATERIAL_ANOMALY_ALERTS_PERM_KEY,
+    MATERIAL_ANOMALY_RESOLVE_PERM_KEY,
+    MATERIAL_ANOMALY_PERM_KEYS,
 )
 
 
@@ -104,6 +107,33 @@ def can_access_any_tasks(profile) -> bool:
 def can_access_executive_dashboard(profile) -> bool:
     """صلاحية لوحة المتابعة الصباحية / المهام التلقائية (executive_dashboard أو tasks_automated)."""
     return can_access_tasks_automated(profile)
+
+
+def can_view_material_anomalies(profile) -> bool:
+    """صلاحية عرض واستلام إشعارات رقابة الخامات والانحرافات (material_anomaly_alerts / resolve / manage_permissions / Sudo)."""
+    profile = _unwrap_profile(profile)
+    if profile is None:
+        return False
+    if _is_sudo_or_admin_profile(profile):
+        return True
+    has_perm = getattr(profile, 'has_perm', None)
+    if not callable(has_perm):
+        return False
+    return bool(
+        has_perm(MATERIAL_ANOMALY_ALERTS_PERM_KEY)
+        or has_perm(MATERIAL_ANOMALY_RESOLVE_PERM_KEY)
+    )
+
+
+def can_resolve_material_anomalies(profile) -> bool:
+    """صلاحية اعتماد/تجاهل أو التراجع أو التصحيح اليدوي لانحرافات الخامات (material_anomaly_resolve / manage_permissions / Sudo)."""
+    profile = _unwrap_profile(profile)
+    if profile is None:
+        return False
+    if _is_sudo_or_admin_profile(profile):
+        return True
+    has_perm = getattr(profile, 'has_perm', None)
+    return bool(callable(has_perm) and has_perm(MATERIAL_ANOMALY_RESOLVE_PERM_KEY))
 
 
 def can_view_model_costing_profitability(profile) -> bool:
@@ -194,6 +224,30 @@ class CanAccessAnyTasks(permissions.BasePermission):
             return False
         request.user_profile = profile
         return can_access_any_tasks(profile)
+
+
+class CanViewMaterialAnomalies(permissions.BasePermission):
+    """يتحقق من صلاحية عرض واستلام إشعارات رقابة الخامات والانحرافات."""
+    message = 'ليس لديك صلاحية الوصول إلى شاشة رقابة الخامات والانحرافات.'
+
+    def has_permission(self, request, view):
+        profile = resolve_profile_from_request(request)
+        if profile is None:
+            return False
+        request.user_profile = profile
+        return can_view_material_anomalies(profile)
+
+
+class CanResolveMaterialAnomalies(permissions.BasePermission):
+    """يتحقق من صلاحية اعتماد وتصحيح انحرافات الخامات."""
+    message = 'ليس لديك صلاحية اعتماد أو تصحيح انحرافات الخامات (material_anomaly_resolve).'
+
+    def has_permission(self, request, view):
+        profile = resolve_profile_from_request(request)
+        if profile is None:
+            return False
+        request.user_profile = profile
+        return can_resolve_material_anomalies(profile)
 
 
 class CanViewModelCostingProfitability(permissions.BasePermission):

@@ -222,6 +222,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [tasksOpenCount, setTasksOpenCount] = useState<number>(0);
   const [tasksActionableCount, setTasksActionableCount] = useState<number>(0);
   const [tasksAutomatedCount, setTasksAutomatedCount] = useState<number>(0);
+  const [materialAnomalyOpenCount, setMaterialAnomalyOpenCount] = useState<number>(0);
+  const [materialAnomalyCriticalCount, setMaterialAnomalyCriticalCount] = useState<number>(0);
   const [serverTaskNotifications, setServerTaskNotifications] = useState<AppNotification[]>([]);
 
   /**
@@ -1218,7 +1220,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const baseCtx: any = { currentUser, setCurrentUser, setCurrentUserState, isLoadingState, setIsLoadingState, isStateLoaded, bootCachedPermissions, bootCachedRole, globalSettings, setGlobalSettings, roles, setRoles, users, setUsers, onlineUsers, setOnlineUsers, sizeDefs, setSizeDefs, suppliers, setSuppliers, workshops, setWorkshops, factories, setFactories, fabrics, setFabrics, fabricColorsRaw, setFabricColors, fabricColors, fabricTransactions, setFabricTransactions, models, setModels, requirements, setRequirements, accessories, setAccessories, accessoryTypes, setAccessoryTypes, accessoryItemsRaw, setAccessoryItems, accessoryItems, accessoryTransactions, setAccessoryTransactions, purchaseRequests, setPurchaseRequests, cuttingRecords, setCuttingRecords, qcRecords, setQcRecords, printDispatches, setPrintDispatches, sewingDispatches, setSewingDispatches, packagingRequirements, setPackagingRequirements, finishingRecords, setFinishingRecords, assemblyStageRecords, setAssemblyStageRecords, workshopEvaluations, setWorkshopEvaluations, submitWorkshopEvaluation, packagingMaterialRules, setPackagingMaterialRules, internalMessages, setInternalMessages, auditLogs, setAuditLogs, flashMessages, setFlashMessages, readNotificationIds, setReadNotificationIds, dismissedNotificationIds, setDismissedNotificationIds, setServerTaskNotifications, snoozedNotifications, setSnoozedNotifications, designModelIdsSet, removeFlashMessage, addFlashMessage, refreshState, login, logout, logAction, updateGlobalSettings, formatSupplierWhatsappMessage, openWhatsAppOrder, addModelTimelineEvent, sendInternalMessage, markMessageRead, normalizePartKey, getModelParts, getModelColorList, getModelSizeList, getPackagingRequirement, getPartStages, isPackagingReady };
   const permHelpers = buildPermissionHelpers(baseCtx);
-  const { getUserPermissionsObject, hasSpecificPermission, hasPermission, ASSEMBLY_ACCESS_KEYS, hasAssemblyPackagingAccess, canManagePermissions, canManageUsers, canManageSuppliers, canManageSizes, canViewAuditLogs, canViewGlobalSettings, canEditHeaderSettings, canEditMessageTemplates, canAccessSettings, isCurrentUserSudo, canAccessHRSection, canManageHR, canAccessReadinessStage, canAccessAnyReadiness, canViewPreviousModels, canCustomizeNavigation, canRollbackModelStage, canAccessModelSecondaryRequirements, canAccessDozensPacking, canAccessFinishedGoodsWarehouse, canManageFinishedGoodsPrices, canViewFinishedGoodsPrices, canManageFactories, canAccessAccountingCustomers, canAccessAccountingInvoices, canCancelAccountingInvoice, canAccessAccounting, canAccessExecutiveDashboard, canAccessTasksPersonal, canAccessTasksAutomated, canAccessTasksDelegated, canDelegateTasks, canAccessTasksHub, canViewModelCostingProfitability, currentUserRank, visibleRankLevels, visibleRankOptions, rankLabelFor, isRankVisibleToActor, clampRankToVisible, getEffectiveDelegatablePermissions, canDelegatePermission, getRoleEnabledPermissionKeys, isRoleAssignable, getCreatedDescendants, canAddDesignNotes, canAddCuttingNotes, canAddQCBeforePrintNotes, canAddQCAfterPrintNotes, canAddSewingNotes, canAddPrintingNotes, canViewFabricPrices, canEditFabricPrices, canViewAccessoryPrices, canEditAccessoryPrices, canViewPrintingPrices, canEditPrintingPrices, canViewPrintingCosts, canEditPrintingCosts, canViewSewingPrices, canEditSewingPrices, canViewAssemblyPrices, canEditAssemblyPrices, canSendWhatsApp, canSendMessages } = permHelpers;
+  const { getUserPermissionsObject, hasSpecificPermission, hasPermission, ASSEMBLY_ACCESS_KEYS, hasAssemblyPackagingAccess, canManagePermissions, canManageUsers, canManageSuppliers, canManageSizes, canViewAuditLogs, canViewGlobalSettings, canEditHeaderSettings, canEditMessageTemplates, canAccessSettings, isCurrentUserSudo, canAccessHRSection, canManageHR, canAccessReadinessStage, canAccessAnyReadiness, canViewPreviousModels, canCustomizeNavigation, canRollbackModelStage, canAccessModelSecondaryRequirements, canAccessDozensPacking, canAccessFinishedGoodsWarehouse, canManageFinishedGoodsPrices, canViewFinishedGoodsPrices, canManageFactories, canAccessAccountingCustomers, canAccessAccountingInvoices, canCancelAccountingInvoice, canAccessAccounting, canAccessExecutiveDashboard, canAccessTasksPersonal, canAccessTasksAutomated, canAccessTasksDelegated, canDelegateTasks, canAccessTasksHub, canViewModelCostingProfitability, canViewMaterialAnomalies, canResolveMaterialAnomalies, currentUserRank, visibleRankLevels, visibleRankOptions, rankLabelFor, isRankVisibleToActor, clampRankToVisible, getEffectiveDelegatablePermissions, canDelegatePermission, getRoleEnabledPermissionKeys, isRoleAssignable, getCreatedDescendants, canAddDesignNotes, canAddCuttingNotes, canAddQCBeforePrintNotes, canAddQCAfterPrintNotes, canAddSewingNotes, canAddPrintingNotes, canViewFabricPrices, canEditFabricPrices, canViewAccessoryPrices, canEditAccessoryPrices, canViewPrintingPrices, canEditPrintingPrices, canViewPrintingCosts, canEditPrintingCosts, canViewSewingPrices, canEditSewingPrices, canViewAssemblyPrices, canEditAssemblyPrices, canSendWhatsApp, canSendMessages } = permHelpers;
 
   // Authoritative permissions persistence: once `/api/state/` hydrates, discard boot-only cache fallback
   // and write the fresh server-authoritative permissions snapshot keyed by (userId + token fingerprint).
@@ -1261,16 +1263,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     isLoadingState;
 
   const canAccessTasks = canAccessTasksHub();
+  const canViewAnomalies = canViewMaterialAnomalies();
+
+  const refreshMaterialAnomalySummary = useCallback(async () => {
+    if (!currentUser || !canViewAnomalies) {
+      setMaterialAnomalyOpenCount(0);
+      setMaterialAnomalyCriticalCount(0);
+      return;
+    }
+    try {
+      const res = await api.getMaterialAnomalies({ status: 'open' });
+      setMaterialAnomalyOpenCount(Number(res?.open_count || 0));
+      setMaterialAnomalyCriticalCount(Number(res?.critical_count || 0));
+    } catch {
+      // Silent fallback if user lacks permission or network error
+    }
+  }, [currentUser, canViewAnomalies]);
 
   const refreshTasksSummary = useCallback(async () => {
     if (!currentUser) {
       setTasksOpenCount(0);
       setTasksActionableCount(0);
       setTasksAutomatedCount(0);
+      setMaterialAnomalyOpenCount(0);
+      setMaterialAnomalyCriticalCount(0);
       setServerTaskNotifications([]);
       return;
     }
     lastNotifPollAtRef.current = Date.now();
+    if (canViewAnomalies) {
+      refreshMaterialAnomalySummary();
+    } else {
+      setMaterialAnomalyOpenCount(0);
+      setMaterialAnomalyCriticalCount(0);
+    }
     if (canAccessTasks) {
       try {
         const res = await api.getTasksSummary();
@@ -1308,13 +1334,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       }
       const taskNotifs = (notifRes?.notifications || []).filter(
-        (n: any) => n?.stage === 'tasks' || n?.kind === 'task'
+        (n: any) =>
+          n?.stage === 'tasks' ||
+          n?.kind === 'task' ||
+          n?.stage === 'material_anomaly' ||
+          n?.kind === 'material_anomaly'
       );
       setServerTaskNotifications(taskNotifs as AppNotification[]);
     } catch {
       // ignore
     }
-  }, [currentUser, canAccessTasks]);
+  }, [currentUser, canAccessTasks, canViewAnomalies, refreshMaterialAnomalySummary]);
 
   // Notifications & Tasks Summary polling: 45s active, paused when document.hidden, throttled 15s on return.
   useEffect(() => {
@@ -1444,6 +1474,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (isSudo) return true;
       const key = String(permissionKey || '').trim();
       const stg = String(stage || '').trim();
+      if (stg === 'material_anomaly' || key === 'material_anomaly_alerts' || key === 'material_anomaly_resolve') {
+        return canViewMaterialAnomalies();
+      }
       if (stg === 'tasks' || key === 'tasks') return canAccessTasksHub();
       if (stg === 'printing' || key === 'printing') return hasPermission('printing');
       if (stg === 'sewing' || key === 'sewing') return hasPermission('sewing');
@@ -1482,7 +1515,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       canManageHR,
       canAccessAccounting,
       canAccessFinishedGoodsWarehouse,
-      canAccessExecutiveDashboard
+      canAccessExecutiveDashboard,
+      canViewMaterialAnomalies
     ]
   );
 
@@ -1694,6 +1728,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         tasksActionableCount,
         tasksAutomatedCount,
         refreshTasksSummary,
+        canViewMaterialAnomalies,
+        canResolveMaterialAnomalies,
+        materialAnomalyOpenCount,
+        materialAnomalyCriticalCount,
+        refreshMaterialAnomalySummary,
         canViewModelCostingProfitability,
         uiPreferences,
         setSidebarCollapsed,

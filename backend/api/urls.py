@@ -73,6 +73,7 @@ from .views import (
     PushUploadCustomSoundView,
     PushDeleteCustomSoundView,
     PushServeCustomSoundView,
+    MaterialAnomalyViewSet,
 )
 from .hr_reports import HRReportsViewSet
 
@@ -133,6 +134,8 @@ router.register(r'factory-reset', FactoryResetViewSet, basename='factory-reset')
 # قائمة المهام الموحدة (المهام الشخصية + المهام الموكلة)
 router.register(r'tasks/personal', PersonalTaskViewSet, basename='tasks-personal')
 router.register(r'tasks/delegated', DelegatedTaskViewSet, basename='tasks-delegated')
+# رقابة الخامات والانحرافات (Material Anomaly & Tampering Monitor)
+router.register(r'material-anomalies', MaterialAnomalyViewSet, basename='material-anomalies')
 
 urlpatterns = [
     path('manifest.webmanifest', pwa_manifest_view, name='pwa-manifest'),

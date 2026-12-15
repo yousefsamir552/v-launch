@@ -67,6 +67,9 @@ ACTION_TYPE_LABELS = {
     'routing_converted_reset_refund': 'تحويل لخط السير الديناميكي (استرداد وإعادة البدء)',
     'routing_converted_preserve_place': 'تحويل لخط السير الديناميكي (الإبقاء وتحديد المراحل)',
     'database_backup_downloaded': 'تحميل نسخة قاعدة البيانات',
+    'material_anomaly_ignore': 'اعتماد / تجاهل انحراف خامات',
+    'material_anomaly_revert': 'تراجع عن تعديل خامات',
+    'material_anomaly_correct': 'تصحيح يدوي لانحراف خامات',
     'custom': 'إجراء',
 }
 
@@ -196,6 +199,7 @@ SECTION_BY_MODEL = {
     'DashboardAlertState': 'لوحة المتابعة الصباحية',
     'PersonalTask': 'قائمة المهام',
     'DelegatedTask': 'قائمة المهام',
+    'MaterialAnomalyEvent': 'رقابة الخامات والانحرافات',
 }
 
 # اسم العنصر العربي المستخدم في صياغة التفاصيل
@@ -251,6 +255,7 @@ NOUN_BY_MODEL = {
     'DashboardAlertState': 'تنبيه لوحة المتابعة الصباحية',
     'PersonalTask': 'مهمة شخصية',
     'DelegatedTask': 'مهمة موكلة',
+    'MaterialAnomalyEvent': 'حدث رقابة خامات',
 }
 
 # اسم الدالة (action method) -> (نوع الإجراء، صيغة عربية للتفاصيل)
@@ -385,6 +390,8 @@ PERMISSION_LABELS = {
     'tasks_automated': 'المهام التلقائية',
     'tasks_delegated': 'استقبال المهام الموكلة',
     'tasks_delegate': 'توكيل المهام وإدارتها',
+    'material_anomaly_alerts': 'استلام إشعارات وعرض رقابة الخامات',
+    'material_anomaly_resolve': 'اعتماد وتصحيح انحرافات الخامات',
     'view_model_costing_profitability': 'تقرير التكلفة والربحية للموديلات (صلاحية عليا)',
     'can_reports': 'التقارير',
     'can_settings': 'الإعدادات',

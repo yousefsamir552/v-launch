@@ -324,6 +324,7 @@ class CuttingRecordViewSet(BasePermViewSet):
 
         profile = getattr(request, 'user_profile', None)
         can_cutting_notes = True if not profile else profile.has_perm('can_add_cutting_notes')
+        anomaly_info = None
 
         with transaction.atomic():
             # نقفل سجل الفرشة والموديل معاً حتى لا تتصادم عمليات التعديل/الحذف
@@ -331,6 +332,19 @@ class CuttingRecordViewSet(BasePermViewSet):
             rec = CuttingRecord.objects.select_for_update().select_related('model').get(pk=rec.pk)
             model = ModelItem.objects.select_for_update().get(pk=rec.model_id)
             rec.model = model
+            before_spread_snapshot = {
+                'target_kind': 'cutting_record',
+                'action': 'update',
+                'cutting_record_id': rec.pk,
+                'spread_number': rec.spread_number,
+                'part_type': rec.part_type,
+                'fabric_color': rec.fabric_color or '',
+                'layers_count': int(rec.layers_count or 0),
+                'pieces_per_layer': int(rec.pieces_per_layer or 0),
+                'layer_weight': round(float(rec.layer_weight or 0), 3),
+                'pieces_count': int(rec.pieces_count or 0),
+                'unit': 'كجم',
+            }
 
             if has('routing_group_id', 'routingGroupId', 'routing_piece_id', 'routingPieceId'):
                 raw_rg = val('routing_group_id', 'routingGroupId')
@@ -473,6 +487,46 @@ class CuttingRecordViewSet(BasePermViewSet):
             model.save()
             recompute_model_part_totals(model)
 
+            after_spread_snapshot = {
+                'target_kind': 'cutting_record',
+                'action': 'update',
+                'cutting_record_id': rec.pk,
+                'spread_number': rec.spread_number,
+                'part_type': rec.part_type,
+                'fabric_color': rec.fabric_color or '',
+                'layers_count': int(rec.layers_count or 0),
+                'pieces_per_layer': int(rec.pieces_per_layer or 0),
+                'layer_weight': round(float(rec.layer_weight or 0), 3),
+                'pieces_count': int(rec.pieces_count or 0),
+                'unit': 'كجم',
+            }
+            changed_spread = (
+                abs(after_spread_snapshot['layer_weight'] - before_spread_snapshot['layer_weight']) > 1e-6
+                or after_spread_snapshot['layers_count'] != before_spread_snapshot['layers_count']
+                or after_spread_snapshot['pieces_count'] != before_spread_snapshot['pieces_count']
+                or after_spread_snapshot['fabric_color'] != before_spread_snapshot['fabric_color']
+            )
+            if changed_spread:
+                passed_cutting = model.status not in ('مرحلة التصميم', 'تصميم', 'في القص', 'جاري القص')
+                anomaly_info = {
+                    'anomaly_type': 'post_cutting_fabric_edit',
+                    'severity': 'critical' if passed_cutting else 'high',
+                    'model_item': model,
+                    'material_type': 'fabric',
+                    'material_id_snapshot': str(rec.pk),
+                    'material_name_snapshot': f"فرشة قص #{rec.spread_number} — {rec.fabric_color or rec.part_type}",
+                    'before_payload': before_spread_snapshot,
+                    'after_payload': after_spread_snapshot,
+                    'stock_delta': Decimal('0'),
+                }
+
+        if anomaly_info:
+            from .services_anomaly import record_material_anomaly
+            record_material_anomaly(
+                actor_profile=profile,
+                **anomaly_info,
+            )
+
         rec = CuttingRecord.objects.select_related('model', 'routing_group', 'routing_piece').prefetch_related('color_layers').get(pk=rec.pk)
         return Response(CuttingRecordSerializer(rec, context={'request': request}).data, status=status.HTTP_200_OK)
 
@@ -480,11 +534,51 @@ class CuttingRecordViewSet(BasePermViewSet):
         rec = self.get_object()
         model_id = rec.model_id
         spread_number = rec.spread_number
+        profile = getattr(request, 'user_profile', None)
+        before_spread_snapshot = {
+            'target_kind': 'cutting_record',
+            'action': 'delete',
+            'cutting_record_id': rec.pk,
+            'spread_number': rec.spread_number,
+            'part_type': rec.part_type,
+            'fabric_color': rec.fabric_color or '',
+            'layers_count': int(rec.layers_count or 0),
+            'pieces_per_layer': int(rec.pieces_per_layer or 0),
+            'layer_weight': round(float(rec.layer_weight or 0), 3),
+            'pieces_count': int(rec.pieces_count or 0),
+            'spreader_name': rec.spreader_name or '',
+            'cutter_name': rec.cutter_name or '',
+            'notes': rec.notes or '',
+            'unit': 'كجم',
+        }
         with transaction.atomic():
             model = ModelItem.objects.select_for_update().get(pk=model_id)
+            passed_cutting = model.status not in ('مرحلة التصميم', 'تصميم', 'في القص', 'جاري القص')
             rec.delete()
             model._skip_timeline_signal = True
             recompute_model_part_totals(model)
+        from .services_anomaly import record_material_anomaly
+        record_material_anomaly(
+            anomaly_type='post_cutting_fabric_edit',
+            severity='critical' if passed_cutting else 'high',
+            model_item=model,
+            material_type='fabric',
+            material_id_snapshot=str(before_spread_snapshot['cutting_record_id']),
+            material_name_snapshot=f"حذف فرشة قص #{spread_number} — {before_spread_snapshot['fabric_color'] or before_spread_snapshot['part_type']}",
+            before_payload=before_spread_snapshot,
+            after_payload={
+                'target_kind': 'cutting_record',
+                'action': 'delete',
+                'cutting_record_id': before_spread_snapshot['cutting_record_id'],
+                'spread_number': spread_number,
+                'layer_weight': 0.0,
+                'layers_count': 0,
+                'pieces_count': 0,
+                'unit': 'كجم',
+            },
+            stock_delta=Decimal('0'),
+            actor_profile=profile,
+        )
         return Response(
             {'detail': f'تم حذف فرشة القص #{spread_number} وإعادة حساب أعداد القطع'},
             status=status.HTTP_200_OK,

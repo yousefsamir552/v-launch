@@ -153,6 +153,8 @@ class NotificationViewSet(viewsets.ViewSet):
         notifs.extend(generate_assembly_delivery_notifications())
         notifs = filter_notifications_by_permission(notifs, profile)
         notifs.extend(get_user_task_notifications(profile))
+        from .services_anomaly import get_user_material_anomaly_notifications
+        notifs.extend(get_user_material_anomaly_notifications(profile))
 
         # استبعاد التنبيهات المخفية/الممسوحة نهائياً أو المؤجلة حالياً
         visible_notifs = []
@@ -229,6 +231,8 @@ class NotificationViewSet(viewsets.ViewSet):
         derived.extend(generate_assembly_delivery_notifications())
         derived = filter_notifications_by_permission(derived, profile)
         derived.extend(get_user_task_notifications(profile))
+        from .services_anomaly import get_user_material_anomaly_notifications
+        derived.extend(get_user_material_anomaly_notifications(profile))
         for n in derived:
             nid = str(n.get('id') or '').strip()
             if nid:

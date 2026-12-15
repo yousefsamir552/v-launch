@@ -1,0 +1,897 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Edit3,
+  Filter,
+  Loader2,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  User as UserIcon,
+  X
+} from 'lucide-react';
+import { api } from '../api/client';
+import { useApp } from '../context/AppContext';
+import { MaterialAnomalyEventItem, MaterialAnomalyType } from '../types';
+import { toLatinDigits } from '../utils/latinDigits';
+
+type StatusFilter = 'open' | 'resolved' | 'all';
+
+const ANOMALY_TYPE_OPTIONS: { value: 'all' | MaterialAnomalyType; label: string }[] = [
+  { value: 'all', label: 'جميع أنواع الانحرافات' },
+  { value: 'post_cutting_fabric_edit', label: 'تعديل قماش بعد القص' },
+  { value: 'post_issue_accessory_edit', label: 'تعديل إكسسوارات بعد الصرف/القص' },
+  { value: 'routing_change_with_materials', label: 'تعديل خط السير لموديل عليه خامات' },
+  { value: 'manual_stock_adjustment', label: 'تعديل يدوي مباشر لرصيد المخزن' },
+  { value: 'deleted_model_unrefunded', label: 'موديل محذوف بأرصدة غير مستردة' }
+];
+
+const formatTimestamp = (iso?: string | null): string => {
+  if (!iso) return '—';
+  try {
+    const dt = new Date(iso);
+    if (Number.isNaN(dt.getTime())) return toLatinDigits(iso);
+    const yyyy = dt.getFullYear();
+    const mm = String(dt.getMonth() + 1).padStart(2, '0');
+    const dd = String(dt.getDate()).padStart(2, '0');
+    const hh = String(dt.getHours()).padStart(2, '0');
+    const min = String(dt.getMinutes()).padStart(2, '0');
+    return toLatinDigits(`${yyyy}-${mm}-${dd} ${hh}:${min}`);
+  } catch {
+    return toLatinDigits(iso);
+  }
+};
+
+const formatNum = (val: any): string => {
+  if (val === null || val === undefined || val === '') return '—';
+  const n = Number(val);
+  if (!Number.isFinite(n)) return toLatinDigits(String(val));
+  const rounded = Math.round(n * 1000) / 1000;
+  return toLatinDigits(String(rounded));
+};
+
+const extractPrimaryMetric = (
+  payload: Record<string, any>,
+  materialType: MaterialAnomalyEventItem['material_type']
+): { label: string; value: string; unit: string; stock: string | null; extra: string[] } => {
+  const unit = String(payload?.unit || (materialType === 'fabric' ? 'كجم' : 'قطعة'));
+  const extra: string[] = [];
+
+  if (payload?.part_name) extra.push(`الجزء: ${payload.part_name}`);
+  if (payload?.color_name || payload?.color_code) {
+    extra.push(
+      `اللون: ${[payload.color_name, payload.color_code].filter(Boolean).join(' - ')}`
+    );
+  }
+  if (payload?.spread_number) extra.push(`فرشة #${toLatinDigits(payload.spread_number)}`);
+  if (payload?.layers_count !== undefined && payload?.target_kind === 'cutting_record') {
+    extra.push(`الراقات: ${toLatinDigits(payload.layers_count)}`);
+  }
+  if (payload?.pieces_count !== undefined && payload?.target_kind === 'cutting_record') {
+    extra.push(`القطع: ${toLatinDigits(payload.pieces_count)}`);
+  }
+  if (payload?.notes) extra.push(`ملاحظة: ${payload.notes}`);
+
+  const hasStock =
+    payload?.warehouse_stock !== undefined &&
+    payload?.warehouse_stock !== null &&
+    payload?.target_kind !== 'cutting_record' &&
+    payload?.target_kind !== 'routing';
+
+  const stock = hasStock ? `${formatNum(payload.warehouse_stock)} ${unit}` : null;
+
+  if (payload?.target_kind === 'model_requirement') {
+    return {
+      label: 'الوزن / الكمية على الموديل',
+      value: formatNum(payload.weight_kg),
+      unit,
+      stock,
+      extra
+    };
+  }
+  if (payload?.target_kind === 'model_accessory') {
+    const qty = payload.is_issued ? payload.issued_qty : payload.planned_quantity;
+    return {
+      label: payload.is_issued ? 'الكمية المصروفة للموديل' : 'الكمية المخططة للموديل',
+      value: formatNum(qty),
+      unit,
+      stock,
+      extra
+    };
+  }
+  if (payload?.target_kind === 'fabric_color' || payload?.target_kind === 'accessory') {
+    return {
+      label: 'رصيد المخزن',
+      value: formatNum(payload.warehouse_stock),
+      unit,
+      stock: null,
+      extra
+    };
+  }
+  if (payload?.target_kind === 'cutting_record') {
+    return {
+      label: 'وزن الفرشة',
+      value: formatNum(payload.layer_weight),
+      unit,
+      stock: null,
+      extra
+    };
+  }
+  if (payload?.target_kind === 'routing') {
+    return {
+      label: 'وضع خط السير',
+      value: payload.routing_mode === 'custom' ? 'ديناميكي مخصص' : 'تقليدي (Legacy)',
+      unit: '',
+      stock: null,
+      extra: [
+        ...(payload.pieces_count !== undefined
+          ? [`القطع: ${toLatinDigits(payload.pieces_count)}`]
+          : []),
+        ...(payload.total_steps !== undefined
+          ? [`الخطوات: ${toLatinDigits(payload.total_steps)}`]
+          : [])
+      ]
+    };
+  }
+  return {
+    label: 'القيمة المسجلة',
+    value: formatNum(payload?.weight_kg ?? payload?.warehouse_stock ?? payload?.issued_qty ?? '—'),
+    unit,
+    stock,
+    extra
+  };
+};
+
+export const MaterialAnomalyMonitorView: React.FC = () => {
+  const {
+    canViewMaterialAnomalies,
+    canResolveMaterialAnomalies,
+    addFlashMessage,
+    refreshState,
+    refreshMaterialAnomalySummary
+  } = useApp();
+
+  const canView = canViewMaterialAnomalies();
+  const canResolve = canResolveMaterialAnomalies();
+
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('open');
+  const [typeFilter, setTypeFilter] = useState<'all' | MaterialAnomalyType>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [items, setItems] = useState<MaterialAnomalyEventItem[]>([]);
+  const [openCount, setOpenCount] = useState(0);
+  const [criticalCount, setCriticalCount] = useState(0);
+  const [resolvedCount, setResolvedCount] = useState(0);
+  const [loading, setLoading] = useState(false);
+
+  // Per-card inline remediation state
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [activeCorrectId, setActiveCorrectId] = useState<number | null>(null);
+  const [correctValueDraft, setCorrectValueDraft] = useState('');
+  const [correctNoteDraft, setCorrectNoteDraft] = useState('');
+  const [activeIgnoreId, setActiveIgnoreId] = useState<number | null>(null);
+  const [ignoreNoteDraft, setIgnoreNoteDraft] = useState('');
+
+  // Deleted-models recovery scan modal / drawer state
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [refundBusy, setRefundBusy] = useState(false);
+  const [refundReport, setRefundReport] = useState<any | null>(null);
+
+  const loadAnomalies = useCallback(async () => {
+    if (!canView) return;
+    setLoading(true);
+    try {
+      const res = await api.getMaterialAnomalies({
+        status: statusFilter,
+        anomaly_type: typeFilter,
+        search: searchQuery.trim() || undefined
+      });
+      setItems(Array.isArray(res?.results) ? res.results : []);
+      setOpenCount(Number(res?.open_count || 0));
+      setCriticalCount(Number(res?.critical_count || 0));
+      setResolvedCount(Number(res?.resolved_count || 0));
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر تحميل أحداث رقابة الخامات والانحرافات', 'danger');
+    } finally {
+      setLoading(false);
+    }
+  }, [canView, statusFilter, typeFilter, searchQuery, addFlashMessage]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      loadAnomalies();
+    }, searchQuery ? 220 : 0);
+    return () => window.clearTimeout(timer);
+  }, [loadAnomalies, searchQuery]);
+
+  const handleIgnore = async (ev: MaterialAnomalyEventItem) => {
+    if (!canResolve || busyId !== null) return;
+    setBusyId(ev.id);
+    try {
+      await api.ignoreMaterialAnomaly(ev.id, ignoreNoteDraft.trim());
+      addFlashMessage('تم اعتماد / تجاهل الحدث وتوثيقه في سجل التدقيق بنجاح', 'success');
+      setActiveIgnoreId(null);
+      setIgnoreNoteDraft('');
+      await Promise.all([loadAnomalies(), refreshMaterialAnomalySummary()]);
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر اعتماد الحدث', 'danger');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleRevert = async (ev: MaterialAnomalyEventItem) => {
+    if (!canResolve || busyId !== null) return;
+    const confirmed = window.confirm(
+      `هل أنت متأكد من التراجع عن هذا التعديل (${ev.anomaly_type_label})؟\nسيتم استعادة القيمة السابقة وتسوية رصيد المخزن ذرياً وتسجيل حركة مخزنية رسمية.`
+    );
+    if (!confirmed) return;
+    setBusyId(ev.id);
+    try {
+      await api.revertMaterialAnomaly(ev.id, '');
+      addFlashMessage('تم التراجع عن التعديل وتسوية رصيد المخزن ذرياً بنجاح', 'success');
+      await Promise.all([loadAnomalies(), refreshMaterialAnomalySummary(), refreshState()]);
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر تنفيذ التراجع عن التعديل', 'danger');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleCorrectSubmit = async (ev: MaterialAnomalyEventItem) => {
+    if (!canResolve || busyId !== null) return;
+    const normalized = toLatinDigits(correctValueDraft).trim();
+    if (!normalized || Number.isNaN(Number(normalized)) || Number(normalized) < 0) {
+      addFlashMessage('يرجى إدخال قيمة رقمية صحيحة غير سالبة للتصحيح اليدوي', 'warning');
+      return;
+    }
+    setBusyId(ev.id);
+    try {
+      await api.correctMaterialAnomaly(ev.id, normalized, correctNoteDraft.trim());
+      addFlashMessage(
+        `تم تطبيق التصحيح اليدوي (${toLatinDigits(normalized)}) وتسوية رصيد المخزن بنجاح`,
+        'success'
+      );
+      setActiveCorrectId(null);
+      setCorrectValueDraft('');
+      setCorrectNoteDraft('');
+      await Promise.all([loadAnomalies(), refreshMaterialAnomalySummary(), refreshState()]);
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر تنفيذ التصحيح اليدوي', 'danger');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleRefundDeletedInventory = async () => {
+    if (!canResolve || refundBusy) return;
+    setRefundBusy(true);
+    setRefundReport(null);
+    try {
+      const result = await api.refundDeletedInventory();
+      setRefundReport(result);
+      const count = result?.total_models_refunded ?? 0;
+      if (count > 0) {
+        addFlashMessage(
+          `تم استرداد خامات وإكسسوارات ${toLatinDigits(count)} موديل محذوف إلى المخزن بنجاح (قماش ${toLatinDigits(
+            result?.total_fabric_quantity ?? 0
+          )} + إكسسوارات ${toLatinDigits(result?.total_accessories_quantity ?? 0)})`,
+          'success'
+        );
+      } else {
+        addFlashMessage('لا توجد موديلات محذوفة لها خامات مصروفة بانتظار الاسترداد', 'info');
+      }
+      await Promise.all([refreshState(), loadAnomalies(), refreshMaterialAnomalySummary()]);
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'فشل فحص واسترداد خامات الموديلات المحذوفة', 'danger');
+    } finally {
+      setRefundBusy(false);
+    }
+  };
+
+  if (!canView) {
+    return (
+      <div className="p-8 text-center bg-rose-50 dark:bg-rose-950/30 rounded-3xl border border-rose-200 dark:border-rose-800/60">
+        <ShieldAlert className="w-12 h-12 text-rose-600 dark:text-rose-400 mx-auto mb-3" />
+        <h3 className="text-lg font-black text-rose-900 dark:text-rose-200">
+          منطقة رقابية مقيدة بالصلاحيات
+        </h3>
+        <p className="text-xs sm:text-sm text-rose-700 dark:text-rose-300 mt-1">
+          شاشة «رقابة الخامات والانحرافات» متاحة فقط للمستخدمين الحاصلين على صلاحية استلام إشعارات
+          وعرض رقابة الخامات أو صلاحية الاعتماد والتصحيح.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5 min-w-0 overflow-x-hidden">
+      {/* Row 1: Two-Row Page Header */}
+      <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200 dark:border-[#3c4043] p-4 sm:p-5 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="p-2.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800/60 shrink-0">
+              <ShieldAlert className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-lg font-black text-slate-900 dark:text-[#e3e3e3]">
+                  رقابة الخامات والانحرافات
+                </h3>
+                {openCount > 0 && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-[11px] font-black tabular-nums">
+                    {toLatinDigits(openCount)} مفتوحة
+                  </span>
+                )}
+                {criticalCount > 0 && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700/60 text-[11px] font-black tabular-nums">
+                    {toLatinDigits(criticalCount)} حرج
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-500 dark:text-[#c4c7c5] mt-0.5">
+                رصد فوري لتعديلات القماش والإكسسوارات بعد القص والصرف والتعديلات اليدوية لرصيد المخزن مع تسوية ذرية كاملة.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
+            {canResolve && (
+              <button
+                type="button"
+                onClick={() => setRecoveryOpen((v) => !v)}
+                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#333539] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] text-xs font-bold transition cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5 text-indigo-600 dark:text-[#8ab4f8]" />
+                <span>فحص استرداد الموديلات المحذوفة</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={loadAnomalies}
+              disabled={loading}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition disabled:opacity-60 cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <span>تحديث</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Read-only notice for alerts-only viewers */}
+        {!canResolve && (
+          <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-amber-800 dark:text-amber-300 text-xs font-bold">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>
+              وضع العرض والرقابة فقط: يمكنك متابعة جميع الانحرافات والفروقات، بينما إجراءات الاعتماد
+              والتراجع والتصحيح اليدوي تتطلب صلاحية «اعتماد وتصحيح انحرافات الخامات».
+            </span>
+          </div>
+        )}
+
+        {/* Secondary Deleted-Models Recovery Card (migrated cleanly from Global Settings) */}
+        {recoveryOpen && canResolve && (
+          <div className="rounded-2xl bg-slate-50 dark:bg-[#28292c] border border-indigo-200 dark:border-[#3c4043] p-4 space-y-3 animate-in fade-in duration-150">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <div className="p-2 rounded-xl bg-indigo-50 dark:bg-[#8ab4f8]/15 text-indigo-600 dark:text-[#8ab4f8] shrink-0">
+                  <RotateCcw className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
+                    فحص واسترداد خامات الموديلات المحذوفة سابقاً
+                  </h4>
+                  <p className="text-[11px] font-semibold text-slate-500 dark:text-[#c4c7c5] mt-0.5 leading-relaxed">
+                    فحص آمن وقابل للتكرار للموديلات المحذوفة سابقاً لإعادة صافي ما صُرف فعلياً من
+                    قماش وإكسسوارات وخامات تغليف إلى المخزن دون أي تكرار في الاسترداد.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRecoveryOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-[#e3e3e3] hover:bg-slate-200/70 dark:hover:bg-[#3c4043] cursor-pointer"
+                aria-label="إغلاق"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {refundReport && (
+              <div className="rounded-xl bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] p-3 space-y-2 max-h-56 overflow-y-auto">
+                <p className="text-[11px] font-black text-slate-800 dark:text-[#e3e3e3]">
+                  نتيجة الفحص: {toLatinDigits(refundReport.total_models_refunded ?? 0)} موديل تم
+                  استرداد أرصدته
+                  {Number(refundReport.total_deleted_models ?? 0) > 0
+                    ? ` (من إجمالي ${toLatinDigits(refundReport.total_deleted_models)} موديل محذوف)`
+                    : ''}
+                </p>
+                {(refundReport.refunded_models || []).map((m: any) => (
+                  <div
+                    key={m.model_id || m.model_code}
+                    className="border border-slate-200 dark:border-[#3c4043] rounded-lg p-2 space-y-0.5"
+                  >
+                    <p className="text-[11px] font-black text-slate-800 dark:text-[#e3e3e3]">
+                      {toLatinDigits(m.model_code)}
+                    </p>
+                    {(m.fabric_details || []).map((f: any) => (
+                      <p
+                        key={`fab-${m.model_code}-${f.color_id}`}
+                        className="text-[10px] font-semibold text-slate-600 dark:text-[#c4c7c5]"
+                      >
+                        قماش: {f.fabric_name} ({f.color_code}) +{toLatinDigits(f.quantity)}{' '}
+                        {f.unit}
+                      </p>
+                    ))}
+                    {(m.accessory_details || []).map((a: any) => (
+                      <p
+                        key={`acc-${m.model_code}-${a.accessory_id}`}
+                        className="text-[10px] font-semibold text-slate-600 dark:text-[#c4c7c5]"
+                      >
+                        إكسسوار: {a.accessory_name} ({a.accessory_code}) +{toLatinDigits(a.quantity)}{' '}
+                        {a.unit}
+                      </p>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={handleRefundDeletedInventory}
+              disabled={refundBusy}
+              className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-xs transition disabled:opacity-60 cursor-pointer"
+            >
+              {refundBusy ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <RotateCcw className="w-4 h-4" />
+              )}
+              <span>
+                {refundBusy ? 'جارٍ الفحص والاسترداد...' : 'تشغيل فحص استرداد الموديلات المحذوفة'}
+              </span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Row 2: Dedicated Filter & Search Bar */}
+      <div className="bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl p-3 shadow-xs flex flex-wrap items-center gap-3">
+        {/* Status Pills */}
+        <div className="flex items-center gap-1 bg-slate-100 dark:bg-[#28292c] p-1 rounded-xl border border-slate-200 dark:border-[#3c4043]">
+          {(
+            [
+              { id: 'open', label: 'المفتوحة', count: openCount },
+              { id: 'resolved', label: 'المعالجة', count: resolvedCount },
+              { id: 'all', label: 'الكل', count: openCount + resolvedCount }
+            ] as const
+          ).map((tab) => {
+            const active = statusFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  active
+                    ? 'bg-indigo-600 text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-[#c4c7c5] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span
+                  className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono tabular-nums ${
+                    active
+                      ? 'bg-white/20 text-white'
+                      : 'bg-slate-200 dark:bg-[#3c4043] text-slate-700 dark:text-[#e3e3e3]'
+                  }`}
+                >
+                  {toLatinDigits(tab.count)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Anomaly Type Select */}
+        <div className="relative flex items-center">
+          <Filter className="w-3.5 h-3.5 text-slate-400 dark:text-[#8e918f] absolute start-3 pointer-events-none" />
+          <select
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value as 'all' | MaterialAnomalyType)}
+            className="ps-8 pe-3 py-2 rounded-xl text-xs font-bold bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-900 dark:text-[#e3e3e3] focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+          >
+            {ANOMALY_TYPE_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Search Input */}
+        <div className="relative flex-1 min-w-[220px]">
+          <Search className="w-4 h-4 text-slate-400 dark:text-[#8e918f] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="ابحث بكود الموديل أو اسم الخامة أو اسم المنفذ..."
+            className="w-full ps-9 pe-8 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#8e918f] focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="absolute end-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-[#e3e3e3] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Results List */}
+      {loading && items.length === 0 ? (
+        <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200 dark:border-[#3c4043] p-12 text-center">
+          <Loader2 className="w-8 h-8 text-indigo-600 dark:text-[#8ab4f8] animate-spin mx-auto mb-2" />
+          <p className="text-xs font-bold text-slate-500 dark:text-[#c4c7c5]">
+            جارٍ تحميل أحداث رقابة الخامات والانحرافات...
+          </p>
+        </div>
+      ) : items.length === 0 ? (
+        <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200 dark:border-[#3c4043] p-12 text-center space-y-2">
+          <div className="w-12 h-12 mx-auto rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+            <ShieldCheck className="w-6 h-6" />
+          </div>
+          <h4 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
+            {statusFilter === 'open'
+              ? 'لا توجد انحرافات خامات مفتوحة حالياً'
+              : 'لا توجد أحداث مطابقة لخيارات البحث الحالية'}
+          </h4>
+          <p className="text-xs text-slate-500 dark:text-[#c4c7c5]">
+            جميع حركات القماش والإكسسوارات والمخازن متطابقة ولم يتم رصد أي تعديلات معلّقة.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {items.map((ev) => {
+            const beforeInfo = extractPrimaryMetric(ev.before_payload || {}, ev.material_type);
+            const afterInfo = extractPrimaryMetric(ev.after_payload || {}, ev.material_type);
+            const isOpen = ev.status === 'open';
+            const isBusy = busyId === ev.id;
+            const deltaNum = Number(ev.stock_delta || 0);
+            const unitLabel = afterInfo.unit || beforeInfo.unit || '';
+
+            const severityStyle =
+              ev.severity === 'critical'
+                ? 'bg-rose-600 text-white'
+                : ev.severity === 'high'
+                ? 'bg-amber-500 text-white'
+                : 'bg-sky-600 text-white';
+
+            const statusBadgeStyle =
+              ev.status === 'open'
+                ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
+                : ev.status === 'reverted'
+                ? 'bg-indigo-50 dark:bg-[#8ab4f8]/15 text-indigo-700 dark:text-[#8ab4f8] border-indigo-200 dark:border-[#8ab4f8]/30'
+                : ev.status === 'corrected'
+                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+                : 'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#c4c7c5] border-slate-200 dark:border-[#3c4043]';
+
+            return (
+              <div
+                key={ev.id}
+                className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200 dark:border-[#3c4043] p-4 sm:p-5 shadow-xs space-y-4"
+              >
+                {/* Card Header */}
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 dark:border-[#3c4043] pb-3">
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black ${severityStyle}`}
+                      >
+                        <AlertTriangle className="w-3 h-3" />
+                        <span>{ev.severity_label}</span>
+                      </span>
+                      <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-800 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] text-[11px] font-black">
+                        {ev.anomaly_type_label}
+                      </span>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full border text-[10px] font-black ${statusBadgeStyle}`}
+                      >
+                        {ev.status_label}
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-400 dark:text-[#8e918f]">
+                        #{toLatinDigits(ev.id)}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                      {ev.model_code_snapshot && (
+                        <span className="font-black text-indigo-700 dark:text-[#8ab4f8]">
+                          موديل: {toLatinDigits(ev.model_code_snapshot)}
+                          {ev.model_name_snapshot ? ` (${ev.model_name_snapshot})` : ''}
+                        </span>
+                      )}
+                      <span className="font-extrabold text-slate-900 dark:text-[#e3e3e3]">
+                        الخامة: {ev.material_name_snapshot || '—'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Actor & Timestamp */}
+                  <div className="flex flex-col items-start sm:items-end gap-1 text-[11px] text-slate-500 dark:text-[#c4c7c5] shrink-0">
+                    <span className="inline-flex items-center gap-1.5 font-bold text-slate-700 dark:text-[#e3e3e3]">
+                      <UserIcon className="w-3.5 h-3.5 text-slate-400" />
+                      <span>{ev.actor_name || 'مستخدم النظام'}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[10px] text-slate-400 dark:text-[#8e918f]">
+                      <Clock className="w-3 h-3" />
+                      <span>{formatTimestamp(ev.occurred_at)}</span>
+                    </span>
+                  </div>
+                </div>
+
+                {/* Side-by-Side Diff Box */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {/* Before */}
+                  <div className="rounded-2xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-3.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-black text-slate-500 dark:text-[#c4c7c5]">
+                        قبل التعديل
+                      </span>
+                      <span className="text-[10px] font-bold text-slate-400 dark:text-[#8e918f]">
+                        {beforeInfo.label}
+                      </span>
+                    </div>
+                    <div className="text-lg font-black text-slate-900 dark:text-[#e3e3e3] font-mono tabular-nums">
+                      {beforeInfo.value}{' '}
+                      {beforeInfo.unit && (
+                        <span className="text-xs font-bold text-slate-500 dark:text-[#c4c7c5]">
+                          {beforeInfo.unit}
+                        </span>
+                      )}
+                    </div>
+                    {beforeInfo.stock && (
+                      <div className="text-[11px] font-bold text-slate-600 dark:text-[#c4c7c5]">
+                        رصيد المخزن قبل: <span className="font-mono">{beforeInfo.stock}</span>
+                      </div>
+                    )}
+                    {beforeInfo.extra.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {beforeInfo.extra.map((line, i) => (
+                          <span
+                            key={i}
+                            className="px-2 py-0.5 rounded-lg bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] text-[10px] font-semibold text-slate-600 dark:text-[#c4c7c5]"
+                          >
+                            {line}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* After */}
+                  <div className="rounded-2xl bg-rose-50/50 dark:bg-[#28292c] border border-rose-200/90 dark:border-rose-800/60 p-3.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-black text-rose-700 dark:text-rose-400">
+                        بعد التعديل
+                      </span>
+                      {deltaNum !== 0 && (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-black font-mono tabular-nums ${
+                            deltaNum > 0
+                              ? 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300'
+                          }`}
+                        >
+                          صافي أثر المخزن: {deltaNum > 0 ? '+' : ''}
+                          {formatNum(deltaNum)} {unitLabel}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-lg font-black text-rose-900 dark:text-[#e3e3e3] font-mono tabular-nums">
+                      {afterInfo.value}{' '}
+                      {afterInfo.unit && (
+                        <span className="text-xs font-bold text-slate-500 dark:text-[#c4c7c5]">
+                          {afterInfo.unit}
+                        </span>
+                      )}
+                    </div>
+                    {afterInfo.stock && (
+                      <div className="text-[11px] font-bold text-slate-700 dark:text-[#c4c7c5]">
+                        رصيد المخزن بعد: <span className="font-mono">{afterInfo.stock}</span>
+                      </div>
+                    )}
+                    {afterInfo.extra.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {afterInfo.extra.map((line, i) => (
+                          <span
+                            key={i}
+                            className="px-2 py-0.5 rounded-lg bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] text-[10px] font-semibold text-slate-600 dark:text-[#c4c7c5]"
+                          >
+                            {line}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Resolved Summary Banner */}
+                {!isOpen && (
+                  <div className="rounded-2xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div className="flex flex-wrap items-center gap-2 text-slate-700 dark:text-[#e3e3e3] font-bold">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <span>
+                        تمت المعالجة ({ev.status_label}) بواسطة {ev.resolved_by_name || 'المراجع'}
+                      </span>
+                      {ev.corrected_value !== null && (
+                        <span className="px-2 py-0.5 rounded-lg bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 font-mono">
+                          القيمة المصححة: {formatNum(ev.corrected_value)} {unitLabel}
+                        </span>
+                      )}
+                      {ev.resolution_note && (
+                        <span className="text-slate-500 dark:text-[#c4c7c5] font-semibold">
+                          • ملاحظة: {ev.resolution_note}
+                        </span>
+                      )}
+                    </div>
+                    <span className="font-mono text-[10px] text-slate-400 dark:text-[#8e918f]">
+                      {formatTimestamp(ev.resolved_at)}
+                    </span>
+                  </div>
+                )}
+
+                {/* Auditor Action Buttons (only for open events + material_anomaly_resolve / Sudo) */}
+                {isOpen && canResolve && (
+                  <div className="space-y-3 pt-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {/* Approve / Ignore */}
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => {
+                          setActiveCorrectId(null);
+                          setActiveIgnoreId(activeIgnoreId === ev.id ? null : ev.id);
+                          setIgnoreNoteDraft('');
+                        }}
+                        className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition disabled:opacity-60 cursor-pointer"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>اعتماد / تجاهل</span>
+                      </button>
+
+                      {/* Revert to Before */}
+                      {ev.is_revertible && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleRevert(ev)}
+                          className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs transition disabled:opacity-60 cursor-pointer"
+                        >
+                          {isBusy ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <RotateCcw className="w-3.5 h-3.5" />
+                          )}
+                          <span>تراجع عن التعديل</span>
+                        </button>
+                      )}
+
+                      {/* Manual Correction */}
+                      {ev.is_correctable && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => {
+                            setActiveIgnoreId(null);
+                            if (activeCorrectId === ev.id) {
+                              setActiveCorrectId(null);
+                            } else {
+                              setActiveCorrectId(ev.id);
+                              setCorrectValueDraft(
+                                String(
+                                  ev.before_payload?.weight_kg ??
+                                    ev.before_payload?.issued_qty ??
+                                    ev.before_payload?.planned_quantity ??
+                                    ev.before_payload?.warehouse_stock ??
+                                    ev.before_payload?.layer_weight ??
+                                    ''
+                                )
+                              );
+                              setCorrectNoteDraft('');
+                            }
+                          }}
+                          className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition disabled:opacity-60 cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>تصحيح يدوي</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Inline Ignore / Approve Note Panel */}
+                    {activeIgnoreId === ev.id && (
+                      <div className="rounded-2xl bg-slate-50 dark:bg-[#28292c] border border-emerald-200 dark:border-emerald-800/50 p-3 flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          value={ignoreNoteDraft}
+                          onChange={(e) => setIgnoreNoteDraft(e.target.value)}
+                          placeholder="ملاحظة الاعتماد / سبب التجاهل (اختياري)..."
+                          className="flex-1 min-w-[200px] px-3 py-2 rounded-xl text-xs bg-white dark:bg-[#1e1f20] border border-slate-300 dark:border-[#3c4043] text-slate-900 dark:text-[#e3e3e3] focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                        />
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleIgnore(ev)}
+                          className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black cursor-pointer disabled:opacity-60"
+                        >
+                          {isBusy ? 'جارٍ الحفظ...' : 'تأكيد الاعتماد'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveIgnoreId(null)}
+                          className="px-3 py-2 rounded-xl bg-slate-200 dark:bg-[#3c4043] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold cursor-pointer"
+                        >
+                          إلغاء
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Inline Manual Correction Panel */}
+                    {activeCorrectId === ev.id && (
+                      <div className="rounded-2xl bg-slate-50 dark:bg-[#28292c] border border-indigo-200 dark:border-[#3c4043] p-3 flex flex-wrap items-center gap-2">
+                        <div className="flex items-center gap-2">
+                          <label className="text-[11px] font-black text-slate-700 dark:text-[#e3e3e3] whitespace-nowrap">
+                            القيمة الصحيحة ({unitLabel || 'رقم'}):
+                          </label>
+                          <input
+                            type="number"
+                            step="any"
+                            min="0"
+                            value={correctValueDraft}
+                            onChange={(e) => setCorrectValueDraft(toLatinDigits(e.target.value))}
+                            placeholder="0"
+                            className="w-32 px-3 py-2 rounded-xl text-xs font-mono font-bold bg-white dark:bg-[#1e1f20] border border-slate-300 dark:border-[#3c4043] text-slate-900 dark:text-[#e3e3e3] focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                          />
+                        </div>
+                        <input
+                          type="text"
+                          value={correctNoteDraft}
+                          onChange={(e) => setCorrectNoteDraft(e.target.value)}
+                          placeholder="سبب التصحيح اليدوي (اختياري)..."
+                          className="flex-1 min-w-[180px] px-3 py-2 rounded-xl text-xs bg-white dark:bg-[#1e1f20] border border-slate-300 dark:border-[#3c4043] text-slate-900 dark:text-[#e3e3e3] focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                        />
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleCorrectSubmit(ev)}
+                          className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black cursor-pointer disabled:opacity-60"
+                        >
+                          {isBusy ? 'جارٍ التطبيق...' : 'تطبيق التصحيح'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveCorrectId(null)}
+                          className="px-3 py-2 rounded-xl bg-slate-200 dark:bg-[#3c4043] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold cursor-pointer"
+                        >
+                          إلغاء
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};

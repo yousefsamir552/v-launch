@@ -1,5 +1,6 @@
 from .views_common import *
 from .views_common import _truthy_permission_keys, _accessory_price_snapshot, _safe_actor_user
+from .services_anomaly import record_material_anomaly
 
 logger = logging.getLogger(__name__)
 
@@ -336,6 +337,7 @@ class FabricColorViewSet(BasePermViewSet):
                 col.hex_code = data['hex_code']
             col.save()
             diff = round(float(col.quantity or 0) - old_qty, 2)
+            anomaly_payload = None
             if 'quantity' in data and abs(diff) > 0:
                 FabricTransaction.objects.create(
                     color=col,
@@ -352,7 +354,41 @@ class FabricColorViewSet(BasePermViewSet):
                         getattr(col.fabric, 'supplier', None),
                     ),
                 )
+                fab_name = getattr(col.fabric, 'name', '') or ''
+                unit_lbl = getattr(col.fabric, 'unit', 'كيلو') or 'كيلو'
+                anomaly_payload = {
+                    'anomaly_type': 'manual_stock_adjustment',
+                    'severity': 'critical' if abs(diff) >= 20 else 'high',
+                    'material_type': 'fabric',
+                    'material_id_snapshot': str(col.pk),
+                    'material_name_snapshot': f"{fab_name} - {col.color_code}" + (f" ({col.color_name})" if col.color_name else ''),
+                    'before_payload': {
+                        'target_kind': 'fabric_color',
+                        'action': 'update',
+                        'color_id': col.pk,
+                        'fabric_id': col.fabric_id,
+                        'fabric_name': fab_name,
+                        'color_code': col.color_code,
+                        'color_name': col.color_name,
+                        'unit': unit_lbl,
+                        'warehouse_stock': old_qty,
+                    },
+                    'after_payload': {
+                        'target_kind': 'fabric_color',
+                        'action': 'update',
+                        'color_id': col.pk,
+                        'fabric_id': col.fabric_id,
+                        'fabric_name': fab_name,
+                        'color_code': col.color_code,
+                        'color_name': col.color_name,
+                        'unit': unit_lbl,
+                        'warehouse_stock': round(float(col.quantity or 0), 2),
+                    },
+                    'stock_delta': Decimal(str(diff)),
+                }
             response_data = FabricColorSerializer(col, context={'request': request}).data
+        if anomaly_payload:
+            record_material_anomaly(actor_profile=profile, **anomaly_payload)
         return Response(response_data)
 
     def destroy(self, request, *args, **kwargs):
@@ -477,6 +513,40 @@ class FabricColorViewSet(BasePermViewSet):
             ],
         )
         if op != 'add':
+            if linked_model is None:
+                record_material_anomaly(
+                    anomaly_type='manual_stock_adjustment',
+                    severity='critical' if amount >= 20 else 'high',
+                    material_type='fabric',
+                    material_id_snapshot=str(col.pk),
+                    material_name_snapshot=color_label,
+                    before_payload={
+                        'target_kind': 'fabric_color',
+                        'action': 'deduct',
+                        'color_id': col.pk,
+                        'fabric_id': col.fabric_id,
+                        'fabric_name': fabric_name,
+                        'color_code': col.color_code,
+                        'color_name': col.color_name,
+                        'unit': unit_label,
+                        'warehouse_stock': old_qty,
+                        'notes': tr.notes or '',
+                    },
+                    after_payload={
+                        'target_kind': 'fabric_color',
+                        'action': 'deduct',
+                        'color_id': col.pk,
+                        'fabric_id': col.fabric_id,
+                        'fabric_name': fabric_name,
+                        'color_code': col.color_code,
+                        'color_name': col.color_name,
+                        'unit': unit_label,
+                        'warehouse_stock': new_qty,
+                        'notes': tr.notes or '',
+                    },
+                    stock_delta=Decimal(str(new_qty)) - Decimal(str(old_qty)),
+                    actor_profile=getattr(request, 'user_profile', None),
+                )
             try:
                 gs = GlobalSettings.objects.first()
                 fab_threshold = float(getattr(gs, 'fabric_alert_threshold', 20) or 20)
@@ -707,6 +777,7 @@ class AccessoryViewSet(BasePermViewSet):
                 acc.withdrawn_for_model = False
             acc.save()
             diff = acc.current_stock - old_stock
+            anomaly_payload = None
             if stock_updated and diff != 0:
                 AccessoryTransaction.objects.create(
                     accessory=acc,
@@ -724,7 +795,36 @@ class AccessoryViewSet(BasePermViewSet):
                         getattr(acc, 'supplier', None),
                     ),
                 )
+                acc_lbl = f"{acc.name} ({acc.code})" if acc.code else acc.name
+                anomaly_payload = {
+                    'anomaly_type': 'manual_stock_adjustment',
+                    'severity': 'critical' if abs(diff) >= 100 else 'high',
+                    'material_type': 'accessory',
+                    'material_id_snapshot': str(acc.pk),
+                    'material_name_snapshot': acc_lbl,
+                    'before_payload': {
+                        'target_kind': 'accessory',
+                        'action': 'update',
+                        'accessory_id': acc.pk,
+                        'accessory_code': acc.code or '',
+                        'accessory_name': acc.name or '',
+                        'unit': acc.unit or 'قطعة',
+                        'warehouse_stock': float(old_stock),
+                    },
+                    'after_payload': {
+                        'target_kind': 'accessory',
+                        'action': 'update',
+                        'accessory_id': acc.pk,
+                        'accessory_code': acc.code or '',
+                        'accessory_name': acc.name or '',
+                        'unit': acc.unit or 'قطعة',
+                        'warehouse_stock': float(acc.current_stock),
+                    },
+                    'stock_delta': diff,
+                }
             response_data = AccessorySerializer(acc, context={'request': request}).data
+        if anomaly_payload:
+            record_material_anomaly(actor_profile=profile, **anomaly_payload)
         return Response(response_data)
 
     def destroy(self, request, *args, **kwargs):
@@ -863,6 +963,36 @@ class AccessoryViewSet(BasePermViewSet):
                 {'field': 'current_stock', 'label': f'الرصيد ({unit_label})', 'old': f'{old_stock_num:g}', 'new': f'{new_stock_num:g}'},
             ],
         )
+        if op != 'add' and linked_model is None:
+            record_material_anomaly(
+                anomaly_type='manual_stock_adjustment',
+                severity='critical' if amount_dec >= 100 else 'high',
+                material_type='accessory',
+                material_id_snapshot=str(acc.pk),
+                material_name_snapshot=acc_label,
+                before_payload={
+                    'target_kind': 'accessory',
+                    'action': 'deduct',
+                    'accessory_id': acc.pk,
+                    'accessory_code': acc.code or '',
+                    'accessory_name': acc.name or '',
+                    'unit': unit_label,
+                    'warehouse_stock': old_stock_num,
+                    'notes': tr.notes or '',
+                },
+                after_payload={
+                    'target_kind': 'accessory',
+                    'action': 'deduct',
+                    'accessory_id': acc.pk,
+                    'accessory_code': acc.code or '',
+                    'accessory_name': acc.name or '',
+                    'unit': unit_label,
+                    'warehouse_stock': new_stock_num,
+                    'notes': tr.notes or '',
+                },
+                stock_delta=Decimal(str(new_stock_num)) - Decimal(str(old_stock_num)),
+                actor_profile=getattr(request, 'user_profile', None),
+            )
         if op != 'add' and acc.deficit_quantity > 0:
             try:
                 from .views_chat import emit_chat_bot_alert

@@ -607,7 +607,7 @@ export const api = {
       `/models/${encodeURIComponent(id)}/${confirmPostCutting ? '?confirm_post_cutting=1' : ''}`,
       { method: 'DELETE' }
     ),
-  // فحص واسترداد خامات وإكسسوارات الموديلات المحذوفة سابقاً (sudo / مدير النظام)
+  // فحص واسترداد خامات وإكسسوارات الموديلات المحذوفة سابقاً (sudo / مدير النظام / رقابة الخامات)
   refundDeletedInventory: () =>
     request<{
       status: string;
@@ -615,8 +615,36 @@ export const api = {
       total_models_refunded: number;
       total_fabric_quantity: number;
       total_accessories_quantity: number;
+      total_packaging_quantity?: number;
       refunded_models: any[];
     }>('/models/refund_deleted_inventory/', { method: 'POST' }),
+  // رقابة الخامات والانحرافات (Material Anomaly & Tampering Monitor)
+  getMaterialAnomalies: (params?: { status?: string; anomaly_type?: string; search?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    if (params?.anomaly_type && params.anomaly_type !== 'all') qs.set('anomaly_type', params.anomaly_type);
+    if (params?.search) qs.set('search', params.search);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<import('../types').MaterialAnomalyListResponse>(`/material-anomalies/${suffix}`);
+  },
+  ignoreMaterialAnomaly: (id: number, resolutionNote?: string) =>
+    request<import('../types').MaterialAnomalyEventItem>(`/material-anomalies/${id}/ignore/`, {
+      method: 'POST',
+      body: JSON.stringify({ resolution_note: resolutionNote || '' })
+    }),
+  revertMaterialAnomaly: (id: number, resolutionNote?: string) =>
+    request<import('../types').MaterialAnomalyEventItem>(`/material-anomalies/${id}/revert/`, {
+      method: 'POST',
+      body: JSON.stringify({ resolution_note: resolutionNote || '' })
+    }),
+  correctMaterialAnomaly: (id: number, correctedValue: number | string, resolutionNote?: string) =>
+    request<import('../types').MaterialAnomalyEventItem>(`/material-anomalies/${id}/correct/`, {
+      method: 'POST',
+      body: JSON.stringify({
+        corrected_value: correctedValue,
+        resolution_note: resolutionNote || ''
+      })
+    }),
   updateModelPlan: (modelId: string, data: any, auditHeaders?: Record<string, string>) => {
     const send = () =>
       request<any>(`/models/${encodeURIComponent(modelId)}/update_plan/`, {

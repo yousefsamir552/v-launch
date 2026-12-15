@@ -104,6 +104,14 @@ TASKS_PERM_KEYS = (
 # صلاحية عليا مستقلة لتقرير التكلفة والربحية للموديلات (مفعّلة افتراضياً لحساب sudo فقط).
 VIEW_MODEL_COSTING_PROFITABILITY_PERM_KEY = 'view_model_costing_profitability'
 
+# صلاحيات رقابة الخامات والانحرافات (استلام الإشعارات والعرض + الاعتماد/التراجع/التصحيح).
+MATERIAL_ANOMALY_ALERTS_PERM_KEY = 'material_anomaly_alerts'
+MATERIAL_ANOMALY_RESOLVE_PERM_KEY = 'material_anomaly_resolve'
+MATERIAL_ANOMALY_PERM_KEYS = (
+    MATERIAL_ANOMALY_ALERTS_PERM_KEY,
+    MATERIAL_ANOMALY_RESOLVE_PERM_KEY,
+)
+
 # القيم الافتراضية لتفضيلات الواجهة والتنقل المحفوظة على حساب كل مستخدم.
 DEFAULT_UI_PREFERENCES = {
     'nav_mode': 'sidebar',        # 'sidebar' | 'cards'
@@ -585,6 +593,9 @@ class Role(models.Model):
             'tasks_automated': False,
             'tasks_delegated': False,
             'tasks_delegate': False,
+            # Material Anomaly & Tampering Monitor (رقابة الخامات والانحرافات)
+            'material_anomaly_alerts': False,
+            'material_anomaly_resolve': False,
         }
         if isinstance(self.permissions_json, dict) and self.permissions_json:
             base.update(self.permissions_json)

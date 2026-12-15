@@ -163,7 +163,9 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
         tasks_personal: true,
         tasks_automated: true,
         tasks_delegated: true,
-        tasks_delegate: true
+        tasks_delegate: true,
+        material_anomaly_alerts: true,
+        material_anomaly_resolve: true
       };
     }
 
@@ -510,6 +512,26 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
     return hasSpecificPermission('view_model_costing_profitability');
   };
 
+  // رقابة الخامات والانحرافات (استلام الإشعارات والعرض + الاعتماد/التراجع/التصحيح)
+  const canViewMaterialAnomalies = (): boolean => {
+    if (!currentUser) return false;
+    if (currentUser.username?.toLowerCase() === 'sudo' || currentUser.is_sudo) return true;
+    return (
+      hasSpecificPermission('manage_permissions') ||
+      hasSpecificPermission('material_anomaly_alerts') ||
+      hasSpecificPermission('material_anomaly_resolve')
+    );
+  };
+
+  const canResolveMaterialAnomalies = (): boolean => {
+    if (!currentUser) return false;
+    if (currentUser.username?.toLowerCase() === 'sudo' || currentUser.is_sudo) return true;
+    return (
+      hasSpecificPermission('manage_permissions') ||
+      hasSpecificPermission('material_anomaly_resolve')
+    );
+  };
+
   const canAccessSettings = (): boolean => {
     // كل مستخدم مسجّل الدخول يمكنه الوصول لشاشة الإعدادات لتخصيص إعدادات الإشعارات والأصوات الشخصية،
     // بينما تبقى جميع التبويبات الإدارية داخل SettingsView محمية بصلاحياتها المخصصة.
@@ -776,6 +798,8 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
     canDelegateTasks,
     canAccessTasksHub,
     canViewModelCostingProfitability,
+    canViewMaterialAnomalies,
+    canResolveMaterialAnomalies,
     currentUserRank,
     visibleRankLevels,
     visibleRankOptions,

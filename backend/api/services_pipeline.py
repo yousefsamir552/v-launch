@@ -656,6 +656,8 @@ DEFAULT_ROLES_SEED = [
             'tasks_automated': True,
             'tasks_delegated': True,
             'tasks_delegate': True,
+            'material_anomaly_alerts': True,
+            'material_anomaly_resolve': True,
         }
     },
     {

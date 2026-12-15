@@ -202,6 +202,10 @@ export interface RolePermissions {
   tasks_automated?: boolean;
   tasks_delegated?: boolean;
   tasks_delegate?: boolean;
+
+  // Material Anomaly & Tampering Monitor (رقابة الخامات والانحرافات)
+  material_anomaly_alerts?: boolean;
+  material_anomaly_resolve?: boolean;
 }
 
 export type NavigationMode = 'sidebar' | 'cards';
@@ -1870,7 +1874,8 @@ export type NotificationStage =
   | 'packaging'
   | 'dest'
   | 'materials'
-  | 'tasks';
+  | 'tasks'
+  | 'material_anomaly';
 
 export interface AppNotification {
   id: string;
@@ -1885,14 +1890,60 @@ export interface AppNotification {
   message: string;
   is_read?: boolean;
   created_at: string;
-  /** يميز تنبيهات خامات التشغيل وتنبيهات قائمة المهام عن تنبيهات مواعيد الاستلام. */
-  kind?: 'delivery' | 'material' | 'task';
-  /** رابط داخلي للانتقال إلى شاشة خامات التشغيل عند الضغط على التنبيه. */
+  /** يميز تنبيهات خامات التشغيل وتنبيهات قائمة المهام ورقابة الخامات عن تنبيهات مواعيد الاستلام. */
+  kind?: 'delivery' | 'material' | 'task' | 'material_anomaly';
+  /** رابط داخلي للانتقال إلى شاشة خامات التشغيل أو رقابة الخامات عند الضغط على التنبيه. */
   link_tab?: string;
   /** مفتاح الصلاحية المطلوبة لرؤية هذا التنبيه (بدونها لا يظهر للمستخدم). */
   permission_key?: string;
   /** موعد انتهاء تأجيل (إخفاء) التنبيه — يبقى مخفياً حتى هذا التوقيت. */
   snoozed_until?: string | null;
+}
+
+export type MaterialAnomalyType =
+  | 'post_cutting_fabric_edit'
+  | 'post_issue_accessory_edit'
+  | 'routing_change_with_materials'
+  | 'manual_stock_adjustment'
+  | 'deleted_model_unrefunded';
+
+export type MaterialAnomalySeverity = 'medium' | 'high' | 'critical';
+export type MaterialAnomalyStatus = 'open' | 'ignored' | 'reverted' | 'corrected';
+
+export interface MaterialAnomalyEventItem {
+  id: number;
+  anomaly_type: MaterialAnomalyType;
+  anomaly_type_label: string;
+  severity: MaterialAnomalySeverity;
+  severity_label: string;
+  status: MaterialAnomalyStatus;
+  status_label: string;
+  model_item_id: number | null;
+  model_code_snapshot: string;
+  model_name_snapshot: string;
+  material_type: 'fabric' | 'accessory' | 'routing';
+  material_id_snapshot: string;
+  material_name_snapshot: string;
+  before_payload: Record<string, any>;
+  after_payload: Record<string, any>;
+  stock_delta: number;
+  actor_name: string;
+  actor_user_id: number | null;
+  occurred_at: string;
+  resolved_by_name: string;
+  resolved_at: string | null;
+  resolution_note: string;
+  corrected_value: number | null;
+  is_revertible: boolean;
+  is_correctable: boolean;
+}
+
+export interface MaterialAnomalyListResponse {
+  results: MaterialAnomalyEventItem[];
+  open_count: number;
+  critical_count: number;
+  resolved_count: number;
+  can_resolve: boolean;
 }
 
 /** مدة تأجيل التنبيه بالساعات (Quick Snooze). */

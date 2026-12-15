@@ -91,6 +91,8 @@ export const Navbar: React.FC<NavbarProps> = ({
     canAccessTasksHub,
     tasksActionableCount,
     tasksAutomatedCount,
+    canViewMaterialAnomalies,
+    materialAnomalyOpenCount,
     canViewModelCostingProfitability,
     canManageHR,
     canAccessHRSection,
@@ -850,6 +852,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         icon: any;
         color: string;
         accent?: 'blue' | 'purple' | 'slate';
+        alertCount?: number;
       }> = [];
       if (canRollbackModelStage()) {
         adminItems.push({
@@ -861,12 +864,14 @@ export const Navbar: React.FC<NavbarProps> = ({
         });
       }
       if (canAccessSettings()) {
+        const anomalyBadge = canViewMaterialAnomalies() ? materialAnomalyOpenCount : 0;
         adminItems.push({
           id: 'settings',
           label: 'الإعدادات',
           icon: Settings,
           color: 'text-slate-600 dark:text-slate-300',
-          accent: 'slate'
+          accent: 'slate',
+          alertCount: anomalyBadge > 0 ? anomalyBadge : undefined
         });
       }
       groups.push({
@@ -886,7 +891,9 @@ export const Navbar: React.FC<NavbarProps> = ({
     canAccessTasksHub,
     sidebarTasksBadgeCount,
     showAutomatedTasksDot,
-    tasksTooltipLabel
+    tasksTooltipLabel,
+    canViewMaterialAnomalies,
+    materialAnomalyOpenCount
   ]);
 
   const userInitial = (currentUser?.real_name || currentUser?.username || 'U')
@@ -1513,6 +1520,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                           <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 rounded-full bg-indigo-600 dark:bg-[#8ab4f8] text-white dark:text-[#131314] text-[9px] font-black tabular-nums flex items-center justify-center ring-2 ring-white dark:ring-[#1e1f20]">
                             {toLatinDigits((item.alertCount || 0) > 99 ? '99+' : item.alertCount || 0)}
                           </span>
+                        ) : item.id === 'settings' ? (
+                          <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 text-white text-[9px] font-black tabular-nums flex items-center justify-center ring-2 ring-white dark:ring-[#1e1f20]">
+                            {toLatinDigits((item.alertCount || 0) > 99 ? '99+' : item.alertCount || 0)}
+                          </span>
                         ) : (
                           <span className="absolute -top-0.5 -end-0.5 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white dark:ring-slate-900" />
                         ))}
@@ -2063,18 +2074,31 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="px-3 py-2.5 border-t border-slate-200/80 dark:border-[#3c4043] bg-slate-50/70 dark:bg-[#1e1f20] shrink-0">
           <div className="flex items-center justify-around gap-1.5 p-1 rounded-2xl bg-white dark:bg-[#28292c] border border-slate-200/80 dark:border-[#3c4043]">
             {canAccessSettings() && (
-              <Tooltip label="الإعدادات" placement="top" className="flex-1 flex">
+              <Tooltip
+                label={
+                  canViewMaterialAnomalies() && materialAnomalyOpenCount > 0
+                    ? `الإعدادات (${toLatinDigits(materialAnomalyOpenCount)} تنبيه رقابة خامات)`
+                    : 'الإعدادات'
+                }
+                placement="top"
+                className="flex-1 flex"
+              >
                 <button
                   type="button"
                   onClick={() => handleNavClick('settings')}
                   aria-label="الإعدادات"
-                  className={`w-full h-9 rounded-xl flex items-center justify-center transition cursor-pointer border ${
+                  className={`relative w-full h-9 rounded-xl flex items-center justify-center transition cursor-pointer border ${
                     isTabActive('settings')
                       ? 'bg-indigo-600 text-white border-transparent shadow-xs dark:bg-[#8ab4f8]/20 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/40 dark:shadow-none'
                       : 'text-slate-600 dark:text-[#e3e3e3] border-transparent hover:bg-slate-100 dark:hover:bg-[#333539]'
                   }`}
                 >
                   <AppIcon iconKey="settings" fallback={Settings} className="w-4 h-4" />
+                  {canViewMaterialAnomalies() && materialAnomalyOpenCount > 0 && (
+                    <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 text-white text-[9px] font-black tabular-nums flex items-center justify-center ring-2 ring-white dark:ring-[#28292c]">
+                      {toLatinDigits(materialAnomalyOpenCount > 99 ? '99+' : materialAnomalyOpenCount)}
+                    </span>
+                  )}
                 </button>
               </Tooltip>
             )}
@@ -2195,7 +2219,16 @@ export const Navbar: React.FC<NavbarProps> = ({
                       key={notif.id}
                       onClick={() => {
                         dismissNotification(notif.id);
-                        if (notif.kind === 'task' || notif.stage === 'tasks') {
+                        if (notif.kind === 'material_anomaly' || notif.stage === 'material_anomaly') {
+                          setCurrentTab('settings');
+                          window.setTimeout(() => {
+                            window.dispatchEvent(
+                              new CustomEvent('joneer:open-settings-tab', {
+                                detail: { tab: 'material_anomalies' }
+                              })
+                            );
+                          }, 50);
+                        } else if (notif.kind === 'task' || notif.stage === 'tasks') {
                           setCurrentTab('tasks');
                         } else if (notif.kind === 'material' || notif.stage === 'materials') {
                           setCurrentTab('packaging_materials');

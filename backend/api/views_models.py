@@ -7,7 +7,9 @@ from .permissions import (
     CanRollbackModelStage,
     can_rollback_model_stage,
     CanAccessModelSecondaryRequirements,
+    can_resolve_material_anomalies,
 )
+from .services_anomaly import record_material_anomaly
 from .services_rollback import build_rollback_preview, execute_model_stage_rollback
 from .services_tasks import (
     ModelStageBlockedError,
@@ -551,8 +553,10 @@ class ModelItemViewSet(BasePermViewSet):
             return
         if action_name == 'issue_accessories':
             raise PermissionDenied('صرف الإكسسوارات مخصص لصلاحية مخزن الإكسسوارات فقط')
-        # فحص واسترداد أرصدة الموديلات المحذوفة متاح لحساب sudo أو مدير النظام.
-        if action_name == 'refund_deleted_inventory' and profile.has_perm('manage_permissions'):
+        # فحص واسترداد أرصدة الموديلات المحذوفة متاح لحساب sudo أو مدير النظام أو من يملك صلاحية تصحيح رقابة الخامات.
+        if action_name == 'refund_deleted_inventory' and (
+            profile.has_perm('manage_permissions') or can_resolve_material_anomalies(profile)
+        ):
             return
         section = self.MODEL_ACTION_SECTIONS.get(action_name)
         if section:
@@ -907,9 +911,10 @@ class ModelItemViewSet(BasePermViewSet):
         """
         profile = getattr(request, 'user_profile', None)
         if not is_sudo_account(profile) and (
-            profile is None or not profile.has_perm('manage_permissions')
+            profile is None
+            or not (profile.has_perm('manage_permissions') or can_resolve_material_anomalies(profile))
         ):
-            raise PermissionDenied('هذا الإجراء متاح لحساب sudo أو مدير النظام فقط')
+            raise PermissionDenied('هذا الإجراء متاح لحساب sudo أو مدير النظام أو مخوّلي رقابة الخامات فقط')
 
         data = request.data or {}
         user_name = (
@@ -993,10 +998,11 @@ class ModelItemViewSet(BasePermViewSet):
 
         plan_changes = []
         stock_adjusted = False
+        pending_anomalies = []
         try:
             with transaction.atomic():
                 model = ModelItem.objects.select_for_update().get(pk=target_model.pk)
-                is_post_cutting = model.status not in DESIGN_STAGES
+                is_post_cutting = (model.status not in DESIGN_STAGES) or model.cutting_records.exists()
 
                 for req_id, qty in req_quantities.items():
                     req_obj = resolve_by_id(ModelRequirement, req_id)
@@ -1004,6 +1010,8 @@ class ModelItemViewSet(BasePermViewSet):
                         old_q = round(float(req_obj.planned_quantity or 0), 3)
                         new_q = round(parse_finite_float(qty, 'كمية القماش', default=0.0, minimum=0.0), 3)
                         if abs(old_q - new_q) > 1e-6:
+                            adj = None
+                            locked_color = None
                             if is_post_cutting and req_obj.color_id:
                                 locked_color = FabricColor.objects.select_for_update().select_related('fabric').get(
                                     pk=req_obj.color_id
@@ -1027,6 +1035,48 @@ class ModelItemViewSet(BasePermViewSet):
                                     })
                             req_obj.planned_quantity = new_q
                             req_obj.save(update_fields=['planned_quantity'])
+                            if is_post_cutting:
+                                fab_name = getattr(locked_color.fabric, 'name', '') if locked_color and locked_color.fabric_id else ''
+                                col_name = getattr(locked_color, 'color_name', '') if locked_color else ''
+                                col_code = getattr(locked_color, 'color_code', '') if locked_color else ''
+                                unit_lbl = adj['unit'] if adj else (getattr(locked_color.fabric, 'unit', 'كجم') if locked_color and locked_color.fabric_id else 'كجم')
+                                old_stk = adj['old_stock'] if adj else (round(float(locked_color.quantity or 0), 3) if locked_color else 0.0)
+                                new_stk = adj['new_stock'] if adj else old_stk
+                                pending_anomalies.append({
+                                    'anomaly_type': 'post_cutting_fabric_edit',
+                                    'severity': 'critical' if abs(new_q - old_q) >= 10 else 'high',
+                                    'model_item': model,
+                                    'material_type': 'fabric',
+                                    'material_id_snapshot': str(req_obj.color_id or req_obj.pk),
+                                    'material_name_snapshot': f"{fab_name} - {col_name or col_code}".strip(' -') or (req_obj.part_name or 'قماش'),
+                                    'before_payload': {
+                                        'target_kind': 'model_requirement',
+                                        'action': 'update',
+                                        'requirement_id': req_obj.pk,
+                                        'color_id': req_obj.color_id,
+                                        'color_code': col_code,
+                                        'color_name': col_name,
+                                        'fabric_name': fab_name,
+                                        'part_name': req_obj.part_name or '',
+                                        'weight_kg': old_q,
+                                        'unit': unit_lbl,
+                                        'warehouse_stock': old_stk,
+                                    },
+                                    'after_payload': {
+                                        'target_kind': 'model_requirement',
+                                        'action': 'update',
+                                        'requirement_id': req_obj.pk,
+                                        'color_id': req_obj.color_id,
+                                        'color_code': col_code,
+                                        'color_name': col_name,
+                                        'fabric_name': fab_name,
+                                        'part_name': req_obj.part_name or '',
+                                        'weight_kg': new_q,
+                                        'unit': unit_lbl,
+                                        'warehouse_stock': new_stk,
+                                    },
+                                    'stock_delta': Decimal(str(new_stk)) - Decimal(str(old_stk)),
+                                })
                             plan_changes.append({
                                 'field': f'req_{req_obj.pk}',
                                 'label': f'كمية قماش ({req_obj.part_name or "متطلب"})',
@@ -1048,6 +1098,7 @@ class ModelItemViewSet(BasePermViewSet):
                                 places=3,
                             )
                             if old_q_dec != new_q_dec:
+                                adj = None
                                 acc_wh = resolve_by_id(Accessory, acc_obj.accessory_id_ref) if acc_obj.accessory_id_ref else None
                                 if acc_wh is not None:
                                     locked_acc = Accessory.objects.select_for_update().get(pk=acc_wh.pk)
@@ -1075,6 +1126,44 @@ class ModelItemViewSet(BasePermViewSet):
                                     acc_obj.is_issued = False
                                     acc_obj.issued_quantity = Decimal('0')
                                 acc_obj.save(update_fields=['planned_quantity', 'issued_quantity', 'is_issued'])
+                                old_stk = adj['old_stock'] if adj else 0.0
+                                new_stk = adj['new_stock'] if adj else 0.0
+                                unit_lbl = adj['unit'] if adj else (acc_obj.unit or 'قطعة')
+                                pending_anomalies.append({
+                                    'anomaly_type': 'post_issue_accessory_edit',
+                                    'severity': 'critical' if abs(new_q_dec - old_q_dec) >= 50 else 'high',
+                                    'model_item': model,
+                                    'material_type': 'accessory',
+                                    'material_id_snapshot': str(acc_obj.accessory_id_ref or acc_obj.pk),
+                                    'material_name_snapshot': acc_obj.accessory_name or acc_obj.accessory_code or 'إكسسوار',
+                                    'before_payload': {
+                                        'target_kind': 'model_accessory',
+                                        'action': 'update',
+                                        'model_accessory_id': acc_obj.pk,
+                                        'accessory_id': acc_obj.accessory_id_ref,
+                                        'accessory_code': acc_obj.accessory_code or '',
+                                        'accessory_name': acc_obj.accessory_name or '',
+                                        'planned_quantity': float(old_q_dec),
+                                        'issued_qty': float(old_q_dec),
+                                        'is_issued': True,
+                                        'unit': unit_lbl,
+                                        'warehouse_stock': old_stk,
+                                    },
+                                    'after_payload': {
+                                        'target_kind': 'model_accessory',
+                                        'action': 'update',
+                                        'model_accessory_id': acc_obj.pk,
+                                        'accessory_id': acc_obj.accessory_id_ref,
+                                        'accessory_code': acc_obj.accessory_code or '',
+                                        'accessory_name': acc_obj.accessory_name or '',
+                                        'planned_quantity': float(new_q_dec),
+                                        'issued_qty': float(new_q_dec) if new_q_dec > 0 else 0.0,
+                                        'is_issued': bool(new_q_dec > 0),
+                                        'unit': unit_lbl,
+                                        'warehouse_stock': new_stk,
+                                    },
+                                    'stock_delta': Decimal(str(new_stk)) - Decimal(str(old_stk)),
+                                })
                                 plan_changes.append({
                                     'field': f'acc_{acc_obj.pk}',
                                     'label': f'كمية إكسسوار مصروف ({acc_obj.accessory_name or acc_obj.accessory_code})',
@@ -1086,6 +1175,42 @@ class ModelItemViewSet(BasePermViewSet):
                             if old_q_dec != new_q_dec:
                                 acc_obj.planned_quantity = new_q_dec
                                 acc_obj.save(update_fields=['planned_quantity'])
+                                if is_post_cutting:
+                                    pending_anomalies.append({
+                                        'anomaly_type': 'post_issue_accessory_edit',
+                                        'severity': 'medium',
+                                        'model_item': model,
+                                        'material_type': 'accessory',
+                                        'material_id_snapshot': str(acc_obj.accessory_id_ref or acc_obj.pk),
+                                        'material_name_snapshot': acc_obj.accessory_name or acc_obj.accessory_code or 'إكسسوار',
+                                        'before_payload': {
+                                            'target_kind': 'model_accessory',
+                                            'action': 'update',
+                                            'model_accessory_id': acc_obj.pk,
+                                            'accessory_id': acc_obj.accessory_id_ref,
+                                            'accessory_code': acc_obj.accessory_code or '',
+                                            'accessory_name': acc_obj.accessory_name or '',
+                                            'planned_quantity': float(old_q_dec),
+                                            'issued_qty': 0.0,
+                                            'is_issued': False,
+                                            'unit': acc_obj.unit or 'قطعة',
+                                            'warehouse_stock': 0.0,
+                                        },
+                                        'after_payload': {
+                                            'target_kind': 'model_accessory',
+                                            'action': 'update',
+                                            'model_accessory_id': acc_obj.pk,
+                                            'accessory_id': acc_obj.accessory_id_ref,
+                                            'accessory_code': acc_obj.accessory_code or '',
+                                            'accessory_name': acc_obj.accessory_name or '',
+                                            'planned_quantity': float(new_q_dec),
+                                            'issued_qty': 0.0,
+                                            'is_issued': False,
+                                            'unit': acc_obj.unit or 'قطعة',
+                                            'warehouse_stock': 0.0,
+                                        },
+                                        'stock_delta': Decimal('0'),
+                                    })
                                 plan_changes.append({
                                     'field': f'acc_{acc_obj.pk}',
                                     'label': f'كمية إكسسوار ({acc_obj.accessory_name or acc_obj.accessory_code})',
@@ -1120,6 +1245,13 @@ class ModelItemViewSet(BasePermViewSet):
                 sync_reserved_quantities()
         except ValueError as exc:
             return Response({'detail': str(exc), 'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        for anom in pending_anomalies:
+            record_material_anomaly(
+                actor_name=user_name,
+                actor_profile=profile,
+                **anom,
+            )
 
         if plan_changes:
             if acc_stock_adjusted and not stock_adjusted:
@@ -3726,6 +3858,39 @@ class ModelItemViewSet(BasePermViewSet):
         except RoutingValidationError as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
+        # رصد تعديل خط السير لموديل عليه خامات مصروفة أو تجاوز التصميم
+        has_materials_issued = (
+            model.status not in DESIGN_STAGES
+            or model.cutting_records.exists()
+            or model.accessories.filter(is_issued=True).exists()
+        )
+        if has_materials_issued:
+            record_material_anomaly(
+                anomaly_type='routing_change_with_materials',
+                severity='high',
+                model_item=model,
+                material_type='routing',
+                material_id_snapshot=str(model.pk),
+                material_name_snapshot=f'خط سير الموديل {model.model_code}',
+                before_payload={
+                    'target_kind': 'routing',
+                    'routing_mode': old_mode,
+                    'groups_count': old_groups_count,
+                    'pieces_count': old_pieces_count,
+                    'status': model.status,
+                },
+                after_payload={
+                    'target_kind': 'routing',
+                    'routing_mode': 'custom',
+                    'groups_count': summary['groups_count'],
+                    'pieces_count': summary['pieces_count'],
+                    'total_steps': summary['total_steps'],
+                    'status': model.status,
+                },
+                stock_delta=Decimal('0'),
+                actor_profile=profile,
+            )
+
         # تحديد قسم سجل التدقيق حصراً من السيرفر ('التصميم') بدون الاعتماد على X-Audit-Section.
         set_audit_meta(
             request,
@@ -3840,11 +4005,13 @@ class ModelRequirementViewSet(BasePermViewSet):
         part_name = (data.get('part_name') or data.get('partName') or '').strip()
         user_name = self._actor_name(request)
         adj = None
+        is_post_cutting = False
         try:
             with transaction.atomic():
                 model = ModelItem.objects.select_for_update().get(pk=target_model.pk)
                 color = FabricColor.objects.select_for_update().select_related('fabric').get(pk=target_color.pk)
-                if model.status not in DESIGN_STAGES and qty > 0:
+                is_post_cutting = (model.status not in DESIGN_STAGES) or model.cutting_records.exists()
+                if is_post_cutting and qty > 0:
                     adj = _apply_post_cutting_requirement_stock_delta(
                         model=model,
                         color_obj=color,
@@ -3867,6 +4034,48 @@ class ModelRequirementViewSet(BasePermViewSet):
         except ValueError as exc:
             return Response({'detail': str(exc), 'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
+        if is_post_cutting and qty > 0:
+            old_stk = adj['old_stock'] if adj else round(float(color.quantity or 0), 3)
+            new_stk = adj['new_stock'] if adj else old_stk
+            unit_lbl = adj['unit'] if adj else (getattr(color.fabric, 'unit', 'كجم') or 'كجم')
+            record_material_anomaly(
+                anomaly_type='post_cutting_fabric_edit',
+                severity='critical' if qty >= 10 else 'high',
+                model_item=model,
+                material_type='fabric',
+                material_id_snapshot=str(color.pk),
+                material_name_snapshot=f"{color.fabric.name} - {color.color_name or color.color_code}",
+                before_payload={
+                    'target_kind': 'model_requirement',
+                    'action': 'create',
+                    'requirement_id': req.pk,
+                    'color_id': color.pk,
+                    'color_code': color.color_code,
+                    'color_name': color.color_name,
+                    'fabric_name': color.fabric.name,
+                    'part_name': part_name,
+                    'weight_kg': 0.0,
+                    'unit': unit_lbl,
+                    'warehouse_stock': old_stk,
+                },
+                after_payload={
+                    'target_kind': 'model_requirement',
+                    'action': 'create',
+                    'requirement_id': req.pk,
+                    'color_id': color.pk,
+                    'color_code': color.color_code,
+                    'color_name': color.color_name,
+                    'fabric_name': color.fabric.name,
+                    'part_name': part_name,
+                    'weight_kg': qty,
+                    'unit': unit_lbl,
+                    'warehouse_stock': new_stk,
+                },
+                stock_delta=Decimal(str(new_stk)) - Decimal(str(old_stk)),
+                actor_name=user_name,
+                actor_profile=getattr(request, 'user_profile', None),
+            )
+
         if adj:
             set_audit_meta(
                 request,
@@ -3887,11 +4096,13 @@ class ModelRequirementViewSet(BasePermViewSet):
         user_name = self._actor_name(request)
         audit_changes = []
         stock_adjusted = False
+        anomaly_info = None
         try:
             with transaction.atomic():
                 req = ModelRequirement.objects.select_for_update().select_related('model', 'color', 'color__fabric').get(pk=target_req.pk)
                 model = ModelItem.objects.select_for_update().get(pk=req.model_id)
                 old_color_pk = req.color_id
+                old_color_obj = req.color
                 old_qty = round(float(req.planned_quantity or 0), 3)
                 old_part = req.part_name or ''
 
@@ -3911,7 +4122,10 @@ class ModelRequirementViewSet(BasePermViewSet):
                 else:
                     new_qty = old_qty
 
-                is_post_cutting = model.status not in DESIGN_STAGES
+                is_post_cutting = (model.status not in DESIGN_STAGES) or model.cutting_records.exists()
+                adj_old = None
+                adj_new = None
+                adj_same = None
                 if is_post_cutting:
                     color_pks = sorted({pk for pk in (old_color_pk, getattr(new_color_obj, 'pk', None)) if pk})
                     locked_colors = {
@@ -3956,7 +4170,7 @@ class ModelRequirementViewSet(BasePermViewSet):
                                     'new': f"{adj_new['new_stock']:g} {adj_new['unit']}",
                                 })
                     elif abs(new_qty - old_qty) > 1e-6 and old_color_pk in locked_colors:
-                        adj = _apply_post_cutting_requirement_stock_delta(
+                        adj_same = _apply_post_cutting_requirement_stock_delta(
                             model=model,
                             color_obj=locked_colors[old_color_pk],
                             delta_qty=new_qty - old_qty,
@@ -3965,13 +4179,13 @@ class ModelRequirementViewSet(BasePermViewSet):
                             new_qty=new_qty,
                             user_name=user_name,
                         )
-                        if adj:
+                        if adj_same:
                             stock_adjusted = True
                             audit_changes.append({
                                 'field': f'stock_{old_color_pk}',
-                                'label': f"رصيد المخزن ({adj['color_label']})",
-                                'old': f"{adj['old_stock']:g} {adj['unit']}",
-                                'new': f"{adj['new_stock']:g} {adj['unit']}",
+                                'label': f"رصيد المخزن ({adj_same['color_label']})",
+                                'old': f"{adj_same['old_stock']:g} {adj_same['unit']}",
+                                'new': f"{adj_same['new_stock']:g} {adj_same['unit']}",
                             })
 
                 if new_color_obj.pk != old_color_pk:
@@ -3987,9 +4201,60 @@ class ModelRequirementViewSet(BasePermViewSet):
                         'old': f'{old_qty:g}',
                         'new': f'{new_qty:g}',
                     })
+                if is_post_cutting and (new_color_obj.pk != old_color_pk or abs(new_qty - old_qty) > 1e-6):
+                    old_stk = adj_same['old_stock'] if adj_same else (adj_old['old_stock'] if adj_old else round(float(old_color_obj.quantity or 0), 3))
+                    new_stk = adj_same['new_stock'] if adj_same else (adj_new['new_stock'] if adj_new else round(float(new_color_obj.quantity or 0), 3))
+                    unit_lbl = (adj_same or adj_new or adj_old or {}).get('unit') or (getattr(new_color_obj.fabric, 'unit', 'كجم') or 'كجم')
+                    net_delta = (
+                        Decimal(str(new_stk)) - Decimal(str(old_stk))
+                        if adj_same
+                        else (Decimal(str(old_qty)) - Decimal(str(new_qty)))
+                    )
+                    anomaly_info = {
+                        'anomaly_type': 'post_cutting_fabric_edit',
+                        'severity': 'critical' if (new_color_obj.pk != old_color_pk or abs(new_qty - old_qty) >= 10) else 'high',
+                        'model_item': model,
+                        'material_type': 'fabric',
+                        'material_id_snapshot': str(new_color_obj.pk),
+                        'material_name_snapshot': f"{new_color_obj.fabric.name} - {new_color_obj.color_name or new_color_obj.color_code}",
+                        'before_payload': {
+                            'target_kind': 'model_requirement',
+                            'action': 'update',
+                            'requirement_id': req.pk,
+                            'color_id': old_color_pk,
+                            'color_code': old_color_obj.color_code,
+                            'color_name': old_color_obj.color_name,
+                            'fabric_name': old_color_obj.fabric.name,
+                            'part_name': old_part,
+                            'weight_kg': old_qty,
+                            'unit': unit_lbl,
+                            'warehouse_stock': old_stk,
+                        },
+                        'after_payload': {
+                            'target_kind': 'model_requirement',
+                            'action': 'update',
+                            'requirement_id': req.pk,
+                            'color_id': new_color_obj.pk,
+                            'color_code': new_color_obj.color_code,
+                            'color_name': new_color_obj.color_name,
+                            'fabric_name': new_color_obj.fabric.name,
+                            'part_name': new_part,
+                            'weight_kg': new_qty,
+                            'unit': unit_lbl,
+                            'warehouse_stock': new_stk,
+                        },
+                        'stock_delta': net_delta,
+                    }
                 sync_reserved_quantities()
         except ValueError as exc:
             return Response({'detail': str(exc), 'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        if anomaly_info:
+            record_material_anomaly(
+                actor_name=user_name,
+                actor_profile=getattr(request, 'user_profile', None),
+                **anomaly_info,
+            )
 
         if stock_adjusted:
             set_audit_meta(
@@ -4009,13 +4274,15 @@ class ModelRequirementViewSet(BasePermViewSet):
         model_code = ''
         old_qty = 0.0
         part_name = ''
+        anomaly_info = None
         with transaction.atomic():
             req = ModelRequirement.objects.select_for_update().select_related('model', 'color', 'color__fabric').get(pk=target_req.pk)
             model = ModelItem.objects.select_for_update().get(pk=req.model_id)
             model_code = model.model_code
             old_qty = round(float(req.planned_quantity or 0), 3)
             part_name = req.part_name or ''
-            if model.status not in DESIGN_STAGES and req.color_id and old_qty > 0:
+            is_post_cutting = (model.status not in DESIGN_STAGES) or model.cutting_records.exists()
+            if is_post_cutting and req.color_id and old_qty > 0:
                 locked_color = FabricColor.objects.select_for_update().select_related('fabric').get(pk=req.color_id)
                 adj = _apply_post_cutting_requirement_stock_delta(
                     model=model,
@@ -4026,8 +4293,49 @@ class ModelRequirementViewSet(BasePermViewSet):
                     new_qty=0.0,
                     user_name=user_name,
                 )
+                anomaly_info = {
+                    'anomaly_type': 'post_cutting_fabric_edit',
+                    'severity': 'critical',
+                    'model_item': model,
+                    'material_type': 'fabric',
+                    'material_id_snapshot': str(locked_color.pk),
+                    'material_name_snapshot': f"{locked_color.fabric.name} - {locked_color.color_name or locked_color.color_code}",
+                    'before_payload': {
+                        'target_kind': 'model_requirement',
+                        'action': 'delete',
+                        'requirement_id': req.pk,
+                        'color_id': locked_color.pk,
+                        'color_code': locked_color.color_code,
+                        'color_name': locked_color.color_name,
+                        'fabric_name': locked_color.fabric.name,
+                        'part_name': part_name,
+                        'weight_kg': old_qty,
+                        'unit': adj['unit'] if adj else 'كجم',
+                        'warehouse_stock': adj['old_stock'] if adj else 0.0,
+                    },
+                    'after_payload': {
+                        'target_kind': 'model_requirement',
+                        'action': 'delete',
+                        'requirement_id': req.pk,
+                        'color_id': locked_color.pk,
+                        'color_code': locked_color.color_code,
+                        'color_name': locked_color.color_name,
+                        'fabric_name': locked_color.fabric.name,
+                        'part_name': part_name,
+                        'weight_kg': 0.0,
+                        'unit': adj['unit'] if adj else 'كجم',
+                        'warehouse_stock': adj['new_stock'] if adj else 0.0,
+                    },
+                    'stock_delta': Decimal(str(adj['new_stock'] - adj['old_stock'])) if adj else Decimal('0'),
+                }
             req.delete()
             sync_reserved_quantities()
+        if anomaly_info:
+            record_material_anomaly(
+                actor_name=user_name,
+                actor_profile=getattr(request, 'user_profile', None),
+                **anomaly_info,
+            )
         if adj:
             set_audit_meta(
                 request,
@@ -4092,6 +4400,44 @@ class ModelAccessoryViewSet(BasePermViewSet):
             source_group_name=str(data.get('source_group_name') or '').strip()[:200],
         )
         sync_reserved_quantities()
+        if (model.status not in DESIGN_STAGES or model.cutting_records.exists()) and planned_qty > 0:
+            record_material_anomaly(
+                anomaly_type='post_issue_accessory_edit',
+                severity='medium',
+                model_item=model,
+                material_type='accessory',
+                material_id_snapshot=str(m_acc.accessory_id_ref or m_acc.pk),
+                material_name_snapshot=m_acc.accessory_name or m_acc.accessory_code or 'إكسسوار',
+                before_payload={
+                    'target_kind': 'model_accessory',
+                    'action': 'create',
+                    'model_accessory_id': m_acc.pk,
+                    'accessory_id': m_acc.accessory_id_ref,
+                    'accessory_code': m_acc.accessory_code or '',
+                    'accessory_name': m_acc.accessory_name or '',
+                    'planned_quantity': 0.0,
+                    'issued_qty': 0.0,
+                    'is_issued': False,
+                    'unit': m_acc.unit or 'قطعة',
+                    'warehouse_stock': 0.0,
+                },
+                after_payload={
+                    'target_kind': 'model_accessory',
+                    'action': 'create',
+                    'model_accessory_id': m_acc.pk,
+                    'accessory_id': m_acc.accessory_id_ref,
+                    'accessory_code': m_acc.accessory_code or '',
+                    'accessory_name': m_acc.accessory_name or '',
+                    'planned_quantity': float(planned_qty),
+                    'issued_qty': 0.0,
+                    'is_issued': False,
+                    'unit': m_acc.unit or 'قطعة',
+                    'warehouse_stock': 0.0,
+                },
+                stock_delta=Decimal('0'),
+                actor_name=self._actor_name(request),
+                actor_profile=getattr(request, 'user_profile', None),
+            )
         return Response(ModelAccessorySerializer(m_acc, context={'request': request}).data, status=status.HTTP_201_CREATED)
 
     def update(self, request, *args, **kwargs):
@@ -4110,13 +4456,17 @@ class ModelAccessoryViewSet(BasePermViewSet):
         acc_display_name = ''
         old_qty_num = 0.0
         new_qty_num = 0.0
+        anomaly_info = None
 
         try:
             with transaction.atomic():
                 m_acc = ModelAccessory.objects.select_for_update().select_related('model').get(pk=target.pk)
                 model = ModelItem.objects.select_for_update().get(pk=m_acc.model_id)
                 model_code = model.model_code
+                was_issued = bool(m_acc.is_issued)
                 old_acc_ref = m_acc.accessory_id_ref
+                old_acc_name = m_acc.accessory_name or ''
+                old_acc_code = m_acc.accessory_code or ''
                 old_planned = to_decimal(m_acc.planned_quantity, Decimal('0'), places=3)
                 old_issued = to_decimal(
                     m_acc.issued_quantity if m_acc.is_issued else m_acc.planned_quantity,
@@ -4156,6 +4506,9 @@ class ModelAccessoryViewSet(BasePermViewSet):
                     or 'إكسسوار'
                 )
 
+                adj_old = None
+                adj_new = None
+                adj_same = None
                 if m_acc.is_issued:
                     old_pk = old_acc_wh.pk if old_acc_wh else None
                     new_pk = new_acc_wh.pk if new_acc_wh else None
@@ -4204,7 +4557,7 @@ class ModelAccessoryViewSet(BasePermViewSet):
                                     'new': f"{adj_new['new_stock']:g} {adj_new['unit']}",
                                 })
                     elif new_planned != old_issued and old_pk in locked_map:
-                        adj = _apply_post_issue_accessory_stock_delta(
+                        adj_same = _apply_post_issue_accessory_stock_delta(
                             model=model,
                             acc_item=locked_map[old_pk],
                             delta_qty=new_planned - old_issued,
@@ -4214,13 +4567,13 @@ class ModelAccessoryViewSet(BasePermViewSet):
                             reason='تعديل إكسسوارات التصميم بعد الصرف',
                             user_name=user_name,
                         )
-                        if adj:
+                        if adj_same:
                             stock_adjusted = True
                             audit_changes.append({
                                 'field': f'acc_stock_{old_pk}',
-                                'label': f"رصيد المخزن ({adj['acc_label']})",
-                                'old': f"{adj['old_stock']:g} {adj['unit']}",
-                                'new': f"{adj['new_stock']:g} {adj['unit']}",
+                                'label': f"رصيد المخزن ({adj_same['acc_label']})",
+                                'old': f"{adj_same['old_stock']:g} {adj_same['unit']}",
+                                'new': f"{adj_same['new_stock']:g} {adj_same['unit']}",
                             })
 
                     m_acc.issued_quantity = new_planned
@@ -4257,9 +4610,61 @@ class ModelAccessoryViewSet(BasePermViewSet):
                         'old': f'{old_qty_num:g} {m_acc.unit}',
                         'new': f'{new_qty_num:g} {m_acc.unit}',
                     })
+                is_post_stage = was_issued or (model.status not in DESIGN_STAGES) or model.cutting_records.exists()
+                if is_post_stage and (old_qty_num != new_qty_num or str(old_acc_ref or '') != str(new_acc_ref or '')):
+                    old_stk = adj_same['old_stock'] if adj_same else (adj_old['old_stock'] if adj_old else 0.0)
+                    new_stk = adj_same['new_stock'] if adj_same else (adj_new['new_stock'] if adj_new else old_stk)
+                    unit_lbl = (adj_same or adj_new or adj_old or {}).get('unit') or (m_acc.unit or 'قطعة')
+                    net_delta = (
+                        Decimal(str(new_stk)) - Decimal(str(old_stk))
+                        if adj_same
+                        else (old_issued - new_planned if was_issued else Decimal('0'))
+                    )
+                    anomaly_info = {
+                        'anomaly_type': 'post_issue_accessory_edit',
+                        'severity': 'critical' if (was_issued and (str(old_acc_ref or '') != str(new_acc_ref or '') or abs(new_qty_num - old_qty_num) >= 50)) else ('high' if was_issued else 'medium'),
+                        'model_item': model,
+                        'material_type': 'accessory',
+                        'material_id_snapshot': str(m_acc.accessory_id_ref or m_acc.pk),
+                        'material_name_snapshot': acc_display_name,
+                        'before_payload': {
+                            'target_kind': 'model_accessory',
+                            'action': 'update',
+                            'model_accessory_id': m_acc.pk,
+                            'accessory_id': old_acc_ref,
+                            'accessory_code': old_acc_code,
+                            'accessory_name': old_acc_name or acc_display_name,
+                            'planned_quantity': float(old_planned),
+                            'issued_qty': float(old_issued) if was_issued else 0.0,
+                            'is_issued': was_issued,
+                            'unit': unit_lbl,
+                            'warehouse_stock': old_stk,
+                        },
+                        'after_payload': {
+                            'target_kind': 'model_accessory',
+                            'action': 'update',
+                            'model_accessory_id': m_acc.pk,
+                            'accessory_id': m_acc.accessory_id_ref,
+                            'accessory_code': m_acc.accessory_code or '',
+                            'accessory_name': m_acc.accessory_name or acc_display_name,
+                            'planned_quantity': float(new_planned),
+                            'issued_qty': float(m_acc.issued_quantity) if m_acc.is_issued else 0.0,
+                            'is_issued': bool(m_acc.is_issued),
+                            'unit': unit_lbl,
+                            'warehouse_stock': new_stk,
+                        },
+                        'stock_delta': net_delta,
+                    }
                 sync_reserved_quantities()
         except ValueError as exc:
             return Response({'detail': str(exc), 'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        if anomaly_info:
+            record_material_anomaly(
+                actor_name=user_name,
+                actor_profile=getattr(request, 'user_profile', None),
+                **anomaly_info,
+            )
 
         if stock_adjusted:
             set_audit_meta(
@@ -4283,6 +4688,7 @@ class ModelAccessoryViewSet(BasePermViewSet):
         acc_name = ''
         refunded_qty = Decimal('0')
         unit_label = 'قطعة'
+        anomaly_info = None
 
         with transaction.atomic():
             m_acc = ModelAccessory.objects.select_for_update().select_related('model').get(pk=target.pk)
@@ -4290,6 +4696,8 @@ class ModelAccessoryViewSet(BasePermViewSet):
             model_code = model.model_code
             acc_name = m_acc.accessory_name or m_acc.accessory_code or 'إكسسوار'
             unit_label = m_acc.unit or 'قطعة'
+            was_issued = bool(m_acc.is_issued)
+            old_planned_dec = to_decimal(m_acc.planned_quantity, Decimal('0'), places=3)
             if m_acc.is_issued:
                 refunded_qty = to_decimal(
                     m_acc.issued_quantity if m_acc.issued_quantity else m_acc.planned_quantity,
@@ -4309,8 +4717,55 @@ class ModelAccessoryViewSet(BasePermViewSet):
                         reason='تعديل إكسسوارات التصميم بعد الصرف (حذف إكسسوار)',
                         user_name=user_name,
                     )
+            if was_issued or model.status not in DESIGN_STAGES or model.cutting_records.exists():
+                old_stk = adj['old_stock'] if adj else 0.0
+                new_stk = adj['new_stock'] if adj else 0.0
+                anomaly_info = {
+                    'anomaly_type': 'post_issue_accessory_edit',
+                    'severity': 'critical' if was_issued else 'high',
+                    'model_item': model,
+                    'material_type': 'accessory',
+                    'material_id_snapshot': str(m_acc.accessory_id_ref or m_acc.pk),
+                    'material_name_snapshot': acc_name,
+                    'before_payload': {
+                        'target_kind': 'model_accessory',
+                        'action': 'delete',
+                        'model_accessory_id': m_acc.pk,
+                        'accessory_id': m_acc.accessory_id_ref,
+                        'accessory_code': m_acc.accessory_code or '',
+                        'accessory_name': acc_name,
+                        'target_type': m_acc.target_type or 'shirt',
+                        'piece_consumption': float(to_decimal(m_acc.piece_consumption, Decimal('1'), places=3)),
+                        'planned_quantity': float(old_planned_dec),
+                        'issued_qty': float(refunded_qty) if was_issued else 0.0,
+                        'is_issued': was_issued,
+                        'unit': adj['unit'] if adj else unit_label,
+                        'warehouse_stock': old_stk,
+                    },
+                    'after_payload': {
+                        'target_kind': 'model_accessory',
+                        'action': 'delete',
+                        'model_accessory_id': m_acc.pk,
+                        'accessory_id': m_acc.accessory_id_ref,
+                        'accessory_code': m_acc.accessory_code or '',
+                        'accessory_name': acc_name,
+                        'planned_quantity': 0.0,
+                        'issued_qty': 0.0,
+                        'is_issued': False,
+                        'unit': adj['unit'] if adj else unit_label,
+                        'warehouse_stock': new_stk,
+                    },
+                    'stock_delta': Decimal(str(new_stk)) - Decimal(str(old_stk)),
+                }
             m_acc.delete()
             sync_reserved_quantities()
+
+        if anomaly_info:
+            record_material_anomaly(
+                actor_name=user_name,
+                actor_profile=getattr(request, 'user_profile', None),
+                **anomaly_info,
+            )
 
         if adj:
             set_audit_meta(

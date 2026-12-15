@@ -457,3 +457,137 @@ PART_STAGE_TO_STATUS = {
 }
 
 
+# ---------------------------------------------------------------------------
+# Material Anomaly & Tampering Monitor (رقابة الخامات والانحرافات)
+# ---------------------------------------------------------------------------
+ANOMALY_TYPE_POST_CUTTING_FABRIC = 'post_cutting_fabric_edit'
+ANOMALY_TYPE_POST_ISSUE_ACCESSORY = 'post_issue_accessory_edit'
+ANOMALY_TYPE_ROUTING_WITH_MATERIALS = 'routing_change_with_materials'
+ANOMALY_TYPE_MANUAL_STOCK_ADJUSTMENT = 'manual_stock_adjustment'
+ANOMALY_TYPE_DELETED_MODEL_UNREFUNDED = 'deleted_model_unrefunded'
+
+MATERIAL_ANOMALY_TYPE_CHOICES = [
+    (ANOMALY_TYPE_POST_CUTTING_FABRIC, 'تعديل قماش بعد القص'),
+    (ANOMALY_TYPE_POST_ISSUE_ACCESSORY, 'تعديل إكسسوارات بعد الصرف/القص'),
+    (ANOMALY_TYPE_ROUTING_WITH_MATERIALS, 'تعديل خط السير لموديل عليه خامات مصروفة'),
+    (ANOMALY_TYPE_MANUAL_STOCK_ADJUSTMENT, 'تعديل يدوي مباشر لرصيد المخزن'),
+    (ANOMALY_TYPE_DELETED_MODEL_UNREFUNDED, 'موديل محذوف بأرصدة غير مستردة'),
+]
+MATERIAL_ANOMALY_TYPE_LABELS = dict(MATERIAL_ANOMALY_TYPE_CHOICES)
+
+MATERIAL_ANOMALY_SEVERITY_CHOICES = [
+    ('medium', 'متوسط'),
+    ('high', 'مرتفع'),
+    ('critical', 'حرج'),
+]
+MATERIAL_ANOMALY_SEVERITY_LABELS = dict(MATERIAL_ANOMALY_SEVERITY_CHOICES)
+
+MATERIAL_ANOMALY_STATUS_CHOICES = [
+    ('open', 'مفتوح'),
+    ('ignored', 'معتمد / متجاهل'),
+    ('reverted', 'تم التراجع'),
+    ('corrected', 'تم التصحيح يدوياً'),
+]
+MATERIAL_ANOMALY_STATUS_LABELS = dict(MATERIAL_ANOMALY_STATUS_CHOICES)
+
+MATERIAL_ANOMALY_MATERIAL_TYPE_CHOICES = [
+    ('fabric', 'قماش'),
+    ('accessory', 'إكسسوار'),
+    ('routing', 'خط السير'),
+]
+
+
+class MaterialAnomalyEvent(models.Model):
+    """سجل أحداث رقابة الخامات والانحرافات والتعديلات الحساسة بعد المراحل أو التعديلات اليدوية للمخزن."""
+
+    anomaly_type = models.CharField(
+        max_length=50,
+        choices=MATERIAL_ANOMALY_TYPE_CHOICES,
+        db_index=True,
+        verbose_name='نوع الانحراف',
+    )
+    severity = models.CharField(
+        max_length=20,
+        choices=MATERIAL_ANOMALY_SEVERITY_CHOICES,
+        default='high',
+        db_index=True,
+        verbose_name='درجة الخطورة',
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=MATERIAL_ANOMALY_STATUS_CHOICES,
+        default='open',
+        db_index=True,
+        verbose_name='حالة المعالجة',
+    )
+    model_item = models.ForeignKey(
+        'api.ModelItem',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='material_anomalies',
+        verbose_name='الموديل',
+    )
+    model_code_snapshot = models.CharField(
+        max_length=120,
+        blank=True,
+        default='',
+        db_index=True,
+        verbose_name='كود الموديل (لقطة)',
+    )
+    model_name_snapshot = models.CharField(
+        max_length=200,
+        blank=True,
+        default='',
+        verbose_name='اسم/نوع الموديل (لقطة)',
+    )
+    material_type = models.CharField(
+        max_length=20,
+        choices=MATERIAL_ANOMALY_MATERIAL_TYPE_CHOICES,
+        default='fabric',
+        db_index=True,
+        verbose_name='نوع الخامة',
+    )
+    material_id_snapshot = models.CharField(
+        max_length=120,
+        blank=True,
+        default='',
+        verbose_name='معرف الخامة (لقطة)',
+    )
+    material_name_snapshot = models.CharField(
+        max_length=255,
+        blank=True,
+        default='',
+        verbose_name='اسم الخامة (لقطة)',
+    )
+    before_payload = models.JSONField(default=dict, blank=True, verbose_name='لقطة قبل التعديل')
+    after_payload = models.JSONField(default=dict, blank=True, verbose_name='لقطة بعد التعديل')
+    stock_delta = models.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        default=Decimal('0'),
+        verbose_name='صافي الأثر على رصيد المخزن',
+    )
+    actor_name = models.CharField(max_length=200, blank=True, default='', verbose_name='المنفذ')
+    actor_user_id = models.IntegerField(null=True, blank=True, db_index=True, verbose_name='معرف المستخدم المنفذ')
+    occurred_at = models.DateTimeField(auto_now_add=True, db_index=True, verbose_name='وقت الحدث')
+    resolved_by_name = models.CharField(max_length=200, blank=True, default='', verbose_name='تمت المعالجة بواسطة')
+    resolved_at = models.DateTimeField(null=True, blank=True, verbose_name='وقت المعالجة')
+    resolution_note = models.TextField(blank=True, default='', verbose_name='ملاحظة المعالجة')
+    corrected_value = models.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        null=True,
+        blank=True,
+        verbose_name='القيمة المصححة يدوياً',
+    )
+
+    class Meta:
+        ordering = ['-occurred_at', '-id']
+        verbose_name = 'حدث رقابة خامات'
+        verbose_name_plural = 'أحداث رقابة الخامات والانحرافات'
+
+    def __str__(self):
+        return f'[{self.severity}] {self.anomaly_type} — {self.model_code_snapshot or self.material_name_snapshot}'
+
+

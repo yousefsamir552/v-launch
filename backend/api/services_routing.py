@@ -2321,6 +2321,66 @@ def convert_legacy_model_to_dynamic_routing(
             request._audit_already_logged = True
 
     refreshed = ModelItem.objects.get(pk=locked_model.pk)
+    # رصد تعديل/تحويل خط السير لموديل عليه خامات مصروفة أو بقيت فروقات غير مستردة
+    try:
+        from .services_anomaly import record_material_anomaly
+        if clean_mode == 'preserve_and_place' and progress.get('has_consumed_materials'):
+            record_material_anomaly(
+                anomaly_type='routing_change_with_materials',
+                severity='high',
+                model_item=refreshed,
+                material_type='routing',
+                material_id_snapshot=str(refreshed.pk),
+                material_name_snapshot=f'تحويل خط سير الموديل {refreshed.model_code} مع إبقاء الخامات',
+                before_payload={
+                    'target_kind': 'routing',
+                    'routing_mode': old_mode,
+                    'conversion_mode': clean_mode,
+                    'consumed_summary': progress.get('consumed_summary') or {},
+                },
+                after_payload={
+                    'target_kind': 'routing',
+                    'routing_mode': 'custom',
+                    'conversion_mode': clean_mode,
+                    'placements': placement_summary,
+                },
+                stock_delta=Decimal('0'),
+                actor_name=performed_by,
+                actor_profile=profile,
+            )
+        elif clean_mode == 'reset_and_refund' and progress.get('has_consumed_materials'):
+            # تحقق مما إذا كانت هناك فروقات خامات غير مستردة بعد التحويل
+            post_progress = inspect_model_routing_progress(refreshed)
+            rem_summary = post_progress.get('consumed_summary') or {}
+            rem_fab = Decimal(str(rem_summary.get('fabric_net_kg') or 0))
+            rem_acc = Decimal(str(rem_summary.get('accessories_net_qty') or 0))
+            if rem_fab > 0 or rem_acc > 0:
+                record_material_anomaly(
+                    anomaly_type='routing_change_with_materials',
+                    severity='critical',
+                    model_item=refreshed,
+                    material_type='routing',
+                    material_id_snapshot=str(refreshed.pk),
+                    material_name_snapshot=f'فروقات خامات غير مستردة بعد تصفير خط سير {refreshed.model_code}',
+                    before_payload={
+                        'target_kind': 'routing',
+                        'routing_mode': old_mode,
+                        'conversion_mode': clean_mode,
+                        'consumed_summary': progress.get('consumed_summary') or {},
+                    },
+                    after_payload={
+                        'target_kind': 'routing',
+                        'routing_mode': 'custom',
+                        'conversion_mode': clean_mode,
+                        'remaining_unrefunded': rem_summary,
+                    },
+                    stock_delta=-(rem_fab + rem_acc),
+                    actor_name=performed_by,
+                    actor_profile=profile,
+                )
+    except Exception:
+        pass
+
     result = serialize_model_routing(refreshed)
     result['conversion_mode'] = clean_mode
     if refund_summary is not None:

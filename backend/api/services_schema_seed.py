@@ -1240,6 +1240,45 @@ def ensure_schema_columns():
                     'ON api_dismissednotificationkey (notification_key);'
                 )
                 table_names.append('api_dismissednotificationkey')
+
+            if 'api_materialanomalyevent' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_materialanomalyevent (
+                        id {pk_def},
+                        anomaly_type varchar(50) NOT NULL,
+                        severity varchar(20) NOT NULL DEFAULT 'high',
+                        status varchar(20) NOT NULL DEFAULT 'open',
+                        model_item_id {fk_type} NULL REFERENCES api_modelitem(id) ON DELETE SET NULL,
+                        model_code_snapshot varchar(120) NOT NULL DEFAULT '',
+                        model_name_snapshot varchar(200) NOT NULL DEFAULT '',
+                        material_type varchar(20) NOT NULL DEFAULT 'fabric',
+                        material_id_snapshot varchar(120) NOT NULL DEFAULT '',
+                        material_name_snapshot varchar(255) NOT NULL DEFAULT '',
+                        before_payload {json_col_type} NOT NULL DEFAULT {json_dict_default},
+                        after_payload {json_col_type} NOT NULL DEFAULT {json_dict_default},
+                        stock_delta numeric(12,3) NOT NULL DEFAULT 0.000,
+                        actor_name varchar(200) NOT NULL DEFAULT '',
+                        actor_user_id integer NULL,
+                        occurred_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        resolved_by_name varchar(200) NOT NULL DEFAULT '',
+                        resolved_at {dt_type} NULL,
+                        resolution_note text NOT NULL DEFAULT '',
+                        corrected_value numeric(12,3) NULL
+                    );
+                ''')
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_materialanomalyevent_status_idx '
+                    'ON api_materialanomalyevent (status);'
+                )
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_materialanomalyevent_type_idx '
+                    'ON api_materialanomalyevent (anomaly_type);'
+                )
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_materialanomalyevent_occurred_idx '
+                    'ON api_materialanomalyevent (occurred_at);'
+                )
+                table_names.append('api_materialanomalyevent')
         # Only mark as done after a fully successful pass so transient failures retry.
         _SCHEMA_ENSURED = True
     except Exception:
@@ -1647,6 +1686,7 @@ NOTIFICATION_STAGE_PERMISSION = {
     'accounting': 'accounting',
     'executive': 'executive_dashboard',
     'tasks': 'tasks',
+    'material_anomaly': 'material_anomaly_alerts',
 }
 
 
@@ -1680,10 +1720,13 @@ def _profile_has_notification_permission(profile, permission_key: str, stage: st
         can_access_dozens_packing,
         can_access_executive_dashboard,
         can_access_finished_goods_warehouse,
+        can_view_material_anomalies,
         user_has_accounting_access,
         user_has_hr_access,
     )
 
+    if key in ('material_anomaly', 'material_anomaly_alerts', 'material_anomaly_resolve'):
+        return can_view_material_anomalies(profile)
     if key == 'tasks':
         return can_access_any_tasks(profile)
     if key == 'hr':
