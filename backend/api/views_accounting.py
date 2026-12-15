@@ -44,6 +44,7 @@ from .views_common import (
     CustomerSerializer,
     FactoryBrand,
     FinishedGoodsStock,
+    GlobalSettings,
     INVOICE_START_NUMBER,
     Invoice,
     InvoiceItem,
@@ -870,6 +871,10 @@ class InvoiceViewSet(BasePermViewSet):
                 model_pks.add(model_obj.pk)
 
             with transaction.atomic():
+                # قفل الإعدادات والعميل لضمان التسلسل الذري للترقيم حتى لو كان جدول الفواتير فارغاً تماماً
+                GlobalSettings.objects.select_for_update(of=('self',)).get(pk=GlobalSettings.get_solo().pk)
+                Customer.objects.select_for_update(of=('self',)).get(pk=customer.pk)
+
                 # قفل صفوف مخزن الإنتاج التام بترتيب ثابت بدون LEFT OUTER JOIN على factory
                 # لتجنّب NotSupportedError (FOR UPDATE على outer join) في PostgreSQL.
                 locked_stocks = {
@@ -958,7 +963,7 @@ class InvoiceViewSet(BasePermViewSet):
 
                 # توليد رقم الفاتورة التسلسلي داخل المعاملة الذرية (يبدأ من 1001 بدون تكرار)
                 latest_invoice = (
-                    Invoice.objects.select_for_update()
+                    Invoice.objects.select_for_update(of=('self',))
                     .order_by('-invoice_number')
                     .first()
                 )
@@ -1065,7 +1070,7 @@ class InvoiceViewSet(BasePermViewSet):
                 if qty_by_model:
                     locked_stocks = {
                         s.model_id: s
-                        for s in FinishedGoodsStock.objects.select_for_update()
+                        for s in FinishedGoodsStock.objects.select_for_update(of=('self',))
                         .filter(model_id__in=sorted(qty_by_model.keys()))
                         .order_by('pk')
                     }
@@ -1231,9 +1236,13 @@ class CustomerPaymentViewSet(BasePermViewSet):
             notes = str(data.get('notes') or '').strip()
 
             with transaction.atomic():
+                # قفل الإعدادات والعميل لضمان التسلسل الذري للترقيم حتى لو كان جدول الدفعات فارغاً تماماً
+                GlobalSettings.objects.select_for_update(of=('self',)).get(pk=GlobalSettings.get_solo().pk)
+                Customer.objects.select_for_update(of=('self',)).get(pk=customer.pk)
+
                 # ترقيم تسلسلي ذري للدفعات بدءاً من 5001 (بدون أي joins على select_for_update)
                 latest_pay = (
-                    CustomerPayment.objects.select_for_update()
+                    CustomerPayment.objects.select_for_update(of=('self',))
                     .order_by('-payment_number')
                     .first()
                 )
@@ -1627,8 +1636,9 @@ class SalesReturnInvoiceViewSet(BasePermViewSet):
                 models_by_pk[model_obj.pk] = model_obj
 
             with transaction.atomic():
-                # 1. قفل صف العميل لمنع أي سباق متزامن على نفس العميل (بدون joins)
-                Customer.objects.select_for_update().get(pk=customer.pk)
+                # 1. قفل الإعدادات وصف العميل لمنع أي سباق متزامن أو تضارب ترقيم عند فراغ الجدول
+                GlobalSettings.objects.select_for_update(of=('self',)).get(pk=GlobalSettings.get_solo().pk)
+                Customer.objects.select_for_update(of=('self',)).get(pk=customer.pk)
 
                 # 2. قفل صفوف مخزن الإنتاج التام بترتيب ثابت بدون LEFT OUTER JOIN على علاقات nullable
                 locked_stocks = {
@@ -1647,6 +1657,7 @@ class SalesReturnInvoiceViewSet(BasePermViewSet):
                 total_pieces = 0
                 inferred_factory = factory_override
                 inferred_discount_pct = None
+                first_model_code = None
 
                 for row in parsed_rows:
                     m_pk = row['model_pk']
@@ -1686,15 +1697,29 @@ class SalesReturnInvoiceViewSet(BasePermViewSet):
                     latest_item = m_stats['latest_invoice_item']
                     latest_inv = latest_item.invoice
 
-                    if inferred_discount_pct is None:
-                        inferred_discount_pct = _quantize_money(
-                            Decimal(
-                                str(
-                                    latest_inv.discount_percentage
-                                    if latest_inv.discount_percentage is not None
-                                    else (customer.discount_percentage or Decimal('0.00'))
-                                )
+                    item_disc_pct = _quantize_money(
+                        Decimal(
+                            str(
+                                latest_inv.discount_percentage
+                                if latest_inv.discount_percentage is not None
+                                else (customer.discount_percentage or Decimal('0.00'))
                             )
+                        )
+                    )
+                    if inferred_discount_pct is None:
+                        inferred_discount_pct = item_disc_pct
+                        first_model_code = model_obj.model_code
+                    elif item_disc_pct != inferred_discount_pct and discount_override is None:
+                        return Response(
+                            {
+                                'detail': (
+                                    f"لا يمكن دمج أصناف مباعة بنسب خصم مختلفة في فاتورة مرتجع واحدة: "
+                                    f"الموديل ({first_model_code}) بخصم {float(inferred_discount_pct):g}% "
+                                    f"والموديل ({model_obj.model_code}) بخصم {float(item_disc_pct):g}% "
+                                    f"— يرجى إصدار فاتورة مرتجع مستقلة لكل نسبة خصم."
+                                )
+                            },
+                            status=status.HTTP_400_BAD_REQUEST,
                         )
 
                     if inferred_factory is None:
@@ -1754,7 +1779,7 @@ class SalesReturnInvoiceViewSet(BasePermViewSet):
 
                 # 4. توليد رقم فاتورة المرتجع التسلسلي ذرياً بدءاً من 2001 (بدون joins)
                 latest_return = (
-                    SalesReturnInvoice.objects.select_for_update()
+                    SalesReturnInvoice.objects.select_for_update(of=('self',))
                     .order_by('-return_number')
                     .first()
                 )

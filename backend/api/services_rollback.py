@@ -11,7 +11,7 @@
 """
 
 from collections import defaultdict
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import transaction
 from django.db.models import Q, Sum
@@ -19,11 +19,20 @@ from django.utils import timezone
 
 from .audit_utils import log_action, _jsonable
 from .models import (
+    Accessory,
+    AccessoryTransaction,
     AssemblyStageRecord,
+    CuttingFabricDisposition,
     CuttingRecord,
+    DozenProductionLog,
+    DozenProductionRun,
     FabricColor,
     FabricTransaction,
+    FinishedGoodsStock,
     FinishingRecord,
+    Invoice,
+    InvoiceItem,
+    ModelAccessory,
     ModelItem,
     ModelStageRollbackLog,
     ModelTimeline,
@@ -45,6 +54,7 @@ from .services_pipeline import (
     get_part_stages,
     normalize_part_key,
     recompute_model_part_totals,
+    sync_reserved_quantities,
 )
 
 
@@ -182,7 +192,7 @@ def _reset_custom_routing_pieces_for_rollback(model: ModelItem, target_stage: st
     from .services_routing import ROUTING_STAGE_LABELS
 
     locked_pieces = list(
-        ModelRoutingPiece.objects.select_for_update()
+        ModelRoutingPiece.objects.select_for_update(of=('self',))
         .filter(model_item=model)
         .order_by('sort_order', 'id')
     )
@@ -230,11 +240,44 @@ def _reset_custom_routing_pieces_for_rollback(model: ModelItem, target_stage: st
     return entries
 
 
+def _get_model_active_sales_info(model: ModelItem) -> dict:
+    """
+    يفحص وجود مبيعات نشطة للموديل (عبر FinishedGoodsStock.total_sold_pieces > 0
+    أو بنود فواتير نشطة InvoiceItem على Invoice.status == 'active') لمنع التراجع
+    عن موديل تم بيع قطع منه فعلياً.
+    """
+    fg = FinishedGoodsStock.objects.filter(model=model).only('total_sold_pieces', 'total_received_pieces').first()
+    sold_from_stock = int(getattr(fg, 'total_sold_pieces', 0) or 0) if fg else 0
+    active_inv_qs = InvoiceItem.objects.filter(model_item=model, invoice__status=Invoice.STATUS_ACTIVE)
+    active_inv_count = active_inv_qs.values('invoice_id').distinct().count()
+    sold_from_invoices = int(active_inv_qs.aggregate(t=Sum('quantity_pieces'))['t'] or 0)
+    sold_pieces_count = max(sold_from_stock, sold_from_invoices)
+    has_active_sales = (sold_from_stock > 0) or (active_inv_count > 0)
+    blocked_reason = ''
+    if has_active_sales:
+        inv_part = f' في {active_inv_count} فاتورة نشطة' if active_inv_count else ''
+        blocked_reason = (
+            f'لا يمكن التراجع عن مراحل الموديل ({model.model_code}) لأنه تم بيع '
+            f'({sold_pieces_count}) قطعة منه{inv_part}. '
+            f'يرجى إلغاء فواتير المبيعات النشطة أو إرجاع الكميات المباعة أولاً.'
+        )
+    return {
+        'has_active_sales': has_active_sales,
+        'sold_pieces_count': sold_pieces_count,
+        'active_invoices_count': active_inv_count,
+        'blocked_reason': blocked_reason,
+    }
+
+
 def resolve_model_current_stage(model: ModelItem) -> str:
     """تحديد المرحلة الفعلية الحالية للموديل بدقة من حالته وسجلاته وpart_stages وقطع خط السير."""
     raw_status = (model.status or '').strip()
     raw_part_stages = model.part_stages if isinstance(model.part_stages, dict) else {}
     is_custom = (getattr(model, 'routing_mode', None) or 'legacy') == 'custom'
+
+    dozen_run = DozenProductionRun.objects.filter(model=model).only('completed_at').first()
+    fg_stock = FinishedGoodsStock.objects.filter(model=model).only('total_received_pieces').first()
+    has_fg_received = bool(fg_stock is not None and int(fg_stock.total_received_pieces or 0) > 0)
 
     has_any_prod_record = (
         model.cutting_records.exists()
@@ -243,6 +286,8 @@ def resolve_model_current_stage(model: ModelItem) -> str:
         or model.sewing_dispatches.exists()
         or model.finishing_records.exists()
         or model.assembly_stage_records.exists()
+        or dozen_run is not None
+        or has_fg_received
     )
 
     candidates = []
@@ -272,6 +317,14 @@ def resolve_model_current_stage(model: ModelItem) -> str:
             candidates.append(st)
 
     # ترقية حسب السجلات الفعلية الموجودة لو كانت متقدمة عن الحالة المخزنة
+    if dozen_run is not None:
+        if dozen_run.completed_at is not None:
+            candidates.append('completed')
+        else:
+            candidates.append('dest')
+    elif has_fg_received:
+        candidates.append('completed')
+
     if model.assembly_stage_records.filter(stage='dest', actual_exit_date__isnull=False).exists():
         candidates.append('completed')
     elif model.assembly_stage_records.filter(stage='packaging', actual_exit_date__isnull=False).exists():
@@ -289,18 +342,19 @@ def resolve_model_current_stage(model: ModelItem) -> str:
 
 
 def _estimate_fabric_refunds(model: ModelItem) -> list:
-    """حساب القماش الصافي المنصرف للموديل (deduct - add - defect) القابل للاسترداد عند الرجوع للتصميم."""
+    """حساب القماش الصافي المنصرف للموديل (deduct - add - defect) القابل للاسترداد بدقة 0.001 عند الرجوع للتصميم."""
     model_code = (model.model_code or '').strip()
     txn_filter = Q(model=model)
     if model_code:
         txn_filter = txn_filter | Q(model__isnull=True, model_code_ref__iexact=model_code)
 
-    fabric_net = defaultdict(float)
+    q3 = Decimal('0.001')
+    fabric_net = defaultdict(lambda: Decimal('0.000'))
     for txn in FabricTransaction.objects.filter(txn_filter).values('color_id', 'operation', 'amount'):
         cid = txn['color_id']
         if cid is None:
             continue
-        amt = float(txn['amount'] or 0)
+        amt = Decimal(str(txn['amount'] or 0)).quantize(q3, rounding=ROUND_HALF_UP)
         if txn['operation'] == 'deduct':
             fabric_net[cid] += amt
         elif txn['operation'] in ('add', 'defect'):
@@ -308,8 +362,8 @@ def _estimate_fabric_refunds(model: ModelItem) -> list:
 
     results = []
     for cid, raw_net in fabric_net.items():
-        net = round(float(raw_net), 2)
-        if net <= 0:
+        net_dec = raw_net.quantize(q3, rounding=ROUND_HALF_UP)
+        if net_dec <= Decimal('0'):
             continue
         col = FabricColor.objects.select_related('fabric').filter(pk=cid).first()
         if not col:
@@ -320,25 +374,64 @@ def _estimate_fabric_refunds(model: ModelItem) -> list:
             'color_code': col.color_code or '',
             'color_name': col.color_name or '',
             'fabric_name': col.fabric.name if col.fabric else '',
-            'quantity': net,
+            'quantity': float(net_dec),
             'unit': col.fabric.unit if col.fabric else '',
         })
     return results
 
 
-def _estimate_packaging_refunds(model: ModelItem) -> list:
-    """حساب خامات التشغيل/التغليف الصافية المنصرفة للموديل القابلة للاسترداد."""
+def _estimate_accessory_refunds(model: ModelItem) -> list:
+    """حساب الإكسسوارات الصافية المنصرفة للموديل (deduct - add) القابلة للاسترداد بدقة 0.001 عند الرجوع للتصميم."""
     model_code = (model.model_code or '').strip()
     txn_filter = Q(model=model)
     if model_code:
         txn_filter = txn_filter | Q(model__isnull=True, model_code_ref__iexact=model_code)
 
-    pack_net = defaultdict(float)
+    q3 = Decimal('0.001')
+    acc_net = defaultdict(lambda: Decimal('0.000'))
+    for txn in AccessoryTransaction.objects.filter(txn_filter).values('accessory_id', 'operation', 'amount'):
+        aid = txn['accessory_id']
+        if aid is None:
+            continue
+        amt = Decimal(str(txn['amount'] or 0)).quantize(q3, rounding=ROUND_HALF_UP)
+        if txn['operation'] == 'deduct':
+            acc_net[aid] += amt
+        elif txn['operation'] == 'add':
+            acc_net[aid] -= amt
+
+    results = []
+    for aid, raw_net in acc_net.items():
+        net_dec = raw_net.quantize(q3, rounding=ROUND_HALF_UP)
+        if net_dec <= Decimal('0'):
+            continue
+        item = Accessory.objects.filter(pk=aid).first()
+        if not item:
+            continue
+        results.append({
+            'accessory_pk': item.pk,
+            'accessory_id': get_ext_id(item),
+            'accessory_code': item.code or '',
+            'accessory_name': item.name or '',
+            'quantity': float(net_dec),
+            'unit': item.unit or 'قطعة',
+        })
+    return results
+
+
+def _estimate_packaging_refunds(model: ModelItem) -> list:
+    """حساب خامات التشغيل/التغليف الصافية المنصرفة للموديل القابلة للاسترداد بدقة 0.001."""
+    model_code = (model.model_code or '').strip()
+    txn_filter = Q(model=model)
+    if model_code:
+        txn_filter = txn_filter | Q(model__isnull=True, model_code_ref__iexact=model_code)
+
+    q3 = Decimal('0.001')
+    pack_net = defaultdict(lambda: Decimal('0.000'))
     for txn in PackagingMaterialTransaction.objects.filter(txn_filter).values('size_rule_id', 'operation', 'amount'):
         sr_id = txn['size_rule_id']
         if sr_id is None:
             continue
-        amt = float(txn['amount'] or 0)
+        amt = Decimal(str(txn['amount'] or 0)).quantize(q3, rounding=ROUND_HALF_UP)
         if txn['operation'] == 'deduct':
             pack_net[sr_id] += amt
         elif txn['operation'] == 'add':
@@ -346,17 +439,17 @@ def _estimate_packaging_refunds(model: ModelItem) -> list:
 
     results = []
     for sr_id, raw_net in pack_net.items():
-        net = round(float(raw_net), 3)
-        if net <= 0:
+        net_dec = raw_net.quantize(q3, rounding=ROUND_HALF_UP)
+        if net_dec <= Decimal('0'):
             continue
         sr = PackagingMaterialSizeRule.objects.select_related('rule').filter(pk=sr_id).first()
         if not sr:
             continue
         results.append({
             'size_rule_pk': sr.pk,
-            'material_name': sr.rule.name if sr.rule else '',
-            'size_label': sr.size_label or '',
-            'quantity': net,
+            'material_name': (sr.rule.name or sr.rule.label) if sr.rule else '',
+            'size_label': sr.size_group_name or '',
+            'quantity': float(net_dec),
             'unit': sr.rule.unit if sr.rule else '',
         })
     return results
@@ -367,6 +460,11 @@ def _collect_impact_querysets(model: ModelItem, target_stage: str) -> dict:
     t_idx = _stage_idx(target_stage)
 
     cutting_qs = model.cutting_records.prefetch_related('color_layers').all() if t_idx < _stage_idx('cutting') else CuttingRecord.objects.none()
+    dispositions_qs = (
+        CuttingFabricDisposition.objects.select_related('fabric_color', 'fabric_color__fabric').filter(model=model)
+        if t_idx < _stage_idx('cutting')
+        else CuttingFabricDisposition.objects.none()
+    )
 
     qc_stages_to_delete = []
     if t_idx < _stage_idx('qc_before_print'):
@@ -391,6 +489,12 @@ def _collect_impact_querysets(model: ModelItem, target_stage: str) -> dict:
         asm_stages_to_delete.append('dest')
     assembly_qs = model.assembly_stage_records.filter(stage__in=asm_stages_to_delete) if asm_stages_to_delete else AssemblyStageRecord.objects.none()
 
+    dozen_runs_qs = (
+        DozenProductionRun.objects.prefetch_related('logs').filter(model=model)
+        if t_idx <= _stage_idx('dest')
+        else DozenProductionRun.objects.none()
+    )
+
     eval_stages_to_delete = []
     if t_idx <= _stage_idx('printing'):
         eval_stages_to_delete.append('printing')
@@ -408,6 +512,7 @@ def _collect_impact_querysets(model: ModelItem, target_stage: str) -> dict:
 
     return {
         'cutting_records': cutting_qs,
+        'fabric_dispositions': dispositions_qs,
         'qc_records': qc_qs,
         'qc_stages': qc_stages_to_delete,
         'print_dispatches': print_qs,
@@ -415,15 +520,20 @@ def _collect_impact_querysets(model: ModelItem, target_stage: str) -> dict:
         'finishing_records': finishing_qs,
         'assembly_stage_records': assembly_qs,
         'assembly_stages': asm_stages_to_delete,
+        'dozen_runs': dozen_runs_qs,
         'packaging_requirements': packaging_req_qs,
         'workshop_evaluations': eval_qs,
         'will_refund_fabric': t_idx < _stage_idx('cutting'),
+        'will_refund_accessories': t_idx < _stage_idx('cutting'),
         'will_refund_packaging_materials': t_idx <= _stage_idx('packaging'),
+        'will_reverse_finished_goods': t_idx <= _stage_idx('dest'),
     }
 
 
 def _summarize_impact_from_dict(model: ModelItem, impact: dict) -> dict:
     cutting_cnt = impact['cutting_records'].count()
+    dispositions_qs = impact.get('fabric_dispositions')
+    dispositions_cnt = dispositions_qs.count() if dispositions_qs is not None else 0
     qc_before_cnt = impact['qc_records'].filter(stage='before_print').count()
     qc_after_print_cnt = impact['qc_records'].filter(stage='after_print').count()
     qc_after_sewing_cnt = impact['qc_records'].filter(stage='after_sewing').count()
@@ -431,19 +541,29 @@ def _summarize_impact_from_dict(model: ModelItem, impact: dict) -> dict:
     sewing_cnt = impact['sewing_dispatches'].count()
     finishing_cnt = impact['finishing_records'].count()
     assembly_cnt = impact['assembly_stage_records'].count()
+    dozen_runs_qs = impact.get('dozen_runs')
+    dozen_runs_cnt = dozen_runs_qs.count() if dozen_runs_qs is not None else 0
+    dozen_logs_cnt = (
+        DozenProductionLog.objects.filter(run__in=dozen_runs_qs).count()
+        if dozen_runs_cnt
+        else 0
+    )
     pack_req_cnt = impact['packaging_requirements'].count()
     eval_cnt = impact['workshop_evaluations'].count()
 
     fabric_refunds = _estimate_fabric_refunds(model) if impact['will_refund_fabric'] else []
+    accessory_refunds = _estimate_accessory_refunds(model) if impact.get('will_refund_accessories') else []
     pack_refunds = _estimate_packaging_refunds(model) if impact['will_refund_packaging_materials'] else []
 
     total_records = (
-        cutting_cnt + qc_before_cnt + qc_after_print_cnt + qc_after_sewing_cnt
-        + print_cnt + sewing_cnt + finishing_cnt + assembly_cnt + pack_req_cnt + eval_cnt
+        cutting_cnt + dispositions_cnt + qc_before_cnt + qc_after_print_cnt + qc_after_sewing_cnt
+        + print_cnt + sewing_cnt + finishing_cnt + assembly_cnt + dozen_runs_cnt + pack_req_cnt + eval_cnt
     )
     items = []
     if cutting_cnt:
         items.append({'key': 'cutting_records', 'label': 'سجلات القص والفرشات', 'count': cutting_cnt})
+    if dispositions_cnt:
+        items.append({'key': 'fabric_dispositions', 'label': 'إقفالات متبقي قماش القص', 'count': dispositions_cnt})
     if qc_before_cnt:
         items.append({'key': 'qc_before_print', 'label': 'سجلات العد قبل الطباعة', 'count': qc_before_cnt})
     if print_cnt:
@@ -458,6 +578,8 @@ def _summarize_impact_from_dict(model: ModelItem, impact: dict) -> dict:
         items.append({'key': 'finishing_records', 'label': 'سجلات التشطيب', 'count': finishing_cnt})
     if assembly_cnt:
         items.append({'key': 'assembly_stage_records', 'label': 'سجلات الأسمبلي (مكواة / تعبئة / دَست)', 'count': assembly_cnt})
+    if dozen_runs_cnt:
+        items.append({'key': 'dozen_runs', 'label': 'تشغيلات ودفعات الدَست', 'count': dozen_runs_cnt})
     if pack_req_cnt:
         items.append({'key': 'packaging_requirements', 'label': 'متطلبات التغليف', 'count': pack_req_cnt})
     if eval_cnt:
@@ -468,6 +590,7 @@ def _summarize_impact_from_dict(model: ModelItem, impact: dict) -> dict:
         'items': items,
         'counts': {
             'cutting_records': cutting_cnt,
+            'fabric_dispositions': dispositions_cnt,
             'qc_before_print': qc_before_cnt,
             'print_dispatches': print_cnt,
             'qc_after_print': qc_after_print_cnt,
@@ -475,10 +598,13 @@ def _summarize_impact_from_dict(model: ModelItem, impact: dict) -> dict:
             'qc_after_sewing': qc_after_sewing_cnt,
             'finishing_records': finishing_cnt,
             'assembly_stage_records': assembly_cnt,
+            'dozen_runs': dozen_runs_cnt,
+            'dozen_logs': dozen_logs_cnt,
             'packaging_requirements': pack_req_cnt,
             'workshop_evaluations': eval_cnt,
         },
         'fabric_refunds': fabric_refunds,
+        'accessory_refunds': accessory_refunds,
         'packaging_material_refunds': pack_refunds,
     }
 
@@ -600,6 +726,7 @@ def _collect_custom_piece_impact_querysets(model: ModelItem, piece, steps: list,
 
     return {
         'cutting_records': CuttingRecord.objects.none(),
+        'fabric_dispositions': CuttingFabricDisposition.objects.none(),
         'qc_records': qc_qs,
         'qc_stages': list({pair[0] for pair in qc_stage_cycle_pairs}),
         'print_dispatches': print_qs,
@@ -607,10 +734,13 @@ def _collect_custom_piece_impact_querysets(model: ModelItem, piece, steps: list,
         'finishing_records': FinishingRecord.objects.none(),
         'assembly_stage_records': AssemblyStageRecord.objects.none(),
         'assembly_stages': [],
+        'dozen_runs': DozenProductionRun.objects.none(),
         'packaging_requirements': PackagingRequirement.objects.none(),
         'workshop_evaluations': WorkshopEvaluation.objects.none(),
         'will_refund_fabric': False,
+        'will_refund_accessories': False,
         'will_refund_packaging_materials': False,
+        'will_reverse_finished_goods': False,
     }
 
 
@@ -673,6 +803,7 @@ def _collect_legacy_part_impact_querysets(model: ModelItem, part_key: str, targe
 
     return {
         'cutting_records': CuttingRecord.objects.none(),
+        'fabric_dispositions': CuttingFabricDisposition.objects.none(),
         'qc_records': qc_qs,
         'qc_stages': qc_stages_to_delete,
         'print_dispatches': print_qs,
@@ -680,10 +811,13 @@ def _collect_legacy_part_impact_querysets(model: ModelItem, part_key: str, targe
         'finishing_records': finishing_qs,
         'assembly_stage_records': assembly_qs,
         'assembly_stages': ['ironing'] if t_idx <= _stage_idx('ironing') else [],
+        'dozen_runs': DozenProductionRun.objects.none(),
         'packaging_requirements': PackagingRequirement.objects.none(),
         'workshop_evaluations': WorkshopEvaluation.objects.none(),
         'will_refund_fabric': False,
+        'will_refund_accessories': False,
         'will_refund_packaging_materials': False,
+        'will_reverse_finished_goods': False,
     }
 
 
@@ -885,6 +1019,7 @@ def build_rollback_preview(model: ModelItem) -> dict:
     """معاينة شاملة قبل تنفيذ التراجع عن مرحلة موديل."""
     current_stage = resolve_model_current_stage(model)
     cur_idx = _stage_idx(current_stage)
+    sales_info = _get_model_active_sales_info(model)
 
     timeline = []
     for idx, st in enumerate(ROLLBACK_STAGE_ORDER):
@@ -907,12 +1042,14 @@ def build_rollback_preview(model: ModelItem) -> dict:
         steps_back = cur_idx - idx
         info = _stage_record_summary(model, st)
         impact_summary = _summarize_impact(model, st)
+        target_blocked = sales_info['blocked_reason'] if (sales_info['has_active_sales'] and st != 'completed') else ''
         available_targets.append({
             'stage': st,
             'label': ROLLBACK_STAGE_LABELS.get(st, st),
             'steps_back': steps_back,
             'existing_records_count': info['count'],
             'existing_summary': info['summary'],
+            'blocked_reason': target_blocked,
             'impact': impact_summary,
         })
 
@@ -927,6 +1064,8 @@ def build_rollback_preview(model: ModelItem) -> dict:
         'routing_pieces': _snapshot_custom_routing_pieces(model),
         'supports_piece_rollback': len(rollbackable_pieces) > 0,
         'rollbackable_pieces': rollbackable_pieces,
+        'has_active_sales': sales_info['has_active_sales'],
+        'sold_pieces_count': sales_info['sold_pieces_count'],
         'current_status': model.status,
         'current_stage': current_stage,
         'current_stage_label': ROLLBACK_STAGE_LABELS.get(current_stage, current_stage),
@@ -1086,6 +1225,41 @@ def _serialize_model_records_snapshot(model: ModelItem, impact: dict) -> dict:
         for rec in impact['workshop_evaluations']
     ]
 
+    dispositions_list = [
+        {
+            'id': str(rec.pk),
+            'fabric_color_id': get_ext_id(rec.fabric_color) if rec.fabric_color_id else '',
+            'color_code': rec.fabric_color.color_code if rec.fabric_color_id else '',
+            'disposition_type': rec.disposition_type,
+            'weight_kg': float(rec.weight_kg or 0),
+            'note': rec.note or '',
+            'created_by': rec.created_by or '',
+            'created_at': rec.created_at.isoformat() if rec.created_at else '',
+        }
+        for rec in (impact.get('fabric_dispositions') or [])
+    ]
+
+    dozen_runs_list = []
+    for run in (impact.get('dozen_runs') or []):
+        logs = [
+            {
+                'id': get_ext_id(lg),
+                'dozens_count': int(lg.dozens_count or 0),
+                'extra_pieces': int(lg.extra_pieces or 0),
+                'total_pieces': int(lg.total_pieces or 0),
+                'recorded_at': lg.recorded_at.isoformat() if lg.recorded_at else '',
+                'notes': lg.notes or '',
+            }
+            for lg in run.logs.all()
+        ]
+        dozen_runs_list.append({
+            'id': get_ext_id(run),
+            'actual_pieces': int(run.actual_pieces or 0),
+            'is_temporarily_shelved': bool(run.is_temporarily_shelved),
+            'completed_at': run.completed_at.isoformat() if run.completed_at else '',
+            'logs': logs,
+        })
+
     routing_pieces_before = _snapshot_custom_routing_pieces(model)
 
     return {
@@ -1110,47 +1284,53 @@ def _serialize_model_records_snapshot(model: ModelItem, impact: dict) -> dict:
         'routing_pieces_before': routing_pieces_before,
         'counts_summary': {
             'cutting_records': len(cutting_list),
+            'fabric_dispositions': len(dispositions_list),
             'qc_records': len(qc_list),
             'print_dispatches': len(print_list),
             'sewing_dispatches': len(sewing_list),
             'finishing_records': len(finishing_list),
             'assembly_stage_records': len(assembly_list),
+            'dozen_runs': len(dozen_runs_list),
             'packaging_requirements': len(pack_req_list),
             'workshop_evaluations': len(eval_list),
         },
         'cutting_records': cutting_list,
+        'fabric_dispositions': dispositions_list,
         'qc_records': qc_list,
         'print_dispatches': print_list,
         'sewing_dispatches': sewing_list,
         'finishing_records': finishing_list,
         'assembly_stage_records': assembly_list,
+        'dozen_runs': dozen_runs_list,
         'packaging_requirements': pack_req_list,
         'workshop_evaluations': eval_list,
     }
 
 
 def _refund_fabric_for_rollback(model: ModelItem, performed_by: str) -> list:
-    """عكس استهلاك القماش المخصوم بأمان (Idempotent) عند التراجع عن القص إلى التصميم."""
+    """عكس استهلاك القماش المخصوم بأمان (Idempotent) بدقة Decimal('0.001') عند التراجع عن القص إلى التصميم."""
     now_str = timezone.localtime(timezone.now()).strftime('%Y-%m-%d %H:%M')
     note = f"استرداد تلقائي للقماش بسبب التراجع عن القص للموديل {model.model_code}"
     if performed_by:
         note += f" بواسطة {performed_by}"
 
+    q3 = Decimal('0.001')
     estimates = _estimate_fabric_refunds(model)
     refunded = []
-    for item in estimates:
-        net = round(float(item['quantity']), 2)
-        if net <= 0:
+    for item in sorted(estimates, key=lambda r: r['color_pk']):
+        net_dec = Decimal(str(item['quantity'])).quantize(q3, rounding=ROUND_HALF_UP)
+        if net_dec <= Decimal('0'):
             continue
         col = (
-            FabricColor.objects.select_for_update()
+            FabricColor.objects.select_for_update(of=('self',))
             .select_related('fabric')
             .filter(pk=item['color_pk'])
             .first()
         )
         if not col:
             continue
-        col.quantity = round(float(col.quantity or 0) + net, 2)
+        cur_dec = Decimal(str(col.quantity or 0)).quantize(q3, rounding=ROUND_HALF_UP)
+        col.quantity = float((cur_dec + net_dec).quantize(q3, rounding=ROUND_HALF_UP))
         col.save(update_fields=['quantity'])
 
         FabricTransaction.objects.create(
@@ -1160,7 +1340,7 @@ def _refund_fabric_for_rollback(model: ModelItem, performed_by: str) -> list:
             model_code_ref=model.model_code,
             notes=note,
             operation='add',
-            amount=net,
+            amount=float(net_dec),
             timestamp=now_str,
             unit_price_snapshot=col.price_per_unit or 0,
             supplier=_resolve_refund_supplier(col.fabric),
@@ -1170,34 +1350,98 @@ def _refund_fabric_for_rollback(model: ModelItem, performed_by: str) -> list:
             'color_code': item['color_code'],
             'color_name': item['color_name'],
             'fabric_name': item['fabric_name'],
-            'quantity': net,
+            'quantity': float(net_dec),
             'unit': item['unit'],
         })
     return refunded
 
 
+def _refund_accessories_for_rollback(model: ModelItem, performed_by: str) -> list:
+    """عكس استهلاك الإكسسوارات المصروفة فعلياً بأمان (Idempotent) بدقة Decimal('0.001') وإعادة حالة الصرف عند الرجوع للتصميم."""
+    now_str = timezone.localtime(timezone.now()).strftime('%Y-%m-%d %H:%M')
+    note = f"استرداد تلقائي للإكسسوارات بسبب التراجع إلى التصميم للموديل {model.model_code}"
+    if performed_by:
+        note += f" بواسطة {performed_by}"
+
+    q3 = Decimal('0.001')
+    estimates = _estimate_accessory_refunds(model)
+    refunded = []
+    for item in sorted(estimates, key=lambda r: r['accessory_pk']):
+        net_dec = Decimal(str(item['quantity'])).quantize(q3, rounding=ROUND_HALF_UP)
+        if net_dec <= Decimal('0'):
+            continue
+        acc = Accessory.objects.select_for_update(of=('self',)).filter(pk=item['accessory_pk']).first()
+        if not acc:
+            continue
+        cur_dec = Decimal(str(acc.current_stock or 0)).quantize(q3, rounding=ROUND_HALF_UP)
+        acc.current_stock = (cur_dec + net_dec).quantize(q3, rounding=ROUND_HALF_UP)
+        acc.save(update_fields=['current_stock'])
+
+        AccessoryTransaction.objects.create(
+            accessory=acc,
+            accessory_code=acc.code or '',
+            accessory_name=acc.name or '',
+            operation='add',
+            amount=net_dec,
+            model=model,
+            model_code_ref=model.model_code,
+            notes=note,
+            timestamp=now_str,
+            unit_price_snapshot=acc.price_per_unit or Decimal('0.00'),
+            supplier=_resolve_refund_supplier(acc),
+        )
+        refunded.append({
+            'accessory_id': item['accessory_id'],
+            'accessory_code': item['accessory_code'],
+            'accessory_name': item['accessory_name'],
+            'quantity': float(net_dec),
+            'unit': item['unit'],
+        })
+
+    reset_any = False
+    for m_acc in (
+        ModelAccessory.objects.select_for_update(of=('self',))
+        .filter(model=model, is_issued=True)
+        .order_by('pk')
+    ):
+        m_acc.is_issued = False
+        m_acc.issued_quantity = Decimal('0')
+        m_acc.issued_to = ''
+        m_acc.issued_at = ''
+        m_acc.issued_by = ''
+        m_acc.save(update_fields=['is_issued', 'issued_quantity', 'issued_to', 'issued_at', 'issued_by'])
+        reset_any = True
+
+    if reset_any:
+        sync_reserved_quantities()
+
+    return refunded
+
+
 def _refund_packaging_materials_for_rollback(model: ModelItem, performed_by: str) -> list:
-    """عكس استهلاك خامات التغليف المنصرفة بأمان عند التراجع لما قبل التعبئة."""
+    """عكس استهلاك خامات التغليف المنصرفة بأمان بدقة Decimal('0.001') عند التراجع لما قبل التعبئة."""
     now_str = timezone.localtime(timezone.now()).strftime('%Y-%m-%d %H:%M')
     note = f"استرداد تلقائي لخامات التغليف بسبب التراجع للموديل {model.model_code}"
     if performed_by:
         note += f" بواسطة {performed_by}"
 
+    q3 = Decimal('0.001')
     estimates = _estimate_packaging_refunds(model)
     refunded = []
-    for item in estimates:
-        net = round(float(item['quantity']), 3)
-        if net <= 0:
+    for item in sorted(estimates, key=lambda r: r['size_rule_pk']):
+        net_dec = Decimal(str(item['quantity'])).quantize(q3, rounding=ROUND_HALF_UP)
+        if net_dec <= Decimal('0'):
             continue
         sr = (
-            PackagingMaterialSizeRule.objects.select_for_update()
+            PackagingMaterialSizeRule.objects.select_for_update(of=('self',))
             .select_related('rule')
             .filter(pk=item['size_rule_pk'])
             .first()
         )
         if not sr:
             continue
-        sr.current_stock = round(float(sr.current_stock or 0) + net, 3)
+        cur_dec = Decimal(str(sr.current_stock or 0)).quantize(q3, rounding=ROUND_HALF_UP)
+        sr.current_stock = float((cur_dec + net_dec).quantize(q3, rounding=ROUND_HALF_UP))
         sr.save(update_fields=['current_stock', 'updated_at'])
 
         PackagingMaterialTransaction.objects.create(
@@ -1205,15 +1449,15 @@ def _refund_packaging_materials_for_rollback(model: ModelItem, performed_by: str
             model=model,
             model_code_ref=model.model_code,
             operation='add',
-            amount=net,
-            pieces_count=0,
+            amount=float(net_dec),
+            price_per_unit=sr.price_per_unit or Decimal('0.00'),
             notes=note,
             timestamp=now_str,
         )
         refunded.append({
             'material_name': item['material_name'],
             'size_label': item['size_label'],
-            'quantity': net,
+            'quantity': float(net_dec),
             'unit': item['unit'],
         })
     return refunded
@@ -1328,12 +1572,12 @@ def _execute_custom_piece_rollback(
     performed_by = _resolve_performed_by(profile)
 
     with transaction.atomic():
-        locked_model = ModelItem.objects.select_for_update().get(pk=model.pk)
+        locked_model = ModelItem.objects.select_for_update(of=('self',)).get(pk=model.pk)
         if (getattr(locked_model, 'routing_mode', None) or 'legacy') != 'custom':
             raise ValueError('التراجع عبر routing_piece_id متاح فقط للموديلات ذات خط السير الديناميكي.')
 
         try:
-            locked_piece = ModelRoutingPiece.objects.select_for_update().get(
+            locked_piece = ModelRoutingPiece.objects.select_for_update(of=('self',)).get(
                 pk=piece_pk,
                 model_item=locked_model,
             )
@@ -1538,7 +1782,7 @@ def _execute_legacy_part_rollback(
     performed_by = _resolve_performed_by(profile)
 
     with transaction.atomic():
-        locked_model = ModelItem.objects.select_for_update().get(pk=model.pk)
+        locked_model = ModelItem.objects.select_for_update(of=('self',)).get(pk=model.pk)
         parts = get_model_parts(locked_model)
         if part_key not in parts:
             raise ValueError(
@@ -1725,7 +1969,7 @@ def execute_model_stage_rollback(
     performed_by = _resolve_performed_by(profile)
 
     with transaction.atomic():
-        locked_model = ModelItem.objects.select_for_update().get(pk=model.pk)
+        locked_model = ModelItem.objects.select_for_update(of=('self',)).get(pk=model.pk)
         from_stage = resolve_model_current_stage(locked_model)
         from_idx = _stage_idx(from_stage)
         target_idx = _stage_idx(target_stage)
@@ -1736,21 +1980,59 @@ def execute_model_stage_rollback(
                 f'لأنها ليست سابقة للمرحلة الحالية «{ROLLBACK_STAGE_LABELS.get(from_stage, from_stage)}».'
             )
 
+        # حماية صارمة: منع التراجع لموديل تم بيع قطع منه على فواتير نشطة
+        if target_stage != 'completed':
+            sales_info = _get_model_active_sales_info(locked_model)
+            if sales_info['has_active_sales']:
+                raise ValueError(sales_info['blocked_reason'])
+
         impact = _collect_impact_querysets(locked_model, target_stage)
         snapshot = _serialize_model_records_snapshot(locked_model, impact)
         snapshot['scope'] = 'model'
         snapshot['target_scope_label'] = 'الموديل بالكامل'
 
-        # عكس استهلاك القماش وخامات التغليف بأمان قبل حذف السجلات
+        # عكس استهلاك القماش والإكسسوارات وخامات التغليف بأمان قبل حذف السجلات
         fabric_refunds = []
         if impact['will_refund_fabric']:
             fabric_refunds = _refund_fabric_for_rollback(locked_model, performed_by)
+        accessory_refunds = []
+        if impact.get('will_refund_accessories'):
+            accessory_refunds = _refund_accessories_for_rollback(locked_model, performed_by)
         packaging_refunds = []
         if impact['will_refund_packaging_materials']:
             packaging_refunds = _refund_packaging_materials_for_rollback(locked_model, performed_by)
 
+        # عكس ذري لـ DozenProductionRun و FinishedGoodsStock عند التراجع لـ dest أو ما قبلها
+        finished_goods_reversal = None
+        if impact.get('will_reverse_finished_goods'):
+            fg = FinishedGoodsStock.objects.select_for_update(of=('self',)).filter(model=locked_model).first()
+            d_run = DozenProductionRun.objects.select_for_update(of=('self',)).filter(model=locked_model).first()
+            if fg is not None and int(fg.total_sold_pieces or 0) > 0:
+                raise ValueError(_get_model_active_sales_info(locked_model)['blocked_reason'])
+            logged_pieces = 0
+            if d_run is not None:
+                logged_pieces = int(
+                    DozenProductionLog.objects.filter(run=d_run).aggregate(t=Sum('total_pieces'))['t'] or 0
+                )
+            if fg is not None:
+                old_received = int(fg.total_received_pieces or 0)
+                new_received = max(0, old_received - logged_pieces) if logged_pieces > 0 else 0
+                if old_received != new_received:
+                    fg.total_received_pieces = new_received
+                    fg.save(update_fields=['total_received_pieces', 'updated_at'])
+                finished_goods_reversal = {
+                    'previous_received_pieces': old_received,
+                    'reversed_logged_pieces': logged_pieces,
+                    'new_received_pieces': new_received,
+                }
+            if d_run is not None:
+                d_run.delete()
+
         snapshot['fabric_refunds'] = fabric_refunds
+        snapshot['accessory_refunds'] = accessory_refunds
         snapshot['packaging_material_refunds'] = packaging_refunds
+        if finished_goods_reversal is not None:
+            snapshot['finished_goods_reversal'] = finished_goods_reversal
 
         # مسح السجلات التشغيلية للمراحل اللاحقة فقط (مع الاحتفاظ بتعريفات خط السير الديناميكي)
         impact['workshop_evaluations'].delete()
@@ -1760,6 +2042,8 @@ def execute_model_stage_rollback(
         impact['sewing_dispatches'].delete()
         impact['print_dispatches'].delete()
         impact['qc_records'].delete()
+        if impact.get('fabric_dispositions') is not None:
+            impact['fabric_dispositions'].delete()
         impact['cutting_records'].delete()
 
         # إعادة ضبط current_step_index لقطع خط السير الديناميكي بدقة دون حذف التعريفات

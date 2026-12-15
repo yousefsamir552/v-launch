@@ -1,4 +1,5 @@
 from collections import defaultdict
+from decimal import ROUND_HALF_UP
 from .views_common import *
 from .views_common import _truthy_permission_keys, _accessory_price_snapshot, _safe_actor_user
 from .services_pipeline import refund_model_consumed_inventory
@@ -1112,9 +1113,18 @@ class ModelItemViewSet(BasePermViewSet):
                 })
             sync_reserved_quantities()
 
-        total_fab_qty = round(sum(m['fabric_total_quantity'] for m in refunded_models), 2)
-        total_acc_qty = round(sum(m['accessories_total_quantity'] for m in refunded_models), 2)
-        total_pack_qty = round(sum(m.get('packaging_total_quantity', 0) for m in refunded_models), 3)
+        total_fab_qty = float(
+            sum((to_dec(m['fabric_total_quantity'], Decimal('0'), places=3) for m in refunded_models), Decimal('0'))
+            .quantize(Decimal('0.001'), rounding=ROUND_HALF_UP)
+        )
+        total_acc_qty = float(
+            sum((to_dec(m['accessories_total_quantity'], Decimal('0'), places=3) for m in refunded_models), Decimal('0'))
+            .quantize(Decimal('0.001'), rounding=ROUND_HALF_UP)
+        )
+        total_pack_qty = float(
+            sum((to_dec(m.get('packaging_total_quantity', 0), Decimal('0'), places=3) for m in refunded_models), Decimal('0'))
+            .quantize(Decimal('0.001'), rounding=ROUND_HALF_UP)
+        )
         set_audit_meta(
             request,
             section='الإعدادات',
@@ -1536,7 +1546,7 @@ class ModelItemViewSet(BasePermViewSet):
 
         with transaction.atomic():
             # قفل سجل الموديل داخل المعاملة لمنع أي صرف مزدوج متزامن.
-            model = ModelItem.objects.select_for_update().get(pk=target_model.pk)
+            model = ModelItem.objects.select_for_update(of=('self',)).get(pk=target_model.pk)
             if model.status not in ('مرحلة التصميم', 'تصميم'):
                 return Response(
                     {
@@ -1552,9 +1562,10 @@ class ModelItemViewSet(BasePermViewSet):
                 for req_id, qty in req_quantities.items():
                     req_obj = resolve_by_id(ModelRequirement, req_id)
                     if req_obj and req_obj.model_id == model.id:
-                        req_obj.planned_quantity = parse_finite_float(
+                        parsed_req = parse_finite_float(
                             qty, 'كمية القماش المطلوبة', default=0.0, minimum=0.0
                         )
+                        req_obj.planned_quantity = float(to_dec(parsed_req, Decimal('0'), places=3))
                         req_obj.save()
                 for acc_id, qty in acc_quantities.items():
                     acc_obj = resolve_by_id(ModelAccessory, acc_id)
@@ -1570,23 +1581,25 @@ class ModelItemViewSet(BasePermViewSet):
             reqs = list(model.requirements.select_related('color', 'color__fabric').all())
             needed_by_color = {}
             for req in reqs:
-                if float(req.planned_quantity or 0) > 0 and req.color_id:
-                    needed_by_color[req.color_id] = round(
-                        needed_by_color.get(req.color_id, 0.0) + float(req.planned_quantity or 0),
-                        2,
+                req_qty_dec = to_dec(req.planned_quantity, Decimal('0'), places=3)
+                if req_qty_dec > Decimal('0') and req.color_id:
+                    needed_by_color[req.color_id] = to_dec(
+                        needed_by_color.get(req.color_id, Decimal('0')) + req_qty_dec,
+                        Decimal('0'),
+                        places=3,
                     )
 
             # قفل كل ألوان القماش المطلوبة والتحقق من كفاية الرصيد قبل خصم أي لون.
             locked_colors = {}
             shortages = []
             for color_pk in sorted(needed_by_color.keys()):
-                col = FabricColor.objects.select_for_update().select_related('fabric').get(pk=color_pk)
+                col = FabricColor.objects.select_for_update(of=('self',)).select_related('fabric').get(pk=color_pk)
                 locked_colors[color_pk] = col
                 need = needed_by_color[color_pk]
-                avail = round(float(col.quantity or 0), 2)
-                if avail + 1e-6 < need:
+                avail = to_dec(col.quantity, Decimal('0'), places=3)
+                if avail < need:
                     shortages.append(
-                        f"{col.fabric.name} ({col.color_code}): المتوفر {avail:g} والمطلوب {need:g}"
+                        f"{col.fabric.name} ({col.color_code}): المتوفر {fmt_dec(avail)} والمطلوب {fmt_dec(need)}"
                     )
             if shortages:
                 return Response(
@@ -1597,10 +1610,13 @@ class ModelItemViewSet(BasePermViewSet):
                 )
 
             for req in reqs:
-                if float(req.planned_quantity or 0) > 0 and req.color_id in locked_colors:
+                req_qty_dec = to_dec(req.planned_quantity, Decimal('0'), places=3)
+                if req_qty_dec > Decimal('0') and req.color_id in locked_colors:
                     col = locked_colors[req.color_id]
-                    col.quantity = max(0.0, round(float(col.quantity or 0) - float(req.planned_quantity), 2))
-                    col.reserved_quantity = max(0.0, round(float(col.reserved_quantity or 0) - float(req.planned_quantity), 2))
+                    col_qty_dec = to_dec(col.quantity, Decimal('0'), places=3)
+                    col_res_dec = to_dec(col.reserved_quantity, Decimal('0'), places=3)
+                    col.quantity = float(max(Decimal('0'), to_dec(col_qty_dec - req_qty_dec, Decimal('0'), places=3)))
+                    col.reserved_quantity = float(max(Decimal('0'), to_dec(col_res_dec - req_qty_dec, Decimal('0'), places=3)))
                     col.save()
                     if not req.unit_price_snapshot:
                         # التقاط السعر التاريخي للمتطلب إن لم يُلتقط وقت الربط.
@@ -1613,7 +1629,7 @@ class ModelItemViewSet(BasePermViewSet):
                         model_code_ref=model.model_code,
                         notes=f"صرف خامات للقص - قطعة: {req.part_name}",
                         operation='deduct',
-                        amount=req.planned_quantity,
+                        amount=float(req_qty_dec),
                         timestamp=now_str,
                         # سعر الوحدة التاريخي وقت الصرف (يُستخدم في قسم الحسابات لاحقاً).
                         unit_price_snapshot=col.price_per_unit or 0,
@@ -1628,7 +1644,7 @@ class ModelItemViewSet(BasePermViewSet):
                         'part_name': req.part_name,
                         'fabric_name': col.fabric.name,
                         'color_code': col.color_code,
-                        'planned_quantity': req.planned_quantity,
+                        'planned_quantity': float(req_qty_dec),
                         'unit': col.fabric.unit,
                     })
 
@@ -5271,8 +5287,8 @@ class ModelAccessoryViewSet(BasePermViewSet):
 
         try:
             with transaction.atomic():
-                m_acc = ModelAccessory.objects.select_for_update().select_related('model').get(pk=target.pk)
-                model = ModelItem.objects.select_for_update().get(pk=m_acc.model_id)
+                m_acc = ModelAccessory.objects.select_for_update(of=('self',)).select_related('model').get(pk=target.pk)
+                model = ModelItem.objects.select_for_update(of=('self',)).get(pk=m_acc.model_id)
                 model_code = model.model_code
                 was_issued = bool(m_acc.is_issued)
                 old_acc_ref = m_acc.accessory_id_ref
@@ -5502,8 +5518,8 @@ class ModelAccessoryViewSet(BasePermViewSet):
         anomaly_info = None
 
         with transaction.atomic():
-            m_acc = ModelAccessory.objects.select_for_update().select_related('model').get(pk=target.pk)
-            model = ModelItem.objects.select_for_update().get(pk=m_acc.model_id)
+            m_acc = ModelAccessory.objects.select_for_update(of=('self',)).select_related('model').get(pk=target.pk)
+            model = ModelItem.objects.select_for_update(of=('self',)).get(pk=m_acc.model_id)
             model_code = model.model_code
             acc_name = m_acc.accessory_name or m_acc.accessory_code or 'إكسسوار'
             unit_label = m_acc.unit or 'قطعة'
@@ -5738,7 +5754,7 @@ class ModelSecondaryRequirementViewSet(BasePermViewSet):
 
         changes = []
         with transaction.atomic():
-            sr = ModelSecondaryRequirement.objects.select_for_update().select_related('model').get(pk=target.pk)
+            sr = ModelSecondaryRequirement.objects.select_for_update(of=('self',)).select_related('model').get(pk=target.pk)
             model = sr.model
 
             for field in self._STATUS_FIELDS:

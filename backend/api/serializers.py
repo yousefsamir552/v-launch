@@ -397,8 +397,8 @@ class FabricColorSerializer(serializers.ModelSerializer):
             'hex_code': instance.hex_code or '#64748b',
             # السعر يُخفى (None) لمن لا يملك صلاحية عرض أسعار الأقمشة.
             'price_per_unit': price if viewer_can_view(self.context, 'view_fabric_prices') else None,
-            'quantity': float(instance.quantity or 0),
-            'reserved_quantity': float(instance.reserved_quantity or 0),
+            'quantity': round(float(instance.quantity or 0), 3),
+            'reserved_quantity': round(float(instance.reserved_quantity or 0), 3),
         }
 
 

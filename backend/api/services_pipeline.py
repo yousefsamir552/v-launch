@@ -849,25 +849,29 @@ def sync_reserved_quantities():
       warehouse keeper confirms the actual issue (`is_issued = True`). Only then is the
       reservation released and the real `current_stock` deducted.
     """
+    from decimal import Decimal as _Dec, ROUND_HALF_UP as _RHU
+    _Q3 = _Dec('0.001')
+
     with transaction.atomic():
-        # 1. Sync FabricColor reserved_quantity
-        design_reqs = (
-            ModelRequirement.objects.filter(
-                model__is_deleted=False,
-                model__status__in=DESIGN_STAGES
-            )
-            .values('color_id')
-            .annotate(total_reserved=Sum('planned_quantity'))
-        )
-        reserved_by_color_id = {
-            row['color_id']: round(max(0.0, float(row['total_reserved'] or 0.0)), 2)
-            for row in design_reqs
-        }
+        # 1. Sync FabricColor reserved_quantity at 3-decimal precision (0.001)
+        reserved_by_color_id = {}
+        for row in ModelRequirement.objects.filter(
+            model__is_deleted=False,
+            model__status__in=DESIGN_STAGES,
+        ).values('color_id', 'planned_quantity'):
+            cid = row['color_id']
+            if cid is None:
+                continue
+            qty_d = max(_Dec('0'), _Dec(str(row['planned_quantity'] or 0)).quantize(_Q3, rounding=_RHU))
+            reserved_by_color_id[cid] = (
+                reserved_by_color_id.get(cid, _Dec('0')) + qty_d
+            ).quantize(_Q3, rounding=_RHU)
 
         for col in FabricColor.objects.all():
-            expected_res = reserved_by_color_id.get(col.id, 0.0)
-            if round(float(col.reserved_quantity or 0.0), 2) != expected_res:
-                col.reserved_quantity = expected_res
+            expected_res = reserved_by_color_id.get(col.id, _Dec('0.000'))
+            current_res = _Dec(str(col.reserved_quantity or 0)).quantize(_Q3, rounding=_RHU)
+            if current_res != expected_res:
+                col.reserved_quantity = float(expected_res)
                 col.save(update_fields=['reserved_quantity'])
 
         # 2. Sync Accessory reserved_quantity — يبقى محجوزاً حتى الصرف الفعلي (is_issued=False).
@@ -879,19 +883,20 @@ def sync_reserved_quantities():
             .exclude(accessory_id_ref__isnull=True)
             .exclude(accessory_id_ref='')
         )
-        from decimal import Decimal as _Dec
         reserved_by_acc_ref = {}
         for m_acc in design_accs:
             ref = str(m_acc.accessory_id_ref).strip()
-            qty_dec = max(_Dec('0'), _Dec(str(m_acc.planned_quantity or 0)))
-            reserved_by_acc_ref[ref] = (reserved_by_acc_ref.get(ref, _Dec('0')) + qty_dec).quantize(_Dec('0.001'))
+            qty_dec = max(_Dec('0'), _Dec(str(m_acc.planned_quantity or 0)).quantize(_Q3, rounding=_RHU))
+            reserved_by_acc_ref[ref] = (
+                reserved_by_acc_ref.get(ref, _Dec('0')) + qty_dec
+            ).quantize(_Q3, rounding=_RHU)
 
         for acc in Accessory.objects.all():
             ext_id = acc.client_id or str(acc.id)
-            expected_acc_res = reserved_by_acc_ref.get(ext_id, _Dec('0'))
+            expected_acc_res = reserved_by_acc_ref.get(ext_id, _Dec('0.000'))
             if str(acc.id) in reserved_by_acc_ref and ext_id != str(acc.id):
-                expected_acc_res = (expected_acc_res + reserved_by_acc_ref[str(acc.id)]).quantize(_Dec('0.001'))
-            current_res = _Dec(str(acc.reserved_quantity or 0)).quantize(_Dec('0.001'))
+                expected_acc_res = (expected_acc_res + reserved_by_acc_ref[str(acc.id)]).quantize(_Q3, rounding=_RHU)
+            current_res = _Dec(str(acc.reserved_quantity or 0)).quantize(_Q3, rounding=_RHU)
             if current_res != expected_acc_res:
                 acc.reserved_quantity = expected_acc_res
                 acc.save(update_fields=['reserved_quantity'])
@@ -945,10 +950,13 @@ def refund_model_consumed_inventory(model, user_name='', reason_note=None):
     fabric_details = []
     accessory_details = []
 
+    from decimal import Decimal as _Decimal, ROUND_HALF_UP as _RHU
+    _Q3 = _Decimal('0.001')
+
     with transaction.atomic():
         # قفل سجل الموديل أولاً داخل المعاملة لمنع أي استرداد مزدوج متزامن.
         if getattr(model, 'pk', None):
-            ModelItem.objects.select_for_update().filter(pk=model.pk).first()
+            ModelItem.objects.select_for_update(of=('self',)).filter(pk=model.pk).first()
 
         # 1. تجميع الصافي المنصرف لكل لون قماش / إكسسوار من الحركات المرتبطة بالموديل
         # (بالعلاقة المباشرة model أولاً، مع دعم السجلات القديمة التي لا تحمل model_id).
@@ -960,8 +968,8 @@ def refund_model_consumed_inventory(model, user_name='', reason_note=None):
             legacy_q = _Q(model__isnull=True, model_code_ref__iexact=model_code)
             txn_filter = (txn_filter | legacy_q) if getattr(model, 'pk', None) else legacy_q
 
-        fabric_net = defaultdict(float)
-        accessory_net = defaultdict(float)
+        fabric_net = defaultdict(lambda: _Decimal('0.000'))
+        accessory_net = defaultdict(lambda: _Decimal('0.000'))
         if getattr(model, 'pk', None) or model_code:
             for txn in (
                 FabricTransaction.objects
@@ -971,11 +979,11 @@ def refund_model_consumed_inventory(model, user_name='', reason_note=None):
                 color_id = txn['color_id']
                 if color_id is None:
                     continue
-                amount = float(txn['amount'] or 0)
+                amount_dec = _Decimal(str(txn['amount'] or 0)).quantize(_Q3, rounding=_RHU)
                 if txn['operation'] == 'deduct':
-                    fabric_net[color_id] += amount
+                    fabric_net[color_id] += amount_dec
                 elif txn['operation'] in ('add', 'defect'):
-                    fabric_net[color_id] -= amount
+                    fabric_net[color_id] -= amount_dec
 
             for txn in (
                 AccessoryTransaction.objects
@@ -985,16 +993,16 @@ def refund_model_consumed_inventory(model, user_name='', reason_note=None):
                 accessory_id = txn['accessory_id']
                 if accessory_id is None:
                     continue
-                amount = float(txn['amount'] or 0)
+                amount_dec = _Decimal(str(txn['amount'] or 0)).quantize(_Q3, rounding=_RHU)
                 if txn['operation'] == 'deduct':
-                    accessory_net[accessory_id] += amount
+                    accessory_net[accessory_id] += amount_dec
                 elif txn['operation'] == 'add':
-                    accessory_net[accessory_id] -= amount
+                    accessory_net[accessory_id] -= amount_dec
 
-        # 2. استرداد القماش: إضافة الصافي للرصيد الفعلي وتسجيل حركة إضافة.
+        # 2. استرداد القماش: إضافة الصافي للرصيد الفعلي بدقة 0.001 وتسجيل حركة إضافة.
         for color_id, raw_net in fabric_net.items():
-            net = round(float(raw_net), 2)
-            if net <= 0:
+            net_dec = raw_net.quantize(_Q3, rounding=_RHU)
+            if net_dec <= _Decimal('0'):
                 continue
             try:
                 col = (
@@ -1004,7 +1012,8 @@ def refund_model_consumed_inventory(model, user_name='', reason_note=None):
                 )
             except FabricColor.DoesNotExist:
                 continue
-            col.quantity = round(float(col.quantity or 0) + net, 2)
+            cur_qty_dec = _Decimal(str(col.quantity or 0)).quantize(_Q3, rounding=_RHU)
+            col.quantity = float((cur_qty_dec + net_dec).quantize(_Q3, rounding=_RHU))
             col.save(update_fields=['quantity'])
 
             fabric = col.fabric
@@ -1015,7 +1024,7 @@ def refund_model_consumed_inventory(model, user_name='', reason_note=None):
                 model_code_ref=model.model_code,
                 notes=refund_note,
                 operation='add',
-                amount=net,
+                amount=float(net_dec),
                 timestamp=now_str,
                 unit_price_snapshot=col.price_per_unit or 0,
                 supplier=_resolve_refund_supplier(fabric),
@@ -1025,23 +1034,21 @@ def refund_model_consumed_inventory(model, user_name='', reason_note=None):
                 'color_code': col.color_code or '',
                 'color_name': col.color_name or '',
                 'fabric_name': fabric.name if fabric else '',
-                'quantity': net,
+                'quantity': float(net_dec),
                 'unit': fabric.unit if fabric else '',
             })
 
         # 3. استرداد الإكسسوارات: إضافة الصافي للرصيد الفعلي وتسجيل حركة إضافة.
-        from decimal import Decimal as _Decimal
         for accessory_id, raw_net in accessory_net.items():
-            net = round(float(raw_net), 3)
-            if net <= 0:
+            net_dec = raw_net.quantize(_Q3, rounding=_RHU)
+            if net_dec <= _Decimal('0'):
                 continue
             try:
-                item = Accessory.objects.select_for_update().get(pk=accessory_id)
+                item = Accessory.objects.select_for_update(of=('self',)).get(pk=accessory_id)
             except Accessory.DoesNotExist:
                 continue
-            net_dec = _Decimal(str(net)).quantize(_Decimal('0.001'))
             cur = _Decimal(str(item.current_stock or 0))
-            item.current_stock = (cur + net_dec).quantize(_Decimal('0.001'))
+            item.current_stock = (cur + net_dec).quantize(_Q3, rounding=_RHU)
             item.save(update_fields=['current_stock'])
 
             AccessoryTransaction.objects.create(
@@ -1061,14 +1068,14 @@ def refund_model_consumed_inventory(model, user_name='', reason_note=None):
                 'accessory_id': get_ext_id(item),
                 'accessory_code': item.code or '',
                 'accessory_name': item.name or '',
-                'quantity': net,
+                'quantity': float(net_dec),
                 'unit': item.unit or 'قطعة',
             })
 
         # 3.5. استرداد خامات التشغيل والتغليف المنصرفة تلقائياً للموديل (Idempotent via deduct - add).
         packaging_details = []
         if getattr(model, 'pk', None) or model_code:
-            pack_net = defaultdict(float)
+            pack_net = defaultdict(lambda: _Decimal('0.000'))
             for txn in (
                 PackagingMaterialTransaction.objects
                 .filter(txn_filter)
@@ -1077,26 +1084,27 @@ def refund_model_consumed_inventory(model, user_name='', reason_note=None):
                 sr_id = txn['size_rule_id']
                 if sr_id is None:
                     continue
-                amount = float(txn['amount'] or 0)
+                amount_dec = _Decimal(str(txn['amount'] or 0)).quantize(_Q3, rounding=_RHU)
                 if txn['operation'] == 'deduct':
-                    pack_net[sr_id] += amount
+                    pack_net[sr_id] += amount_dec
                 elif txn['operation'] == 'add':
-                    pack_net[sr_id] -= amount
+                    pack_net[sr_id] -= amount_dec
             for sr_id, raw_net in pack_net.items():
-                net = round(float(raw_net), 3)
-                if net <= 0:
+                net_dec = raw_net.quantize(_Q3, rounding=_RHU)
+                if net_dec <= _Decimal('0'):
                     continue
                 try:
                     sr = PackagingMaterialSizeRule.objects.select_for_update(of=('self',)).select_related('rule').get(pk=sr_id)
                 except PackagingMaterialSizeRule.DoesNotExist:
                     continue
-                sr.current_stock = round(float(sr.current_stock or 0) + net, 3)
+                cur_pack_dec = _Decimal(str(sr.current_stock or 0)).quantize(_Q3, rounding=_RHU)
+                sr.current_stock = float((cur_pack_dec + net_dec).quantize(_Q3, rounding=_RHU))
                 sr.save(update_fields=['current_stock', 'updated_at'])
                 PackagingMaterialTransaction.objects.create(
                     size_rule=sr,
                     operation='add',
-                    amount=net,
-                    price_per_unit=float(sr.price_per_unit or 0),
+                    amount=float(net_dec),
+                    price_per_unit=sr.price_per_unit or _Decimal('0.00'),
                     model=model if getattr(model, 'pk', None) else None,
                     model_code_ref=model.model_code,
                     notes=refund_note,
@@ -1106,7 +1114,7 @@ def refund_model_consumed_inventory(model, user_name='', reason_note=None):
                     'size_rule_id': get_ext_id(sr),
                     'material_name': sr.rule.label if sr.rule_id else '',
                     'size_group_name': sr.size_group_name or '',
-                    'quantity': net,
+                    'quantity': float(net_dec),
                     'unit': sr.rule.unit if sr.rule_id else '',
                 })
             if packaging_details:
@@ -1134,13 +1142,19 @@ def refund_model_consumed_inventory(model, user_name='', reason_note=None):
     return {
         'model_code': model.model_code,
         'fabric_colors_count': len(fabric_details),
-        'fabric_total_quantity': round(sum(d['quantity'] for d in fabric_details), 2),
+        'fabric_total_quantity': float(
+            sum((_Decimal(str(d['quantity'])) for d in fabric_details), _Decimal('0')).quantize(_Q3, rounding=_RHU)
+        ),
         'fabric_details': fabric_details,
         'accessories_count': len(accessory_details),
-        'accessories_total_quantity': round(sum(d['quantity'] for d in accessory_details), 3),
+        'accessories_total_quantity': float(
+            sum((_Decimal(str(d['quantity'])) for d in accessory_details), _Decimal('0')).quantize(_Q3, rounding=_RHU)
+        ),
         'accessory_details': accessory_details,
         'packaging_materials_count': len(packaging_details),
-        'packaging_total_quantity': round(sum(d['quantity'] for d in packaging_details), 3),
+        'packaging_total_quantity': float(
+            sum((_Decimal(str(d['quantity'])) for d in packaging_details), _Decimal('0')).quantize(_Q3, rounding=_RHU)
+        ),
         'packaging_details': packaging_details,
     }
 

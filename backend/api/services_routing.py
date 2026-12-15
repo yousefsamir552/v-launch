@@ -1890,7 +1890,7 @@ def inspect_model_routing_progress(model: ModelItem) -> dict:
             fabric_net[cid] = fabric_net.get(cid, 0.0) + amt
         elif txn['operation'] in ('add', 'defect'):
             fabric_net[cid] = fabric_net.get(cid, 0.0) - amt
-    fabric_kg_used = round(sum(v for v in fabric_net.values() if v > 0), 2)
+    fabric_kg_used = round(sum(v for v in fabric_net.values() if v > 0), 3)
 
     acc_net = {}
     for txn in AccessoryTransaction.objects.filter(txn_q).values('accessory_id', 'operation', 'amount'):
@@ -2048,8 +2048,12 @@ def convert_legacy_model_to_dynamic_routing(
     from .audit_utils import log_action
     from .models import (
         AssemblyStageRecord,
+        CuttingFabricDisposition,
         DozenProductionRun,
+        FinishedGoodsStock,
         FinishingRecord,
+        Invoice,
+        InvoiceItem,
         ModelTimeline,
         PackagingRequirement,
         WorkshopEvaluation,
@@ -2084,6 +2088,19 @@ def convert_legacy_model_to_dynamic_routing(
         refund_summary = None
 
         if clean_mode == 'reset_and_refund':
+            fg_locked = FinishedGoodsStock.objects.select_for_update(of=('self',)).filter(model=locked_model).first()
+            has_sold_stock = bool(fg_locked is not None and int(fg_locked.total_sold_pieces or 0) > 0)
+            has_active_inv = InvoiceItem.objects.filter(
+                model_item=locked_model, invoice__status=Invoice.STATUS_ACTIVE
+            ).exists()
+            if has_sold_stock or has_active_inv:
+                sold_qty = int(fg_locked.total_sold_pieces or 0) if fg_locked else 0
+                raise RoutingValidationError(
+                    f'لا يمكن إعادة تصفير وتحويل الموديل ({locked_model.model_code}) لوجود مبيعات نشطة مسجلة'
+                    + (f' ({sold_qty} قطعة مباعة)' if sold_qty > 0 else '')
+                    + '. يرجى إلغاء فواتير المبيعات النشطة أولاً.'
+                )
+
             refund_summary = refund_model_consumed_inventory(
                 locked_model,
                 user_name=performed_by,
@@ -2094,6 +2111,9 @@ def convert_legacy_model_to_dynamic_routing(
             )
 
             # مسح سجلات مراحل التنفيذ القديمة مع الإبقاء على خطة الخامات والإكسسوارات (ModelRequirement / ModelAccessory)
+            if fg_locked is not None and int(fg_locked.total_received_pieces or 0) > 0:
+                fg_locked.total_received_pieces = 0
+                fg_locked.save(update_fields=['total_received_pieces', 'updated_at'])
             WorkshopEvaluation.objects.filter(model=locked_model).delete()
             DozenProductionRun.objects.filter(model=locked_model).delete()
             AssemblyStageRecord.objects.filter(model=locked_model).delete()
@@ -2102,6 +2122,7 @@ def convert_legacy_model_to_dynamic_routing(
             SewingDispatch.objects.filter(model=locked_model).delete()
             PrintDispatch.objects.filter(model=locked_model).delete()
             QCRecord.objects.filter(model=locked_model).delete()
+            CuttingFabricDisposition.objects.filter(model=locked_model).delete()
             CuttingRecord.objects.filter(model=locked_model).delete()
 
             locked_model.total_cut_pieces = 0

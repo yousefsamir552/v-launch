@@ -1354,8 +1354,8 @@ class PrintDispatchViewSet(BasePermViewSet):
         )
 
         with transaction.atomic():
-            disp = PrintDispatch.objects.select_for_update().select_related('model').get(pk=disp_obj.pk)
-            m = ModelItem.objects.select_for_update().get(pk=disp.model_id)
+            disp = PrintDispatch.objects.select_for_update(of=('self',)).select_related('model').get(pk=disp_obj.pk)
+            m = ModelItem.objects.select_for_update(of=('self',)).get(pk=disp.model_id)
 
             total_pieces = int(disp.pieces_count or 0)
             already_received = int(disp.received_pieces or 0)

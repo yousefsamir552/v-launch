@@ -1,6 +1,6 @@
 import os
 from datetime import date, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.utils import timezone
@@ -626,8 +626,8 @@ def receive_model_from_sewing_service(
     clean_notes = (notes or '').strip()
 
     with transaction.atomic():
-        dispatch = SewingDispatch.objects.select_for_update().select_related('model').get(pk=target.pk)
-        model = ModelItem.objects.select_for_update().get(pk=dispatch.model_id)
+        dispatch = SewingDispatch.objects.select_for_update(of=('self',)).select_related('model').get(pk=target.pk)
+        model = ModelItem.objects.select_for_update(of=('self',)).get(pk=dispatch.model_id)
 
         total_pieces = int(dispatch.pieces_count or 0)
         already_received = int(dispatch.received_pieces or 0)
@@ -658,9 +658,9 @@ def receive_model_from_sewing_service(
             batch_qty = requested_qty
 
         dispatch.received_pieces = already_received + batch_qty
-        dispatch.total_cost = round(
-            float(dispatch.cost_per_piece or 0) * int(dispatch.received_pieces or 0), 2
-        )
+        dispatch.total_cost = (
+            Decimal(str(dispatch.cost_per_piece or 0)) * Decimal(int(dispatch.received_pieces or 0))
+        ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         history = list(dispatch.receive_history) if isinstance(dispatch.receive_history, list) else []
         history_entry = {
             'date': now_str,
@@ -1163,10 +1163,10 @@ def receive_finishing_service(record_id, actual_exit_date=None, notes=None,
     actual = _parse_date_value(actual_exit_date) or date.today()
     clean_notes = (notes or '').strip()
     with transaction.atomic():
-        record = FinishingRecord.objects.select_for_update().select_related('model').get(pk=target.pk)
+        record = FinishingRecord.objects.select_for_update(of=('self',)).select_related('model').get(pk=target.pk)
         if record.actual_exit_date is not None:
             return record
-        model = ModelItem.objects.select_for_update().get(pk=record.model_id)
+        model = ModelItem.objects.select_for_update(of=('self',)).get(pk=record.model_id)
         record.actual_exit_date = actual
         if clean_notes:
             record.notes = _append_receive_note(record.notes, clean_notes)
@@ -1394,10 +1394,10 @@ def receive_ironing_service(record_id, actual_exit_date=None, notes=None,
     actual = _parse_date_value(actual_exit_date) or date.today()
     clean_notes = (notes or '').strip()
     with transaction.atomic():
-        record = AssemblyStageRecord.objects.select_for_update().select_related('model').get(pk=target.pk)
+        record = AssemblyStageRecord.objects.select_for_update(of=('self',)).select_related('model').get(pk=target.pk)
         if record.actual_exit_date is not None:
             return record
-        model = ModelItem.objects.select_for_update().get(pk=record.model_id)
+        model = ModelItem.objects.select_for_update(of=('self',)).get(pk=record.model_id)
         record.actual_exit_date = actual
         if clean_notes:
             record.notes = _append_receive_note(record.notes, clean_notes)
@@ -1519,11 +1519,11 @@ def calculate_model_packaging_materials(model, sets_count=None):
                     matched_rows = general_rows
 
         for row in matched_rows:
-            consumption = float(row.consumption_per_piece or 0)
-            if consumption <= 0:
+            consumption_dec = Decimal(str(row.consumption_per_piece or 0))
+            if consumption_dec <= Decimal('0'):
                 continue
-            required_qty = round(qty_sets * consumption, 3)
-            if required_qty <= 0:
+            required_dec = (Decimal(qty_sets) * consumption_dec).quantize(Decimal('0.001'), rounding=ROUND_HALF_UP)
+            if required_dec <= Decimal('0'):
                 continue
             requirements.append({
                 'size_rule': row,
@@ -1533,9 +1533,10 @@ def calculate_model_packaging_materials(model, sets_count=None):
                 'unit': rule.unit or 'قطعة',
                 'size_group_name': row.size_group_name or 'كل المقاسات',
                 'dimensions_spec': row.dimensions_spec or '',
-                'consumption_per_piece': consumption,
+                'consumption_per_piece': float(consumption_dec),
                 'sets_count': qty_sets,
-                'required': required_qty,
+                'required': float(required_dec),
+                'required_dec': required_dec,
             })
 
     return requirements
@@ -1543,17 +1544,18 @@ def calculate_model_packaging_materials(model, sets_count=None):
 
 def _validate_and_deduct_packaging_materials(model, sets_count, now_str):
     """
-    داخل transaction.atomic(): يقفل صفوف أرصدة خامات التغليف المطلوبة بـ select_for_update()،
-    يرفض العملية بخطأ عربي تفصيلي عند وجود أي عجز، وإلا يخصم تلقائياً ويسجّل الحركات.
+    داخل transaction.atomic(): يقفل صفوف أرصدة خامات التغليف المطلوبة بـ select_for_update(of=('self',))،
+    يرفض العملية بخطأ عربي تفصيلي عند وجود أي عجز، وإلا يخصم تلقائياً ويسجّل الحركات بدقة Decimal('0.001').
     """
     required_items = calculate_model_packaging_materials(model, sets_count=sets_count)
     if not required_items:
         return []
 
+    q3 = Decimal('0.001')
     pks = sorted({item['size_rule_pk'] for item in required_items})
     locked_map = {
         sr.pk: sr
-        for sr in PackagingMaterialSizeRule.objects.select_for_update()
+        for sr in PackagingMaterialSizeRule.objects.select_for_update(of=('self',))
         .select_related('rule')
         .filter(pk__in=pks)
         .order_by('pk')
@@ -1564,7 +1566,12 @@ def _validate_and_deduct_packaging_materials(model, sets_count, now_str):
     meta_by_pk = {}
     for item in required_items:
         pk = item['size_rule_pk']
-        total_needed_by_pk[pk] = round(total_needed_by_pk.get(pk, 0.0) + item['required'], 3)
+        item_req_dec = item.get('required_dec')
+        if item_req_dec is None:
+            item_req_dec = Decimal(str(item['required'] or 0)).quantize(q3, rounding=ROUND_HALF_UP)
+        total_needed_by_pk[pk] = (
+            total_needed_by_pk.get(pk, Decimal('0.000')) + item_req_dec
+        ).quantize(q3, rounding=ROUND_HALF_UP)
         meta_by_pk[pk] = item
 
     shortages = []
@@ -1573,19 +1580,19 @@ def _validate_and_deduct_packaging_materials(model, sets_count, now_str):
         if sr is None:
             continue
         meta = meta_by_pk[pk]
-        required = total_needed_by_pk[pk]
-        available = round(float(sr.current_stock or 0), 3)
-        if available + 1e-6 < required:
-            shortage_val = round(max(0.0, required - available), 3)
+        required_dec = total_needed_by_pk[pk]
+        available_dec = Decimal(str(sr.current_stock or 0)).quantize(q3, rounding=ROUND_HALF_UP)
+        if available_dec < required_dec:
+            shortage_dec = max(Decimal('0.000'), (required_dec - available_dec).quantize(q3, rounding=ROUND_HALF_UP))
             shortages.append({
                 'size_rule_id': sr.client_id or str(sr.pk),
                 'material_name': meta['material_name'],
                 'size_group_name': meta['size_group_name'],
                 'dimensions_spec': meta['dimensions_spec'],
                 'unit': meta['unit'],
-                'required': required,
-                'available': available,
-                'shortage': shortage_val,
+                'required': float(required_dec),
+                'available': float(available_dec),
+                'shortage': float(shortage_dec),
             })
 
     if shortages:
@@ -1610,17 +1617,17 @@ def _validate_and_deduct_packaging_materials(model, sets_count, now_str):
         if sr is None:
             continue
         meta = meta_by_pk[pk]
-        required = total_needed_by_pk[pk]
-        old_stock = round(float(sr.current_stock or 0), 3)
-        new_stock = round(max(0.0, old_stock - required), 3)
-        sr.current_stock = new_stock
+        required_dec = total_needed_by_pk[pk]
+        old_stock_dec = Decimal(str(sr.current_stock or 0)).quantize(q3, rounding=ROUND_HALF_UP)
+        new_stock_dec = max(Decimal('0.000'), (old_stock_dec - required_dec).quantize(q3, rounding=ROUND_HALF_UP))
+        sr.current_stock = float(new_stock_dec)
         sr.save(update_fields=['current_stock', 'updated_at'])
 
         PackagingMaterialTransaction.objects.create(
             size_rule=sr,
             operation='deduct',
-            amount=required,
-            price_per_unit=sr.price_per_unit or 0,
+            amount=float(required_dec),
+            price_per_unit=sr.price_per_unit or Decimal('0.00'),
             model=model,
             model_code_ref=model.model_code,
             notes=(
@@ -1635,9 +1642,9 @@ def _validate_and_deduct_packaging_materials(model, sets_count, now_str):
             'size_group_name': meta['size_group_name'],
             'dimensions_spec': meta['dimensions_spec'],
             'unit': meta['unit'],
-            'amount': required,
-            'old_stock': old_stock,
-            'new_stock': new_stock,
+            'amount': float(required_dec),
+            'old_stock': float(old_stock_dec),
+            'new_stock': float(new_stock_dec),
         })
 
     return deducted_details
@@ -1905,10 +1912,10 @@ def receive_assembly_stage_service(record_id, actual_exit_date=None, notes=None,
             raise ValueError('العدد المنفذ فعلياً يجب أن يكون رقماً صحيحاً غير سالب')
 
     with transaction.atomic():
-        record = AssemblyStageRecord.objects.select_for_update().select_related('model').get(pk=target.pk)
+        record = AssemblyStageRecord.objects.select_for_update(of=('self',)).select_related('model').get(pk=target.pk)
         if record.actual_exit_date is not None:
             return record
-        model = ModelItem.objects.select_for_update().get(pk=record.model_id)
+        model = ModelItem.objects.select_for_update(of=('self',)).get(pk=record.model_id)
 
         record.actual_exit_date = actual
         if clean_notes:
@@ -1921,8 +1928,11 @@ def receive_assembly_stage_service(record_id, actual_exit_date=None, notes=None,
                 record.completed_pieces = parsed_completed
             elif record.completed_pieces is None:
                 record.completed_pieces = int(record.expected_pieces or 0)
-            if float(record.cost_per_piece or 0) > 0 and record.completed_pieces is not None:
-                record.total_cost = round(float(record.cost_per_piece) * int(record.completed_pieces), 2)
+            cost_dec = Decimal(str(record.cost_per_piece or 0))
+            if cost_dec > Decimal('0') and record.completed_pieces is not None:
+                record.total_cost = (
+                    cost_dec * Decimal(int(record.completed_pieces))
+                ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         record.save()
 
         # Advance the per-part stages: ironing → that part to packaging,

@@ -43,6 +43,42 @@ class SizeDefViewSet(BasePermViewSet):
         obj.save()
         return Response(SizeDefSerializer(obj).data)
 
+    def destroy(self, request, *args, **kwargs):
+        obj = self.get_object()
+        id_candidates = [str(obj.pk)]
+        if obj.client_id:
+            id_candidates.append(str(obj.client_id))
+
+        linked = []
+        if ModelItem.objects.filter(is_deleted=False, size_category_id__in=id_candidates).exists():
+            linked.append('موديلات نشطة')
+        if PackagingMaterialSizeRule.objects.filter(size_group_id__in=id_candidates).exists():
+            linked.append('قواعد خامات التعبئة والتغليف')
+
+        if linked:
+            return Response(
+                {
+                    'detail': (
+                        f"لا يمكن حذف فئة المقاسات «{obj.name}» لأنها مرتبطة بسجلات قائمة في: "
+                        + '، '.join(linked)
+                        + '.'
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        size_name = obj.name
+        obj.delete()
+        set_audit_meta(
+            request,
+            section='الإعدادات',
+            action_type='delete',
+            target_name=size_name,
+            details=f"حذف فئة المقاسات: {size_name}",
+            include_sudo=True,
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
 
 class SupplierViewSet(BasePermViewSet):
     queryset = Supplier.objects.all()
@@ -74,6 +110,50 @@ class SupplierViewSet(BasePermViewSet):
             obj.whatsapp_group_link = str(data['whatsapp_group_link'] or '').strip()
         obj.save()
         return Response(SupplierSerializer(obj).data)
+
+    def destroy(self, request, *args, **kwargs):
+        obj = self.get_object()
+        id_candidates = [str(obj.pk)]
+        if obj.client_id:
+            id_candidates.append(str(obj.client_id))
+
+        linked = []
+        if Fabric.objects.filter(is_deleted=False, supplier_id_ref__in=id_candidates).exists():
+            linked.append('مخزن الأقمشة')
+        if Accessory.objects.filter(supplier_id_ref__in=id_candidates).exists():
+            linked.append('مخزن الإكسسوارات')
+        if FabricTransaction.objects.filter(supplier=obj).exists():
+            linked.append('حركات مخزن القماش')
+        if AccessoryTransaction.objects.filter(supplier=obj).exists():
+            linked.append('حركات مخزن الإكسسوارات')
+        if PackagingMaterialSizeRule.objects.filter(supplier=obj).exists():
+            linked.append('خامات التعبئة والتغليف')
+        if PurchaseRequest.objects.filter(supplier=obj).exists():
+            linked.append('طلبات الشراء')
+
+        if linked:
+            return Response(
+                {
+                    'detail': (
+                        f"لا يمكن حذف المورد «{obj.name}» لوجود سجلات مرتبطة به في: "
+                        + '، '.join(linked)
+                        + '.'
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        supplier_name = obj.name
+        obj.delete()
+        set_audit_meta(
+            request,
+            section='الموردين',
+            action_type='delete',
+            target_name=supplier_name,
+            details=f"حذف المورد: {supplier_name}",
+            include_sudo=True,
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 def normalize_workshop_types(value):
@@ -125,6 +205,52 @@ class WorkshopViewSet(BasePermViewSet):
             obj.notes = str(data['notes'] or '').strip()
         obj.save()
         return Response(WorkshopSerializer(obj).data)
+
+    def destroy(self, request, *args, **kwargs):
+        obj = self.get_object()
+        w_name = (obj.name or '').strip()
+
+        def _ws_q(text_field: str):
+            q = Q(workshop=obj)
+            if w_name:
+                q |= Q(**{f'{text_field}__iexact': w_name, 'model__is_deleted': False})
+            return q
+
+        linked = []
+        if PrintDispatch.objects.filter(_ws_q('print_house')).exists():
+            linked.append('إرساليات المطابع')
+        if SewingDispatch.objects.filter(_ws_q('workshop_name')).exists():
+            linked.append('إرساليات ورش المكن')
+        if FinishingRecord.objects.filter(_ws_q('vendor_name')).exists():
+            linked.append('سجلات التشطيب')
+        if AssemblyStageRecord.objects.filter(_ws_q('vendor_name')).exists():
+            linked.append('سجلات الأسمبلي (مكواة / تعبئة / دَست)')
+        if WorkshopEvaluation.objects.filter(_ws_q('workshop_name')).exists():
+            linked.append('تقييمات الورش')
+
+        if linked:
+            return Response(
+                {
+                    'detail': (
+                        f"لا يمكن حذف الورشة «{obj.name}» لوجود سجلات تشغيل مرتبطة بها في: "
+                        + '، '.join(linked)
+                        + '.'
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        ws_name = obj.name
+        obj.delete()
+        set_audit_meta(
+            request,
+            section='الورش',
+            action_type='delete',
+            target_name=ws_name,
+            details=f"حذف الورشة / المطبعة: {ws_name}",
+            include_sudo=True,
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class FabricViewSet(BasePermViewSet):
@@ -201,9 +327,11 @@ class FabricViewSet(BasePermViewSet):
 
         clean_code = (data.get('colorCode') or data.get('color_code') or '').strip().upper()
         try:
-            qty = parse_finite_float(data.get('quantity'), 'الكمية', default=0.0, minimum=0.0)
+            qty_raw = parse_finite_float(data.get('quantity'), 'الكمية', default=0.0, minimum=0.0)
         except ValueError as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        qty_dec = to_dec(qty_raw, Decimal('0'), places=3)
+        qty = float(qty_dec)
         profile = getattr(request, 'user_profile', None)
         can_edit_price = is_sudo_account(profile) or (
             profile is not None and (
@@ -220,14 +348,15 @@ class FabricViewSet(BasePermViewSet):
         now_str = timezone.now().strftime('%Y-%m-%d %H:%M')
         with transaction.atomic():
             existing_color = (
-                FabricColor.objects.select_for_update()
+                FabricColor.objects.select_for_update(of=('self',))
                 .filter(fabric=fab, color_code__iexact=clean_code)
                 .first()
             )
             was_existing = existing_color is not None
-            old_qty = round(float(existing_color.quantity or 0), 2) if existing_color else 0.0
+            old_qty_dec = to_dec(existing_color.quantity, Decimal('0'), places=3) if existing_color else Decimal('0.000')
+            old_qty = float(old_qty_dec)
             if existing_color:
-                existing_color.quantity = round(float(existing_color.quantity or 0) + qty, 2)
+                existing_color.quantity = float(to_dec(old_qty_dec + qty_dec, Decimal('0'), places=3))
                 if can_edit_price and data.get('pricePerUnit') not in (None, ''):
                     existing_color.price_per_unit = price_per_unit
                 existing_color.save()
@@ -241,19 +370,19 @@ class FabricViewSet(BasePermViewSet):
                     color_name=data.get('colorName') or '',
                     hex_code=data.get('hexCode') or '#64748b',
                     price_per_unit=price_per_unit,
-                    quantity=round(max(0.0, qty), 2),
+                    quantity=float(max(Decimal('0'), qty_dec)),
                     reserved_quantity=0.0,
                 )
                 txn_notes = 'رصيد افتتاحي عند إضافة اللون للمخزن'
 
-            if qty > 0:
+            if qty_dec > Decimal('0'):
                 FabricTransaction.objects.create(
                     color=color_obj,
                     fabric=fab,
                     model_code_ref='',
                     notes=txn_notes,
                     operation='add',
-                    amount=round(qty, 2),
+                    amount=float(qty_dec),
                     timestamp=now_str,
                     unit_price_snapshot=color_obj.price_per_unit or 0,
                     supplier=resolve_supplier_link(
@@ -316,8 +445,9 @@ class FabricColorViewSet(BasePermViewSet):
             raise PermissionDenied('ليس لديك صلاحية تعديل أسعار الخامات')
         # Lock the row so two concurrent stock adjustments cannot overwrite each other.
         with transaction.atomic():
-            col = FabricColor.objects.select_for_update().select_related('fabric').get(pk=target.pk)
-            old_qty = round(float(col.quantity or 0), 2)
+            col = FabricColor.objects.select_for_update(of=('self',)).select_related('fabric').get(pk=target.pk)
+            old_qty_dec = to_dec(col.quantity, Decimal('0'), places=3)
+            old_qty = float(old_qty_dec)
             if 'price_per_unit' in data and can_edit_price and data['price_per_unit'] not in (None, ''):
                 try:
                     col.price_per_unit = parse_finite_float(data['price_per_unit'], 'سعر الوحدة', default=0.0, minimum=0.0)
@@ -325,23 +455,26 @@ class FabricColorViewSet(BasePermViewSet):
                     return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
             if 'quantity' in data:
                 try:
-                    new_qty = parse_finite_float(data['quantity'], 'الكمية', default=0.0, minimum=0.0)
+                    new_qty_raw = parse_finite_float(data['quantity'], 'الكمية', default=0.0, minimum=0.0)
                 except ValueError as exc:
                     return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-                live_reserved = float(
+                new_qty_dec = to_dec(new_qty_raw, Decimal('0'), places=3)
+                live_reserved_dec = to_dec(
                     ModelRequirement.objects.filter(
                         color=col,
                         model__is_deleted=False,
                         model__status__in=('مرحلة التصميم', 'تصميم'),
-                    ).aggregate(total=models.Sum('planned_quantity'))['total'] or 0
+                    ).aggregate(total=models.Sum('planned_quantity'))['total'] or 0,
+                    Decimal('0'),
+                    places=3,
                 )
-                reserved = max(float(col.reserved_quantity or 0), live_reserved)
-                if new_qty + 1e-6 < reserved:
+                reserved_dec = max(to_dec(col.reserved_quantity, Decimal('0'), places=3), live_reserved_dec)
+                if new_qty_dec < reserved_dec:
                     return Response(
-                        {'detail': f'لا يمكن تعديل الرصيد الفعلي ({new_qty:g}) لأقل من الكمية المحجوزة ({reserved:g}) لموديلات في مرحلة التصميم'},
+                        {'detail': f'لا يمكن تعديل الرصيد الفعلي ({fmt_dec(new_qty_dec)}) لأقل من الكمية المحجوزة ({fmt_dec(reserved_dec)}) لموديلات في مرحلة التصميم'},
                         status=status.HTTP_400_BAD_REQUEST,
                     )
-                col.quantity = round(new_qty, 2)
+                col.quantity = float(new_qty_dec)
             if 'color_code' in data and str(data['color_code']).strip():
                 col.color_code = str(data['color_code']).strip()
             if 'color_name' in data:
@@ -349,16 +482,17 @@ class FabricColorViewSet(BasePermViewSet):
             if 'hex_code' in data:
                 col.hex_code = data['hex_code']
             col.save()
-            diff = round(float(col.quantity or 0) - old_qty, 2)
+            updated_qty_dec = to_dec(col.quantity, Decimal('0'), places=3)
+            diff_dec = to_dec(updated_qty_dec - old_qty_dec, Decimal('0'), places=3)
             anomaly_payload = None
-            if 'quantity' in data and abs(diff) > 0:
+            if 'quantity' in data and abs(diff_dec) > Decimal('0'):
                 FabricTransaction.objects.create(
                     color=col,
                     fabric=col.fabric,
                     model_code_ref='',
                     notes='تعديل رصيد مباشر من مخزن القماش',
-                    operation='add' if diff > 0 else 'deduct',
-                    amount=abs(diff),
+                    operation='add' if diff_dec > Decimal('0') else 'deduct',
+                    amount=float(abs(diff_dec)),
                     timestamp=timezone.now().strftime('%Y-%m-%d %H:%M'),
                     unit_price_snapshot=col.price_per_unit or 0,
                     supplier=resolve_supplier_link(
@@ -371,7 +505,7 @@ class FabricColorViewSet(BasePermViewSet):
                 unit_lbl = getattr(col.fabric, 'unit', 'كيلو') or 'كيلو'
                 anomaly_payload = {
                     'anomaly_type': 'manual_stock_adjustment',
-                    'severity': 'critical' if abs(diff) >= 20 else 'high',
+                    'severity': 'critical' if abs(diff_dec) >= Decimal('20') else 'high',
                     'material_type': 'fabric',
                     'material_id_snapshot': str(col.pk),
                     'material_name_snapshot': f"{fab_name} - {col.color_code}" + (f" ({col.color_name})" if col.color_name else ''),
@@ -395,9 +529,9 @@ class FabricColorViewSet(BasePermViewSet):
                         'color_code': col.color_code,
                         'color_name': col.color_name,
                         'unit': unit_lbl,
-                        'warehouse_stock': round(float(col.quantity or 0), 2),
+                        'warehouse_stock': float(updated_qty_dec),
                     },
-                    'stock_delta': Decimal(str(diff)),
+                    'stock_delta': diff_dec,
                 }
             response_data = FabricColorSerializer(col, context={'request': request}).data
         if anomaly_payload:
@@ -444,9 +578,13 @@ class FabricColorViewSet(BasePermViewSet):
         if op not in ('add', 'deduct'):
             return Response({'detail': 'نوع العملية غير صالح؛ المسموح add أو deduct فقط'}, status=status.HTTP_400_BAD_REQUEST)
         try:
-            amount = parse_finite_float(data.get('amount'), 'الكمية', default=0.0, minimum=0.0, allow_zero=False)
+            amount_raw = parse_finite_float(data.get('amount'), 'الكمية', default=0.0, minimum=0.0, allow_zero=False)
         except ValueError as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        amount_dec = to_dec(amount_raw, Decimal('0'), places=3)
+        if amount_dec <= Decimal('0'):
+            return Response({'detail': 'الكمية يجب أن تكون أكبر من صفر (بدقة 0.001)'}, status=status.HTTP_400_BAD_REQUEST)
+        amount = float(amount_dec)
 
         txn_client_id = data.get('id') or data.get('client_id') or data.get('request_id')
         model_code_ref = str(data.get('modelCodeRef') or data.get('model_code_ref') or '').strip()
@@ -457,7 +595,7 @@ class FabricColorViewSet(BasePermViewSet):
         # Lock the row: two concurrent deductions must never spend the same stock twice
         # nor eat into stock reserved for models in Design.
         with transaction.atomic():
-            col = FabricColor.objects.select_for_update().select_related('fabric').get(pk=target.pk)
+            col = FabricColor.objects.select_for_update(of=('self',)).select_related('fabric').get(pk=target.pk)
             if txn_client_id:
                 existing_tr = FabricTransaction.objects.filter(client_id=str(txn_client_id)).first()
                 if existing_tr:
@@ -465,31 +603,35 @@ class FabricColorViewSet(BasePermViewSet):
                         'color': FabricColorSerializer(col, context={'request': request}).data,
                         'transaction': FabricTransactionSerializer(existing_tr, context={'request': request}).data,
                     })
-            old_qty = round(float(col.quantity or 0), 2)
+            old_qty_dec = to_dec(col.quantity, Decimal('0'), places=3)
+            old_qty = float(old_qty_dec)
             if op == 'deduct':
-                live_reserved = float(
+                live_reserved_dec = to_dec(
                     ModelRequirement.objects.filter(
                         color=col,
                         model__is_deleted=False,
                         model__status__in=('مرحلة التصميم', 'تصميم'),
-                    ).aggregate(total=models.Sum('planned_quantity'))['total'] or 0
+                    ).aggregate(total=models.Sum('planned_quantity'))['total'] or 0,
+                    Decimal('0'),
+                    places=3,
                 )
-                reserved = max(float(col.reserved_quantity or 0), live_reserved)
-                available = round(max(0.0, float(col.quantity or 0) - reserved), 2)
-                if float(col.quantity or 0) < amount:
+                reserved_dec = max(to_dec(col.reserved_quantity, Decimal('0'), places=3), live_reserved_dec)
+                available_dec = max(Decimal('0.000'), to_dec(old_qty_dec - reserved_dec, Decimal('0'), places=3))
+                if old_qty_dec < amount_dec:
                     return Response({'detail': 'الكمية الموجودة بالمخزن لا تكفي للصرف'}, status=status.HTTP_400_BAD_REQUEST)
-                if amount > available + 1e-6:
+                if amount_dec > available_dec:
                     return Response(
-                        {'detail': f'الكمية المتاحة للصرف ({available:g}) لا تكفي؛ يوجد ({reserved:g}) محجوزة لموديلات في مرحلة التصميم'},
+                        {'detail': f'الكمية المتاحة للصرف ({fmt_dec(available_dec)}) لا تكفي؛ يوجد ({fmt_dec(reserved_dec)}) محجوزة لموديلات في مرحلة التصميم'},
                         status=status.HTTP_400_BAD_REQUEST,
                     )
 
             if op == 'add':
-                col.quantity = round(float(col.quantity or 0) + amount, 2)
+                new_qty_dec = to_dec(old_qty_dec + amount_dec, Decimal('0'), places=3)
             else:
-                col.quantity = max(0.0, round(float(col.quantity or 0) - amount, 2))
+                new_qty_dec = max(Decimal('0.000'), to_dec(old_qty_dec - amount_dec, Decimal('0'), places=3))
+            col.quantity = float(new_qty_dec)
             col.save()
-            new_qty = round(float(col.quantity or 0), 2)
+            new_qty = float(new_qty_dec)
 
             tr = FabricTransaction.objects.create(
                 client_id=txn_client_id,

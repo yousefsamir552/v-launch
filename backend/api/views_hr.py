@@ -2969,7 +2969,7 @@ class HRPayrollSnapshotViewSet(BasePermViewSet):
         up_to_iso = (today - timedelta(days=1)) if (month_raw == current_month_key and today < month_end) else None
 
         with transaction.atomic():
-            if HRPayrollSnapshot.objects.select_for_update().filter(month=month_raw, is_locked=True).exists():
+            if HRPayrollSnapshot.objects.select_for_update(of=('self',)).filter(month=month_raw, is_locked=True).exists():
                 return Response({'detail': f'شهر {month_raw} معتمد ومغلق بالفعل'}, status=status.HTTP_400_BAD_REQUEST)
 
             rows_json, emp_by_ext_id = self._build_live_rows(
@@ -3025,50 +3025,96 @@ class HRPayrollSnapshotViewSet(BasePermViewSet):
         if not re.match(r'^\d{4}-\d{2}$', month_raw):
             return Response({'detail': 'صيغة الشهر غير صحيحة (YYYY-MM)'}, status=status.HTTP_400_BAD_REQUEST)
 
-        snap = HRPayrollSnapshot.objects.filter(month=month_raw).first()
         is_top_admin = bool(
             is_sudo_profile(profile) or (profile is not None and profile.has_perm('manage_permissions'))
         )
         is_hr_supervisor = bool(profile is not None and profile.has_perm('can_manage_hr'))
 
-        if not is_top_admin:
-            if not is_hr_supervisor:
-                raise PermissionDenied(
-                    'فك إغلاق كشف المرتبات مخصص للإدارة العليا، أو للمشرف خلال 30 يوماً من الإغلاق فقط.'
-                )
-            if snap is not None and snap.locked_at and (timezone.now() - snap.locked_at) > timedelta(days=30):
-                raise PermissionDenied(
-                    'انتهت مهلة الـ 30 يوماً المسموح بها للمشرف لإعادة فتح هذا الشهر؛ يرجى الرجوع للإدارة العليا.'
-                )
-
-        if not snap:
-            return Response({'detail': f'لا يوجد إغلاق محفوظ لشهر {month_raw}'}, status=status.HTTP_404_NOT_FOUND)
-
-        # حماية الأرصدة المرحّلة (بند 24 وحالة 14): يُمنع إعادة فتح شهر مغلق إذا كان الشهر التالي مغلقاً بالفعل.
-        next_month = _next_month_key(month_raw)
-        if HRPayrollSnapshot.objects.filter(month=next_month, is_locked=True).exists():
-            return Response(
-                {
-                    'detail': (
-                        f'لا يمكن إعادة فتح شهر {month_raw} لأن الشهر التالي ({next_month}) مغلق بالفعل. '
-                        f'يرجى إعادة فتح شهر {next_month} أولاً لحماية الأرصدة المرحّلة.'
-                    )
-                },
-                status=status.HTTP_400_BAD_REQUEST,
+        if not is_top_admin and not is_hr_supervisor:
+            raise PermissionDenied(
+                'فك إغلاق كشف المرتبات مخصص للإدارة العليا، أو للمشرف خلال 30 يوماً من الإغلاق فقط.'
             )
 
-        snap.delete()
+        deleted_carryover_count = 0
+        with transaction.atomic():
+            snap = HRPayrollSnapshot.objects.select_for_update(of=('self',)).filter(month=month_raw).first()
+            if not snap:
+                return Response({'detail': f'لا يوجد إغلاق محفوظ لشهر {month_raw}'}, status=status.HTTP_404_NOT_FOUND)
+
+            if not is_top_admin:
+                if snap.locked_at and (timezone.now() - snap.locked_at) > timedelta(days=30):
+                    raise PermissionDenied(
+                        'انتهت مهلة الـ 30 يوماً المسموح بها للمشرف لإعادة فتح هذا الشهر؛ يرجى الرجوع للإدارة العليا.'
+                    )
+
+            # حماية الأرصدة المرحّلة (بند 24 وحالة 14): يُمنع إعادة فتح شهر مغلق إذا كان الشهر التالي مغلقاً بالفعل.
+            next_month = _next_month_key(month_raw)
+            if HRPayrollSnapshot.objects.filter(month=next_month, is_locked=True).exists():
+                return Response(
+                    {
+                        'detail': (
+                            f'لا يمكن إعادة فتح شهر {month_raw} لأن الشهر التالي ({next_month}) مغلق بالفعل. '
+                            f'يرجى إعادة فتح شهر {next_month} أولاً لحماية الأرصدة المرحّلة.'
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            # قفل وحذف المديونيات المرحّلة الناتجة عن إغلاق هذا الشهر (مع منع الحذف إذا كان أي قسط في شهر مستقبلي مغلق).
+            carryover_loans = list(
+                HRLoan.objects.select_for_update(of=('self',))
+                .filter(source_month=month_raw, loan_kind='carryover_debt')
+                .order_by('id')
+            )
+            if carryover_loans:
+                loan_months = sorted({ln.date.strftime('%Y-%m') for ln in carryover_loans if ln.date})
+                locked_future_months = sorted(
+                    HRPayrollSnapshot.objects.filter(month__in=loan_months, is_locked=True)
+                    .values_list('month', flat=True)
+                )
+                if locked_future_months:
+                    months_str = '، '.join(locked_future_months)
+                    return Response(
+                        {
+                            'detail': (
+                                f'لا يمكن إعادة فتح شهر {month_raw} لأن المديونية المرحّلة الناتجة عنه لها أقساط '
+                                f'في شهر مستقبلي مغلق ({months_str}). يرجى إعادة فتح ({months_str}) أولاً.'
+                            )
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                deleted_carryover_count = len(carryover_loans)
+                HRLoan.objects.filter(pk__in=[ln.pk for ln in carryover_loans]).delete()
+
+            snap.delete()
+
+        changes = [
+            {'field': 'is_locked', 'label': 'حالة كشف الرواتب', 'old': 'معتمد ومغلق', 'new': 'مفتوح'},
+        ]
+        details_msg = f"أعاد فتح كشف مرتبات شهر {month_raw} للتعديل"
+        if deleted_carryover_count:
+            details_msg += f" مع تنظيف ({deleted_carryover_count}) سجل مديونية مرحّلة ناتجة عنه"
+            changes.append({
+                'field': 'carryover_debt_cleaned',
+                'label': 'المديونيات المرحّلة المحذوفة',
+                'old': str(deleted_carryover_count),
+                'new': '0',
+            })
         set_audit_meta(
             request,
             section='الموارد البشرية',
             action_type='status_change',
             target_name=f'كشف رواتب شهر {month_raw}',
-            details=f"أعاد فتح كشف مرتبات شهر {month_raw} للتعديل",
-            changes=[
-                {'field': 'is_locked', 'label': 'حالة كشف الرواتب', 'old': 'معتمد ومغلق', 'new': 'مفتوح'},
-            ],
+            details=details_msg,
+            changes=changes,
+            include_sudo=True,
         )
-        return Response({'is_locked': False, 'month': month_raw, 'status': 'unlocked'})
+        return Response({
+            'is_locked': False,
+            'month': month_raw,
+            'status': 'unlocked',
+            'deleted_carryover_debts': deleted_carryover_count,
+        })
 
 
 # ---------------------------------------------------------------------------
