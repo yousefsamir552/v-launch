@@ -265,7 +265,14 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
   ]);
   const [customColorInput, setCustomColorInput] = useState<string>('');
   const [piecesPerLayer, setPiecesPerLayer] = useState<number>(4);
-  const [layerWeight, setLayerWeight] = useState<number>(1.5);
+  const [layerWeightInput, setLayerWeightInput] = useState<string>('1.5');
+  const parsedLayerWeight = (() => {
+    const normalized = toLatinDigits(layerWeightInput).trim();
+    if (!normalized) return 0;
+    const n = Number(normalized);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  })();
+  const isSuspiciousLayerWeight = parsedLayerWeight > 50;
   const [cutterName, setCutterName] = useState<string>('');
   const [shadeDegree, setShadeDegree] = useState<string>('');
   const [cuttingNotes, setCuttingNotes] = useState<string>('');
@@ -361,8 +368,9 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
       layers.forEach((layer) => {
         if (!matchesColor(layer.color_name || layer.colorName)) return;
         const count = Number(layer.layers_count ?? layer.layersCount ?? 0) || 0;
-        // وزن الراق يُسجل على مستوى الطبقة، ويسقط على وزن الفرشة في السجلات القديمة.
-        const weight = Number(layer.layer_weight ?? layer.layerWeight ?? 0) || recordWeight;
+        // وزن الراق الأساسي على مستوى الفرشة له الأولوية، ويسقط على وزن الطبقة للسجلات القديمة فقط.
+        const weight =
+          recordWeight > 0 ? recordWeight : Number(layer.layer_weight ?? layer.layerWeight ?? 0) || 0;
         consumed += count * weight;
       });
     });
@@ -573,8 +581,16 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
       alert('يرجى إدخال عدد القطع في الراق (يجب أن يكون أكبر من صفر)!');
       return;
     }
-    if (!layerWeight || Number(layerWeight) <= 0) {
+    if (!parsedLayerWeight || parsedLayerWeight <= 0) {
       alert('يرجى إدخال وزن الراق الواحد (مطلوب لحسابات التكلفة والتسعير)!');
+      return;
+    }
+    if (
+      parsedLayerWeight > 50 &&
+      !window.confirm(
+        `تنبيه: وزن الراق المدخل كبير جداً (${toLatinDigits(parsedLayerWeight)} كجم) — تأكد من إدخال الوزن بالكيلو وليس بالجرام (مثلاً 0.45 بدل 450).\n\nهل تريد المتابعة وحفظ هذا الوزن كما هو؟`
+      )
+    ) {
       return;
     }
     if (!cutterName.trim()) {
@@ -621,7 +637,7 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
         ),
         layersCount: currentSpreadTotalLayers,
         piecesPerLayer: Number(piecesPerLayer),
-        layerWeight: Number(layerWeight),
+        layerWeight: parsedLayerWeight,
         piecesCount: calculatedPiecesCount,
         shadeDegree: shadeDegree.trim(),
         notes: canWriteNotes ? cuttingNotes.trim() : ''
@@ -1554,18 +1570,32 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                         </label>
                         <input
                           type="number"
-                          step="0.01"
-                          min="0.01"
+                          step="any"
+                          min="0.001"
                           required
-                          value={layerWeight || ''}
+                          value={layerWeightInput}
                           onChange={(e) =>
-                            setLayerWeight(parseFloat(e.target.value) || 0)
+                            setLayerWeightInput(toLatinDigits(e.target.value))
                           }
-                          placeholder="وزن الراق للتسعير"
-                          className="w-full px-4 py-2.5 rounded-xl border-2 border-blue-300 dark:border-blue-700 bg-blue-50/30 dark:bg-blue-950/30 text-sm text-center font-black text-blue-900 dark:text-blue-200 placeholder-slate-400 dark:placeholder-slate-500 focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+                          placeholder="مثال: 0.45 أو 1.5"
+                          className={`w-full px-4 py-2.5 rounded-xl border-2 text-sm text-center font-black font-mono tabular-nums placeholder-slate-400 dark:placeholder-slate-500 focus:ring-2 focus:outline-hidden ${
+                            isSuspiciousLayerWeight
+                              ? 'border-amber-500 dark:border-amber-600 bg-amber-50/50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 focus:ring-amber-500'
+                              : 'border-blue-300 dark:border-blue-700 bg-blue-50/30 dark:bg-blue-950/30 text-blue-900 dark:text-blue-200 focus:ring-blue-500'
+                          }`}
                         />
                       </div>
                     </div>
+
+                    {isSuspiciousLayerWeight && (
+                      <div className="flex items-start gap-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/70 px-3 py-2.5 text-[11px] font-extrabold text-amber-900 dark:text-amber-200 leading-relaxed">
+                        <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                        <span>
+                          تنبيه: وزن الراق المدخل كبير جداً ({toLatinDigits(parsedLayerWeight)} كجم) —
+                          تأكد من إدخال الوزن بالكيلو وليس بالجرام (مثلاً 0.45 بدل 450).
+                        </span>
+                      </div>
+                    )}
 
                     {/* Automatic Cut Pieces Calculation Box */}
                     <div className="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 text-indigo-950 dark:text-indigo-100 flex items-center justify-between text-xs shadow-xs">

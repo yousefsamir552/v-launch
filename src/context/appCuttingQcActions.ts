@@ -375,9 +375,9 @@ export const buildCuttingQcActions = (ctx: AppInternalContext) => {
    * يعيد حساب layers_count والملخص اللوني وpieces_count محلياً ثم يرسل للباك إند
    * مع ترويسات التدقيق، ويستدعي refreshState لتحديث مجاميع القص وفائض القماش.
    */
-  const updateCuttingRecord = (recordId: string, updates: CuttingRecordUpdate) => {
+  const updateCuttingRecord = (recordId: string, updates: CuttingRecordUpdate): Promise<boolean> => {
     const record = cuttingRecords.find((r) => r.id === recordId);
-    if (!record) return;
+    if (!record) return Promise.resolve(false);
 
     const targetModel = models.find((m) => m.id === record.model_id);
     const partType: GarmentPart = normalizePartKey(
@@ -495,7 +495,7 @@ export const buildCuttingQcActions = (ctx: AppInternalContext) => {
       )
     );
 
-    api
+    return api
       .updateCuttingRecord(
         recordId,
         {
@@ -527,10 +527,12 @@ export const buildCuttingQcActions = (ctx: AppInternalContext) => {
             ? `تم حفظ تعديلات القصة الفرعية #${spreadNo} (${nextLabel}) — تُحسب قماشاً فقط`
             : `تم حفظ تعديلات الفرشة #${spreadNo} بنجاح (${totalPieces} قطعة)`
         );
+        return true;
       })
       .catch((err) => {
         refreshState();
         addFlashMessage(err.message || 'فشل تعديل فرشة القص في الباك إند', 'danger');
+        return false;
       });
   };
 

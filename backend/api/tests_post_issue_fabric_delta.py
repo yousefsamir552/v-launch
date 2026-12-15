@@ -562,3 +562,175 @@ class PostIssueFabricDeltaAndLedgerTests(TestCase):
         # Follow-up scan reports 0 discrepancies
         after_audit = self._client(self.sudo_user).get('/api/material-anomalies/fabric-audit/')
         self.assertEqual(after_audit.data['summary']['affected_rows_count'], 0)
+
+    # ------------------------------------------------------------------
+    # 9. Regression: Editing Cutting Spread Immediately Updates actual_cut_kg in Fabric Audit
+    # ------------------------------------------------------------------
+    def test_editing_cutting_spread_weight_or_layers_immediately_updates_fabric_audit(self):
+        # Model 642 scenario: planned=60, issued=60, spread entered in grams (63 layers * 900 = 56,700 kg!)
+        model = ModelItem.objects.create(
+            model_code='642',
+            model_type='أولادي',
+            status='مرحلة التصميم',
+            target_cut_quantity=250,
+        )
+        ModelRequirement.objects.create(
+            model=model,
+            color=self.color_sm12,
+            part_name='تيشرت',
+            planned_quantity=60.0,
+            unit_price_snapshot=Decimal('200.00'),
+        )
+        designer_client = self._client(self.designer)
+        resolver_client = self._client(self.resolver)
+
+        self.assertEqual(
+            designer_client.post(f'/api/models/{model.pk}/issue_fabric_to_cutting/', {}, format='json').status_code,
+            status.HTTP_200_OK,
+        )
+        spread = self._add_cutting_spread(model, color_label='SM12 - أبيض', layers=63, layer_weight=900.0)
+
+        # Initial audit shows 56,700 kg cut (cutting-only mismatch!) + no-store Cache-Control
+        res_before = resolver_client.get('/api/material-anomalies/fabric-audit/')
+        self.assertEqual(res_before.status_code, status.HTTP_200_OK)
+        self.assertIn('no-store', res_before.get('Cache-Control', ''))
+        rows_before = [r for r in res_before.data['rows'] if r['model_code'] == '642']
+        self.assertEqual(len(rows_before), 1)
+        self.assertAlmostEqual(rows_before[0]['actual_cut_kg'], 56700.0, places=2)
+        self.assertFalse(rows_before[0]['has_design_mismatch'])
+        self.assertTrue(rows_before[0]['has_cutting_mismatch'])
+        self.assertEqual(rows_before[0]['discrepancy_sources'], ['cutting'])
+
+        # Case A: Partial PATCH updating ONLY layer_weight (900 -> 0.9) without resending color_layers
+        res_patch_weight = designer_client.patch(
+            f'/api/cutting-records/{spread.pk}/',
+            {'layer_weight': 0.9},
+            format='json',
+        )
+        self.assertEqual(res_patch_weight.status_code, status.HTTP_200_OK)
+        spread.refresh_from_db()
+        child = spread.color_layers.first()
+        self.assertAlmostEqual(spread.layer_weight, 0.9, places=3)
+        self.assertAlmostEqual(child.layer_weight, 0.9, places=3)
+
+        # Fabric audit immediately reflects 63 * 0.9 = 56.7 kg <= 60 kg issued -> row disappears cleanly!
+        res_after_weight = resolver_client.get('/api/material-anomalies/fabric-audit/')
+        self.assertEqual(
+            [r for r in res_after_weight.data['rows'] if r['model_code'] == '642'],
+            [],
+        )
+
+        # Case B: Full PATCH updating per-color layer count (63 -> 100 layers * 0.9 = 90 kg > 60 issued)
+        res_patch_layers = designer_client.patch(
+            f'/api/cutting-records/{spread.pk}/',
+            {
+                'layer_weight': 0.9,
+                'pieces_per_layer': 4,
+                'color_layers': [
+                    {'color_name': 'SM12 - أبيض', 'layers_count': 100, 'layer_weight': 0.9}
+                ],
+            },
+            format='json',
+        )
+        self.assertEqual(res_patch_layers.status_code, status.HTTP_200_OK)
+        res_after_layers = resolver_client.get('/api/material-anomalies/fabric-audit/')
+        rows_after_layers = [r for r in res_after_layers.data['rows'] if r['model_code'] == '642']
+        self.assertEqual(len(rows_after_layers), 1)
+        self.assertAlmostEqual(rows_after_layers[0]['actual_cut_kg'], 90.0, places=2)
+        self.assertAlmostEqual(rows_after_layers[0]['cut_vs_issued_diff_kg'], 30.0, places=2)
+
+        # Case C: Anomaly Monitor manual correction on the cutting_record updates child layer_weight too
+        cutting_event = MaterialAnomalyEvent.objects.filter(
+            model_item=model,
+            anomaly_type='post_cutting_fabric_edit',
+            status='open',
+        ).order_by('-id').first()
+        self.assertIsNotNone(cutting_event)
+        res_correct = resolver_client.post(
+            f'/api/material-anomalies/{cutting_event.pk}/correct/',
+            {'corrected_value': 0.5, 'resolution_note': 'تصحيح وزن الراق إلى 0.5 كجم'},
+            format='json',
+        )
+        self.assertEqual(res_correct.status_code, status.HTTP_200_OK)
+        spread.refresh_from_db()
+        child = spread.color_layers.first()
+        self.assertAlmostEqual(spread.layer_weight, 0.5, places=3)
+        self.assertAlmostEqual(child.layer_weight, 0.5, places=3)
+        # 100 * 0.5 = 50 kg <= 60 kg -> clean in fabric audit!
+        res_after_correct = resolver_client.get('/api/material-anomalies/fabric-audit/')
+        self.assertEqual(
+            [r for r in res_after_correct.data['rows'] if r['model_code'] == '642'],
+            [],
+        )
+
+        # Case D: Pre-existing desynced DB row (CuttingRecord.layer_weight=0.55 vs stale child layer_weight=900)
+        # Ledger must trust canonical CuttingRecord.layer_weight (100 * 0.55 = 55 kg <= 60 kg -> clean!)
+        CuttingRecord.objects.filter(pk=spread.pk).update(layer_weight=0.55)
+        CuttingSpreadLayer.objects.filter(spread=spread).update(layer_weight=900.0)
+        res_desync = resolver_client.get('/api/material-anomalies/fabric-audit/')
+        self.assertEqual(
+            [r for r in res_desync.data['rows'] if r['model_code'] == '642'],
+            [],
+        )
+
+    # ------------------------------------------------------------------
+    # 10. Discrepancy Classification Flags: Design-Only, Cutting-Only, & Combined
+    # ------------------------------------------------------------------
+    def test_fabric_audit_classifies_design_only_cutting_only_and_combined_discrepancies(self):
+        designer_client = self._client(self.designer)
+
+        # 1) Design-only discrepancy: planned=80, issued=50, cut=45 -> design diff +30, cut diff -5
+        m_design = ModelItem.objects.create(model_code='DES-10', status='مرحلة التصميم', target_cut_quantity=100)
+        req_des = ModelRequirement.objects.create(model=m_design, color=self.color_sm12, part_name='تيشرت', planned_quantity=50.0)
+        self.assertEqual(designer_client.post(f'/api/models/{m_design.pk}/issue_fabric_to_cutting/', {}, format='json').status_code, 200)
+        self._add_cutting_spread(m_design, color_label='SM12 - أبيض', layers=30, layer_weight=1.5)  # 45 kg
+        ModelRequirement.objects.filter(pk=req_des.pk).update(planned_quantity=80.0)
+
+        # 2) Cutting-only discrepancy (gram typo): planned=25, issued=25, cut=25650 -> design diff 0, cut diff +25625
+        m_cut = ModelItem.objects.create(model_code='CUT-20', status='مرحلة التصميم', target_cut_quantity=100)
+        ModelRequirement.objects.create(model=m_cut, color=self.color_sm15, part_name='بنطلون', planned_quantity=25.0)
+        self.assertEqual(designer_client.post(f'/api/models/{m_cut.pk}/issue_fabric_to_cutting/', {}, format='json').status_code, 200)
+        self._add_cutting_spread(m_cut, color_label='SM15 - أسود', layers=57, layer_weight=450.0)  # 25,650 kg
+
+        # 3) Combined discrepancy (Model 331 style): planned=155, issued=102, cut=148.05 -> design diff +53, cut diff +46.05
+        m_both, req_both = self._create_and_issue_model_331(initial_planned=102.0)
+        self._add_cutting_spread(m_both, color_label='SM12 - أبيض', layers=63, layer_weight=2.35)
+        ModelRequirement.objects.filter(pk=req_both.pk).update(planned_quantity=155.0)
+
+        res = self._client(self.resolver).get('/api/material-anomalies/fabric-audit/')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        rows_by_code = {r['model_code']: r for r in res.data['rows']}
+        self.assertEqual(set(rows_by_code.keys()), {'DES-10', 'CUT-20', '331'})
+
+        # Verify Design-only row
+        r_des = rows_by_code['DES-10']
+        self.assertTrue(r_des['has_design_mismatch'])
+        self.assertFalse(r_des['has_cutting_mismatch'])
+        self.assertEqual(r_des['discrepancy_sources'], ['design'])
+        self.assertAlmostEqual(r_des['design_vs_issued_diff_kg'], 30.0, places=2)
+        self.assertAlmostEqual(r_des['cut_vs_issued_diff_kg'], -5.0, places=2)
+
+        # Verify Cutting-only row
+        r_cut = rows_by_code['CUT-20']
+        self.assertFalse(r_cut['has_design_mismatch'])
+        self.assertTrue(r_cut['has_cutting_mismatch'])
+        self.assertEqual(r_cut['discrepancy_sources'], ['cutting'])
+        self.assertAlmostEqual(r_cut['design_vs_issued_diff_kg'], 0.0, places=2)
+        self.assertAlmostEqual(r_cut['cut_vs_issued_diff_kg'], 25625.0, places=2)
+
+        # Verify Combined row
+        r_both = rows_by_code['331']
+        self.assertTrue(r_both['has_design_mismatch'])
+        self.assertTrue(r_both['has_cutting_mismatch'])
+        self.assertEqual(r_both['discrepancy_sources'], ['design', 'cutting'])
+        self.assertAlmostEqual(r_both['design_vs_issued_diff_kg'], 53.0, places=2)
+        self.assertAlmostEqual(r_both['cut_vs_issued_diff_kg'], 46.05, places=2)
+
+        # Verify summary classification counts
+        summary = res.data['summary']
+        self.assertEqual(summary['affected_rows_count'], 3)
+        self.assertEqual(summary['design_mismatch_rows_count'], 2)
+        self.assertEqual(summary['cutting_mismatch_rows_count'], 2)
+        self.assertAlmostEqual(summary['design_under_deducted_kg'], 83.0, places=2)  # 30 + 53
+        self.assertAlmostEqual(summary['design_over_deducted_kg'], 0.0, places=2)
+        self.assertAlmostEqual(summary['cutting_over_issued_kg'], 25671.05, places=2)  # 25625 + 46.05

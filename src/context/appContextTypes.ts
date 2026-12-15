@@ -696,7 +696,7 @@ export interface AppContextType {
     clientId?: string;
   }) => Promise<boolean>;
   /** تعديل كامل لفرشة قص قائمة (يشمل تحويلها بين أساسية/فرعية). */
-  updateCuttingRecord: (recordId: string, updates: CuttingRecordUpdate) => void;
+  updateCuttingRecord: (recordId: string, updates: CuttingRecordUpdate) => Promise<boolean>;
   /** حذف فرشة قص نهائياً مع إعادة حساب أعداد القطع وفائض القماش. */
   deleteCuttingRecord: (recordId: string) => void;
   finishCuttingToQC: (

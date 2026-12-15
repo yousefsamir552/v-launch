@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -9,6 +9,7 @@ import {
   RefreshCw,
   RotateCcw,
   Scale,
+  Scissors,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -27,6 +28,33 @@ import { toLatinDigits } from '../utils/latinDigits';
 import { useModalBackHandler } from '../utils/mobileBackNav';
 
 type StatusFilter = 'open' | 'resolved' | 'all';
+type FabricAuditFilterMode = 'design' | 'cutting' | 'all';
+
+const normalizeArabicSearch = (input: string): string =>
+  toLatinDigits(String(input || ''))
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const rowHasDesignMismatch = (row: FabricAuditDiscrepancyRow): boolean =>
+  typeof row.has_design_mismatch === 'boolean'
+    ? row.has_design_mismatch
+    : Math.abs(Number(row.design_vs_issued_diff_kg ?? row.discrepancy_kg ?? 0)) >= 0.01;
+
+const rowHasCuttingMismatch = (row: FabricAuditDiscrepancyRow): boolean =>
+  typeof row.has_cutting_mismatch === 'boolean'
+    ? row.has_cutting_mismatch
+    : Number(row.cut_vs_issued_diff_kg ?? row.cut_minus_issued_kg ?? 0) > 0.01;
+
+const rowDesignDiff = (row: FabricAuditDiscrepancyRow): number =>
+  Number(row.design_vs_issued_diff_kg ?? row.discrepancy_kg ?? 0);
+
+const rowCutDiff = (row: FabricAuditDiscrepancyRow): number =>
+  Number(row.cut_vs_issued_diff_kg ?? row.cut_minus_issued_kg ?? 0);
 
 const ANOMALY_TYPE_OPTIONS: { value: 'all' | MaterialAnomalyType; label: string }[] = [
   { value: 'all', label: 'جميع أنواع الانحرافات' },
@@ -153,10 +181,17 @@ const extractPrimaryMetric = (
   };
 };
 
-export const MaterialAnomalyMonitorView: React.FC = () => {
+interface MaterialAnomalyMonitorViewProps {
+  onOpenModelCutting?: (modelId: string) => void;
+}
+
+export const MaterialAnomalyMonitorView: React.FC<MaterialAnomalyMonitorViewProps> = ({
+  onOpenModelCutting
+}) => {
   const {
     canViewMaterialAnomalies,
     canResolveMaterialAnomalies,
+    hasPermission,
     addFlashMessage,
     refreshState,
     refreshMaterialAnomalySummary
@@ -164,6 +199,7 @@ export const MaterialAnomalyMonitorView: React.FC = () => {
 
   const canView = canViewMaterialAnomalies();
   const canResolve = canResolveMaterialAnomalies();
+  const canJumpToCutting = Boolean(onOpenModelCutting) && hasPermission('cutting');
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('open');
   const [typeFilter, setTypeFilter] = useState<'all' | MaterialAnomalyType>('all');
@@ -190,12 +226,92 @@ export const MaterialAnomalyMonitorView: React.FC = () => {
   // Historical Fabric Discrepancy Scanner & Reconciliation state (on-demand)
   const [fabricAuditLoading, setFabricAuditLoading] = useState(false);
   const [fabricAuditData, setFabricAuditData] = useState<FabricAuditResponse | null>(null);
+  const [auditFilterMode, setAuditFilterMode] = useState<FabricAuditFilterMode>('design');
+  const [auditFilterTouched, setAuditFilterTouched] = useState(false);
+  const [auditSearchQuery, setAuditSearchQuery] = useState('');
   const [reconcileTarget, setReconcileTarget] = useState<FabricAuditDiscrepancyRow | null>(null);
   const [reconcileMode, setReconcileMode] = useState<'sync_to_planned' | 'sync_to_actual_cut'>(
     'sync_to_actual_cut'
   );
   const [reconcileNote, setReconcileNote] = useState('');
   const [reconcileBusy, setReconcileBusy] = useState(false);
+
+  const auditSearchFilteredRows = useMemo(() => {
+    const allRows = fabricAuditData?.rows || [];
+    const q = normalizeArabicSearch(auditSearchQuery);
+    if (!q) return allRows;
+    return allRows.filter((row) => {
+      const haystack = normalizeArabicSearch(
+        `${row.model_code} ${row.model_type} ${row.fabric_name} ${row.color_code} ${row.color_name} ${row.model_status}`
+      );
+      return haystack.includes(q);
+    });
+  }, [fabricAuditData, auditSearchQuery]);
+
+  const auditCounts = useMemo(() => {
+    let design = 0;
+    let cutting = 0;
+    for (const row of auditSearchFilteredRows) {
+      if (rowHasDesignMismatch(row)) design += 1;
+      if (rowHasCuttingMismatch(row)) cutting += 1;
+    }
+    return {
+      design,
+      cutting,
+      all: auditSearchFilteredRows.length
+    };
+  }, [auditSearchFilteredRows]);
+
+  const filteredAuditRows = useMemo(() => {
+    const subset = auditSearchFilteredRows.filter((row) => {
+      if (auditFilterMode === 'design') return rowHasDesignMismatch(row);
+      if (auditFilterMode === 'cutting') return rowHasCuttingMismatch(row);
+      return true;
+    });
+    const sortMag = (row: FabricAuditDiscrepancyRow): number => {
+      if (auditFilterMode === 'design') return Math.abs(rowDesignDiff(row));
+      if (auditFilterMode === 'cutting') return Math.max(0, rowCutDiff(row));
+      return Math.max(Math.abs(rowDesignDiff(row)), Math.max(0, rowCutDiff(row)));
+    };
+    return [...subset].sort(
+      (a, b) =>
+        sortMag(b) - sortMag(a) ||
+        a.model_code.localeCompare(b.model_code) ||
+        a.color_code.localeCompare(b.color_code)
+    );
+  }, [auditSearchFilteredRows, auditFilterMode]);
+
+  const dynamicAuditSummary = useMemo(() => {
+    const modelIds = new Set<string>();
+    let underKg = 0;
+    let overKg = 0;
+    for (const row of filteredAuditRows) {
+      modelIds.add(String(row.model_id));
+      if (auditFilterMode === 'design') {
+        const diff = rowDesignDiff(row);
+        if (diff > 0) underKg += diff;
+        else if (diff < 0) overKg += Math.abs(diff);
+      } else if (auditFilterMode === 'cutting') {
+        const cutDiff = rowCutDiff(row);
+        if (cutDiff > 0) underKg += cutDiff;
+      } else {
+        const diff = rowDesignDiff(row);
+        const cutDiff = rowCutDiff(row);
+        if (rowHasDesignMismatch(row)) {
+          if (diff > 0) underKg += diff;
+          else if (diff < 0) overKg += Math.abs(diff);
+        } else if (cutDiff > 0) {
+          underKg += cutDiff;
+        }
+      }
+    }
+    return {
+      affected_models_count: modelIds.size,
+      affected_rows_count: filteredAuditRows.length,
+      total_under_deducted_kg: Math.round(underKg * 1000) / 1000,
+      total_over_deducted_kg: Math.round(overKg * 1000) / 1000
+    };
+  }, [filteredAuditRows, auditFilterMode]);
 
   useModalBackHandler(Boolean(reconcileTarget), () => {
     if (!reconcileBusy) setReconcileTarget(null);
@@ -207,7 +323,12 @@ export const MaterialAnomalyMonitorView: React.FC = () => {
     try {
       const report = await api.getFabricAudit();
       setFabricAuditData(report);
-      if ((report?.rows || []).length === 0) {
+      const rows = report?.rows || [];
+      if (!auditFilterTouched && rows.length > 0) {
+        const hasAnyDesign = rows.some((r) => rowHasDesignMismatch(r));
+        setAuditFilterMode(hasAnyDesign ? 'design' : 'all');
+      }
+      if (rows.length === 0) {
         addFlashMessage('فحص فروقات القماش مكتمل: لا توجد فروقات تاريخية بين التصميم ودفتر المخزن', 'success');
       }
     } catch (err: any) {
@@ -215,7 +336,7 @@ export const MaterialAnomalyMonitorView: React.FC = () => {
     } finally {
       setFabricAuditLoading(false);
     }
-  }, [canView, fabricAuditLoading, addFlashMessage]);
+  }, [canView, fabricAuditLoading, auditFilterTouched, addFlashMessage]);
 
   const openReconcileModal = (row: FabricAuditDiscrepancyRow) => {
     setReconcileTarget(row);
@@ -572,26 +693,28 @@ export const MaterialAnomalyMonitorView: React.FC = () => {
 
         {fabricAuditData && (
           <div className="space-y-4 pt-2 border-t border-slate-100 dark:border-[#3c4043]">
-            {/* Compact Summary KPI Pills */}
+            {/* Compact Summary KPI Pills (dynamically recalculated for active filter mode) */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
               <div className="rounded-2xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] px-3.5 py-2.5">
                 <p className="text-[10px] font-bold text-slate-500 dark:text-[#c4c7c5]">موديلات بها فرق</p>
                 <p className="text-lg font-black text-slate-900 dark:text-[#e3e3e3] font-mono tabular-nums">
-                  {toLatinDigits(fabricAuditData.summary.affected_models_count)}
+                  {toLatinDigits(dynamicAuditSummary.affected_models_count)}
                 </p>
               </div>
               <div className="rounded-2xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] px-3.5 py-2.5">
                 <p className="text-[10px] font-bold text-slate-500 dark:text-[#c4c7c5]">بنود متأثرة</p>
                 <p className="text-lg font-black text-slate-900 dark:text-[#e3e3e3] font-mono tabular-nums">
-                  {toLatinDigits(fabricAuditData.summary.affected_rows_count)}
+                  {toLatinDigits(dynamicAuditSummary.affected_rows_count)}
                 </p>
               </div>
               <div className="rounded-2xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 px-3.5 py-2.5">
                 <p className="text-[10px] font-bold text-rose-700 dark:text-rose-300">
-                  إجمالي نقص الخصم (كجم)
+                  {auditFilterMode === 'cutting'
+                    ? 'إجمالي زيادة القص عن المصروف (كجم)'
+                    : 'إجمالي نقص الخصم (كجم)'}
                 </p>
                 <p className="text-lg font-black text-rose-800 dark:text-rose-200 font-mono tabular-nums">
-                  {formatNum(fabricAuditData.summary.total_under_deducted_kg)}
+                  {formatNum(dynamicAuditSummary.total_under_deducted_kg)}
                 </p>
               </div>
               <div className="rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 px-3.5 py-2.5">
@@ -599,7 +722,7 @@ export const MaterialAnomalyMonitorView: React.FC = () => {
                   إجمالي زيادة الخصم (كجم)
                 </p>
                 <p className="text-lg font-black text-emerald-800 dark:text-emerald-200 font-mono tabular-nums">
-                  {formatNum(fabricAuditData.summary.total_over_deducted_kg)}
+                  {formatNum(dynamicAuditSummary.total_over_deducted_kg)}
                 </p>
               </div>
             </div>
@@ -616,172 +739,331 @@ export const MaterialAnomalyMonitorView: React.FC = () => {
               </div>
             ) : (
               <>
-                {/* Desktop Table */}
-                <div className="hidden md:block overflow-x-auto rounded-2xl border border-slate-200 dark:border-[#3c4043]">
-                  <table className="w-full text-xs text-start">
-                    <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] border-b border-slate-200 dark:border-[#3c4043] font-bold">
-                      <tr>
-                        <th className="p-3">الموديل</th>
-                        <th className="p-3">الخامة واللون</th>
-                        <th className="p-3 text-center">المخطط بالتصميم</th>
-                        <th className="p-3 text-center">المصروف الفعلي</th>
-                        <th className="p-3 text-center">المقصوص بالفرشات</th>
-                        <th className="p-3 text-center">الفرق</th>
-                        <th className="p-3 text-center">إجراء التسوية</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]">
-                      {fabricAuditData.rows.map((row) => {
-                        const isUnder = row.discrepancy_kg > 0 || (row.discrepancy_kg === 0 && row.cut_minus_issued_kg > 0);
-                        const shownDiff =
-                          Math.abs(row.discrepancy_kg) >= 0.01
-                            ? row.discrepancy_kg
-                            : row.cut_minus_issued_kg;
-                        return (
-                          <tr
-                            key={`${row.model_id}-${row.fabric_color_id}`}
-                            className="hover:bg-slate-50/80 dark:hover:bg-[#28292c]/60"
+                {/* Discrepancy Filter Mode Pills + Compact Search Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        {
+                          id: 'design',
+                          label: 'فرق التصميم والمخزن',
+                          count: auditCounts.design
+                        },
+                        {
+                          id: 'cutting',
+                          label: 'فرق راقات/فرشات القص',
+                          count: auditCounts.cutting
+                        },
+                        {
+                          id: 'all',
+                          label: 'الكل',
+                          count: auditCounts.all
+                        }
+                      ] as const
+                    ).map((pill) => {
+                      const active = auditFilterMode === pill.id;
+                      return (
+                        <button
+                          key={pill.id}
+                          type="button"
+                          onClick={() => {
+                            setAuditFilterTouched(true);
+                            setAuditFilterMode(pill.id);
+                          }}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold transition cursor-pointer border ${
+                            active
+                              ? pill.id === 'cutting'
+                                ? 'bg-amber-500 text-white border-amber-500 shadow-2xs'
+                                : 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                              : 'bg-white dark:bg-[#1e1f20] text-slate-700 dark:text-[#c4c7c5] border-slate-200 dark:border-[#3c4043] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
+                          }`}
+                        >
+                          <span>{pill.label}</span>
+                          <span
+                            className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono tabular-nums ${
+                              active
+                                ? 'bg-white/20 text-white'
+                                : 'bg-slate-100 dark:bg-[#3c4043] text-slate-700 dark:text-[#e3e3e3]'
+                            }`}
                           >
-                            <td className="p-3">
-                              <p className="font-black text-indigo-700 dark:text-[#8ab4f8] font-mono">
-                                {toLatinDigits(row.model_code)}
-                              </p>
-                              <p className="text-[10px] font-bold text-slate-500 dark:text-[#c4c7c5]">
-                                {row.model_status}
-                              </p>
-                            </td>
-                            <td className="p-3">
-                              <div className="flex items-center gap-2">
-                                <span
-                                  className="w-3.5 h-3.5 rounded-full border border-slate-300 dark:border-[#3c4043] shrink-0"
-                                  style={{ backgroundColor: row.hex_code || '#64748b' }}
-                                />
-                                <div className="min-w-0">
-                                  <p className="font-black text-slate-900 dark:text-[#e3e3e3]">
-                                    {row.fabric_name} — {row.color_code}
-                                  </p>
-                                  <p className="text-[10px] font-bold text-slate-500 dark:text-[#c4c7c5] tabular-nums">
-                                    {row.color_name ? `${row.color_name} • ` : ''}
-                                    بالمخزن حالياً: {formatNum(row.fabric_remaining_kg)} {row.unit}
-                                  </p>
-                                </div>
-                              </div>
-                            </td>
-                            <td className="p-3 text-center font-mono font-black text-slate-900 dark:text-[#e3e3e3] tabular-nums">
-                              {formatNum(row.planned_kg)} {row.unit}
-                            </td>
-                            <td className="p-3 text-center font-mono font-black text-blue-700 dark:text-[#8ab4f8] tabular-nums">
-                              {formatNum(row.actual_issued_kg)} {row.unit}
-                            </td>
-                            <td className="p-3 text-center font-mono font-black text-slate-700 dark:text-[#e3e3e3] tabular-nums">
-                              {formatNum(row.actual_cut_kg)} {row.unit}
-                            </td>
-                            <td className="p-3 text-center">
-                              <span
-                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black font-mono tabular-nums border ${
-                                  isUnder
-                                    ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
-                                    : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
-                                }`}
+                            {toLatinDigits(pill.count)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Compact Search Input (Arabic-normalized + Latin digits) */}
+                  <div className="relative flex-1 min-w-[200px] sm:max-w-xs">
+                    <Search className="w-3.5 h-3.5 text-slate-400 dark:text-[#8e918f] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={auditSearchQuery}
+                      onChange={(e) => setAuditSearchQuery(e.target.value)}
+                      placeholder="بحث بكود الموديل أو الخامة أو اللون..."
+                      className="w-full ps-8 pe-7 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-[#1e1f20] border border-slate-300 dark:border-[#3c4043] text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#8e918f] focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                    />
+                    {auditSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setAuditSearchQuery('')}
+                        aria-label="مسح البحث"
+                        className="absolute end-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-[#e3e3e3] cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {filteredAuditRows.length === 0 ? (
+                  <div className="rounded-2xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-6 text-center space-y-1">
+                    <ShieldCheck className="w-6 h-6 text-emerald-600 dark:text-emerald-400 mx-auto" />
+                    <p className="text-xs sm:text-sm font-black text-slate-800 dark:text-[#e3e3e3]">
+                      لا توجد بنود مطابقة للتصفية الحالية
+                    </p>
+                    <p className="text-[11px] font-semibold text-slate-500 dark:text-[#c4c7c5]">
+                      {auditSearchQuery
+                        ? 'جرّب تعديل كلمة البحث أو التبديل بين أوضاع التصفية أعلاه.'
+                        : auditFilterMode === 'design'
+                        ? 'جميع الموديلات متطابقة بين المخطط بالتصميم والمصروف الفعلي من المخزن.'
+                        : 'لا توجد فرشات قص تتجاوز الكميات المصروفة من المخزن.'}
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    {/* Desktop Table */}
+                    <div className="hidden md:block overflow-x-auto rounded-2xl border border-slate-200 dark:border-[#3c4043]">
+                      <table className="w-full text-xs text-start">
+                        <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] border-b border-slate-200 dark:border-[#3c4043] font-bold">
+                          <tr>
+                            <th className="p-3">الموديل</th>
+                            <th className="p-3">الخامة واللون</th>
+                            <th className="p-3 text-center">المخطط بالتصميم</th>
+                            <th className="p-3 text-center">المصروف الفعلي</th>
+                            <th className="p-3 text-center">المقصوص بالفرشات</th>
+                            <th className="p-3 text-center">الفرق</th>
+                            <th className="p-3 text-center">إجراء التسوية</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]">
+                          {filteredAuditRows.map((row) => {
+                            const hasDesign = rowHasDesignMismatch(row);
+                            const hasCutting = rowHasCuttingMismatch(row);
+                            const dDiff = rowDesignDiff(row);
+                            const cDiff = rowCutDiff(row);
+                            return (
+                              <tr
+                                key={`${row.model_id}-${row.fabric_color_id}`}
+                                className="hover:bg-slate-50/80 dark:hover:bg-[#28292c]/60"
                               >
-                                {shownDiff > 0 ? '+' : ''}
-                                {formatNum(shownDiff)} {row.unit}
-                              </span>
-                            </td>
-                            <td className="p-3 text-center">
-                              {canResolve ? (
+                                <td className="p-3">
+                                  {hasCutting && canJumpToCutting && onOpenModelCutting ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenModelCutting(row.model_id)}
+                                      title="فتح شاشة القص لمراجعة فرشات هذا الموديل"
+                                      className="font-black text-indigo-700 dark:text-[#8ab4f8] hover:underline font-mono cursor-pointer text-start"
+                                    >
+                                      {toLatinDigits(row.model_code)}
+                                    </button>
+                                  ) : (
+                                    <p className="font-black text-indigo-700 dark:text-[#8ab4f8] font-mono">
+                                      {toLatinDigits(row.model_code)}
+                                    </p>
+                                  )}
+                                  <p className="text-[10px] font-bold text-slate-500 dark:text-[#c4c7c5]">
+                                    {row.model_status}
+                                  </p>
+                                </td>
+                                <td className="p-3">
+                                  <div className="flex items-center gap-2">
+                                    <span
+                                      className="w-3.5 h-3.5 rounded-full border border-slate-300 dark:border-[#3c4043] shrink-0"
+                                      style={{ backgroundColor: row.hex_code || '#64748b' }}
+                                    />
+                                    <div className="min-w-0">
+                                      <p className="font-black text-slate-900 dark:text-[#e3e3e3]">
+                                        {row.fabric_name} — {row.color_code}
+                                      </p>
+                                      <p className="text-[10px] font-bold text-slate-500 dark:text-[#c4c7c5] tabular-nums">
+                                        {row.color_name ? `${row.color_name} • ` : ''}
+                                        بالمخزن حالياً: {formatNum(row.fabric_remaining_kg)} {row.unit}
+                                      </p>
+                                    </div>
+                                  </div>
+                                </td>
+                                <td className="p-3 text-center font-mono font-black text-slate-900 dark:text-[#e3e3e3] tabular-nums">
+                                  {formatNum(row.planned_kg)} {row.unit}
+                                </td>
+                                <td className="p-3 text-center font-mono font-black text-blue-700 dark:text-[#8ab4f8] tabular-nums">
+                                  {formatNum(row.actual_issued_kg)} {row.unit}
+                                </td>
+                                <td className="p-3 text-center font-mono font-black text-slate-700 dark:text-[#e3e3e3] tabular-nums">
+                                  {formatNum(row.actual_cut_kg)} {row.unit}
+                                </td>
+                                <td className="p-3 text-center">
+                                  <div className="inline-flex flex-col items-center gap-1">
+                                    {hasDesign && (
+                                      <span
+                                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black border ${
+                                          dDiff > 0
+                                            ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
+                                            : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+                                        }`}
+                                      >
+                                        <span>فرق تصميم:</span>
+                                        <span className="font-mono tabular-nums">
+                                          {dDiff > 0 ? '+' : ''}
+                                          {formatNum(dDiff)} {row.unit}
+                                        </span>
+                                      </span>
+                                    )}
+                                    {hasCutting && (
+                                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black border bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700/70">
+                                        <span>فرق قص:</span>
+                                        <span className="font-mono tabular-nums">
+                                          +{formatNum(cDiff)} {row.unit}
+                                        </span>
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+                                <td className="p-3 text-center">
+                                  <div className="inline-flex items-center justify-center gap-1.5 flex-wrap">
+                                    {hasCutting && canJumpToCutting && onOpenModelCutting && (
+                                      <button
+                                        type="button"
+                                        onClick={() => onOpenModelCutting(row.model_id)}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#333539] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] text-[11px] font-bold transition cursor-pointer"
+                                        title="الانتقال السريع إلى فرشات القص لتصحيح الأوزان أو الراقات"
+                                      >
+                                        <Scissors className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+                                        <span>مراجعة القص</span>
+                                      </button>
+                                    )}
+                                    {canResolve ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => openReconcileModal(row)}
+                                        className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-black shadow-xs transition cursor-pointer"
+                                      >
+                                        تسوية
+                                      </button>
+                                    ) : (
+                                      <span className="text-[10px] font-bold text-slate-400 dark:text-[#8e918f]">
+                                        للعرض فقط
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {/* Mobile Cards */}
+                    <div className="md:hidden space-y-2.5">
+                      {filteredAuditRows.map((row) => {
+                        const hasDesign = rowHasDesignMismatch(row);
+                        const hasCutting = rowHasCuttingMismatch(row);
+                        const dDiff = rowDesignDiff(row);
+                        const cDiff = rowCutDiff(row);
+                        return (
+                          <div
+                            key={`mob-${row.model_id}-${row.fabric_color_id}`}
+                            className="rounded-2xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-3.5 space-y-2.5"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="text-xs font-black text-indigo-700 dark:text-[#8ab4f8] font-mono">
+                                  موديل {toLatinDigits(row.model_code)}{' '}
+                                  <span className="text-[10px] font-sans font-bold text-slate-500 dark:text-[#c4c7c5]">
+                                    ({row.model_status})
+                                  </span>
+                                </p>
+                                <p className="text-xs font-black text-slate-900 dark:text-[#e3e3e3] mt-0.5">
+                                  {row.fabric_name} — {row.color_code}
+                                  {row.color_name ? ` (${row.color_name})` : ''}
+                                </p>
+                              </div>
+                              <div className="flex flex-col items-end gap-1 shrink-0">
+                                {hasDesign && (
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${
+                                      dDiff > 0
+                                        ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
+                                        : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+                                    }`}
+                                  >
+                                    فرق تصميم:{' '}
+                                    <span className="font-mono tabular-nums">
+                                      {dDiff > 0 ? '+' : ''}
+                                      {formatNum(dDiff)} {row.unit}
+                                    </span>
+                                  </span>
+                                )}
+                                {hasCutting && (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black border bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700/70">
+                                    فرق قص:{' '}
+                                    <span className="font-mono tabular-nums">
+                                      +{formatNum(cDiff)} {row.unit}
+                                    </span>
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-1.5 text-center text-[10px]">
+                              <div className="rounded-xl bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] p-2">
+                                <p className="text-slate-500 dark:text-[#c4c7c5] font-bold">التصميم</p>
+                                <p className="font-mono font-black text-slate-900 dark:text-[#e3e3e3] tabular-nums">
+                                  {formatNum(row.planned_kg)}
+                                </p>
+                              </div>
+                              <div className="rounded-xl bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] p-2">
+                                <p className="text-slate-500 dark:text-[#c4c7c5] font-bold">المصروف</p>
+                                <p className="font-mono font-black text-blue-700 dark:text-[#8ab4f8] tabular-nums">
+                                  {formatNum(row.actual_issued_kg)}
+                                </p>
+                              </div>
+                              <div className="rounded-xl bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] p-2">
+                                <p className="text-slate-500 dark:text-[#c4c7c5] font-bold">المقصوص</p>
+                                <p className="font-mono font-black text-slate-800 dark:text-[#e3e3e3] tabular-nums">
+                                  {formatNum(row.actual_cut_kg)}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              {hasCutting && canJumpToCutting && onOpenModelCutting && (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenModelCutting(row.model_id)}
+                                  className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-slate-100 dark:bg-[#1e1f20] hover:bg-slate-200 dark:hover:bg-[#333539] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] text-xs font-bold transition cursor-pointer"
+                                >
+                                  <Scissors className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                                  <span>مراجعة القص</span>
+                                </button>
+                              )}
+                              {canResolve && (
                                 <button
                                   type="button"
                                   onClick={() => openReconcileModal(row)}
-                                  className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-black shadow-xs transition cursor-pointer"
+                                  className="flex-1 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-xs transition cursor-pointer"
                                 >
-                                  تسوية
+                                  تسوية الفرق
                                 </button>
-                              ) : (
-                                <span className="text-[10px] font-bold text-slate-400 dark:text-[#8e918f]">
-                                  للعرض فقط
-                                </span>
                               )}
-                            </td>
-                          </tr>
+                            </div>
+                          </div>
                         );
                       })}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Mobile Cards */}
-                <div className="md:hidden space-y-2.5">
-                  {fabricAuditData.rows.map((row) => {
-                    const isUnder = row.discrepancy_kg > 0 || (row.discrepancy_kg === 0 && row.cut_minus_issued_kg > 0);
-                    const shownDiff =
-                      Math.abs(row.discrepancy_kg) >= 0.01
-                        ? row.discrepancy_kg
-                        : row.cut_minus_issued_kg;
-                    return (
-                      <div
-                        key={`mob-${row.model_id}-${row.fabric_color_id}`}
-                        className="rounded-2xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-3.5 space-y-2.5"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="text-xs font-black text-indigo-700 dark:text-[#8ab4f8] font-mono">
-                              موديل {toLatinDigits(row.model_code)}{' '}
-                              <span className="text-[10px] font-sans font-bold text-slate-500 dark:text-[#c4c7c5]">
-                                ({row.model_status})
-                              </span>
-                            </p>
-                            <p className="text-xs font-black text-slate-900 dark:text-[#e3e3e3] mt-0.5">
-                              {row.fabric_name} — {row.color_code}
-                              {row.color_name ? ` (${row.color_name})` : ''}
-                            </p>
-                          </div>
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-black font-mono tabular-nums border shrink-0 ${
-                              isUnder
-                                ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
-                                : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
-                            }`}
-                          >
-                            {shownDiff > 0 ? '+' : ''}
-                            {formatNum(shownDiff)} {row.unit}
-                          </span>
-                        </div>
-
-                        <div className="grid grid-cols-3 gap-1.5 text-center text-[10px]">
-                          <div className="rounded-xl bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] p-2">
-                            <p className="text-slate-500 dark:text-[#c4c7c5] font-bold">التصميم</p>
-                            <p className="font-mono font-black text-slate-900 dark:text-[#e3e3e3] tabular-nums">
-                              {formatNum(row.planned_kg)}
-                            </p>
-                          </div>
-                          <div className="rounded-xl bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] p-2">
-                            <p className="text-slate-500 dark:text-[#c4c7c5] font-bold">المصروف</p>
-                            <p className="font-mono font-black text-blue-700 dark:text-[#8ab4f8] tabular-nums">
-                              {formatNum(row.actual_issued_kg)}
-                            </p>
-                          </div>
-                          <div className="rounded-xl bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] p-2">
-                            <p className="text-slate-500 dark:text-[#c4c7c5] font-bold">المقصوص</p>
-                            <p className="font-mono font-black text-slate-800 dark:text-[#e3e3e3] tabular-nums">
-                              {formatNum(row.actual_cut_kg)}
-                            </p>
-                          </div>
-                        </div>
-
-                        {canResolve && (
-                          <button
-                            type="button"
-                            onClick={() => openReconcileModal(row)}
-                            className="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-xs transition cursor-pointer"
-                          >
-                            تسوية الفرق
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
+                    </div>
+                  </>
+                )}
               </>
             )}
           </div>

@@ -112,47 +112,6 @@ class MaterialAnomalyViewSet(viewsets.ViewSet):
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(serialize_material_anomaly(event))
 
-    @action(detail=False, methods=['get'], url_path='fabric-audit')
-    def fabric_audit(self, request):
-        ensure_initial_seed()
-        profile = getattr(request, 'user_profile', None)
-        report = scan_historical_fabric_discrepancies()
-        return Response({
-            **report,
-            'can_resolve': can_resolve_material_anomalies(profile),
-        })
-
-    @action(detail=False, methods=['post'], url_path='fabric-audit/reconcile')
-    def fabric_audit_reconcile(self, request):
-        ensure_initial_seed()
-        profile = getattr(request, 'user_profile', None)
-        data = request.data if isinstance(request.data, dict) else {}
-        model_ref = data.get('model_id') if 'model_id' in data else data.get('modelId')
-        color_ref = (
-            data.get('fabric_color_id')
-            if 'fabric_color_id' in data
-            else (data.get('fabricColorId') if 'fabricColorId' in data else data.get('color_id'))
-        )
-        mode = data.get('mode')
-        note = str(data.get('note') or data.get('resolution_note') or '').strip()
-        if not model_ref or not color_ref:
-            return Response(
-                {'detail': 'يجب تحديد الموديل ولون القماش المطلوب تسويتهما.'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        try:
-            result = reconcile_historical_fabric_discrepancy(
-                model_ref=model_ref,
-                fabric_color_ref=color_ref,
-                mode=mode,
-                note=note,
-                profile=profile,
-                request=request,
-            )
-        except (ValueError, TypeError) as exc:
-            return Response({'detail': str(exc), 'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(result, status=status.HTTP_200_OK)
-
     @action(detail=True, methods=['post'])
     def revert(self, request, pk=None):
         ensure_initial_seed()
@@ -171,47 +130,6 @@ class MaterialAnomalyViewSet(viewsets.ViewSet):
         except (ValueError, TypeError) as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(serialize_material_anomaly(event))
-
-    @action(detail=False, methods=['get'], url_path='fabric-audit')
-    def fabric_audit(self, request):
-        ensure_initial_seed()
-        profile = getattr(request, 'user_profile', None)
-        report = scan_historical_fabric_discrepancies()
-        return Response({
-            **report,
-            'can_resolve': can_resolve_material_anomalies(profile),
-        })
-
-    @action(detail=False, methods=['post'], url_path='fabric-audit/reconcile')
-    def fabric_audit_reconcile(self, request):
-        ensure_initial_seed()
-        profile = getattr(request, 'user_profile', None)
-        data = request.data if isinstance(request.data, dict) else {}
-        model_ref = data.get('model_id') if 'model_id' in data else data.get('modelId')
-        color_ref = (
-            data.get('fabric_color_id')
-            if 'fabric_color_id' in data
-            else (data.get('fabricColorId') if 'fabricColorId' in data else data.get('color_id'))
-        )
-        mode = data.get('mode')
-        note = str(data.get('note') or data.get('resolution_note') or '').strip()
-        if not model_ref or not color_ref:
-            return Response(
-                {'detail': 'يجب تحديد الموديل ولون القماش المطلوب تسويتهما.'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        try:
-            result = reconcile_historical_fabric_discrepancy(
-                model_ref=model_ref,
-                fabric_color_ref=color_ref,
-                mode=mode,
-                note=note,
-                profile=profile,
-                request=request,
-            )
-        except (ValueError, TypeError) as exc:
-            return Response({'detail': str(exc), 'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(result, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'])
     def correct(self, request, pk=None):
@@ -239,10 +157,13 @@ class MaterialAnomalyViewSet(viewsets.ViewSet):
         ensure_initial_seed()
         profile = getattr(request, 'user_profile', None)
         report = scan_historical_fabric_discrepancies()
-        return Response({
+        response = Response({
             **report,
             'can_resolve': can_resolve_material_anomalies(profile),
         })
+        response['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+        response['Pragma'] = 'no-cache'
+        return response
 
     @action(detail=False, methods=['post'], url_path='fabric-audit/reconcile')
     def fabric_audit_reconcile(self, request):

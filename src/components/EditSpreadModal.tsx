@@ -10,7 +10,9 @@ import {
   User,
   Lock,
   StickyNote,
-  Layers
+  Layers,
+  AlertTriangle,
+  Loader2
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
@@ -20,6 +22,7 @@ import {
   PART_EMOJI,
   getPartLabel
 } from '../types';
+import { toLatinDigits } from '../utils/latinDigits';
 
 /** قيمة خيار "كتابة لون آخر يدوياً" في قائمة اختيار ألوان الفرشة. */
 const CUSTOM_COLOR_OPTION = '__custom_color__';
@@ -75,9 +78,18 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
   const [piecesPerLayer, setPiecesPerLayer] = useState<number>(
     Number(record.pieces_per_layer ?? record.piecesPerLayer ?? 0) || 0
   );
-  const [layerWeight, setLayerWeight] = useState<number>(
-    Number(record.layer_weight ?? record.layerWeight ?? 0) || 0
-  );
+  const [layerWeightInput, setLayerWeightInput] = useState<string>(() => {
+    const initial = Number(record.layer_weight ?? record.layerWeight ?? 0);
+    return Number.isFinite(initial) && initial > 0 ? toLatinDigits(String(initial)) : '';
+  });
+  const layerWeight = (() => {
+    const normalized = toLatinDigits(layerWeightInput).trim();
+    if (!normalized) return 0;
+    const n = Number(normalized);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  })();
+  const isSuspiciousLayerWeight = layerWeight > 50;
+  const [saving, setSaving] = useState<boolean>(false);
   const [shadeDegree, setShadeDegree] = useState<string>(
     record.shade_degree ?? record.shadeDegree ?? ''
   );
@@ -161,7 +173,8 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
     setCustomColorInput('');
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    if (saving) return;
     setError('');
     if (!spreaderName.trim()) {
       setError('رجاء إدخال اسم الشخص الذي قام بالفرش (الفَرّاش).');
@@ -177,6 +190,14 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
     }
     if (layerWeight <= 0) {
       setError('إجمالي وزن الراق يجب أن يكون أكبر من صفر.');
+      return;
+    }
+    if (
+      layerWeight > 50 &&
+      !window.confirm(
+        `تنبيه: وزن الراق المدخل كبير جداً (${toLatinDigits(layerWeight)} كجم) — تأكد من إدخال الوزن بالكيلو وليس بالجرام (مثلاً 0.45 بدل 450).\n\nهل تريد المتابعة وحفظ هذا الوزن كما هو؟`
+      )
+    ) {
       return;
     }
 
@@ -197,21 +218,30 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
       return;
     }
 
-    updateCuttingRecord(record.id, {
-      partType,
-      isSubCut,
-      subCutLabel: subCutLabel.trim(),
-      spreaderName: spreaderName.trim(),
-      cutterName: cutterName.trim(),
-      colorLayers: cleanLayers,
-      layersCount: totalLayers,
-      piecesPerLayer,
-      layerWeight,
-      piecesCount: totalPieces,
-      shadeDegree: shadeDegree.trim(),
-      notes: canWriteNotes ? notes.trim() : record.notes ?? ''
-    });
-    onClose();
+    setSaving(true);
+    try {
+      const ok = await updateCuttingRecord(record.id, {
+        partType,
+        isSubCut,
+        subCutLabel: subCutLabel.trim(),
+        spreaderName: spreaderName.trim(),
+        cutterName: cutterName.trim(),
+        colorLayers: cleanLayers,
+        layersCount: totalLayers,
+        piecesPerLayer,
+        layerWeight,
+        piecesCount: totalPieces,
+        shadeDegree: shadeDegree.trim(),
+        notes: canWriteNotes ? notes.trim() : record.notes ?? ''
+      });
+      if (ok) {
+        onClose();
+      } else {
+        setError('تعذر حفظ التعديلات على السيرفر، يرجى المحاولة مرة أخرى.');
+      }
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -489,15 +519,29 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
                 </label>
                 <input
                   type="number"
-                  step="0.01"
-                  min="0.01"
-                  value={layerWeight || ''}
-                  onChange={(e) => setLayerWeight(parseFloat(e.target.value) || 0)}
-                  placeholder="مثال: 1.5"
-                  className="w-full px-4 py-2.5 rounded-xl border-2 border-rose-300 dark:border-rose-800/60 bg-rose-50/30 dark:bg-rose-950/40 text-sm text-center font-black text-rose-900 dark:text-rose-200 focus:ring-2 focus:ring-rose-500 focus:outline-hidden"
+                  step="any"
+                  min="0.001"
+                  value={layerWeightInput}
+                  onChange={(e) => setLayerWeightInput(toLatinDigits(e.target.value))}
+                  placeholder="مثال: 0.45 أو 1.5"
+                  className={`w-full px-4 py-2.5 rounded-xl border-2 text-sm text-center font-black font-mono tabular-nums focus:ring-2 focus:outline-hidden ${
+                    isSuspiciousLayerWeight
+                      ? 'border-amber-500 dark:border-amber-600 bg-amber-50/50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 focus:ring-amber-500'
+                      : 'border-rose-300 dark:border-rose-800/60 bg-rose-50/30 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200 focus:ring-rose-500'
+                  }`}
                 />
               </div>
             </div>
+
+            {isSuspiciousLayerWeight && (
+              <div className="flex items-start gap-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/70 px-3 py-2.5 text-[11px] font-extrabold text-amber-900 dark:text-amber-200 leading-relaxed">
+                <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <span>
+                  تنبيه: وزن الراق المدخل كبير جداً ({toLatinDigits(layerWeight)} كجم) — تأكد من إدخال
+                  الوزن بالكيلو وليس بالجرام (مثلاً 0.45 بدل 450).
+                </span>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 px-3 sm:px-4 py-2.5">
               <span className="flex items-center gap-1.5 text-[11px] font-extrabold text-blue-900 dark:text-blue-200">
@@ -560,11 +604,12 @@ export const EditSpreadModal: React.FC<EditSpreadModalProps> = ({ record, onClos
             </button>
             <button
               type="button"
+              disabled={saving}
               onClick={handleSave}
-              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black transition cursor-pointer shadow-sm"
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black transition cursor-pointer shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <Save className="w-4 h-4" />
-              <span>حفظ التعديلات</span>
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              <span>{saving ? 'جارٍ الحفظ...' : 'حفظ التعديلات'}</span>
             </button>
           </div>
         </div>

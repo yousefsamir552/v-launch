@@ -934,6 +934,17 @@ def remediate_anomaly_revert(event_id: int, *, profile, resolution_note: str = '
                     rec.layer_weight = float(new_w)
                     rec.pieces_count = int(before.get('pieces_count', rec.pieces_count) or 0)
                     rec.save()
+                    # Keep child CuttingSpreadLayer weights in sync so fabric ledger never reads stale values
+                    child_layers = list(rec.color_layers.select_for_update(of=('self',)).all())
+                    if child_layers:
+                        rec.color_layers.all().update(layer_weight=float(new_w))
+                        if len(child_layers) == 1:
+                            only_lay = child_layers[0]
+                            only_lay.layers_count = rec.layers_count
+                            only_lay.layer_weight = float(new_w)
+                            if rec.pieces_per_layer > 0:
+                                only_lay.pieces_count = rec.layers_count * rec.pieces_per_layer
+                            only_lay.save(update_fields=['layers_count', 'layer_weight', 'pieces_count'])
                     if model_item is not None:
                         recompute_model_part_totals(model_item)
                     reconcile_changes.append({
@@ -1200,6 +1211,7 @@ def remediate_anomaly_correct(
                 old_w = _to_dec(rec.layer_weight, Decimal('0'), places=3)
                 rec.layer_weight = float(target_val)
                 rec.save(update_fields=['layer_weight'])
+                rec.color_layers.all().update(layer_weight=float(target_val))
                 reconcile_changes.append({
                     'field': 'layer_weight',
                     'label': 'وزن الفرشة',

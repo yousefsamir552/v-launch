@@ -243,7 +243,10 @@ def compute_fabric_ledger_for_models(
                 if l_count <= 0:
                     continue
                 l_weight = to_dec(layer.layer_weight, Decimal('0'), places=3)
-                eff_weight = l_weight if l_weight > 0 else spread_weight
+                # Canonical CuttingRecord.layer_weight is the spread-level single source of truth
+                # edited in Cutting & Anomaly Monitor; fall back to child layer_weight only when
+                # spread.layer_weight is 0 (legacy/API spreads that set weight per layer).
+                eff_weight = spread_weight if spread_weight > 0 else l_weight
                 cut_kg = (l_count * eff_weight).quantize(Decimal('0.001'), rounding=ROUND_HALF_UP)
                 label = layer.color_name or ''
                 for cid, (c_code, c_name) in model_colors.items():
@@ -351,6 +354,11 @@ def scan_historical_fabric_discrepancies() -> dict:
                 'affected_rows_count': 0,
                 'total_under_deducted_kg': 0.0,
                 'total_over_deducted_kg': 0.0,
+                'design_mismatch_rows_count': 0,
+                'cutting_mismatch_rows_count': 0,
+                'design_under_deducted_kg': 0.0,
+                'design_over_deducted_kg': 0.0,
+                'cutting_over_issued_kg': 0.0,
             },
         }
 
@@ -376,6 +384,11 @@ def scan_historical_fabric_discrepancies() -> dict:
     affected_model_ids = set()
     total_under = Decimal('0.000')
     total_over = Decimal('0.000')
+    design_mismatch_rows_count = 0
+    cutting_mismatch_rows_count = 0
+    design_under = Decimal('0.000')
+    design_over = Decimal('0.000')
+    cutting_over_issued = Decimal('0.000')
 
     for entry in matched_entries:
         mid = entry['model_id']
@@ -387,6 +400,21 @@ def scan_historical_fabric_discrepancies() -> dict:
         affected_model_ids.add(mid)
         disc = entry['discrepancy_kg']
         cut_gap = entry['cut_minus_issued_kg']
+        has_design_mismatch = abs(disc) >= threshold
+        has_cutting_mismatch = cut_gap > threshold
+        discrepancy_sources = []
+        if has_design_mismatch:
+            discrepancy_sources.append('design')
+            design_mismatch_rows_count += 1
+            if disc > Decimal('0'):
+                design_under += disc
+            elif disc < Decimal('0'):
+                design_over += abs(disc)
+        if has_cutting_mismatch:
+            discrepancy_sources.append('cutting')
+            cutting_mismatch_rows_count += 1
+            cutting_over_issued += cut_gap
+
         if disc > Decimal('0'):
             total_under += disc
         elif disc < Decimal('0'):
@@ -417,8 +445,16 @@ def scan_historical_fabric_discrepancies() -> dict:
             'planned_kg': float(planned_kg),
             'actual_issued_kg': float(actual_issued_kg),
             'actual_cut_kg': float(actual_cut_kg),
+            # Explicit discrepancy breakdown:
+            # - discrepancy_kg / design_vs_issued_diff_kg = planned_kg - actual_issued_kg
+            # - cut_minus_issued_kg / cut_vs_issued_diff_kg = actual_cut_kg - actual_issued_kg
             'discrepancy_kg': float(disc),
+            'design_vs_issued_diff_kg': float(disc),
             'cut_minus_issued_kg': float(cut_gap),
+            'cut_vs_issued_diff_kg': float(cut_gap),
+            'has_design_mismatch': has_design_mismatch,
+            'has_cutting_mismatch': has_cutting_mismatch,
+            'discrepancy_sources': discrepancy_sources,
             'returnable_surplus_kg': float(entry['returnable_surplus_kg']),
             'can_sync_to_actual_cut': actual_cut_kg > Decimal('0'),
             'sync_to_planned_delta_kg': float((planned_kg - actual_issued_kg).quantize(Decimal('0.001'))),
@@ -441,6 +477,11 @@ def scan_historical_fabric_discrepancies() -> dict:
             'affected_rows_count': len(rows),
             'total_under_deducted_kg': float(total_under.quantize(Decimal('0.001'))),
             'total_over_deducted_kg': float(total_over.quantize(Decimal('0.001'))),
+            'design_mismatch_rows_count': design_mismatch_rows_count,
+            'cutting_mismatch_rows_count': cutting_mismatch_rows_count,
+            'design_under_deducted_kg': float(design_under.quantize(Decimal('0.001'))),
+            'design_over_deducted_kg': float(design_over.quantize(Decimal('0.001'))),
+            'cutting_over_issued_kg': float(cutting_over_issued.quantize(Decimal('0.001'))),
         },
     }
 

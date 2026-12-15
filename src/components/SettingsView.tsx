@@ -61,6 +61,7 @@ interface SettingsViewProps {
   onOpenLogs: () => void;
   onOpenNavCards?: () => void;
   onOpenGlobalSearch?: () => void;
+  onOpenModelCutting?: (modelId: string) => void;
 }
 
 type SettingsTab =
@@ -77,7 +78,8 @@ type SettingsTab =
 export const SettingsView: React.FC<SettingsViewProps> = ({
   onOpenLogs,
   onOpenNavCards,
-  onOpenGlobalSearch
+  onOpenGlobalSearch,
+  onOpenModelCutting
 }) => {
   const {
     roles,
@@ -916,7 +918,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* Tab: Material Anomaly & Tampering Monitor (رقابة الخامات والانحرافات) */}
       {activeTab === 'material_anomalies' && hasMaterialAnomalyPerm && (
-        <MaterialAnomalyMonitorView />
+        <MaterialAnomalyMonitorView onOpenModelCutting={onOpenModelCutting} />
       )}
 
       {/* Tab 2: Global Site Settings & General Tools */}

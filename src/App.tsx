@@ -891,6 +891,11 @@ export const App: React.FC = () => {
             onOpenLogs={() => handleNavigate('logs')}
             onOpenNavCards={() => handleNavigate('nav_cards')}
             onOpenGlobalSearch={() => setGlobalSearchOpen(true)}
+            onOpenModelCutting={
+              canAccessTab('cutting_details')
+                ? (modelId) => handleNavigate('cutting_details', modelId)
+                : undefined
+            }
           />
         )}
 

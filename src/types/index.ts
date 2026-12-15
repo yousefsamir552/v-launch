@@ -1974,7 +1974,12 @@ export interface FabricAuditDiscrepancyRow {
   actual_issued_kg: number;
   actual_cut_kg: number;
   discrepancy_kg: number;
+  design_vs_issued_diff_kg: number;
   cut_minus_issued_kg: number;
+  cut_vs_issued_diff_kg: number;
+  has_design_mismatch: boolean;
+  has_cutting_mismatch: boolean;
+  discrepancy_sources: ('design' | 'cutting')[];
   returnable_surplus_kg: number;
   can_sync_to_actual_cut: boolean;
   sync_to_planned_delta_kg: number;
@@ -1988,6 +1993,11 @@ export interface FabricAuditResponse {
     affected_rows_count: number;
     total_under_deducted_kg: number;
     total_over_deducted_kg: number;
+    design_mismatch_rows_count?: number;
+    cutting_mismatch_rows_count?: number;
+    design_under_deducted_kg?: number;
+    design_over_deducted_kg?: number;
+    cutting_over_issued_kg?: number;
   };
   can_resolve: boolean;
 }

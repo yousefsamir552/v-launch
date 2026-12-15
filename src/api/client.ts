@@ -646,7 +646,9 @@ export const api = {
       })
     }),
   getFabricAudit: () =>
-    request<import('../types').FabricAuditResponse>('/material-anomalies/fabric-audit/'),
+    request<import('../types').FabricAuditResponse>('/material-anomalies/fabric-audit/', {
+      cache: 'no-store'
+    }),
   reconcileFabricAudit: (payload: {
     model_id: string | number;
     fabric_color_id: string | number;

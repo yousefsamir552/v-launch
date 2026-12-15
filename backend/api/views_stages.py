@@ -114,8 +114,13 @@ class CuttingRecordViewSet(BasePermViewSet):
                 layers = int(parse_finite_float(raw_layers_count, 'عدد الراقات', default=0.0, minimum=0.0))
             raw_ppl = data.get('pieces_per_layer') if 'pieces_per_layer' in data else data.get('piecesPerLayer')
             pieces_per_layer = int(parse_finite_float(raw_ppl, 'عدد القطع في الراق', default=0.0, minimum=0.0))
+            raw_weight = None
+            for w_key in ('layer_weight', 'layerWeight', 'weight_per_layer', 'weightPerLayer'):
+                if w_key in data:
+                    raw_weight = data.get(w_key)
+                    break
             weight = parse_finite_float(
-                data.get('layer_weight') if 'layer_weight' in data else data.get('layerWeight'),
+                raw_weight,
                 'وزن الطبقة',
                 default=0.0,
                 minimum=0.0,
@@ -329,8 +334,8 @@ class CuttingRecordViewSet(BasePermViewSet):
         with transaction.atomic():
             # نقفل سجل الفرشة والموديل معاً حتى لا تتصادم عمليات التعديل/الحذف
             # المتزامنة مع إعادة حساب مجاميع القص.
-            rec = CuttingRecord.objects.select_for_update().select_related('model').get(pk=rec.pk)
-            model = ModelItem.objects.select_for_update().get(pk=rec.model_id)
+            rec = CuttingRecord.objects.select_for_update(of=('self',)).select_related('model').get(pk=rec.pk)
+            model = ModelItem.objects.select_for_update(of=('self',)).get(pk=rec.model_id)
             rec.model = model
             before_spread_snapshot = {
                 'target_kind': 'cutting_record',
@@ -387,9 +392,12 @@ class CuttingRecordViewSet(BasePermViewSet):
                 rec.pieces_per_layer = to_int(
                     val('pieces_per_layer', 'piecesPerLayer'), default=0, minimum=0
                 )
-            if has('layer_weight', 'layerWeight'):
+            weight_updated = has('layer_weight', 'layerWeight', 'weight_per_layer', 'weightPerLayer')
+            if weight_updated:
                 rec.layer_weight = to_float(
-                    val('layer_weight', 'layerWeight'), default=0.0, minimum=0.0
+                    val('layer_weight', 'layerWeight', 'weight_per_layer', 'weightPerLayer'),
+                    default=0.0,
+                    minimum=0.0,
                 )
             if has('shade_degree', 'shadeDegree'):
                 rec.shade_degree = str(val('shade_degree', 'shadeDegree') or '').strip()[:100]
@@ -419,11 +427,18 @@ class CuttingRecordViewSet(BasePermViewSet):
                         default=0,
                         minimum=0,
                     )
+                    raw_item_w = None
+                    for iw_key in ('layer_weight', 'layerWeight', 'weight_per_layer', 'weightPerLayer'):
+                        if iw_key in item:
+                            raw_item_w = item.get(iw_key)
+                            break
+                    l_weight = to_float(raw_item_w, default=0.0, minimum=0.0)
                     if c_name and l_count > 0:
                         parsed_layers.append({
                             'id': item.get('id') or item.get('client_id'),
                             'color_name': c_name,
                             'layers_count': l_count,
+                            'layer_weight': l_weight,
                             'shade_degree': str(
                                 item.get('shade_degree') or item.get('shadeDegree') or ''
                             ).strip(),
@@ -437,12 +452,13 @@ class CuttingRecordViewSet(BasePermViewSet):
                         if rec.pieces_per_layer > 0
                         else 0
                     )
+                    eff_layer_weight = rec.layer_weight if rec.layer_weight > 0 else item['layer_weight']
                     CuttingSpreadLayer.objects.create(
                         client_id=item.get('id'),
                         spread=rec,
                         color_name=item['color_name'],
                         layers_count=item['layers_count'],
-                        layer_weight=rec.layer_weight,
+                        layer_weight=eff_layer_weight,
                         pieces_count=item_pcs,
                         shade_degree=item['shade_degree'],
                         notes=item['notes'],
@@ -462,6 +478,23 @@ class CuttingRecordViewSet(BasePermViewSet):
                     rec.layers_count = to_int(
                         val('layers_count', 'layersCount'), default=0, minimum=0
                     )
+                # Keep child CuttingSpreadLayer rows in exact sync on partial updates
+                # so actual_cut_kg never reads stale denormalized layer_weight/layers_count.
+                existing_layers = list(rec.color_layers.select_for_update(of=('self',)).all())
+                if existing_layers:
+                    if weight_updated:
+                        rec.color_layers.all().update(layer_weight=rec.layer_weight)
+                    if has('layers_count', 'layersCount') and len(existing_layers) == 1:
+                        only_layer = existing_layers[0]
+                        only_layer.layers_count = rec.layers_count
+                        only_layer.layer_weight = rec.layer_weight
+                        if rec.pieces_per_layer > 0:
+                            only_layer.pieces_count = rec.layers_count * rec.pieces_per_layer
+                        only_layer.save(update_fields=['layers_count', 'layer_weight', 'pieces_count'])
+                    elif has('pieces_per_layer', 'piecesPerLayer') and rec.pieces_per_layer > 0:
+                        for lay in existing_layers:
+                            lay.pieces_count = int(lay.layers_count or 0) * rec.pieces_per_layer
+                            lay.save(update_fields=['pieces_count'])
 
             # إعادة حساب القطع المقصوصة تلقائياً = عدد الراقات × القطع في الراق.
             if rec.pieces_per_layer > 0 and rec.layers_count > 0:
