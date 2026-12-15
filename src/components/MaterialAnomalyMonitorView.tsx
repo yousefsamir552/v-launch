@@ -13,12 +13,14 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   User as UserIcon,
   X
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useApp } from '../context/AppContext';
 import {
+  FabricAuditBatchReconcileResult,
   FabricAuditDiscrepancyRow,
   FabricAuditResponse,
   MaterialAnomalyEventItem,
@@ -26,6 +28,7 @@ import {
 } from '../types';
 import { toLatinDigits } from '../utils/latinDigits';
 import { useModalBackHandler } from '../utils/mobileBackNav';
+import { FabricAutoReconcileWizardModal } from './FabricAutoReconcileWizardModal';
 
 type StatusFilter = 'open' | 'resolved' | 'all';
 type FabricAuditFilterMode = 'design' | 'cutting' | 'all';
@@ -235,6 +238,7 @@ export const MaterialAnomalyMonitorView: React.FC<MaterialAnomalyMonitorViewProp
   );
   const [reconcileNote, setReconcileNote] = useState('');
   const [reconcileBusy, setReconcileBusy] = useState(false);
+  const [autoWizardOpen, setAutoWizardOpen] = useState(false);
 
   const auditSearchFilteredRows = useMemo(() => {
     const allRows = fabricAuditData?.rows || [];
@@ -343,6 +347,37 @@ export const MaterialAnomalyMonitorView: React.FC<MaterialAnomalyMonitorViewProp
     setReconcileMode(row.can_sync_to_actual_cut ? 'sync_to_actual_cut' : 'sync_to_planned');
     setReconcileNote('');
   };
+
+  const handleAutoWizardClose = useCallback(
+    async (didMutate: boolean, summary?: FabricAuditBatchReconcileResult) => {
+      setAutoWizardOpen(false);
+      if (summary && summary.reconciled_count > 0) {
+        addFlashMessage(
+          `تمت تسوية ${toLatinDigits(summary.reconciled_count)} بند بنجاح${
+            summary.skipped_count > 0
+              ? ` (تم تخطي ${toLatinDigits(summary.skipped_count)} بند)`
+              : ''
+          }`,
+          'success'
+        );
+      }
+      if (didMutate || summary) {
+        setFabricAuditLoading(true);
+        try {
+          await Promise.all([
+            refreshState(),
+            refreshMaterialAnomalySummary(),
+            api.getFabricAudit().then((fresh) => setFabricAuditData(fresh))
+          ]);
+        } catch (err: any) {
+          addFlashMessage(err?.message || 'تعذر تحديث جدول فروقات القماش بعد التسوية', 'danger');
+        } finally {
+          setFabricAuditLoading(false);
+        }
+      }
+    },
+    [addFlashMessage, refreshState, refreshMaterialAnomalySummary]
+  );
 
   const handleConfirmReconcile = async () => {
     if (!canResolve || !reconcileTarget || reconcileBusy) return;
@@ -670,25 +705,41 @@ export const MaterialAnomalyMonitorView: React.FC<MaterialAnomalyMonitorViewProp
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleRunFabricAudit}
-            disabled={fabricAuditLoading}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black shadow-xs transition disabled:opacity-60 cursor-pointer shrink-0"
-          >
-            {fabricAuditLoading ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Scale className="w-4 h-4" />
+          <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
+            {canResolve && filteredAuditRows.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setAutoWizardOpen(true)}
+                disabled={fabricAuditLoading}
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-xs transition disabled:opacity-60 cursor-pointer shrink-0"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>تسوية تلقائية</span>
+                <span className="px-1.5 py-0.2 rounded-full bg-white/20 text-white text-[10px] font-mono tabular-nums">
+                  {toLatinDigits(filteredAuditRows.length)}
+                </span>
+              </button>
             )}
-            <span>
-              {fabricAuditLoading
-                ? 'جارٍ فحص فروقات القماش...'
-                : fabricAuditData
-                ? 'إعادة فحص فروقات القماش'
-                : 'فحص فروقات القماش الآن'}
-            </span>
-          </button>
+            <button
+              type="button"
+              onClick={handleRunFabricAudit}
+              disabled={fabricAuditLoading}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black shadow-xs transition disabled:opacity-60 cursor-pointer shrink-0"
+            >
+              {fabricAuditLoading ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Scale className="w-4 h-4" />
+              )}
+              <span>
+                {fabricAuditLoading
+                  ? 'جارٍ فحص فروقات القماش...'
+                  : fabricAuditData
+                  ? 'إعادة فحص فروقات القماش'
+                  : 'فحص فروقات القماش الآن'}
+              </span>
+            </button>
+          </div>
         </div>
 
         {fabricAuditData && (
@@ -1714,6 +1765,15 @@ export const MaterialAnomalyMonitorView: React.FC<MaterialAnomalyMonitorViewProp
             </div>
           </div>
         </div>
+      )}
+
+      {/* Auto-Reconciliation Wizard Modal (Step-by-Step Review & Batch Auto Mode) */}
+      {autoWizardOpen && canResolve && (
+        <FabricAutoReconcileWizardModal
+          rows={filteredAuditRows}
+          initialFilterMode={auditFilterMode}
+          onClose={handleAutoWizardClose}
+        />
       )}
     </div>
   );

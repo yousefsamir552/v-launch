@@ -659,6 +659,18 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload)
     }),
+  reconcileFabricAuditBatch: (payload: {
+    items: import('../types').FabricAuditBatchReconcileItemInput[];
+    mode: import('../types').FabricReconcileMode;
+    note?: string;
+  }) =>
+    request<import('../types').FabricAuditBatchReconcileResult>(
+      '/material-anomalies/fabric-audit/reconcile-batch/',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      }
+    ),
   updateModelPlan: (modelId: string, data: any, auditHeaders?: Record<string, string>) => {
     const send = () =>
       request<any>(`/models/${encodeURIComponent(modelId)}/update_plan/`, {

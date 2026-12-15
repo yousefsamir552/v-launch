@@ -25,6 +25,7 @@ from .services_anomaly import (
     serialize_material_anomaly,
 )
 from .services_fabric_ledger import (
+    reconcile_historical_fabric_discrepancies_batch,
     reconcile_historical_fabric_discrepancy,
     scan_historical_fabric_discrepancies,
 )
@@ -37,7 +38,13 @@ class MaterialAnomalyViewSet(viewsets.ViewSet):
     permission_classes = [CanViewMaterialAnomalies]
 
     def get_permissions(self):
-        if getattr(self, 'action', None) in ('ignore', 'revert', 'correct', 'fabric_audit_reconcile'):
+        if getattr(self, 'action', None) in (
+            'ignore',
+            'revert',
+            'correct',
+            'fabric_audit_reconcile',
+            'fabric_audit_reconcile_batch',
+        ):
             return [CanResolveMaterialAnomalies()]
         return [CanViewMaterialAnomalies()]
 
@@ -190,6 +197,37 @@ class MaterialAnomalyViewSet(viewsets.ViewSet):
                 mode=mode,
                 note=note,
                 profile=profile,
+                request=request,
+            )
+        except (ValueError, TypeError) as exc:
+            return Response({'detail': str(exc), 'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(result, status=status.HTTP_200_OK)
+
+    @action(detail=False, methods=['post'], url_path='fabric-audit/reconcile-batch')
+    def fabric_audit_reconcile_batch(self, request):
+        ensure_initial_seed()
+        profile = getattr(request, 'user_profile', None)
+        data = request.data if isinstance(request.data, dict) else {}
+        mode = str(data.get('mode') or '').strip().lower()
+        if mode not in ('sync_to_planned', 'sync_to_actual_cut'):
+            msg = 'وضع التسوية غير صالح؛ يجب اختيار sync_to_planned أو sync_to_actual_cut.'
+            return Response({'detail': msg, 'error': msg}, status=status.HTTP_400_BAD_REQUEST)
+
+        items = data.get('items')
+        if not isinstance(items, list) or len(items) == 0:
+            msg = 'يجب تحديد بند واحد على الأقل للتسوية الجماعية.'
+            return Response({'detail': msg, 'error': msg}, status=status.HTTP_400_BAD_REQUEST)
+        if len(items) > 500:
+            msg = 'الحد الأقصى للدفعة الواحدة هو 500 بند؛ يرجى تقسيم التسوية على دفعات أصغر.'
+            return Response({'detail': msg, 'error': msg}, status=status.HTTP_400_BAD_REQUEST)
+
+        note = str(data.get('note') or data.get('resolution_note') or '').strip()
+        try:
+            result = reconcile_historical_fabric_discrepancies_batch(
+                items=items,
+                mode=mode,
+                actor=profile,
+                note=note,
                 request=request,
             )
         except (ValueError, TypeError) as exc:

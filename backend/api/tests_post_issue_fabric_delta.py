@@ -734,3 +734,238 @@ class PostIssueFabricDeltaAndLedgerTests(TestCase):
         self.assertAlmostEqual(summary['design_under_deducted_kg'], 83.0, places=2)  # 30 + 53
         self.assertAlmostEqual(summary['design_over_deducted_kg'], 0.0, places=2)
         self.assertAlmostEqual(summary['cutting_over_issued_kg'], 25671.05, places=2)  # 25625 + 46.05
+
+    # ------------------------------------------------------------------
+    # 11. Batch Auto-Reconciliation: `sync_to_planned` (Deduct + Refund) & RBAC
+    # ------------------------------------------------------------------
+    def test_batch_reconcile_sync_to_planned_and_rbac_validation(self):
+        designer_client = self._client(self.designer)
+
+        # Row 1 (Under-deducted): SM12 issued=100, planned=130 -> deduct +30 kg (300->200->170)
+        m1 = ModelItem.objects.create(model_code='BATCH-P1', status='مرحلة التصميم', target_cut_quantity=100)
+        req1 = ModelRequirement.objects.create(model=m1, color=self.color_sm12, part_name='تيشرت', planned_quantity=100.0)
+        self.assertEqual(designer_client.post(f'/api/models/{m1.pk}/issue_fabric_to_cutting/', {}, format='json').status_code, 200)
+        ModelRequirement.objects.filter(pk=req1.pk).update(planned_quantity=130.0)
+
+        # Row 2 (Over-deducted): SM15 issued=60, planned=45, cut=40 -> refund 15 kg (120->60->75)
+        m2 = ModelItem.objects.create(model_code='BATCH-P2', status='مرحلة التصميم', target_cut_quantity=100)
+        req2 = ModelRequirement.objects.create(model=m2, color=self.color_sm15, part_name='بنطلون', planned_quantity=60.0)
+        self.assertEqual(designer_client.post(f'/api/models/{m2.pk}/issue_fabric_to_cutting/', {}, format='json').status_code, 200)
+        self._add_cutting_spread(m2, color_label='SM15 - أسود', layers=20, layer_weight=2.0)  # 40 kg
+        ModelRequirement.objects.filter(pk=req2.pk).update(planned_quantity=45.0)
+
+        payload = {
+            'mode': 'sync_to_planned',
+            'note': 'تسوية جماعية على التصميم',
+            'items': [
+                {'model_id': m1.client_id, 'fabric_color_id': self.color_sm12.client_id},
+                {'model_id': m2.pk, 'fabric_color_id': self.color_sm15.pk},
+            ],
+        }
+
+        # RBAC: regular designer -> 403
+        self.assertEqual(
+            designer_client.post('/api/material-anomalies/fabric-audit/reconcile-batch/', payload, format='json').status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        # RBAC: alerts-only viewer -> 403
+        self.assertEqual(
+            self._client(self.viewer).post('/api/material-anomalies/fabric-audit/reconcile-batch/', payload, format='json').status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Input validation: bad mode / empty items / > 500 items -> 400
+        resolver_client = self._client(self.resolver)
+        self.assertEqual(
+            resolver_client.post('/api/material-anomalies/fabric-audit/reconcile-batch/', {'mode': 'bad', 'items': payload['items']}, format='json').status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertEqual(
+            resolver_client.post('/api/material-anomalies/fabric-audit/reconcile-batch/', {'mode': 'sync_to_planned', 'items': []}, format='json').status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertEqual(
+            resolver_client.post(
+                '/api/material-anomalies/fabric-audit/reconcile-batch/',
+                {'mode': 'sync_to_planned', 'items': [{'model_id': m1.pk, 'fabric_color_id': self.color_sm12.pk}] * 501},
+                format='json',
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # Authorized resolver succeeds
+        anomalies_before = MaterialAnomalyEvent.objects.count()
+        audit_before = AuditLog.objects.filter(action_type='fabric_ledger_reconcile').count()
+        res = resolver_client.post('/api/material-anomalies/fabric-audit/reconcile-batch/', payload, format='json')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data['reconciled_count'], 2)
+        self.assertEqual(res.data['skipped_count'], 0)
+        self.assertEqual(Decimal(str(res.data['total_deducted_kg'])), Decimal('30'))
+        self.assertEqual(Decimal(str(res.data['total_refunded_kg'])), Decimal('15'))
+        self.assertEqual(len(res.data['reconciled']), 2)
+        self.assertEqual(res.data['skipped'], [])
+
+        self.color_sm12.refresh_from_db()
+        self.color_sm15.refresh_from_db()
+        self.assertAlmostEqual(self.color_sm12.quantity, 170.0, places=3)
+        self.assertAlmostEqual(self.color_sm15.quantity, 75.0, places=3)
+
+        # Zero circular anomalies & 2 AuditLogs written
+        self.assertEqual(MaterialAnomalyEvent.objects.count(), anomalies_before)
+        self.assertEqual(
+            AuditLog.objects.filter(action_type='fabric_ledger_reconcile').count(),
+            audit_before + 2,
+        )
+
+        # Follow-up scan is completely clean
+        after_audit = resolver_client.get('/api/material-anomalies/fabric-audit/')
+        self.assertEqual(after_audit.data['summary']['affected_rows_count'], 0)
+
+    # ------------------------------------------------------------------
+    # 12. Batch Auto-Reconciliation: `sync_to_actual_cut` (Sudo + include_sudo=True)
+    # ------------------------------------------------------------------
+    def test_batch_reconcile_sync_to_actual_cut_with_sudo(self):
+        designer_client = self._client(self.designer)
+
+        # Row 1: SM12 issued=102, planned=155, cut=148.05 -> deduct 46.05 kg, planned -> 148.05
+        m1, req1 = self._create_and_issue_model_331(initial_planned=102.0)
+        self._add_cutting_spread(m1, color_label='SM12 - أبيض', layers=63, layer_weight=2.35)
+        ModelRequirement.objects.filter(pk=req1.pk).update(planned_quantity=155.0)
+
+        # Row 2: SM15 issued=50, planned=50, cut=35 -> refund 15 kg, planned -> 35
+        m2 = ModelItem.objects.create(model_code='BATCH-C2', status='مرحلة التصميم', target_cut_quantity=100)
+        req2 = ModelRequirement.objects.create(model=m2, color=self.color_sm15, part_name='بنطلون', planned_quantity=50.0)
+        self.assertEqual(designer_client.post(f'/api/models/{m2.pk}/issue_fabric_to_cutting/', {}, format='json').status_code, 200)
+        self._add_cutting_spread(m2, color_label='SM15 - أسود', layers=14, layer_weight=2.5)  # 35 kg
+        ModelRequirement.objects.filter(pk=req2.pk).update(planned_quantity=40.0)  # make it show in audit
+
+        anomalies_before = MaterialAnomalyEvent.objects.count()
+        audit_before = AuditLog.objects.filter(action_type='fabric_ledger_reconcile').count()
+
+        res = self._client(self.sudo_user).post(
+            '/api/material-anomalies/fabric-audit/reconcile-batch/',
+            {
+                'mode': 'sync_to_actual_cut',
+                'note': 'مراجعة قص فعلي بواسطة Sudo',
+                'items': [
+                    {'model_id': m1.pk, 'fabric_color_id': self.color_sm12.pk},
+                    {'model_id': m2.pk, 'fabric_color_id': self.color_sm15.pk},
+                ],
+            },
+            format='json',
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data['reconciled_count'], 2)
+        self.assertEqual(res.data['skipped_count'], 0)
+        self.assertEqual(Decimal(str(res.data['total_deducted_kg'])), Decimal('46.05'))
+        self.assertEqual(Decimal(str(res.data['total_refunded_kg'])), Decimal('15'))
+
+        req1.refresh_from_db()
+        req2.refresh_from_db()
+        self.color_sm12.refresh_from_db()
+        self.color_sm15.refresh_from_db()
+        self.assertAlmostEqual(req1.planned_quantity, 148.05, places=2)
+        self.assertAlmostEqual(req2.planned_quantity, 35.0, places=2)
+        self.assertAlmostEqual(self.color_sm12.quantity, 151.95, places=2)  # 198 - 46.05
+        self.assertAlmostEqual(self.color_sm15.quantity, 85.0, places=2)  # 70 + 15
+
+        # Sudo still writes AuditLog (include_sudo=True) and triggers zero circular anomalies
+        self.assertEqual(MaterialAnomalyEvent.objects.count(), anomalies_before)
+        self.assertEqual(
+            AuditLog.objects.filter(action_type='fabric_ledger_reconcile').count(),
+            audit_before + 2,
+        )
+
+    # ------------------------------------------------------------------
+    # 13. Batch Partial-Success Isolation (Per-Row Atomic Guardrails)
+    # ------------------------------------------------------------------
+    def test_batch_reconcile_partial_success_isolates_blocked_rows(self):
+        designer_client = self._client(self.designer)
+
+        # Scenario A: 1 valid row (SM12 +20 kg) + 1 insufficient-stock row (SM15 needs +500 kg, only 100 left)
+        m_ok = ModelItem.objects.create(model_code='ISO-OK', status='مرحلة التصميم', target_cut_quantity=100)
+        req_ok = ModelRequirement.objects.create(model=m_ok, color=self.color_sm12, part_name='تيشرت', planned_quantity=50.0)
+        self.assertEqual(designer_client.post(f'/api/models/{m_ok.pk}/issue_fabric_to_cutting/', {}, format='json').status_code, 200)
+        ModelRequirement.objects.filter(pk=req_ok.pk).update(planned_quantity=70.0)  # +20 kg needed, stock=250 -> VALID
+
+        m_short = ModelItem.objects.create(model_code='ISO-SHORT', status='مرحلة التصميم', target_cut_quantity=100)
+        req_short = ModelRequirement.objects.create(model=m_short, color=self.color_sm15, part_name='بنطلون', planned_quantity=20.0)
+        self.assertEqual(designer_client.post(f'/api/models/{m_short.pk}/issue_fabric_to_cutting/', {}, format='json').status_code, 200)
+        ModelRequirement.objects.filter(pk=req_short.pk).update(planned_quantity=520.0)  # +500 kg needed, stock=100 -> BLOCKED
+
+        resolver_client = self._client(self.resolver)
+        res_a = resolver_client.post(
+            '/api/material-anomalies/fabric-audit/reconcile-batch/',
+            {
+                'mode': 'sync_to_planned',
+                'items': [
+                    {'model_id': m_short.pk, 'fabric_color_id': self.color_sm15.pk},
+                    {'model_id': m_ok.pk, 'fabric_color_id': self.color_sm12.pk},
+                ],
+            },
+            format='json',
+        )
+        self.assertEqual(res_a.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_a.data['reconciled_count'], 1)
+        self.assertEqual(res_a.data['skipped_count'], 1)
+        self.assertEqual(Decimal(str(res_a.data['total_deducted_kg'])), Decimal('20'))
+        self.assertEqual(Decimal(str(res_a.data['total_refunded_kg'])), Decimal('0'))
+        self.assertEqual(res_a.data['reconciled'][0]['model_code'], 'ISO-OK')
+        self.assertEqual(res_a.data['skipped'][0]['model_code'], 'ISO-SHORT')
+        self.assertIn('غير كافٍ', res_a.data['skipped'][0]['reason'])
+
+        # Valid row committed, blocked row untouched
+        self.color_sm12.refresh_from_db()
+        self.color_sm15.refresh_from_db()
+        self.assertAlmostEqual(self.color_sm12.quantity, 230.0, places=3)  # 250 - 20
+        self.assertAlmostEqual(self.color_sm15.quantity, 100.0, places=3)  # untouched
+
+        # Scenario B: sync_to_planned with 1 valid row + 1 blocked row (planned_kg < actual_cut_kg)
+        m_valid2 = ModelItem.objects.create(model_code='ISO-OK2', status='مرحلة التصميم', target_cut_quantity=100)
+        req_valid2 = ModelRequirement.objects.create(model=m_valid2, color=self.color_sm12, part_name='تيشرت', planned_quantity=30.0)
+        self.assertEqual(designer_client.post(f'/api/models/{m_valid2.pk}/issue_fabric_to_cutting/', {}, format='json').status_code, 200)
+        ModelRequirement.objects.filter(pk=req_valid2.pk).update(planned_quantity=40.0)  # +10 kg -> VALID
+
+        m_below_cut = ModelItem.objects.create(model_code='ISO-CUTGUARD', status='مرحلة التصميم', target_cut_quantity=100)
+        req_bc = ModelRequirement.objects.create(model=m_below_cut, color=self.color_sm15, part_name='بنطلون', planned_quantity=50.0)
+        self.assertEqual(designer_client.post(f'/api/models/{m_below_cut.pk}/issue_fabric_to_cutting/', {}, format='json').status_code, 200)
+        self._add_cutting_spread(m_below_cut, color_label='SM15 - أسود', layers=20, layer_weight=2.0)  # 40 kg cut
+        ModelRequirement.objects.filter(pk=req_bc.pk).update(planned_quantity=30.0)  # planned 30 < cut 40 -> BLOCKED
+
+        res_b = resolver_client.post(
+            '/api/material-anomalies/fabric-audit/reconcile-batch/',
+            {
+                'mode': 'sync_to_planned',
+                'items': [
+                    {'model_id': m_below_cut.pk, 'fabric_color_id': self.color_sm15.pk},
+                    {'model_id': m_valid2.pk, 'fabric_color_id': self.color_sm12.pk},
+                ],
+            },
+            format='json',
+        )
+        self.assertEqual(res_b.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_b.data['reconciled_count'], 1)
+        self.assertEqual(res_b.data['skipped_count'], 1)
+        self.assertEqual(res_b.data['reconciled'][0]['model_code'], 'ISO-OK2')
+        self.assertEqual(res_b.data['skipped'][0]['model_code'], 'ISO-CUTGUARD')
+        self.assertIn('أقل من المقصوص فعلياً', res_b.data['skipped'][0]['reason'])
+
+        # Scenario C: sync_to_actual_cut with 1 valid row + 1 blocked row (actual_cut_kg == 0)
+        res_c = resolver_client.post(
+            '/api/material-anomalies/fabric-audit/reconcile-batch/',
+            {
+                'mode': 'sync_to_actual_cut',
+                'items': [
+                    {'model_id': m_short.pk, 'fabric_color_id': self.color_sm15.pk},  # 0 cut -> BLOCKED
+                    {'model_id': m_below_cut.pk, 'fabric_color_id': self.color_sm15.pk},  # 40 cut, 50 issued -> refund 10 -> VALID
+                ],
+            },
+            format='json',
+        )
+        self.assertEqual(res_c.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_c.data['reconciled_count'], 1)
+        self.assertEqual(res_c.data['skipped_count'], 1)
+        self.assertEqual(res_c.data['reconciled'][0]['model_code'], 'ISO-CUTGUARD')
+        self.assertEqual(res_c.data['skipped'][0]['model_code'], 'ISO-SHORT')
+        self.assertIn('لعدم وجود فرشات قص', res_c.data['skipped'][0]['reason'])
+        self.assertEqual(Decimal(str(res_c.data['total_refunded_kg'])), Decimal('10'))

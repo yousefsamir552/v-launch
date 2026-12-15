@@ -486,6 +486,17 @@ def scan_historical_fabric_discrepancies() -> dict:
     }
 
 
+def _format_fabric_color_label(color) -> str:
+    if color is None:
+        return ''
+    fabric = getattr(color, 'fabric', None)
+    fabric_name = str(getattr(fabric, 'name', '') or '').strip()
+    color_code = str(getattr(color, 'color_code', '') or '').strip()
+    color_name = str(getattr(color, 'color_name', '') or '').strip()
+    base = f'{fabric_name} - {color_code}' if (fabric_name and color_code) else (fabric_name or color_code)
+    return f'{base} ({color_name})' if color_name else base
+
+
 def reconcile_historical_fabric_discrepancy(
     *,
     model_ref,
@@ -494,6 +505,7 @@ def reconcile_historical_fabric_discrepancy(
     note: str = '',
     profile=None,
     request=None,
+    bump_cache: bool = True,
 ) -> dict:
     """
     Atomically reconciles a historical discrepancy for (model, fabric_color):
@@ -549,9 +561,7 @@ def reconcile_historical_fabric_discrepancy(
             actual_cut = ledger['actual_cut_kg']
             stock_before = to_dec(color.quantity, Decimal('0'), places=3)
             unit_lbl = (fabric.unit if fabric and fabric.unit else 'كجم')
-            color_label = f"{fabric.name if fabric else ''} - {color.color_code}" + (
-                f" ({color.color_name})" if color.color_name else ''
-            )
+            color_label = _format_fabric_color_label(color)
 
             if clean_mode == 'sync_to_planned':
                 target_kg = planned_before
@@ -727,7 +737,8 @@ def reconcile_historical_fabric_discrepancy(
                 include_sudo=True,
             )
 
-    bump_cache_version('state', 'notifications')
+    if bump_cache:
+        bump_cache_version('state', 'notifications')
     return {
         'status': 'reconciled',
         'mode': clean_mode,
@@ -735,6 +746,8 @@ def reconcile_historical_fabric_discrepancy(
         'model_code': model.model_code,
         'fabric_color_id': get_ext_id(color),
         'color_code': color.color_code,
+        'fabric_label': color_label,
+        'delta_kg': float(delta_kg),
         'planned_kg': float(updated_ledger['planned_kg']),
         'actual_issued_kg': float(updated_ledger['actual_net_issued_kg']),
         'actual_cut_kg': float(updated_ledger['actual_cut_kg']),
@@ -744,4 +757,118 @@ def reconcile_historical_fabric_discrepancy(
         'warehouse_stock_after_kg': float(stock_after),
         'stock_delta_kg': float((stock_after - stock_before).quantize(Decimal('0.001'))),
         'transaction_id': get_ext_id(txn) if txn else None,
+    }
+
+
+def reconcile_historical_fabric_discrepancies_batch(
+    items,
+    mode: str,
+    actor=None,
+    note: str = '',
+    *,
+    request=None,
+) -> dict:
+    """
+    Batch-reconciles a list of {model_id, fabric_color_id} items with per-row atomic isolation.
+
+    Reuses `reconcile_historical_fabric_discrepancy(...)` inside each row's own
+    `transaction.atomic()` + `select_for_update(of=('self',))` + `suppress_anomaly_recording()`
+    + `AuditLog(..., include_sudo=True)`. If any row violates a safety guard (stock shortage,
+    planned_kg < actual_cut_kg, actual_cut_kg <= 0, etc.), ONLY that row is rolled back and
+    recorded in `skipped` with its exact Arabic error message while valid rows continue cleanly.
+    """
+    from .serializers import get_ext_id, resolve_by_id
+
+    clean_mode = str(mode or '').strip().lower()
+    if clean_mode not in ('sync_to_planned', 'sync_to_actual_cut'):
+        raise ValueError('وضع التسوية غير صالح؛ يجب اختيار sync_to_planned أو sync_to_actual_cut.')
+    if not isinstance(items, (list, tuple)) or len(items) == 0:
+        raise ValueError('يجب تحديد بند واحد على الأقل للتسوية الجماعية.')
+
+    reconciled = []
+    skipped = []
+    total_deducted = Decimal('0.000')
+    total_refunded = Decimal('0.000')
+
+    for raw_item in items:
+        if not isinstance(raw_item, dict):
+            skipped.append({
+                'model_id': '',
+                'model_code': '',
+                'fabric_color_id': '',
+                'fabric_label': '',
+                'reason': 'صيغة البند غير صالحة.',
+            })
+            continue
+
+        model_ref = raw_item.get('model_id') if 'model_id' in raw_item else raw_item.get('modelId')
+        color_ref = (
+            raw_item.get('fabric_color_id')
+            if 'fabric_color_id' in raw_item
+            else (
+                raw_item.get('fabricColorId')
+                if 'fabricColorId' in raw_item
+                else raw_item.get('color_id')
+            )
+        )
+
+        if not model_ref or not color_ref:
+            skipped.append({
+                'model_id': str(model_ref or ''),
+                'model_code': '',
+                'fabric_color_id': str(color_ref or ''),
+                'fabric_label': '',
+                'reason': 'يجب تحديد الموديل ولون القماش المطلوب تسويتهما.',
+            })
+            continue
+
+        try:
+            res = reconcile_historical_fabric_discrepancy(
+                model_ref=model_ref,
+                fabric_color_ref=color_ref,
+                mode=clean_mode,
+                note=note,
+                profile=actor,
+                request=request,
+                bump_cache=False,
+            )
+        except Exception as exc:
+            reason = str(exc).strip() or 'تعذر تسوية هذا البند بسبب مانع مخزني أو بيانات غير متطابقة.'
+            resolved_model = resolve_by_id(ModelItem, model_ref)
+            resolved_color = resolve_by_id(FabricColor, color_ref)
+            skipped.append({
+                'model_id': get_ext_id(resolved_model) if resolved_model is not None else str(model_ref),
+                'model_code': (resolved_model.model_code or '') if resolved_model is not None else '',
+                'fabric_color_id': get_ext_id(resolved_color) if resolved_color is not None else str(color_ref),
+                'fabric_label': _format_fabric_color_label(resolved_color),
+                'reason': reason,
+            })
+            continue
+
+        delta_dec = to_dec(res.get('delta_kg'), Decimal('0'), places=3)
+        if delta_dec > Decimal('0'):
+            total_deducted = (total_deducted + delta_dec).quantize(Decimal('0.001'))
+        elif delta_dec < Decimal('0'):
+            total_refunded = (total_refunded + abs(delta_dec)).quantize(Decimal('0.001'))
+
+        reconciled.append({
+            'model_id': res['model_id'],
+            'model_code': res['model_code'],
+            'fabric_color_id': res['fabric_color_id'],
+            'fabric_label': res['fabric_label'],
+            'delta_kg': float(delta_dec),
+            'new_issued_kg': res['actual_issued_kg'],
+        })
+
+    if reconciled:
+        bump_cache_version('state', 'notifications')
+
+    return {
+        'mode': clean_mode,
+        'reconciled_count': len(reconciled),
+        'skipped_count': len(skipped),
+        'total_deducted_kg': fmt_dec(total_deducted),
+        'total_refunded_kg': fmt_dec(total_refunded),
+        'reconciled': reconciled,
+        'skipped': skipped,
     }

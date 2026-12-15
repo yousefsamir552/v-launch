@@ -2002,6 +2002,40 @@ export interface FabricAuditResponse {
   can_resolve: boolean;
 }
 
+export type FabricReconcileMode = 'sync_to_planned' | 'sync_to_actual_cut';
+
+export interface FabricAuditBatchReconcileItemInput {
+  model_id: string | number;
+  fabric_color_id: string | number;
+}
+
+export interface FabricAuditBatchReconciledEntry {
+  model_id: string;
+  model_code: string;
+  fabric_color_id: string;
+  fabric_label: string;
+  delta_kg: number;
+  new_issued_kg: number;
+}
+
+export interface FabricAuditBatchSkippedEntry {
+  model_id: string;
+  model_code: string;
+  fabric_color_id: string;
+  fabric_label: string;
+  reason: string;
+}
+
+export interface FabricAuditBatchReconcileResult {
+  mode: FabricReconcileMode;
+  reconciled_count: number;
+  skipped_count: number;
+  total_deducted_kg: string | number;
+  total_refunded_kg: string | number;
+  reconciled: FabricAuditBatchReconciledEntry[];
+  skipped: FabricAuditBatchSkippedEntry[];
+}
+
 /** مدة تأجيل التنبيه بالساعات (Quick Snooze). */
 export type SnoozeHours = 1 | 2 | 24 | 48;
 
