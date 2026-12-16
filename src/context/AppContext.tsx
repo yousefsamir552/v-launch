@@ -609,7 +609,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const maybeRefreshOnReturn = () => {
       if (typeof document !== 'undefined' && document.hidden) return;
       if (!localStorage.getItem('factory_erp_auth_token')) return;
-      if (Date.now() - lastStateFetchAtRef.current < 15000) return;
+      if (Date.now() - lastStateFetchAtRef.current < 20000) return;
       refreshState();
     };
     const handleVisibilityChange = () => {
@@ -627,7 +627,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [refreshState, setCurrentUser]);
 
-  // Live ONLINE heartbeat: keeps `last_seen` fresh and refreshes online users (paused when tab hidden).
+  // Live ONLINE heartbeat: 90s active interval (StateViewSet & ChatPulse also refresh last_seen), paused when tab hidden.
   useEffect(() => {
     if (!currentUser) {
       setOnlineUsers([]);
@@ -637,7 +637,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const tick = async (force = false) => {
       if (typeof document !== 'undefined' && document.hidden) return;
       if (!localStorage.getItem('factory_erp_auth_token')) return;
-      if (!force && Date.now() - lastHeartbeatAtRef.current < 15000) return;
+      if (!force && Date.now() - lastHeartbeatAtRef.current < 30000) return;
       lastHeartbeatAtRef.current = Date.now();
       try {
         const res = await api.heartbeat();
@@ -654,7 +654,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const intervalId = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       tick(true);
-    }, 45000);
+    }, 90000);
     const onVisibility = () => {
       if (typeof document !== 'undefined' && !document.hidden) {
         tick(false);
@@ -1362,7 +1362,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }, 45000);
     const onVisibility = () => {
       if (typeof document !== 'undefined' && !document.hidden) {
-        if (Date.now() - lastNotifPollAtRef.current >= 15000) {
+        if (Date.now() - lastNotifPollAtRef.current >= 20000) {
           refreshTasksSummary();
         }
       }

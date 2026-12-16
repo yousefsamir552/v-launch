@@ -21,6 +21,7 @@ import { GlobalSearchResponse } from '../types';
 import { getAuthorizedNavSections } from '../utils/navCatalog';
 import { toLatinDigits } from '../utils/latinDigits';
 import { useModalBackHandler } from '../utils/mobileBackNav';
+import { ThumbImage } from './ZoomableImage';
 
 interface GlobalSearchModalProps {
   isOpen: boolean;
@@ -535,9 +536,10 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                         }`}
                       >
                         {item.image ? (
-                          <img
+                          <ThumbImage
                             src={item.image}
                             alt={item.title}
+                            compactPlaceholder
                             className="w-9 h-9 rounded-xl object-cover border border-slate-200/60 dark:border-[#3c4043] shrink-0 bg-white dark:bg-[#28292c]"
                           />
                         ) : (

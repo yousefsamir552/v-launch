@@ -373,6 +373,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
               <div className="h-60 w-full overflow-hidden bg-slate-50 dark:bg-[#28292c] relative">
                 <ZoomableImage
                   src={model.image}
+                  thumbSrc={model.image_thumb}
                   alt={model.model_code}
                   downloadName={`${model.model_code}.jpg`}
                   placeholderVariant="model"
@@ -506,6 +507,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                   <div className="h-44 w-full overflow-hidden bg-slate-100 dark:bg-[#28292c] relative">
                     <ZoomableImage
                       src={model.image}
+                      thumbSrc={model.image_thumb}
                       alt={model.model_code}
                       downloadName={`${model.model_code}.jpg`}
                       placeholderVariant="model"
@@ -777,6 +779,8 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                     <img
                       src={imagePreview}
                       alt="Preview"
+                      loading="lazy"
+                      decoding="async"
                       className="w-24 h-24 object-contain bg-white dark:bg-[#28292c] mx-auto rounded-xl border border-slate-200 dark:border-[#3c4043] p-1"
                     />
                   ) : (

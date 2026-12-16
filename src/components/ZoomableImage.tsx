@@ -5,8 +5,8 @@ import { useModalBackHandler } from '../utils/mobileBackNav';
 import {
   getOriginalImageUrl,
   getThumbnailFallbackUrl,
-  getThumbnailUrl,
-  hasRealImageUrl
+  hasRealImageUrl,
+  resolveThumbUrl
 } from '../utils/mediaUrl';
 import { MediaPlaceholder, type MediaPlaceholderVariant } from './MediaPlaceholder';
 
@@ -55,7 +55,7 @@ interface FullscreenImageProps {
  */
 function useThumbnailCascade(src?: string | null, thumbSrc?: string | null) {
   const originalUrl = getOriginalImageUrl(src);
-  const directThumb = getThumbnailUrl(src, thumbSrc);
+  const directThumb = resolveThumbUrl(src, thumbSrc);
   const backendThumb = getThumbnailFallbackUrl(src);
 
   const [stage, setStage] = useState<'thumb' | 'backend' | 'original' | 'broken'>(() => {
@@ -184,7 +184,14 @@ const FullscreenImage: React.FC<FullscreenImageProps> = ({
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
-      window.open(src, '_blank', 'noopener,noreferrer');
+      const fallbackLink = document.createElement('a');
+      fallbackLink.href = src;
+      fallbackLink.target = '_blank';
+      fallbackLink.rel = 'noopener noreferrer';
+      fallbackLink.download = fileName;
+      document.body.appendChild(fallbackLink);
+      fallbackLink.click();
+      fallbackLink.remove();
     }
   };
 

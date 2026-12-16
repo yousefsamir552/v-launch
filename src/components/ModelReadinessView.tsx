@@ -1908,6 +1908,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                   {model.image ? (
                     <ZoomableImage
                       src={model.image}
+                      thumbSrc={model.image_thumb}
                       alt={model.model_code}
                       downloadName={`${model.model_code}.jpg`}
                       className="w-18 h-18 rounded-xl object-contain bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] shrink-0 p-0.5"

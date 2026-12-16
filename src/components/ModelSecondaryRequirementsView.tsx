@@ -24,6 +24,7 @@ import {
   SECONDARY_REQ_STATUS_LABELS
 } from '../types';
 import { toLatinDigits } from '../utils/latinDigits';
+import { ThumbImage } from './ZoomableImage';
 
 type ReqFilterKey =
   | 'all'
@@ -472,9 +473,11 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
                 {/* Model Image */}
                 <div className="relative h-44 w-full bg-slate-50 dark:bg-[#28292c] overflow-hidden flex items-center justify-center border-b border-slate-200 dark:border-[#3c4043]">
                   {model.image ? (
-                    <img
+                    <ThumbImage
                       src={model.image}
+                      thumbSrc={model.image_thumb}
                       alt={model.model_code}
+                      placeholderVariant="model"
                       className="w-full h-full object-contain bg-white dark:bg-[#1e1f20] group-hover:scale-[1.02] transition-transform duration-200"
                     />
                   ) : (
@@ -588,9 +591,12 @@ export const ModelSecondaryRequirementsView: React.FC = () => {
             <div className="px-5 py-4 border-b border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 {selectedModel.image ? (
-                  <img
+                  <ThumbImage
                     src={selectedModel.image}
+                    thumbSrc={selectedModel.image_thumb}
                     alt={selectedModel.model_code}
+                    placeholderVariant="model"
+                    compactPlaceholder
                     className="w-12 h-12 rounded-xl object-contain bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] shrink-0"
                   />
                 ) : (

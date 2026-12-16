@@ -578,6 +578,7 @@ export interface Fabric {
   unit: FabricUnit;
   supplier_id?: string;
   image?: string;
+  image_thumb?: string;
   is_deleted?: boolean;
 }
 
@@ -648,6 +649,7 @@ export interface DesignModel {
   id: string;
   model_code: string;
   image: string;
+  image_thumb?: string;
   model_type: string;
   factory?: string | null;
   factory_id?: string | null;
@@ -2141,6 +2143,7 @@ export interface AccessoryItem {
   code: string;
   name: string;
   image: string;
+  image_thumb?: string;
   unit: AccessoryUnit;
   quantity: number;
   reserved_quantity: number;
@@ -3151,6 +3154,7 @@ export interface DozenReadyModel {
   model_type: string;
   model_description: string;
   model_image: string;
+  model_image_thumb?: string;
   model_status: string;
   size_category_id: string;
   factory_id?: string | null;
@@ -3189,6 +3193,7 @@ export interface DozenProductionRunItem {
   model_type: string;
   model_description: string;
   model_image: string;
+  model_image_thumb?: string;
   model_status: string;
   size_category_id: string;
   factory_id?: string | null;

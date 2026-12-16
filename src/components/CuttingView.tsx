@@ -175,6 +175,7 @@ export const CuttingView: React.FC<CuttingViewProps> = ({
               <div className="h-56 w-full overflow-hidden bg-slate-50 dark:bg-[#28292c] relative">
                 <ZoomableImage
                   src={model.image}
+                  thumbSrc={model.image_thumb}
                   alt={model.model_code}
                   downloadName={`${model.model_code}.jpg`}
                   placeholderVariant="model"
@@ -237,6 +238,7 @@ export const CuttingView: React.FC<CuttingViewProps> = ({
                   <div className="h-44 w-full overflow-hidden bg-slate-100 dark:bg-[#28292c] relative">
                     <ZoomableImage
                       src={model.image}
+                      thumbSrc={model.image_thumb}
                       alt={model.model_code}
                       downloadName={`${model.model_code}.jpg`}
                       placeholderVariant="model"

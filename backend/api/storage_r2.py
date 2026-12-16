@@ -29,6 +29,8 @@ import os
 from pathlib import Path
 import re
 import tempfile
+import threading
+from urllib.parse import urlparse
 import uuid
 
 from django.conf import settings
@@ -118,6 +120,35 @@ PASSTHROUGH_FORMATS = {
 }
 
 _client = None
+_THUMB_CACHE_LOCK = threading.Lock()
+_KNOWN_THUMB_KEYS = set()
+_MAX_KNOWN_THUMB_KEYS = 5000
+
+
+def _remember_thumb_key(thumb_key: str) -> None:
+    if not thumb_key:
+        return
+    with _THUMB_CACHE_LOCK:
+        if len(_KNOWN_THUMB_KEYS) >= _MAX_KNOWN_THUMB_KEYS:
+            _KNOWN_THUMB_KEYS.clear()
+        _KNOWN_THUMB_KEYS.add(thumb_key)
+
+
+def _forget_thumb_key(key: str) -> None:
+    if not key:
+        return
+    with _THUMB_CACHE_LOCK:
+        _KNOWN_THUMB_KEYS.discard(key)
+
+
+def _is_known_thumb_key(thumb_key: str) -> bool:
+    with _THUMB_CACHE_LOCK:
+        return thumb_key in _KNOWN_THUMB_KEYS
+
+
+def reset_known_thumb_keys() -> None:
+    with _THUMB_CACHE_LOCK:
+        _KNOWN_THUMB_KEYS.clear()
 
 
 # ---------------------------------------------------------------------------
@@ -139,19 +170,25 @@ def max_dimension():
     return int(_setting('R2_IMAGE_MAX_DIMENSION', DEFAULT_MAX_DIMENSION))
 
 
-def r2_is_configured():
-    """True when every credential needed for an upload is present."""
+def r2_s3_is_configured():
+    """True when S3 API credentials + bucket for Cloudflare R2 are present."""
     required = (
         'R2_ACCOUNT_ID',
         'R2_ACCESS_KEY_ID',
         'R2_SECRET_ACCESS_KEY',
         'R2_BUCKET_NAME',
-        'R2_PUBLIC_BASE_URL',
     )
     for name in required:
         if not (_setting(name, '') or '').strip():
             return False
     return True
+
+
+def r2_is_configured():
+    """True when every credential needed for an upload is present."""
+    if not r2_s3_is_configured():
+        return False
+    return bool((_setting('R2_PUBLIC_BASE_URL', '') or '').strip())
 
 
 def public_base_url():
@@ -179,7 +216,7 @@ def get_client():
     if _client is not None:
         return _client
 
-    if not r2_is_configured():
+    if not r2_s3_is_configured():
         raise ImproperlyConfigured(
             'تخزين الصور السحابي (Cloudflare R2) غير مهيأ. '
             'يرجى ضبط R2_ACCOUNT_ID و R2_ACCESS_KEY_ID و R2_SECRET_ACCESS_KEY '
@@ -212,9 +249,10 @@ def get_client():
 
 
 def reset_client():
-    """Drops the cached client (used by tests after overriding settings)."""
+    """Drops the cached client and thumbnail cache (used by tests after overriding settings)."""
     global _client
     _client = None
+    reset_known_thumb_keys()
 
 
 # ---------------------------------------------------------------------------
@@ -452,6 +490,39 @@ def extract_r2_key_from_url(url) -> str:
     return key
 
 
+def build_direct_r2_public_url(key: str, request=None) -> str:
+    """Returns ``{R2_PUBLIC_BASE_URL}/{key}`` ONLY when ``R2_PUBLIC_BASE_URL`` is a
+    valid external ``http://`` or ``https://`` origin that does not loop back to this
+    Django host or ``/api/media/image``. Otherwise returns empty string.
+    """
+    clean_key = str(key or '').strip().lstrip('/')
+    if not clean_key or '..' in clean_key or '\\' in clean_key:
+        return ''
+    base = (_setting('R2_PUBLIC_BASE_URL', '') or '').strip().rstrip('/')
+    if not base:
+        return ''
+    try:
+        parsed = urlparse(base)
+    except Exception:
+        return ''
+    if parsed.scheme.lower() not in ('http', 'https') or not parsed.netloc:
+        return ''
+    if '/api/media/image' in (parsed.path or '').lower():
+        return ''
+    if request is not None:
+        try:
+            req_host = (request.get_host() or '').strip().lower()
+        except Exception:
+            req_host = ''
+        if req_host:
+            base_netloc = parsed.netloc.strip().lower()
+            base_host = (parsed.hostname or '').strip().lower()
+            req_hostname = req_host.split(':', 1)[0]
+            if base_netloc == req_host or (base_host and base_host == req_hostname):
+                return ''
+    return f'{base}/{clean_key}'
+
+
 def thumb_url_for_image_url(url) -> str:
     """Returns the deterministic R2 thumbnail URL for an R2 image URL, or empty string."""
     clean = clean_public_image_url(url)
@@ -592,6 +663,7 @@ def upload_dual_asset_bytes(raw_bytes, content_type, extension, folder='general'
             ContentType=thumb_ct,
             CacheControl=CACHE_CONTROL,
         )
+        _remember_thumb_key(t_key)
         result['thumb_url'] = public_url_for_key(t_key)
         result['thumb_key'] = t_key
         result['thumb_size'] = len(thumb_bytes)
@@ -634,7 +706,9 @@ def fetch_or_generate_image_variant(key: str, variant: str = 'original'):
 
     t_key = thumb_key_for_key(clean_key)
     try:
-        return _get_r2(t_key)
+        data_ct = _get_r2(t_key)
+        _remember_thumb_key(t_key)
+        return data_ct
     except Exception:
         pass
 
@@ -653,10 +727,44 @@ def fetch_or_generate_image_variant(key: str, variant: str = 'original'):
             ContentType=thumb_ct,
             CacheControl=CACHE_CONTROL,
         )
+        _remember_thumb_key(t_key)
     except Exception as exc:
         logger.warning('R2 write-back cache for thumbnail %s failed: %s', t_key, exc)
 
     return thumb_bytes, thumb_ct
+
+
+def ensure_thumbnail_in_r2(key: str) -> str:
+    """Ensures a 420px WebP thumbnail exists on R2 for ``key`` and returns ``thumb_key``.
+
+    Uses an in-memory existence cache first, then a lightweight ``head_object`` check
+    (zero image bytes downloaded into Render RAM), and only generates + uploads the
+    thumbnail once for older legacy images that lack a sibling thumbnail.
+    """
+    clean_key = str(key or '').strip().lstrip('/')
+    if not is_valid_public_image_key(clean_key):
+        raise FileNotFoundError('Invalid image key')
+
+    t_key = thumb_key_for_key(clean_key)
+    if _is_known_thumb_key(t_key):
+        return t_key
+
+    client = get_client()
+    bucket = (_setting('R2_BUCKET_NAME', '') or '').strip()
+    if not bucket:
+        raise ImproperlyConfigured('R2_BUCKET_NAME غير مضبوط.')
+
+    if hasattr(client, 'head_object'):
+        try:
+            client.head_object(Bucket=bucket, Key=t_key)
+            _remember_thumb_key(t_key)
+            return t_key
+        except Exception:
+            pass
+
+    # Missing thumbnail (or client without head_object): generate + write back once.
+    fetch_or_generate_image_variant(clean_key, variant='thumb')
+    return t_key
 
 
 def upload_image_file(uploaded_file, folder='general'):
@@ -983,6 +1091,7 @@ def delete_object_by_key(key, allowed_prefixes=CHAT_ALLOWED_STORAGE_PREFIXES):
             try:
                 client = get_client()
                 client.delete_object(Bucket=bucket, Key=clean_key)
+                _forget_thumb_key(clean_key)
                 deleted = True
             except Exception as exc:
                 logger.warning('Failed to delete R2 object (key=%s): %s', clean_key, exc)

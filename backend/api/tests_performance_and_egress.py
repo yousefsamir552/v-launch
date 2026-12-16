@@ -7,7 +7,7 @@ from unittest.mock import patch
 from django.conf import settings
 from django.core.management import call_command
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import RequestFactory, TestCase, override_settings
 from PIL import Image
 from rest_framework.test import APIClient
 
@@ -18,7 +18,7 @@ from .audit_utils import (
     snapshot_instance,
     strip_base64_images,
 )
-from .cache_version import get_cache_version, reset_cache_versions
+from .cache_version import etag_matches, get_cache_version, reset_cache_versions
 from .models import (
     Accessory,
     AuditLog,
@@ -74,6 +74,8 @@ class _FakeR2Client:
 
     def __init__(self):
         self.objects = {}
+        self.head_calls = 0
+        self.get_calls = 0
 
     def put_object(self, Bucket, Key, Body, ContentType='application/octet-stream', CacheControl=''):
         self.objects[Key] = {
@@ -83,7 +85,19 @@ class _FakeR2Client:
         }
         return {'ETag': '"fake"'}
 
+    def head_object(self, Bucket, Key):
+        self.head_calls += 1
+        if Key not in self.objects:
+            raise KeyError(f'NoSuchKey: {Key}')
+        entry = self.objects[Key]
+        return {
+            'ContentType': entry['ContentType'],
+            'CacheControl': entry['CacheControl'],
+            'ContentLength': len(entry['Body']),
+        }
+
     def get_object(self, Bucket, Key):
+        self.get_calls += 1
         if Key not in self.objects:
             raise KeyError(f'NoSuchKey: {Key}')
         entry = self.objects[Key]
@@ -153,26 +167,45 @@ class DualAssetImageTests(TestCase):
         with Image.open(io.BytesIO(thumb_bytes)) as thumb_img:
             self.assertLessEqual(max(thumb_img.size), 420)
 
-        # Serving original via /api/media/image/ returns exact original bytes + immutable caching.
+        # With external R2_PUBLIC_BASE_URL configured, /api/media/image/ redirects (302)
+        # directly to Cloudflare R2 free egress (0 image bytes through Render).
         with patch('api.storage_r2.get_client', return_value=fake_r2):
+            orig_redir = self.client.get(f'/api/media/image/?key={orig_key}&variant=original')
+            self.assertEqual(orig_redir.status_code, 302)
+            self.assertEqual(orig_redir['Location'], f'https://cdn.example.com/{orig_key}')
+            self.assertIn('max-age=86400', orig_redir['Cache-Control'])
+            self.assertIn('ETag', orig_redir)
+
+            thumb_redir = self.client.get(f'/api/media/image/?key={orig_key}&variant=thumb')
+            self.assertEqual(thumb_redir.status_code, 302)
+            self.assertEqual(thumb_redir['Location'], f'https://cdn.example.com/{thumb_key}')
+            self.assertIn('max-age=86400', thumb_redir['Cache-Control'])
+
+            # Conditional 304 Not Modified works before redirect as well.
+            not_mod = self.client.get(
+                f'/api/media/image/?key={orig_key}&variant=thumb',
+                HTTP_IF_NONE_MATCH=thumb_redir['ETag'],
+            )
+            self.assertEqual(not_mod.status_code, 304)
+
+        # When R2_PUBLIC_BASE_URL is empty, /api/media/image/ serves bytes directly.
+        with override_settings(R2_PUBLIC_BASE_URL=''), patch('api.storage_r2.get_client', return_value=fake_r2):
             orig_resp = self.client.get(f'/api/media/image/?key={orig_key}&variant=original')
             self.assertEqual(orig_resp.status_code, 200)
             self.assertEqual(orig_resp.content, original_bytes)
             self.assertIn('immutable', orig_resp['Cache-Control'])
             self.assertIn('ETag', orig_resp)
 
-            # Serving thumb via /api/media/image/?variant=thumb returns resized thumb + immutable caching.
             thumb_resp = self.client.get(f'/api/media/image/?key={orig_key}&variant=thumb')
             self.assertEqual(thumb_resp.status_code, 200)
             self.assertEqual(thumb_resp.content, thumb_bytes)
             self.assertIn('immutable', thumb_resp['Cache-Control'])
 
-            # Conditional 304 Not Modified works on media image endpoint too.
-            not_mod = self.client.get(
+            not_mod_direct = self.client.get(
                 f'/api/media/image/?key={orig_key}&variant=thumb',
                 HTTP_IF_NONE_MATCH=thumb_resp['ETag'],
             )
-            self.assertEqual(not_mod.status_code, 304)
+            self.assertEqual(not_mod_direct.status_code, 304)
 
     def test_on_the_fly_thumbnail_generation_and_r2_write_back_for_legacy_images(self):
         fake_r2 = _FakeR2Client()
@@ -186,14 +219,33 @@ class DualAssetImageTests(TestCase):
         with patch('api.storage_r2.get_client', return_value=fake_r2):
             resp = self.client.get(f'/api/media/image/?key={legacy_key}&variant=thumb')
 
-        self.assertEqual(resp.status_code, 200)
-        self.assertIn('immutable', resp['Cache-Control'])
-        self.assertLess(len(resp.content), len(original_bytes))
-        with Image.open(io.BytesIO(resp.content)) as thumb_img:
-            self.assertLessEqual(max(thumb_img.size), 420)
-        # Verify R2 write-back cache stored the generated thumbnail.
+        # Legacy missing thumb is generated & written back to R2 once, then redirected to R2 CDN.
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(resp['Location'], f'https://cdn.example.com/{expected_thumb_key}')
+        self.assertIn('max-age=86400', resp['Cache-Control'])
         self.assertIn(expected_thumb_key, fake_r2.objects)
-        self.assertEqual(fake_r2.objects[expected_thumb_key]['Body'], resp.content)
+        stored_thumb = fake_r2.objects[expected_thumb_key]['Body']
+        self.assertLess(len(stored_thumb), len(original_bytes))
+        with Image.open(io.BytesIO(stored_thumb)) as thumb_img:
+            self.assertLessEqual(max(thumb_img.size), 420)
+
+        # Second request hits in-memory known-thumb cache (zero additional R2 head/get calls).
+        heads_before = fake_r2.head_calls
+        gets_before = fake_r2.get_calls
+        with patch('api.storage_r2.get_client', return_value=fake_r2):
+            resp2 = self.client.get(f'/api/media/image/?key={legacy_key}&variant=thumb')
+        self.assertEqual(resp2.status_code, 302)
+        self.assertEqual(resp2['Location'], f'https://cdn.example.com/{expected_thumb_key}')
+        self.assertEqual(fake_r2.head_calls, heads_before)
+        self.assertEqual(fake_r2.get_calls, gets_before)
+
+        # Self-redirect loop guard: if R2_PUBLIC_BASE_URL matches request host, serve bytes directly.
+        with override_settings(R2_PUBLIC_BASE_URL='http://testserver'), patch(
+            'api.storage_r2.get_client', return_value=fake_r2
+        ):
+            direct_resp = self.client.get(f'/api/media/image/?key={legacy_key}&variant=thumb')
+            self.assertEqual(direct_resp.status_code, 200)
+            self.assertEqual(direct_resp.content, stored_thumb)
 
     def test_private_chat_and_task_keys_blocked_on_public_media_endpoint(self):
         fake_r2 = _FakeR2Client()
@@ -266,6 +318,99 @@ class StateEtagAndGzipTests(TestCase):
         self.assertIn('django.middleware.gzip.GZipMiddleware', settings.MIDDLEWARE)
         self.assertIn('if-none-match', [h.lower() for h in settings.CORS_ALLOW_HEADERS])
         self.assertIn('ETag', getattr(settings, 'CORS_EXPOSE_HEADERS', []))
+
+    def test_gzip_mutated_etags_match_and_state_returns_304_with_accept_encoding_gzip(self):
+        rf = RequestFactory()
+        current_etag = '"state-v2-abc123"'
+        for header_val in (
+            '"state-v2-abc123;gzip"',
+            'W/"state-v2-abc123;gzip"',
+            'W/"state-v2-abc123-gzip"',
+            'W/"state-v2-abc123;br"',
+            'W/"state-v2-abc123-br"',
+            '"other-tag", W/"state-v2-abc123;gzip"',
+            '*',
+        ):
+            req = rf.get('/api/state/', HTTP_IF_NONE_MATCH=header_val)
+            self.assertTrue(
+                etag_matches(req, current_etag),
+                f'Expected If-None-Match={header_val!r} to match {current_etag!r}',
+            )
+
+        non_matching = rf.get('/api/state/', HTTP_IF_NONE_MATCH='"different-tag;gzip"')
+        self.assertFalse(etag_matches(non_matching, current_etag))
+
+        # End-to-end /api/state/ with Accept-Encoding: gzip (GZipMiddleware mutates ETag).
+        res1 = self.client.get('/api/state/', HTTP_ACCEPT_ENCODING='gzip')
+        self.assertEqual(res1.status_code, 200)
+        self.assertEqual(res1.get('Content-Encoding'), 'gzip')
+        etag_gzip = res1.get('ETag')
+        self.assertTrue(etag_gzip)
+
+        # Sending back the GZip-mutated ETag MUST return 304 Not Modified (0 bytes)!
+        res2 = self.client.get(
+            '/api/state/',
+            HTTP_ACCEPT_ENCODING='gzip',
+            HTTP_IF_NONE_MATCH=etag_gzip,
+        )
+        self.assertEqual(res2.status_code, 304)
+        self.assertEqual(len(res2.content), 0)
+
+        # Suffix-mutated / weak proxy forms (";gzip", "-gzip", "-br") must also return 304 (0 bytes).
+        raw_token = etag_gzip.lstrip('Ww/').strip().strip('"').replace(';gzip', '')
+        for mutated in (
+            f'"{raw_token};gzip"',
+            f'W/"{raw_token};gzip"',
+            f'W/"{raw_token}-br"',
+        ):
+            res_mut = self.client.get(
+                '/api/state/',
+                HTTP_ACCEPT_ENCODING='gzip',
+                HTTP_IF_NONE_MATCH=mutated,
+            )
+            self.assertEqual(res_mut.status_code, 304, f'Failed 304 for {mutated}')
+            self.assertEqual(len(res_mut.content), 0)
+
+    def test_heartbeat_payload_diet_omits_ui_preferences(self):
+        self.user.ui_preferences = {
+            'nav_mode': 'cards',
+            'sidebar_collapsed': False,
+            'accordion_mode': True,
+            'cards_layout': {'groups': [{'id': 'g1', 'items': ['design', 'cutting']}]},
+        }
+        self.user.save(update_fields=['ui_preferences'])
+        res = self.client.get('/api/auth/heartbeat/')
+        self.assertEqual(res.status_code, 200)
+        online = res.json()['onlineUsers']
+        self.assertTrue(online)
+        row = next(u for u in online if u['username'] == self.user.username)
+        for key in ('id', 'username', 'real_name', 'avatar', 'role', 'role_id', 'is_sudo', 'is_active', 'last_seen', 'last_active', 'rank_level'):
+            self.assertIn(key, row)
+        self.assertNotIn('ui_preferences', row)
+
+    def test_routing_pieces_summary_omits_duplicate_steps(self):
+        from .models_production import ModelRoutingGroup, ModelRoutingPiece, ModelRoutingStep
+
+        model = ModelItem.objects.create(
+            model_code='DIET-RT-1',
+            model_type='أولادي',
+            target_cut_quantity=100,
+            routing_mode='custom',
+        )
+        grp = ModelRoutingGroup.objects.create(model_item=model, name='تيشرت', garment_type='shirt', sort_order=0)
+        piece = ModelRoutingPiece.objects.create(model_item=model, group=grp, name='صدر', sort_order=0, current_step_index=1)
+        ModelRoutingStep.objects.create(piece=piece, step_index=1, stage_key='design', cycle_number=1, label='التصميم')
+        ModelRoutingStep.objects.create(piece=piece, step_index=2, stage_key='cutting', cycle_number=1, label='القص')
+
+        res = self.client.get('/api/state/')
+        self.assertEqual(res.status_code, 200)
+        m_out = next(m for m in res.json()['models'] if m['model_code'] == 'DIET-RT-1')
+        self.assertEqual(len(m_out['routing_pieces']), 1)
+        self.assertEqual(len(m_out['routing_pieces'][0]['steps']), 2)
+        self.assertEqual(len(m_out['routing_pieces_summary']), 1)
+        self.assertNotIn('steps', m_out['routing_pieces_summary'][0])
+        self.assertEqual(m_out['routing_pieces_summary'][0]['steps_count'], 2)
+        self.assertEqual(m_out['routing_pieces_summary'][0]['stage_keys'], ['design', 'cutting'])
 
     def test_state_etag_304_and_immediate_invalidation_on_mutation(self):
         # 1) Cold GET -> 200 OK with ETag

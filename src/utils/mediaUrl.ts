@@ -68,20 +68,58 @@ export function extractPublicR2Key(url?: string | null): { origin: string; key: 
 }
 
 /**
- * Returns the fast R2 thumbnail URL (`<origin>/thumbs/<key>.webp`) for card previews,
- * falling back to `explicitThumbUrl` or the original URL for non-R2 images.
+ * Resolves the fast 420px WebP thumbnail URL for card/grid previews while keeping
+ * `data:`, `blob:`, and non-matching external URLs intact:
+ * - If `explicitThumbUrl` is provided and valid, returns it.
+ * - If `originalUrl` is a public R2 image URL, derives `<origin>/thumbs/<key>.webp`
+ *   (matching backend `thumb_url_for_image_url`).
+ * - If `originalUrl` is a `/api/media/image/?key=...` URL, ensures `variant=thumb`.
+ * - Otherwise returns `originalUrl` unchanged.
  */
-export function getThumbnailUrl(url?: string | null, explicitThumbUrl?: string | null): string {
-  if (!hasRealImageUrl(url)) return '';
+export function resolveThumbUrl(
+  originalUrl?: string | null,
+  explicitThumbUrl?: string | null
+): string {
   if (explicitThumbUrl && hasRealImageUrl(explicitThumbUrl)) {
     return String(explicitThumbUrl).trim();
   }
-  const orig = getOriginalImageUrl(url);
+  if (!hasRealImageUrl(originalUrl)) return '';
+  const raw = String(originalUrl).trim();
+  if (raw.startsWith('data:') || raw.startsWith('blob:')) {
+    return raw;
+  }
+  const orig = getOriginalImageUrl(raw);
   const r2 = extractPublicR2Key(orig);
   if (r2) {
     return `${r2.origin}/thumbs/${r2.key}.webp`;
   }
+  // Handle relative or absolute backend proxy URLs: /api/media/image/?key=<public_key>
+  if (orig.includes('/api/media/image')) {
+    try {
+      const parsed = new URL(
+        orig,
+        typeof window !== 'undefined' ? window.location.origin : 'https://localhost'
+      );
+      const key = (parsed.searchParams.get('key') || '').trim().replace(/^\/+/, '');
+      if (key && PUBLIC_R2_KEY_RE.test(`/${key}`)) {
+        parsed.searchParams.set('variant', 'thumb');
+        return /^https?:\/\//i.test(orig)
+          ? parsed.toString()
+          : `${parsed.pathname}${parsed.search}`;
+      }
+    } catch {
+      // keep original
+    }
+  }
   return orig;
+}
+
+/**
+ * Returns the fast R2 thumbnail URL (`<origin>/thumbs/<key>.webp`) for card previews,
+ * falling back to `explicitThumbUrl` or the original URL for non-R2 images.
+ */
+export function getThumbnailUrl(url?: string | null, explicitThumbUrl?: string | null): string {
+  return resolveThumbUrl(url, explicitThumbUrl);
 }
 
 /**

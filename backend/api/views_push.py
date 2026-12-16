@@ -479,9 +479,7 @@ class PushServeCustomSoundView(APIView):
 
         etag = build_etag('user-sound-v1', owner_key, slot_key, storage_key)
         if etag_matches(request, etag):
-            resp_304 = not_modified_response(etag)
-            resp_304['Cache-Control'] = 'private, max-age=86400'
-            return resp_304
+            return not_modified_response(etag, cache_control='private, max-age=86400')
 
         try:
             raw_bytes, content_type = read_user_custom_sound_bytes(storage_key)

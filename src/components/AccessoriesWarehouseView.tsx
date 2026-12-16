@@ -41,7 +41,7 @@ import {
 import { printAccessoryIssueOrder } from '../utils/printAccessoryIssueOrder';
 import { SortBySelect, compareNatural, toTimestamp } from './SortBySelect';
 import { useModalBackHandler } from '../utils/mobileBackNav';
-import { ZoomableImage } from './ZoomableImage';
+import { ThumbImage, ZoomableImage } from './ZoomableImage';
 
 type AccSortKey = 'code_asc' | 'code_desc' | 'qty_desc' | 'qty_asc' | 'avail_desc' | 'avail_asc';
 type PermitSortKey = 'code_asc' | 'code_desc' | 'lines_desc' | 'lines_asc' | 'newest' | 'oldest';
@@ -1396,6 +1396,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                 <div className="h-40 w-full overflow-hidden bg-slate-100 dark:bg-[#28292c] border-b border-slate-100 dark:border-[#3c4043] relative">
                   <ZoomableImage
                     src={item.image}
+                    thumbSrc={item.image_thumb}
                     alt={item.name}
                     downloadName={`${item.code || item.name}.jpg`}
                     placeholderVariant="accessory"
@@ -2326,9 +2327,11 @@ export const AccessoriesWarehouseView: React.FC = () => {
                     </div>
                   ) : addForm.image ? (
                     <div className="flex flex-col items-center gap-1">
-                      <img
+                      <ThumbImage
                         src={addForm.image}
                         alt="معاينة صورة الإكسسوار"
+                        placeholderVariant="accessory"
+                        compactPlaceholder
                         className="w-28 h-28 object-contain bg-white dark:bg-[#1e1f20] rounded-xl border border-slate-200 dark:border-[#3c4043] p-1"
                       />
                       <span className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">اضغط لتغيير الصورة</span>
@@ -2643,9 +2646,11 @@ export const AccessoriesWarehouseView: React.FC = () => {
                     </div>
                   ) : editForm.image ? (
                     <div className="flex flex-col items-center gap-1">
-                      <img
+                      <ThumbImage
                         src={editForm.image}
                         alt="معاينة صورة الإكسسوار"
+                        placeholderVariant="accessory"
+                        compactPlaceholder
                         className="w-28 h-28 object-contain bg-white dark:bg-[#1e1f20] rounded-xl border border-slate-200 dark:border-[#3c4043] p-1"
                       />
                       <span className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">اضغط لتغيير الصورة</span>

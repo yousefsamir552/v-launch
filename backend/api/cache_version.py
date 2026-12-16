@@ -14,6 +14,7 @@ import threading
 import time
 
 from django.http import HttpResponseNotModified
+from django.utils.cache import patch_vary_headers
 
 _LOCK = threading.Lock()
 _VERSIONS = {
@@ -79,16 +80,50 @@ def build_etag(*parts) -> str:
     return f'"{digest}"'
 
 
-def _normalize_etag(tag: str) -> str:
-    text = (tag or '').strip()
+_ETAG_COMPRESSION_SUFFIXES = (';gzip', '-gzip', ';br', '-br')
+
+
+def _normalize_etag_token(token: str) -> str:
+    """Normalizes an ETag / If-None-Match token for reliable RFC 7232 comparison.
+
+    Django's ``GZipMiddleware`` and reverse proxies/CDNs mutate outgoing strong
+    ETags by appending encoding suffixes such as ``;gzip``, ``-gzip``, ``;br``,
+    or ``-br`` and/or weakening them with ``W/``. Normalizing both sides ensures
+    conditional GET requests return ``304 Not Modified`` (0 bytes).
+    """
+    text = str(token or '').strip()
+    if not text:
+        return ''
+    if text == '*':
+        return '*'
     if text.startswith(('W/', 'w/')):
         text = text[2:].strip()
+    if len(text) >= 2 and text[0] == '"' and text[-1] == '"':
+        text = text[1:-1].strip()
+    elif text.startswith('"') or text.endswith('"'):
+        text = text.strip('"').strip()
+    # Strip compression suffixes added by GZipMiddleware / proxies / CDNs.
+    changed = True
+    while changed and text:
+        changed = False
+        lower = text.lower()
+        for suffix in _ETAG_COMPRESSION_SUFFIXES:
+            if lower.endswith(suffix):
+                text = text[:-len(suffix)].strip()
+                if text.startswith('"') or text.endswith('"'):
+                    text = text.strip('"').strip()
+                changed = True
+                break
     return text
 
 
-def etag_matches(request, etag: str) -> bool:
-    """True when the request's If-None-Match header matches ``etag``."""
-    if request is None or not etag:
+def _normalize_etag(tag: str) -> str:
+    return _normalize_etag_token(tag)
+
+
+def etag_matches(request, current_etag: str) -> bool:
+    """True when the request's If-None-Match header matches ``current_etag``."""
+    if request is None or not current_etag:
         return False
     inm = request.META.get('HTTP_IF_NONE_MATCH') or ''
     if not inm:
@@ -98,28 +133,40 @@ def etag_matches(request, etag: str) -> bool:
             inm = ''
     if not inm:
         return False
-    target = _normalize_etag(etag)
+    target = _normalize_etag_token(current_etag)
+    if not target:
+        return False
     for part in str(inm).split(','):
-        candidate = _normalize_etag(part)
+        candidate = _normalize_etag_token(part)
         if candidate == '*' or (candidate and candidate == target):
             return True
     return False
 
 
+def _apply_vary_headers(response, cache_control: str) -> None:
+    cc_lower = str(cache_control or '').lower()
+    if 'private' in cc_lower:
+        patch_vary_headers(response, ('Accept-Encoding', 'Authorization'))
+    else:
+        patch_vary_headers(response, ('Accept-Encoding',))
+
+
 def not_modified_response(etag: str, cache_control: str = 'private, no-cache') -> HttpResponseNotModified:
-    """Builds a 304 Not Modified response carrying the ETag and Cache-Control headers."""
+    """Builds a 304 Not Modified response carrying the ETag, Cache-Control, and Vary headers."""
     resp = HttpResponseNotModified()
     resp['ETag'] = etag
     if cache_control:
         resp['Cache-Control'] = cache_control
+    _apply_vary_headers(resp, cache_control)
     return resp
 
 
 def attach_etag(response, etag: str, cache_control: str = 'private, no-cache'):
-    """Attaches ETag and Cache-Control headers to a normal response."""
+    """Attaches ETag, Cache-Control, and Vary headers to a normal response."""
     response['ETag'] = etag
     if cache_control:
         response['Cache-Control'] = cache_control
+    _apply_vary_headers(response, cache_control)
     return response
 
 

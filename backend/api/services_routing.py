@@ -1764,11 +1764,17 @@ def build_model_routing_summary(
         prefetched_sewings=sewings,
     )
 
+    # Omit duplicated nested `steps` objects inside `routing_pieces_summary` (full `steps` remain on `routing_pieces`).
+    pieces_summary_out = [
+        {k: v for k, v in piece_dict.items() if k != 'steps'}
+        for piece_dict in pieces_out
+    ]
+
     return {
         'routing_mode': routing_mode,
         'routing_groups': groups_out,
         'routing_pieces': pieces_out,
-        'routing_pieces_summary': pieces_out,
+        'routing_pieces_summary': pieces_summary_out,
         'routing_cutting_units': cutting_units,
         'routing_sewing_units': sewing_units,
         'routing_live_tracker': live_tracker,

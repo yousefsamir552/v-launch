@@ -791,6 +791,8 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                       <img
                         src={model.factory_logo_url}
                         alt={model.factory_name}
+                        loading="lazy"
+                        decoding="async"
                         className="w-4 h-4 rounded object-contain bg-white"
                       />
                     ) : (

@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useApp } from '../context/AppContext';
-import { ZoomableImage } from './ZoomableImage';
+import { ThumbImage, ZoomableImage } from './ZoomableImage';
 import { SortBySelect, compareNatural, toTimestamp } from './SortBySelect';
 import { CompletedModelsToggle } from './CompletedModelsToggle';
 import { toLatinDigits } from '../utils/latinDigits';
@@ -506,6 +506,7 @@ export const DozensView: React.FC<DozensViewProps> = ({
                         <div className="flex items-center gap-2.5">
                           <ZoomableImage
                             src={run.model_image}
+                            thumbSrc={run.model_image_thumb}
                             alt={run.model_code}
                             className="w-10 h-10 rounded-xl object-contain bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-0.5 shrink-0"
                           />
@@ -602,9 +603,11 @@ export const DozensView: React.FC<DozensViewProps> = ({
                         }`}
                       >
                         <div className="w-full h-28 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200/80 dark:border-[#3c4043] overflow-hidden flex items-center justify-center p-1">
-                          <img
+                          <ThumbImage
                             src={item.model_image}
+                            thumbSrc={item.model_image_thumb}
                             alt={item.model_code}
+                            placeholderVariant="model"
                             className="w-full h-full object-contain"
                           />
                         </div>
@@ -638,6 +641,7 @@ export const DozensView: React.FC<DozensViewProps> = ({
                       <div className="flex items-center gap-3.5 min-w-0">
                         <ZoomableImage
                           src={selectedReadyModel.model_image}
+                          thumbSrc={selectedReadyModel.model_image_thumb}
                           alt={selectedReadyModel.model_code}
                           className="w-20 h-20 rounded-xl object-contain bg-white dark:bg-[#28292c] border border-indigo-200 dark:border-indigo-800/60 p-1 shrink-0"
                         />
@@ -800,6 +804,7 @@ export const DozensView: React.FC<DozensViewProps> = ({
                             <div className="flex items-center gap-2">
                               <ZoomableImage
                                 src={run.model_image}
+                                thumbSrc={run.model_image_thumb}
                                 alt={run.model_code}
                                 className="w-11 h-11 rounded-xl object-contain bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-0.5 shrink-0"
                               />
@@ -926,6 +931,7 @@ export const DozensView: React.FC<DozensViewProps> = ({
                     <div className="flex items-center gap-3 min-w-0">
                       <ZoomableImage
                         src={run.model_image}
+                        thumbSrc={run.model_image_thumb}
                         alt={run.model_code}
                         className="w-12 h-12 rounded-xl object-contain bg-slate-50 dark:bg-[#28292c] border border-amber-200 dark:border-amber-800/60 p-0.5 shrink-0"
                       />
@@ -997,9 +1003,12 @@ export const DozensView: React.FC<DozensViewProps> = ({
           <div className="bg-white dark:bg-[#1e1f20] rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-[#3c4043] space-y-5 my-auto">
             <div className="flex items-start justify-between gap-3 border-b border-slate-100 dark:border-[#3c4043] pb-4">
               <div className="flex items-center gap-3">
-                <img
+                <ThumbImage
                   src={batchModalRun.model_image}
+                  thumbSrc={batchModalRun.model_image_thumb}
                   alt={batchModalRun.model_code}
+                  placeholderVariant="model"
+                  compactPlaceholder
                   className="w-12 h-12 rounded-xl object-contain bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-0.5"
                 />
                 <div>

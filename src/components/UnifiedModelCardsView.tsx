@@ -606,6 +606,7 @@ export const UnifiedModelCardsView: React.FC<{
                   <div className="w-16 h-16 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] p-1 shrink-0 overflow-hidden flex items-center justify-center">
                     <ThumbImage
                       src={model.image}
+                      thumbSrc={model.image_thumb}
                       alt={model.model_code}
                       placeholderVariant="model"
                       compactPlaceholder
@@ -859,6 +860,7 @@ export const UnifiedModelCardsView: React.FC<{
                     <div className="w-28 h-28 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] p-1.5 shrink-0 flex items-center justify-center mx-auto sm:mx-0">
                       <ZoomableImage
                         src={model.image}
+                        thumbSrc={model.image_thumb}
                         alt={model.model_code}
                         downloadName={`${model.model_code}.jpg`}
                         className="w-full h-full object-contain"

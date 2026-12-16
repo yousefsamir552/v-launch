@@ -18,6 +18,7 @@ import { api } from '../api/client';
 import { useApp } from '../context/AppContext';
 import type { ModelCostingReportPayload, ModelCostingRow } from '../types';
 import { formatLatinNumber, toLatinDigits } from '../utils/latinDigits';
+import { ThumbImage } from './ZoomableImage';
 
 const fmtMoney = (val: number | null | undefined): string => {
   if (val === null || val === undefined) return '—';
@@ -382,9 +383,11 @@ export const ModelCostingProfitabilityView: React.FC = () => {
                       <td className="py-2.5 px-3">
                         <div className="flex items-center gap-2.5">
                           {row.model_image ? (
-                            <img
+                            <ThumbImage
                               src={row.model_image}
                               alt={row.model_code}
+                              placeholderVariant="model"
+                              compactPlaceholder
                               className="w-10 h-10 rounded-xl object-cover border border-slate-200 dark:border-[#3c4043] shrink-0"
                             />
                           ) : (
@@ -506,9 +509,11 @@ export const ModelCostingProfitabilityView: React.FC = () => {
             <div className="px-5 py-4 border-b border-slate-100 dark:border-[#3c4043] flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 {selectedModel.model_image ? (
-                  <img
+                  <ThumbImage
                     src={selectedModel.model_image}
                     alt={selectedModel.model_code}
+                    placeholderVariant="model"
+                    compactPlaceholder
                     className="w-12 h-12 rounded-2xl object-cover border border-slate-200 dark:border-[#3c4043] shrink-0"
                   />
                 ) : (

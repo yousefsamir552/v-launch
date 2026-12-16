@@ -12,23 +12,47 @@ from .cache_version import (
 )
 from .storage_r2 import (
     CACHE_CONTROL as R2_IMMUTABLE_CACHE_CONTROL,
+    build_direct_r2_public_url,
     delete_branding_logo_object,
+    ensure_thumbnail_in_r2,
     extract_r2_key_from_url,
     fetch_or_generate_image_variant,
     is_embedded_image,
     is_valid_public_image_key,
     r2_is_configured,
+    r2_s3_is_configured,
     read_local_public_image_bytes,
     resolve_branding_logo_url,
+    thumb_key_for_key,
     upload_branding_logo_file,
 )
-from .serializers import serialize_public_branding
+from .serializers import rank_payload, serialize_public_branding
 from django.db.models import Count as _Count
+from django.http import HttpResponseRedirect
 from rest_framework.views import APIView
 
 import logging
 
 logger = logging.getLogger(__name__)
+
+def _serialize_online_user(user_obj, context) -> dict:
+    """Lightweight presence payload for online users (omits heavy ui_preferences/cards_layout blobs)."""
+    role_name = user_obj.role.name if user_obj.role else (user_obj.role_title or 'موظف تشغيل')
+    role_ext_id = get_ext_id(user_obj.role) if user_obj.role else None
+    return {
+        'id': get_ext_id(user_obj),
+        'username': user_obj.username,
+        'real_name': user_obj.real_name,
+        'avatar': user_obj.avatar or '',
+        'role': role_name,
+        'role_id': role_ext_id,
+        'is_sudo': bool(user_obj.is_sudo or user_obj.username.lower() == 'sudo'),
+        'is_active': bool(user_obj.is_active),
+        'last_seen': user_obj.last_seen.isoformat() if user_obj.last_seen else None,
+        'last_active': user_obj.last_active.isoformat() if user_obj.last_active else None,
+        **rank_payload(user_obj, context),
+    }
+
 
 class AuthViewSet(viewsets.ViewSet):
     """
@@ -140,7 +164,7 @@ class AuthViewSet(viewsets.ViewSet):
             )
         request.user_profile = user
         UserProfile.objects.filter(pk=user.pk).update(last_seen=timezone.now())
-        visible_users = UserProfile.objects.select_related('role', 'created_by').exclude(
+        visible_users = UserProfile.objects.select_related('role').exclude(
             username__iexact='sudo'
         ).exclude(is_sudo=True)
         visible_users = rank_scoped_queryset(visible_users, request)
@@ -148,10 +172,9 @@ class AuthViewSet(viewsets.ViewSet):
             visible_users = (visible_users | UserProfile.objects.filter(pk=user.pk)).distinct()
         online_since = timezone.now() - timedelta(minutes=5)
         online_users = visible_users.filter(last_seen__gte=online_since)
+        ctx = {'request': request}
         return Response({
-            'onlineUsers': UserProfileSerializer(
-                online_users, many=True, context={'request': request}
-            ).data
+            'onlineUsers': [_serialize_online_user(u, ctx) for u in online_users]
         })
 
     @action(detail=False, methods=['post'])
@@ -744,7 +767,7 @@ class StateViewSet(viewsets.ViewSet):
             },
             'roles': RoleSerializer(visible_roles, many=True, context=req_ctx).data,
             'users': UserProfileSerializer(visible_users_list, many=True, context=req_ctx).data,
-            'onlineUsers': UserProfileSerializer(online_users_list, many=True, context=req_ctx).data,
+            'onlineUsers': [_serialize_online_user(u, req_ctx) for u in online_users_list],
             'sizeDefs': SizeDefSerializer(SizeDef.objects.all(), many=True).data,
             'suppliers': SupplierSerializer(Supplier.objects.all(), many=True).data,
             'workshops': WorkshopSerializer(Workshop.objects.all(), many=True).data,
@@ -908,7 +931,30 @@ class MediaImageServeView(APIView):
         if etag_matches(request, img_etag):
             return not_modified_response(img_etag, cache_control=R2_IMMUTABLE_CACHE_CONTROL)
 
-        if not r2_is_configured():
+        if r2_is_configured():
+            if variant == 'original':
+                direct_url = build_direct_r2_public_url(key, request=request)
+                if direct_url:
+                    resp = HttpResponseRedirect(direct_url)
+                    return attach_etag(resp, img_etag, cache_control='public, max-age=86400')
+            else:
+                direct_thumb_url = build_direct_r2_public_url(
+                    thumb_key_for_key(key), request=request
+                )
+                if direct_thumb_url:
+                    try:
+                        ensure_thumbnail_in_r2(key)
+                    except FileNotFoundError:
+                        raise Http404
+                    except ImproperlyConfigured:
+                        return Response(
+                            {'detail': 'تخزين الصور السحابي غير مهيأ.'},
+                            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                        )
+                    resp = HttpResponseRedirect(direct_thumb_url)
+                    return attach_etag(resp, img_etag, cache_control='public, max-age=86400')
+
+        if not r2_s3_is_configured():
             try:
                 data, content_type = read_local_public_image_bytes(key)
                 resp = HttpResponse(data, content_type=content_type)

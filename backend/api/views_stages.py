@@ -18,6 +18,7 @@ from .services_tasks import (
     assert_model_not_blocked_for_stage,
     stage_blocked_response,
 )
+from .storage_r2 import clean_public_image_url, thumb_url_for_image_url
 
 logger = logging.getLogger(__name__)
 
@@ -2382,13 +2383,15 @@ class DozenProductionViewSet(BasePermViewSet):
         factory_obj = getattr(model, 'factory', None)
         actual_pieces = compute_after_sewing_actual_pieces(model)
         exp_dozens, exp_rem = split_dozens_and_pieces(actual_pieces)
+        clean_img = clean_public_image_url(model.image)
         return {
             'id': get_ext_id(model),
             'model_id': get_ext_id(model),
             'model_code': model.model_code,
             'model_type': model.model_type or '',
             'model_description': default_model_description(model),
-            'model_image': model.image or '',
+            'model_image': clean_img,
+            'model_image_thumb': thumb_url_for_image_url(clean_img),
             'model_status': model.status or '',
             'size_category_id': model.size_category_id or '',
             'factory_id': get_ext_id(factory_obj) if factory_obj else None,
