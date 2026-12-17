@@ -13,7 +13,7 @@ from .models import (
     CuttingRecord, QCRecord, PrintDispatch,
     SewingDispatch, AppNotification, InternalMessage, AuditLog,
     COMPOSITION_TO_PARTS, DEFAULT_GARMENT_COMPOSITION,
-    PackagingRequirement, ModelSecondaryRequirement, FinishingRecord, AssemblyStageRecord,
+    PackagingRequirement, ModelSecondaryRequirement, FinishingRecord, FinishingDailyProductionEntry, AssemblyStageRecord,
     PackagingMaterialRule, PackagingMaterialSizeRule, PackagingMaterialTransaction,
     PACKAGING_MATERIAL_LABELS, PACKAGING_MATERIAL_EMOJI,
     PACKAGING_STEP_ORDER, PACKAGING_STEP_LABELS, ASSEMBLY_STAGE_LABELS,
@@ -983,7 +983,8 @@ def _model_part_pieces(model, part):
         if value:
             return value
     return (
-        int(getattr(model, 'total_cut_pieces', 0) or 0)
+        int(getattr(model, 'count_after_sewing', 0) or 0)
+        or int(getattr(model, 'total_cut_pieces', 0) or 0)
         or int(getattr(model, 'target_cut_quantity', 0) or 0)
         or 0
     )
@@ -991,10 +992,12 @@ def _model_part_pieces(model, part):
 
 def start_finishing_service(model, parts=None, entry_date=None, expected_exit_date=None,
                             notes=None, vendor_name=None, user_name='مسؤول التشطيب',
-                            cost_per_piece=0.0, total_cost=None, workshop=None):
+                            cost_per_piece=0.0, total_cost=None, workshop=None,
+                            pieces_count=None, routing_group_id=None, routing_piece_id=None,
+                            piece_label=None, daily_log_reminder_enabled=None):
     """
-    Starts (or updates) the finishing stage for the given model parts.
-    Each part gets its own FinishingRecord and its own ``part_stages`` entry;
+    Starts (or updates) the finishing stage for the given model parts or dynamic routing unit.
+    Each part/unit gets its own FinishingRecord and its own ``part_stages`` entry;
     the other parts are never touched by another part's progress.
     """
     if not model:
@@ -1002,29 +1005,120 @@ def start_finishing_service(model, parts=None, entry_date=None, expected_exit_da
 
     clean_notes = (notes or '').strip()
     clean_vendor = (vendor_name or '').strip()
+    clean_piece_label = (piece_label or '').strip()[:100]
     entry = _parse_date_value(entry_date) or date.today()
     expected = _parse_date_value(expected_exit_date)
     now_str = timezone.now().strftime('%Y-%m-%d %H:%M')
     unit_cost, total_finish_cost = resolve_cost_values(cost_per_piece, total_cost)
+
+    explicit_pieces = None
+    if pieces_count not in (None, ''):
+        if isinstance(pieces_count, bool):
+            raise ValueError('عدد القطع المسلمة للتشطيب غير صالح')
+        try:
+            explicit_pieces = int(float(pieces_count))
+        except (TypeError, ValueError):
+            raise ValueError('عدد القطع المسلمة للتشطيب يجب أن يكون رقماً صحيحاً غير سالب')
+        if explicit_pieces < 0:
+            raise ValueError('عدد القطع المسلمة للتشطيب لا يمكن أن يكون سالباً')
+
+    reminder_explicit = daily_log_reminder_enabled is not None
+    reminder_val = True if daily_log_reminder_enabled is None else bool(daily_log_reminder_enabled)
 
     # اربط الورشة المسجلة بالاسم إن لم تُمرَّر صريحاً، مع الإبقاء على الاسم النصي كما هو.
     if workshop is None and clean_vendor:
         workshop = Workshop.objects.filter(name__iexact=clean_vendor).first()
 
     with transaction.atomic():
-        model = ModelItem.objects.select_for_update().get(pk=model.pk)
+        model = ModelItem.objects.select_for_update(of=('self',)).get(pk=model.pk)
         ensure_part_stages(model)
 
-        requested = [normalize_part_key(part) for part in (parts or get_model_parts(model))]
-        part_keys = []
-        for part in requested:
-            if part in ('shirt', 'pants', 'jacket') and part not in part_keys:
-                part_keys.append(part)
-        if not part_keys:
-            part_keys = ['shirt']
+        is_custom = (getattr(model, 'routing_mode', None) or 'legacy') == 'custom'
+        routing_group = None
+        routing_piece = None
+        if routing_group_id not in (None, ''):
+            from .models_production import ModelRoutingGroup
+            try:
+                rg_pk = int(routing_group_id)
+            except (TypeError, ValueError):
+                raise ValueError('معرف مجموعة خط السير غير صالح')
+            routing_group = ModelRoutingGroup.objects.filter(pk=rg_pk, model_item=model).first()
+            if not routing_group:
+                raise ValueError('مجموعة خط السير المحددة غير موجودة لهذا الموديل.')
+        elif routing_piece_id not in (None, ''):
+            from .models_production import ModelRoutingPiece
+            try:
+                rp_pk = int(routing_piece_id)
+            except (TypeError, ValueError):
+                raise ValueError('معرف قطعة خط السير غير صالح')
+            routing_piece = ModelRoutingPiece.objects.filter(pk=rp_pk, model_item=model).first()
+            if not routing_piece:
+                raise ValueError('قطعة خط السير المحددة غير موجودة لهذا الموديل.')
+
+        # Build target specs: list of dicts {part_key, piece_label, routing_group, routing_piece, default_pieces, legacy_stage_key}
+        targets = []
+        if routing_group is not None:
+            from .services_routing import get_routing_group_expected_quantity
+            grp_expected = 0
+            try:
+                grp_expected = int(get_routing_group_expected_quantity(routing_group, 'finishing') or 0)
+            except Exception:
+                grp_expected = 0
+            fallback_key = normalize_part_key(routing_group.garment_type or routing_group.name)
+            default_pcs = grp_expected or _model_part_pieces(model, fallback_key)
+            targets.append({
+                'part_key': f'grp-{routing_group.pk}',
+                'piece_label': clean_piece_label or (routing_group.name or '').strip()[:100] or f'grp-{routing_group.pk}',
+                'routing_group': routing_group,
+                'routing_piece': None,
+                'default_pieces': default_pcs,
+                'legacy_stage_key': fallback_key,
+            })
+        elif routing_piece is not None:
+            from .services_routing import get_routing_piece_expected_quantity
+            pc_expected = 0
+            try:
+                pc_expected = int(
+                    get_routing_piece_expected_quantity(
+                        routing_piece, int(routing_piece.current_step_index or 1)
+                    ) or 0
+                )
+            except Exception:
+                pc_expected = 0
+            fallback_key = normalize_part_key(routing_piece.name)
+            default_pcs = pc_expected or _model_part_pieces(model, fallback_key)
+            targets.append({
+                'part_key': f'pc-{routing_piece.pk}',
+                'piece_label': clean_piece_label or (routing_piece.name or '').strip()[:100] or f'pc-{routing_piece.pk}',
+                'routing_group': None,
+                'routing_piece': routing_piece,
+                'default_pieces': default_pcs,
+                'legacy_stage_key': fallback_key,
+            })
+        else:
+            requested = [normalize_part_key(part) for part in (parts or get_model_parts(model))]
+            part_keys = []
+            for part in requested:
+                if part in ('shirt', 'pants', 'jacket', 'single') and part not in part_keys:
+                    part_keys.append(part)
+            if not part_keys:
+                part_keys = ['shirt']
+            for part in part_keys:
+                lbl = (
+                    clean_piece_label
+                    if (clean_piece_label and len(part_keys) == 1)
+                    else PART_LABELS.get(part, part)
+                )
+                targets.append({
+                    'part_key': part,
+                    'piece_label': lbl[:100],
+                    'routing_group': None,
+                    'routing_piece': None,
+                    'default_pieces': _model_part_pieces(model, part),
+                    'legacy_stage_key': part,
+                })
 
         # Never pull a part back: parts that already left finishing keep their stage.
-        is_custom = (getattr(model, 'routing_mode', None) or 'legacy') == 'custom'
         if is_custom:
             from .models_production import ModelRoutingPiece
             from .services_routing import get_piece_current_step
@@ -1039,40 +1133,52 @@ def start_finishing_service(model, parts=None, entry_date=None, expected_exit_da
         else:
             current_stages = get_part_stages(model)
             not_ready_for_finishing = [
-                part for part in part_keys
-                if _stage_index(current_stages.get(part, 'cutting')) < _stage_index('qc_after_sewing')
+                t['legacy_stage_key'] for t in targets
+                if t['legacy_stage_key'] in current_stages
+                and _stage_index(current_stages.get(t['legacy_stage_key'], 'cutting')) < _stage_index('qc_after_sewing')
             ]
             if not_ready_for_finishing:
                 labels = ' / '.join(PART_LABELS.get(part, part) for part in not_ready_for_finishing)
                 raise ValueError(
                     f"لا يمكن بدء التشطيب قبل وصول القطع ({labels}) إلى مرحلة ما بعد المكن"
                 )
-            part_keys = [
-                part for part in part_keys
-                if _stage_index(current_stages.get(part, 'cutting')) <= _stage_index('finishing')
+            targets = [
+                t for t in targets
+                if t['legacy_stage_key'] not in current_stages
+                or _stage_index(current_stages.get(t['legacy_stage_key'], 'cutting')) <= _stage_index('finishing')
             ]
-            if not part_keys:
+            if not targets:
                 raise ValueError('القطع المحددة تجاوزت مرحلة التشطيب بالفعل')
 
         records = []
         part_totals = []
+        part_keys_out = []
         stages = get_part_stages(model)
         # عند إدخال إجمالي ثابت بدون سعر قطعة لعدة أجزاء، نوزّعه على الأجزاء بالتساوي بدلاً من تكراره.
         split_explicit_total = (
-            round(float(total_finish_cost) / len(part_keys), 2)
-            if (unit_cost == 0 and total_finish_cost > 0 and len(part_keys) > 1)
+            round(float(total_finish_cost) / len(targets), 2)
+            if (unit_cost == 0 and total_finish_cost > 0 and len(targets) > 1)
             else total_cost
         )
-        for part in part_keys:
-            part_pieces = _model_part_pieces(model, part)
+        for target in targets:
+            part = target['part_key']
+            part_keys_out.append(part)
+            resolved_pieces = (
+                explicit_pieces if explicit_pieces is not None else int(target['default_pieces'] or 0)
+            )
             part_unit_cost, part_total_cost = resolve_cost_values(
-                cost_per_piece, split_explicit_total, pieces_count=part_pieces
+                cost_per_piece, split_explicit_total, pieces_count=resolved_pieces
             )
             part_totals.append(part_total_cost)
             record, created = FinishingRecord.objects.get_or_create(
                 model=model,
                 part_type=part,
                 defaults={
+                    'piece_label': target['piece_label'],
+                    'routing_group': target['routing_group'],
+                    'routing_piece': target['routing_piece'],
+                    'pieces_count': resolved_pieces,
+                    'daily_log_reminder_enabled': reminder_val,
                     'entry_date': entry,
                     'expected_exit_date': expected,
                     'vendor_name': clean_vendor,
@@ -1092,12 +1198,26 @@ def start_finishing_service(model, parts=None, entry_date=None, expected_exit_da
                     record.vendor_name = clean_vendor
                 if workshop is not None:
                     record.workshop = workshop
+                if target['routing_group'] is not None:
+                    record.routing_group = target['routing_group']
+                if target['routing_piece'] is not None:
+                    record.routing_piece = target['routing_piece']
+                if clean_piece_label:
+                    record.piece_label = target['piece_label']
+                if explicit_pieces is not None:
+                    record.pieces_count = explicit_pieces
+                elif not int(record.pieces_count or 0) and resolved_pieces > 0:
+                    record.pieces_count = resolved_pieces
+                if reminder_explicit:
+                    record.daily_log_reminder_enabled = reminder_val
                 if part_unit_cost or part_total_cost:
                     record.cost_per_piece = part_unit_cost
                     record.total_cost = part_total_cost
                 record.save()
             # Only the requested parts move into finishing; siblings keep their stage.
-            stages[part] = 'finishing'
+            legacy_k = target['legacy_stage_key']
+            if legacy_k in stages or legacy_k in ('shirt', 'pants', 'jacket', 'single'):
+                stages[legacy_k] = 'finishing'
             records.append(record)
 
         # دائماً نحسب الإجمالي من مجموع تكلفة قطع كل الأجزاء على الباك إند (ولا يُصفّر بصفر من الواجهة).
@@ -1132,7 +1252,8 @@ def start_finishing_service(model, parts=None, entry_date=None, expected_exit_da
             details={
                 'phase_type': 'finishing_start',
                 'record_ids': [record.client_id or str(record.id) for record in records],
-                'parts': part_keys,
+                'parts': part_keys_out,
+                'pieces_count': sum(int(r.pieces_count or 0) for r in records) if len(records) == 1 else None,
                 'entry_date': entry.isoformat(),
                 'expected_exit_date': expected.isoformat() if expected else '',
                 'vendor_name': clean_vendor,
@@ -1173,8 +1294,18 @@ def receive_finishing_service(record_id, actual_exit_date=None, notes=None,
             model=model, actual_exit_date__isnull=True
         ).exists()
         if (getattr(model, 'routing_mode', None) or 'legacy') == 'custom':
-            from .services_routing import advance_custom_model_pieces_at_stage, sync_custom_model_status
-            advance_custom_model_pieces_at_stage(model, 'finishing', part_type=record.part_type)
+            from .services_routing import (
+                advance_custom_model_pieces_at_stage,
+                advance_routing_group_stage,
+                advance_routing_piece,
+                sync_custom_model_status,
+            )
+            if record.routing_group_id:
+                advance_routing_group_stage(model, record.routing_group_id, 'finishing')
+            elif record.routing_piece_id:
+                advance_routing_piece(record.routing_piece_id, 'finishing')
+            else:
+                advance_custom_model_pieces_at_stage(model, 'finishing', part_type=record.part_type)
             if all_received:
                 advance_custom_model_pieces_at_stage(model, 'finishing')
             sync_custom_model_status(model, save=True)

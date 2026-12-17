@@ -1528,6 +1528,13 @@ export interface FinishingRecord {
   model_code?: string;
   part_type: GarmentPart;
   piece_label?: string;
+  routing_group_id?: number | null;
+  routing_piece_id?: number | null;
+  pieces_count?: number;
+  daily_log_reminder_enabled?: boolean;
+  logged_days_count?: number;
+  total_logged_entries?: number;
+  sewing_workshop_name?: string;
   vendor_name?: string;
   /** معرف الورشة المسجلة المرتبطة (اختياري — يظل الاسم النصي هو المصدر الأساسي). */
   workshop_id?: string;
@@ -1542,6 +1549,38 @@ export interface FinishingRecord {
   cost_per_piece?: number | null;
   total_cost?: number | null;
   updated_at?: string;
+}
+
+export interface FinishingWorkerOption {
+  id: number;
+  employee_code: string;
+  name: string;
+  job_title: string;
+  department: string;
+  department_label: string;
+}
+
+export interface FinishingDailyLogEntry {
+  id?: number;
+  employee_id?: number | null;
+  worker_name: string;
+  color_name: string;
+  size_name: string;
+  stage_task: string;
+  notes: string;
+  sort_order?: number;
+}
+
+export interface FinishingDailyLogsResponse {
+  finishing_record_id: string;
+  model_id: string;
+  model_code: string;
+  piece_label: string;
+  entry_date: string;
+  end_date: string;
+  daily_log_reminder_enabled: boolean;
+  available_dates: string[];
+  days: Record<string, FinishingDailyLogEntry[]>;
 }
 
 export type AssemblyStageKey = 'ironing' | 'packaging' | 'dest';

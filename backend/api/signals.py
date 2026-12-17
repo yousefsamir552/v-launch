@@ -35,6 +35,7 @@ _CHAT_ONLY_MODELS = frozenset({
 _NOTIFICATION_ONLY_MODELS = frozenset({
     'AppNotification',
     'DismissedNotificationKey',
+    'FinishingDailyProductionEntry',
 })
 
 # Non-state operational models (PersonalTask, HR, Accounting, Finished Goods, Cycle Count Session).

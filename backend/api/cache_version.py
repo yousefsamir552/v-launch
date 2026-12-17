@@ -209,6 +209,10 @@ class CacheVersionMutationMiddleware:
                             bump_cache_version('chat')
                         elif path.startswith('/api/notifications/'):
                             bump_cache_version('notifications')
+                        elif path.startswith('/api/finishing-records/') and (
+                            path.endswith('/daily-logs/') or path.endswith('/toggle-reminder/')
+                        ):
+                            bump_cache_version('notifications')
                         elif path.startswith('/api/tasks/'):
                             # Blocking DelegatedTask mutations bump 'state' explicitly via views/signals only.
                             bump_cache_version('tasks', 'notifications')

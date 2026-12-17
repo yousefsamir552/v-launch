@@ -181,6 +181,14 @@ function invalidateEtagCacheForMutation(endpoint: string): void {
     deleteCachedEtagsBySuffix(['/notifications/']);
     return;
   }
+  if (
+    cleanPath.startsWith('/finishing-records/') &&
+    (cleanPath.endsWith('/daily-logs/') || cleanPath.endsWith('/toggle-reminder/'))
+  ) {
+    // Daily worker production log saves and reminder toggles must NEVER clear /state/ ETag.
+    deleteCachedEtagsBySuffix(['/notifications/']);
+    return;
+  }
   if (cleanPath.startsWith('/tasks/personal/')) {
     deleteCachedEtagsBySuffix(['/tasks/summary/', '/notifications/']);
     return;
@@ -964,6 +972,42 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(data)
     }),
+  getFinishingWorkers: () =>
+    request<import('../types').FinishingWorkerOption[]>('/finishing-records/workers/'),
+  getFinishingDailyLogs: (recordId: string) =>
+    request<import('../types').FinishingDailyLogsResponse>(
+      `/finishing-records/${encodeURIComponent(recordId)}/daily-logs/`
+    ),
+  saveFinishingDailyLogs: (
+    recordId: string,
+    workDate: string,
+    entries: Array<{
+      employee_id?: number | null;
+      worker_name: string;
+      color_name?: string;
+      size_name?: string;
+      stage_task?: string;
+      notes?: string;
+    }>
+  ) =>
+    request<{
+      finishing_record_id: string;
+      work_date: string;
+      entries: import('../types').FinishingDailyLogEntry[];
+      logged_days_count: number;
+      total_logged_entries: number;
+    }>(`/finishing-records/${encodeURIComponent(recordId)}/daily-logs/`, {
+      method: 'PUT',
+      body: JSON.stringify({ work_date: workDate, entries })
+    }),
+  toggleFinishingDailyReminder: (recordId: string, enabled?: boolean) =>
+    request<{ id: string; daily_log_reminder_enabled: boolean }>(
+      `/finishing-records/${encodeURIComponent(recordId)}/toggle-reminder/`,
+      {
+        method: 'POST',
+        body: JSON.stringify(enabled === undefined ? {} : { enabled })
+      }
+    ),
   startIroning: (modelId: string, data: any) =>
     request<any>(`/models/${encodeURIComponent(modelId)}/start_ironing/`, {
       method: 'POST',

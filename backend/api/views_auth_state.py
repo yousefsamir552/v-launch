@@ -656,10 +656,11 @@ class StateViewSet(viewsets.ViewSet):
             accessory_items_data = AccessorySerializer(accessory_items_qs, many=True, context=req_ctx).data
 
         need_models = _section_allowed('models')
+        need_finishing = _section_allowed('finishingRecords')
         need_cutting = _section_allowed('cuttingRecords') or need_models
         need_qc = _section_allowed('qcRecords') or need_models
         need_print = _section_allowed('printDispatches') or need_models
-        need_sewing = _section_allowed('sewingDispatches') or need_models
+        need_sewing = _section_allowed('sewingDispatches') or need_models or need_finishing
 
         cutting_records_list = (
             list(
@@ -695,6 +696,36 @@ class StateViewSet(viewsets.ViewSet):
             else []
         )
 
+        routing_sewings_by_model = {}
+        for rec in sewing_dispatches_list:
+            routing_sewings_by_model.setdefault(rec.model_id, []).append(rec)
+
+        finishing_records_data = []
+        if need_finishing:
+            finishing_log_counts = {
+                row['finishing_record_id']: (int(row['days'] or 0), int(row['entries'] or 0))
+                for row in FinishingDailyProductionEntry.objects.filter(
+                    finishing_record__model__is_deleted=False
+                )
+                .values('finishing_record_id')
+                .annotate(
+                    days=_Count('work_date', distinct=True),
+                    entries=_Count('id'),
+                )
+            }
+            finishing_ctx = {
+                **req_ctx,
+                'finishing_log_counts': finishing_log_counts,
+                'routing_sewings_by_model': routing_sewings_by_model,
+            }
+            finishing_records_data = FinishingRecordSerializer(
+                FinishingRecord.objects.select_related('model', 'workshop', 'routing_group', 'routing_piece').filter(
+                    model__is_deleted=False
+                ),
+                many=True,
+                context=finishing_ctx,
+            ).data
+
         models_data = []
         if need_models:
             routing_cuts_by_model = {}
@@ -706,9 +737,6 @@ class StateViewSet(viewsets.ViewSet):
             routing_prints_by_model = {}
             for rec in print_dispatches_list:
                 routing_prints_by_model.setdefault(rec.model_id, []).append(rec)
-            routing_sewings_by_model = {}
-            for rec in sewing_dispatches_list:
-                routing_sewings_by_model.setdefault(rec.model_id, []).append(rec)
 
             from .models_tasks import DelegatedTask, TASK_BLOCKING_STATUSES
             blocking_tasks_by_model = {}
@@ -868,14 +896,7 @@ class StateViewSet(viewsets.ViewSet):
                 if _section_allowed('modelSecondaryRequirements')
                 else []
             ),
-            'finishingRecords': (
-                FinishingRecordSerializer(
-                    FinishingRecord.objects.select_related('model', 'workshop').filter(model__is_deleted=False),
-                    many=True, context=req_ctx
-                ).data
-                if _section_allowed('finishingRecords')
-                else []
-            ),
+            'finishingRecords': finishing_records_data,
             'assemblyStageRecords': (
                 AssemblyStageRecordSerializer(
                     AssemblyStageRecord.objects.select_related('model', 'workshop').filter(model__is_deleted=False),

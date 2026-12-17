@@ -14,7 +14,7 @@ from .models import (
     ModelRoutingGroup, ModelRoutingPiece, ModelRoutingStep,
     CuttingRecord, CuttingSpreadLayer, CuttingFabricDisposition, CUTTING_DISPOSITION_TYPE_LABELS, QCRecord, PrintDispatch,
     SewingDispatch, AppNotification, InternalMessage, AuditLog, ModelStageRollbackLog,
-    PackagingRequirement, ModelSecondaryRequirement, FinishingRecord, AssemblyStageRecord,
+    PackagingRequirement, ModelSecondaryRequirement, FinishingRecord, FinishingDailyProductionEntry, AssemblyStageRecord,
     DozenProductionRun, DozenProductionLog, FinishedGoodsStock,
     Customer, Invoice, InvoiceItem,
     CustomerPayment, SalesReturnInvoice, SalesReturnItem,
@@ -1323,6 +1323,99 @@ class ModelSecondaryRequirementSerializer(serializers.ModelSerializer):
         }
 
 
+def _resolve_finishing_sewing_workshop_name(instance, dispatches_by_model=None) -> str:
+    """Resolves the sewing workshop name(s) for a FinishingRecord with zero N+1 when prefetched."""
+    model = instance.model
+    dispatches = None
+    if isinstance(dispatches_by_model, dict):
+        dispatches = dispatches_by_model.get(instance.model_id, [])
+    else:
+        prefetched = getattr(model, '_prefetched_objects_cache', None) or {}
+        if 'sewing_dispatches' in prefetched:
+            dispatches = list(prefetched['sewing_dispatches'])
+        else:
+            dispatches = list(
+                SewingDispatch.objects.filter(model_id=instance.model_id).only(
+                    'workshop_name', 'piece_type', 'piece_label', 'routing_group_id', 'routing_piece_id'
+                )
+            )
+
+    def _norm_part(raw: str) -> str:
+        s = str(raw or '').strip().lower()
+        if not s:
+            return ''
+        if s in ('pants', 'pant', 'trouser', 'trousers') or 'بنطلون' in s or 'بنطال' in s or 'شورت' in s:
+            return 'pants'
+        if s == 'jacket' or 'جاكيت' in s or 'معطف' in s or 'سويت' in s:
+            return 'jacket'
+        if s == 'single' or 'قطعة واحدة' in s or 'قطعه واحده' in s or 'كامل' in s:
+            return 'single'
+        if s in ('shirt', 'tshirt', 't-shirt', 'tee') or 'تيشرت' in s or 'تيشيرت' in s or 'قميص' in s:
+            return 'shirt'
+        return s
+
+    def _unique_names(items):
+        seen = set()
+        out = []
+        for d in items:
+            w = str(getattr(d, 'workshop_name', '') or '').strip()
+            if not w:
+                continue
+            k = w.lower()
+            if k not in seen:
+                seen.add(k)
+                out.append(w)
+        return ' / '.join(out)
+
+    scoped = []
+    if dispatches:
+        if getattr(instance, 'routing_group_id', None):
+            scoped = [d for d in dispatches if getattr(d, 'routing_group_id', None) == instance.routing_group_id]
+        if not scoped and getattr(instance, 'routing_piece_id', None):
+            scoped = [d for d in dispatches if getattr(d, 'routing_piece_id', None) == instance.routing_piece_id]
+        if not scoped and instance.piece_label:
+            lbl_lower = str(instance.piece_label).strip().lower()
+            scoped = [
+                d for d in dispatches
+                if str(getattr(d, 'piece_label', '') or '').strip().lower() == lbl_lower
+                or str(getattr(d, 'piece_type', '') or '').strip().lower() == lbl_lower
+            ]
+        if not scoped:
+            norm_inst = _norm_part(instance.part_type or instance.piece_label)
+            if norm_inst:
+                scoped = [
+                    d for d in dispatches
+                    if _norm_part(getattr(d, 'piece_type', '') or getattr(d, 'piece_label', '')) == norm_inst
+                ]
+        if not scoped:
+            scoped = dispatches
+        joined = _unique_names(scoped)
+        if joined:
+            return joined
+
+    norm_part = _norm_part(instance.part_type or instance.piece_label)
+    if norm_part == 'shirt' and getattr(model, 'sewing_shirt_workshop', None):
+        return str(model.sewing_shirt_workshop).strip()
+    if norm_part == 'pants' and getattr(model, 'sewing_pants_workshop', None):
+        return str(model.sewing_pants_workshop).strip()
+    if getattr(model, 'sewing_workshop', None):
+        return str(model.sewing_workshop).strip()
+    fallback_parts = [
+        str(v).strip()
+        for v in (getattr(model, 'sewing_shirt_workshop', None), getattr(model, 'sewing_pants_workshop', None))
+        if v and str(v).strip()
+    ]
+    return ' / '.join(dict.fromkeys(fallback_parts))
+
+
+def _fallback_finishing_pieces_count(instance) -> int:
+    stored = int(getattr(instance, 'pieces_count', 0) or 0)
+    if stored > 0:
+        return stored
+    from .services_stages import _model_part_pieces
+    return int(_model_part_pieces(instance.model, instance.part_type) or 0)
+
+
 class FinishingRecordSerializer(serializers.ModelSerializer):
     class Meta:
         model = FinishingRecord
@@ -1330,12 +1423,43 @@ class FinishingRecordSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         can_view_prices = viewer_can_view(self.context, 'view_assembly_prices')
+        log_counts_map = self.context.get('finishing_log_counts') if isinstance(self.context, dict) else None
+        if isinstance(log_counts_map, dict):
+            days_cnt, entries_cnt = log_counts_map.get(instance.pk, (0, 0))
+        elif hasattr(instance, '_logged_days_count') and hasattr(instance, '_total_logged_entries'):
+            days_cnt = int(getattr(instance, '_logged_days_count') or 0)
+            entries_cnt = int(getattr(instance, '_total_logged_entries') or 0)
+        else:
+            from django.db.models import Count as _Count
+            agg = FinishingDailyProductionEntry.objects.filter(finishing_record_id=instance.pk).aggregate(
+                days=_Count('work_date', distinct=True),
+                entries=_Count('id'),
+            )
+            days_cnt = int(agg.get('days') or 0)
+            entries_cnt = int(agg.get('entries') or 0)
+
+        dispatches_by_model = (
+            self.context.get('routing_sewings_by_model')
+            if isinstance(self.context, dict)
+            else None
+        )
+        sewing_workshop_name = _resolve_finishing_sewing_workshop_name(
+            instance, dispatches_by_model=dispatches_by_model
+        )
+
         return {
             'id': get_ext_id(instance),
             'model_id': get_ext_id(instance.model),
             'model_code': instance.model.model_code,
             'part_type': instance.part_type or 'shirt',
             'piece_label': instance.piece_label or instance.get_part_type_display(),
+            'routing_group_id': instance.routing_group_id,
+            'routing_piece_id': instance.routing_piece_id,
+            'pieces_count': _fallback_finishing_pieces_count(instance),
+            'daily_log_reminder_enabled': bool(instance.daily_log_reminder_enabled),
+            'logged_days_count': int(days_cnt),
+            'total_logged_entries': int(entries_cnt),
+            'sewing_workshop_name': sewing_workshop_name,
             'vendor_name': instance.vendor_name or '',
             'workshop_id': workshop_ext_id(instance),
             'entry_date': to_date_str(instance.entry_date) or None,

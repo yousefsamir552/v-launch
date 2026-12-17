@@ -30,7 +30,7 @@ from .models import (
     SewingDispatch, AppNotification, InternalMessage, AuditLog, ModelStageRollbackLog,
     COMPOSITION_TO_PARTS, DEFAULT_GARMENT_COMPOSITION,
     PART_TYPE_CHOICES, PART_TYPE_KEYS,
-    PackagingRequirement, ModelSecondaryRequirement, FinishingRecord, AssemblyStageRecord,
+    PackagingRequirement, ModelSecondaryRequirement, FinishingRecord, FinishingDailyProductionEntry, AssemblyStageRecord,
     DozenProductionRun, DozenProductionLog, FinishedGoodsStock,
     Customer, Invoice, InvoiceItem, INVOICE_START_NUMBER,
     CustomerPayment, CUSTOMER_PAYMENT_START_NUMBER,

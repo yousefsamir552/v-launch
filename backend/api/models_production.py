@@ -1066,15 +1066,38 @@ class ModelSecondaryRequirement(models.Model):
 
 class FinishingRecord(models.Model):
     """
-    قسم التشطيب (Finishing) — يسجل دخول وخروج كل قطعة من قطع الموديل
-    (تيشرت / بنطلون / جاكيت) بدون أعداد قطع، بنفس نمط SewingDispatch.
+    قسم التشطيب (Finishing) — يسجل دخول وخروج كل قطعة/مجموعة من الموديل
+    (تيشرت / بنطلون / جاكيت / قطعة واحدة أو وحدات خط السير الديناميكي) مع تتبع عدد القطع
+    وسجل الإنتاج اليومي للعمال.
     """
     client_id = models.CharField(max_length=100, blank=True, null=True, db_index=True, verbose_name="المعرف")
     model = models.ForeignKey(
         ModelItem, on_delete=models.CASCADE, related_name='finishing_records', verbose_name="الموديل"
     )
-    part_type = models.CharField(max_length=20, choices=PART_TYPE_CHOICES, default='shirt', verbose_name="نوع القطعة")
-    piece_label = models.CharField(max_length=50, blank=True, null=True, verbose_name="مسمى القطعة")
+    part_type = models.CharField(max_length=100, default='shirt', verbose_name="نوع القطعة")
+    piece_label = models.CharField(max_length=100, blank=True, null=True, verbose_name="مسمى القطعة")
+    routing_group = models.ForeignKey(
+        ModelRoutingGroup,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='finishing_records',
+        verbose_name="مجموعة خط السير",
+    )
+    routing_piece = models.ForeignKey(
+        ModelRoutingPiece,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='finishing_records',
+        verbose_name="قطعة خط السير المنفردة",
+    )
+    pieces_count = models.PositiveIntegerField(
+        default=0, verbose_name="عدد القطع المسلمة للتشطيب"
+    )
+    daily_log_reminder_enabled = models.BooleanField(
+        default=True, verbose_name="تفعيل تذكير تسجيل الإنتاج اليومي"
+    )
     vendor_name = models.CharField(max_length=150, blank=True, default='', verbose_name="الجهة / ورشة التشطيب")
     # الربط الاختياري بسجل الورشة المسجل (يُبقى الاسم النصي أعلاه كما هو للتوافقية).
     workshop = models.ForeignKey(Workshop, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="الورشة المسجلة")
@@ -1096,6 +1119,9 @@ class FinishingRecord(models.Model):
         ordering = ['-created_at', '-id']
         unique_together = ('model', 'part_type')
 
+    def get_part_type_display(self):
+        return dict(PART_TYPE_CHOICES).get(self.part_type, self.part_type or '')
+
     @property
     def is_received(self) -> bool:
         return bool(self.actual_exit_date)
@@ -1110,11 +1136,53 @@ class FinishingRecord(models.Model):
         if not self.client_id:
             self.client_id = generate_client_id('finish')
         if not self.piece_label:
-            self.piece_label = dict(PART_TYPE_CHOICES).get(self.part_type, '')
+            self.piece_label = dict(PART_TYPE_CHOICES).get(self.part_type, self.part_type or '')[:100]
         super().save(*args, **kwargs)
 
     def __str__(self):
         return f"تشطيب {self.model.model_code} [{self.piece_label or self.part_type}]"
+
+
+class FinishingDailyProductionEntry(models.Model):
+    """
+    صف تسجيل إنتاج يومي لعامل واحد داخل قسم التشطيب في يوم محدد.
+    بتصميم المصنع الصريح: لا يوجد حقل كمية — كل عامل يُتم دفعة اللون × المقاس كاملة.
+    """
+    finishing_record = models.ForeignKey(
+        FinishingRecord,
+        on_delete=models.CASCADE,
+        related_name='daily_production_entries',
+        verbose_name="سجل التشطيب",
+    )
+    work_date = models.DateField(db_index=True, verbose_name="تاريخ اليوم")
+    employee = models.ForeignKey(
+        'HREmployee',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='finishing_daily_entries',
+        verbose_name="الموظف",
+    )
+    worker_name = models.CharField(max_length=150, verbose_name="اسم العامل")
+    color_name = models.CharField(max_length=120, blank=True, default='', verbose_name="اللون")
+    size_name = models.CharField(max_length=60, blank=True, default='', verbose_name="المقاس")
+    stage_task = models.CharField(max_length=160, blank=True, default='', verbose_name="المرحلة")
+    notes = models.TextField(blank=True, default='', verbose_name="ملاحظات")
+    sort_order = models.PositiveIntegerField(default=0, verbose_name="الترتيب")
+    updated_by = models.CharField(max_length=150, blank=True, default='', verbose_name="آخر تعديل بواسطة")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['work_date', 'sort_order', 'id']
+        indexes = [
+            models.Index(fields=['finishing_record', 'work_date'], name='fin_daily_rec_date_idx'),
+        ]
+        verbose_name = "سجل إنتاج يومي للتشطيب"
+        verbose_name_plural = "سجلات الإنتاج اليومي للتشطيب"
+
+    def __str__(self):
+        return f"{self.finishing_record} | {self.work_date} - {self.worker_name}"
 
 
 

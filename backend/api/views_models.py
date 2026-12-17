@@ -3772,7 +3772,7 @@ class ModelItemViewSet(BasePermViewSet):
 
     @action(detail=True, methods=['post'])
     def start_finishing(self, request, pk=None):
-        """Starts the finishing stage for the requested model parts."""
+        """Starts the finishing stage for the requested model parts or routing unit."""
         model = self.get_object()
         try:
             assert_model_not_blocked_for_stage(model, 'finishing')
@@ -3788,6 +3788,43 @@ class ModelItemViewSet(BasePermViewSet):
             parts = [parts]
         if not isinstance(parts, list):
             parts = None
+
+        raw_pieces_count = (
+            data.get('pieces_count')
+            if 'pieces_count' in data
+            else data.get('piecesCount')
+        )
+        raw_routing_group_id = (
+            data.get('routing_group_id')
+            if 'routing_group_id' in data
+            else data.get('routingGroupId')
+        )
+        raw_routing_piece_id = (
+            data.get('routing_piece_id')
+            if 'routing_piece_id' in data
+            else data.get('routingPieceId')
+        )
+        raw_piece_label = (
+            data.get('piece_label')
+            if 'piece_label' in data
+            else data.get('pieceLabel')
+        )
+        reminder_provided = (
+            'daily_log_reminder_enabled' in data or 'dailyLogReminderEnabled' in data
+        )
+        raw_reminder = (
+            data.get('daily_log_reminder_enabled')
+            if 'daily_log_reminder_enabled' in data
+            else data.get('dailyLogReminderEnabled')
+        )
+        if reminder_provided and raw_reminder is not None:
+            if isinstance(raw_reminder, str):
+                reminder_val = raw_reminder.strip().lower() in ('1', 'true', 'yes', 'on')
+            else:
+                reminder_val = bool(raw_reminder)
+        else:
+            reminder_val = None
+
         try:
             records = start_finishing_service(
                 model,
@@ -3802,6 +3839,11 @@ class ModelItemViewSet(BasePermViewSet):
                 workshop=resolve_workshop_link(
                     data, data.get('vendor_name') or data.get('vendorName') or ''
                 ),
+                pieces_count=raw_pieces_count,
+                routing_group_id=raw_routing_group_id,
+                routing_piece_id=raw_routing_piece_id,
+                piece_label=raw_piece_label,
+                daily_log_reminder_enabled=reminder_val,
             )
         except ValueError as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)

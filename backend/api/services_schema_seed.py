@@ -16,7 +16,7 @@ from .models import (
     CuttingRecord, QCRecord, PrintDispatch,
     SewingDispatch, AppNotification, InternalMessage, AuditLog,
     COMPOSITION_TO_PARTS, DEFAULT_GARMENT_COMPOSITION,
-    PackagingRequirement, FinishingRecord, AssemblyStageRecord,
+    PackagingRequirement, FinishingRecord, FinishingDailyProductionEntry, AssemblyStageRecord,
     PackagingMaterialRule, PackagingMaterialSizeRule, PackagingMaterialTransaction,
     PACKAGING_MATERIAL_LABELS, PACKAGING_MATERIAL_EMOJI,
     PACKAGING_STEP_ORDER, PACKAGING_STEP_LABELS, ASSEMBLY_STAGE_LABELS,
@@ -1466,6 +1466,55 @@ def ensure_schema_columns():
                     'ON api_accessorycyclecountitem (accessory_id);'
                 )
                 table_names.append('api_accessorycyclecountitem')
+
+            # 0070: ترقية قسم التشطيب (FinishingRecord) + سجل إنتاج العمال اليومي (FinishingDailyProductionEntry)
+            if 'api_finishingrecord' in table_names:
+                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_finishingrecord')]
+                if 'routing_group_id' not in cols:
+                    cursor.execute(
+                        f'ALTER TABLE api_finishingrecord ADD COLUMN routing_group_id {fk_type} NULL REFERENCES api_modelroutinggroup(id) ON DELETE SET NULL;'
+                    )
+                if 'routing_piece_id' not in cols:
+                    cursor.execute(
+                        f'ALTER TABLE api_finishingrecord ADD COLUMN routing_piece_id {fk_type} NULL REFERENCES api_modelroutingpiece(id) ON DELETE SET NULL;'
+                    )
+                if 'pieces_count' not in cols:
+                    cursor.execute('ALTER TABLE api_finishingrecord ADD COLUMN pieces_count integer NOT NULL DEFAULT 0;')
+                if 'daily_log_reminder_enabled' not in cols:
+                    cursor.execute(
+                        f'ALTER TABLE api_finishingrecord ADD COLUMN daily_log_reminder_enabled boolean NOT NULL DEFAULT {bool_true};'
+                    )
+                if connection.vendor == 'postgresql':
+                    cursor.execute('ALTER TABLE api_finishingrecord ALTER COLUMN part_type TYPE varchar(100);')
+                    cursor.execute('ALTER TABLE api_finishingrecord ALTER COLUMN piece_label TYPE varchar(100);')
+
+            if 'api_finishingdailyproductionentry' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_finishingdailyproductionentry (
+                        id {pk_def},
+                        finishing_record_id {fk_type} NOT NULL REFERENCES api_finishingrecord(id) ON DELETE CASCADE,
+                        work_date date NOT NULL,
+                        employee_id {fk_type} NULL REFERENCES api_hremployee(id) ON DELETE SET NULL,
+                        worker_name varchar(150) NOT NULL,
+                        color_name varchar(120) NOT NULL DEFAULT '',
+                        size_name varchar(60) NOT NULL DEFAULT '',
+                        stage_task varchar(160) NOT NULL DEFAULT '',
+                        notes text NOT NULL DEFAULT '',
+                        sort_order integer NOT NULL DEFAULT 0,
+                        updated_by varchar(150) NOT NULL DEFAULT '',
+                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                ''')
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS fin_daily_rec_date_idx '
+                    'ON api_finishingdailyproductionentry (finishing_record_id, work_date);'
+                )
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_finishingdailyproductionentry_work_date_idx '
+                    'ON api_finishingdailyproductionentry (work_date);'
+                )
+                table_names.append('api_finishingdailyproductionentry')
         # Only mark as done after a fully successful pass so transient failures retry.
         _SCHEMA_ENSURED = True
     except Exception:
@@ -2346,8 +2395,75 @@ def generate_assembly_delivery_notifications():
             )
         )
 
+    notifications.extend(generate_finishing_missing_log_notifications())
+
     urgency_weights = {'overdue': 0, 'today': 1, 'tomorrow': 2}
     notifications.sort(key=lambda n: urgency_weights.get(n['urgency'], 3))
+    return attach_notification_permission_keys(notifications)
+
+
+def generate_finishing_missing_log_notifications():
+    """
+    تذكير تسجيل الإنتاج اليومي لقسم التشطيب:
+    يفحص سجلات التشطيب المفتوحة (التي دخلت أمس أو قبله و daily_log_reminder_enabled=True)
+    ولم يُسجل لها أي صف إنتاج لعمال التشطيب عن يوم أمس — باستعلام واحد مجمّع بدون N+1،
+    مع مراعاة يوم الإجازة الأسبوعية في HRAttendanceSettings.
+    """
+    from django.db.models import Exists, OuterRef
+    from .models_hr import HRAttendanceSettings
+    from .hr_attendance_io import weekly_off_weekday
+
+    today = timezone.localdate()
+    yesterday = today - timedelta(days=1)
+
+    try:
+        hr_settings = HRAttendanceSettings.objects.only('weekly_off_day').first()
+        off_weekday = weekly_off_weekday(hr_settings) if hr_settings is not None else 6
+    except Exception:
+        off_weekday = 6  # Sunday default
+    is_yesterday_off = (yesterday.weekday() == off_weekday)
+
+    has_yesterday_log = FinishingDailyProductionEntry.objects.filter(
+        finishing_record_id=OuterRef('pk'),
+        work_date=yesterday,
+    )
+    missing_qs = (
+        FinishingRecord.objects.filter(
+            actual_exit_date__isnull=True,
+            model__is_deleted=False,
+            daily_log_reminder_enabled=True,
+            entry_date__lte=yesterday,
+        )
+        .annotate(_has_yesterday_log=Exists(has_yesterday_log))
+        .filter(_has_yesterday_log=False)
+        .select_related('model')
+    )
+    if is_yesterday_off:
+        missing_qs = missing_qs.filter(entry_date=yesterday)
+
+    y_iso = yesterday.isoformat()
+    notifications = []
+    for rec in missing_qs:
+        code = rec.model.model_code
+        m_ext_id = rec.model.client_id or str(rec.model_id)
+        r_ext_id = rec.client_id or str(rec.id)
+        label = rec.piece_label or rec.get_part_type_display() or rec.part_type or 'قطعة'
+        notif_key = f"finishing-missing-log-{r_ext_id}-{y_iso}"
+        notifications.append({
+            'id': notif_key,
+            'notification_key': notif_key,
+            'title': f"📝 تذكير تسجيل إنتاج التشطيب ({code})",
+            'urgency': 'today',
+            'stage': 'finishing',
+            'model_code': code,
+            'model_id': m_ext_id,
+            'finishing_record_id': r_ext_id,
+            'source_name': 'قسم التشطيب',
+            'target_name': 'قسم التشطيب',
+            'expected_date': y_iso,
+            'days_diff': 0,
+            'message': f"لم يتم تسجيل إنتاج عمال التشطيب ليوم أمس ({y_iso}) للموديل {code} [{label}].",
+        })
     return attach_notification_permission_keys(notifications)
 
 
