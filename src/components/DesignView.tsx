@@ -15,7 +15,12 @@ import {
   Lock,
   Layers,
   Ruler,
-  Building2
+  Building2,
+  GitBranch,
+  Copy,
+  Pencil,
+  Trash2,
+  ExternalLink
 } from 'lucide-react';
 import { ZoomableImage } from './ZoomableImage';
 import { EditModelModal } from './EditModelModal';
@@ -24,6 +29,7 @@ import { ModelRoutingBuilderModal } from './ModelRoutingBuilderModal';
 import { SortBySelect, compareNatural, toTimestamp } from './SortBySelect';
 import { useModalBackHandler } from '../utils/mobileBackNav';
 import { toLatinDigits } from '../utils/latinDigits';
+import { ViewModeToggle, usePersistedViewMode } from './ViewModeToggle';
 
 import {
   DesignModel,
@@ -59,6 +65,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
     getModelSizeList,
     addDesignModel,
     cloneDesignModel,
+    deleteDesignModel,
     hasPermission,
     canAddDesignNotes,
     canViewPreviousModels,
@@ -69,6 +76,9 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
   const mainFactoryName = branding.company_name || 'Joneer';
   const canEdit = hasPermission('design', true);
   const canWriteNotes = canAddDesignNotes();
+
+  const [viewMode, setViewMode] = usePersistedViewMode('design_models', 'cards');
+  const [routingTargetModel, setRoutingTargetModel] = useState<DesignModel | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<DesignSortKey>('newest');
@@ -199,8 +209,15 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
     const sizes = getModelSizeList(model.id);
     const sizeDef = sizeDefs.find((s) => s.id === model.size_category_id);
     const modelReqs = requirements.filter((r) => r.model_id === model.id);
+    const modelAccs = accessories.filter((a) => a.model_id === model.id);
     const distinctColorsCount = new Set(modelReqs.map((r) => r.color_id).filter(Boolean)).size;
-    return { sizes, sizeDefName: sizeDef?.name || '', distinctColorsCount };
+    return {
+      sizes,
+      sizeDefName: sizeDef?.name || '',
+      distinctColorsCount,
+      reqCount: modelReqs.length,
+      accCount: modelAccs.length
+    };
   };
 
   const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -322,9 +339,9 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
         </div>
       </div>
 
-      {/* Search & Sort Bar */}
-      <div className="flex flex-wrap items-center gap-2.5">
-        <div className="relative flex-grow max-w-xl">
+      {/* Search, Sort & View Mode Bar */}
+      <div className="bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl p-3 shadow-xs flex flex-wrap items-center gap-2.5 min-w-0">
+        <div className="relative flex-1 min-w-0 sm:min-w-[200px]">
           <input
             type="text"
             value={searchQuery}
@@ -333,9 +350,9 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
               setCurrentPage(1);
             }}
             placeholder="ابحث بكود الموديل أو النوع أو المقاس..."
-            className="w-full px-5 py-2.5 rounded-full border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-hidden pe-10 shadow-xs"
+            className="w-full min-w-0 px-4 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#9aa0a6] text-xs sm:text-sm font-semibold focus:ring-2 focus:ring-indigo-500 focus:outline-hidden pe-10"
           />
-          <Search className="w-4 h-4 text-slate-400 dark:text-[#9aa0a6] absolute end-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-slate-400 dark:text-[#9aa0a6] absolute end-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
         <SortBySelect
           value={sortBy}
@@ -344,20 +361,253 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
             setCurrentPage(1);
           }}
           options={DESIGN_SORT_OPTIONS}
+          compact
         />
+        <ViewModeToggle value={viewMode} onChange={setViewMode} size="sm" />
         {searchQuery && (
           <button
+            type="button"
             onClick={() => {
               setSearchQuery('');
               setCurrentPage(1);
             }}
-            className="px-4 py-2.5 rounded-full border border-slate-200 dark:border-[#3c4043] bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold transition shadow-xs cursor-pointer"
+            className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold transition cursor-pointer shrink-0"
           >
-            إلغاء
+            مسح
           </button>
         )}
       </div>
 
+      {/* Table Mode (Shared across Active & Previous/Completed Models) */}
+      {viewMode === 'table' ? (
+        <div className="space-y-3">
+          {effectiveShowCompleted && (
+            <div className="flex items-center gap-3">
+              <span className="h-px flex-grow bg-slate-200 dark:bg-[#28292c]" />
+              <h3 className="text-sm font-black text-slate-700 dark:text-[#c4c7c5] whitespace-nowrap">
+                الموديلات السابقة / المنتهية من قسم التصميم ({toLatinDigits(endedModels.length)})
+              </h3>
+              <span className="h-px flex-grow bg-slate-200 dark:bg-[#28292c]" />
+            </div>
+          )}
+
+          <div className="bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl overflow-hidden shadow-xs">
+            {paginatedModels.length === 0 ? (
+              <div className="py-14 text-center p-6 text-slate-400 dark:text-[#9aa0a6]">
+                <Palette className="w-11 h-11 mx-auto mb-2 text-slate-300 dark:text-[#5f6368]" />
+                <p className="font-bold text-slate-600 dark:text-[#c4c7c5] text-sm">
+                  {effectiveShowCompleted
+                    ? 'لا توجد موديلات منتهية من قسم التصميم حالياً.'
+                    : 'لا توجد موديلات مسجلة مطابقة للبحث حالياً.'}
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-start border-collapse">
+                  <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] border-b border-slate-200 dark:border-[#3c4043] font-black">
+                    <tr>
+                      <th className="py-3 px-2.5 text-center w-14">الصورة</th>
+                      <th className="py-3 px-3 text-start whitespace-nowrap">كود الموديل</th>
+                      <th className="py-3 px-3 text-start whitespace-nowrap">النوع</th>
+                      <th className="py-3 px-3 text-start whitespace-nowrap">المصنع / البراند</th>
+                      <th className="py-3 px-3 text-start min-w-[140px]">فئة المقاسات</th>
+                      <th className="py-3 px-3 text-center whitespace-nowrap">المستهدف للقص</th>
+                      <th className="py-3 px-3 text-center whitespace-nowrap">الخامات</th>
+                      <th className="py-3 px-3 text-center whitespace-nowrap">خط السير / الحالة</th>
+                      <th className="py-3 px-3 text-center whitespace-nowrap">الإجراءات</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]">
+                    {paginatedModels.map((model) => {
+                      const { sizes, sizeDefName, distinctColorsCount, reqCount, accCount } = getModelCardMeta(model);
+                      const isCustomRouting = model.routing_mode === 'custom';
+                      return (
+                        <tr
+                          key={model.id}
+                          className="hover:bg-slate-50/90 dark:hover:bg-[#28292c]/70 transition"
+                        >
+                          {/* 40x40 Thumbnail */}
+                          <td className="py-2.5 px-2.5 text-center">
+                            <div className="w-10 h-10 rounded-xl overflow-hidden bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] mx-auto shrink-0">
+                              <ZoomableImage
+                                src={model.image}
+                                thumbSrc={model.image_thumb}
+                                alt={model.model_code}
+                                downloadName={`${model.model_code}.jpg`}
+                                placeholderVariant="model"
+                                className="w-10 h-10 object-contain bg-white dark:bg-[#1e1f20] p-0.5"
+                              />
+                            </div>
+                          </td>
+
+                          {/* Model Code */}
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => onOpenModelDetails(model.id)}
+                              className="font-mono font-black text-sm text-indigo-700 dark:text-[#8ab4f8] hover:underline cursor-pointer"
+                            >
+                              {toLatinDigits(model.model_code)}
+                            </button>
+                          </td>
+
+                          {/* Model Type */}
+                          <td className="py-2.5 px-3 whitespace-nowrap font-bold text-slate-800 dark:text-[#e3e3e3]">
+                            {model.model_type || 'أولادي'}
+                          </td>
+
+                          {/* Factory / Brand */}
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 dark:bg-[#28292c] text-indigo-700 dark:text-[#8ab4f8] border border-indigo-200/80 dark:border-[#3c4043]">
+                              <Building2 className="w-3 h-3 shrink-0" />
+                              <span>{model.factory_name || mainFactoryName}</span>
+                            </span>
+                          </td>
+
+                          {/* Size Category */}
+                          <td className="py-2.5 px-3">
+                            <div className="flex flex-col gap-1">
+                              {sizeDefName && (
+                                <span className="text-[11px] font-extrabold text-slate-700 dark:text-[#e3e3e3]">
+                                  {sizeDefName}
+                                </span>
+                              )}
+                              <div className="flex flex-wrap gap-1">
+                                {sizes.slice(0, 6).map((sz) => (
+                                  <span
+                                    key={sz}
+                                    className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-[10px] font-bold text-slate-700 dark:text-[#c4c7c5] font-mono"
+                                  >
+                                    {toLatinDigits(sz)}
+                                  </span>
+                                ))}
+                                {sizes.length > 6 && (
+                                  <span className="text-[10px] font-bold text-slate-400 dark:text-[#9aa0a6]">
+                                    +{toLatinDigits(sizes.length - 6)}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+
+                          {/* Target Cut Qty */}
+                          <td className="py-2.5 px-3 text-center whitespace-nowrap font-mono font-black text-slate-900 dark:text-[#e3e3e3] tabular-nums">
+                            {toLatinDigits(Number(model.target_cut_quantity || 0).toLocaleString('en-US'))}{' '}
+                            <span className="text-[10px] font-sans font-bold text-slate-500 dark:text-[#9aa0a6]">ق</span>
+                          </td>
+
+                          {/* Materials (Fabrics + Accessories) */}
+                          <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                            <div className="inline-flex flex-wrap items-center justify-center gap-1">
+                              <span
+                                className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800/60 tabular-nums"
+                                title={`متطلبات القماش: ${toLatinDigits(reqCount)} (${toLatinDigits(distinctColorsCount)} لون)`}
+                              >
+                                {toLatinDigits(reqCount)} قماش
+                              </span>
+                              <span
+                                className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-pink-50 dark:bg-pink-950/40 text-pink-700 dark:text-pink-300 border border-pink-200 dark:border-pink-800/60 tabular-nums"
+                                title={`بنود الإكسسوارات: ${toLatinDigits(accCount)}`}
+                              >
+                                {toLatinDigits(accCount)} إكسسوار
+                              </span>
+                            </div>
+                          </td>
+
+                          {/* Routing / Status */}
+                          <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                            <div className="flex flex-col items-center gap-1">
+                              <span
+                                className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${getStatusBadge(
+                                  model.status
+                                )}`}
+                              >
+                                {effectiveShowCompleted ? currentStageLabel(model) : model.status}
+                              </span>
+                              <span
+                                className={`inline-flex items-center gap-1 text-[10px] font-bold ${
+                                  isCustomRouting
+                                    ? 'text-emerald-700 dark:text-emerald-300'
+                                    : 'text-slate-500 dark:text-[#9aa0a6]'
+                                }`}
+                              >
+                                <GitBranch className="w-3 h-3" />
+                                <span>{isCustomRouting ? 'خط سير ديناميكي' : 'قياسي'}</span>
+                              </span>
+                            </div>
+                          </td>
+
+                          {/* Actions */}
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            <div className="flex items-center justify-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => onOpenModelDetails(model.id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold transition cursor-pointer"
+                                title="فتح تفاصيل وخطة الموديل"
+                              >
+                                <ExternalLink className="w-3 h-3" />
+                                <span>التفاصيل</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setRoutingTargetModel(model)}
+                                className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 transition cursor-pointer"
+                                title="خط السير"
+                              >
+                                <GitBranch className="w-3.5 h-3.5" />
+                              </button>
+                              {canEdit && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => setDuplicateTargetModel(model)}
+                                    className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 text-indigo-700 dark:text-[#8ab4f8] border border-indigo-200 dark:border-indigo-800/60 transition cursor-pointer"
+                                    title="نسخ الموديل"
+                                  >
+                                    <Copy className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditModel(model)}
+                                    className="p-1.5 rounded-lg bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] transition cursor-pointer"
+                                    title="تعديل أساسي"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const isPostCut =
+                                        model.status !== 'مرحلة التصميم' && model.status !== 'تصميم';
+                                      if (
+                                        window.confirm(
+                                          `هل أنت متأكد من حذف الموديل "${model.model_code}"؟`
+                                        )
+                                      ) {
+                                        deleteDesignModel(model.id, isPostCut);
+                                      }
+                                    }}
+                                    className="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white border border-rose-200 dark:border-rose-800/60 transition cursor-pointer"
+                                    title="حذف الموديل"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+      <>
       {/* Active Models Grid — hidden exclusively when viewing previous/completed models */}
       {!effectiveShowCompleted && (
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
@@ -578,6 +828,8 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
             </div>
           )}
         </div>
+      )}
+      </>
       )}
 
       {/* Pagination */}
@@ -994,6 +1246,15 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
           initialPayload={draftRoutingPayload}
           onSaveDraft={(payload) => setDraftRoutingPayload(payload)}
           onClose={() => setShowDraftRoutingBuilder(false)}
+        />
+      )}
+
+      {routingTargetModel && (
+        <ModelRoutingBuilderModal
+          modelId={routingTargetModel.id}
+          modelCode={routingTargetModel.model_code}
+          readOnly={!canEdit}
+          onClose={() => setRoutingTargetModel(null)}
         />
       )}
     </div>

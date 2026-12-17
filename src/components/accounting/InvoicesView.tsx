@@ -925,23 +925,23 @@ export const InvoicesView: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex flex-col xl:flex-row items-stretch xl:items-center gap-3">
-          <div className="relative flex-1">
+        <div className="flex flex-col xl:flex-row items-stretch xl:items-center gap-3 min-w-0">
+          <div className="relative flex-1 min-w-0">
             <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="ابحث برقم الفاتورة / المرتجع أو اسم العميل أو كود الموديل..."
-              className="w-full pr-10 pl-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40 text-xs font-bold text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#8e918f] outline-none transition"
+              className="w-full min-w-0 max-w-full pr-10 pl-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40 text-xs font-bold text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#8e918f] outline-none transition"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
             <select
               value={customerFilter}
               onChange={(e) => setCustomerFilter(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-900 dark:text-[#e3e3e3] outline-none cursor-pointer dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100"
+              className="min-w-0 max-w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-900 dark:text-[#e3e3e3] outline-none cursor-pointer dark:[&>option]:bg-[#1e1f20] dark:[&>option]:text-[#e3e3e3]"
             >
               <option value="">كل العملاء</option>
               {customers.map((c) => (
@@ -951,12 +951,12 @@ export const InvoicesView: React.FC = () => {
               ))}
             </select>
 
-            <div className="inline-flex items-center gap-1.5 bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] rounded-xl px-3 py-2">
-              <ArrowUpDown className="w-3.5 h-3.5 text-slate-500 dark:text-[#9aa0a6]" />
+            <div className="inline-flex items-center gap-1.5 bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] rounded-xl px-3 py-2 min-w-0 max-w-full">
+              <ArrowUpDown className="w-3.5 h-3.5 text-slate-500 dark:text-[#9aa0a6] shrink-0" />
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as InvoiceSortKey)}
-                className="bg-transparent text-xs font-bold text-slate-900 dark:text-[#e3e3e3] outline-none cursor-pointer dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100"
+                className="min-w-0 max-w-full bg-transparent text-xs font-bold text-slate-900 dark:text-[#e3e3e3] outline-none cursor-pointer dark:[&>option]:bg-[#1e1f20] dark:[&>option]:text-[#e3e3e3]"
               >
                 <option value="date_desc">التاريخ: الأحدث أولاً</option>
                 <option value="date_asc">التاريخ: الأقدم أولاً</option>
@@ -1257,7 +1257,7 @@ export const InvoicesView: React.FC = () => {
                   <select
                     value={selectedCustomerId}
                     onChange={(e) => setSelectedCustomerId(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40 text-xs font-bold text-slate-900 dark:text-[#e3e3e3] outline-none bg-white dark:bg-[#28292c] dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40 text-xs font-bold text-slate-900 dark:text-[#e3e3e3] outline-none bg-white dark:bg-[#28292c] dark:[&>option]:bg-[#1e1f20] dark:[&>option]:text-[#e3e3e3]"
                   >
                     <option value="">— اختر العميل —</option>
                     {customers.map((c) => (
@@ -1305,7 +1305,7 @@ export const InvoicesView: React.FC = () => {
                   <select
                     value={selectedFactoryId}
                     onChange={(e) => setSelectedFactoryId(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40 text-xs font-bold text-slate-900 dark:text-[#e3e3e3] outline-none bg-white dark:bg-[#28292c] dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40 text-xs font-bold text-slate-900 dark:text-[#e3e3e3] outline-none bg-white dark:bg-[#28292c] dark:[&>option]:bg-[#1e1f20] dark:[&>option]:text-[#e3e3e3]"
                   >
                     <option value="">
                       المصنع الأساسي ({branding.company_name || 'Joneer'}) / تلقائي من الموديل

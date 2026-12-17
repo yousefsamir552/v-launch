@@ -420,9 +420,9 @@ export const DozensView: React.FC<DozensViewProps> = ({
       </div>
 
       {/* Search + Sort + Completed Toggle */}
-      <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] p-4 shadow-sm">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-grow min-w-[220px]">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] p-4 shadow-sm min-w-0 overflow-hidden">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <div className="relative flex-1 min-w-0 sm:min-w-[180px]">
             <Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3" />
             <input
               type="text"

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { makeIdempotentRequestId } from '../context/appContextTypes';
 import { toLatinDigits } from '../utils/latinDigits';
@@ -27,13 +27,17 @@ import {
   Palette,
   RotateCcw,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Pencil,
   ClipboardList,
   Scissors,
   Shirt,
   Ruler,
   Tag,
-  Scale
+  Scale,
+  RefreshCw,
+  ScrollText
 } from 'lucide-react';
 import { DesignModel, Fabric, FabricColor, FabricTransaction, ModelRequirement, Supplier } from '../types';
 import { api } from '../api/client';
@@ -48,8 +52,11 @@ import {
 } from '../utils/printShared';
 import { SortBySelect, compareNatural, toTimestamp } from './SortBySelect';
 import { useModalBackHandler } from '../utils/mobileBackNav';
+import { ViewModeToggle, usePersistedViewMode } from './ViewModeToggle';
+import { ExportPrintMenu, ExportPrintMenuItem } from './ExportPrintMenu';
+import { ZoomableImage } from './ZoomableImage';
 
-type FabricViewSubTab = 'inventory' | 'alerts' | 'audit';
+type FabricViewSubTab = 'inventory' | 'ledger' | 'alerts' | 'audit';
 type InventorySortKey = 'code_asc' | 'code_desc' | 'avail_desc' | 'avail_asc' | 'qty_desc' | 'qty_asc';
 type AuditSortKey = 'code_asc' | 'code_desc' | 'consumed_desc' | 'consumed_asc' | 'received_desc' | 'remaining_desc' | 'remaining_asc';
 type HistorySortKey = 'newest' | 'oldest' | 'amount_desc' | 'amount_asc' | 'code_asc';
@@ -262,8 +269,14 @@ export const WarehouseView: React.FC = () => {
   const canEdit = hasPermission('fabric_warehouse', true);
   const canCycleCount = canPerformFabricCycleCount();
 
-  // Sub-view inside Fabric Warehouse: 'inventory' (المخزن والبطاقات) vs 'alerts' (صفحة التنبيهات الخاصة بالقماش)
+  // Persisted view mode: cards vs compact executive table (no pagination on fabrics)
+  const [viewMode, setViewMode] = usePersistedViewMode('fabric_warehouse', 'cards');
+
+  // Sub-view inside Fabric Warehouse: 'inventory' (مخزون الأقمشة), 'ledger' (سجل الحركات), 'alerts', 'audit'
   const [fabricSubView, setFabricSubView] = useState<FabricViewSubTab>('inventory');
+  const [ledgerPage, setLedgerPage] = useState<number>(1);
+  const [ledgerShowAll, setLedgerShowAll] = useState<boolean>(false);
+  const LEDGER_PER_PAGE = 50;
 
   // Selected Fabric ID ('all' means display colors across all fabrics, or specific fabric id)
   const [selectedFabricId, setSelectedFabricId] = useState<string>(() =>
@@ -438,7 +451,6 @@ export const WarehouseView: React.FC = () => {
   // Modals state
   const [showAddModal, setShowAddModal] = useState(false);
   const [showTransactionModal, setShowTransactionModal] = useState(false);
-  const [showHistoryModal, setShowHistoryModal] = useState(false);
 
   // Automatic Alert System State — persisted in DB via globalSettings.fabric_alert_threshold
   const dbThreshold =
@@ -512,7 +524,6 @@ export const WarehouseView: React.FC = () => {
 
   useModalBackHandler(showAddModal, () => setShowAddModal(false));
   useModalBackHandler(showTransactionModal, () => setShowTransactionModal(false));
-  useModalBackHandler(showHistoryModal, () => setShowHistoryModal(false));
   useModalBackHandler(Boolean(editingColor), () => setEditingColor(null));
   useModalBackHandler(Boolean(reorderModalItem), () => setReorderModalItem(null));
   useModalBackHandler(showPrintInventoryModal, () => setShowPrintInventoryModal(false));
@@ -606,10 +617,10 @@ export const WarehouseView: React.FC = () => {
     );
   };
 
-  const handleOpenTransaction = (colorId: string) => {
+  const handleOpenTransaction = (colorId: string, defaultOp: 'add' | 'deduct' = 'deduct') => {
     setActiveColorId(colorId);
     setTransForm({
-      operation: 'deduct',
+      operation: defaultOp,
       modelCodeRef: '',
       amount: 1,
       notes: ''
@@ -742,21 +753,56 @@ export const WarehouseView: React.FC = () => {
     }
   };
 
-  // سجل حركات القماش الكامل غير المقتطع (لجرد القماش الشامل والطباعة الدقيقة).
+  // سجل حركات القماش الكامل غير المقتطع (لجرد القماش الشامل وسجل الحركات والطباعة الدقيقة).
   const [fullFabricTransactions, setFullFabricTransactions] = useState<FabricTransaction[] | null>(null);
+  const [fabricLedgerLoading, setFabricLedgerLoading] = useState<boolean>(false);
+  const [fabricLedgerHydrated, setFabricLedgerHydrated] = useState<boolean>(false);
+
+  const fetchFullFabricLedger = useCallback(async () => {
+    setFabricLedgerLoading(true);
+    try {
+      const rows = await api.getFabricTransactions();
+      if (Array.isArray(rows)) {
+        setFullFabricTransactions(rows as FabricTransaction[]);
+      }
+      setFabricLedgerHydrated(true);
+    } catch {
+      // Fall back gracefully to cached state transactions
+    } finally {
+      setFabricLedgerLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    let cancelled = false;
-    api
-      .getFabricTransactions()
-      .then((rows) => {
-        if (!cancelled && Array.isArray(rows)) setFullFabricTransactions(rows);
+    void fetchFullFabricLedger();
+  }, [fabricSubView, fabricTransactions.length, fetchFullFabricLedger]);
+
+  const auditFabricTransactions = useMemo<FabricTransaction[]>(() => {
+    const byId = new Map<string, FabricTransaction>();
+    for (const tr of fullFabricTransactions || []) {
+      byId.set(tr.id, tr);
+    }
+    for (const tr of fabricTransactions) {
+      byId.set(tr.id, tr);
+    }
+    return Array.from(byId.values());
+  }, [fullFabricTransactions, fabricTransactions]);
+
+  useEffect(() => {
+    setLedgerPage(1);
+  }, [historySearch, historyMovementFilter, historyPeriodFilter, historySupplierFilter, historyModelFilter, historySortBy]);
+
+  const formatFabricQty3 = (val: unknown): string => {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return '0';
+    const rounded = Math.round(n * 1000) / 1000;
+    return toLatinDigits(
+      rounded.toLocaleString('en-US', {
+        minimumFractionDigits: Number.isInteger(rounded) ? 0 : 1,
+        maximumFractionDigits: 3
       })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [fabricSubView, fabricTransactions.length]);
-  const auditFabricTransactions = fullFabricTransactions ?? fabricTransactions;
+    );
+  };
 
   // ============================================================
   // جرد القماش الشامل (وارد / مستهلك / متبقي + توزيع الاستهلاك)
@@ -1380,21 +1426,198 @@ export const WarehouseView: React.FC = () => {
     });
   };
 
+  // Edge case: matching fabrics that currently have 0 registered colors so they never vanish in table mode
+  const emptyMatchingFabrics = useMemo(() => {
+    if (maxAvailableQtyFilter.trim() !== '') return [];
+    const scopeFabrics =
+      currentFabricId === 'all' || (hasActiveAdvancedFilters && searchAllFabrics)
+        ? fabrics
+        : selectedFabric
+        ? [selectedFabric]
+        : [];
+    const colorCounts = new Map<string, number>();
+    for (const c of fabricColors) {
+      colorCounts.set(c.fabric_id, (colorCounts.get(c.fabric_id) || 0) + 1);
+    }
+    const q = toLatinDigits(colorSearchFilter).trim().toLowerCase();
+    return scopeFabrics.filter((f) => {
+      if ((colorCounts.get(f.id) || 0) > 0) return false;
+      if (supplierFilter && String(f.supplier_id || '') !== supplierFilter) return false;
+      if (q) {
+        const supName = suppliers.find((s) => s.id === f.supplier_id)?.name || '';
+        const hay = `${f.name || ''} ${f.description || ''} ${supName}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [
+    fabrics,
+    fabricColors,
+    currentFabricId,
+    selectedFabric,
+    hasActiveAdvancedFilters,
+    searchAllFabrics,
+    colorSearchFilter,
+    maxAvailableQtyFilter,
+    supplierFilter,
+    suppliers
+  ]);
+
+  const fabricExportPrintItems = useMemo<ExportPrintMenuItem[]>(
+    () => [
+      {
+        key: 'print-fabric-inv',
+        label: 'طباعة تقرير جرد المخزن',
+        sublabel: 'كشف A4 أفقي للأقمشة والألوان',
+        group: 'print',
+        icon: <Printer className="w-4 h-4 text-indigo-600 dark:text-[#8ab4f8]" />,
+        onClick: () => setShowPrintInventoryModal(true)
+      },
+      {
+        key: 'print-fabric-audit',
+        label: 'طباعة جرد القماش والاستهلاك',
+        sublabel: 'الوارد مقابل المستهلك والمتبقي',
+        group: 'print',
+        icon: <ClipboardList className="w-4 h-4 text-indigo-600 dark:text-[#8ab4f8]" />,
+        onClick: () => handlePrintFabricAudit()
+      },
+      {
+        key: 'export-fabric-inv',
+        label: 'تصدير Excel (جرد المخزن)',
+        sublabel: 'ملف CSV كامل بجميع الألوان',
+        group: 'export',
+        icon: <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
+        onClick: () => exportWarehouseInventoryCsv()
+      },
+      {
+        key: 'export-fabric-tx',
+        label: 'تصدير Excel (سجل الحركات)',
+        sublabel: 'تصدير السجل الكامل غير المقتطع',
+        group: 'export',
+        icon: <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
+        onClick: () => exportFabricTransactionsCsv()
+      }
+    ],
+    [exportWarehouseInventoryCsv, exportFabricTransactionsCsv, handlePrintFabricAudit]
+  );
+
+  const ledgerTotalPages = Math.max(1, Math.ceil(filteredHistoryTransactions.length / LEDGER_PER_PAGE));
+  const safeLedgerPage = Math.min(ledgerPage, ledgerTotalPages);
+  const displayedFabricLedgerRows = ledgerShowAll
+    ? filteredHistoryTransactions
+    : filteredHistoryTransactions.slice(
+        (safeLedgerPage - 1) * LEDGER_PER_PAGE,
+        safeLedgerPage * LEDGER_PER_PAGE
+      );
+  const ledgerRangeStart =
+    filteredHistoryTransactions.length === 0
+      ? 0
+      : ledgerShowAll
+      ? 1
+      : (safeLedgerPage - 1) * LEDGER_PER_PAGE + 1;
+  const ledgerRangeEnd = ledgerShowAll
+    ? filteredHistoryTransactions.length
+    : Math.min(safeLedgerPage * LEDGER_PER_PAGE, filteredHistoryTransactions.length);
+
   return (
     <div className="space-y-6 min-w-0 overflow-x-hidden animate-in fade-in duration-200">
+      {/* Main Top Segmented Tabs: مخزون الأقمشة | سجل الحركات | التنبيهات | جرد الاستهلاك */}
+      <div className="flex flex-wrap items-center gap-1.5 bg-white dark:bg-[#1e1f20] rounded-2xl p-1.5 border border-slate-200/80 dark:border-[#3c4043] shadow-xs w-full sm:w-fit max-w-full">
+        <button
+          type="button"
+          onClick={() => setFabricSubView('inventory')}
+          className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap ${
+            fabricSubView === 'inventory'
+              ? 'bg-indigo-600 text-white shadow-xs'
+              : 'text-slate-600 dark:text-[#c4c7c5] hover:bg-slate-100 dark:hover:bg-[#28292c]'
+          }`}
+        >
+          <Layers className="w-4 h-4 shrink-0" />
+          <span>مخزون الأقمشة</span>
+          <span
+            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold font-mono tabular-nums ${
+              fabricSubView === 'inventory'
+                ? 'bg-white/20 text-white'
+                : 'bg-slate-200 dark:bg-[#323438] text-slate-700 dark:text-[#e3e3e3]'
+            }`}
+          >
+            {toLatinDigits(fabricColors.length)}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setFabricSubView('ledger')}
+          className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap ${
+            fabricSubView === 'ledger'
+              ? 'bg-indigo-600 text-white shadow-xs'
+              : 'text-slate-600 dark:text-[#c4c7c5] hover:bg-slate-100 dark:hover:bg-[#28292c]'
+          }`}
+        >
+          <ScrollText className="w-4 h-4 shrink-0" />
+          <span>سجل الحركات</span>
+          <span
+            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold font-mono tabular-nums ${
+              fabricSubView === 'ledger'
+                ? 'bg-white/20 text-white'
+                : 'bg-slate-200 dark:bg-[#323438] text-slate-700 dark:text-[#e3e3e3]'
+            }`}
+          >
+            {toLatinDigits(auditFabricTransactions.length)}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setFabricSubView('alerts')}
+          className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap ${
+            fabricSubView === 'alerts'
+              ? 'bg-amber-500 text-white shadow-xs'
+              : 'text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40'
+          }`}
+          title="فتح صفحة التنبيهات الخاصة بالقماش"
+        >
+          <BellRing className="w-4 h-4 shrink-0" />
+          <span>التنبيهات</span>
+          <span
+            className={`px-1.5 py-0.5 rounded-full text-[10px] font-black font-mono tabular-nums ${
+              fabricSubView === 'alerts'
+                ? 'bg-white/20 text-white'
+                : 'bg-amber-200/80 dark:bg-amber-900/70 text-amber-950 dark:text-amber-200'
+            }`}
+          >
+            {toLatinDigits(lowStockColors.length)}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setFabricSubView('audit')}
+          className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap ${
+            fabricSubView === 'audit'
+              ? 'bg-indigo-600 text-white shadow-xs'
+              : 'text-slate-600 dark:text-[#c4c7c5] hover:bg-slate-100 dark:hover:bg-[#28292c]'
+          }`}
+          title="جرد شامل: إجمالي الوارد مقابل المستهلك والمتبقي + توزيع الاستهلاك"
+        >
+          <ClipboardList className="w-4 h-4 shrink-0" />
+          <span>جرد الاستهلاك</span>
+        </button>
+      </div>
+
       {/* Fabric Warehouse Content */}
       <div className="space-y-6">
-          {/* Top Bar with Fabric Filter Pills & Action Buttons */}
-          <div className="flex flex-col gap-3">
+          {/* Executive Decluttered Header Bar (Max 3 Action Controls) */}
+          <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-4 sm:p-5 border border-slate-200/80 dark:border-[#3c4043] shadow-xs flex flex-wrap items-center justify-between gap-3 min-w-0">
             {/* Fabric Filter – Custom Dropdown (with yellow low-stock indicators) */}
-            <div className="relative w-full lg:max-w-sm">
+            <div className="relative w-full sm:w-auto sm:min-w-[240px] lg:max-w-sm flex-1">
               <button
                 type="button"
                 onClick={() => setFabricDropdownOpen((v) => !v)}
                 className={`w-full flex items-center justify-between gap-2 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all shadow-xs cursor-pointer border ${
                   currentFabricId === 'all' && fabricSubView === 'inventory'
                     ? 'bg-indigo-600 text-white border-indigo-600'
-                    : 'bg-white dark:bg-[#1e1f20] text-slate-800 dark:text-[#e3e3e3] border-slate-200 dark:border-[#3c4043] hover:bg-slate-50 dark:hover:bg-[#28292c]/80'
+                    : 'bg-slate-50 dark:bg-[#28292c] text-slate-800 dark:text-[#e3e3e3] border-slate-200 dark:border-[#3c4043] hover:bg-slate-100 dark:hover:bg-[#323438]'
                 }`}
                 title="تصفية حسب القماش"
               >
@@ -1403,10 +1626,19 @@ export const WarehouseView: React.FC = () => {
                   <span className="truncate">
                     {selectedFabric ? selectedFabric.name : 'كل الأقمشة'}
                   </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono font-black shrink-0 ${
+                      currentFabricId === 'all' && fabricSubView === 'inventory'
+                        ? 'bg-white/20 text-white'
+                        : 'bg-white dark:bg-[#1e1f20] text-slate-600 dark:text-[#c4c7c5] border border-slate-200 dark:border-[#3c4043]'
+                    }`}
+                  >
+                    {toLatinDigits(fabrics.length)} خامة • {toLatinDigits(fabricColors.length)} لون
+                  </span>
                   {lowStockFabricsCount > 0 && (
                     <span
                       className="relative flex h-2.5 w-2.5 shrink-0"
-                      title={`${lowStockFabricsCount} خامة بها ألوان منخفضة المخزون`}
+                      title={`${toLatinDigits(lowStockFabricsCount)} خامة بها ألوان منخفضة المخزون`}
                     >
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
                       <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500 ring-1 ring-amber-300 dark:ring-amber-800/60" />
@@ -1440,13 +1672,13 @@ export const WarehouseView: React.FC = () => {
                     >
                       <span>كل الأقمشة</span>
                       <span
-                        className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
+                        className={`px-1.5 py-0.2 rounded-full text-[10px] font-black font-mono ${
                           currentFabricId === 'all' && fabricSubView === 'inventory'
                             ? 'bg-white/20 text-white'
                             : 'bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5]'
                         }`}
                       >
-                        {fabricColors.length}
+                        {toLatinDigits(fabricColors.length)}
                       </span>
                     </button>
 
@@ -1482,11 +1714,11 @@ export const WarehouseView: React.FC = () => {
                     </span>
                     {lowColorsInFabric > 0 && (
                       <span
-                        className={`px-1.5 py-0.2 rounded-full text-[10px] font-black shrink-0 ${
+                        className={`px-1.5 py-0.2 rounded-full text-[10px] font-black font-mono shrink-0 ${
                           isSelected ? 'bg-white/20 text-amber-200' : 'bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300'
                         }`}
                       >
-                        {lowColorsInFabric}
+                        {toLatinDigits(lowColorsInFabric)}
                       </span>
                     )}
                   </button>
@@ -1497,76 +1729,19 @@ export const WarehouseView: React.FC = () => {
               )}
             </div>
 
-            {/* Section Tabs / Action Buttons */}
-            <div className="flex flex-wrap items-center gap-2">
-              {/* Dedicated Fabric Alerts Page Button */}
-              <button
-                type="button"
-                onClick={() =>
-                  setFabricSubView(fabricSubView === 'alerts' ? 'inventory' : 'alerts')
-                }
-                className={`flex items-center gap-2 px-4 py-2 rounded-full border text-xs font-bold transition shadow-xs cursor-pointer ${
-                  fabricSubView === 'alerts'
-                    ? 'bg-amber-500 text-white border-amber-600 shadow-amber-500/20'
-                    : 'bg-amber-50 dark:bg-amber-950/40 text-amber-950 dark:text-amber-200 border-amber-300 dark:border-amber-800/60 hover:bg-amber-100 dark:hover:bg-amber-950/70'
-                }`}
-                title="فتح صفحة التنبيهات الخاصة بالقماش"
-              >
-                <BellRing
-                  className={`w-4 h-4 ${
-                    fabricSubView === 'alerts'
-                      ? 'text-white'
-                      : lowStockColors.length > 0
-                        ? 'text-amber-700 dark:text-amber-300 animate-bounce'
-                        : 'text-amber-600 dark:text-amber-400'
-                  }`}
-                />
-                <span>صفحة التنبيهات الخاصة بالقماش</span>
-                <span
-                  className={`px-1.5 py-0.2 rounded-full font-black text-[10px] ${
-                    fabricSubView === 'alerts'
-                      ? 'bg-white/20 text-white'
-                      : 'bg-amber-200/80 dark:bg-amber-900/70 text-amber-950 dark:text-amber-200'
-                  }`}
-                >
-                  {lowStockColors.length}
-                </span>
-              </button>
-
-              {/* Comprehensive Fabric Audit Page Button (جرد القماش والاستهلاك) */}
-              <button
-                type="button"
-                onClick={() => setFabricSubView(fabricSubView === 'audit' ? 'inventory' : 'audit')}
-                className={`flex items-center gap-2 px-4 py-2 rounded-full border text-xs font-bold transition shadow-xs cursor-pointer ${
-                  fabricSubView === 'audit'
-                    ? 'bg-indigo-600 text-white border-indigo-700 shadow-indigo-500/20'
-                    : 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-200 border-indigo-300 dark:border-indigo-800/60 hover:bg-indigo-100 dark:hover:bg-indigo-950/70'
-                }`}
-                title="جرد شامل: إجمالي الوارد مقابل المستهلك والمتبقي + توزيع الاستهلاك"
-              >
-                <ClipboardList className="w-4 h-4" />
-                <span>📋 جرد القماش والاستهلاك</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowHistoryModal(true)}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-full border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#28292c]/80 text-xs font-bold transition shadow-xs cursor-pointer"
-                title="سجل الحركات"
-              >
-                <History className="w-4 h-4 text-slate-600 dark:text-[#c4c7c5]" />
-                <span>سجل الحركات</span>
-              </button>
+            {/* Clean Top Header Actions (Maximum 3 Controls) */}
+            <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
+              <ExportPrintMenu items={fabricExportPrintItems} size="sm" />
 
               {canCycleCount && (
                 <button
                   type="button"
                   onClick={() => openCycleCountModal(null)}
-                  className="flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-sm cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-[#1e1f20] hover:bg-emerald-50 dark:hover:bg-[#28292c] text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-700/60 text-xs font-extrabold transition shadow-xs cursor-pointer whitespace-nowrap"
                   title="الجرد الفعلي الدوري وتسوية الميزان لمخزن القماش"
                 >
-                  <Scale className="w-4 h-4" />
-                  <span>الجرد الفعلي (الميزان)</span>
+                  <Scale className="w-4 h-4 shrink-0" />
+                  <span>⚖️ الجرد الفعلي (الميزان)</span>
                 </button>
               )}
 
@@ -1577,45 +1752,330 @@ export const WarehouseView: React.FC = () => {
                     setAddForm((prev) => ({ ...prev, fabricId: selectedFabric?.id || '' }));
                     setShowAddModal(true);
                   }}
-                  className="flex items-center gap-2 px-5 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition shadow-md shadow-indigo-500/20 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold transition shadow-xs cursor-pointer whitespace-nowrap"
                 >
-                  <Plus className="w-4 h-4" />
-                  <span>+ استلام قماش</span>
+                  <Plus className="w-4 h-4 shrink-0" />
+                  <span>إضافة قماش / لون</span>
                 </button>
               )}
             </div>
-
-            {/* Export & Print Action Buttons */}
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={exportWarehouseInventoryCsv}
-                className="flex items-center gap-2 px-5 py-2 rounded-full bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] text-xs font-bold transition shadow-xs cursor-pointer"
-              >
-                <FileSpreadsheet className="w-4 h-4" />
-                <span>📊 تصدير Excel (الجرد)</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={exportFabricTransactionsCsv}
-                className="flex items-center gap-2 px-5 py-2 rounded-full bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] text-xs font-bold transition shadow-xs cursor-pointer"
-              >
-                <FileSpreadsheet className="w-4 h-4" />
-                <span>📊 تصدير Excel (الحركات)</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowPrintInventoryModal(true)}
-                className="flex items-center gap-2 px-5 py-2 rounded-full bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] text-xs font-bold transition shadow-xs cursor-pointer"
-                title="طباعة كشف جرد مفصل لمخزن القماش"
-              >
-                <Printer className="w-4 h-4" />
-                <span>🖨️ طباعة تقرير جرد المخزن</span>
-              </button>
-            </div>
           </div>
+
+          {/* SUB-VIEW 0: FULL FABRIC MOVEMENT LEDGER TAB (سجل الحركات) */}
+          {fabricSubView === 'ledger' && (
+            <div className="space-y-4 min-w-0 animate-in fade-in duration-150">
+              <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-5 border border-slate-200/80 dark:border-[#3c4043] shadow-xs space-y-4 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="p-2 rounded-2xl bg-indigo-100 dark:bg-[#28292c] text-indigo-700 dark:text-[#8ab4f8] shrink-0">
+                        <History className="w-5 h-5" />
+                      </span>
+                      <h2 className="text-lg font-black text-slate-900 dark:text-[#e3e3e3]">
+                        سجل حركات مخزن الأقمشة
+                      </h2>
+                      <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] text-xs font-bold font-mono tabular-nums">
+                        {toLatinDigits(filteredHistoryTransactions.length)} حركة
+                      </span>
+                      {fabricLedgerLoading ? (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-[#28292c] text-indigo-700 dark:text-[#8ab4f8] border border-indigo-200 dark:border-[#8ab4f8]/40 text-[11px] font-bold">
+                          <RefreshCw className="w-3 h-3 animate-spin" />
+                          <span>جارٍ تحميل السجل الكامل...</span>
+                        </span>
+                      ) : fabricLedgerHydrated ? (
+                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 text-[11px] font-bold">
+                          ✓ السجل الكامل محمّل
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-[#9aa0a6] mt-1">
+                      سجل كامل غير مقتطع لجميع حركات الوارد والمنصرف والمرتجعات وعيوب الأقمشة بدقة 3 خانات عشرية.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={fabricLedgerLoading}
+                      onClick={() => void fetchFullFabricLedger()}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] text-xs font-extrabold transition disabled:opacity-50 cursor-pointer"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${fabricLedgerLoading ? 'animate-spin' : ''}`} />
+                      <span>تحديث</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={exportFabricTransactionsCsv}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-[#28292c] hover:bg-slate-50 dark:hover:bg-[#323438] text-slate-800 dark:text-[#e3e3e3] border border-slate-300 dark:border-[#3c4043] text-xs font-extrabold transition cursor-pointer"
+                    >
+                      <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                      <span>تصدير Excel (الحركات)</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* History Search, Operation Pills & Filters */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 pt-3 border-t border-slate-100 dark:border-[#3c4043] min-w-0">
+                  <div className="relative sm:col-span-2 min-w-0">
+                    <Search className="w-3.5 h-3.5 text-slate-400 dark:text-[#9aa0a6] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={historySearch}
+                      onChange={(e) => setHistorySearch(e.target.value)}
+                      placeholder="بحث بالموديل، اللون، القماش، المورد، أو الملاحظات..."
+                      className="w-full min-w-0 ps-8 pe-3 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-indigo-500/30 text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#9aa0a6]"
+                    />
+                  </div>
+                  <select
+                    value={historyMovementFilter}
+                    onChange={(e) => setHistoryMovementFilter(e.target.value as MovementFilterKey)}
+                    className="w-full min-w-0 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-700 dark:text-[#e3e3e3] cursor-pointer"
+                  >
+                    <option value="all">كل الحركات</option>
+                    <option value="add">وارد / إضافة</option>
+                    <option value="deduct">منصرف / صرف للمقص</option>
+                    <option value="return">مرتجع / استرداد</option>
+                    <option value="defect">عيوب قماش</option>
+                  </select>
+                  <select
+                    value={historyPeriodFilter}
+                    onChange={(e) => setHistoryPeriodFilter(e.target.value as PeriodFilterKey)}
+                    className="w-full min-w-0 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-700 dark:text-[#e3e3e3] cursor-pointer"
+                  >
+                    <option value="all">كل الفترات</option>
+                    <option value="today">اليوم</option>
+                    <option value="7d">آخر 7 أيام</option>
+                    <option value="30d">آخر 30 يوم</option>
+                    <option value="this_month">هذا الشهر</option>
+                  </select>
+                  <select
+                    value={historySupplierFilter}
+                    onChange={(e) => setHistorySupplierFilter(e.target.value)}
+                    className="w-full min-w-0 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-700 dark:text-[#e3e3e3] cursor-pointer"
+                  >
+                    <option value="">كل الموردين</option>
+                    {suppliers.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={historyModelFilter}
+                    onChange={(e) => setHistoryModelFilter(e.target.value)}
+                    className="w-full min-w-0 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-700 dark:text-[#e3e3e3] cursor-pointer"
+                  >
+                    <option value="">كل الموديلات</option>
+                    {auditModelOptions.map((code) => (
+                      <option key={code} value={code}>
+                        {toLatinDigits(code)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <SortBySelect
+                      value={historySortBy}
+                      onChange={(v) => setHistorySortBy(v as HistorySortKey)}
+                      options={HISTORY_SORT_OPTIONS}
+                      compact
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLedgerShowAll((prev) => !prev);
+                        setLedgerPage(1);
+                      }}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-black transition border cursor-pointer ${
+                        ledgerShowAll
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border-slate-200 dark:border-[#3c4043] hover:bg-slate-200 dark:hover:bg-[#323438]'
+                      }`}
+                    >
+                      {ledgerShowAll ? 'تفعيل الصفحات (50)' : 'عرض الكل'}
+                    </button>
+                  </div>
+                  {(historySearch || historyMovementFilter !== 'all' || historyPeriodFilter !== 'all' || historySupplierFilter || historyModelFilter) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHistorySearch('');
+                        setHistoryMovementFilter('all');
+                        setHistoryPeriodFilter('all');
+                        setHistorySupplierFilter('');
+                        setHistoryModelFilter('');
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-[11px] font-bold cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>مسح الفلاتر</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl overflow-hidden shadow-xs">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-start border-collapse">
+                    <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] font-black border-b border-slate-200 dark:border-[#3c4043]">
+                      <tr>
+                        <th className="px-3.5 py-3 whitespace-nowrap">التاريخ والوقت</th>
+                        <th className="px-3.5 py-3 text-center whitespace-nowrap">النوع</th>
+                        <th className="px-3.5 py-3 min-w-[160px]">الخامة / اللون</th>
+                        <th className="px-3.5 py-3 text-center whitespace-nowrap">الكمية</th>
+                        <th className="px-3.5 py-3 text-center whitespace-nowrap">المرجع</th>
+                        {canViewFabricPrices() && (
+                          <>
+                            <th className="px-3.5 py-3 text-center whitespace-nowrap">سعر الوحدة</th>
+                            <th className="px-3.5 py-3 text-center whitespace-nowrap">قيمة الحركة</th>
+                          </>
+                        )}
+                        <th className="px-3.5 py-3 min-w-[180px]">ملاحظات</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]">
+                      {displayedFabricLedgerRows.length > 0 ? (
+                        displayedFabricLedgerRows.map((tr) => {
+                          const color = fabricColors.find((c) => c.id === tr.color_id);
+                          const fab = color ? fabrics.find((f) => f.id === color.fabric_id) : undefined;
+                          const isRet = isReturnTransaction(tr);
+                          const isAdd = tr.operation === 'add' && !isRet;
+                          const isDefect = tr.operation === 'defect';
+                          const badgeClass = isDefect
+                            ? 'bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
+                            : isRet
+                              ? 'bg-sky-100 dark:bg-sky-950/50 text-sky-800 dark:text-sky-300 border-sky-200 dark:border-sky-800/60'
+                              : isAdd
+                                ? 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+                                : 'bg-rose-100 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800/60';
+                          const badgeLabel = isDefect
+                            ? '⚠️ عيوب قماش'
+                            : isRet
+                              ? '↩️ مرتجع / استرداد'
+                              : isAdd
+                                ? '+ وارد / إضافة'
+                                : '− منصرف / صرف';
+                          const hasSnapshot =
+                            tr.unit_price_snapshot !== null && tr.unit_price_snapshot !== undefined;
+                          const snapPrice = Number(tr.unit_price_snapshot || 0);
+                          const lineVal = Number((snapPrice * Number(tr.amount || 0)).toFixed(2));
+
+                          return (
+                            <tr key={tr.id} className="hover:bg-slate-50/90 dark:hover:bg-[#28292c]/70 transition">
+                              <td className="px-3.5 py-2.5 text-slate-600 dark:text-[#c4c7c5] font-mono text-[11px] whitespace-nowrap tabular-nums">
+                                {toLatinDigits(tr.timestamp)}
+                              </td>
+                              <td className="px-3.5 py-2.5 text-center whitespace-nowrap">
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${badgeClass}`}>
+                                  {badgeLabel}
+                                </span>
+                              </td>
+                              <td className="px-3.5 py-2.5">
+                                <div className="flex items-center gap-2">
+                                  <span
+                                    className="w-4 h-4 rounded-full border border-slate-300 dark:border-[#3c4043] shrink-0"
+                                    style={{ backgroundColor: color?.hex_code || '#94a3b8' }}
+                                  />
+                                  <div className="min-w-0">
+                                    <div className="font-extrabold text-slate-900 dark:text-[#e3e3e3]">
+                                      {toLatinDigits(color?.color_code || 'غير معروف')}
+                                      {color?.color_name ? (
+                                        <span className="font-normal text-slate-500 dark:text-[#9aa0a6] ms-1">
+                                          ({color.color_name})
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                    {fab && (
+                                      <div className="text-[10px] text-slate-500 dark:text-[#9aa0a6] font-bold">
+                                        {fab.name}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="px-3.5 py-2.5 text-center font-mono font-black text-slate-900 dark:text-[#e3e3e3] whitespace-nowrap tabular-nums">
+                                {formatFabricQty3(tr.amount)}{' '}
+                                <span className="text-[10px] font-sans font-bold text-slate-500 dark:text-[#9aa0a6]">
+                                  {fab?.unit || ''}
+                                </span>
+                              </td>
+                              <td className="px-3.5 py-2.5 text-center font-mono font-bold text-indigo-700 dark:text-[#8ab4f8] whitespace-nowrap">
+                                {toLatinDigits(tr.model_code_ref || '—')}
+                              </td>
+                              {canViewFabricPrices() && (
+                                <>
+                                  <td className="px-3.5 py-2.5 text-center font-mono font-bold text-slate-800 dark:text-[#e3e3e3] whitespace-nowrap tabular-nums">
+                                    {hasSnapshot
+                                      ? `${toLatinDigits(snapPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))} ج.م`
+                                      : '—'}
+                                  </td>
+                                  <td className="px-3.5 py-2.5 text-center font-mono font-black text-emerald-700 dark:text-emerald-300 whitespace-nowrap tabular-nums">
+                                    {hasSnapshot
+                                      ? `${toLatinDigits(lineVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))} ج.م`
+                                      : '—'}
+                                  </td>
+                                </>
+                              )}
+                              <td className="px-3.5 py-2.5 text-slate-600 dark:text-[#c4c7c5]">
+                                {toLatinDigits(tr.notes || '—')}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      ) : (
+                        <tr>
+                          <td colSpan={canViewFabricPrices() ? 8 : 6} className="text-center py-12 text-slate-400 dark:text-[#9aa0a6] font-bold">
+                            لا توجد حركات مطابقة للفلاتر المحددة.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {!ledgerShowAll && ledgerTotalPages > 1 && (
+                <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] px-4 py-3 shadow-xs flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-xs font-bold text-slate-600 dark:text-[#c4c7c5] tabular-nums">
+                    عرض{' '}
+                    <strong className="font-black text-slate-900 dark:text-[#e3e3e3] font-mono">
+                      {toLatinDigits(ledgerRangeStart)}–{toLatinDigits(ledgerRangeEnd)}
+                    </strong>{' '}
+                    من أصل{' '}
+                    <strong className="font-black text-slate-900 dark:text-[#e3e3e3] font-mono">
+                      {toLatinDigits(filteredHistoryTransactions.length)}
+                    </strong>{' '}
+                    حركة
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={safeLedgerPage <= 1}
+                      onClick={() => setLedgerPage((p) => Math.max(1, p - 1))}
+                      className="flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-[#323438] transition cursor-pointer"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                      <span>السابق</span>
+                    </button>
+                    <span className="px-3 py-1.5 text-xs font-black font-mono text-slate-800 dark:text-[#e3e3e3] tabular-nums">
+                      {toLatinDigits(safeLedgerPage)} / {toLatinDigits(ledgerTotalPages)}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={safeLedgerPage >= ledgerTotalPages}
+                      onClick={() => setLedgerPage((p) => Math.min(ledgerTotalPages, p + 1))}
+                      className="flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-[#323438] transition cursor-pointer"
+                    >
+                      <span>التالي</span>
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* SUB-VIEW 1: DEDICATED FABRIC ALERTS PAGE (صفحة التنبيهات الخاصة بالقماش - Task 1.2) */}
           {fabricSubView === 'alerts' && (
@@ -2263,12 +2723,14 @@ export const WarehouseView: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2.5 flex-wrap">
+                  <div className="flex items-center gap-2 flex-wrap min-w-0">
                     <SortBySelect
                       value={inventorySortBy}
                       onChange={(v) => setInventorySortBy(v as InventorySortKey)}
                       options={INVENTORY_SORT_OPTIONS}
+                      compact
                     />
+                    <ViewModeToggle value={viewMode} onChange={setViewMode} size="sm" />
                     <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-[#e3e3e3] cursor-pointer bg-slate-50 dark:bg-[#28292c]/80 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-[#3c4043]">
                       <input
                         type="checkbox"
@@ -2491,7 +2953,327 @@ export const WarehouseView: React.FC = () => {
                     </div>
                   )}
 
-                  {/* Fabric Colors Grid */}
+                  {/* Fabric Colors Display: Cards Grid OR Executive Compact Table (No Pagination) */}
+                  {viewMode === 'table' ? (
+                    <div className="bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl overflow-hidden shadow-xs">
+                      {filteredColorsForDisplay.length === 0 && emptyMatchingFabrics.length === 0 ? (
+                        <div className="py-12 text-center p-6 text-slate-400 dark:text-[#9aa0a6]">
+                          <Package className="w-12 h-12 mx-auto mb-2 text-slate-300 dark:text-[#5f6368]" />
+                          {hasActiveAdvancedFilters ? (
+                            <>
+                              <p className="font-semibold text-slate-600 dark:text-[#c4c7c5]">
+                                لا توجد أقمشة أو ألوان مطابقة لفلاتر البحث المحددة.
+                              </p>
+                              <button
+                                type="button"
+                                onClick={handleClearAdvancedFilters}
+                                className="mt-3 px-4 py-2 rounded-full bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 transition cursor-pointer"
+                              >
+                                إعادة ضبط الفلاتر
+                              </button>
+                            </>
+                          ) : (
+                            <p className="font-semibold text-slate-600 dark:text-[#c4c7c5]">
+                              لا توجد ألوان مسجلة لهذه الخامة حالياً.
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-xs text-start border-collapse">
+                            <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] border-b border-slate-200 dark:border-[#3c4043] font-black">
+                              <tr>
+                                <th className="py-3 px-3 text-start min-w-[200px]">الخامة</th>
+                                <th className="py-3 px-3 text-start min-w-[160px]">اللون</th>
+                                <th className="py-3 px-3 text-center whitespace-nowrap">الرصيد الفعلي</th>
+                                <th className="py-3 px-3 text-center whitespace-nowrap">المحجوز للتصميم</th>
+                                <th className="py-3 px-3 text-center whitespace-nowrap">المتاح للتصميم</th>
+                                <th className="py-3 px-3 text-center whitespace-nowrap">الحالة</th>
+                                {canViewFabricPrices() && (
+                                  <>
+                                    <th className="py-3 px-3 text-center whitespace-nowrap">سعر الوحدة</th>
+                                    <th className="py-3 px-3 text-center whitespace-nowrap">إجمالي القيمة</th>
+                                  </>
+                                )}
+                                <th className="py-3 px-3 text-center whitespace-nowrap">الإجراءات</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]">
+                              {filteredColorsForDisplay.map((color) => {
+                                const colorFabric =
+                                  fabrics.find((f) => f.id === color.fabric_id) ||
+                                  selectedFabric ||
+                                  ({ id: color.fabric_id, name: 'خامة', unit: 'كيلو', description: '' } as Fabric);
+                                const availableQty = Number((color.quantity - color.reserved_quantity).toFixed(3));
+                                const isLow = availableQty <= minThreshold;
+                                const resolvedSupplier = resolveColorSupplier(color);
+                                const currentSupplier =
+                                  suppliers.find(
+                                    (s) =>
+                                      (Boolean(resolvedSupplier?.id) && s.id === resolvedSupplier?.id) ||
+                                      (Boolean(resolvedSupplier?.name) &&
+                                        s.name.trim().toLowerCase() ===
+                                          (resolvedSupplier?.name || '').trim().toLowerCase())
+                                  ) || undefined;
+                                const unitPrice = Number(color.price_per_unit || 0);
+                                const totalValue = Number((unitPrice * Number(color.quantity || 0)).toFixed(2));
+
+                                return (
+                                  <tr
+                                    key={color.id}
+                                    className={`transition hover:bg-slate-50/90 dark:hover:bg-[#28292c]/70 ${
+                                      isLow ? 'bg-amber-50/30 dark:bg-amber-950/15' : ''
+                                    }`}
+                                  >
+                                    {/* Fabric Column: 36x36 Image + Name + Supplier + "+ لون" Quick Button */}
+                                    <td className="py-2.5 px-3">
+                                      <div className="flex items-center gap-2.5 min-w-0">
+                                        <div className="w-9 h-9 rounded-lg overflow-hidden bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] shrink-0">
+                                          <ZoomableImage
+                                            src={colorFabric.image}
+                                            thumbSrc={colorFabric.image_thumb}
+                                            alt={colorFabric.name}
+                                            placeholderVariant="accessory"
+                                            className="w-9 h-9 object-contain bg-white dark:bg-[#1e1f20] p-0.5"
+                                          />
+                                        </div>
+                                        <div className="min-w-0 flex-1">
+                                          <div className="flex items-center gap-1.5 flex-wrap">
+                                            <span className="font-extrabold text-slate-900 dark:text-[#e3e3e3] truncate">
+                                              {colorFabric.name}
+                                            </span>
+                                            {canEdit && (
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  setAddForm((prev) => ({
+                                                    ...prev,
+                                                    fabricId: colorFabric.id,
+                                                    newFabricName: ''
+                                                  }));
+                                                  setShowAddModal(true);
+                                                }}
+                                                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-indigo-50 dark:bg-[#28292c] hover:bg-indigo-100 dark:hover:bg-[#323438] text-indigo-700 dark:text-[#8ab4f8] border border-indigo-200 dark:border-[#3c4043] text-[10px] font-black transition cursor-pointer shrink-0"
+                                                title={`إضافة لون جديد على خامة ${colorFabric.name}`}
+                                              >
+                                                <Plus className="w-2.5 h-2.5" />
+                                                <span>لون</span>
+                                              </button>
+                                            )}
+                                          </div>
+                                          <span className="block text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6] truncate">
+                                            {resolvedSupplier?.name || 'مورد غير محدد'}
+                                          </span>
+                                        </div>
+                                      </div>
+                                    </td>
+
+                                    {/* Color Swatch + Code + Name */}
+                                    <td className="py-2.5 px-3">
+                                      <div className="flex items-center gap-2 min-w-0">
+                                        <span
+                                          className="w-6 h-6 rounded-full border-2 border-white dark:border-[#3c4043] ring-1 ring-slate-300 dark:ring-[#5f6368] shrink-0 shadow-2xs"
+                                          style={{ backgroundColor: color.hex_code || '#94a3b8' }}
+                                          title={color.hex_code || ''}
+                                        />
+                                        <div className="min-w-0">
+                                          <span className="font-mono font-black text-slate-900 dark:text-[#e3e3e3] block leading-tight">
+                                            {toLatinDigits(color.color_code)}
+                                          </span>
+                                          <span className="text-[11px] font-semibold text-slate-500 dark:text-[#9aa0a6] block truncate">
+                                            {color.color_name || 'بدون اسم لون'}
+                                          </span>
+                                        </div>
+                                      </div>
+                                    </td>
+
+                                    {/* Actual Quantity */}
+                                    <td className="py-2.5 px-3 text-center font-mono font-black text-slate-900 dark:text-[#e3e3e3] whitespace-nowrap tabular-nums">
+                                      {formatFabricQty3(color.quantity)}{' '}
+                                      <span className="text-[10px] font-sans font-bold text-slate-500 dark:text-[#9aa0a6]">
+                                        {colorFabric.unit || 'كيلو'}
+                                      </span>
+                                    </td>
+
+                                    {/* Reserved */}
+                                    <td className="py-2.5 px-3 text-center font-mono font-bold text-amber-700 dark:text-amber-300 whitespace-nowrap tabular-nums">
+                                      {formatFabricQty3(color.reserved_quantity)}
+                                    </td>
+
+                                    {/* Available */}
+                                    <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                                      <span
+                                        className={`inline-flex items-center px-2 py-0.5 rounded-lg font-mono font-black tabular-nums ${
+                                          isLow
+                                            ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60'
+                                            : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60'
+                                        }`}
+                                      >
+                                        {formatFabricQty3(availableQty)}
+                                      </span>
+                                    </td>
+
+                                    {/* Status */}
+                                    <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                                      {isLow ? (
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-800/60">
+                                          <AlertTriangle className="w-3 h-3 shrink-0" />
+                                          <span>رصيد منخفض</span>
+                                        </span>
+                                      ) : (
+                                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50">
+                                          متوفر
+                                        </span>
+                                      )}
+                                    </td>
+
+                                    {/* Optional Prices */}
+                                    {canViewFabricPrices() && (
+                                      <>
+                                        <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-800 dark:text-[#e3e3e3] whitespace-nowrap tabular-nums">
+                                          {toLatinDigits(unitPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))} ج.م
+                                        </td>
+                                        <td className="py-2.5 px-3 text-center font-mono font-black text-emerald-700 dark:text-emerald-300 whitespace-nowrap tabular-nums">
+                                          {toLatinDigits(totalValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))} ج.م
+                                        </td>
+                                      </>
+                                    )}
+
+                                    {/* Actions */}
+                                    <td className="py-2.5 px-3 whitespace-nowrap">
+                                      <div className="flex items-center justify-center gap-1">
+                                        {canEdit && (
+                                          <>
+                                            <button
+                                              type="button"
+                                              onClick={() => handleOpenTransaction(color.id, 'add')}
+                                              className="px-2 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 text-[11px] font-black transition cursor-pointer"
+                                              title="تسجيل وارد / إضافة للرصيد"
+                                            >
+                                              + وارد
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => handleOpenTransaction(color.id, 'deduct')}
+                                              className="px-2 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-[11px] font-black transition cursor-pointer"
+                                              title="تسجيل صرف / خصم من الرصيد"
+                                            >
+                                              - صرف
+                                            </button>
+                                          </>
+                                        )}
+                                        {canCycleCount && (
+                                          <button
+                                            type="button"
+                                            onClick={() => openCycleCountModal(color.id)}
+                                            className="p-1.5 rounded-lg bg-white dark:bg-[#28292c] hover:bg-emerald-50 dark:hover:bg-[#323438] text-emerald-700 dark:text-emerald-400 border border-slate-200 dark:border-[#3c4043] transition cursor-pointer"
+                                            title="جرد فعلي بالميزان لهذا اللون"
+                                          >
+                                            <Scale className="w-3.5 h-3.5" />
+                                          </button>
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            handleOpenReorder({
+                                              color,
+                                              fabric: colorFabric,
+                                              supplier: currentSupplier,
+                                              available: availableQty
+                                            })
+                                          }
+                                          className={`p-1.5 rounded-lg text-white transition cursor-pointer ${
+                                            canSendWhatsApp()
+                                              ? 'bg-emerald-600 hover:bg-emerald-700'
+                                              : 'bg-amber-500 hover:bg-amber-600'
+                                          }`}
+                                          title={canSendWhatsApp() ? 'طلب توريد / واتساب للمورد' : 'إعادة طلب توريد'}
+                                        >
+                                          {canSendWhatsApp() ? (
+                                            <MessageCircle className="w-3.5 h-3.5" />
+                                          ) : (
+                                            <ShoppingCart className="w-3.5 h-3.5" />
+                                          )}
+                                        </button>
+                                        {canEdit && (
+                                          <button
+                                            type="button"
+                                            onClick={() => handleOpenEditColor(color)}
+                                            className="p-1.5 rounded-lg bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] transition cursor-pointer"
+                                            title="تعديل بيانات اللون"
+                                          >
+                                            <Pencil className="w-3.5 h-3.5" />
+                                          </button>
+                                        )}
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+
+                              {/* Edge Case: Fabrics with 0 registered colors still appear cleanly */}
+                              {emptyMatchingFabrics.map((emptyFabric) => {
+                                const emptySup = suppliers.find((s) => s.id === emptyFabric.supplier_id);
+                                return (
+                                  <tr
+                                    key={`empty-fabric-${emptyFabric.id}`}
+                                    className="bg-slate-50/60 dark:bg-[#28292c]/40 hover:bg-slate-100/70 dark:hover:bg-[#28292c]/70 transition"
+                                  >
+                                    <td className="py-2.5 px-3">
+                                      <div className="flex items-center gap-2.5">
+                                        <div className="w-9 h-9 rounded-lg overflow-hidden bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] shrink-0">
+                                          <ZoomableImage
+                                            src={emptyFabric.image}
+                                            thumbSrc={emptyFabric.image_thumb}
+                                            alt={emptyFabric.name}
+                                            placeholderVariant="accessory"
+                                            className="w-9 h-9 object-contain bg-white dark:bg-[#1e1f20] p-0.5"
+                                          />
+                                        </div>
+                                        <div className="min-w-0">
+                                          <span className="font-extrabold text-slate-900 dark:text-[#e3e3e3] block truncate">
+                                            {emptyFabric.name}
+                                          </span>
+                                          <span className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">
+                                            {emptySup?.name || 'مورد غير محدد'} • {emptyFabric.unit}
+                                          </span>
+                                        </div>
+                                      </div>
+                                    </td>
+                                    <td
+                                      colSpan={canViewFabricPrices() ? 7 : 5}
+                                      className="py-2.5 px-3 text-slate-500 dark:text-[#9aa0a6] italic font-bold"
+                                    >
+                                      بدون ألوان مسجلة بعد
+                                    </td>
+                                    <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                                      {canEdit && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setAddForm((prev) => ({
+                                              ...prev,
+                                              fabricId: emptyFabric.id,
+                                              newFabricName: ''
+                                            }));
+                                            setShowAddModal(true);
+                                          }}
+                                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold transition cursor-pointer"
+                                        >
+                                          <Plus className="w-3.5 h-3.5" />
+                                          <span>إضافة لون</span>
+                                        </button>
+                                      )}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
                     {filteredColorsForDisplay.length > 0 ? (
                       filteredColorsForDisplay.map((color) => {
@@ -2742,6 +3524,7 @@ export const WarehouseView: React.FC = () => {
                       </div>
                     )}
                   </div>
+                  )}
                 </div>
 
               </div>
@@ -3156,194 +3939,6 @@ export const WarehouseView: React.FC = () => {
                     </button>
                   </div>
                 </form>
-              </div>
-            </div>
-          )}
-
-          {/* Modal 3: Transaction History Drawer */}
-          {showHistoryModal && (
-            <div
-              className="fixed inset-0 z-50 bg-slate-900/50 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
-              onClick={() => setShowHistoryModal(false)}
-            >
-              <div
-                className="bg-white dark:bg-[#1e1f20] rounded-3xl w-[95vw] sm:w-full max-w-5xl p-4 sm:p-6 shadow-2xl border border-slate-100 dark:border-[#3c4043] max-h-[90vh] flex flex-col overflow-hidden"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-[#3c4043]">
-                  <div className="flex items-center gap-2">
-                    <History className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-                    <h3 className="font-extrabold text-lg text-slate-900 dark:text-[#e3e3e3]">
-                      سجل حركات المخزن ({filteredHistoryTransactions.length})
-                    </h3>
-                  </div>
-                  <button
-                    onClick={() => setShowHistoryModal(false)}
-                    className="p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-[#28292c] cursor-pointer"
-                  >
-                    <X className="w-5 h-5" />
-                  </button>
-                </div>
-
-                {/* History Search, Filters & Sort */}
-                <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 shrink-0">
-                  <div className="relative sm:col-span-2">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={historySearch}
-                      onChange={(e) => setHistorySearch(e.target.value)}
-                      placeholder="بحث بالموديل، اللون، القماش، المورد، أو الملاحظات..."
-                      className="w-full ps-8 pe-3 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 text-slate-900 dark:text-[#e3e3e3]"
-                    />
-                  </div>
-                  <select
-                    value={historyMovementFilter}
-                    onChange={(e) => setHistoryMovementFilter(e.target.value as MovementFilterKey)}
-                    className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-700 dark:text-[#e3e3e3] cursor-pointer"
-                  >
-                    <option value="all">كل الحركات</option>
-                    <option value="add">توريد / إضافة</option>
-                    <option value="deduct">صرف للمقص</option>
-                    <option value="return">مرتجع / استرداد</option>
-                    <option value="defect">عيوب قماش</option>
-                  </select>
-                  <select
-                    value={historyPeriodFilter}
-                    onChange={(e) => setHistoryPeriodFilter(e.target.value as PeriodFilterKey)}
-                    className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-700 dark:text-[#e3e3e3] cursor-pointer"
-                  >
-                    <option value="all">كل الفترات</option>
-                    <option value="today">اليوم</option>
-                    <option value="7d">آخر 7 أيام</option>
-                    <option value="30d">آخر 30 يوم</option>
-                    <option value="this_month">هذا الشهر</option>
-                  </select>
-                  <select
-                    value={historySupplierFilter}
-                    onChange={(e) => setHistorySupplierFilter(e.target.value)}
-                    className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-700 dark:text-[#e3e3e3] cursor-pointer"
-                  >
-                    <option value="">كل الموردين</option>
-                    {suppliers.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    value={historyModelFilter}
-                    onChange={(e) => setHistoryModelFilter(e.target.value)}
-                    className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-700 dark:text-[#e3e3e3] cursor-pointer"
-                  >
-                    <option value="">كل الموديلات</option>
-                    {auditModelOptions.map((code) => (
-                      <option key={code} value={code}>
-                        {code}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="mt-2 flex items-center justify-between gap-2 flex-wrap shrink-0">
-                  <SortBySelect
-                    value={historySortBy}
-                    onChange={(v) => setHistorySortBy(v as HistorySortKey)}
-                    options={HISTORY_SORT_OPTIONS}
-                  />
-                  {(historySearch || historyMovementFilter !== 'all' || historyPeriodFilter !== 'all' || historySupplierFilter || historyModelFilter) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setHistorySearch('');
-                        setHistoryMovementFilter('all');
-                        setHistoryPeriodFilter('all');
-                        setHistorySupplierFilter('');
-                        setHistoryModelFilter('');
-                      }}
-                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-[11px] font-bold cursor-pointer"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      <span>مسح الفلاتر</span>
-                    </button>
-                  )}
-                </div>
-
-                <div className="overflow-auto mt-3 flex-grow">
-                  <table className="w-full text-xs text-start">
-                    <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] font-bold border-b border-slate-200 dark:border-[#3c4043]">
-                      <tr>
-                        <th className="px-4 py-3">التاريخ والوقت</th>
-                        <th className="px-4 py-3">النوع</th>
-                        <th className="px-4 py-3">كود اللون / القماش</th>
-                        <th className="px-4 py-3">الكمية</th>
-                        <th className="px-4 py-3">المرجع</th>
-                        <th className="px-4 py-3">ملاحظات</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
-                      {filteredHistoryTransactions.length > 0 ? (
-                        filteredHistoryTransactions.map((tr) => {
-                          const color = fabricColors.find((c) => c.id === tr.color_id);
-                          const fab = color ? fabrics.find((f) => f.id === color.fabric_id) : undefined;
-                          const isRet = isReturnTransaction(tr);
-                          const isAdd = tr.operation === 'add' && !isRet;
-                          const isDefect = tr.operation === 'defect';
-                          const badgeClass = isDefect
-                            ? 'bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300'
-                            : isRet
-                              ? 'bg-sky-100 dark:bg-sky-950/50 text-sky-800 dark:text-sky-300'
-                              : isAdd
-                                ? 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300'
-                                : 'bg-rose-100 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300';
-                          const badgeLabel = isDefect
-                            ? '⚠️ عيوب قماش'
-                            : isRet
-                              ? '↩️ مرتجع / استرداد'
-                              : isAdd
-                                ? '+ إضافة / توريد'
-                                : '- صرف للمقص';
-
-                          return (
-                            <tr key={tr.id} className="hover:bg-slate-50 dark:hover:bg-[#28292c]/80 transition">
-                              <td className="px-4 py-3 text-slate-500 dark:text-[#9aa0a6] font-mono">{tr.timestamp}</td>
-                              <td className="px-4 py-3">
-                                <span className={`px-2.5 py-0.5 rounded-full font-bold ${badgeClass}`}>
-                                  {badgeLabel}
-                                </span>
-                              </td>
-                              <td className="px-4 py-3 font-bold text-slate-900 dark:text-[#e3e3e3]">
-                                <div>{color?.color_code || 'غير معروف'}</div>
-                                {fab && <div className="text-[10px] text-slate-400 font-normal">{fab.name}</div>}
-                              </td>
-                              <td className="px-4 py-3 font-extrabold text-slate-900 dark:text-[#e3e3e3]">{tr.amount}</td>
-                              <td className="px-4 py-3 font-semibold text-blue-700 dark:text-blue-300">
-                                {tr.model_code_ref || '-'}
-                              </td>
-                              <td className="px-4 py-3 text-slate-500 dark:text-[#9aa0a6] max-w-xs truncate" title={tr.notes || ''}>
-                                {tr.notes || '-'}
-                              </td>
-                            </tr>
-                          );
-                        })
-                      ) : (
-                        <tr>
-                          <td colSpan={6} className="text-center py-8 text-slate-400">
-                            لا توجد حركات مطابقة للفلاتر المحددة.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-
-                <div className="pt-4 border-t border-slate-100 dark:border-[#3c4043] mt-4 text-end">
-                  <button
-                    onClick={() => setShowHistoryModal(false)}
-                    className="px-6 py-2 rounded-full bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] font-bold text-xs cursor-pointer"
-                  >
-                    إغلاق السجل
-                  </button>
-                </div>
               </div>
             </div>
           )}

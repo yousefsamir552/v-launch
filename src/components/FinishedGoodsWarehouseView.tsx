@@ -305,24 +305,24 @@ export const FinishedGoodsWarehouseView: React.FC = () => {
       </div>
 
       {/* Filters Bar */}
-      <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/80 dark:border-[#3c4043] p-4 shadow-xs">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
-          <div className="md:col-span-6 relative">
-            <Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3" />
+      <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/80 dark:border-[#3c4043] p-4 shadow-xs min-w-0 overflow-hidden">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 min-w-0">
+          <div className="md:col-span-6 relative min-w-0">
+            <Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="بحث فوري بكود الموديل، المصنع، الوصف، أو رقم الفرشة..."
-              className="w-full ps-9 pe-3 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-teal-300 text-slate-900 dark:text-[#e3e3e3]"
+              className="w-full min-w-0 max-w-full ps-9 pe-3 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-teal-300 text-slate-900 dark:text-[#e3e3e3]"
             />
           </div>
 
-          <div className="md:col-span-3">
+          <div className="md:col-span-3 min-w-0">
             <select
               value={factoryFilter}
               onChange={(e) => setFactoryFilter(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold focus:outline-none focus:ring-2 focus:ring-teal-300 text-slate-900 dark:text-[#e3e3e3]"
+              className="w-full min-w-0 max-w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold focus:outline-none focus:ring-2 focus:ring-teal-300 text-slate-900 dark:text-[#e3e3e3] truncate"
             >
               <option value="">كل المصانع / البراندات</option>
               <option value="__none__">بدون مصنع محدد</option>
@@ -334,11 +334,11 @@ export const FinishedGoodsWarehouseView: React.FC = () => {
             </select>
           </div>
 
-          <div className="md:col-span-3">
+          <div className="md:col-span-3 min-w-0">
             <select
               value={farshaFilter}
               onChange={(e) => setFarshaFilter(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold focus:outline-none focus:ring-2 focus:ring-teal-300 text-slate-900 dark:text-[#e3e3e3]"
+              className="w-full min-w-0 max-w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold focus:outline-none focus:ring-2 focus:ring-teal-300 text-slate-900 dark:text-[#e3e3e3] truncate"
             >
               <option value="">كل الفَرَش</option>
               <option value="__unassigned__">لم تُسجّل على فرشة بعد</option>

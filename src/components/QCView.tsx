@@ -1159,8 +1159,8 @@ export const QCView: React.FC<QCViewProps> = ({
         </div>
 
         {/* Search + Sort + Completed models toggle */}
-        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px] justify-end">
-          <div className="relative flex-1 min-w-[220px]">
+        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0 justify-end">
+          <div className="relative flex-1 min-w-0 sm:min-w-[180px]">
             <Search className="w-4 h-4 text-slate-400 dark:text-[#9aa0a6] absolute start-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"

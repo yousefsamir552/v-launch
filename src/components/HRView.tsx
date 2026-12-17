@@ -198,7 +198,7 @@ export const HRView: React.FC<HRViewProps> = ({ initialSection = 'staff', initia
   const activeEmployees = rankSafeEmployees.filter((emp) => emp.is_active !== false);
 
   return (
-    <div className="space-y-4" dir="rtl">
+    <div className="space-y-4 min-w-0 overflow-x-hidden" dir="rtl">
       <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/80 dark:border-[#3c4043] shadow-xs p-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3">

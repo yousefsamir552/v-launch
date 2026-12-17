@@ -46,6 +46,7 @@ import {
 } from '../utils/printShared';
 import { SortBySelect, compareNatural, toTimestamp } from './SortBySelect';
 import { useModalBackHandler } from '../utils/mobileBackNav';
+import { ExportPrintMenu } from './ExportPrintMenu';
 
 type PurchaseSortKey = 'newest' | 'oldest' | 'code_asc' | 'code_desc' | 'qty_desc' | 'qty_asc';
 
@@ -703,31 +704,49 @@ export const PurchaseRequestsView: React.FC = () => {
               </span>
             </button>
 
-            <button
-              type="button"
-              onClick={handlePrint}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] text-xs font-bold transition shadow-xs cursor-pointer"
-              title="طباعة الكشف (A4 أفقي)"
-            >
-              <Printer className="w-4 h-4" />
-              <span>طباعة</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => exportPurchaseRequestsCsv(showHistory ? 'purchased' : 'pending')}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] text-xs font-bold transition shadow-xs cursor-pointer"
-              title="تصدير إلى ملف Excel"
-            >
-              <FileSpreadsheet className="w-4 h-4" />
-              <span>تصدير Excel</span>
-            </button>
+            <ExportPrintMenu
+              size="sm"
+              items={[
+                {
+                  key: 'print-purchase-requests',
+                  label: showHistory ? 'طباعة سجل الطلبات السابقة' : 'طباعة طلبات الشراء والنواقص',
+                  sublabel: 'كشف A4 أفقي مطابق للعرض الحالي',
+                  group: 'print',
+                  icon: <Printer className="w-4 h-4 text-indigo-600 dark:text-[#8ab4f8]" />,
+                  onClick: handlePrint
+                },
+                {
+                  key: 'export-pr-pending',
+                  label: 'تصدير Excel (طلبات الشراء الجارية)',
+                  sublabel: 'الطلبات المفتوحة حالياً فقط',
+                  group: 'export',
+                  icon: <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
+                  onClick: () => exportPurchaseRequestsCsv('pending')
+                },
+                {
+                  key: 'export-pr-purchased',
+                  label: 'تصدير Excel (طلبات الشراء السابقة)',
+                  sublabel: 'سجل الطلبات التي تم شراؤها',
+                  group: 'export',
+                  icon: <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
+                  onClick: () => exportPurchaseRequestsCsv('purchased')
+                },
+                {
+                  key: 'export-pr-all',
+                  label: 'تصدير Excel (كل الطلبات)',
+                  sublabel: 'الجارية والسابقة معاً',
+                  group: 'export',
+                  icon: <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
+                  onClick: () => exportPurchaseRequestsCsv('all')
+                }
+              ]}
+            />
 
             {canEdit && !showHistory && (
               <button
                 type="button"
                 onClick={openCreateModal}
-                className="flex items-center gap-1.5 px-5 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black transition shadow-md shadow-indigo-500/20 cursor-pointer"
+                className="flex items-center gap-1.5 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black transition shadow-sm cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" />
                 <span>+ تسجيل طلب شراء</span>
@@ -737,8 +756,8 @@ export const PurchaseRequestsView: React.FC = () => {
         </div>
 
         {/* Search & Category Filter Row */}
-        <div className="pt-4 border-t border-slate-100 dark:border-[#3c4043] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+        <div className="pt-4 border-t border-slate-100 dark:border-[#3c4043] flex flex-wrap items-center justify-between gap-3 min-w-0">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 max-w-full min-w-0">
             <button
               type="button"
               onClick={() => setCategoryFilter('all')}
@@ -766,13 +785,14 @@ export const PurchaseRequestsView: React.FC = () => {
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
             <SortBySelect
               value={sortBy}
               onChange={(v) => setSortBy(v as PurchaseSortKey)}
               options={PURCHASE_SORT_OPTIONS}
+              compact
             />
-            <div className="relative flex-grow sm:flex-none sm:w-72">
+            <div className="relative flex-1 min-w-0 sm:min-w-[200px] sm:max-w-xs">
               <Search className="w-4 h-4 text-slate-400 absolute start-3 top-2.5" />
               <input
                 type="text"

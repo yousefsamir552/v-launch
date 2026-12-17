@@ -53,6 +53,7 @@ import {
 } from '../utils/unifiedModelCardHelpers';
 import { SortBySelect, compareNatural, toTimestamp } from './SortBySelect';
 import { useModalBackHandler } from '../utils/mobileBackNav';
+import { ViewModeToggle, usePersistedViewMode } from './ViewModeToggle';
 import {
   getPartStageNavigationTarget,
   resolveEffectivePartStage,
@@ -205,6 +206,7 @@ export const UnifiedModelCardsView: React.FC<{
   const [shortageFilter, setShortageFilter] = useState<'all' | 'has_shortage' | 'no_shortage'>('all');
   const [completionFilter, setCompletionFilter] = useState<'all' | 'active' | 'completed'>('all');
   const [selectedModelId, setSelectedModelId] = useState<string | null>(initialModelId || null);
+  const [viewMode, setViewMode] = usePersistedViewMode('unified_model_cards', 'cards');
 
   const closeSelectedModel = () => {
     setSelectedModelId(null);
@@ -660,12 +662,14 @@ export const UnifiedModelCardsView: React.FC<{
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2.5 border-t border-slate-100 dark:border-[#3c4043] w-full min-w-0">
-          <div className="min-w-0 max-w-full">
+          <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
             <SortBySelect
               value={sortBy}
               onChange={(v) => setSortBy(v as UnifiedSortKey)}
               options={UNIFIED_SORT_OPTIONS}
+              compact
             />
+            <ViewModeToggle value={viewMode} onChange={setViewMode} size="sm" />
           </div>
 
           {hasActiveFilters && (
@@ -713,6 +717,192 @@ export const UnifiedModelCardsView: React.FC<{
               </p>
             </>
           )}
+        </div>
+      ) : viewMode === 'table' ? (
+        <div className="bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl overflow-hidden shadow-xs">
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-start border-collapse">
+              <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] border-b border-slate-200 dark:border-[#3c4043] font-black">
+                <tr>
+                  <th className="py-3 px-2.5 text-center w-14">الصورة</th>
+                  <th className="py-3 px-3 text-start whitespace-nowrap">كود الموديل</th>
+                  <th className="py-3 px-3 text-start min-w-[140px]">النوع والبراند</th>
+                  <th className="py-3 px-3 text-start min-w-[160px]">المرحلة الحالية / خط السير</th>
+                  <th className="py-3 px-3 text-center whitespace-nowrap">المستهدف</th>
+                  <th className="py-3 px-3 text-center whitespace-nowrap">المقصوص الفعلي</th>
+                  <th className="py-3 px-3 text-center whitespace-nowrap">العجز / الهالك</th>
+                  <th className="py-3 px-3 text-start min-w-[140px]">الورش والمطابع</th>
+                  <th className="py-3 px-3 text-center whitespace-nowrap">التصوير / الكارت</th>
+                  <th className="py-3 px-3 text-center whitespace-nowrap">الإجراء</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]">
+                {filteredSummaries.map((item) => {
+                  const { model, parts, totalCut, totalShortage, workshopNames, photoDone, cardsDone } =
+                    item;
+                  const sizeDef = sizeDefs.find((s) => s.id === model.size_category_id);
+                  const activeHolds = model.active_stage_holds || [];
+                  const hasCustomTracker =
+                    model.routing_mode === 'custom' &&
+                    model.routing_live_tracker &&
+                    model.routing_live_tracker.total_pieces > 0;
+
+                  return (
+                    <tr
+                      key={model.id}
+                      onClick={() => setSelectedModelId(model.id)}
+                      className={`transition cursor-pointer hover:bg-slate-50/90 dark:hover:bg-[#28292c]/70 ${
+                        activeHolds.length > 0 ? 'bg-rose-50/25 dark:bg-rose-950/15' : ''
+                      }`}
+                    >
+                      {/* 40x40 ZoomableImage */}
+                      <td
+                        className="py-2.5 px-2.5 text-center"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="w-10 h-10 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] p-0.5 mx-auto overflow-hidden shrink-0">
+                          <ZoomableImage
+                            src={model.image}
+                            thumbSrc={model.image_thumb}
+                            alt={model.model_code}
+                            downloadName={`${toLatinDigits(model.model_code)}.jpg`}
+                            placeholderVariant="model"
+                            className="w-10 h-10 object-contain rounded-lg"
+                          />
+                        </div>
+                      </td>
+
+                      {/* Model Code + Active Holds */}
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <div className="font-mono font-black text-sm text-indigo-700 dark:text-[#8ab4f8]">
+                          {toLatinDigits(model.model_code)}
+                        </div>
+                        {activeHolds.length > 0 && (
+                          <span className="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/70 text-rose-700 dark:text-rose-300 text-[10px] font-black">
+                            <ShieldAlert className="w-3 h-3 shrink-0" />
+                            <span>متوقف</span>
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Type & Brand */}
+                      <td className="py-2.5 px-3">
+                        <div className="font-bold text-slate-800 dark:text-[#e3e3e3]">
+                          {model.model_type || 'بدون نوع'}
+                        </div>
+                        <div className="text-[10px] font-semibold text-slate-500 dark:text-[#9aa0a6] truncate max-w-[180px]">
+                          {[model.factory_name, sizeDef ? toLatinDigits(sizeDef.name) : '']
+                            .filter(Boolean)
+                            .join(' • ') || '—'}
+                        </div>
+                      </td>
+
+                      {/* Current Stage / Routing */}
+                      <td className="py-2.5 px-3">
+                        <div className="flex flex-col items-start gap-1">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                              item.completed
+                                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+                                : 'bg-indigo-50 dark:bg-[#28292c] text-indigo-800 dark:text-[#8ab4f8] border-indigo-200 dark:border-[#3c4043]'
+                            }`}
+                          >
+                            {model.status || 'تصميم'}
+                          </span>
+                          {hasCustomTracker ? (
+                            <span className="px-1.5 py-0.5 rounded-md bg-indigo-50/70 dark:bg-[#28292c] text-indigo-700 dark:text-[#8ab4f8] border border-indigo-200/70 dark:border-[#3c4043] text-[10px] font-black font-mono tabular-nums">
+                              ديناميكي • {fmtInt(model.routing_live_tracker!.overall_progress_pct)}%
+                            </span>
+                          ) : (
+                            <div className="flex flex-wrap gap-1">
+                              {parts.map((part) => (
+                                <span
+                                  key={part}
+                                  className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] text-[10px] font-bold"
+                                >
+                                  {PART_EMOJI[part]} {getPartLabel(part)}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </td>
+
+                      {/* Target */}
+                      <td className="py-2.5 px-3 text-center font-mono font-black text-slate-800 dark:text-[#e3e3e3] whitespace-nowrap tabular-nums">
+                        {fmtInt(model.target_cut_quantity)}
+                      </td>
+
+                      {/* Actual Cut */}
+                      <td className="py-2.5 px-3 text-center font-mono font-black text-blue-700 dark:text-[#8ab4f8] whitespace-nowrap tabular-nums">
+                        {fmtInt(totalCut)}
+                      </td>
+
+                      {/* Shortage / Defects */}
+                      <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-lg font-mono font-black tabular-nums border ${
+                            totalShortage > 0
+                              ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300'
+                              : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300'
+                          }`}
+                        >
+                          {totalShortage > 0 ? fmtInt(totalShortage) : '0'}
+                        </span>
+                      </td>
+
+                      {/* Workshops & Print Shops */}
+                      <td className="py-2.5 px-3 text-[11px] text-slate-600 dark:text-[#c4c7c5]">
+                        <span className="line-clamp-2">
+                          {workshopNames.length ? workshopNames.join(' • ') : 'لم تُحدد بعد'}
+                        </span>
+                      </td>
+
+                      {/* Photo / Card */}
+                      <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                        <div className="flex flex-col items-center gap-1">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                              photoDone
+                                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+                                : 'bg-slate-50 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6] border-slate-200 dark:border-[#3c4043]'
+                            }`}
+                          >
+                            <Camera className="w-3 h-3" />
+                            <span>{photoDone ? 'تم التصوير' : 'لم يُصوّر'}</span>
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                              cardsDone
+                                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+                                : 'bg-slate-50 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6] border-slate-200 dark:border-[#3c4043]'
+                            }`}
+                          >
+                            <Tag className="w-3 h-3" />
+                            <span>{cardsDone ? 'الكارت جاهز' : 'بدون كارت'}</span>
+                          </span>
+                        </div>
+                      </td>
+
+                      {/* Open Card Action */}
+                      <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedModelId(model.id);
+                          }}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-[#28292c] hover:bg-indigo-600 text-indigo-700 dark:text-[#8ab4f8] hover:text-white border border-indigo-200 dark:border-[#3c4043] text-[11px] font-black transition cursor-pointer"
+                        >
+                          <span>فتح البطاقة ←</span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">

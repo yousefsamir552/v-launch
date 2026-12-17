@@ -184,17 +184,17 @@ export const OperationsLogFilterBar: React.FC<OperationsLogFilterBarProps> = ({
   const allFacilityLabel = facilityMode === 'printshop' ? 'كل المطابع' : 'كل الورش';
 
   return (
-    <div className="rounded-xl bg-slate-50/90 dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] p-2.5 sm:p-3 space-y-2.5">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2 items-center">
+    <div className="rounded-xl bg-slate-50/90 dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] p-2.5 sm:p-3 space-y-2.5 min-w-0 overflow-hidden">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2 items-center min-w-0">
         {/* Search */}
-        <div className="relative lg:col-span-3">
+        <div className="relative lg:col-span-3 min-w-0">
           <Search className="w-3.5 h-3.5 text-slate-400 dark:text-[#9aa0a6] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={value.search}
             onChange={(e) => onChange({ ...value, search: e.target.value })}
             placeholder={placeholder}
-            className="w-full ps-8 pe-7 py-1.5 rounded-lg bg-white dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-xs font-bold text-slate-800 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#9aa0a6] outline-none focus:border-indigo-500 dark:focus:border-[#8ab4f8]"
+            className="w-full min-w-0 max-w-full ps-8 pe-7 py-1.5 rounded-lg bg-white dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-xs font-bold text-slate-800 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#9aa0a6] outline-none focus:border-indigo-500 dark:focus:border-[#8ab4f8]"
           />
           {value.search && (
             <button
@@ -209,12 +209,12 @@ export const OperationsLogFilterBar: React.FC<OperationsLogFilterBarProps> = ({
         </div>
 
         {/* Facility Dropdown */}
-        <div className="relative lg:col-span-3">
+        <div className="relative lg:col-span-3 min-w-0">
           <Wrench className="w-3.5 h-3.5 text-slate-400 dark:text-[#9aa0a6] absolute start-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <select
             value={value.facility}
             onChange={(e) => onChange({ ...value, facility: e.target.value })}
-            className="w-full ps-8 pe-2.5 py-1.5 rounded-lg bg-white dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-xs font-bold text-slate-800 dark:text-[#e3e3e3] outline-none focus:border-indigo-500 dark:focus:border-[#8ab4f8] cursor-pointer"
+            className="w-full min-w-0 max-w-full ps-8 pe-2.5 py-1.5 rounded-lg bg-white dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-xs font-bold text-slate-800 dark:text-[#e3e3e3] outline-none focus:border-indigo-500 dark:focus:border-[#8ab4f8] cursor-pointer truncate"
           >
             <option value="all">{allFacilityLabel}</option>
             {facilityOptions.map((opt) => (
@@ -226,12 +226,12 @@ export const OperationsLogFilterBar: React.FC<OperationsLogFilterBarProps> = ({
         </div>
 
         {/* Piece / Part Dropdown */}
-        <div className="relative lg:col-span-2">
+        <div className="relative lg:col-span-2 min-w-0">
           <Layers className="w-3.5 h-3.5 text-slate-400 dark:text-[#9aa0a6] absolute start-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <select
             value={value.piece}
             onChange={(e) => onChange({ ...value, piece: e.target.value })}
-            className="w-full ps-8 pe-2.5 py-1.5 rounded-lg bg-white dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-xs font-bold text-slate-800 dark:text-[#e3e3e3] outline-none focus:border-indigo-500 dark:focus:border-[#8ab4f8] cursor-pointer"
+            className="w-full min-w-0 max-w-full ps-8 pe-2.5 py-1.5 rounded-lg bg-white dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-xs font-bold text-slate-800 dark:text-[#e3e3e3] outline-none focus:border-indigo-500 dark:focus:border-[#8ab4f8] cursor-pointer truncate"
           >
             <option value="all">كل القطع</option>
             {pieceOptions.map((opt) => (
@@ -243,14 +243,14 @@ export const OperationsLogFilterBar: React.FC<OperationsLogFilterBarProps> = ({
         </div>
 
         {/* Duration / Delay Filter */}
-        <div className="relative lg:col-span-2">
+        <div className="relative lg:col-span-2 min-w-0">
           <Clock className="w-3.5 h-3.5 text-slate-400 dark:text-[#9aa0a6] absolute start-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <select
             value={value.duration}
             onChange={(e) =>
               onChange({ ...value, duration: e.target.value as OperationsDurationFilter })
             }
-            className="w-full ps-8 pe-2.5 py-1.5 rounded-lg bg-white dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-xs font-bold text-slate-800 dark:text-[#e3e3e3] outline-none focus:border-indigo-500 dark:focus:border-[#8ab4f8] cursor-pointer"
+            className="w-full min-w-0 max-w-full ps-8 pe-2.5 py-1.5 rounded-lg bg-white dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-xs font-bold text-slate-800 dark:text-[#e3e3e3] outline-none focus:border-indigo-500 dark:focus:border-[#8ab4f8] cursor-pointer truncate"
           >
             <option value="all">كل المدد</option>
             <option value="3">أكثر من 3 أيام</option>
@@ -260,12 +260,12 @@ export const OperationsLogFilterBar: React.FC<OperationsLogFilterBarProps> = ({
         </div>
 
         {/* Factory / Brand Filter */}
-        <div className="relative lg:col-span-2">
+        <div className="relative lg:col-span-2 min-w-0">
           <Building2 className="w-3.5 h-3.5 text-slate-400 dark:text-[#9aa0a6] absolute start-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <select
             value={value.factoryId}
             onChange={(e) => onChange({ ...value, factoryId: e.target.value })}
-            className="w-full ps-8 pe-2.5 py-1.5 rounded-lg bg-white dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-xs font-bold text-slate-800 dark:text-[#e3e3e3] outline-none focus:border-indigo-500 dark:focus:border-[#8ab4f8] cursor-pointer"
+            className="w-full min-w-0 max-w-full ps-8 pe-2.5 py-1.5 rounded-lg bg-white dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-xs font-bold text-slate-800 dark:text-[#e3e3e3] outline-none focus:border-indigo-500 dark:focus:border-[#8ab4f8] cursor-pointer truncate"
           >
             <option value="all">كل المصانع</option>
             {activeFactories.map((fac) => (

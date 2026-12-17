@@ -1381,8 +1381,8 @@ export const ReportsView: React.FC<{
                 </div>
 
                 {/* Fixed Alignment Row: label on search + items-end + unified h-10 */}
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 items-end">
-                  <label className="block">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 items-end min-w-0">
+                  <label className="block min-w-0">
                     <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
                       بحث باسم الورشة
                     </span>

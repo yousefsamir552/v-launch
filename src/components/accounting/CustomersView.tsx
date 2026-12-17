@@ -491,20 +491,20 @@ export const CustomersView: React.FC = () => {
       </div>
 
       {/* Search, Filter & Sort Toolbar */}
-      <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] shadow-sm p-4 flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
-        <div className="relative flex-1">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] shadow-sm p-4 flex flex-col lg:flex-row items-stretch lg:items-center gap-3 min-w-0 overflow-hidden">
+        <div className="relative flex-1 min-w-0">
           <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="ابحث باسم العميل أو رقم التليفون أو العنوان..."
-            className="w-full pr-10 pl-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40 text-xs font-bold text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#8e918f] outline-none transition"
+            className="w-full min-w-0 max-w-full pr-10 pl-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/40 text-xs font-bold text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#8e918f] outline-none transition"
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1 bg-slate-100 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-1 rounded-xl">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <div className="inline-flex items-center gap-1 bg-slate-100 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-1 rounded-xl max-w-full overflow-x-auto">
             <Filter className="w-3.5 h-3.5 text-slate-500 dark:text-[#9aa0a6] mr-1.5" />
             {(
               [
@@ -533,7 +533,7 @@ export const CustomersView: React.FC = () => {
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as CustomerSortKey)}
-              className="bg-transparent text-xs font-bold text-slate-900 dark:text-[#e3e3e3] outline-none cursor-pointer dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100"
+              className="bg-transparent text-xs font-bold text-slate-900 dark:text-[#e3e3e3] outline-none cursor-pointer dark:[&>option]:bg-[#1e1f20] dark:[&>option]:text-[#e3e3e3]"
             >
               <option value="balance_desc">الرصيد الحالي: الأعلى للأقل</option>
               <option value="balance_asc">الرصيد الحالي: الأقل للأعلى</option>
@@ -888,7 +888,7 @@ export const CustomersView: React.FC = () => {
                     <select
                       value={payMethod}
                       onChange={(e) => setPayMethod(e.target.value as CustomerPaymentMethod)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 dark:focus:ring-emerald-900/40 text-xs font-bold text-slate-900 dark:text-[#e3e3e3] outline-none cursor-pointer dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 dark:focus:ring-emerald-900/40 text-xs font-bold text-slate-900 dark:text-[#e3e3e3] outline-none cursor-pointer dark:[&>option]:bg-[#1e1f20] dark:[&>option]:text-[#e3e3e3]"
                     >
                       {PAYMENT_METHOD_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>

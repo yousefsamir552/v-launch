@@ -1115,9 +1115,9 @@ export const MaterialsReportSection: React.FC<{ refreshTick?: number }> = ({ ref
       </div>
 
       {/* Unified Search + Sort By + Supplier/Material Filters */}
-      <div className={`${cardClass} p-4`}>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 items-end">
-          <label className="block sm:col-span-2 lg:col-span-1">
+      <div className={`${cardClass} p-4 min-w-0 overflow-hidden`}>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 items-end min-w-0">
+          <label className="block sm:col-span-2 lg:col-span-1 min-w-0">
             <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
               بحث موحّد (خامة / لون / كود)
             </span>

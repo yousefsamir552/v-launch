@@ -184,7 +184,7 @@ export const AdvancedFilterFunnelPanel: React.FC<AdvancedFilterFunnelPanelProps>
   );
 
   return (
-    <div className="rounded-2xl bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] p-3.5 shadow-sm space-y-3 animate-in fade-in slide-in-from-top-1 duration-150">
+    <div className="rounded-2xl bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] p-3.5 shadow-sm space-y-3 min-w-0 overflow-hidden animate-in fade-in slide-in-from-top-1 duration-150">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-[#3c4043]">
         <div className="flex items-center gap-2 text-xs font-black text-slate-800 dark:text-[#e3e3e3]">
           <Filter className="w-4 h-4 text-indigo-600 dark:text-[#8ab4f8]" />
@@ -210,20 +210,20 @@ export const AdvancedFilterFunnelPanel: React.FC<AdvancedFilterFunnelPanelProps>
       <div
         className={`grid grid-cols-1 sm:grid-cols-2 ${
           hideFacilityFilter || hideModelType ? 'lg:grid-cols-4' : 'lg:grid-cols-5'
-        } gap-2.5`}
+        } gap-2.5 min-w-0`}
       >
         {/* Workshop / Printshop */}
         {!hideFacilityFilter && (
-          <div className="space-y-1">
+          <div className="space-y-1 min-w-0">
             <label className="text-[11px] font-extrabold text-slate-600 dark:text-[#9aa0a6] flex items-center gap-1">
-              <Wrench className="w-3 h-3" />
-              <span>{facilityLabel}</span>
+              <Wrench className="w-3 h-3 shrink-0" />
+              <span className="truncate">{facilityLabel}</span>
             </label>
             <select
               value={disableFacilityFilter ? 'all' : value.facility || 'all'}
               disabled={disableFacilityFilter}
               onChange={(e) => onChange({ ...value, facility: e.target.value })}
-              className={`w-full px-2.5 py-2 rounded-xl border text-xs font-bold outline-none ${
+              className={`w-full min-w-0 max-w-full px-2.5 py-2 rounded-xl border text-xs font-bold outline-none truncate ${
                 disableFacilityFilter
                   ? 'bg-slate-100 dark:bg-[#28292c]/60 border-slate-200 dark:border-[#3c4043] text-slate-400 dark:text-[#8e918f] cursor-not-allowed opacity-75'
                   : 'bg-slate-50 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] focus:border-indigo-500 dark:focus:border-[#8ab4f8] cursor-pointer'
@@ -246,15 +246,15 @@ export const AdvancedFilterFunnelPanel: React.FC<AdvancedFilterFunnelPanelProps>
         )}
 
         {/* Piece / Part */}
-        <div className="space-y-1">
+        <div className="space-y-1 min-w-0">
           <label className="text-[11px] font-extrabold text-slate-600 dark:text-[#9aa0a6] flex items-center gap-1">
-            <Layers className="w-3 h-3" />
+            <Layers className="w-3 h-3 shrink-0" />
             <span>القطعة</span>
           </label>
           <select
             value={value.piece}
             onChange={(e) => onChange({ ...value, piece: e.target.value })}
-            className="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-xs font-bold text-slate-800 dark:text-[#e3e3e3] outline-none focus:border-indigo-500 dark:focus:border-[#8ab4f8] cursor-pointer"
+            className="w-full min-w-0 max-w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-xs font-bold text-slate-800 dark:text-[#e3e3e3] outline-none focus:border-indigo-500 dark:focus:border-[#8ab4f8] cursor-pointer truncate"
           >
             <option value="all">الكل</option>
             {pieceOptions.map((opt) => (
@@ -266,15 +266,15 @@ export const AdvancedFilterFunnelPanel: React.FC<AdvancedFilterFunnelPanelProps>
         </div>
 
         {/* Factory / Brand */}
-        <div className="space-y-1">
+        <div className="space-y-1 min-w-0">
           <label className="text-[11px] font-extrabold text-slate-600 dark:text-[#9aa0a6] flex items-center gap-1">
-            <Building2 className="w-3 h-3" />
+            <Building2 className="w-3 h-3 shrink-0" />
             <span>المصنع / البراند</span>
           </label>
           <select
             value={value.factoryId}
             onChange={(e) => onChange({ ...value, factoryId: e.target.value })}
-            className="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-xs font-bold text-slate-800 dark:text-[#e3e3e3] outline-none focus:border-indigo-500 dark:focus:border-[#8ab4f8] cursor-pointer"
+            className="w-full min-w-0 max-w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-xs font-bold text-slate-800 dark:text-[#e3e3e3] outline-none focus:border-indigo-500 dark:focus:border-[#8ab4f8] cursor-pointer truncate"
           >
             <option value="all">كل المصانع</option>
             {activeFactories.map((fac) => (
@@ -287,15 +287,15 @@ export const AdvancedFilterFunnelPanel: React.FC<AdvancedFilterFunnelPanelProps>
 
         {/* Model Type / Category */}
         {!hideModelType && (
-          <div className="space-y-1">
+          <div className="space-y-1 min-w-0">
             <label className="text-[11px] font-extrabold text-slate-600 dark:text-[#9aa0a6] flex items-center gap-1">
-              <Tag className="w-3 h-3" />
+              <Tag className="w-3 h-3 shrink-0" />
               <span>نوع الموديل / الفئة</span>
             </label>
             <select
               value={value.modelType}
               onChange={(e) => onChange({ ...value, modelType: e.target.value })}
-              className="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-xs font-bold text-slate-800 dark:text-[#e3e3e3] outline-none focus:border-indigo-500 dark:focus:border-[#8ab4f8] cursor-pointer"
+              className="w-full min-w-0 max-w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-xs font-bold text-slate-800 dark:text-[#e3e3e3] outline-none focus:border-indigo-500 dark:focus:border-[#8ab4f8] cursor-pointer truncate"
             >
               <option value="all">كل الأنواع</option>
               {mergedModelTypes.map((t) => (
@@ -308,10 +308,10 @@ export const AdvancedFilterFunnelPanel: React.FC<AdvancedFilterFunnelPanelProps>
         )}
 
         {/* Accessories Readiness Status */}
-        <div className="space-y-1">
+        <div className="space-y-1 min-w-0">
           <label className="text-[11px] font-extrabold text-slate-600 dark:text-[#9aa0a6] flex items-center gap-1">
-            <PackageCheck className="w-3 h-3" />
-            <span>حالة جاهزية الإكسسوارات</span>
+            <PackageCheck className="w-3 h-3 shrink-0" />
+            <span className="truncate">حالة جاهزية الإكسسوارات</span>
           </label>
           <select
             value={value.accessoriesReadiness}
@@ -321,7 +321,7 @@ export const AdvancedFilterFunnelPanel: React.FC<AdvancedFilterFunnelPanelProps>
                 accessoriesReadiness: e.target.value as AccessoriesReadinessFilterValue
               })
             }
-            className="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-xs font-bold text-slate-800 dark:text-[#e3e3e3] outline-none focus:border-indigo-500 dark:focus:border-[#8ab4f8] cursor-pointer"
+            className="w-full min-w-0 max-w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-xs font-bold text-slate-800 dark:text-[#e3e3e3] outline-none focus:border-indigo-500 dark:focus:border-[#8ab4f8] cursor-pointer truncate"
           >
             <option value="all">الكل</option>
             <option value="ready">إكسسوارات جاهزة للمكن</option>

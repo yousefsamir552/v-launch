@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { toLatinDigits } from '../utils/latinDigits';
 import { useApp } from '../context/AppContext';
 import { makeIdempotentRequestId } from '../context/appContextTypes';
@@ -12,12 +12,9 @@ import {
   AlertTriangle,
   ShoppingCart,
   MessageCircle,
-  ChevronDown,
-  ChevronUp,
   ChevronLeft,
   ChevronRight,
   Search,
-  Image as ImageIcon,
   Upload,
   FolderPlus,
   Trash2,
@@ -27,9 +24,22 @@ import {
   ClipboardList,
   CheckCircle2,
   Layers,
-  Scale
+  Scale,
+  Star,
+  ScrollText,
+  RefreshCw,
+  ArrowDownLeft,
+  ArrowUpRight
 } from 'lucide-react';
-import { AccessoryItem, AccessoryUnit, AccessoryUsageType, DesignModel, ModelAccessory, Supplier } from '../types';
+import {
+  AccessoryItem,
+  AccessoryTransaction,
+  AccessoryUnit,
+  AccessoryUsageType,
+  DesignModel,
+  ModelAccessory,
+  Supplier
+} from '../types';
 import {
   buildPrintDocumentHtml,
   escapeHtml,
@@ -44,6 +54,8 @@ import { SortBySelect, compareNatural, toTimestamp } from './SortBySelect';
 import { useModalBackHandler } from '../utils/mobileBackNav';
 import { ThumbImage, ZoomableImage } from './ZoomableImage';
 import { AccessoryCycleCountModal } from './AccessoryCycleCountModal';
+import { ViewModeToggle, usePersistedViewMode } from './ViewModeToggle';
+import { ExportPrintMenu, ExportPrintMenuItem } from './ExportPrintMenu';
 
 type AccSortKey = 'code_asc' | 'code_desc' | 'qty_desc' | 'qty_asc' | 'avail_desc' | 'avail_asc';
 type PermitSortKey = 'code_asc' | 'code_desc' | 'lines_desc' | 'lines_asc' | 'newest' | 'oldest';
@@ -109,11 +121,40 @@ export const AccessoriesWarehouseView: React.FC = () => {
     exportAccessoryTransactionsCsv,
     markAccessoryWithdrawn,
     formatSupplierWhatsappMessage,
-    globalSettings
+    globalSettings,
+    updateGlobalSettings,
+    canEditHeaderSettings,
+    canEditMessageTemplates
   } = useApp();
 
   const canEdit = hasPermission('warehouse', true) || hasPermission('accessories_warehouse', true);
   const canAccessoryCycleCount = canPerformAccessoryCycleCount();
+  const canToggleFavorites = canEditHeaderSettings() || canEditMessageTemplates();
+
+  // Persisted view mode: cards vs compact executive table
+  const [viewMode, setViewMode] = usePersistedViewMode('accessories_warehouse', 'cards');
+  const [savingFavId, setSavingFavId] = useState<string | null>(null);
+
+  const favoriteIdsSet = useMemo(
+    () => new Set<string>(globalSettings?.favorite_accessory_ids || []),
+    [globalSettings?.favorite_accessory_ids]
+  );
+
+  const handleToggleFavorite = async (accessoryId: string) => {
+    if (!canToggleFavorites || savingFavId) return;
+    const current = Array.isArray(globalSettings?.favorite_accessory_ids)
+      ? globalSettings.favorite_accessory_ids
+      : [];
+    const next = current.includes(accessoryId)
+      ? current.filter((id) => id !== accessoryId)
+      : [...current, accessoryId];
+    setSavingFavId(accessoryId);
+    try {
+      await updateGlobalSettings({ favorite_accessory_ids: next });
+    } finally {
+      setSavingFavId(null);
+    }
+  };
 
   // Filter & Search states
   const [selectedTypeId, setSelectedTypeId] = useState<string>('all');
@@ -137,7 +178,6 @@ export const AccessoriesWarehouseView: React.FC = () => {
   const [showTransactionModal, setShowTransactionModal] = useState<boolean>(false);
   const [showPrintInventoryModal, setShowPrintInventoryModal] = useState<boolean>(false);
   const [showPrintAlertsModal, setShowPrintAlertsModal] = useState<boolean>(false);
-  const [showHistoryModal, setShowHistoryModal] = useState<boolean>(false);
   const [showCycleCountModal, setShowCycleCountModal] = useState<boolean>(false);
   const [cycleCountTargetAccessoryId, setCycleCountTargetAccessoryId] = useState<string | null>(null);
 
@@ -146,15 +186,55 @@ export const AccessoriesWarehouseView: React.FC = () => {
     setShowCycleCountModal(true);
   };
 
-  // Accessory transaction history filters
+  // Accessory transaction ledger (3rd main tab) — full un-truncated hydration beyond /api/state/'s 300-row cap
   const [historyItemFilter, setHistoryItemFilter] = useState<string | null>(null);
   const [historySearch, setHistorySearch] = useState<string>('');
+  const [ledgerOpFilter, setLedgerOpFilter] = useState<'all' | 'add' | 'deduct'>('all');
+  const [fullLedgerRows, setFullLedgerRows] = useState<AccessoryTransaction[] | null>(null);
+  const [ledgerLoading, setLedgerLoading] = useState<boolean>(false);
+  const [ledgerHydrated, setLedgerHydrated] = useState<boolean>(false);
+  const [ledgerPage, setLedgerPage] = useState<number>(1);
+  const [ledgerShowAll, setLedgerShowAll] = useState<boolean>(false);
+  const LEDGER_PER_PAGE = 50;
 
   // Print alerts modal tab state
   const [modalAlertTab, setModalAlertTab] = useState<'all' | 'stock' | 'custom_model'>('all');
 
-  // Top-level tabs: inventory grid vs. model accessory issue permits (أذونات الصرف).
-  const [activeTab, setActiveTab] = useState<'inventory' | 'permits'>('inventory');
+  // Top-level tabs: inventory, model issue permits, and full movement ledger
+  const [activeTab, setActiveTab] = useState<'inventory' | 'permits' | 'ledger'>('inventory');
+
+  const fetchFullAccessoryLedger = useCallback(async () => {
+    setLedgerLoading(true);
+    try {
+      const rows = await api.getAccessoryTransactions();
+      if (Array.isArray(rows)) {
+        setFullLedgerRows(rows as AccessoryTransaction[]);
+      }
+      setLedgerHydrated(true);
+    } catch {
+      // Fall back gracefully to the 300-row slice already present in state
+    } finally {
+      setLedgerLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === 'ledger' && !ledgerHydrated && !ledgerLoading) {
+      void fetchFullAccessoryLedger();
+    }
+  }, [activeTab, ledgerHydrated, ledgerLoading, fetchFullAccessoryLedger]);
+
+  useEffect(() => {
+    setLedgerPage(1);
+  }, [historyItemFilter, historySearch, ledgerOpFilter]);
+
+  const openLedgerForItem = (accessoryId: string | null) => {
+    setHistoryItemFilter(accessoryId);
+    setHistorySearch('');
+    setLedgerOpFilter('all');
+    setActiveTab('ledger');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   const [permitSearch, setPermitSearch] = useState<string>('');
   const [permitStatusFilter, setPermitStatusFilter] = useState<'pending' | 'issued'>('pending');
   const [permitBusy, setPermitBusy] = useState<string | null>(null);
@@ -205,7 +285,6 @@ export const AccessoriesWarehouseView: React.FC = () => {
   useModalBackHandler(showTransactionModal, () => setShowTransactionModal(false));
   useModalBackHandler(showPrintInventoryModal, () => setShowPrintInventoryModal(false));
   useModalBackHandler(showPrintAlertsModal, () => setShowPrintAlertsModal(false));
-  useModalBackHandler(showHistoryModal, () => setShowHistoryModal(false));
   useModalBackHandler(Boolean(reorderItem), () => setReorderItem(null));
 
   // New Accessory Form state (dynamic minThreshold + optional price for authorized users)
@@ -362,21 +441,29 @@ export const AccessoriesWarehouseView: React.FC = () => {
   // Active (non-deleted) models used for linking model-specific accessories.
   const activeModels = useMemo(() => models.filter((m) => !m.is_deleted), [models]);
 
-  // Transaction history rows: filtered by the selected accessory + quick search, newest first.
-  const historyTransactions = accessoryTransactions
-    .filter((tx) => !historyItemFilter || tx.accessory_id === historyItemFilter)
-    .filter((tx) => {
-      const q = historySearch.trim().toLowerCase();
-      if (!q) return true;
-      return (
-        (tx.accessory_code || '').toLowerCase().includes(q) ||
-        (tx.accessory_name || '').toLowerCase().includes(q) ||
-        (tx.model_code_ref || '').toLowerCase().includes(q) ||
-        (tx.notes || '').toLowerCase().includes(q)
-      );
-    })
-    .slice()
-    .sort((a, b) => {
+  // Lookup maps for O(1) supplier resolution in table & ledger views
+  const accessoryById = useMemo(() => {
+    const map = new Map<string, AccessoryItem>();
+    for (const it of accessoryItems) map.set(it.id, it);
+    return map;
+  }, [accessoryItems]);
+
+  const supplierById = useMemo(() => {
+    const map = new Map<string, Supplier>();
+    for (const s of suppliers) map.set(s.id, s);
+    return map;
+  }, [suppliers]);
+
+  // Merge live state transactions with hydrated full-ledger rows (deduplicated by id)
+  const mergedLedgerTransactions = useMemo<AccessoryTransaction[]>(() => {
+    const byId = new Map<string, AccessoryTransaction>();
+    for (const tx of fullLedgerRows || []) {
+      byId.set(tx.id, tx);
+    }
+    for (const tx of accessoryTransactions) {
+      byId.set(tx.id, tx);
+    }
+    return Array.from(byId.values()).sort((a, b) => {
       const aTime = new Date(String(a.timestamp || '').replace(' ', 'T')).getTime();
       const bTime = new Date(String(b.timestamp || '').replace(' ', 'T')).getTime();
       if (!Number.isNaN(aTime) && !Number.isNaN(bTime) && aTime !== bTime) {
@@ -384,10 +471,89 @@ export const AccessoriesWarehouseView: React.FC = () => {
       }
       return String(b.timestamp || '').localeCompare(String(a.timestamp || ''));
     });
+  }, [accessoryTransactions, fullLedgerRows]);
+
+  // Transaction history rows: filtered by selected accessory, operation type, and search
+  const historyTransactions = useMemo(() => {
+    const q = toLatinDigits(historySearch).trim().toLowerCase();
+    return mergedLedgerTransactions.filter((tx) => {
+      if (historyItemFilter && tx.accessory_id !== historyItemFilter) return false;
+      if (ledgerOpFilter === 'add' && tx.operation !== 'add') return false;
+      if (ledgerOpFilter === 'deduct' && tx.operation === 'add') return false;
+      if (!q) return true;
+      const matchedItem = accessoryById.get(tx.accessory_id);
+      const supName = matchedItem?.supplier_id
+        ? supplierById.get(matchedItem.supplier_id)?.name || ''
+        : '';
+      return (
+        toLatinDigits(tx.accessory_code || '').toLowerCase().includes(q) ||
+        String(tx.accessory_name || '').toLowerCase().includes(q) ||
+        toLatinDigits(tx.model_code_ref || '').toLowerCase().includes(q) ||
+        String(tx.notes || '').toLowerCase().includes(q) ||
+        supName.toLowerCase().includes(q)
+      );
+    });
+  }, [mergedLedgerTransactions, historyItemFilter, ledgerOpFilter, historySearch, accessoryById, supplierById]);
+
+  const ledgerTotalPages = Math.max(1, Math.ceil(historyTransactions.length / LEDGER_PER_PAGE));
+  const safeLedgerPage = Math.min(ledgerPage, ledgerTotalPages);
+  const displayedLedgerRows = ledgerShowAll
+    ? historyTransactions
+    : historyTransactions.slice(
+        (safeLedgerPage - 1) * LEDGER_PER_PAGE,
+        safeLedgerPage * LEDGER_PER_PAGE
+      );
+  const ledgerRangeStart =
+    historyTransactions.length === 0
+      ? 0
+      : ledgerShowAll
+      ? 1
+      : (safeLedgerPage - 1) * LEDGER_PER_PAGE + 1;
+  const ledgerRangeEnd = ledgerShowAll
+    ? historyTransactions.length
+    : Math.min(safeLedgerPage * LEDGER_PER_PAGE, historyTransactions.length);
 
   const historyFilterItem = historyItemFilter
-    ? accessoryItems.find((item) => item.id === historyItemFilter)
+    ? accessoryById.get(historyItemFilter) || null
     : null;
+
+  const exportPrintMenuItems = useMemo<ExportPrintMenuItem[]>(
+    () => [
+      {
+        key: 'print-inventory',
+        label: 'طباعة تقرير الجرد',
+        sublabel: 'كشف A4 أفقي شامل للأرصدة',
+        group: 'print',
+        icon: <Printer className="w-4 h-4 text-indigo-600 dark:text-[#8ab4f8]" />,
+        onClick: () => setShowPrintInventoryModal(true)
+      },
+      {
+        key: 'print-alerts',
+        label: 'طباعة النواقص والطلبيات',
+        sublabel: `كشف المشتريات (${toLatinDigits(lowStockCount)} صنف)`,
+        group: 'print',
+        icon: <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />,
+        onClick: () => setShowPrintAlertsModal(true)
+      },
+      {
+        key: 'export-inventory',
+        label: 'تصدير Excel (جرد المخزن)',
+        sublabel: 'ملف CSV كامل بالأرصدة والوحدات',
+        group: 'export',
+        icon: <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
+        onClick: () => exportAccessoryInventoryCsv()
+      },
+      {
+        key: 'export-transactions',
+        label: 'تصدير Excel (سجل الحركات)',
+        sublabel: 'تصدير السجل الكامل غير المقتطع',
+        group: 'export',
+        icon: <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
+        onClick: () => exportAccessoryTransactionsCsv()
+      }
+    ],
+    [lowStockCount, exportAccessoryInventoryCsv, exportAccessoryTransactionsCsv]
+  );
 
   // ---------------------------------------------------------------------------
   // أذونات صرف إكسسوارات الموديلات (Model Issue Permits)
@@ -1128,48 +1294,69 @@ export const AccessoriesWarehouseView: React.FC = () => {
 
   return (
     <div className="space-y-6 min-w-0 overflow-x-hidden">
-      {/* Top Tabs: Inventory grid vs. Model Issue Permits (أذونات صرف الموديلات) */}
-      <div className="flex items-center gap-2 bg-white dark:bg-[#1e1f20] rounded-2xl p-1.5 border border-slate-200/80 dark:border-[#3c4043] shadow-xs w-full sm:w-fit">
+      {/* Top Tabs: Inventory, Model Issue Permits, and Full Movement Ledger */}
+      <div className="flex flex-wrap items-center gap-1.5 bg-white dark:bg-[#1e1f20] rounded-2xl p-1.5 border border-slate-200/80 dark:border-[#3c4043] shadow-xs w-full sm:w-fit max-w-full">
         <button
           type="button"
           onClick={() => setActiveTab('inventory')}
-          className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
+          className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap ${
             activeTab === 'inventory'
               ? 'bg-indigo-600 text-white shadow-xs'
               : 'text-slate-600 dark:text-[#c4c7c5] hover:bg-slate-100 dark:hover:bg-[#28292c]'
           }`}
         >
-          <Layers className="w-4 h-4" />
-          <span>جرد المخزن</span>
+          <Layers className="w-4 h-4 shrink-0" />
+          <span>المخزون الحالي</span>
           <span
-            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold font-mono tabular-nums ${
               activeTab === 'inventory'
                 ? 'bg-white/20 text-white'
                 : 'bg-slate-200 dark:bg-[#323438] text-slate-700 dark:text-[#e3e3e3]'
             }`}
           >
-            {totalItemsCount}
+            {toLatinDigits(totalItemsCount)}
           </span>
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('permits')}
-          className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
+          className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap ${
             activeTab === 'permits'
               ? 'bg-indigo-600 text-white shadow-xs'
               : 'text-slate-600 dark:text-[#c4c7c5] hover:bg-slate-100 dark:hover:bg-[#28292c]'
           }`}
         >
-          <ClipboardList className="w-4 h-4" />
-          <span>إذونات صرف الموديل</span>
+          <ClipboardList className="w-4 h-4 shrink-0" />
+          <span>أذونات صرف الموديلات</span>
           <span
-            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold font-mono tabular-nums ${
               activeTab === 'permits'
                 ? 'bg-white/20 text-white'
                 : 'bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300'
             }`}
           >
-            {pendingPermitsCount}
+            {toLatinDigits(pendingPermitsCount)}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('ledger')}
+          className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap ${
+            activeTab === 'ledger'
+              ? 'bg-indigo-600 text-white shadow-xs'
+              : 'text-slate-600 dark:text-[#c4c7c5] hover:bg-slate-100 dark:hover:bg-[#28292c]'
+          }`}
+        >
+          <ScrollText className="w-4 h-4 shrink-0" />
+          <span>سجل الحركات</span>
+          <span
+            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold font-mono tabular-nums ${
+              activeTab === 'ledger'
+                ? 'bg-white/20 text-white'
+                : 'bg-slate-200 dark:bg-[#323438] text-slate-700 dark:text-[#e3e3e3]'
+            }`}
+          >
+            {toLatinDigits(mergedLedgerTransactions.length)}
           </span>
         </button>
       </div>
@@ -1177,16 +1364,16 @@ export const AccessoriesWarehouseView: React.FC = () => {
       {activeTab === 'inventory' && (
         <>
       {/* Top Header & Overview Stats */}
-      <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-6 border border-slate-200/80 dark:border-[#3c4043] shadow-xs">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-5 sm:p-6 border border-slate-200/80 dark:border-[#3c4043] shadow-xs min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
-            <div className="flex items-center gap-2.5">
-              <span className="p-2 bg-pink-100 dark:bg-pink-950/50 text-pink-700 dark:text-pink-300 rounded-2xl">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="p-2 bg-pink-100 dark:bg-pink-950/50 text-pink-700 dark:text-pink-300 rounded-2xl shrink-0">
                 <Sparkles className="w-5 h-5" />
               </span>
               <h2 className="text-xl font-black text-slate-900 dark:text-[#e3e3e3]">مخزن الإكسسوارات والمستلزمات</h2>
-              <span className="text-xs font-bold px-2.5 py-0.5 bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] rounded-full border border-slate-200 dark:border-[#3c4043]">
-                {totalItemsCount} صنف مسجل
+              <span className="text-xs font-bold px-2.5 py-0.5 bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] rounded-full border border-slate-200 dark:border-[#3c4043] font-mono tabular-nums">
+                {toLatinDigits(totalItemsCount)} صنف مسجل
               </span>
             </div>
             <p className="text-sm text-slate-500 dark:text-[#9aa0a6] mt-1">
@@ -1194,109 +1381,48 @@ export const AccessoriesWarehouseView: React.FC = () => {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setHistoryItemFilter(null);
-                setHistorySearch('');
-                setShowHistoryModal(true);
-              }}
-              className="flex items-center gap-1.5 px-4 py-2 bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold rounded-full transition cursor-pointer"
-              title="عرض سجل جميع حركات الإكسسوارات (توريد وصرف)"
-            >
-              <span>📜 سجل حركات الإكسسوارات</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowPrintInventoryModal(true)}
-              className="flex items-center gap-1.5 px-4 py-2 bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] text-xs font-bold rounded-full shadow-xs transition cursor-pointer"
-              title="طباعة كشف جرد مفصل لمخزن الإكسسوارات"
-            >
-              <Printer className="w-4 h-4" />
-              <span>🖨️ طباعة تقرير الجرد</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowPrintAlertsModal(true)}
-              className="flex items-center gap-1.5 px-4 py-2 bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] text-xs font-bold rounded-full shadow-xs transition cursor-pointer"
-              title="طباعة ورقة النواقص مفصلة للمشتريات"
-            >
-              <FileSpreadsheet className="w-4 h-4" />
-              <span>📋 طباعة ورقة النواقص</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={exportAccessoryInventoryCsv}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] text-xs font-bold rounded-full transition shadow-xs cursor-pointer"
-              title="تصدير شيت إكسيل"
-            >
-              <FileSpreadsheet className="w-4 h-4" />
-              <span>📊 تصدير Excel (الجرد)</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={exportAccessoryTransactionsCsv}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] text-xs font-bold rounded-full transition shadow-xs cursor-pointer"
-              title="تصدير حركات الإكسسوارات"
-            >
-              <FileSpreadsheet className="w-4 h-4" />
-              <span>📊 تصدير Excel (الحركات)</span>
-            </button>
+          {/* Clean Top Header Actions (Max 3 Controls) */}
+          <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
+            <ExportPrintMenu items={exportPrintMenuItems} size="sm" />
 
             {canAccessoryCycleCount && (
               <button
                 type="button"
                 onClick={() => openCycleCountModal(null)}
-                className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-full shadow-sm transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white dark:bg-[#1e1f20] hover:bg-emerald-50 dark:hover:bg-[#28292c] text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-700/60 text-xs font-extrabold rounded-xl shadow-xs transition cursor-pointer whitespace-nowrap"
                 title="الجرد الفعلي الدوري وتسوية أرصدة مخزن الإكسسوارات"
               >
-                <Scale className="w-4 h-4" />
-                <span>الجرد الفعلي للإكسسوارات</span>
+                <Scale className="w-4 h-4 shrink-0" />
+                <span>⚖️ الجرد الفعلي</span>
               </button>
             )}
 
             {canEdit && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setShowAddTypeModal(true)}
-                  className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold rounded-full transition cursor-pointer"
-                >
-                  <FolderPlus className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                  <span>إضافة تصنيف</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowAddModal(true)}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-full shadow-xs transition cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>+ إضافة إكسسوار</span>
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => setShowAddModal(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold rounded-xl shadow-xs transition cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                <span>إضافة إكسسوار</span>
+              </button>
             )}
           </div>
         </div>
 
-        {/* Filter & Search Bar */}
-        <div className="mt-6 pt-5 border-t border-slate-100 dark:border-[#3c4043] flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 overflow-x-auto w-full sm:w-auto pb-1 sm:pb-0">
+        {/* Category Filter Pills Strip + Relocated "+ تصنيف جديد" Chip */}
+        <div className="mt-5 pt-4 border-t border-slate-100 dark:border-[#3c4043] space-y-3 min-w-0">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 max-w-full">
             <button
               type="button"
               onClick={() => setSelectedTypeId('all')}
-              className={`px-3 py-1.5 rounded-full text-xs font-bold transition shrink-0 cursor-pointer ${
+              className={`px-3 py-1.5 rounded-full text-xs font-bold transition shrink-0 cursor-pointer tabular-nums ${
                 selectedTypeId === 'all'
                   ? 'bg-indigo-600 text-white'
                   : 'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-200 dark:hover:bg-[#323438]'
               }`}
             >
-              الكل ({accessoryItems.length})
+              الكل ({toLatinDigits(accessoryItems.length)})
             </button>
             {accessoryTypes.map((t) => {
               const count = accessoryItems.filter((i) => i.type_id === t.id).length;
@@ -1305,30 +1431,53 @@ export const AccessoriesWarehouseView: React.FC = () => {
                   key={t.id}
                   type="button"
                   onClick={() => setSelectedTypeId(t.id)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition shrink-0 cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition shrink-0 cursor-pointer tabular-nums ${
                     selectedTypeId === t.id
                       ? 'bg-indigo-600 text-white'
                       : 'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-200 dark:hover:bg-[#323438]'
                   }`}
                 >
-                  {t.name} ({count})
+                  {t.name} ({toLatinDigits(count)})
                 </button>
               );
             })}
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => setShowAddTypeModal(true)}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-extrabold transition shrink-0 cursor-pointer border border-dashed border-indigo-300 dark:border-[#8ab4f8]/50 bg-indigo-50/70 dark:bg-[#28292c] text-indigo-700 dark:text-[#8ab4f8] hover:bg-indigo-100 dark:hover:bg-[#323438]"
+                title="إضافة تصنيف إكسسوارات جديد"
+              >
+                <FolderPlus className="w-3.5 h-3.5 shrink-0" />
+                <span>+ تصنيف جديد</span>
+              </button>
+            )}
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
+          {/* Search, Filters & View Mode Switcher Row */}
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <div className="relative flex-1 min-w-0 sm:min-w-[200px]">
+              <Search className="w-4 h-4 text-slate-400 dark:text-[#9aa0a6] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="بحث بالاسم، الكود، أو الموديل..."
+                className="w-full min-w-0 ps-9 pe-3 py-2 bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] rounded-xl text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#9aa0a6]"
+              />
+            </div>
+
             <button
               type="button"
               onClick={() => setShowLowStockOnly((prev) => !prev)}
-              className={`px-3 py-1.5 rounded-full text-xs font-black transition shrink-0 border cursor-pointer ${
+              className={`px-3 py-2 rounded-xl text-xs font-black transition shrink-0 border cursor-pointer whitespace-nowrap tabular-nums ${
                 showLowStockOnly
                   ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
-                  : 'bg-white dark:bg-[#1e1f20] text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-800/60 hover:bg-amber-50 dark:hover:bg-amber-950/50'
+                  : 'bg-white dark:bg-[#28292c] text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-800/60 hover:bg-amber-50 dark:hover:bg-amber-950/50'
               }`}
               title="عرض الأصناف التي وصلت إلى حد التنبيه أو أقل فقط"
             >
-              ⚠️ النواقص فقط ({lowStockCount})
+              ⚠️ النواقص فقط ({toLatinDigits(lowStockCount)})
             </button>
 
             <button
@@ -1337,7 +1486,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                 setShowAllItems((prev) => !prev);
                 setCurrentPage(1);
               }}
-              className={`px-3 py-1.5 rounded-full text-xs font-black transition shrink-0 border cursor-pointer ${
+              className={`px-3 py-2 rounded-xl text-xs font-black transition shrink-0 border cursor-pointer whitespace-nowrap ${
                 showAllItems
                   ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                   : 'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border-slate-200 dark:border-[#3c4043] hover:bg-slate-200 dark:hover:bg-[#323438]'
@@ -1348,25 +1497,17 @@ export const AccessoriesWarehouseView: React.FC = () => {
                   : 'عرض جميع الإكسسوارات في صفحة واحدة مستمرة بدون تقسيم'
               }
             >
-              {showAllItems ? 'تفعيل الصفحات' : 'عرض الكل (بدون صفحات)'}
+              {showAllItems ? 'تفعيل الصفحات' : 'عرض الكل'}
             </button>
 
             <SortBySelect
               value={accSortBy}
               onChange={(v) => setAccSortBy(v as AccSortKey)}
               options={ACC_SORT_OPTIONS}
+              compact
             />
 
-            <div className="relative w-full sm:w-64">
-              <Search className="w-4 h-4 text-slate-400 absolute start-3 top-2.5" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="بحث بالاسم، الكود، أو الموديل..."
-                className="w-full ps-9 pe-3 py-1.5 bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] rounded-full text-xs focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-[#e3e3e3]"
-              />
-            </div>
+            <ViewModeToggle value={viewMode} onChange={setViewMode} size="sm" />
           </div>
         </div>
       </div>
@@ -1393,10 +1534,18 @@ export const AccessoriesWarehouseView: React.FC = () => {
         </div>
       )}
 
-      {/* Main Accessories Grid */}
+      {/* Main Accessories Display: Cards Grid OR Executive Compact Table */}
+      {displayedAccessories.length === 0 ? (
+        <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-dashed border-slate-300 dark:border-[#3c4043] p-12 text-center">
+          <Sparkles className="w-10 h-10 text-slate-300 dark:text-[#9aa0a6] mx-auto mb-2" />
+          <p className="text-sm font-black text-slate-800 dark:text-[#e3e3e3]">
+            لا توجد إكسسوارات مطابقة للبحث أو التصنيف الحالي.
+          </p>
+        </div>
+      ) : viewMode === 'cards' ? (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
         {displayedAccessories.map((item) => {
-          const supplier = suppliers.find((s) => s.id === item.supplier_id);
+          const supplier = supplierById.get(item.supplier_id || '');
           const available = Number((item.quantity - item.reserved_quantity).toFixed(3));
           const isCustom = item.usage_type === 'custom_model';
           const isCarryover = item.usage_type === 'carryover';
@@ -1407,6 +1556,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
               ? !item.withdrawn_for_model &&
                 (item.target_quantity ?? threshold) > (item.delivered_quantity ?? item.quantity)
               : threshold > 0 && available < threshold);
+          const isFav = favoriteIdsSet.has(item.id);
 
           return (
             <div
@@ -1429,14 +1579,19 @@ export const AccessoriesWarehouseView: React.FC = () => {
                   {/* Top Badges */}
                   <div className="absolute top-2 start-2 flex flex-col gap-1 items-start">
                     <span className="px-2 py-0.5 text-[10px] font-black bg-slate-100 dark:bg-[#28292c] text-slate-800 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] rounded-md font-mono shadow-2xs">
-                      {item.code}
+                      {toLatinDigits(item.code)}
                     </span>
                     <span className="px-2 py-0.5 text-[10px] font-bold bg-pink-600/90 text-white rounded-md">
                       {item.type_name}
                     </span>
                     {isCustom && (
                       <span className="px-2 py-0.5 text-[10px] font-black bg-amber-500 text-white rounded-md shadow-2xs">
-                        خاص بموديل {item.custom_model_code}
+                        خاص بموديل {toLatinDigits(item.custom_model_code)}
+                      </span>
+                    )}
+                    {isCustom && item.withdrawn_for_model && (
+                      <span className="px-2 py-0.5 text-[10px] font-black bg-emerald-600 text-white rounded-md shadow-2xs">
+                        ✓ تم السحب للموديل
                       </span>
                     )}
                     {isCarryover && (
@@ -1446,49 +1601,68 @@ export const AccessoriesWarehouseView: React.FC = () => {
                     )}
                   </div>
 
-                  {(canAccessoryCycleCount || canEdit) && (
-                    <div className="absolute top-2 end-2 flex items-center gap-1">
-                      {canAccessoryCycleCount && (
+                  <div className="absolute top-2 end-2 flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={!canToggleFavorites || savingFavId === item.id}
+                      onClick={() => handleToggleFavorite(item.id)}
+                      className={`p-1.5 rounded-lg border shadow-xs transition ${
+                        isFav
+                          ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-500'
+                          : 'bg-white/95 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-400 dark:text-[#9aa0a6] hover:text-amber-500'
+                      } ${canToggleFavorites ? 'cursor-pointer' : 'cursor-default opacity-70'}`}
+                      title={
+                        canToggleFavorites
+                          ? isFav
+                            ? 'إزالة من الإكسسوارات المفضلة السريعة'
+                            : 'إضافة إلى الإكسسوارات المفضلة السريعة'
+                          : isFav
+                          ? 'إكسسوار مفضل'
+                          : 'المفضلة (تتطلب صلاحية الإعدادات)'
+                      }
+                    >
+                      <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-amber-400 text-amber-500' : ''}`} />
+                    </button>
+                    {canAccessoryCycleCount && (
+                      <button
+                        type="button"
+                        onClick={() => openCycleCountModal(item.id)}
+                        className="p-1.5 bg-white/95 dark:bg-[#28292c] hover:bg-emerald-50 dark:hover:bg-[#323438] text-emerald-700 dark:text-emerald-400 border border-slate-200 dark:border-[#3c4043] rounded-lg shadow-xs transition cursor-pointer"
+                        title="جرد فعلي لهذا الصنف"
+                        aria-label={`جرد فعلي للصنف ${item.code || item.name}`}
+                      >
+                        <Scale className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {canEdit && (
+                      <>
                         <button
                           type="button"
-                          onClick={() => openCycleCountModal(item.id)}
-                          className="p-1.5 bg-white/95 dark:bg-[#28292c] hover:bg-emerald-50 dark:hover:bg-[#323438] text-emerald-700 dark:text-emerald-400 border border-slate-200 dark:border-[#3c4043] rounded-lg shadow-xs transition cursor-pointer"
-                          title="جرد فعلي لهذا الصنف"
-                          aria-label={`جرد فعلي للصنف ${item.code || item.name}`}
+                          onClick={() => handleOpenEdit(item)}
+                          className="p-1.5 bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] rounded-lg shadow-xs transition cursor-pointer"
+                          title="تعديل بيانات وحد التنبيه للصنف"
                         >
-                          <Scale className="w-3.5 h-3.5" />
+                          <Pencil className="w-3.5 h-3.5" />
                         </button>
-                      )}
-                      {canEdit && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEdit(item)}
-                            className="p-1.5 bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] rounded-lg shadow-xs transition cursor-pointer"
-                            title="تعديل بيانات وحد التنبيه للصنف"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (
-                                window.confirm(
-                                  `هل أنت متأكد من حذف الإكسسوار "${item.name}" (${item.code}) نهائياً من المخزن؟`
-                                )
-                              ) {
-                                deleteAccessoryItem(item.id);
-                              }
-                            }}
-                            className="p-1.5 bg-rose-600/90 text-white rounded-lg shadow-xs hover:bg-rose-700 transition cursor-pointer"
-                            title="حذف الصنف"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                `هل أنت متأكد من حذف الإكسسوار "${item.name}" (${item.code}) نهائياً من المخزن؟`
+                              )
+                            ) {
+                              deleteAccessoryItem(item.id);
+                            }
+                          }}
+                          className="p-1.5 bg-rose-600/90 text-white rounded-lg shadow-xs hover:bg-rose-700 transition cursor-pointer"
+                          title="حذف الصنف"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
 
                 <div className="p-4 space-y-2">
@@ -1499,21 +1673,21 @@ export const AccessoriesWarehouseView: React.FC = () => {
                   <div className="flex items-center justify-between text-xs text-slate-500 dark:text-[#9aa0a6]">
                     <span className="truncate">{supplier?.name || 'مورد عام'}</span>
                     {supplier?.phone && (
-                      <span className="font-mono text-[11px] text-slate-600 dark:text-[#c4c7c5]">{supplier.phone}</span>
+                      <span className="font-mono text-[11px] text-slate-600 dark:text-[#c4c7c5]">{toLatinDigits(supplier.phone)}</span>
                     )}
                   </div>
 
                   <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-[#28292c]/80 border border-slate-100 dark:border-[#3c4043] space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <div>
-                        <span className="text-[10px] text-slate-400 block">المتاح للتصميم:</span>
+                        <span className="text-[10px] text-slate-400 dark:text-[#9aa0a6] block">المتاح للتصميم:</span>
                         <strong className={`text-base font-black font-mono ${isLow ? 'text-amber-600 dark:text-amber-400' : 'text-slate-900 dark:text-[#e3e3e3]'}`}>
                           {formatAccQty(available)} {item.unit}
                         </strong>
                       </div>
 
                       <div className="text-end">
-                        <span className="text-[10px] text-slate-400 block">
+                        <span className="text-[10px] text-slate-400 dark:text-[#9aa0a6] block">
                           {isCustom ? 'الكمية المستهدفة:' : 'حد التنبيه:'}
                         </span>
                         <div className="flex items-center gap-1 justify-end">
@@ -1528,7 +1702,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => handleOpenEdit(item)}
-                              className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 p-0.5 rounded cursor-pointer"
+                              className="text-blue-600 dark:text-[#8ab4f8] hover:text-blue-800 dark:hover:text-blue-300 p-0.5 rounded cursor-pointer"
                               title="تعديل حد التنبيه"
                             >
                               <Pencil className="w-3 h-3" />
@@ -1554,22 +1728,33 @@ export const AccessoriesWarehouseView: React.FC = () => {
                     <div className="p-2.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-[11px] font-bold text-emerald-900 dark:text-emerald-200 space-y-1">
                       <div className="flex items-center justify-between gap-2">
                         <span>سعر الوحدة:</span>
-                        <strong className="font-black">
-                          {Number(item.price_per_unit || 0).toLocaleString('en-US')} ج.م
+                        <strong className="font-black font-mono">
+                          {Number(item.price_per_unit || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج.م
                         </strong>
                       </div>
                       <div className="flex items-center justify-between gap-2">
                         <span>إجمالي قيمة الرصيد:</span>
-                        <strong className="font-black">
+                        <strong className="font-black font-mono">
                           {Number(
                             (
                               Number(item.price_per_unit || 0) * Number(item.quantity || 0)
                             ).toFixed(2)
-                          ).toLocaleString('en-US')}{' '}
+                          ).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
                           ج.م
                         </strong>
                       </div>
                     </div>
+                  )}
+
+                  {isCustom && !item.withdrawn_for_model && canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => markAccessoryWithdrawn(item.id)}
+                      className="w-full py-1.5 px-2.5 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 text-[11px] font-black rounded-xl transition flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>تأكيد تم السحب للموديل</span>
+                    </button>
                   )}
                 </div>
               </div>
@@ -1596,13 +1781,9 @@ export const AccessoriesWarehouseView: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => {
-                    setHistoryItemFilter(item.id);
-                    setHistorySearch('');
-                    setShowHistoryModal(true);
-                  }}
-                  className="py-2 px-2 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 text-xs font-bold rounded-xl transition flex items-center justify-center gap-1 cursor-pointer"
-                  title="عرض سجل حركات هذا الصنف فقط"
+                  onClick={() => openLedgerForItem(item.id)}
+                  className="py-2 px-2 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 text-indigo-800 dark:text-[#8ab4f8] border border-indigo-200 dark:border-indigo-800/60 text-xs font-bold rounded-xl transition flex items-center justify-center gap-1 cursor-pointer"
+                  title="عرض سجل حركات هذا الصنف في تبويب سجل الحركات"
                 >
                   <span>📜 الحركات</span>
                 </button>
@@ -1611,6 +1792,308 @@ export const AccessoriesWarehouseView: React.FC = () => {
           );
         })}
       </div>
+      ) : (
+      /* Compact Executive Table View — 100% Action Parity */
+      <div className="bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl overflow-hidden shadow-xs">
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-start border-collapse">
+            <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] border-b border-slate-200 dark:border-[#3c4043]">
+              <tr>
+                <th className="py-3 px-2.5 text-center w-10">⭐</th>
+                <th className="py-3 px-2.5 text-center w-12">الصورة</th>
+                <th className="py-3 px-3 text-start whitespace-nowrap">الكود</th>
+                <th className="py-3 px-3 text-start min-w-[180px]">اسم الصنف</th>
+                <th className="py-3 px-3 text-start whitespace-nowrap">التصنيف</th>
+                <th className="py-3 px-3 text-center whitespace-nowrap">الرصيد الفعلي</th>
+                <th className="py-3 px-3 text-center whitespace-nowrap">المحجوز</th>
+                <th className="py-3 px-3 text-center whitespace-nowrap">المتاح</th>
+                <th className="py-3 px-3 text-center whitespace-nowrap">حد الأمان / الحالة</th>
+                {canViewAccessoryPrices() && (
+                  <>
+                    <th className="py-3 px-3 text-center whitespace-nowrap">سعر الوحدة</th>
+                    <th className="py-3 px-3 text-center whitespace-nowrap">إجمالي القيمة</th>
+                  </>
+                )}
+                <th className="py-3 px-3 text-center whitespace-nowrap">الإجراءات</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]">
+              {displayedAccessories.map((item) => {
+                const supplier = supplierById.get(item.supplier_id || '');
+                const available = Number((item.quantity - item.reserved_quantity).toFixed(3));
+                const isCustom = item.usage_type === 'custom_model';
+                const isCarryover = item.usage_type === 'carryover';
+                const threshold = Number(item.min_threshold ?? 0);
+                const deficit = isCarryover
+                  ? 0
+                  : isCustom
+                  ? item.withdrawn_for_model
+                    ? 0
+                    : Math.max(0, (item.target_quantity ?? threshold) - (item.delivered_quantity ?? item.quantity))
+                  : threshold > 0
+                  ? Math.max(0, Number((threshold - available).toFixed(3)))
+                  : 0;
+                const isLow = deficit > 0;
+                const isFav = favoriteIdsSet.has(item.id);
+                const unitPrice = Number(item.price_per_unit || 0);
+                const totalValue = Number((unitPrice * Number(item.quantity || 0)).toFixed(2));
+
+                return (
+                  <tr
+                    key={item.id}
+                    className={`transition hover:bg-slate-50/90 dark:hover:bg-[#28292c]/70 ${
+                      isLow ? 'bg-amber-50/30 dark:bg-amber-950/15' : ''
+                    }`}
+                  >
+                    {/* Favorite Star */}
+                    <td className="py-2.5 px-2.5 text-center">
+                      <button
+                        type="button"
+                        disabled={!canToggleFavorites || savingFavId === item.id}
+                        onClick={() => handleToggleFavorite(item.id)}
+                        className={`p-1 rounded-lg transition ${
+                          canToggleFavorites ? 'cursor-pointer hover:bg-slate-100 dark:hover:bg-[#323438]' : 'cursor-default opacity-60'
+                        }`}
+                        title={
+                          canToggleFavorites
+                            ? isFav
+                              ? 'إزالة من المفضلة'
+                              : 'إضافة إلى المفضلة'
+                            : isFav
+                            ? 'مفضل'
+                            : 'المفضلة (تتطلب صلاحية الإعدادات)'
+                        }
+                      >
+                        <Star
+                          className={`w-4 h-4 ${
+                            isFav
+                              ? 'fill-amber-400 text-amber-500'
+                              : 'text-slate-300 dark:text-[#5f6368]'
+                          }`}
+                        />
+                      </button>
+                    </td>
+
+                    {/* 36x36 Lazy Zoomable Thumbnail */}
+                    <td className="py-2.5 px-2.5 text-center">
+                      <div className="w-9 h-9 rounded-lg overflow-hidden bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] mx-auto shrink-0">
+                        <ZoomableImage
+                          src={item.image}
+                          thumbSrc={item.image_thumb}
+                          alt={item.name}
+                          downloadName={`${item.code || item.name}.jpg`}
+                          placeholderVariant="accessory"
+                          className="w-9 h-9 object-contain bg-white dark:bg-[#1e1f20] p-0.5"
+                        />
+                      </div>
+                    </td>
+
+                    {/* Monospace Code */}
+                    <td className="py-2.5 px-3 whitespace-nowrap">
+                      <span className="font-mono font-black text-slate-900 dark:text-[#e3e3e3] bg-slate-100 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] px-2 py-0.5 rounded-md">
+                        {toLatinDigits(item.code)}
+                      </span>
+                    </td>
+
+                    {/* Name + usage_type Badge + Supplier */}
+                    <td className="py-2.5 px-3">
+                      <div className="flex flex-col gap-1 min-w-0">
+                        <span className="font-extrabold text-slate-900 dark:text-[#e3e3e3] leading-snug">
+                          {item.name}
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {isCustom ? (
+                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
+                              خاص بموديل {toLatinDigits(item.custom_model_code)}
+                            </span>
+                          ) : isCarryover ? (
+                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-slate-200 dark:bg-[#323438] text-slate-700 dark:text-[#c4c7c5]">
+                              رصيد مرحّل
+                            </span>
+                          ) : (
+                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-[#8ab4f8] border border-blue-200/80 dark:border-blue-800/50">
+                              مستمر
+                            </span>
+                          )}
+                          <span className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6] truncate">
+                            {supplier?.name || 'مورد عام'}
+                          </span>
+                        </div>
+                      </div>
+                    </td>
+
+                    {/* Category */}
+                    <td className="py-2.5 px-3 whitespace-nowrap">
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-pink-50 dark:bg-pink-950/40 text-pink-700 dark:text-pink-300 border border-pink-200 dark:border-pink-800/50">
+                        {item.type_name}
+                      </span>
+                    </td>
+
+                    {/* Physical Stock */}
+                    <td className="py-2.5 px-3 text-center whitespace-nowrap font-mono font-black text-slate-900 dark:text-[#e3e3e3] tabular-nums">
+                      {formatAccQty(item.quantity)}{' '}
+                      <span className="text-[10px] font-sans font-bold text-slate-500 dark:text-[#9aa0a6]">
+                        {item.unit}
+                      </span>
+                    </td>
+
+                    {/* Reserved */}
+                    <td className="py-2.5 px-3 text-center whitespace-nowrap font-mono font-bold text-pink-700 dark:text-pink-300 tabular-nums">
+                      {formatAccQty(item.reserved_quantity)}
+                    </td>
+
+                    {/* Available */}
+                    <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-lg font-mono font-black tabular-nums ${
+                          isLow || available <= 0
+                            ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60'
+                            : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60'
+                        }`}
+                      >
+                        {formatAccQty(available)}
+                      </span>
+                    </td>
+
+                    {/* Safety Threshold / Status */}
+                    <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                      <div className="flex flex-col items-center gap-0.5">
+                        {isCustom && item.withdrawn_for_model ? (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
+                            ✓ تم السحب للموديل
+                          </span>
+                        ) : isLow ? (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800/60 tabular-nums">
+                            ⚠️ نقص ({formatAccQty(deficit)})
+                          </span>
+                        ) : (
+                          <span className="font-mono text-[11px] font-bold text-slate-600 dark:text-[#c4c7c5] tabular-nums">
+                            {isCustom
+                              ? `هدف: ${formatAccQty(item.target_quantity ?? threshold)}`
+                              : isCarryover || threshold <= 0
+                              ? 'ملغي (0)'
+                              : formatAccQty(threshold)}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+
+                    {/* Optional Prices */}
+                    {canViewAccessoryPrices() && (
+                      <>
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap font-mono font-bold text-slate-800 dark:text-[#e3e3e3] tabular-nums">
+                          {unitPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج.م
+                        </td>
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap font-mono font-black text-emerald-700 dark:text-emerald-300 tabular-nums">
+                          {totalValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج.م
+                        </td>
+                      </>
+                    )}
+
+                    {/* Actions */}
+                    <td className="py-2.5 px-3 whitespace-nowrap">
+                      <div className="flex items-center justify-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenTransaction(item, 'add')}
+                          className="px-2 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 text-[11px] font-black transition cursor-pointer"
+                          title="تسجيل وارد / إضافة للرصيد"
+                        >
+                          + وارد
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenTransaction(item, 'deduct')}
+                          className="px-2 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-[11px] font-black transition cursor-pointer"
+                          title="تسجيل صرف / خصم من الرصيد"
+                        >
+                          - صرف
+                        </button>
+                        {canAccessoryCycleCount && (
+                          <button
+                            type="button"
+                            onClick={() => openCycleCountModal(item.id)}
+                            className="p-1.5 rounded-lg bg-white dark:bg-[#28292c] hover:bg-emerald-50 dark:hover:bg-[#323438] text-emerald-700 dark:text-emerald-400 border border-slate-200 dark:border-[#3c4043] transition cursor-pointer"
+                            title="جرد فعلي لهذا الصنف"
+                          >
+                            <Scale className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {isCustom && !item.withdrawn_for_model && canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => markAccessoryWithdrawn(item.id)}
+                            className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black transition cursor-pointer"
+                            title="تأكيد تم السحب للموديل"
+                          >
+                            تم السحب
+                          </button>
+                        )}
+                        {canSendWhatsApp() ? (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenReorder(item, deficit > 0 ? deficit : undefined)}
+                            className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition cursor-pointer"
+                            title="طلب توريد / إرسال واتساب للمورد"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenReorder(item, deficit > 0 ? deficit : undefined)}
+                            className="p-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white transition cursor-pointer"
+                            title="طلب توريد"
+                          >
+                            <ShoppingCart className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => openLedgerForItem(item.id)}
+                          className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 text-indigo-700 dark:text-[#8ab4f8] border border-indigo-200 dark:border-indigo-800/60 transition cursor-pointer"
+                          title="سجل حركات هذا الصنف"
+                        >
+                          <ScrollText className="w-3.5 h-3.5" />
+                        </button>
+                        {canEdit && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEdit(item)}
+                              className="p-1.5 rounded-lg bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] transition cursor-pointer"
+                              title="تعديل"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    `هل أنت متأكد من حذف الإكسسوار "${item.name}" (${item.code}) نهائياً من المخزن؟`
+                                  )
+                                ) {
+                                  deleteAccessoryItem(item.id);
+                                }
+                              }}
+                              className="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white border border-rose-200 dark:border-rose-800/60 transition cursor-pointer"
+                              title="حذف"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      )}
 
       {/* Pagination Controls */}
       {!showAllItems && totalPages > 1 && (
@@ -1956,6 +2439,287 @@ export const AccessoriesWarehouseView: React.FC = () => {
                   </div>
                 );
               })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Movement Ledger Tab (سجل الحركات — Full Un-Truncated Ledger) */}
+      {activeTab === 'ledger' && (
+        <div className="space-y-4 min-w-0">
+          <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-5 border border-slate-200/80 dark:border-[#3c4043] shadow-xs space-y-4 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="p-2 bg-indigo-100 dark:bg-[#28292c] text-indigo-700 dark:text-[#8ab4f8] rounded-2xl shrink-0">
+                    <ScrollText className="w-5 h-5" />
+                  </span>
+                  <h2 className="text-lg font-black text-slate-900 dark:text-[#e3e3e3]">
+                    سجل حركات مخزن الإكسسوارات
+                  </h2>
+                  <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] font-mono tabular-nums">
+                    {toLatinDigits(historyTransactions.length)} حركة
+                  </span>
+                  {ledgerLoading ? (
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-[#28292c] text-indigo-700 dark:text-[#8ab4f8] border border-indigo-200 dark:border-[#8ab4f8]/40">
+                      <RefreshCw className="w-3 h-3 animate-spin" />
+                      <span>جارٍ تحميل السجل الكامل...</span>
+                    </span>
+                  ) : ledgerHydrated ? (
+                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
+                      ✓ السجل الكامل محمّل
+                    </span>
+                  ) : null}
+                </div>
+                <p className="text-xs text-slate-500 dark:text-[#9aa0a6] mt-1">
+                  {historyFilterItem
+                    ? `عرض حركات الصنف: ${toLatinDigits(historyFilterItem.code)} — ${historyFilterItem.name}`
+                    : 'سجل تاريخي كامل لكل حركات التوريد والصرف على مخزن الإكسسوارات بدون اقتصاص.'}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={ledgerLoading}
+                  onClick={() => void fetchFullAccessoryLedger()}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] text-xs font-extrabold transition disabled:opacity-50 cursor-pointer"
+                  title="تحديث السجل الكامل من الخادم"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${ledgerLoading ? 'animate-spin' : ''}`} />
+                  <span>تحديث</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportAccessoryTransactionsCsv()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-[#28292c] hover:bg-slate-50 dark:hover:bg-[#323438] text-slate-800 dark:text-[#e3e3e3] border border-slate-300 dark:border-[#3c4043] text-xs font-extrabold transition cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <span>تصدير Excel (الحركات)</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Ledger Search & Operation Filters */}
+            <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100 dark:border-[#3c4043] min-w-0">
+              <div className="relative flex-1 min-w-0 sm:min-w-[220px]">
+                <Search className="w-4 h-4 text-slate-400 dark:text-[#9aa0a6] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={historySearch}
+                  onChange={(e) => setHistorySearch(e.target.value)}
+                  placeholder="بحث بالكود، اسم الصنف، المورد، مرجع الموديل، أو الملاحظات..."
+                  className="w-full min-w-0 ps-9 pe-3 py-2 bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] rounded-xl text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#9aa0a6]"
+                />
+              </div>
+
+              <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setLedgerOpFilter('all')}
+                  className={`px-3 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                    ledgerOpFilter === 'all'
+                      ? 'bg-white dark:bg-[#1e1f20] text-indigo-600 dark:text-[#8ab4f8] shadow-xs'
+                      : 'text-slate-600 dark:text-[#9aa0a6] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
+                  }`}
+                >
+                  الكل
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLedgerOpFilter('add')}
+                  className={`inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                    ledgerOpFilter === 'add'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-[#9aa0a6] hover:text-emerald-700 dark:hover:text-emerald-300'
+                  }`}
+                >
+                  <ArrowDownLeft className="w-3.5 h-3.5" />
+                  <span>وارد</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLedgerOpFilter('deduct')}
+                  className={`inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                    ledgerOpFilter === 'deduct'
+                      ? 'bg-rose-600 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-[#9aa0a6] hover:text-rose-700 dark:hover:text-rose-300'
+                  }`}
+                >
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                  <span>منصرف</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setLedgerShowAll((prev) => !prev);
+                  setLedgerPage(1);
+                }}
+                className={`px-3 py-2 rounded-xl text-xs font-black transition shrink-0 border cursor-pointer ${
+                  ledgerShowAll
+                    ? 'bg-indigo-600 text-white border-indigo-600'
+                    : 'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border-slate-200 dark:border-[#3c4043] hover:bg-slate-200 dark:hover:bg-[#323438]'
+                }`}
+              >
+                {ledgerShowAll ? 'تفعيل الصفحات (50)' : 'عرض الكل'}
+              </button>
+
+              {historyItemFilter && (
+                <button
+                  type="button"
+                  onClick={() => setHistoryItemFilter(null)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800/60 text-xs font-black transition cursor-pointer"
+                >
+                  <span>فلتر: {toLatinDigits(historyFilterItem?.code || '')}</span>
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Ledger Table */}
+          <div className="bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl overflow-hidden shadow-xs">
+            {displayedLedgerRows.length === 0 ? (
+              <div className="text-center py-14 space-y-2">
+                <ScrollText className="w-10 h-10 text-slate-300 dark:text-[#9aa0a6] mx-auto" />
+                <p className="text-sm font-black text-slate-800 dark:text-[#e3e3e3]">لا توجد حركات مطابقة</p>
+                <p className="text-xs text-slate-500 dark:text-[#9aa0a6] font-bold">
+                  لم يتم العثور على أي حركة توريد أو صرف مطابقة للفلاتر الحالية.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs border-collapse">
+                  <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-700 dark:text-[#c4c7c5] border-b border-slate-200 dark:border-[#3c4043] font-black">
+                    <tr>
+                      <th className="py-3 px-3 text-start whitespace-nowrap">التاريخ والوقت</th>
+                      <th className="py-3 px-3 text-start whitespace-nowrap">الكود</th>
+                      <th className="py-3 px-3 text-start min-w-[160px]">الصنف</th>
+                      <th className="py-3 px-3 text-start whitespace-nowrap">المورد</th>
+                      <th className="py-3 px-3 text-center whitespace-nowrap">نوع الحركة</th>
+                      <th className="py-3 px-3 text-center whitespace-nowrap">الكمية</th>
+                      <th className="py-3 px-3 text-center whitespace-nowrap">مرجع الموديل</th>
+                      {canViewAccessoryPrices() && (
+                        <>
+                          <th className="py-3 px-3 text-center whitespace-nowrap">سعر الوحدة</th>
+                          <th className="py-3 px-3 text-center whitespace-nowrap">قيمة الحركة</th>
+                        </>
+                      )}
+                      <th className="py-3 px-3 text-start min-w-[180px]">ملاحظات</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]">
+                    {displayedLedgerRows.map((tx) => {
+                      const isAdd = tx.operation === 'add';
+                      const snapshot = Number(tx.unit_price_snapshot || 0);
+                      const hasSnapshot =
+                        tx.unit_price_snapshot !== null && tx.unit_price_snapshot !== undefined;
+                      const matchedItem = accessoryById.get(tx.accessory_id);
+                      const supplierName = matchedItem?.supplier_id
+                        ? supplierById.get(matchedItem.supplier_id)?.name || '—'
+                        : '—';
+
+                      return (
+                        <tr key={tx.id} className="hover:bg-slate-50/90 dark:hover:bg-[#28292c]/70 transition">
+                          <td className="py-2.5 px-3 font-mono text-[11px] text-slate-700 dark:text-[#c4c7c5] whitespace-nowrap tabular-nums">
+                            {toLatinDigits(tx.timestamp)}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono font-black text-slate-900 dark:text-[#e3e3e3] whitespace-nowrap">
+                            {toLatinDigits(tx.accessory_code)}
+                          </td>
+                          <td className="py-2.5 px-3 font-bold text-slate-900 dark:text-[#e3e3e3]">
+                            {tx.accessory_name}
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-600 dark:text-[#c4c7c5] whitespace-nowrap">
+                            {supplierName}
+                          </td>
+                          <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black border ${
+                                isAdd
+                                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+                                  : 'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
+                              }`}
+                            >
+                              {isAdd ? 'وارد / إضافة' : 'منصرف / خصم'}
+                            </span>
+                          </td>
+                          <td
+                            className={`py-2.5 px-3 text-center font-mono font-black whitespace-nowrap tabular-nums ${
+                              isAdd ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'
+                            }`}
+                          >
+                            {isAdd ? '+' : '−'}
+                            {formatAccQty(tx.amount || 0)}
+                          </td>
+                          <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-700 dark:text-[#e3e3e3] whitespace-nowrap">
+                            {toLatinDigits(tx.model_code_ref || '—')}
+                          </td>
+                          {canViewAccessoryPrices() && (
+                            <>
+                              <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-900 dark:text-[#e3e3e3] whitespace-nowrap tabular-nums">
+                                {hasSnapshot
+                                  ? `${snapshot.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج.م`
+                                  : '—'}
+                              </td>
+                              <td className="py-2.5 px-3 text-center font-mono font-black text-emerald-800 dark:text-emerald-300 whitespace-nowrap tabular-nums">
+                                {hasSnapshot
+                                  ? `${Number((snapshot * Number(tx.amount || 0)).toFixed(2)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج.م`
+                                  : '—'}
+                              </td>
+                            </>
+                          )}
+                          <td className="py-2.5 px-3 text-slate-600 dark:text-[#c4c7c5]">
+                            {toLatinDigits(tx.notes || '—')}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Ledger Pagination */}
+          {!ledgerShowAll && ledgerTotalPages > 1 && (
+            <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] px-4 py-3 shadow-xs flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs font-bold text-slate-600 dark:text-[#c4c7c5] tabular-nums">
+                عرض{' '}
+                <strong className="font-black text-slate-900 dark:text-[#e3e3e3] font-mono">
+                  {ledgerRangeStart.toLocaleString('en-US')}–{ledgerRangeEnd.toLocaleString('en-US')}
+                </strong>{' '}
+                من أصل{' '}
+                <strong className="font-black text-slate-900 dark:text-[#e3e3e3] font-mono">
+                  {historyTransactions.length.toLocaleString('en-US')}
+                </strong>{' '}
+                حركة
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={safeLedgerPage <= 1}
+                  onClick={() => setLedgerPage((p) => Math.max(1, p - 1))}
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-[#323438] transition cursor-pointer"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                  <span>السابق</span>
+                </button>
+                <span className="px-3 py-1.5 text-xs font-black font-mono text-slate-800 dark:text-[#e3e3e3] tabular-nums">
+                  {toLatinDigits(safeLedgerPage)} / {toLatinDigits(ledgerTotalPages)}
+                </span>
+                <button
+                  type="button"
+                  disabled={safeLedgerPage >= ledgerTotalPages}
+                  onClick={() => setLedgerPage((p) => Math.min(ledgerTotalPages, p + 1))}
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-[#323438] transition cursor-pointer"
+                >
+                  <span>التالي</span>
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -2759,178 +3523,6 @@ export const AccessoriesWarehouseView: React.FC = () => {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 1B: ACCESSORY TRANSACTION HISTORY */}
-      {showHistoryModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs animate-in fade-in">
-          <div className="bg-white dark:bg-[#1e1f20] rounded-3xl w-[95vw] sm:w-full max-w-5xl max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 dark:border-[#3c4043] overflow-hidden">
-            <div className="p-5 border-b border-slate-100 dark:border-[#3c4043] flex flex-wrap items-center justify-between gap-3 bg-indigo-50 dark:bg-indigo-950/40">
-              <div className="flex items-center gap-2">
-                <div className="p-2 bg-indigo-600 text-white rounded-xl">
-                  <FileSpreadsheet className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-black text-base text-indigo-950 dark:text-indigo-200">📜 سجل حركات الإكسسوارات</h3>
-                  <p className="text-xs text-indigo-800 dark:text-indigo-300 font-bold">
-                    {historyFilterItem
-                      ? `حركات الصنف: ${historyFilterItem.code} — ${historyFilterItem.name}`
-                      : 'كل حركات التوريد والصرف المسجلة على مخزن الإكسسوارات'}
-                    <span className="mx-1.5">•</span>
-                    عدد الحركات: {historyTransactions.length}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => exportAccessoryTransactionsCsv()}
-                  className="px-4 py-2 rounded-full bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] font-bold text-xs transition flex items-center gap-1.5 cursor-pointer"
-                  title="تصدير سجل الحركات إلى ملف CSV"
-                >
-                  <FileSpreadsheet className="w-4 h-4" />
-                  <span>تصدير CSV</span>
-                </button>
-                <button
-                  onClick={() => setShowHistoryModal(false)}
-                  className="text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 cursor-pointer"
-                  title="إغلاق"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-
-            <div className="p-4 border-b border-slate-100 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c]/80 flex flex-wrap items-center gap-2">
-              <div className="relative flex-1 min-w-[220px]">
-                <Search className="w-4 h-4 text-slate-400 absolute start-3 top-2.5" />
-                <input
-                  type="text"
-                  value={historySearch}
-                  onChange={(e) => setHistorySearch(e.target.value)}
-                  placeholder="بحث بالكود، اسم الصنف، مرجع الموديل، أو الملاحظات..."
-                  className="w-full ps-9 pe-3 py-2 bg-white dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] rounded-xl text-xs focus:outline-hidden focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-[#e3e3e3]"
-                />
-              </div>
-
-              {historyItemFilter && (
-                <button
-                  type="button"
-                  onClick={() => setHistoryItemFilter(null)}
-                  className="px-3 py-2 rounded-xl bg-white dark:bg-[#1e1f20] border border-slate-300 dark:border-[#3c4043] hover:bg-slate-100 dark:hover:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold transition cursor-pointer"
-                >
-                  عرض حركات كل الأصناف
-                </button>
-              )}
-            </div>
-
-            <div className="flex-1 overflow-auto p-4">
-              {historyTransactions.length === 0 ? (
-                <div className="text-center py-12 space-y-2">
-                  <p className="text-3xl">📭</p>
-                  <p className="text-sm font-black text-slate-800 dark:text-[#e3e3e3]">لا توجد حركات مسجلة</p>
-                  <p className="text-xs text-slate-500 dark:text-[#9aa0a6] font-bold">
-                    لم يتم تسجيل أي توريد أو صرف مطابق للفلاتر الحالية.
-                  </p>
-                </div>
-              ) : (
-                <table className="w-full text-xs border-collapse">
-                  <thead className="bg-slate-100 dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] font-black">
-                    <tr>
-                      <th className="border border-slate-200 dark:border-[#3c4043] p-2 text-start">التاريخ والوقت</th>
-                      <th className="border border-slate-200 dark:border-[#3c4043] p-2 text-start">الكود</th>
-                      <th className="border border-slate-200 dark:border-[#3c4043] p-2 text-start">الصنف</th>
-                      <th className="border border-slate-200 dark:border-[#3c4043] p-2 text-center">نوع الحركة</th>
-                      <th className="border border-slate-200 dark:border-[#3c4043] p-2 text-center">الكمية</th>
-                      <th className="border border-slate-200 dark:border-[#3c4043] p-2 text-center">مرجع الموديل</th>
-                      {canViewAccessoryPrices() && (
-                        <>
-                          <th className="border border-slate-200 dark:border-[#3c4043] p-2 text-center">سعر الوحدة</th>
-                          <th className="border border-slate-200 dark:border-[#3c4043] p-2 text-center">قيمة الحركة</th>
-                        </>
-                      )}
-                      <th className="border border-slate-200 dark:border-[#3c4043] p-2 text-start">ملاحظات</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {historyTransactions.map((tx) => {
-                      const isAdd = tx.operation === 'add';
-                      const snapshot = Number(tx.unit_price_snapshot || 0);
-                      const hasSnapshot =
-                        tx.unit_price_snapshot !== null && tx.unit_price_snapshot !== undefined;
-
-                      return (
-                        <tr key={tx.id} className="hover:bg-slate-50 dark:hover:bg-[#28292c]/80">
-                          <td className="border border-slate-200 dark:border-[#3c4043] p-2 font-mono text-[11px] text-slate-700 dark:text-[#e3e3e3] whitespace-nowrap">
-                            {tx.timestamp}
-                          </td>
-                          <td className="border border-slate-200 dark:border-[#3c4043] p-2 font-mono font-bold text-slate-900 dark:text-[#e3e3e3] whitespace-nowrap">
-                            {tx.accessory_code}
-                          </td>
-                          <td className="border border-slate-200 dark:border-[#3c4043] p-2 font-bold text-slate-900 dark:text-[#e3e3e3]">
-                            {tx.accessory_name}
-                          </td>
-                          <td className="border border-slate-200 dark:border-[#3c4043] p-2 text-center">
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${
-                                isAdd
-                                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
-                                  : 'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
-                              }`}
-                            >
-                              {isAdd ? 'توريد / إضافة' : 'صرف / خصم'}
-                            </span>
-                          </td>
-                          <td
-                            className={`border border-slate-200 dark:border-[#3c4043] p-2 text-center font-black ${
-                              isAdd ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'
-                            }`}
-                          >
-                            {isAdd ? '+' : '−'}
-                            {formatAccQty(tx.amount || 0)}
-                          </td>
-                          <td className="border border-slate-200 dark:border-[#3c4043] p-2 text-center font-bold text-slate-700 dark:text-[#e3e3e3] whitespace-nowrap">
-                            {tx.model_code_ref || '—'}
-                          </td>
-                          {canViewAccessoryPrices() && (
-                            <>
-                              <td className="border border-slate-200 dark:border-[#3c4043] p-2 text-center font-bold text-slate-900 dark:text-[#e3e3e3]">
-                                {hasSnapshot
-                                  ? `${snapshot.toLocaleString('en-US')} ج.م`
-                                  : '—'}
-                              </td>
-                              <td className="border border-slate-200 dark:border-[#3c4043] p-2 text-center font-black text-emerald-800 dark:text-emerald-300">
-                                {hasSnapshot
-                                  ? `${Number(
-                                      (snapshot * Number(tx.amount || 0)).toFixed(2)
-                                    ).toLocaleString('en-US')} ج.م`
-                                  : '—'}
-                              </td>
-                            </>
-                          )}
-                          <td className="border border-slate-200 dark:border-[#3c4043] p-2 text-slate-600 dark:text-[#c4c7c5]">
-                            {tx.notes || '—'}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              )}
-            </div>
-
-            <div className="p-4 border-t border-slate-100 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c]/80 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setShowHistoryModal(false)}
-                className="px-6 py-2 text-xs font-bold bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] rounded-full cursor-pointer"
-              >
-                إغلاق
-              </button>
-            </div>
           </div>
         </div>
       )}

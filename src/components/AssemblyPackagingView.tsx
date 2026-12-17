@@ -2097,9 +2097,9 @@ const AssemblyPackagingStageView: React.FC<AssemblyPackagingViewProps> = ({
       </div>
 
       {/* Search + Sort + Funnel + Previous Models (No internal stage-switching tabs) */}
-      <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] p-4 shadow-sm space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-grow min-w-[200px]">
+      <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] p-4 shadow-sm space-y-3 min-w-0 overflow-hidden">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <div className="relative flex-1 min-w-0 sm:min-w-[180px]">
             <Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3" />
             <input
               type="text"

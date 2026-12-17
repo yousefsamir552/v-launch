@@ -23,7 +23,8 @@ import {
   ImageOff,
   Loader2,
   Wrench,
-  Calendar
+  Calendar,
+  GitBranch
 } from 'lucide-react';
 import {
   AssemblyStageRecord,
@@ -48,6 +49,8 @@ import { QCPartStageCounts, qcPartStageCounts } from '../utils/qcStageCounts';
 import { ZoomableImage } from './ZoomableImage';
 import { exportCsv, datedFileName, CsvValue } from '../utils/exportExcel';
 import { toLatinDigits } from '../utils/latinDigits';
+import { ViewModeToggle, usePersistedViewMode } from './ViewModeToggle';
+import { ExportPrintMenu, ExportPrintMenuItem } from './ExportPrintMenu';
 import {
   escapeHtml,
   logClientPrintAction,
@@ -479,6 +482,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
 
   const canSeePrevious = canViewPreviousModels();
   const allowConfirmAccessories = canConfirmAccessoriesReady();
+  const [viewMode, setViewMode] = usePersistedViewMode('model_readiness', 'cards');
   const allowDozensApi = canAccessDozensPacking();
   const cfg = STAGE_CONFIGS[stage];
   const StageIcon = cfg.icon;
@@ -2549,22 +2553,27 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handlePrint}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] text-xs font-bold shadow-sm transition cursor-pointer"
-            >
-              <Printer className="w-4 h-4" />
-              <span>طباعة (A4 أفقي)</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleExportExcel}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition cursor-pointer"
-            >
-              <FileSpreadsheet className="w-4 h-4" />
-              <span>تصدير Excel</span>
-            </button>
+            <ExportPrintMenu
+              size="sm"
+              items={[
+                {
+                  key: 'print-readiness',
+                  label: 'طباعة (A4 أفقي)',
+                  sublabel: `كشف ${cfg.label} (${toLatinDigits(filteredItems.length)} ${isModelSetStage ? 'موديل' : 'قطعة'})`,
+                  group: 'print',
+                  icon: <Printer className="w-4 h-4 text-indigo-600 dark:text-[#8ab4f8]" />,
+                  onClick: handlePrint
+                },
+                {
+                  key: 'export-readiness',
+                  label: 'تصدير Excel',
+                  sublabel: 'ملف CSV مطابق للفلاتر الحالية',
+                  group: 'export',
+                  icon: <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
+                  onClick: handleExportExcel
+                }
+              ]}
+            />
           </div>
         </div>
 
@@ -2744,17 +2753,17 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
         </div>
 
         {/* Search & Smart Filters Bar */}
-        <div className="pt-3 border-t border-slate-200 dark:border-[#3c4043] flex flex-col gap-3">
-          <div className="flex flex-col md:flex-row flex-wrap items-stretch md:items-center gap-2.5">
+        <div className="pt-3 border-t border-slate-200 dark:border-[#3c4043] flex flex-col gap-3 min-w-0">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
             {/* Search */}
-            <div className="relative flex-1 min-w-[220px]">
-              <Search className="w-4 h-4 text-slate-400 dark:text-[#9aa0a6] absolute start-3 top-2.5" />
+            <div className="relative flex-1 min-w-0 sm:min-w-[180px]">
+              <Search className="w-4 h-4 text-slate-400 dark:text-[#9aa0a6] absolute start-3 top-2.5 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="بحث بكود الموديل، اسم القطعة، النوع، اللون، الورشة، أو الملاحظات..."
-                className="w-full ps-9 pe-8 py-2 bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] rounded-xl text-xs font-semibold text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] focus:outline-hidden focus:ring-2 focus:ring-indigo-500 dark:focus:ring-[#8ab4f8]"
+                className="w-full min-w-0 ps-9 pe-8 py-2 bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] rounded-xl text-xs font-semibold text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#9aa0a6] focus:outline-hidden focus:ring-2 focus:ring-indigo-500 dark:focus:ring-[#8ab4f8]"
               />
               {searchQuery && (
                 <button
@@ -2768,7 +2777,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
             </div>
 
             {/* Gender Pills */}
-            <div className="flex items-center gap-1 bg-slate-100 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-1 rounded-xl shrink-0">
+            <div className="flex items-center gap-1 bg-slate-100 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-1 rounded-xl shrink-0 max-w-full overflow-x-auto">
               {(
                 [
                   { id: 'all', label: 'الكل' },
@@ -2783,7 +2792,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                   key={opt.id}
                   type="button"
                   onClick={() => setGenderFilter(opt.id)}
-                  className={`px-3 py-1 rounded-lg text-[11px] font-black transition cursor-pointer ${
+                  className={`px-3 py-1 rounded-lg text-[11px] font-black transition cursor-pointer whitespace-nowrap ${
                     genderFilter === opt.id
                       ? 'bg-indigo-600 text-white shadow-sm'
                       : 'text-slate-600 dark:text-[#c4c7c5] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
@@ -2798,7 +2807,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
             <select
               value={sizeCategoryFilter}
               onChange={(e) => setSizeCategoryFilter(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-900 dark:text-[#e3e3e3] focus:outline-hidden focus:ring-2 focus:ring-indigo-500 dark:focus:ring-[#8ab4f8]"
+              className="min-w-0 max-w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-900 dark:text-[#e3e3e3] focus:outline-hidden focus:ring-2 focus:ring-indigo-500 dark:focus:ring-[#8ab4f8]"
             >
               <option value="all">كل فئات المقاس</option>
               {sizeDefs.map((s) => (
@@ -2812,13 +2821,14 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
               value={sortBy}
               onChange={(v) => setSortBy(v as ReadinessSortKey)}
               options={READINESS_SORT_OPTIONS}
+              compact
             />
 
             {/* Photo & Card Status Filter */}
             <select
               value={photoCardFilter}
               onChange={(e) => setPhotoCardFilter(e.target.value as PhotoCardFilter)}
-              className="px-3 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-900 dark:text-[#e3e3e3] focus:outline-hidden focus:ring-2 focus:ring-indigo-500 dark:focus:ring-[#8ab4f8]"
+              className="min-w-0 max-w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-900 dark:text-[#e3e3e3] focus:outline-hidden focus:ring-2 focus:ring-indigo-500 dark:focus:ring-[#8ab4f8]"
             >
               <option value="all">التصوير والكارت: الكل</option>
               <option value="no_photo">لم يتصور بعد</option>
@@ -2847,6 +2857,8 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
               onToggle={() => setFunnelOpen((v) => !v)}
               activeCount={advancedFilterCount}
             />
+
+            <ViewModeToggle value={viewMode} onChange={setViewMode} size="sm" />
 
             {hasActiveFilters && (
               <button
@@ -2885,8 +2897,338 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
         </div>
       </div>
 
-      {/* Independent Per-Piece Actionable Cards Grid */}
+      {/* Independent Per-Piece Actionable Cards Grid OR Executive Compact Table */}
       {filteredItems.length > 0 ? (
+        viewMode === 'table' ? (
+          <div className="bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl overflow-hidden shadow-xs">
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-start border-collapse">
+                <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] border-b border-slate-200 dark:border-[#3c4043] font-black">
+                  <tr>
+                    <th className="py-3 px-2.5 text-center w-14">الصورة</th>
+                    <th className="py-3 px-3 text-start whitespace-nowrap">كود الموديل</th>
+                    <th className="py-3 px-3 text-start whitespace-nowrap">القطعة</th>
+                    <th className="py-3 px-3 text-start whitespace-nowrap">الجنس / فئة المقاس</th>
+                    <th className="py-3 px-3 text-center whitespace-nowrap">الكمية المتاحة</th>
+                    <th className="py-3 px-3 text-start min-w-[140px]">الألوان والمقاسات</th>
+                    <th className="py-3 px-3 text-center whitespace-nowrap">الإكسسوارات</th>
+                    <th className="py-3 px-3 text-center whitespace-nowrap">التصوير / الكارت</th>
+                    <th className="py-3 px-3 text-start min-w-[160px]">العيوب / الجهة الحالية</th>
+                    <th className="py-3 px-3 text-center whitespace-nowrap">الإجراءات</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]">
+                  {filteredItems.map((item) => {
+                    const { model } = item;
+                    const genderBadgeClass =
+                      item.gender === 'girls'
+                        ? 'bg-pink-50 dark:bg-pink-950/40 text-pink-700 dark:text-pink-300 border-pink-200 dark:border-pink-800/60'
+                        : item.gender === 'boys'
+                        ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-[#8ab4f8] border-blue-200 dark:border-[#8ab4f8]/40'
+                        : 'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#c4c7c5] border-slate-200 dark:border-[#3c4043]';
+                    const cardFacilities = getStagePieceFacilities(item);
+
+                    return (
+                      <tr
+                        key={item.cardKey}
+                        className="hover:bg-slate-50/90 dark:hover:bg-[#28292c]/70 transition"
+                      >
+                        {/* 40x40 Thumbnail */}
+                        <td className="py-2.5 px-2.5 text-center">
+                          {model.image ? (
+                            <ZoomableImage
+                              src={model.image}
+                              thumbSrc={model.image_thumb}
+                              alt={`${toLatinDigits(model.model_code)} - ${item.unitLabel}`}
+                              downloadName={`${toLatinDigits(model.model_code)}.jpg`}
+                              className="w-10 h-10 rounded-xl object-contain bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] mx-auto p-0.5"
+                            />
+                          ) : (
+                            <div className="w-10 h-10 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-dashed border-slate-300 dark:border-[#3c4043] text-slate-400 dark:text-[#9aa0a6] flex items-center justify-center mx-auto">
+                              <ImageOff className="w-4 h-4" />
+                            </div>
+                          )}
+                        </td>
+
+                        {/* Model Code + Type */}
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <div className="font-mono font-black text-sm text-slate-900 dark:text-[#e3e3e3]">
+                            {toLatinDigits(model.model_code)}
+                          </div>
+                          {model.model_type && (
+                            <span className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">
+                              {model.model_type}
+                            </span>
+                          )}
+                        </td>
+
+                        {/* Prominent Per-Piece Badge + Dynamic Routing Tracker Trigger */}
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[11px] font-black shadow-2xs ${unitPillClasses(
+                                item.unitTone
+                              )}`}
+                            >
+                              <span>{item.unitEmoji}</span>
+                              <span>{item.unitLabel}</span>
+                            </span>
+                            {model.routing_mode === 'custom' && (
+                              <button
+                                type="button"
+                                onClick={() => setRoutingTrackerModel(model)}
+                                className="p-1 rounded-lg bg-indigo-50 dark:bg-[#28292c] hover:bg-indigo-100 dark:hover:bg-[#323438] text-indigo-700 dark:text-[#8ab4f8] border border-indigo-200 dark:border-[#3c4043] transition cursor-pointer"
+                                title="متابعة خط سير القطع الديناميكي"
+                              >
+                                <GitBranch className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                          {item.subPieceNames.length > 0 && (
+                            <div className="text-[10px] text-slate-500 dark:text-[#9aa0a6] mt-0.5 truncate max-w-[180px]">
+                              {item.subPieceNames.join(' • ')}
+                            </div>
+                          )}
+                        </td>
+
+                        {/* Gender / Size Category */}
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <div className="flex flex-col items-start gap-1">
+                            <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${genderBadgeClass}`}>
+                              {genderLabel(item.gender)}
+                            </span>
+                            <span className="text-[10px] font-bold text-slate-600 dark:text-[#c4c7c5]">
+                              {toLatinDigits(item.sizeCategoryName)}
+                            </span>
+                          </div>
+                        </td>
+
+                        {/* Available Quantity */}
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                          <strong className="font-mono font-black text-sm text-slate-900 dark:text-[#e3e3e3] tabular-nums">
+                            {fmtNum(item.quantity)}
+                          </strong>{' '}
+                          <span className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">
+                            {isModelSetStage ? 'طقم' : 'قطعة'}
+                          </span>
+                          {item.dozenSummaryNote && (
+                            <div className="text-[10px] font-bold text-indigo-700 dark:text-[#8ab4f8]">
+                              {item.dozenSummaryNote}
+                            </div>
+                          )}
+                        </td>
+
+                        {/* Colors & Sizes */}
+                        <td className="py-2.5 px-3">
+                          <div className="flex flex-col gap-1">
+                            {item.colors.length > 0 && (
+                              <div className="flex flex-wrap gap-1">
+                                {item.colors.slice(0, 3).map((c) => (
+                                  <span
+                                    key={c}
+                                    className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] text-[10px] font-bold"
+                                  >
+                                    {c}
+                                  </span>
+                                ))}
+                                {item.colors.length > 3 && (
+                                  <span className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6] font-mono">
+                                    +{toLatinDigits(item.colors.length - 3)}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                            {item.sizes.length > 0 && (
+                              <div className="flex flex-wrap gap-1">
+                                {item.sizes.slice(0, 5).map((sz) => (
+                                  <span
+                                    key={sz}
+                                    className="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-[#8ab4f8]/15 text-indigo-700 dark:text-[#8ab4f8] font-mono font-bold text-[10px]"
+                                  >
+                                    {toLatinDigits(sz)}
+                                  </span>
+                                ))}
+                                {item.sizes.length > 5 && (
+                                  <span className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6] font-mono">
+                                    +{toLatinDigits(item.sizes.length - 5)}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </td>
+
+                        {/* Accessories Readiness */}
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                          {allowConfirmAccessories ? (
+                            <button
+                              type="button"
+                              disabled={togglingAccModelId === model.id}
+                              onClick={() => void handleQuickToggleAccessoriesReady(model)}
+                              className={`inline-flex items-center gap-1 px-2 py-1 rounded-xl border text-[10px] font-black transition cursor-pointer disabled:opacity-60 ${
+                                model.accessories_ready_for_sewing
+                                  ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700/70 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
+                                  : model.entered_sewing_without_accessories_confirmation
+                                  ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border-amber-400 dark:border-amber-600/80'
+                                  : 'bg-amber-50 dark:bg-[#28292c] text-amber-800 dark:text-amber-300 border-amber-200 dark:border-[#3c4043] hover:bg-amber-100 dark:hover:bg-[#323438]'
+                              }`}
+                            >
+                              {model.accessories_ready_for_sewing ? (
+                                <CheckCircle2 className="w-3 h-3" />
+                              ) : (
+                                <Clock className="w-3 h-3" />
+                              )}
+                              <span>
+                                {togglingAccModelId === model.id
+                                  ? '...'
+                                  : model.accessories_ready_for_sewing
+                                  ? 'جاهز ✓'
+                                  : 'غير مؤكد'}
+                              </span>
+                            </button>
+                          ) : (
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-1 rounded-xl border text-[10px] font-black ${
+                                model.accessories_ready_for_sewing
+                                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+                                  : 'bg-amber-50 dark:bg-[#28292c] text-amber-800 dark:text-amber-300 border-amber-200 dark:border-[#3c4043]'
+                              }`}
+                            >
+                              {model.accessories_ready_for_sewing ? 'جاهز ✓' : 'غير مؤكد'}
+                            </span>
+                          )}
+                        </td>
+
+                        {/* Photography / Card */}
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                          <div className="flex flex-col items-center gap-1">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-bold ${
+                                item.photoStatus === 'done'
+                                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+                                  : item.photoStatus === 'sent'
+                                  ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
+                                  : 'bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#9aa0a6] border-slate-200 dark:border-[#3c4043]'
+                              }`}
+                            >
+                              <Camera className="w-3 h-3" />
+                              <span>
+                                {item.photoStatus === 'done'
+                                  ? 'تم التصوير'
+                                  : item.photoStatus === 'sent'
+                                  ? 'قيد التصوير'
+                                  : 'لم يتصور'}
+                              </span>
+                            </span>
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-bold ${
+                                item.cardStatus === 'done'
+                                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+                                  : item.cardStatus === 'sent'
+                                  ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
+                                  : 'bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#9aa0a6] border-slate-200 dark:border-[#3c4043]'
+                              }`}
+                            >
+                              <CreditCard className="w-3 h-3" />
+                              <span>
+                                {item.cardStatus === 'done'
+                                  ? 'تم الكارت'
+                                  : item.cardStatus === 'sent'
+                                  ? 'قيد الطباعة'
+                                  : 'بدون كارت'}
+                              </span>
+                            </span>
+                          </div>
+                        </td>
+
+                        {/* Defects / Stage-Scoped Facility & Date */}
+                        <td className="py-2.5 px-3">
+                          <div className="flex flex-col gap-1">
+                            {effectiveBucket === 'in_progress' &&
+                              (cardFacilities.length > 0 || item.expectedDate) && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-lg px-2 py-0.5 w-fit max-w-[200px] truncate">
+                                  <Wrench className="w-3 h-3 shrink-0" />
+                                  <span className="truncate">
+                                    {cardFacilities.length > 0
+                                      ? cardFacilities.join('، ')
+                                      : 'قيد التشغيل'}
+                                    {item.expectedDate ? ` • ${toLatinDigits(item.expectedDate)}` : ''}
+                                  </span>
+                                </span>
+                              )}
+                            {effectiveBucket === 'completed' &&
+                              (cardFacilities.length > 0 || item.receivedDate) && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-lg px-2 py-0.5 w-fit max-w-[200px] truncate">
+                                  <Calendar className="w-3 h-3 shrink-0" />
+                                  <span className="truncate">
+                                    {cardFacilities.length > 0
+                                      ? cardFacilities.join('، ')
+                                      : 'تم الاستلام'}
+                                    {item.receivedDate ? ` • ${toLatinDigits(item.receivedDate)}` : ''}
+                                  </span>
+                                </span>
+                              )}
+                            {effectiveBucket === 'completed' && item.currentStageBadge && (
+                              <span className="text-[10px] font-bold text-blue-700 dark:text-[#8ab4f8]">
+                                حالياً: {item.currentStageBadge}
+                              </span>
+                            )}
+                            {item.hasIssue && (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-black text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded-lg px-2 py-0.5 w-fit">
+                                <AlertTriangle className="w-3 h-3 shrink-0" />
+                                <span>
+                                  {[
+                                    item.pieceDefects > 0 ? `توالف ${fmtNum(item.pieceDefects)}` : '',
+                                    item.destShortage > 0 ? `عجز دست ${fmtNum(item.destShortage)}` : '',
+                                    item.photoShortage > 0 ? `عجز تصوير ${fmtNum(item.photoShortage)}` : ''
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' • ')}
+                                </span>
+                              </span>
+                            )}
+                            {!item.hasIssue &&
+                              !(effectiveBucket === 'in_progress' && (cardFacilities.length > 0 || item.expectedDate)) &&
+                              !(effectiveBucket === 'completed' && (cardFacilities.length > 0 || item.receivedDate || item.currentStageBadge)) && (
+                                <span className="text-[10px] font-bold text-slate-400 dark:text-[#9aa0a6]">—</span>
+                              )}
+                          </div>
+                        </td>
+
+                        {/* Actions */}
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <div className="flex items-center justify-center gap-1.5">
+                            {canOpenUnifiedCard && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenUnifiedCard(item)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-bold transition cursor-pointer"
+                                title="فتح بطاقة الموديل الشاملة"
+                              >
+                                <FileText className="w-3.5 h-3.5" />
+                                <span>البطاقة</span>
+                              </button>
+                            )}
+                            {canJumpToOperationalStage && (
+                              <button
+                                type="button"
+                                onClick={() => handleQuickJump(item)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-black shadow-xs transition cursor-pointer"
+                              >
+                                <span>{cfg.actionLabel}</span>
+                                <ArrowUpLeft className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filteredItems.map((item) => {
             const { model } = item;
@@ -3250,6 +3592,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
             );
           })}
         </div>
+        )
       ) : (
         <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-dashed border-slate-300 dark:border-[#3c4043] p-12 text-center space-y-2 shadow-sm">
           <StageIcon className="w-10 h-10 mx-auto text-slate-300 dark:text-[#8e918f]" />
