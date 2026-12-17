@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Archive,
@@ -20,6 +20,7 @@ import { useModalBackHandler } from '../utils/mobileBackNav';
 interface FabricCycleCountModalProps {
   open: boolean;
   onClose: () => void;
+  targetColorId?: string | null;
 }
 
 type CycleCountTab = 'new' | 'archive';
@@ -71,10 +72,19 @@ interface ComputedCountRow {
   note: string;
 }
 
-export const FabricCycleCountModal: React.FC<FabricCycleCountModalProps> = ({ open, onClose }) => {
+export const FabricCycleCountModal: React.FC<FabricCycleCountModalProps> = ({
+  open,
+  onClose,
+  targetColorId = null
+}) => {
   const { fabrics, fabricColors, refreshState, addFlashMessage } = useApp();
 
   useModalBackHandler(open, onClose);
+
+  const isSingleColorMode = Boolean(targetColorId);
+  const singleInputRef = useRef<HTMLInputElement | null>(null);
+  const [singleScaleInput, setSingleScaleInput] = useState<string>('');
+  const [singleNote, setSingleNote] = useState<string>('');
 
   const [activeTab, setActiveTab] = useState<CycleCountTab>('new');
   const [title, setTitle] = useState<string>(() => formatTodayTitle());
@@ -112,10 +122,18 @@ export const FabricCycleCountModal: React.FC<FabricCycleCountModalProps> = ({ op
 
   useEffect(() => {
     if (!open) return;
-    setTitle(formatTodayTitle());
     setShowConfirmStep(false);
+    if (targetColorId) {
+      setSingleScaleInput('');
+      setSingleNote('');
+      requestAnimationFrame(() => {
+        singleInputRef.current?.focus();
+      });
+      return;
+    }
+    setTitle(formatTodayTitle());
     fetchSessions();
-  }, [open, fetchSessions]);
+  }, [open, targetColorId, fetchSessions]);
 
   const fabricsById = useMemo(() => {
     const map = new Map<string, Fabric>();
@@ -149,7 +167,7 @@ export const FabricCycleCountModal: React.FC<FabricCycleCountModalProps> = ({ op
             : varianceKg > 0
             ? 100
             : 0;
-        const hasVariance = hasInput && Math.abs(varianceKg) >= 0.01;
+        const hasVariance = hasInput && Math.abs(varianceKg) >= 0.001;
         const isShortage = hasVariance && varianceKg < 0;
         const isSurplus = hasVariance && varianceKg > 0;
         const isSignificantShortage =
@@ -222,6 +240,84 @@ export const FabricCycleCountModal: React.FC<FabricCycleCountModalProps> = ({ op
     setScaleInputs((prev) => ({ ...prev, [colorId]: clean }));
   };
 
+  const targetSingleRow = useMemo(() => {
+    if (!targetColorId) return null;
+    return allRows.find((r) => r.color.id === targetColorId) || null;
+  }, [allRows, targetColorId]);
+
+  const singleComputed = useMemo(() => {
+    if (!targetSingleRow) return null;
+    const systemKg = targetSingleRow.systemKg;
+    const cleaned = toLatinDigits(singleScaleInput).trim();
+    const parsed = cleaned === '' ? NaN : Number(cleaned);
+    const hasInput = cleaned !== '' && Number.isFinite(parsed) && parsed >= 0;
+    const actualKg = hasInput ? round3(parsed) : null;
+    const varianceKg = actualKg !== null ? round3(actualKg - systemKg) : 0;
+    const variancePct =
+      actualKg === null
+        ? 0
+        : systemKg > 0
+        ? round2((varianceKg / systemKg) * 100)
+        : varianceKg > 0
+        ? 100
+        : 0;
+    const hasVariance = hasInput && Math.abs(varianceKg) >= 0.001;
+    const isShortage = hasVariance && varianceKg < 0;
+    const isSurplus = hasVariance && varianceKg > 0;
+    const isSignificantShortage =
+      isShortage && (Math.abs(varianceKg) >= 5 || Math.abs(variancePct) >= 2);
+    return {
+      row: targetSingleRow,
+      systemKg,
+      hasInput,
+      actualKg,
+      varianceKg,
+      variancePct,
+      hasVariance,
+      isShortage,
+      isSurplus,
+      isSignificantShortage
+    };
+  }, [targetSingleRow, singleScaleInput]);
+
+  const handleCommitSingleColor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting || !singleComputed || !singleComputed.hasInput || singleComputed.actualKg === null) {
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const { row, actualKg, varianceKg } = singleComputed;
+      const cleanNote = singleNote.trim();
+      const created = await api.createFabricCycleCount({
+        title: toLatinDigits(`جرد فعلي للون — ${row.label}`),
+        note: cleanNote,
+        items: [
+          {
+            fabric_color_id: row.color.id,
+            actual_scale_kg: actualKg,
+            note: cleanNote
+          }
+        ]
+      });
+      await refreshState();
+      const diffText =
+        Math.abs(varianceKg) >= 0.001
+          ? ` (الفرق: ${varianceKg > 0 ? '+' : ''}${fmtKg(varianceKg)} ${row.unit})`
+          : ' (مطابق تماماً)';
+      const anomalyMsg =
+        created.anomalies_created_count && created.anomalies_created_count > 0
+          ? ' • تم إرسال تنبيه عجز جوهري لرقابة الخامات'
+          : '';
+      addFlashMessage(`تم اعتماد تسوية اللون ${row.label}${diffText}${anomalyMsg}`);
+      onClose();
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر اعتماد تسوية هذا اللون.', 'danger');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleCommitCycleCount = async () => {
     if (submitting || enteredRows.length === 0) return;
     setSubmitting(true);
@@ -260,6 +356,199 @@ export const FabricCycleCountModal: React.FC<FabricCycleCountModalProps> = ({ op
   };
 
   if (!open) return null;
+
+  if (isSingleColorMode) {
+    return (
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-2 sm:p-4"
+        onClick={(e) => {
+          if (e.target === e.currentTarget && !submitting) onClose();
+        }}
+      >
+        <div className="bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+          {/* Header */}
+          <div className="px-5 py-4 border-b border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-center shrink-0">
+                <Scale className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-[#e3e3e3] truncate">
+                  الجرد الفعلي بالميزان — لون واحد
+                </h2>
+                <p className="text-[11px] font-bold text-slate-500 dark:text-[#c4c7c5]">
+                  تسوية رصيد اللون على الميزان ذرياً وتوثيق الفرق في السجل
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={onClose}
+              className="p-1.5 rounded-xl text-slate-500 dark:text-[#c4c7c5] hover:text-slate-900 dark:hover:text-[#e3e3e3] hover:bg-slate-200/70 dark:hover:bg-[#323438] transition cursor-pointer"
+              aria-label="إغلاق"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {!singleComputed ? (
+            <div className="p-6 text-center space-y-3">
+              <p className="text-xs font-bold text-slate-600 dark:text-[#c4c7c5]">
+                لم يتم العثور على بيانات هذا اللون في المخزن.
+              </p>
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-full bg-slate-200 dark:bg-[#28292c] text-xs font-black text-slate-800 dark:text-[#e3e3e3] cursor-pointer"
+              >
+                إغلاق
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleCommitSingleColor} className="p-5 space-y-4">
+              {/* Target Color Card */}
+              <div className="rounded-2xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] p-3.5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span
+                    className="w-10 h-10 rounded-xl border border-slate-300 dark:border-[#3c4043] shadow-inner shrink-0"
+                    style={{ backgroundColor: singleComputed.row.color.hex_code || '#64748b' }}
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-black text-slate-900 dark:text-[#e3e3e3] truncate">
+                      {singleComputed.row.fabricName}
+                    </p>
+                    <p className="text-[11px] font-bold text-indigo-700 dark:text-[#8ab4f8] truncate">
+                      {singleComputed.row.color.color_code}
+                      {singleComputed.row.color.color_name
+                        ? ` (${singleComputed.row.color.color_name})`
+                        : ''}
+                    </p>
+                  </div>
+                </div>
+                <div className="text-end shrink-0">
+                  <span className="block text-[10px] font-bold text-slate-500 dark:text-[#c4c7c5]">
+                    الرصيد الدفتري الحالي
+                  </span>
+                  <strong className="text-base font-black text-slate-900 dark:text-[#e3e3e3] tabular-nums">
+                    {fmtKg(singleComputed.systemKg)}{' '}
+                    <span className="text-[11px] font-bold opacity-75">
+                      {singleComputed.row.unit}
+                    </span>
+                  </strong>
+                </div>
+              </div>
+
+              {/* Actual Scale Weight Input */}
+              <label className="block">
+                <span className="block text-xs font-black text-slate-700 dark:text-[#e3e3e3] mb-1.5">
+                  الوزن الفعلي على الميزان ({singleComputed.row.unit}) *
+                </span>
+                <input
+                  ref={singleInputRef}
+                  type="number"
+                  min={0}
+                  step="0.001"
+                  required
+                  value={singleScaleInput}
+                  onChange={(e) => setSingleScaleInput(toLatinDigits(e.target.value))}
+                  placeholder={`مثال: ${fmtKg(singleComputed.systemKg)}`}
+                  className="w-full px-4 py-3 rounded-xl border-2 border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#131314] text-center text-lg font-black text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] outline-none focus:border-emerald-500 dark:focus:border-[#8ab4f8] tabular-nums"
+                />
+              </label>
+
+              {/* Live Variance Display */}
+              <div
+                className={`rounded-2xl border p-3.5 transition ${
+                  !singleComputed.hasInput
+                    ? 'border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c]/60'
+                    : singleComputed.isShortage
+                    ? 'border-rose-300 dark:border-rose-800/70 bg-rose-50/70 dark:bg-rose-950/30'
+                    : 'border-emerald-300 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/30'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 text-xs font-black tabular-nums">
+                  <span className="text-slate-600 dark:text-[#c4c7c5]">الفرق المحسوب تلقائياً:</span>
+                  {!singleComputed.hasInput ? (
+                    <span className="text-slate-400 dark:text-[#8e918f]">أدخل الوزن الفعلي لعرض الفرق</span>
+                  ) : singleComputed.hasVariance ? (
+                    <span
+                      className={`text-sm font-black ${
+                        singleComputed.isShortage
+                          ? 'text-rose-700 dark:text-rose-400'
+                          : 'text-emerald-700 dark:text-emerald-400'
+                      }`}
+                    >
+                      {singleComputed.varianceKg > 0 ? '+' : ''}
+                      {fmtKg(singleComputed.varianceKg)} {singleComputed.row.unit} (
+                      {singleComputed.variancePct > 0 ? '+' : ''}
+                      {fmtPct(singleComputed.variancePct)}%)
+                    </span>
+                  ) : (
+                    <span className="text-sm font-black text-emerald-700 dark:text-emerald-400">
+                      مطابق 0 ✓
+                    </span>
+                  )}
+                </div>
+
+                {singleComputed.isSignificantShortage && (
+                  <div className="mt-2.5 pt-2.5 border-t border-rose-200 dark:border-rose-800/50 flex items-center gap-2 text-[11px] font-black text-rose-800 dark:text-rose-300">
+                    <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
+                    <span>
+                      تنبيه: عجز جوهري (≥ 5 كجم أو ≥ 2%) — سيتم إرسال إشعار فوري لرقابة الخامات.
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Optional Note */}
+              <label className="block">
+                <span className="block text-xs font-black text-slate-700 dark:text-[#c4c7c5] mb-1">
+                  ملاحظة التسوية / سبب الفرق (اختياري)
+                </span>
+                <input
+                  type="text"
+                  value={singleNote}
+                  onChange={(e) => setSingleNote(e.target.value)}
+                  placeholder="مثال: وزن الرول المتبقي على الميزان الرقمي..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] outline-none focus:border-indigo-500 dark:focus:border-[#8ab4f8]"
+                />
+              </label>
+
+              {/* Actions */}
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="submit"
+                  disabled={submitting || !singleComputed.hasInput}
+                  className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-sm transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {submitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>جارٍ اعتماد التسوية...</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>اعتماد تسوية هذا اللون</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={onClose}
+                  className="px-4 py-2.5 rounded-full bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-black transition cursor-pointer disabled:opacity-50"
+                >
+                  إلغاء
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -591,7 +880,7 @@ export const FabricCycleCountModal: React.FC<FabricCycleCountModalProps> = ({ op
                               <input
                                 type="number"
                                 min={0}
-                                step="any"
+                                step="0.001"
                                 value={row.rawInput}
                                 onChange={(e) => handleScaleChange(row.color.id, e.target.value)}
                                 placeholder="تخطي (فارغ)"
@@ -679,7 +968,7 @@ export const FabricCycleCountModal: React.FC<FabricCycleCountModalProps> = ({ op
                         <input
                           type="number"
                           min={0}
-                          step="any"
+                          step="0.001"
                           value={row.rawInput}
                           onChange={(e) => handleScaleChange(row.color.id, e.target.value)}
                           placeholder="الوزن بالميزان (فارغ=تخطي)"
@@ -816,8 +1105,8 @@ export const FabricCycleCountModal: React.FC<FabricCycleCountModalProps> = ({ op
                             </thead>
                             <tbody className="divide-y divide-slate-200/80 dark:divide-[#3c4043]">
                               {(session.items || []).map((item) => {
-                                const isShort = item.variance_kg <= -0.01;
-                                const isSurp = item.variance_kg >= 0.01;
+                                const isShort = item.variance_kg <= -0.001;
+                                const isSurp = item.variance_kg >= 0.001;
                                 return (
                                   <tr key={item.id} className="text-xs">
                                     <td className="py-2 px-3 font-bold text-slate-800 dark:text-[#e3e3e3]">

@@ -167,7 +167,8 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
         material_anomaly_alerts: true,
         material_anomaly_resolve: true,
         confirm_accessories_ready: true,
-        fabric_cycle_count: true
+        fabric_cycle_count: true,
+        accessory_cycle_count: true
       };
     }
 
@@ -554,6 +555,16 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
     );
   };
 
+  // إجراء واعتماد الجرد الفعلي لمخزن الإكسسوارات (accessory_cycle_count / manage_permissions / Sudo)
+  const canPerformAccessoryCycleCount = (): boolean => {
+    if (!currentUser) return false;
+    if (currentUser.username?.toLowerCase() === 'sudo' || currentUser.is_sudo) return true;
+    return (
+      hasSpecificPermission('manage_permissions') ||
+      hasSpecificPermission('accessory_cycle_count')
+    );
+  };
+
   const canAccessSettings = (): boolean => {
     // كل مستخدم مسجّل الدخول يمكنه الوصول لشاشة الإعدادات لتخصيص إعدادات الإشعارات والأصوات الشخصية،
     // بينما تبقى جميع التبويبات الإدارية داخل SettingsView محمية بصلاحياتها المخصصة.
@@ -824,6 +835,7 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
     canResolveMaterialAnomalies,
     canConfirmAccessoriesReady,
     canPerformFabricCycleCount,
+    canPerformAccessoryCycleCount,
     currentUserRank,
     visibleRankLevels,
     visibleRankOptions,

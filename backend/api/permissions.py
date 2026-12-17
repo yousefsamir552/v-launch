@@ -25,6 +25,7 @@ from .models import (
     MATERIAL_ANOMALY_PERM_KEYS,
     CONFIRM_ACCESSORIES_READY_PERM_KEY,
     FABRIC_CYCLE_COUNT_PERM_KEY,
+    ACCESSORY_CYCLE_COUNT_PERM_KEY,
 )
 
 
@@ -158,6 +159,17 @@ def can_perform_fabric_cycle_count(profile) -> bool:
         return True
     has_perm = getattr(profile, 'has_perm', None)
     return bool(callable(has_perm) and has_perm(FABRIC_CYCLE_COUNT_PERM_KEY))
+
+
+def can_perform_accessory_cycle_count(profile) -> bool:
+    """صلاحية إجراء واعتماد الجرد الفعلي لمخزن الإكسسوارات (accessory_cycle_count / manage_permissions / Sudo)."""
+    profile = _unwrap_profile(profile)
+    if profile is None:
+        return False
+    if _is_sudo_or_admin_profile(profile):
+        return True
+    has_perm = getattr(profile, 'has_perm', None)
+    return bool(callable(has_perm) and has_perm(ACCESSORY_CYCLE_COUNT_PERM_KEY))
 
 
 def can_view_model_costing_profitability(profile) -> bool:
@@ -296,6 +308,18 @@ class CanPerformFabricCycleCount(permissions.BasePermission):
             return False
         request.user_profile = profile
         return can_perform_fabric_cycle_count(profile)
+
+
+class CanPerformAccessoryCycleCount(permissions.BasePermission):
+    """يتحقق من صلاحية إجراء واعتماد الجرد الفعلي لمخزن الإكسسوارات (accessory_cycle_count)."""
+    message = 'ليس لديك صلاحية إجراء أو عرض الجرد الفعلي لمخزن الإكسسوارات (accessory_cycle_count).'
+
+    def has_permission(self, request, view):
+        profile = resolve_profile_from_request(request)
+        if profile is None:
+            return False
+        request.user_profile = profile
+        return can_perform_accessory_cycle_count(profile)
 
 
 class CanViewModelCostingProfitability(permissions.BasePermission):

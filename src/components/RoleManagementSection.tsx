@@ -506,6 +506,12 @@ export const ADMIN_AND_SETTINGS_PERMISSIONS_LIST: {
     label: 'إجراء واعتماد الجرد الفعلي لمخزن القماش',
     description: 'إدخال الأوزان الفعلية بالميزان وتسوية فروقات مخزن القماش ذرياً وعرض أرشيف الجرود السابقة',
     badge: 'حساس'
+  },
+  {
+    key: 'accessory_cycle_count',
+    label: 'إجراء واعتماد الجرد الفعلي لمخزن الإكسسوارات',
+    description: 'إدخال الأرصدة الفعلية بالجرد وتسوية فروقات مخزن الإكسسوارات ذرياً وعرض أرشيف الجرود السابقة',
+    badge: 'حساس'
   }
 ];
 
@@ -702,7 +708,8 @@ export const DEFAULT_PERMISSIONS: RolePermissions = {
   material_anomaly_alerts: false,
   material_anomaly_resolve: false,
   confirm_accessories_ready: false,
-  fabric_cycle_count: false
+  fabric_cycle_count: false,
+  accessory_cycle_count: false
 };
 
 export const RoleManagementSection: React.FC = () => {
@@ -961,6 +968,7 @@ export const RoleManagementSection: React.FC = () => {
         next.material_anomaly_resolve = false;
         next.confirm_accessories_ready = true;
         next.fabric_cycle_count = false;
+        next.accessory_cycle_count = false;
       } else if (preset === 'all_view') {
         SYSTEM_SECTIONS.forEach((s) => {
           (next as any)[`${s.key}_view`] = true;

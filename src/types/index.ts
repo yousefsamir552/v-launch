@@ -212,6 +212,9 @@ export interface RolePermissions {
 
   // Periodic Physical Fabric Cycle Count / Scale Stocktake (الجرد الفعلي لمخزن القماش)
   fabric_cycle_count?: boolean;
+
+  // Periodic Physical Accessories Cycle Count (الجرد الفعلي لمخزن الإكسسوارات)
+  accessory_cycle_count?: boolean;
 }
 
 export type NavigationMode = 'sidebar' | 'cards';
@@ -1073,6 +1076,44 @@ export interface FabricCycleCountCreatePayload {
   items: Array<{
     fabric_color_id: string | number;
     actual_scale_kg: number | string;
+    note?: string;
+  }>;
+}
+
+export interface AccessoryCycleCountItem {
+  id: number;
+  session_id: number;
+  accessory_id: string;
+  accessory_pk: number;
+  accessory_label: string;
+  unit: string;
+  system_qty_before: number;
+  actual_counted_qty: number;
+  variance_qty: number;
+  variance_pct: number;
+  note: string;
+}
+
+export interface AccessoryCycleCountSession {
+  id: number;
+  title: string;
+  note: string;
+  total_items_counted: number;
+  items_with_variance: number;
+  total_shortage_qty: number;
+  total_surplus_qty: number;
+  created_by: string;
+  created_at: string;
+  items: AccessoryCycleCountItem[];
+  anomalies_created_count?: number;
+}
+
+export interface AccessoryCycleCountCreatePayload {
+  title?: string;
+  note?: string;
+  items: Array<{
+    accessory_id: string | number;
+    actual_counted_qty: number | string;
     note?: string;
   }>;
 }

@@ -74,6 +74,7 @@ ACTION_TYPE_LABELS = {
     'cutting_fabric_disposition': 'إقفال متبقي قماش القص',
     'cutting_fabric_disposition_delete': 'إلغاء إقفال متبقي قماش القص',
     'fabric_cycle_count': 'الجرد الفعلي لمخزن القماش (ميزان)',
+    'accessory_cycle_count': 'الجرد الفعلي لمخزن الإكسسوارات',
     'custom': 'إجراء',
 }
 
@@ -161,6 +162,8 @@ SECTION_BY_MODEL = {
     'AccessoryType': 'مخزن الإكسسوارات',
     'Accessory': 'مخزن الإكسسوارات',
     'AccessoryTransaction': 'مخزن الإكسسوارات',
+    'AccessoryCycleCountSession': 'مخزن الإكسسوارات',
+    'AccessoryCycleCountItem': 'مخزن الإكسسوارات',
     'PurchaseRequest': 'طلبات الشراء',
     'ModelItem': 'التصميم',
     'ModelRequirement': 'التصميم',
@@ -224,6 +227,8 @@ NOUN_BY_MODEL = {
     'AccessoryType': 'تصنيف إكسسوار',
     'Accessory': 'صنف إكسسوار',
     'AccessoryTransaction': 'حركة إكسسوار',
+    'AccessoryCycleCountSession': 'جلسة جرد فعلي للإكسسوارات',
+    'AccessoryCycleCountItem': 'بند جرد فعلي للإكسسوارات',
     'PurchaseRequest': 'طلب شراء',
     'ModelItem': 'موديل',
     'ModelRequirement': 'متطلب موديل',
@@ -406,6 +411,7 @@ PERMISSION_LABELS = {
     'material_anomaly_resolve': 'اعتماد وتصحيح انحرافات الخامات',
     'confirm_accessories_ready': 'تأكيد جاهزية إكسسوارات الموديل للمكن',
     'fabric_cycle_count': 'إجراء واعتماد الجرد الفعلي لمخزن القماش',
+    'accessory_cycle_count': 'إجراء واعتماد الجرد الفعلي لمخزن الإكسسوارات',
     'view_model_costing_profitability': 'تقرير التكلفة والربحية للموديلات (صلاحية عليا)',
     'can_reports': 'التقارير',
     'can_settings': 'الإعدادات',
@@ -788,8 +794,8 @@ def build_field_changes(before: dict, after: dict, model=None, max_items=None) -
         new_value = after.get(key)
         if _normalize_compare(old_value) == _normalize_compare(new_value):
             continue
-        # حقول can_* مشتقة تلقائياً من permissions_json فلا نكررها.
-        if permission_changed and key.startswith('can_'):
+        # حقول can_* و accessory_cycle_count مشتقة تلقائياً من permissions_json فلا نكررها.
+        if permission_changed and (key.startswith('can_') or key == 'accessory_cycle_count'):
             continue
         # role_title مشتق من role فلا نكرر تغييره.
         if key == 'role_title' and role_changed:

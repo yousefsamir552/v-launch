@@ -9,6 +9,10 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from .models import (
+    Accessory,
+    AccessoryCycleCountItem,
+    AccessoryCycleCountSession,
+    AccessoryTransaction,
     AuditLog,
     CuttingFabricDisposition,
     CuttingRecord,
@@ -430,3 +434,214 @@ class FabricCycleCountTests(TestCase):
         )
         self.assertEqual(FabricCycleCountSession.objects.count(), 1)
         self.assertEqual(FabricCycleCountItem.objects.count(), 1)
+
+
+class AccessoryCycleCountTests(TestCase):
+    def setUp(self):
+        self.wh_only_role = _make_role(
+            'acc-cc-wh-only',
+            accessories_warehouse_view=True,
+            accessories_warehouse_edit=True,
+            accessory_cycle_count=False,
+        )
+        self.wh_only_user = _make_user('acc-cc-wh-user', self.wh_only_role)
+
+        self.cc_role = _make_role(
+            'acc-cc-authorized',
+            accessories_warehouse_view=True,
+            accessory_cycle_count=True,
+        )
+        self.cc_user = _make_user('acc-cc-user', self.cc_role)
+
+        self.sudo_user = _make_user('sudo-acc-cc', is_sudo=True)
+
+        # Item A: 1000 -> -60 (-6%, >= 50 and >= 2%) -> significant shortage anomaly!
+        self.acc_a = Accessory.objects.create(
+            code='BTN-01',
+            name='زرار معدني',
+            unit='قطعة',
+            current_stock=Decimal('1000.000'),
+            min_threshold=Decimal('100.000'),
+            price_per_unit=Decimal('2.50'),
+        )
+        # Item B: 1000 -> -5.125 (-0.51%, < 50, < 2%, < min_threshold=100) -> 0.001 precision, NO anomaly!
+        self.acc_b = Accessory.objects.create(
+            code='ZIP-02',
+            name='سوستة 20 سم',
+            unit='قطعة',
+            current_stock=Decimal('1000.000'),
+            min_threshold=Decimal('100.000'),
+            price_per_unit=Decimal('5.00'),
+        )
+        # Item C: 50 -> +12.375 (+24.75%) -> surplus, NO anomaly!
+        self.acc_c = Accessory.objects.create(
+            code='TAG-03',
+            name='تيكت مقاس',
+            unit='متر',
+            current_stock=Decimal('50.000'),
+            min_threshold=Decimal('10.000'),
+            price_per_unit=Decimal('1.25'),
+        )
+        # Item D: 0 -> 0 -> zero variance (no transaction)
+        self.acc_d = Accessory.objects.create(
+            code='LBL-04',
+            name='ليبل رقبة',
+            unit='قطعة',
+            current_stock=Decimal('0.000'),
+            min_threshold=Decimal('10.000'),
+            price_per_unit=Decimal('0.50'),
+        )
+
+    def test_role_boolean_column_syncs_with_permissions_json(self):
+        self.cc_role.refresh_from_db()
+        self.assertTrue(self.cc_role.accessory_cycle_count)
+        self.assertTrue(self.cc_role.get_permissions_dict()['accessory_cycle_count'])
+
+        self.wh_only_role.refresh_from_db()
+        self.assertFalse(self.wh_only_role.accessory_cycle_count)
+        self.assertFalse(self.wh_only_role.get_permissions_dict()['accessory_cycle_count'])
+
+    def test_rbac_blocks_unauthorized_user(self):
+        unauth_client = _auth_client(self.wh_only_user)
+        res_get = unauth_client.get('/api/accessory-cycle-counts/')
+        self.assertEqual(res_get.status_code, status.HTTP_403_FORBIDDEN)
+
+        res_post = unauth_client.post(
+            '/api/accessory-cycle-counts/',
+            {
+                'title': 'جرد غير مصرح',
+                'items': [{'accessory_id': self.acc_a.client_id, 'actual_counted_qty': 900}],
+            },
+            format='json',
+        )
+        self.assertEqual(res_post.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_validation_guards(self):
+        client = _auth_client(self.cc_user)
+
+        # Empty items -> 400
+        res_empty = client.post('/api/accessory-cycle-counts/', {'items': []}, format='json')
+        self.assertEqual(res_empty.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Negative qty -> 400
+        res_neg = client.post(
+            '/api/accessory-cycle-counts/',
+            {'items': [{'accessory_id': self.acc_a.client_id, 'actual_counted_qty': -5}]},
+            format='json',
+        )
+        self.assertEqual(res_neg.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Duplicate accessory_id -> 400
+        res_dup = client.post(
+            '/api/accessory-cycle-counts/',
+            {
+                'items': [
+                    {'accessory_id': self.acc_a.client_id, 'actual_counted_qty': 950},
+                    {'accessory_id': self.acc_a.pk, 'actual_counted_qty': 960},
+                ]
+            },
+            format='json',
+        )
+        self.assertEqual(res_dup.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_accessory_cycle_count_commit_stock_transactions_anomalies_and_delete_guard(self):
+        client = _auth_client(self.cc_user)
+        res = client.post(
+            '/api/accessory-cycle-counts/',
+            {
+                'title': 'جرد إكسسوارات الأسبوع',
+                'note': 'جرد رفوف المخزن',
+                'items': [
+                    {'accessory_id': self.acc_a.client_id, 'actual_counted_qty': '940.000', 'note': 'عجز واضح'},
+                    {'accessory_id': self.acc_b.client_id, 'actual_counted_qty': '994.875'},
+                    {'accessory_id': self.acc_c.client_id, 'actual_counted_qty': '62.375'},
+                    {'accessory_id': self.acc_d.client_id, 'actual_counted_qty': '0'},
+                ],
+            },
+            format='json',
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        data = res.data
+        self.assertEqual(data['total_items_counted'], 4)
+        self.assertEqual(data['items_with_variance'], 3)
+        self.assertAlmostEqual(data['total_shortage_qty'], 65.125, places=3)
+        self.assertAlmostEqual(data['total_surplus_qty'], 12.375, places=3)
+        self.assertEqual(data['anomalies_created_count'], 1)
+
+        # Stock balances atomically updated with 0.001 precision
+        self.acc_a.refresh_from_db()
+        self.acc_b.refresh_from_db()
+        self.acc_c.refresh_from_db()
+        self.acc_d.refresh_from_db()
+        self.assertEqual(self.acc_a.current_stock, Decimal('940.000'))
+        self.assertEqual(self.acc_b.current_stock, Decimal('994.875'))
+        self.assertEqual(self.acc_c.current_stock, Decimal('62.375'))
+        self.assertEqual(self.acc_d.current_stock, Decimal('0.000'))
+
+        # Exactly 3 AccessoryTransactions created (A deduct 60, B deduct 5.125, C add 12.375; none for D)
+        txns = list(AccessoryTransaction.objects.order_by('id'))
+        self.assertEqual(len(txns), 3)
+        self.assertEqual(txns[0].accessory_id, self.acc_a.pk)
+        self.assertEqual(txns[0].operation, 'deduct')
+        self.assertEqual(txns[0].amount, Decimal('60.000'))
+        self.assertIn('تسوية جرد فعلي — جرد إكسسوارات الأسبوع', txns[0].notes)
+
+        self.assertEqual(txns[1].accessory_id, self.acc_b.pk)
+        self.assertEqual(txns[1].operation, 'deduct')
+        self.assertEqual(txns[1].amount, Decimal('5.125'))
+
+        self.assertEqual(txns[2].accessory_id, self.acc_c.pk)
+        self.assertEqual(txns[2].operation, 'add')
+        self.assertEqual(txns[2].amount, Decimal('12.375'))
+
+        # Exactly ONE MaterialAnomalyEvent emitted — ONLY for Item A (significant shortage)
+        anomalies = list(MaterialAnomalyEvent.objects.filter(material_type='accessory'))
+        self.assertEqual(len(anomalies), 1)
+        self.assertEqual(anomalies[0].anomaly_type, 'manual_stock_adjustment')
+        self.assertEqual(anomalies[0].material_id_snapshot, str(self.acc_a.pk))
+        self.assertEqual(anomalies[0].stock_delta, Decimal('-60.000'))
+
+        # AuditLog recorded
+        self.assertTrue(AuditLog.objects.filter(action_type='accessory_cycle_count').exists())
+
+        # GET /api/accessory-cycle-counts/ returns archived session with 4 items
+        res_get = client.get('/api/accessory-cycle-counts/')
+        self.assertEqual(res_get.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(res_get.data), 1)
+        self.assertEqual(res_get.data[0]['title'], 'جرد إكسسوارات الأسبوع')
+        self.assertEqual(len(res_get.data[0]['items']), 4)
+
+        # Accessory D has NO transactions, ONLY a cycle count item -> delete MUST still be blocked (400)
+        wh_client = _auth_client(self.wh_only_user)
+        res_del = wh_client.delete(f'/api/accessories/{self.acc_d.pk}/')
+        self.assertEqual(res_del.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertTrue(Accessory.objects.filter(pk=self.acc_d.pk).exists())
+
+    def test_sudo_accessory_cycle_count_writes_audit_log_and_triggers_pct_anomaly(self):
+        # 200 -> -5 = -2.5% (>= 2% threshold even though < 50) -> anomaly!
+        small_acc = Accessory.objects.create(
+            code='CRD-05',
+            name='كارت باركود',
+            unit='قطعة',
+            current_stock=Decimal('200.000'),
+            min_threshold=Decimal('20.000'),
+        )
+        sudo_client = _auth_client(self.sudo_user)
+        res = sudo_client.post(
+            '/api/accessory-cycle-counts/',
+            {
+                'title': 'جرد سريع إكسسوارات Sudo',
+                'items': [{'accessory_id': small_acc.client_id, 'actual_counted_qty': '195.000'}],
+            },
+            format='json',
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(res.data['anomalies_created_count'], 1)
+        self.assertTrue(
+            AuditLog.objects.filter(
+                action_type='accessory_cycle_count',
+                target_name='جرد سريع إكسسوارات Sudo',
+            ).exists()
+        )
+        self.assertEqual(AccessoryCycleCountSession.objects.count(), 1)
+        self.assertEqual(AccessoryCycleCountItem.objects.count(), 1)

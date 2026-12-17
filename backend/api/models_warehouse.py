@@ -668,4 +668,85 @@ class FabricCycleCountItem(models.Model):
         return f'{self.fabric_label}: {self.system_kg_before} -> {self.actual_scale_kg} ({self.variance_kg})'
 
 
+class AccessoryCycleCountSession(models.Model):
+    """جلسة جرد فعلي وتسوية دورية لمخزن الإكسسوارات."""
+    title = models.CharField(max_length=200, verbose_name='عنوان الجرد')
+    note = models.TextField(blank=True, default='', verbose_name='ملاحظات')
+    total_items_counted = models.PositiveIntegerField(default=0, verbose_name='عدد الأصناف المجردة')
+    items_with_variance = models.PositiveIntegerField(default=0, verbose_name='عدد الأصناف ذات الفروقات')
+    total_shortage_qty = models.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        default=Decimal('0.000'),
+        verbose_name='إجمالي العجز',
+    )
+    total_surplus_qty = models.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        default=Decimal('0.000'),
+        verbose_name='إجمالي الزيادة',
+    )
+    created_by = models.CharField(max_length=150, blank=True, default='', verbose_name='تم الجرد بواسطة')
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='تاريخ الجرد')
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        verbose_name = 'جلسة جرد فعلي لمخزن الإكسسوارات'
+        verbose_name_plural = 'جلسات الجرد الفعلي لمخزن الإكسسوارات'
+
+    def __str__(self):
+        return f'{self.title} ({self.total_items_counted} صنف)'
+
+
+class AccessoryCycleCountItem(models.Model):
+    """بند صنف إكسسوار واحد داخل جلسة الجرد الفعلي."""
+    session = models.ForeignKey(
+        AccessoryCycleCountSession,
+        on_delete=models.CASCADE,
+        related_name='items',
+        verbose_name='جلسة الجرد',
+    )
+    accessory = models.ForeignKey(
+        Accessory,
+        on_delete=models.PROTECT,
+        related_name='cycle_count_items',
+        verbose_name='صنف الإكسسوار',
+    )
+    accessory_label = models.CharField(max_length=200, blank=True, default='', verbose_name='وصف صنف الإكسسوار')
+    unit = models.CharField(max_length=50, blank=True, default='قطعة', verbose_name='الوحدة')
+    system_qty_before = models.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        default=Decimal('0.000'),
+        verbose_name='الرصيد الدفتري قبل الجرد',
+    )
+    actual_counted_qty = models.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        default=Decimal('0.000'),
+        verbose_name='الكمية الفعلية بالجرد',
+    )
+    variance_qty = models.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        default=Decimal('0.000'),
+        verbose_name='الفرق',
+    )
+    variance_pct = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        default=Decimal('0.00'),
+        verbose_name='نسبة الفرق %',
+    )
+    note = models.TextField(blank=True, default='', verbose_name='ملاحظات')
+
+    class Meta:
+        ordering = ['id']
+        verbose_name = 'بند جرد فعلي للإكسسوارات'
+        verbose_name_plural = 'بنود الجرد الفعلي للإكسسوارات'
+
+    def __str__(self):
+        return f'{self.accessory_label}: {self.system_qty_before} -> {self.actual_counted_qty} ({self.variance_qty})'
+
+
 

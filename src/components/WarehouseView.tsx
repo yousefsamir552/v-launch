@@ -252,6 +252,12 @@ export const WarehouseView: React.FC = () => {
 
   const [showPrintInventoryModal, setShowPrintInventoryModal] = useState(false);
   const [showCycleCountModal, setShowCycleCountModal] = useState(false);
+  const [cycleCountTargetColorId, setCycleCountTargetColorId] = useState<string | null>(null);
+
+  const openCycleCountModal = (colorId: string | null = null) => {
+    setCycleCountTargetColorId(colorId);
+    setShowCycleCountModal(true);
+  };
 
   const canEdit = hasPermission('fabric_warehouse', true);
   const canCycleCount = canPerformFabricCycleCount();
@@ -1555,12 +1561,12 @@ export const WarehouseView: React.FC = () => {
               {canCycleCount && (
                 <button
                   type="button"
-                  onClick={() => setShowCycleCountModal(true)}
+                  onClick={() => openCycleCountModal(null)}
                   className="flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-sm cursor-pointer"
                   title="الجرد الفعلي الدوري وتسوية الميزان لمخزن القماش"
                 >
                   <Scale className="w-4 h-4" />
-                  <span>جرد فعلي (ميزان)</span>
+                  <span>الجرد الفعلي (الميزان)</span>
                 </button>
               )}
 
@@ -2551,28 +2557,31 @@ export const WarehouseView: React.FC = () => {
                                   {colorFabric?.name}
                                 </span>
                               )}
-                              {canCycleCount && (
-                <button
-                  type="button"
-                  onClick={() => setShowCycleCountModal(true)}
-                  className="flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-sm cursor-pointer"
-                  title="الجرد الفعلي الدوري وتسوية الميزان لمخزن القماش"
-                >
-                  <Scale className="w-4 h-4" />
-                  <span>جرد فعلي (ميزان)</span>
-                </button>
-              )}
-
-              {canEdit && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenEditColor(color)}
-                                  className="absolute top-2 end-2 w-8 h-8 rounded-full bg-white/90 dark:bg-[#1e1f20]/90 hover:bg-white dark:hover:bg-[#28292c] text-slate-800 dark:text-[#e3e3e3] shadow-sm flex items-center justify-center transition cursor-pointer"
-                                  title="تعديل بيانات اللون (الكود / الاسم / الدرجة / السعر)"
-                                  aria-label={`تعديل بيانات اللون ${color.color_code}`}
-                                >
-                                  <Pencil className="w-4 h-4" />
-                                </button>
+                              {(canCycleCount || canEdit) && (
+                                <div className="absolute top-2 end-2 flex items-center gap-1.5">
+                                  {canCycleCount && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openCycleCountModal(color.id)}
+                                      className="w-7 h-7 rounded-full bg-white/90 dark:bg-[#1e1f20]/90 hover:bg-emerald-50 dark:hover:bg-[#28292c] text-emerald-700 dark:text-emerald-400 shadow-sm flex items-center justify-center transition cursor-pointer"
+                                      title="جرد فعلي بالميزان لهذا اللون"
+                                      aria-label={`جرد فعلي بالميزان للون ${color.color_code}`}
+                                    >
+                                      <Scale className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                  {canEdit && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenEditColor(color)}
+                                      className="w-7 h-7 rounded-full bg-white/90 dark:bg-[#1e1f20]/90 hover:bg-white dark:hover:bg-[#28292c] text-slate-800 dark:text-[#e3e3e3] shadow-sm flex items-center justify-center transition cursor-pointer"
+                                      title="تعديل بيانات اللون (الكود / الاسم / الدرجة / السعر)"
+                                      aria-label={`تعديل بيانات اللون ${color.color_code}`}
+                                    >
+                                      <Pencil className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
                               )}
                             </div>
 
@@ -2663,19 +2672,7 @@ export const WarehouseView: React.FC = () => {
                               {/* Action Buttons Row with Reorder Button */}
                               {isLow ? (
                                 <div className="flex items-center gap-2 mt-2">
-                                  {canCycleCount && (
-                <button
-                  type="button"
-                  onClick={() => setShowCycleCountModal(true)}
-                  className="flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-sm cursor-pointer"
-                  title="الجرد الفعلي الدوري وتسوية الميزان لمخزن القماش"
-                >
-                  <Scale className="w-4 h-4" />
-                  <span>جرد فعلي (ميزان)</span>
-                </button>
-              )}
-
-              {canEdit && (
+                                  {canEdit && (
                                     <button
                                       type="button"
                                       onClick={() => handleOpenTransaction(color.id)}
@@ -3119,6 +3116,30 @@ export const WarehouseView: React.FC = () => {
                     </div>
                   )}
 
+                  {canCycleCount && (
+                    <div className="p-3 rounded-2xl bg-emerald-50/70 dark:bg-[#28292c] border border-emerald-200 dark:border-[#3c4043] flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="block text-xs font-black text-emerald-900 dark:text-[#e3e3e3]">
+                          مطابقة الرصيد الفعلي على الميزان
+                        </span>
+                        <span className="block text-[10px] font-bold text-emerald-700 dark:text-[#c4c7c5]">
+                          جرد وتسوية رصيد هذا اللون فقط مع توثيق الفرق
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const targetId = editingColor.id;
+                          setEditingColor(null);
+                          openCycleCountModal(targetId);
+                        }}
+                        className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-xs transition cursor-pointer"
+                      >
+                        <span>⚖️ الجرد الفعلي بالميزان لهذا اللون</span>
+                      </button>
+                    </div>
+                  )}
+
                   <div className="flex items-center gap-2 pt-2">
                     <button
                       type="submit"
@@ -3476,19 +3497,7 @@ export const WarehouseView: React.FC = () => {
 
                   {/* Action Buttons */}
                   <div className="pt-3 border-t border-slate-100 dark:border-[#3c4043] flex flex-col sm:flex-row gap-2">
-                    {canCycleCount && (
-                <button
-                  type="button"
-                  onClick={() => setShowCycleCountModal(true)}
-                  className="flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-sm cursor-pointer"
-                  title="الجرد الفعلي الدوري وتسوية الميزان لمخزن القماش"
-                >
-                  <Scale className="w-4 h-4" />
-                  <span>جرد فعلي (ميزان)</span>
-                </button>
-              )}
-
-              {canEdit && (
+                    {canEdit && (
                       <button
                         type="submit"
                         className="flex-1 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-xs transition shadow-md shadow-emerald-500/20 flex items-center justify-center gap-1.5 cursor-pointer"
@@ -3582,7 +3591,11 @@ export const WarehouseView: React.FC = () => {
           {canCycleCount && (
             <FabricCycleCountModal
               open={showCycleCountModal}
-              onClose={() => setShowCycleCountModal(false)}
+              targetColorId={cycleCountTargetColorId}
+              onClose={() => {
+                setShowCycleCountModal(false);
+                setCycleCountTargetColorId(null);
+              }}
             />
           )}
       </div>

@@ -424,6 +424,7 @@ export interface AppContextType {
   canResolveMaterialAnomalies: () => boolean;
   canConfirmAccessoriesReady: () => boolean;
   canPerformFabricCycleCount: () => boolean;
+  canPerformAccessoryCycleCount: () => boolean;
   materialAnomalyOpenCount: number;
   materialAnomalyCriticalCount: number;
   refreshMaterialAnomalySummary: () => Promise<void>;

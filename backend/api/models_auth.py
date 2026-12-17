@@ -118,6 +118,9 @@ CONFIRM_ACCESSORIES_READY_PERM_KEY = 'confirm_accessories_ready'
 # صلاحية إجراء واعتماد الجرد الفعلي وتسوية الميزان لمخزن القماش (Fabric Cycle Count).
 FABRIC_CYCLE_COUNT_PERM_KEY = 'fabric_cycle_count'
 
+# صلاحية إجراء واعتماد الجرد الفعلي لمخزن الإكسسوارات (Accessory Cycle Count).
+ACCESSORY_CYCLE_COUNT_PERM_KEY = 'accessory_cycle_count'
+
 # القيم الافتراضية لتفضيلات الواجهة والتنقل المحفوظة على حساب كل مستخدم.
 DEFAULT_UI_PREFERENCES = {
     'nav_mode': 'sidebar',        # 'sidebar' | 'cards'
@@ -498,6 +501,10 @@ class Role(models.Model):
     # Sensitive & Communication Permissions
     can_send_whatsapp = models.BooleanField(default=False, verbose_name="إرسال طلبات النواقص عبر الواتساب")
     can_send_messages = models.BooleanField(default=False, verbose_name="إرسال الرسائل والمراسلات الداخلية")
+    accessory_cycle_count = models.BooleanField(
+        default=False,
+        verbose_name="إجراء واعتماد الجرد الفعلي لمخزن الإكسسوارات",
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -606,6 +613,8 @@ class Role(models.Model):
             'confirm_accessories_ready': False,
             # Periodic Physical Fabric Cycle Count / Scale Stocktake (الجرد الفعلي لمخزن القماش)
             'fabric_cycle_count': False,
+            # Periodic Physical Accessories Cycle Count (الجرد الفعلي لمخزن الإكسسوارات)
+            'accessory_cycle_count': bool(self.accessory_cycle_count),
         }
         if isinstance(self.permissions_json, dict) and self.permissions_json:
             base.update(self.permissions_json)
@@ -645,6 +654,7 @@ class Role(models.Model):
         self.can_edit_assembly_prices = bool(merged.get('edit_assembly_prices'))
         self.can_send_whatsapp = bool(merged.get('send_whatsapp_requests'))
         self.can_send_messages = bool(merged.get('send_internal_messages'))
+        self.accessory_cycle_count = bool(merged.get('accessory_cycle_count'))
 
     def save(self, *args, **kwargs):
         if not self.client_id:

@@ -8,6 +8,7 @@ from .views import (
     FabricViewSet, FabricColorViewSet, FabricTransactionViewSet,
     FabricCycleCountListCreateView,
     AccessoryTypeViewSet, AccessoryGroupViewSet, AccessoryViewSet, AccessoryTransactionViewSet,
+    AccessoryCycleCountListCreateView,
     PurchaseRequestViewSet,
     FactoryBrandViewSet,
     ModelItemViewSet, ModelRequirementViewSet, ModelAccessoryViewSet,
@@ -146,6 +147,8 @@ urlpatterns = [
     path('global-search/', GlobalSearchView.as_view(), name='global-search'),
     # الجرد الفعلي الدوري وتسوية الميزان لمخزن القماش (Periodic Physical Fabric Cycle Count)
     path('fabric-cycle-counts/', FabricCycleCountListCreateView.as_view(), name='fabric-cycle-counts'),
+    # الجرد الفعلي الدوري لمخزن الإكسسوارات (Periodic Physical Accessories Cycle Count)
+    path('accessory-cycle-counts/', AccessoryCycleCountListCreateView.as_view(), name='accessory-cycle-counts'),
     # نقاط نهاية مختصرة لقالب الحضور ومراجعة أكواد البصمة غير المعروفة (متطابقة مع HRAttendanceRecordViewSet)
     path(
         'hr-attendance/import-template/',

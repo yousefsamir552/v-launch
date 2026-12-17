@@ -7,6 +7,7 @@ from .models import (
     Fabric, FabricColor, FabricTransaction,
     FabricCycleCountSession, FabricCycleCountItem,
     AccessoryType, Accessory, AccessoryTransaction,
+    AccessoryCycleCountSession, AccessoryCycleCountItem,
     PurchaseRequest,
     FactoryBrand,
     ModelItem, ModelRequirement, ModelAccessory, ModelTimeline,
@@ -573,6 +574,51 @@ class AccessoryTransactionSerializer(serializers.ModelSerializer):
                 else None
             ),
             'supplier_id': supplier_ext_id(instance),
+        }
+
+
+class AccessoryCycleCountItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AccessoryCycleCountItem
+        fields = '__all__'
+
+    def to_representation(self, instance):
+        return {
+            'id': instance.pk,
+            'session_id': instance.session_id,
+            'accessory_id': get_ext_id(instance.accessory),
+            'accessory_pk': instance.accessory_id,
+            'accessory_label': instance.accessory_label or '',
+            'unit': instance.unit or 'قطعة',
+            'system_qty_before': float(instance.system_qty_before or 0),
+            'actual_counted_qty': float(instance.actual_counted_qty or 0),
+            'variance_qty': float(instance.variance_qty or 0),
+            'variance_pct': float(instance.variance_pct or 0),
+            'note': instance.note or '',
+        }
+
+
+class AccessoryCycleCountSessionSerializer(serializers.ModelSerializer):
+    items = AccessoryCycleCountItemSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = AccessoryCycleCountSession
+        fields = '__all__'
+
+    def to_representation(self, instance):
+        return {
+            'id': instance.pk,
+            'title': instance.title or '',
+            'note': instance.note or '',
+            'total_items_counted': int(instance.total_items_counted or 0),
+            'items_with_variance': int(instance.items_with_variance or 0),
+            'total_shortage_qty': float(instance.total_shortage_qty or 0),
+            'total_surplus_qty': float(instance.total_surplus_qty or 0),
+            'created_by': instance.created_by or '',
+            'created_at': instance.created_at.isoformat() if instance.created_at else '',
+            'items': AccessoryCycleCountItemSerializer(
+                instance.items.all(), many=True, context=self.context
+            ).data,
         }
 
 

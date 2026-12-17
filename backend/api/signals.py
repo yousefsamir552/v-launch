@@ -12,6 +12,7 @@ _IGNORED_CACHE_MODELS = frozenset({
     'UserPresence',
     'UserNotificationPreference',
     'FabricCycleCountItem',
+    'AccessoryCycleCountItem',
     'InvoiceItem',
     'SalesReturnItem',
     'DozenProductionLog',
@@ -55,6 +56,7 @@ _TASKS_AND_NOTIFICATIONS_MODELS = frozenset({
     'SalesReturnInvoice',
     'FinishedGoodsStock',
     'FabricCycleCountSession',
+    'AccessoryCycleCountSession',
 })
 
 

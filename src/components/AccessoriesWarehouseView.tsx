@@ -26,7 +26,8 @@ import {
   Pencil,
   ClipboardList,
   CheckCircle2,
-  Layers
+  Layers,
+  Scale
 } from 'lucide-react';
 import { AccessoryItem, AccessoryUnit, AccessoryUsageType, DesignModel, ModelAccessory, Supplier } from '../types';
 import {
@@ -42,6 +43,7 @@ import { printAccessoryIssueOrder } from '../utils/printAccessoryIssueOrder';
 import { SortBySelect, compareNatural, toTimestamp } from './SortBySelect';
 import { useModalBackHandler } from '../utils/mobileBackNav';
 import { ThumbImage, ZoomableImage } from './ZoomableImage';
+import { AccessoryCycleCountModal } from './AccessoryCycleCountModal';
 
 type AccSortKey = 'code_asc' | 'code_desc' | 'qty_desc' | 'qty_asc' | 'avail_desc' | 'avail_asc';
 type PermitSortKey = 'code_asc' | 'code_desc' | 'lines_desc' | 'lines_asc' | 'newest' | 'oldest';
@@ -100,6 +102,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
     deleteAccessoryItem,
     canViewAccessoryPrices,
     canEditAccessoryPrices,
+    canPerformAccessoryCycleCount,
     recordAccessoryTransaction,
     issueModelAccessories,
     exportAccessoryInventoryCsv,
@@ -110,6 +113,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
   } = useApp();
 
   const canEdit = hasPermission('warehouse', true) || hasPermission('accessories_warehouse', true);
+  const canAccessoryCycleCount = canPerformAccessoryCycleCount();
 
   // Filter & Search states
   const [selectedTypeId, setSelectedTypeId] = useState<string>('all');
@@ -134,6 +138,13 @@ export const AccessoriesWarehouseView: React.FC = () => {
   const [showPrintInventoryModal, setShowPrintInventoryModal] = useState<boolean>(false);
   const [showPrintAlertsModal, setShowPrintAlertsModal] = useState<boolean>(false);
   const [showHistoryModal, setShowHistoryModal] = useState<boolean>(false);
+  const [showCycleCountModal, setShowCycleCountModal] = useState<boolean>(false);
+  const [cycleCountTargetAccessoryId, setCycleCountTargetAccessoryId] = useState<string | null>(null);
+
+  const openCycleCountModal = (accessoryId: string | null = null) => {
+    setCycleCountTargetAccessoryId(accessoryId);
+    setShowCycleCountModal(true);
+  };
 
   // Accessory transaction history filters
   const [historyItemFilter, setHistoryItemFilter] = useState<string | null>(null);
@@ -1237,6 +1248,18 @@ export const AccessoriesWarehouseView: React.FC = () => {
               <span>📊 تصدير Excel (الحركات)</span>
             </button>
 
+            {canAccessoryCycleCount && (
+              <button
+                type="button"
+                onClick={() => openCycleCountModal(null)}
+                className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-full shadow-sm transition cursor-pointer"
+                title="الجرد الفعلي الدوري وتسوية أرصدة مخزن الإكسسوارات"
+              >
+                <Scale className="w-4 h-4" />
+                <span>الجرد الفعلي للإكسسوارات</span>
+              </button>
+            )}
+
             {canEdit && (
               <>
                 <button
@@ -1423,32 +1446,47 @@ export const AccessoriesWarehouseView: React.FC = () => {
                     )}
                   </div>
 
-                  {canEdit && (
+                  {(canAccessoryCycleCount || canEdit) && (
                     <div className="absolute top-2 end-2 flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEdit(item)}
-                        className="p-1.5 bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] rounded-lg shadow-xs transition cursor-pointer"
-                        title="تعديل بيانات وحد التنبيه للصنف"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              `هل أنت متأكد من حذف الإكسسوار "${item.name}" (${item.code}) نهائياً من المخزن؟`
-                            )
-                          ) {
-                            deleteAccessoryItem(item.id);
-                          }
-                        }}
-                        className="p-1.5 bg-rose-600/90 text-white rounded-lg shadow-xs hover:bg-rose-700 transition cursor-pointer"
-                        title="حذف الصنف"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {canAccessoryCycleCount && (
+                        <button
+                          type="button"
+                          onClick={() => openCycleCountModal(item.id)}
+                          className="p-1.5 bg-white/95 dark:bg-[#28292c] hover:bg-emerald-50 dark:hover:bg-[#323438] text-emerald-700 dark:text-emerald-400 border border-slate-200 dark:border-[#3c4043] rounded-lg shadow-xs transition cursor-pointer"
+                          title="جرد فعلي لهذا الصنف"
+                          aria-label={`جرد فعلي للصنف ${item.code || item.name}`}
+                        >
+                          <Scale className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {canEdit && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEdit(item)}
+                            className="p-1.5 bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] rounded-lg shadow-xs transition cursor-pointer"
+                            title="تعديل بيانات وحد التنبيه للصنف"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  `هل أنت متأكد من حذف الإكسسوار "${item.name}" (${item.code}) نهائياً من المخزن؟`
+                                )
+                              ) {
+                                deleteAccessoryItem(item.id);
+                              }
+                            }}
+                            className="p-1.5 bg-rose-600/90 text-white rounded-lg shadow-xs hover:bg-rose-700 transition cursor-pointer"
+                            title="حذف الصنف"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
                     </div>
                   )}
                 </div>
@@ -2679,6 +2717,31 @@ export const AccessoriesWarehouseView: React.FC = () => {
                 </div>
               </div>
 
+              {canAccessoryCycleCount && (
+                <div className="p-3 rounded-2xl bg-emerald-50/70 dark:bg-[#28292c] border border-emerald-200 dark:border-[#3c4043] flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="block text-xs font-black text-emerald-900 dark:text-[#e3e3e3]">
+                      مطابقة الرصيد الفعلي للصنف
+                    </span>
+                    <span className="block text-[10px] font-bold text-emerald-700 dark:text-[#c4c7c5]">
+                      جرد وتسوية رصيد هذا الصنف فقط وتوثيق الفرق في سجل الجرد
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetId = editingItem.id;
+                      setShowEditModal(false);
+                      setEditingItem(null);
+                      openCycleCountModal(targetId);
+                    }}
+                    className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-xs transition cursor-pointer"
+                  >
+                    <span>⚖️ الجرد الفعلي لهذا الصنف</span>
+                  </button>
+                </div>
+              )}
+
               <div className="pt-3 border-t border-slate-100 dark:border-[#3c4043] flex justify-end gap-2">
                 <button
                   type="button"
@@ -3173,6 +3236,17 @@ export const AccessoriesWarehouseView: React.FC = () => {
             </form>
           </div>
         </div>
+      )}
+
+      {canAccessoryCycleCount && (
+        <AccessoryCycleCountModal
+          open={showCycleCountModal}
+          targetAccessoryId={cycleCountTargetAccessoryId}
+          onClose={() => {
+            setShowCycleCountModal(false);
+            setCycleCountTargetAccessoryId(null);
+          }}
+        />
       )}
     </div>
   );

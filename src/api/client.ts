@@ -593,6 +593,15 @@ export const api = {
 
   // الإكسسوارات والتصنيفات ومجموعات الإكسسوارات وحركات الصرف (Accessories)
   getAccessoryTransactions: () => request<any[]>('/accessory-transactions/'),
+  getAccessoryCycleCounts: () =>
+    request<import('../types').AccessoryCycleCountSession[]>('/accessory-cycle-counts/', {
+      cache: 'no-store'
+    }),
+  createAccessoryCycleCount: (payload: import('../types').AccessoryCycleCountCreatePayload) =>
+    request<import('../types').AccessoryCycleCountSession>('/accessory-cycle-counts/', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }),
   getAccessoryTypes: () => request<any[]>('/accessory-types/'),
   createAccessoryType: (data: any) =>
     request<any>('/accessory-types/', { method: 'POST', body: JSON.stringify(data) }),

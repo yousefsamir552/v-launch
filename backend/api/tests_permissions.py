@@ -1043,3 +1043,23 @@ class AccessoryReservationLifecycleTests(PermissionTestBase):
         self.model_accessory.refresh_from_db()
         self.assertTrue(self.model_accessory.is_issued)
         self.assertEqual(self.model_accessory.issued_quantity, 4)
+
+
+class PermissionsMatrixCoverageTests(TestCase):
+    """ضمان تغطية 100% (86 / 86) لمفاتيح الصلاحيات بين الباك إند و PermissionsMatrixEditor."""
+
+    def test_role_permissions_dict_has_exact_86_keys_matching_frontend_matrix(self):
+        import re
+        from pathlib import Path
+
+        role_keys = set(Role().get_permissions_dict().keys())
+        self.assertEqual(len(role_keys), 86)
+        self.assertIn('fabric_cycle_count', role_keys)
+        self.assertIn('accessory_cycle_count', role_keys)
+
+        matrix_file = Path(__file__).resolve().parents[2] / 'src' / 'components' / 'PermissionsMatrixEditor.tsx'
+        content = matrix_file.read_text(encoding='utf-8')
+        mapped_keys = set(re.findall(r"(?:viewKey|editKey|permKey):\s*'([a-z0-9_]+)'", content))
+        self.assertEqual(len(mapped_keys), 86)
+        self.assertEqual(role_keys - mapped_keys, set())
+        self.assertEqual(mapped_keys - role_keys, set())

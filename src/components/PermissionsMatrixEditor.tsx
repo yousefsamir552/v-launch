@@ -312,6 +312,15 @@ export const PERMISSION_DOMAIN_GROUPS: PermissionDomainGroup[] = [
         tone: 'rose'
       },
       {
+        kind: 'boolean',
+        permKey: 'accessory_cycle_count',
+        label: 'إجراء واعتماد الجرد الفعلي لمخزن الإكسسوارات',
+        description: 'إدخال الأرصدة الفعلية بالجرد وتسوية فروقات مخزن الإكسسوارات وأرشفة تقارير الجرد',
+        keywords: 'جرد فعلي ميزان تسوية مخزن اكسسوارات عجز زيادة حساس',
+        sensitive: true,
+        tone: 'rose'
+      },
+      {
         kind: 'pair',
         sectionKey: 'accessories_warehouse',
         viewKey: 'accessories_warehouse_view',
@@ -854,7 +863,8 @@ const _EXHAUSTIVE_ROLE_PERMISSION_CHECK: Record<keyof RolePermissions, true> = {
   material_anomaly_alerts: true,
   material_anomaly_resolve: true,
   confirm_accessories_ready: true,
-  fabric_cycle_count: true
+  fabric_cycle_count: true,
+  accessory_cycle_count: true
 };
 
 export const ALL_MAPPED_PERMISSION_KEYS: (keyof RolePermissions)[] = PERMISSION_DOMAIN_GROUPS.flatMap(

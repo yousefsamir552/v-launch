@@ -4,12 +4,17 @@ from .views_common import *
 from .views_common import _truthy_permission_keys, _accessory_price_snapshot, _safe_actor_user
 from .cache_version import bump_cache_version
 from .models import (
+    AccessoryCycleCountItem,
+    AccessoryCycleCountSession,
     CuttingFabricDisposition,
     FabricCycleCountItem,
     FabricCycleCountSession,
 )
-from .permissions import CanPerformFabricCycleCount
-from .serializers import FabricCycleCountSessionSerializer
+from .permissions import CanPerformAccessoryCycleCount, CanPerformFabricCycleCount
+from .serializers import (
+    AccessoryCycleCountSessionSerializer,
+    FabricCycleCountSessionSerializer,
+)
 from .services_anomaly import record_material_anomaly, suppress_anomaly_recording
 from .services_fabric_ledger import fmt_dec, to_dec
 
@@ -1001,9 +1006,12 @@ class AccessoryViewSet(BasePermViewSet):
                 {'detail': 'لا يمكن حذف هذا الإكسسوار لوجود كميات محجوزة أو مرتبطة بموديلات نشطة.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        if AccessoryTransaction.objects.filter(accessory=acc).exists():
+        if (
+            AccessoryTransaction.objects.filter(accessory=acc).exists()
+            or AccessoryCycleCountItem.objects.filter(accessory=acc).exists()
+        ):
             return Response(
-                {'detail': 'لا يمكن حذف هذا الإكسسوار لوجود سجل حركات مخزنية مرتبط به.'},
+                {'detail': 'لا يمكن حذف هذا الإكسسوار لوجود سجل حركات مخزنية أو جرد مرتبط به.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         label = f"{acc.name} ({acc.code})" if acc.code else acc.name
@@ -2225,7 +2233,7 @@ class FabricCycleCountListCreateView(APIView):
                         variance_pct = Decimal('0.00')
 
                     total_items_counted += 1
-                    has_variance = abs(variance_kg) >= Decimal('0.01')
+                    has_variance = abs(variance_kg) >= Decimal('0.001')
                     if has_variance:
                         items_with_variance += 1
                         if variance_kg < Decimal('0'):
@@ -2377,6 +2385,302 @@ class FabricCycleCountListCreateView(APIView):
             .get(pk=session.pk)
         )
         serialized = FabricCycleCountSessionSerializer(session, context={'request': request}).data
+        serialized['anomalies_created_count'] = anomalies_created
+        return Response(serialized, status=status.HTTP_201_CREATED)
+
+
+class AccessoryCycleCountListCreateView(APIView):
+    """
+    الجرد الفعلي الدوري وتسوية الأرصدة لمخزن الإكسسوارات (Periodic Physical Accessories Cycle Count):
+    - GET  /api/accessory-cycle-counts/  -> قائمة جلسات الجرد السابقة مع البنود (بدون N+1)
+    - POST /api/accessory-cycle-counts/  -> تسجيل جلسة جرد وتسوية أرصدة الإكسسوارات ذرياً
+    """
+    permission_classes = [CanPerformAccessoryCycleCount]
+
+    def get(self, request):
+        sessions = (
+            AccessoryCycleCountSession.objects.all()
+            .prefetch_related('items', 'items__accessory')
+            .order_by('-created_at', '-id')
+        )
+        return Response(
+            AccessoryCycleCountSessionSerializer(
+                sessions, many=True, context={'request': request}
+            ).data
+        )
+
+    def post(self, request):
+        data = request.data if isinstance(request.data, dict) else {}
+        raw_items = data.get('items')
+        if not isinstance(raw_items, list) or len(raw_items) == 0:
+            return Response(
+                {
+                    'error': 'يجب إدخال صنف إكسسوار واحد على الأقل لتسجيل الجرد الفعلي.',
+                    'detail': 'يجب إدخال صنف إكسسوار واحد على الأقل لتسجيل الجرد الفعلي.',
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        today_str = timezone.localdate().strftime('%Y/%m/%d')
+        title = str(data.get('title') or '').strip() or f'جرد مخزن الإكسسوارات — {today_str}'
+        title = title[:200]
+        session_note = str(data.get('note') or '').strip()
+
+        profile = getattr(request, 'user_profile', None)
+        actor_name = (
+            str(getattr(profile, 'real_name', '') or '').strip()
+            or str(getattr(profile, 'username', '') or '').strip()
+            or 'مسؤول المخزن'
+        )
+        now_str = timezone.now().strftime('%Y-%m-%d %H:%M')
+
+        parsed_items = []
+        seen_acc_pks = set()
+        for idx, raw in enumerate(raw_items):
+            if not isinstance(raw, dict):
+                return Response(
+                    {'error': f'صيغة البند رقم {idx + 1} غير صالحة.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            acc_ref = raw.get('accessory_id') or raw.get('id')
+            if not acc_ref:
+                return Response(
+                    {'error': f'يجب تحديد صنف الإكسسوار في البند رقم {idx + 1}.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            acc_obj = resolve_by_id(Accessory, acc_ref)
+            if acc_obj is None:
+                return Response(
+                    {'error': f'صنف الإكسسوار غير موجود ({acc_ref}).'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if acc_obj.pk in seen_acc_pks:
+                return Response(
+                    {'error': f'تكرار صنف الإكسسوار ({acc_obj.code or acc_obj.name}) داخل نفس جلسة الجرد غير مسموح.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            seen_acc_pks.add(acc_obj.pk)
+
+            raw_actual = raw.get('actual_counted_qty')
+            if raw_actual is None or str(raw_actual).strip() == '':
+                return Response(
+                    {'error': f'يجب إدخال الكمية الفعلية للصنف ({acc_obj.code or acc_obj.name}).'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            actual_dec = to_dec(raw_actual, Decimal('-1'), places=3)
+            if actual_dec < Decimal('0'):
+                return Response(
+                    {'error': f'الكمية الفعلية بالجرد لا يمكن أن تكون سالبة للصنف ({acc_obj.code or acc_obj.name}).'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            item_note = str(raw.get('note') or '').strip()
+            parsed_items.append({
+                'accessory_pk': acc_obj.pk,
+                'actual_counted_qty': actual_dec,
+                'note': item_note,
+            })
+
+        sorted_pks = sorted(seen_acc_pks)
+        significant_shortages = []
+        audit_changes = []
+
+        with suppress_anomaly_recording():
+            with transaction.atomic():
+                locked_accessories = {
+                    a.pk: a
+                    for a in Accessory.objects.select_for_update(of=('self',))
+                    .filter(pk__in=sorted_pks)
+                    .order_by('pk')
+                }
+
+                total_items_counted = 0
+                items_with_variance = 0
+                total_shortage_qty = Decimal('0.000')
+                total_surplus_qty = Decimal('0.000')
+                item_rows_to_create = []
+
+                for entry in parsed_items:
+                    acc = locked_accessories.get(entry['accessory_pk'])
+                    if acc is None:
+                        continue
+                    code_str = (acc.code or '').strip()
+                    name_str = (acc.name or '').strip()
+                    unit_lbl = (acc.unit or 'قطعة').strip() or 'قطعة'
+                    accessory_label = (f'{name_str} ({code_str})' if code_str else name_str)[:200]
+
+                    system_before = to_dec(acc.current_stock, Decimal('0'), places=3)
+                    actual_counted = entry['actual_counted_qty']
+                    variance_qty = (actual_counted - system_before).quantize(
+                        Decimal('0.001'), rounding=ROUND_HALF_UP
+                    )
+
+                    if system_before > Decimal('0'):
+                        raw_pct = ((variance_qty / system_before) * Decimal('100')).quantize(
+                            Decimal('0.01'), rounding=ROUND_HALF_UP
+                        )
+                        variance_pct = max(Decimal('-999999.99'), min(Decimal('999999.99'), raw_pct))
+                    elif variance_qty > Decimal('0'):
+                        variance_pct = Decimal('100.00')
+                    else:
+                        variance_pct = Decimal('0.00')
+
+                    total_items_counted += 1
+                    has_variance = abs(variance_qty) >= Decimal('0.001')
+                    if has_variance:
+                        items_with_variance += 1
+                        if variance_qty < Decimal('0'):
+                            total_shortage_qty = (total_shortage_qty + abs(variance_qty)).quantize(
+                                Decimal('0.001'), rounding=ROUND_HALF_UP
+                            )
+                        else:
+                            total_surplus_qty = (total_surplus_qty + variance_qty).quantize(
+                                Decimal('0.001'), rounding=ROUND_HALF_UP
+                            )
+
+                        acc.current_stock = actual_counted
+                        acc.save(update_fields=['current_stock'])
+
+                        txn_note = (
+                            f'تسوية جرد فعلي — {title}: '
+                            f'من {fmt_dec(system_before)} إلى {fmt_dec(actual_counted)} {unit_lbl}'
+                        )
+                        if entry['note']:
+                            txn_note += f' | {entry["note"]}'
+
+                        AccessoryTransaction.objects.create(
+                            accessory=acc,
+                            accessory_code=acc.code or '',
+                            accessory_name=acc.name or '',
+                            operation='add' if variance_qty > Decimal('0') else 'deduct',
+                            amount=abs(variance_qty),
+                            model=None,
+                            model_code_ref='',
+                            notes=txn_note,
+                            unit_price_snapshot=acc.price_per_unit or 0,
+                            supplier=None,
+                            timestamp=now_str,
+                        )
+
+                        audit_changes.append({
+                            'field': f'accessory_{acc.pk}',
+                            'label': accessory_label,
+                            'old': f'{fmt_dec(system_before)} {unit_lbl}',
+                            'new': f'{fmt_dec(actual_counted)} {unit_lbl} ({("+" if variance_qty > 0 else "")}{fmt_dec(variance_qty)} {unit_lbl})',
+                        })
+
+                        min_thr = to_dec(acc.min_threshold, Decimal('0'), places=3)
+                        if variance_qty < Decimal('0') and (
+                            abs(variance_qty) >= Decimal('50')
+                            or abs(variance_pct) >= Decimal('2')
+                            or (min_thr > Decimal('0') and abs(variance_qty) >= min_thr)
+                        ):
+                            significant_shortages.append({
+                                'accessory_pk': acc.pk,
+                                'accessory_code': code_str,
+                                'accessory_name': name_str,
+                                'unit': unit_lbl,
+                                'accessory_label': accessory_label,
+                                'system_before': system_before,
+                                'actual_counted': actual_counted,
+                                'variance_qty': variance_qty,
+                                'variance_pct': variance_pct,
+                            })
+
+                    item_rows_to_create.append({
+                        'accessory': acc,
+                        'accessory_label': accessory_label,
+                        'unit': unit_lbl[:50],
+                        'system_qty_before': system_before,
+                        'actual_counted_qty': actual_counted,
+                        'variance_qty': variance_qty,
+                        'variance_pct': variance_pct,
+                        'note': entry['note'],
+                    })
+
+                session = AccessoryCycleCountSession.objects.create(
+                    title=title,
+                    note=session_note,
+                    total_items_counted=total_items_counted,
+                    items_with_variance=items_with_variance,
+                    total_shortage_qty=total_shortage_qty,
+                    total_surplus_qty=total_surplus_qty,
+                    created_by=actor_name[:150],
+                )
+
+                AccessoryCycleCountItem.objects.bulk_create([
+                    AccessoryCycleCountItem(session=session, **row)
+                    for row in item_rows_to_create
+                ])
+
+                sync_reserved_quantities()
+
+                summary_details = (
+                    f'اعتماد الجرد الفعلي لمخزن الإكسسوارات: {title} — '
+                    f'تم جرد {total_items_counted} صنف، فروقات: {items_with_variance}، '
+                    f'إجمالي العجز: -{fmt_dec(total_shortage_qty)}، '
+                    f'إجمالي الزيادة: +{fmt_dec(total_surplus_qty)}'
+                )
+                if session_note:
+                    summary_details += f' | ملاحظات: {session_note}'
+
+                log_action(
+                    request,
+                    section='مخزن الإكسسوارات',
+                    action_type='accessory_cycle_count',
+                    target_name=title,
+                    details=summary_details,
+                    changes=audit_changes,
+                    user=profile,
+                    include_sudo=True,
+                )
+
+        # Outside suppress_anomaly_recording(): notify MaterialAnomalyEvent on significant shortages
+        anomalies_created = 0
+        for shortage in significant_shortages:
+            v_qty = shortage['variance_qty']
+            v_pct = shortage['variance_pct']
+            record_material_anomaly(
+                anomaly_type='manual_stock_adjustment',
+                severity='critical' if abs(v_qty) >= Decimal('100') else 'high',
+                material_type='accessory',
+                material_id_snapshot=str(shortage['accessory_pk']),
+                material_name_snapshot=shortage['accessory_label'],
+                before_payload={
+                    'target_kind': 'accessory',
+                    'action': 'cycle_count',
+                    'session_id': session.pk,
+                    'session_title': session.title,
+                    'accessory_id': shortage['accessory_pk'],
+                    'accessory_code': shortage['accessory_code'],
+                    'accessory_name': shortage['accessory_name'],
+                    'unit': shortage['unit'],
+                    'warehouse_stock': float(shortage['system_before']),
+                },
+                after_payload={
+                    'target_kind': 'accessory',
+                    'action': 'cycle_count',
+                    'session_id': session.pk,
+                    'session_title': session.title,
+                    'accessory_id': shortage['accessory_pk'],
+                    'accessory_code': shortage['accessory_code'],
+                    'accessory_name': shortage['accessory_name'],
+                    'unit': shortage['unit'],
+                    'warehouse_stock': float(shortage['actual_counted']),
+                    'variance_qty': float(v_qty),
+                    'variance_pct': float(v_pct),
+                },
+                stock_delta=v_qty,
+                actor_profile=profile,
+            )
+            anomalies_created += 1
+
+        bump_cache_version('state', 'notifications')
+        session = (
+            AccessoryCycleCountSession.objects.prefetch_related('items', 'items__accessory')
+            .get(pk=session.pk)
+        )
+        serialized = AccessoryCycleCountSessionSerializer(session, context={'request': request}).data
         serialized['anomalies_created_count'] = anomalies_created
         return Response(serialized, status=status.HTTP_201_CREATED)
 

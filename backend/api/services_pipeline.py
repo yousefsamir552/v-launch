@@ -660,6 +660,7 @@ DEFAULT_ROLES_SEED = [
             'material_anomaly_resolve': True,
             'confirm_accessories_ready': True,
             'fabric_cycle_count': True,
+            'accessory_cycle_count': True,
         }
     },
     {

@@ -175,6 +175,7 @@ def ensure_schema_columns():
                     'can_view_sewing_prices', 'can_edit_sewing_prices',
                     'can_view_assembly_prices', 'can_edit_assembly_prices',
                     'can_purchase_requests',
+                    'accessory_cycle_count',
                 ):
                     if price_col not in cols:
                         cursor.execute(f'ALTER TABLE api_role ADD COLUMN {price_col} boolean NOT NULL DEFAULT false;')
@@ -1363,6 +1364,48 @@ def ensure_schema_columns():
                     'ON api_fabriccyclecountitem (fabric_color_id);'
                 )
                 table_names.append('api_fabriccyclecountitem')
+
+            # 0068: الجرد الفعلي لمخزن الإكسسوارات (AccessoryCycleCount)
+            if 'api_accessorycyclecountsession' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_accessorycyclecountsession (
+                        id {pk_def},
+                        title varchar(200) NOT NULL,
+                        note text NOT NULL DEFAULT '',
+                        total_items_counted integer NOT NULL DEFAULT 0,
+                        items_with_variance integer NOT NULL DEFAULT 0,
+                        total_shortage_qty numeric(12,3) NOT NULL DEFAULT 0.000,
+                        total_surplus_qty numeric(12,3) NOT NULL DEFAULT 0.000,
+                        created_by varchar(150) NOT NULL DEFAULT '',
+                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                ''')
+                table_names.append('api_accessorycyclecountsession')
+
+            if 'api_accessorycyclecountitem' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_accessorycyclecountitem (
+                        id {pk_def},
+                        session_id {fk_type} NOT NULL REFERENCES api_accessorycyclecountsession(id) ON DELETE CASCADE,
+                        accessory_id {fk_type} NOT NULL REFERENCES api_accessory(id) ON DELETE RESTRICT,
+                        accessory_label varchar(200) NOT NULL DEFAULT '',
+                        unit varchar(50) NOT NULL DEFAULT 'قطعة',
+                        system_qty_before numeric(12,3) NOT NULL DEFAULT 0.000,
+                        actual_counted_qty numeric(12,3) NOT NULL DEFAULT 0.000,
+                        variance_qty numeric(12,3) NOT NULL DEFAULT 0.000,
+                        variance_pct numeric(8,2) NOT NULL DEFAULT 0.00,
+                        note text NOT NULL DEFAULT ''
+                    );
+                ''')
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_accessorycyclecountitem_session_idx '
+                    'ON api_accessorycyclecountitem (session_id);'
+                )
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_accessorycyclecountitem_accessory_idx '
+                    'ON api_accessorycyclecountitem (accessory_id);'
+                )
+                table_names.append('api_accessorycyclecountitem')
         # Only mark as done after a fully successful pass so transient failures retry.
         _SCHEMA_ENSURED = True
     except Exception:
@@ -1773,6 +1816,7 @@ NOTIFICATION_STAGE_PERMISSION = {
     'material_anomaly': 'material_anomaly_alerts',
     'accessories_readiness': 'confirm_accessories_ready',
     'fabric_cycle_count': 'fabric_cycle_count',
+    'accessory_cycle_count': 'accessory_cycle_count',
 }
 
 
@@ -1807,6 +1851,7 @@ def _profile_has_notification_permission(profile, permission_key: str, stage: st
         can_access_executive_dashboard,
         can_access_finished_goods_warehouse,
         can_confirm_accessories_ready,
+        can_perform_accessory_cycle_count,
         can_perform_fabric_cycle_count,
         can_view_material_anomalies,
         user_has_accounting_access,
@@ -1819,6 +1864,8 @@ def _profile_has_notification_permission(profile, permission_key: str, stage: st
         return can_confirm_accessories_ready(profile)
     if key == 'fabric_cycle_count':
         return can_perform_fabric_cycle_count(profile)
+    if key == 'accessory_cycle_count':
+        return can_perform_accessory_cycle_count(profile)
     if key == 'tasks':
         return can_access_any_tasks(profile)
     if key == 'hr':
