@@ -151,6 +151,9 @@ interface AdvancedFilterFunnelPanelProps {
   factories: FactoryBrand[];
   modelTypes?: string[];
   hideModelType?: boolean;
+  hideFacilityFilter?: boolean;
+  disableFacilityFilter?: boolean;
+  facilityDisabledHint?: string;
 }
 
 const DEFAULT_MODEL_TYPES = ['أولادي', 'بناتي', 'بيبي', 'رجالي', 'حريمي'];
@@ -164,7 +167,10 @@ export const AdvancedFilterFunnelPanel: React.FC<AdvancedFilterFunnelPanelProps>
   pieceOptions,
   factories,
   modelTypes,
-  hideModelType = false
+  hideModelType = false,
+  hideFacilityFilter = false,
+  disableFacilityFilter = false,
+  facilityDisabledHint = 'فلتر الورشة متاح في (قيد التشغيل) و(تم الانتهاء)'
 }) => {
   if (!open) return null;
 
@@ -201,26 +207,43 @@ export const AdvancedFilterFunnelPanel: React.FC<AdvancedFilterFunnelPanelProps>
         )}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+      <div
+        className={`grid grid-cols-1 sm:grid-cols-2 ${
+          hideFacilityFilter || hideModelType ? 'lg:grid-cols-4' : 'lg:grid-cols-5'
+        } gap-2.5`}
+      >
         {/* Workshop / Printshop */}
-        <div className="space-y-1">
-          <label className="text-[11px] font-extrabold text-slate-600 dark:text-[#9aa0a6] flex items-center gap-1">
-            <Wrench className="w-3 h-3" />
-            <span>{facilityLabel}</span>
-          </label>
-          <select
-            value={value.facility}
-            onChange={(e) => onChange({ ...value, facility: e.target.value })}
-            className="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-xs font-bold text-slate-800 dark:text-[#e3e3e3] outline-none focus:border-indigo-500 dark:focus:border-[#8ab4f8] cursor-pointer"
-          >
-            <option value="all">الكل</option>
-            {facilityOptions.map((fac) => (
-              <option key={fac} value={fac}>
-                {fac}
-              </option>
-            ))}
-          </select>
-        </div>
+        {!hideFacilityFilter && (
+          <div className="space-y-1">
+            <label className="text-[11px] font-extrabold text-slate-600 dark:text-[#9aa0a6] flex items-center gap-1">
+              <Wrench className="w-3 h-3" />
+              <span>{facilityLabel}</span>
+            </label>
+            <select
+              value={disableFacilityFilter ? 'all' : value.facility || 'all'}
+              disabled={disableFacilityFilter}
+              onChange={(e) => onChange({ ...value, facility: e.target.value })}
+              className={`w-full px-2.5 py-2 rounded-xl border text-xs font-bold outline-none ${
+                disableFacilityFilter
+                  ? 'bg-slate-100 dark:bg-[#28292c]/60 border-slate-200 dark:border-[#3c4043] text-slate-400 dark:text-[#8e918f] cursor-not-allowed opacity-75'
+                  : 'bg-slate-50 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] focus:border-indigo-500 dark:focus:border-[#8ab4f8] cursor-pointer'
+              }`}
+            >
+              <option value="all">الكل</option>
+              {!disableFacilityFilter &&
+                facilityOptions.map((fac) => (
+                  <option key={fac} value={fac}>
+                    {fac}
+                  </option>
+                ))}
+            </select>
+            {disableFacilityFilter && facilityDisabledHint && (
+              <p className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6] leading-snug">
+                {facilityDisabledHint}
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Piece / Part */}
         <div className="space-y-1">

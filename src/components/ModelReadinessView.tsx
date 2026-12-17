@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { api } from '../api/client';
 import {
   Printer,
   Shirt,
@@ -19,14 +20,27 @@ import {
   Clock,
   Layers,
   Tag,
-  ImageOff
+  ImageOff,
+  Loader2,
+  Wrench,
+  Calendar
 } from 'lucide-react';
 import {
+  AssemblyStageRecord,
   DesignModel,
+  DozenProductionRunItem,
+  DozenReadyModel,
+  DozensDashboardResponse,
+  FinishingRecord,
   GarmentPart,
+  ModelRoutingGroup,
+  ModelRoutingPieceSummary,
   PART_EMOJI,
+  PART_STAGE_LABELS,
   PartStage,
+  PrintDispatch,
   ReadinessStageKey,
+  SewingDispatch,
   getPartLabel
 } from '../types';
 import { finishedSetsOf, photographyOutstandingOf, stageRank } from '../utils/completedModels';
@@ -58,6 +72,16 @@ import {
 
 type ReadinessBucket = 'ready' | 'in_progress' | 'completed';
 type ReadinessSortKey = 'code_asc' | 'code_desc' | 'qty_desc' | 'qty_asc' | 'newest' | 'oldest';
+type GenderBucket = 'boys' | 'girls' | 'other';
+type UnitKind = 'routing_piece' | 'routing_group' | 'legacy_part' | 'model_set';
+type UnitTone = 'shirt' | 'pants' | 'jacket' | 'custom' | 'set';
+type PhotoCardFilter =
+  | 'all'
+  | 'no_photo'
+  | 'has_photo'
+  | 'no_card'
+  | 'has_card'
+  | 'both_done';
 
 const READINESS_SORT_OPTIONS: { value: ReadinessSortKey; label: string }[] = [
   { value: 'code_asc', label: 'الكود (تصاعدي)' },
@@ -67,18 +91,11 @@ const READINESS_SORT_OPTIONS: { value: ReadinessSortKey; label: string }[] = [
   { value: 'newest', label: 'الأحدث أولاً' },
   { value: 'oldest', label: 'الأقدم أولاً' }
 ];
-type GenderBucket = 'boys' | 'girls' | 'other';
-type PhotoCardFilter =
-  | 'all'
-  | 'no_photo'
-  | 'has_photo'
-  | 'no_card'
-  | 'has_card'
-  | 'both_done';
 
 interface StageConfig {
   key: ReadinessStageKey;
   label: string;
+  facilityLabel: string;
   fullTitle: string;
   precedingLabel: string;
   actionLabel: string;
@@ -87,7 +104,7 @@ interface StageConfig {
   accentBg: string;
   accentText: string;
   accentBadge: string;
-  icon: any;
+  icon: React.ComponentType<{ className?: string }>;
   targetPartStage: PartStage;
 }
 
@@ -95,6 +112,7 @@ const STAGE_CONFIGS: Record<ReadinessStageKey, StageConfig> = {
   print: {
     key: 'print',
     label: 'المطابع',
+    facilityLabel: 'المطبعة',
     fullTitle: 'جاهزية الموديلات — قسم المطابع',
     precedingLabel: 'العد قبل الطباعة',
     actionLabel: 'إرسال للمطبعة',
@@ -110,6 +128,7 @@ const STAGE_CONFIGS: Record<ReadinessStageKey, StageConfig> = {
   sewing: {
     key: 'sewing',
     label: 'المكن',
+    facilityLabel: 'ورشة المكن',
     fullTitle: 'جاهزية الموديلات — قسم المكن',
     precedingLabel: 'العد بعد الطباعة / تخطي الطباعة',
     actionLabel: 'إرسال للمكن',
@@ -125,6 +144,7 @@ const STAGE_CONFIGS: Record<ReadinessStageKey, StageConfig> = {
   finishing: {
     key: 'finishing',
     label: 'التشطيب',
+    facilityLabel: 'ورشة التشطيب',
     fullTitle: 'جاهزية الموديلات — قسم التشطيب',
     precedingLabel: 'العد بعد المكن',
     actionLabel: 'إدخال للتشطيب',
@@ -140,6 +160,7 @@ const STAGE_CONFIGS: Record<ReadinessStageKey, StageConfig> = {
   ironing: {
     key: 'ironing',
     label: 'المكواة',
+    facilityLabel: 'ورشة المكواة',
     fullTitle: 'جاهزية الموديلات — قسم المكواة',
     precedingLabel: 'التشطيب',
     actionLabel: 'إدخال للمكواة',
@@ -155,6 +176,7 @@ const STAGE_CONFIGS: Record<ReadinessStageKey, StageConfig> = {
   packaging: {
     key: 'packaging',
     label: 'التغليف',
+    facilityLabel: 'جهة التغليف',
     fullTitle: 'جاهزية الموديلات — قسم التغليف',
     precedingLabel: 'المكواة (اكتمال جميع القطع)',
     actionLabel: 'إدخال للتغليف',
@@ -170,15 +192,16 @@ const STAGE_CONFIGS: Record<ReadinessStageKey, StageConfig> = {
   dest: {
     key: 'dest',
     label: 'الدَست',
+    facilityLabel: 'جهة الدَست',
     fullTitle: 'جاهزية الموديلات — قسم الدَست',
     precedingLabel: 'التعبئة والتغليف',
     actionLabel: 'إدخال للدَست',
     targetTab: 'assembly_packaging',
     targetPerm: 'assembly_packaging',
     accentBg: 'bg-indigo-600',
-    accentText: 'text-indigo-700 dark:text-indigo-300',
+    accentText: 'text-indigo-700 dark:text-[#8ab4f8]',
     accentBadge:
-      'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/60',
+      'bg-indigo-50 dark:bg-[#8ab4f8]/15 text-indigo-800 dark:text-[#8ab4f8] border-indigo-200 dark:border-[#8ab4f8]/40',
     icon: PackageCheck,
     targetPartStage: 'dest'
   }
@@ -186,6 +209,12 @@ const STAGE_CONFIGS: Record<ReadinessStageKey, StageConfig> = {
 
 const GIRLS_TOKENS = ['بنات', 'بناتي', 'حريمي', 'نسائي'];
 const BOYS_TOKENS = ['ولاد', 'أولاد', 'اولاد', 'ولادي', 'رجالي', 'شبابي'];
+
+const fmtNum = (n: number): string => toLatinDigits(Math.max(0, Math.round(Number(n) || 0)).toLocaleString('en-US'));
+const fmtDate = (raw?: string | null): string => {
+  const s = toLatinDigits(String(raw || '').trim());
+  return s ? s.slice(0, 10) : '';
+};
 
 function classifyGender(modelType?: string, sizeCategoryName?: string): GenderBucket {
   const combined = `${modelType || ''} ${sizeCategoryName || ''}`.trim();
@@ -201,110 +230,219 @@ function genderLabel(g: GenderBucket): string {
   return 'أخرى';
 }
 
-interface PartReadinessDetail {
-  part: GarmentPart;
-  qty: number;
-  stage: PartStage;
-  isInCurrentBucket: boolean;
-  isInPrintShop: boolean;
-  isInSewingWorkshop: boolean;
-  isInFinishing: boolean;
+function inferPartFromText(text?: string | null): GarmentPart | null {
+  const v = String(text || '').trim().toLowerCase();
+  if (!v) return null;
+  if (
+    v === 'shirt' ||
+    v.includes('تيشرت') ||
+    v.includes('تيشيرت') ||
+    v.includes('توب') ||
+    v.includes('قميص') ||
+    v.includes('بلوز') ||
+    v.includes('صدر') ||
+    v.includes('ظهر') ||
+    v.includes('كم')
+  ) {
+    return 'shirt';
+  }
+  if (
+    v === 'pants' ||
+    v.includes('بنطلون') ||
+    v.includes('بنطال') ||
+    v.includes('شورت') ||
+    v.includes('ليجن') ||
+    v.includes('بانتس')
+  ) {
+    return 'pants';
+  }
+  if (
+    v === 'jacket' ||
+    v.includes('جاكيت') ||
+    v.includes('سويت') ||
+    v.includes('هودي') ||
+    v.includes('فيست')
+  ) {
+    return 'jacket';
+  }
+  if (v === 'single' || v.includes('قطعة واحدة') || v.includes('فستان') || v.includes('سالوبيت')) {
+    return 'single';
+  }
+  return null;
+}
+
+function resolveUnitTone(unitKind: UnitKind, partKey: GarmentPart | null): UnitTone {
+  if (unitKind === 'model_set') return 'set';
+  if (partKey === 'shirt') return 'shirt';
+  if (partKey === 'pants') return 'pants';
+  if (partKey === 'jacket') return 'jacket';
+  return 'custom';
+}
+
+function resolveUnitEmoji(unitKind: UnitKind, partKey: GarmentPart | null): string {
+  if (unitKind === 'model_set') return '📦';
+  if (partKey) return PART_EMOJI[partKey] || '🧩';
+  return '🧩';
+}
+
+function unitPillClasses(tone: UnitTone): string {
+  switch (tone) {
+    case 'shirt':
+      return 'bg-indigo-50 dark:bg-[#8ab4f8]/15 text-indigo-800 dark:text-[#8ab4f8] border-indigo-200 dark:border-[#8ab4f8]/40';
+    case 'pants':
+      return 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-700/60';
+    case 'jacket':
+      return 'bg-purple-50 dark:bg-purple-950/50 text-purple-800 dark:text-purple-300 border-purple-200 dark:border-purple-700/60';
+    case 'set':
+      return 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-700/60';
+    default:
+      return 'bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300 border-teal-200 dark:border-teal-700/60';
+  }
+}
+
+function formatCustomPieceLabel(piece: ModelRoutingPieceSummary): string {
+  const pName = String(piece.name || '').trim();
+  const gName = String(piece.group_name || '').trim();
+  if (piece.group_id != null && gName && gName !== pName) {
+    return `${pName} — من ${gName}`;
+  }
+  return pName || 'قطعة';
+}
+
+function customStageRank(sk?: string | null): number {
+  if (!sk) return 0;
+  if (sk === 'completed') return 99;
+  if (sk === 'dozens') return stageRank('dest');
+  return stageRank(sk as PartStage);
+}
+
+function customStageLabel(sk?: string | null): string {
+  if (!sk) return '';
+  if (sk === 'completed') return 'مكتمل الإنتاج';
+  if (sk === 'dozens') return 'الدَست';
+  return PART_STAGE_LABELS[sk as PartStage] || sk;
+}
+
+const isPrintDispatchReceived = (d: PrintDispatch): boolean =>
+  d.status === 'تم الاستلام بالمصنع' || (d.status as string) === 'تم الاستلام';
+
+const isPrintDispatchOpen = (d: PrintDispatch): boolean => !isPrintDispatchReceived(d);
+
+const isSewingDispatchReceived = (d: SewingDispatch): boolean => d.status === 'تم الاستلام';
+
+const isSewingDispatchOpen = (d: SewingDispatch): boolean => !isSewingDispatchReceived(d);
+
+const isFinishingRecordDone = (r: FinishingRecord): boolean =>
+  Boolean(r.is_received) || Boolean(r.actual_exit_date) || r.status === 'تم الاستلام';
+
+const isFinishingRecordOpen = (r: FinishingRecord): boolean => !isFinishingRecordDone(r);
+
+const isAssemblyRecordDone = (r: AssemblyStageRecord): boolean =>
+  Boolean(r.is_completed) || Boolean(r.actual_exit_date) || r.status === 'مكتملة';
+
+const isAssemblyRecordOpen = (r: AssemblyStageRecord): boolean => !isAssemblyRecordDone(r);
+
+const dispatchEffectiveReceived = (d: {
+  received_pieces?: number;
+  pieces_count?: number;
+  status?: string;
+}): number => {
+  const rec = Number(d.received_pieces || 0);
+  if (rec > 0) return rec;
+  if (d.status === 'تم الاستلام' || d.status === 'تم الاستلام بالمصنع') {
+    return Number(d.pieces_count || 0);
+  }
+  return 0;
+};
+
+const latestDateOf = (dates: (string | null | undefined)[]): string => {
+  const cleaned = dates.map((d) => fmtDate(d)).filter(Boolean);
+  if (cleaned.length === 0) return '';
+  return cleaned.sort().reverse()[0];
+};
+
+const earliestDateOf = (dates: (string | null | undefined)[]): string => {
+  const cleaned = dates.map((d) => fmtDate(d)).filter(Boolean);
+  if (cleaned.length === 0) return '';
+  return cleaned.sort()[0];
+};
+
+const pieceHasStageInRouting = (piece: ModelRoutingPieceSummary, stageKey: string): boolean => {
+  if (Array.isArray(piece.stage_keys) && piece.stage_keys.length > 0) {
+    return piece.stage_keys.includes(stageKey as any);
+  }
+  if (Array.isArray(piece.steps) && piece.steps.length > 0) {
+    return piece.steps.some((s) => s.stage_key === stageKey);
+  }
+  return piece.current_stage_key === stageKey;
+};
+
+const pieceHasFutureStageStep = (piece: ModelRoutingPieceSummary, stageKey: string): boolean => {
+  if (piece.is_completed || piece.current_stage_key === 'completed') return false;
+  const steps = piece.steps || [];
+  if (steps.length === 0) return false;
+  const curIdx = Number(piece.current_step_index || 1);
+  return steps.some((s) => Number(s.step_index) > curIdx && s.stage_key === stageKey);
+};
+
+interface PieceQcDetail {
   actualCut: number;
   counts: QCPartStageCounts;
   hasBeforePrintQc: boolean;
   hasAfterPrintQc: boolean;
 }
 
-function describeOtherPartLocation(detail: PartReadinessDetail): string {
-  if (detail.isInPrintShop) return 'في المطابع';
-  if (detail.isInSewingWorkshop) return 'داخل المكن';
-  if (detail.isInFinishing) return 'في التشطيب';
-  switch (detail.stage) {
-    case 'cutting':
-      return 'في القص';
-    case 'qc_before_print':
-      return 'في العد قبل الطباعة';
-    case 'printing':
-      return 'في المطابع';
-    case 'qc_after_print':
-      return 'في العد بعد الطباعة';
-    case 'sewing':
-      return 'جاهز للمكن';
-    case 'qc_after_sewing':
-      return 'في العد بعد المكن';
-    case 'finishing':
-      return 'في التشطيب';
-    case 'ironing':
-      return 'في المكواة';
-    case 'packaging':
-      return 'في التعبئة والتغليف';
-    case 'dest':
-      return 'في الدَست';
-    case 'completed':
-      return 'مكتمل الإنتاج';
-    default:
-      return 'في القص';
-  }
-}
-
-function activePartStatusLabel(stage: ReadinessStageKey, bucket: ReadinessBucket): string {
-  if (bucket === 'ready') return 'جاهز للدخول';
-  if (bucket === 'in_progress') {
-    if (stage === 'print') return 'في المطبعة';
-    if (stage === 'sewing') return 'داخل المكن';
-    return 'قيد التشغيل';
-  }
-  if (stage === 'print') return 'تمت الطباعة';
-  if (stage === 'sewing') return 'تم المكن';
-  return 'تم الانتهاء';
-}
-
-function allPartsSummaryLabel(
-  stage: ReadinessStageKey,
-  bucket: ReadinessBucket,
-  partsCount: number
-): string {
-  const isPair = partsCount === 2;
-  if (bucket === 'ready') return isPair ? 'الاثنان جاهزان' : 'جميع القطع جاهزة';
-  if (bucket === 'in_progress') {
-    if (stage === 'print') return isPair ? 'الاثنان في المطبعة' : 'جميع القطع في المطبعة';
-    if (stage === 'sewing') return isPair ? 'الاثنان داخل المكن' : 'جميع القطع داخل المكن';
-    return isPair ? 'الاثنان قيد التشغيل' : 'جميع القطع قيد التشغيل';
-  }
-  if (stage === 'print') return isPair ? 'الاثنان منتهيان من الطباعة' : 'جميع القطع منتهية من الطباعة';
-  return isPair ? 'الاثنان منتهيان' : 'جميع القطع منتهية';
-}
-
 interface ReadinessCardItem {
+  cardKey: string;
   model: DesignModel;
-  parts: GarmentPart[];
-  relevantParts: GarmentPart[];
-  partQuantities: Array<{ part: GarmentPart; qty: number; stateNote?: string }>;
-  partDetails: PartReadinessDetail[];
-  totalPieces: number;
+  unitKind: UnitKind;
+  unitLabel: string;
+  unitShortName: string;
+  unitParentGroupName?: string;
+  subPieceNames: string[];
+  unitEmoji: string;
+  unitTone: UnitTone;
+  unitSortOrder: number;
+  partKey: GarmentPart | null;
+  routingPieceId?: number | null;
+  routingGroupId?: number | null;
+  pieceFilterValues: string[];
+  quantity: number;
   setsCount: number;
   colors: string[];
   sizes: string[];
   sizeCategoryName: string;
   gender: GenderBucket;
-  totalDefects: number;
+  pieceDefects: number;
   destShortage: number;
   photoShortage: number;
   photoOutstanding: number;
   hasIssue: boolean;
-  notesSummary: string;
+  pieceNotes: string;
   photoStatus: 'done' | 'sent' | 'none';
   cardStatus: 'done' | 'sent' | 'none';
   photoSentQty: number;
   photoReceivedQty: number;
-  activeVendors: string[];
+  /** Strictly stage- & piece-scoped workshops/vendors (empty on 'ready'). */
+  stageVendors: string[];
   expectedDate: string;
+  receivedDate: string;
+  currentStageBadge?: string;
+  dozenSummaryNote?: string;
+  qcDetail?: PieceQcDetail;
 }
 
 interface ModelReadinessViewProps {
   stage: ReadinessStageKey;
   onNavigate: (tab: string, modelId?: string) => void;
 }
+
+const PART_SORT_ORDER: Record<GarmentPart, number> = {
+  shirt: 0,
+  pants: 1,
+  jacket: 2,
+  single: 3
+};
 
 export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, onNavigate }) => {
   const {
@@ -326,9 +464,14 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
     normalizePartKey,
     hasPermission,
     hasAssemblyPackagingAccess,
+    canAccessDozensPacking,
     canViewPreviousModels,
     canConfirmAccessoriesReady,
     toggleModelAccessoriesReady,
+    ensureArchivedModelsLoaded,
+    isArchivedLoaded,
+    isLoadingArchived,
+    archivedModelsCount,
     globalSettings,
     logAction,
     addFlashMessage
@@ -336,8 +479,10 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
 
   const canSeePrevious = canViewPreviousModels();
   const allowConfirmAccessories = canConfirmAccessoriesReady();
+  const allowDozensApi = canAccessDozensPacking();
   const cfg = STAGE_CONFIGS[stage];
   const StageIcon = cfg.icon;
+  const isModelSetStage = stage === 'packaging' || stage === 'dest';
 
   // 3-state segmented switcher (defaults to 'ready' whenever stage changes)
   const [bucket, setBucket] = useState<ReadinessBucket>('ready');
@@ -355,51 +500,82 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
   );
   const [togglingAccModelId, setTogglingAccModelId] = useState<string | null>(null);
   const [routingTrackerModel, setRoutingTrackerModel] = useState<DesignModel | null>(null);
+  const [dozensDashboard, setDozensDashboard] = useState<DozensDashboardResponse | null>(null);
 
+  // Reset bucket & stage-scoped filters whenever stage changes
   useEffect(() => {
     setBucket('ready');
+    setFunnelFilter((prev) => ({ ...prev, facility: 'all', piece: 'all' }));
   }, [stage]);
 
-  // Pre-index records by model_id for fast O(N) classification
+  // Clear workshop filter automatically whenever entering "جاهزة للدخول" (ready)
+  useEffect(() => {
+    if (effectiveBucket === 'ready' && funnelFilter.facility && funnelFilter.facility !== 'all') {
+      setFunnelFilter((prev) => ({ ...prev, facility: 'all' }));
+    }
+  }, [effectiveBucket, funnelFilter.facility]);
+
+  // Hydrate archived models (>30 days) automatically when opening "تم الانتهاء منها"
+  useEffect(() => {
+    if (effectiveBucket === 'completed' && !isArchivedLoaded) {
+      void ensureArchivedModelsLoaded();
+    }
+  }, [effectiveBucket, isArchivedLoaded, ensureArchivedModelsLoaded]);
+
+  // Load DozenProductionRun state when viewing 'dest' stage
+  useEffect(() => {
+    if (stage !== 'dest' || !allowDozensApi) {
+      setDozensDashboard(null);
+      return;
+    }
+    let cancelled = false;
+    api
+      .getDozens()
+      .then((res) => {
+        if (!cancelled && res && typeof res === 'object') {
+          setDozensDashboard(res);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setDozensDashboard(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [stage, allowDozensApi, models.length]);
+
+  // Pre-index records by model_id & classify every independent piece/unit into ready / in_progress / completed
   const indexed = useMemo(() => {
     const activeModels = models.filter((m) => !m.is_deleted);
 
-    const openPrintByModel = new Map<string, typeof printDispatches>();
+    const printsByModel = new Map<string, PrintDispatch[]>();
     printDispatches.forEach((d) => {
-      if (d.status !== 'تم الاستلام بالمصنع') {
-        const list = openPrintByModel.get(d.model_id) || [];
-        list.push(d);
-        openPrintByModel.set(d.model_id, list);
-      }
+      const list = printsByModel.get(d.model_id) || [];
+      list.push(d);
+      printsByModel.set(d.model_id, list);
     });
 
-    const openSewingByModel = new Map<string, typeof sewingDispatches>();
+    const sewingsByModel = new Map<string, SewingDispatch[]>();
     sewingDispatches.forEach((d) => {
-      if (d.status !== 'تم الاستلام') {
-        const list = openSewingByModel.get(d.model_id) || [];
-        list.push(d);
-        openSewingByModel.set(d.model_id, list);
-      }
+      const list = sewingsByModel.get(d.model_id) || [];
+      list.push(d);
+      sewingsByModel.set(d.model_id, list);
     });
 
-    const openFinishingByModel = new Map<string, typeof finishingRecords>();
+    const finishingByModel = new Map<string, FinishingRecord[]>();
     finishingRecords.forEach((r) => {
-      if (!r.is_received && r.status !== 'تم الاستلام') {
-        const list = openFinishingByModel.get(r.model_id) || [];
-        list.push(r);
-        openFinishingByModel.set(r.model_id, list);
-      }
+      const list = finishingByModel.get(r.model_id) || [];
+      list.push(r);
+      finishingByModel.set(r.model_id, list);
     });
 
-    const openAssemblyByModelStage = new Map<string, typeof assemblyStageRecords>();
+    const assemblyByModelStage = new Map<string, AssemblyStageRecord[]>();
     const destShortageByModel = new Map<string, number>();
     assemblyStageRecords.forEach((r) => {
-      if (!r.is_completed && r.status !== 'مكتملة') {
-        const key = `${r.model_id}__${r.stage}`;
-        const list = openAssemblyByModelStage.get(key) || [];
-        list.push(r);
-        openAssemblyByModelStage.set(key, list);
-      }
+      const key = `${r.model_id}__${r.stage}`;
+      const list = assemblyByModelStage.get(key) || [];
+      list.push(r);
+      assemblyByModelStage.set(key, list);
       if (r.stage === 'dest' && Number(r.shortage_pieces || 0) > 0) {
         destShortageByModel.set(
           r.model_id,
@@ -407,6 +583,27 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
         );
       }
     });
+
+    const activeDozenByModel = new Map<string, DozenProductionRunItem>();
+    const completedDozenByModel = new Map<string, DozenProductionRunItem>();
+    const readyDozenByModel = new Map<string, DozenReadyModel>();
+    if (dozensDashboard) {
+      [...(dozensDashboard.in_progress || []), ...(dozensDashboard.shelved || [])].forEach(
+        (run) => {
+          if (run.completed_at) {
+            completedDozenByModel.set(run.model_id, run);
+          } else {
+            activeDozenByModel.set(run.model_id, run);
+          }
+        }
+      );
+      (dozensDashboard.completed || []).forEach((run) => {
+        completedDozenByModel.set(run.model_id, run);
+      });
+      (dozensDashboard.ready || []).forEach((r) => {
+        readyDozenByModel.set(r.model_id, r);
+      });
+    }
 
     const pkgReqByModel = new Map<string, (typeof packagingRequirements)[number]>();
     packagingRequirements.forEach((p) => pkgReqByModel.set(p.model_id, p));
@@ -430,133 +627,14 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
       qcByModel.set(r.model_id, list);
     });
 
-    const buildCard = (
-      model: DesignModel,
-      parts: GarmentPart[],
-      relevantParts: GarmentPart[],
-      activeVendors: string[],
-      expectedDate: string
-    ): ReadinessCardItem => {
+    const resolveModelSharedMeta = (model: DesignModel) => {
       const sizeCategoryName =
         (model.size_category_id && sizeDefById.get(model.size_category_id)) || 'غير محددة';
       const gender = classifyGender(model.model_type, sizeCategoryName);
-
       const sizes = getModelSizeList(model.id);
-      const colorSet = new Set<string>();
-      parts.forEach((p) => getModelColorList(model.id, p).forEach((c) => colorSet.add(c)));
-      const colors = Array.from(colorSet);
-
-      const stages = getPartStages(model.id);
-      const modelOpenPrintParts = new Set(
-        (openPrintByModel.get(model.id) || []).map((d) =>
-          normalizePartKey(d.piece_type || d.piece_label || 'shirt')
-        )
-      );
-      const modelOpenSewingParts = new Set(
-        (openSewingByModel.get(model.id) || []).map((d) =>
-          normalizePartKey(d.piece_type || d.piece_label || 'shirt')
-        )
-      );
-      const modelOpenFinishingParts = new Set(
-        (openFinishingByModel.get(model.id) || []).map((r) =>
-          normalizePartKey(r.part_type || r.piece_label || 'shirt')
-        )
-      );
-      const modelCutRecs = cuttingByModel.get(model.id) || [];
-      const modelQcRecs = qcByModel.get(model.id) || [];
-
-      let totalDefects = 0;
-      const partDetails: PartReadinessDetail[] = parts.map((part) => {
-        const counts = qcPartStageCounts({
-          model,
-          part,
-          qcRecords,
-          printDispatches,
-          sewingDispatches,
-          normalizePartKey
-        });
-        totalDefects +=
-          Number(counts.beforePrintDefect || 0) +
-          Number(counts.afterPrintDefect || 0) +
-          Number(counts.afterSewingDefect || 0);
-
-        const partQcRecs = modelQcRecs.filter(
-          (r) => normalizePartKey(r.part_type || r.partType || 'shirt') === part
-        );
-        const hasBeforePrintQc = partQcRecs.some((r) => r.stage === 'before_print');
-        const hasAfterPrintQc = partQcRecs.some((r) => r.stage === 'after_print');
-
-        const legacyPartCut =
-          part === 'shirt'
-            ? Number(model.cut_shirt_pieces || 0)
-            : part === 'pants'
-            ? Number(model.cut_pants_pieces || 0)
-            : part === 'jacket'
-            ? Number(model.cut_jacket_pieces || 0)
-            : 0;
-        const cutRecordsSum = modelCutRecs
-          .filter(
-            (r) => !r.is_sub_cut && normalizePartKey(r.part_type || r.part || 'shirt') === part
-          )
-          .reduce((sum, r) => sum + Number(r.pieces_count || r.cut_pieces || 0), 0);
-        const qcCutRef = partQcRecs.reduce(
-          (max, r) => Math.max(max, Number(r.pieces_cut || r.cut_pieces_ref || 0)),
-          0
-        );
-        const actualCut = counts.cutPieces || legacyPartCut || cutRecordsSum || qcCutRef || 0;
-
-        let qty = 0;
-        if (stage === 'print') {
-          qty = counts.beforePrintGood || actualCut || 0;
-        } else if (stage === 'sewing') {
-          qty =
-            Number(model.sewing_available?.[part] || 0) ||
-            counts.afterPrintGood ||
-            counts.beforePrintGood ||
-            actualCut ||
-            0;
-        } else {
-          qty =
-            counts.afterSewingGood ||
-            counts.sewingReceived ||
-            counts.afterPrintGood ||
-            actualCut ||
-            0;
-        }
-
-        return {
-          part,
-          qty,
-          stage: (stages[part] || 'cutting') as PartStage,
-          isInCurrentBucket: relevantParts.includes(part),
-          isInPrintShop: modelOpenPrintParts.has(part),
-          isInSewingWorkshop: modelOpenSewingParts.has(part),
-          isInFinishing: modelOpenFinishingParts.has(part),
-          actualCut,
-          counts,
-          hasBeforePrintQc,
-          hasAfterPrintQc
-        };
-      });
-
-      const partQuantities = partDetails.map(({ part, qty }) => ({ part, qty }));
-
-      const setsCount =
-        stage === 'packaging' || stage === 'dest'
-          ? finishedSetsOf(model)
-          : partQuantities.length > 0
-          ? Math.min(...partQuantities.map((p) => p.qty))
-          : 0;
-
-      const totalPieces =
-        stage === 'packaging' || stage === 'dest'
-          ? setsCount
-          : partQuantities
-              .filter((pq) => relevantParts.length === 0 || relevantParts.includes(pq.part))
-              .reduce((sum, pq) => sum + pq.qty, 0);
-
       const pkgReq = pkgReqByModel.get(model.id);
       const secReq = secReqByModel.get(model.id);
+
       const photoStatus: 'done' | 'sent' | 'none' = secReq
         ? secReq.photo_status === 'received'
           ? 'done'
@@ -593,43 +671,204 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
         : Number(pkgReq?.photography_outstanding_qty || 0) || photographyOutstandingOf(model);
       const destShortage = destShortageByModel.get(model.id) || 0;
 
-      const notesParts = [
-        model.design_notes,
-        model.notes_shirt,
-        model.notes_pants,
-        model.notes_jacket,
-        pkgReq?.notes
-      ]
-        .map((s) => String(s || '').trim())
-        .filter(Boolean);
-      const notesSummary = notesParts.join(' • ');
-
-      const hasIssue = totalDefects > 0 || destShortage > 0 || photoShortage > 0;
-
       return {
-        model,
-        parts,
-        relevantParts,
-        partQuantities,
-        partDetails,
-        totalPieces,
-        setsCount,
-        colors,
-        sizes,
         sizeCategoryName,
         gender,
-        totalDefects,
-        destShortage,
-        photoShortage,
-        photoOutstanding,
-        hasIssue,
-        notesSummary,
+        sizes,
+        pkgReq,
         photoStatus,
         cardStatus,
         photoSentQty,
         photoReceivedQty,
-        activeVendors: Array.from(new Set(activeVendors.filter(Boolean))),
-        expectedDate
+        photoShortage,
+        photoOutstanding,
+        destShortage
+      };
+    };
+
+    const computePartQcDetail = (model: DesignModel, part: GarmentPart): PieceQcDetail => {
+      const counts = qcPartStageCounts({
+        model,
+        part,
+        qcRecords,
+        printDispatches,
+        sewingDispatches,
+        normalizePartKey
+      });
+      const modelCutRecs = cuttingByModel.get(model.id) || [];
+      const modelQcRecs = qcByModel.get(model.id) || [];
+      const partQcRecs = modelQcRecs.filter(
+        (r) => normalizePartKey(r.part_type || r.partType || 'shirt') === part
+      );
+      const hasBeforePrintQc = partQcRecs.some((r) => r.stage === 'before_print');
+      const hasAfterPrintQc = partQcRecs.some((r) => r.stage === 'after_print');
+      const legacyPartCut =
+        part === 'shirt'
+          ? Number(model.cut_shirt_pieces || 0)
+          : part === 'pants'
+          ? Number(model.cut_pants_pieces || 0)
+          : part === 'jacket'
+          ? Number(model.cut_jacket_pieces || 0)
+          : 0;
+      const cutRecordsSum = modelCutRecs
+        .filter((r) => !r.is_sub_cut && normalizePartKey(r.part_type || r.part || 'shirt') === part)
+        .reduce((sum, r) => sum + Number(r.pieces_count || r.cut_pieces || 0), 0);
+      const qcCutRef = partQcRecs.reduce(
+        (max, r) => Math.max(max, Number(r.pieces_cut || r.cut_pieces_ref || 0)),
+        0
+      );
+      const actualCut = counts.cutPieces || legacyPartCut || cutRecordsSum || qcCutRef || 0;
+      return { actualCut, counts, hasBeforePrintQc, hasAfterPrintQc };
+    };
+
+    const resolvePieceColors = (
+      model: DesignModel,
+      parts: GarmentPart[],
+      partKey: GarmentPart | null
+    ): string[] => {
+      if (partKey) {
+        const scoped = getModelColorList(model.id, partKey);
+        if (scoped.length > 0) return scoped;
+      }
+      const set = new Set<string>();
+      parts.forEach((p) => getModelColorList(model.id, p).forEach((c) => set.add(c)));
+      return Array.from(set);
+    };
+
+    const resolvePieceNotes = (
+      model: DesignModel,
+      partKey: GarmentPart | null,
+      extraNotes: (string | null | undefined)[],
+      includeAllParts = false
+    ): string => {
+      const pkgReq = pkgReqByModel.get(model.id);
+      const raw: (string | null | undefined)[] = [...extraNotes];
+      if (includeAllParts) {
+        raw.push(
+          model.design_notes,
+          model.notes_shirt,
+          model.notes_pants,
+          model.notes_jacket,
+          pkgReq?.notes
+        );
+      } else {
+        if (partKey === 'shirt') raw.push(model.notes_shirt);
+        else if (partKey === 'pants') raw.push(model.notes_pants);
+        else if (partKey === 'jacket') raw.push(model.notes_jacket);
+        raw.push(model.design_notes);
+      }
+      return Array.from(new Set(raw.map((s) => String(s || '').trim()).filter(Boolean))).join(' • ');
+    };
+
+    const computeRoutingQcDefects = (
+      modelId: string,
+      opts: { routingPieceIds?: number[]; routingGroupId?: number | null; partKey?: GarmentPart | null }
+    ): number => {
+      const mQcs = qcByModel.get(modelId) || [];
+      const pieceIdSet = new Set((opts.routingPieceIds || []).map((id) => Number(id)));
+      const matched = mQcs.filter((r) => {
+        const rPid = Number(r.routing_piece_id ?? r.routingPieceId ?? 0);
+        const rGid = Number(r.routing_group_id ?? r.routingGroupId ?? 0);
+        if (opts.routingGroupId != null && rGid === Number(opts.routingGroupId)) return true;
+        if (rPid > 0 && pieceIdSet.has(rPid)) return true;
+        return false;
+      });
+      if (matched.length > 0) {
+        return matched.reduce((sum, r) => sum + Number(r.defect_qty ?? r.defect_pieces ?? 0), 0);
+      }
+      if (opts.partKey) {
+        return mQcs
+          .filter((r) => normalizePartKey(r.part_type || r.partType || 'shirt') === opts.partKey)
+          .reduce((sum, r) => sum + Number(r.defect_qty ?? r.defect_pieces ?? 0), 0);
+      }
+      return 0;
+    };
+
+    const buildUnitCard = (params: {
+      cardKey: string;
+      model: DesignModel;
+      parts: GarmentPart[];
+      unitKind: UnitKind;
+      unitLabel: string;
+      unitShortName: string;
+      unitParentGroupName?: string;
+      subPieceNames?: string[];
+      unitSortOrder: number;
+      partKey: GarmentPart | null;
+      routingPieceId?: number | null;
+      routingGroupId?: number | null;
+      pieceFilterValues: (string | null | undefined)[];
+      quantity: number;
+      setsCount?: number;
+      pieceDefects: number;
+      extraNotes?: (string | null | undefined)[];
+      stageVendors: string[];
+      expectedDate?: string;
+      receivedDate?: string;
+      currentStageBadge?: string;
+      dozenSummaryNote?: string;
+      qcDetail?: PieceQcDetail;
+      includeModelDestShortage?: boolean;
+    }): ReadinessCardItem => {
+      const meta = resolveModelSharedMeta(params.model);
+      const includeAll = params.unitKind === 'model_set';
+      const colors = includeAll
+        ? resolvePieceColors(params.model, params.parts, null)
+        : resolvePieceColors(params.model, params.parts, params.partKey);
+      const pieceNotes = resolvePieceNotes(
+        params.model,
+        params.partKey,
+        params.extraNotes || [],
+        includeAll
+      );
+      const destShortage = params.includeModelDestShortage ? meta.destShortage : 0;
+      const hasIssue = params.pieceDefects > 0 || destShortage > 0 || meta.photoShortage > 0;
+      const uniqueVendors = Array.from(
+        new Set(params.stageVendors.map((v) => String(v || '').trim()).filter(Boolean))
+      );
+
+      return {
+        cardKey: params.cardKey,
+        model: params.model,
+        unitKind: params.unitKind,
+        unitLabel: params.unitLabel,
+        unitShortName: params.unitShortName,
+        unitParentGroupName: params.unitParentGroupName,
+        subPieceNames: params.subPieceNames || [],
+        unitEmoji: resolveUnitEmoji(params.unitKind, params.partKey),
+        unitTone: resolveUnitTone(params.unitKind, params.partKey),
+        unitSortOrder: params.unitSortOrder,
+        partKey: params.partKey,
+        routingPieceId: params.routingPieceId ?? null,
+        routingGroupId: params.routingGroupId ?? null,
+        pieceFilterValues: Array.from(
+          new Set(params.pieceFilterValues.map((v) => String(v || '').trim()).filter(Boolean))
+        ),
+        quantity: Math.max(0, Math.round(Number(params.quantity) || 0)),
+        setsCount:
+          params.setsCount !== undefined
+            ? Math.max(0, Math.round(Number(params.setsCount) || 0))
+            : Math.max(0, Math.round(Number(params.quantity) || 0)),
+        colors,
+        sizes: meta.sizes,
+        sizeCategoryName: meta.sizeCategoryName,
+        gender: meta.gender,
+        pieceDefects: Math.max(0, Math.round(Number(params.pieceDefects) || 0)),
+        destShortage,
+        photoShortage: meta.photoShortage,
+        photoOutstanding: meta.photoOutstanding,
+        hasIssue,
+        pieceNotes,
+        photoStatus: meta.photoStatus,
+        cardStatus: meta.cardStatus,
+        photoSentQty: meta.photoSentQty,
+        photoReceivedQty: meta.photoReceivedQty,
+        stageVendors: uniqueVendors,
+        expectedDate: fmtDate(params.expectedDate),
+        receivedDate: fmtDate(params.receivedDate),
+        currentStageBadge: params.currentStageBadge,
+        dozenSummaryNote: params.dozenSummaryNote,
+        qcDetail: params.qcDetail
       };
     };
 
@@ -637,311 +876,1121 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
     const inProgress: ReadinessCardItem[] = [];
     const completed: ReadinessCardItem[] = [];
 
-    const customStageRank = (sk?: string): number => {
-      if (!sk) return 0;
-      if (sk === 'completed') return 99;
-      if (sk === 'dozens') return stageRank('dest');
-      return stageRank(sk as PartStage);
-    };
-
     for (const model of activeModels) {
       const parts = getModelParts(model.id);
       const stages = getPartStages(model.id);
       const partStage = (p: GarmentPart): PartStage => (stages[p] || 'cutting') as PartStage;
+      const modelPrints = printsByModel.get(model.id) || [];
+      const modelSewings = sewingsByModel.get(model.id) || [];
+      const modelFinishings = finishingByModel.get(model.id) || [];
 
-      if (model.routing_mode === 'custom') {
+      // ------------------------------------------------------------------
+      // MODEL-LEVEL STAGES: packaging & dest (1 converged set card/model)
+      // ------------------------------------------------------------------
+      if (stage === 'packaging' || stage === 'dest') {
+        const stageRecs = assemblyByModelStage.get(`${model.id}__${stage}`) || [];
+        const openRecs = stageRecs.filter(isAssemblyRecordOpen);
+        const doneRecs = stageRecs.filter(isAssemblyRecordDone);
         const rPieces = model.routing_pieces || model.routing_pieces_summary || [];
-        if (stage === 'print') {
-          const openDispatches = openPrintByModel.get(model.id) || [];
-          const openPieceIds = new Set(
-            openDispatches
-              .map((d) => Number(d.routing_piece_id ?? d.routingPieceId ?? 0))
-              .filter((id) => id > 0)
+
+        const modelDefects = parts.reduce((sum, p) => {
+          const d = computePartQcDetail(model, p);
+          return (
+            sum +
+            Number(d.counts.beforePrintDefect || 0) +
+            Number(d.counts.afterPrintDefect || 0) +
+            Number(d.counts.afterSewingDefect || 0)
           );
-          const hasReady = rPieces.some(
-            (p) => p.current_stage_key === 'printing' && !openPieceIds.has(p.id)
-          );
-          const allPassed =
-            rPieces.length > 0 &&
-            rPieces.every((p) => customStageRank(p.current_stage_key) > customStageRank('printing'));
-          if (hasReady) ready.push(buildCard(model, parts, parts, [], ''));
-          if (openDispatches.length > 0) {
-            inProgress.push(
-              buildCard(
-                model,
-                parts,
-                parts,
-                openDispatches.map((d) => d.shop_name),
-                openDispatches.map((d) => d.expected_delivery_date || '').filter(Boolean)[0] || ''
-              )
+        }, 0);
+        const setsQty = finishedSetsOf(model);
+        const unitLabel =
+          parts.length > 1 ? 'طقم كامل' : getPartLabel(parts[0] || 'single');
+        const pieceFilterValues = [
+          ...parts.flatMap((p) => [p, getPartLabel(p)]),
+          ...(model.routing_groups || []).map((g) => g.name),
+          ...rPieces.map((p) => p.name)
+        ];
+
+        if (stage === 'packaging') {
+          let allReached = false;
+          let allPassed = false;
+          if (model.routing_mode === 'custom' && rPieces.length > 0) {
+            allReached = rPieces.every(
+              (p) => customStageRank(p.current_stage_key) >= customStageRank('packaging')
             );
-          }
-          if (allPassed) completed.push(buildCard(model, parts, parts, [], ''));
-        } else if (stage === 'sewing') {
-          const openDispatches = openSewingByModel.get(model.id) || [];
-          const readyUnits = model.routing_sewing_units?.ready_units || [];
-          const allPassed =
-            rPieces.length > 0 &&
-            rPieces.every((p) => customStageRank(p.current_stage_key) > customStageRank('sewing'));
-          if (readyUnits.length > 0) ready.push(buildCard(model, parts, parts, [], ''));
-          if (openDispatches.length > 0) {
-            inProgress.push(
-              buildCard(
-                model,
-                parts,
-                parts,
-                openDispatches.map((d) => d.workshop_name),
-                openDispatches.map((d) => d.expected_delivery_date || '').filter(Boolean)[0] || ''
-              )
+            allPassed = rPieces.every(
+              (p) => customStageRank(p.current_stage_key) > customStageRank('packaging')
             );
+          } else {
+            allReached =
+              parts.length > 0 &&
+              parts.every((p) => stageRank(partStage(p)) >= stageRank('packaging'));
+            allPassed =
+              parts.length > 0 &&
+              parts.every((p) => stageRank(partStage(p)) > stageRank('packaging'));
           }
-          if (allPassed) completed.push(buildCard(model, parts, parts, [], ''));
-        } else if (stage === 'finishing') {
-          const openRecs = openFinishingByModel.get(model.id) || [];
-          const hasReady = openRecs.length === 0 && rPieces.some((p) => p.current_stage_key === 'finishing');
-          const allPassed =
-            rPieces.length > 0 &&
-            rPieces.every((p) => customStageRank(p.current_stage_key) > customStageRank('finishing'));
-          if (hasReady) ready.push(buildCard(model, parts, parts, [], ''));
+
           if (openRecs.length > 0) {
             inProgress.push(
-              buildCard(
+              buildUnitCard({
+                cardKey: `${model.id}__model`,
                 model,
                 parts,
+                unitKind: 'model_set',
+                unitLabel,
+                unitShortName: unitLabel,
+                unitSortOrder: 0,
+                partKey: null,
+                pieceFilterValues,
+                quantity: setsQty,
+                setsCount: setsQty,
+                pieceDefects: modelDefects,
+                extraNotes: openRecs.map((r) => r.notes),
+                stageVendors: openRecs.map((r) => r.vendor_name || ''),
+                expectedDate: earliestDateOf(openRecs.map((r) => r.expected_exit_date)),
+                includeModelDestShortage: false
+              })
+            );
+          } else if (doneRecs.length > 0 || allPassed) {
+            completed.push(
+              buildUnitCard({
+                cardKey: `${model.id}__model`,
+                model,
                 parts,
-                openRecs.map((r) => r.vendor_name || ''),
-                openRecs.map((r) => r.expected_exit_date || '').filter(Boolean)[0] || ''
-              )
+                unitKind: 'model_set',
+                unitLabel,
+                unitShortName: unitLabel,
+                unitSortOrder: 0,
+                partKey: null,
+                pieceFilterValues,
+                quantity: setsQty,
+                setsCount: setsQty,
+                pieceDefects: modelDefects,
+                extraNotes: doneRecs.map((r) => r.notes),
+                stageVendors: doneRecs.map((r) => r.vendor_name || ''),
+                receivedDate: latestDateOf(doneRecs.map((r) => r.actual_exit_date)),
+                includeModelDestShortage: false
+              })
+            );
+          } else if (allReached) {
+            ready.push(
+              buildUnitCard({
+                cardKey: `${model.id}__model`,
+                model,
+                parts,
+                unitKind: 'model_set',
+                unitLabel,
+                unitShortName: unitLabel,
+                unitSortOrder: 0,
+                partKey: null,
+                pieceFilterValues,
+                quantity: setsQty,
+                setsCount: setsQty,
+                pieceDefects: modelDefects,
+                stageVendors: [],
+                includeModelDestShortage: false
+              })
             );
           }
-          if (allPassed) completed.push(buildCard(model, parts, parts, [], ''));
-        } else if (stage === 'ironing') {
-          const openRecs = openAssemblyByModelStage.get(`${model.id}__ironing`) || [];
-          const hasReady = openRecs.length === 0 && rPieces.some((p) => p.current_stage_key === 'ironing');
-          const allPassed =
-            rPieces.length > 0 &&
-            rPieces.every((p) => customStageRank(p.current_stage_key) > customStageRank('ironing'));
-          if (hasReady) ready.push(buildCard(model, parts, parts, [], ''));
-          if (openRecs.length > 0) {
+        } else {
+          // stage === 'dest'
+          const activeDozenRun = activeDozenByModel.get(model.id);
+          const completedDozenRun = completedDozenByModel.get(model.id);
+          const readyDozenModel = readyDozenByModel.get(model.id);
+
+          let allReached = false;
+          let allPassed = false;
+          if (model.routing_mode === 'custom' && rPieces.length > 0) {
+            allReached = rPieces.every(
+              (p) => customStageRank(p.current_stage_key) >= customStageRank('dozens')
+            );
+            allPassed =
+              rPieces.every((p) => p.is_completed || p.current_stage_key === 'completed') ||
+              model.status === 'مخزن الإنتاج التام' ||
+              model.status === 'مكتمل الإنتاج';
+          } else {
+            allReached =
+              (parts.length > 0 &&
+                parts.every((p) => stageRank(partStage(p)) >= stageRank('dest'))) ||
+              model.status === 'جاهز للدَست';
+            allPassed =
+              (parts.length > 0 && parts.every((p) => partStage(p) === 'completed')) ||
+              model.status === 'مخزن الإنتاج التام' ||
+              model.status === 'مكتمل الإنتاج';
+          }
+
+          if (openRecs.length > 0 || Boolean(activeDozenRun)) {
+            const qty = activeDozenRun?.actual_pieces || setsQty;
+            const dozenNote = activeDozenRun
+              ? `دَست: ${fmtNum(activeDozenRun.completed_dozens)} من ${fmtNum(
+                  activeDozenRun.expected_dozens
+                )} دستة${activeDozenRun.is_temporarily_shelved ? ' (مؤجّل مؤقتاً)' : ''}`
+              : undefined;
             inProgress.push(
-              buildCard(
+              buildUnitCard({
+                cardKey: `${model.id}__model`,
                 model,
                 parts,
-                parts,
-                openRecs.map((r) => r.vendor_name || ''),
-                openRecs.map((r) => r.expected_exit_date || '').filter(Boolean)[0] || ''
-              )
+                unitKind: 'model_set',
+                unitLabel,
+                unitShortName: unitLabel,
+                unitSortOrder: 0,
+                partKey: null,
+                pieceFilterValues,
+                quantity: qty,
+                setsCount: qty,
+                pieceDefects: modelDefects,
+                extraNotes: openRecs.map((r) => r.notes),
+                stageVendors: openRecs.map((r) => r.vendor_name || ''),
+                expectedDate: earliestDateOf(openRecs.map((r) => r.expected_exit_date)),
+                dozenSummaryNote: dozenNote,
+                includeModelDestShortage: true
+              })
             );
-          }
-          if (allPassed) completed.push(buildCard(model, parts, parts, [], ''));
-        } else if (stage === 'packaging') {
-          const openRecs = openAssemblyByModelStage.get(`${model.id}__packaging`) || [];
-          const allReached =
-            rPieces.length > 0 &&
-            rPieces.every((p) => customStageRank(p.current_stage_key) >= customStageRank('packaging'));
-          const allPassed =
-            rPieces.length > 0 &&
-            rPieces.every((p) => customStageRank(p.current_stage_key) > customStageRank('packaging'));
-          if (openRecs.length > 0) {
-            inProgress.push(
-              buildCard(
+          } else if (doneRecs.length > 0 || Boolean(completedDozenRun) || allPassed) {
+            const qty = completedDozenRun?.completed_pieces || setsQty;
+            const dozenNote = completedDozenRun
+              ? `تم تسليم ${fmtNum(completedDozenRun.completed_dozens)} دستة${
+                  completedDozenRun.completed_remainder_pieces > 0
+                    ? ` + ${fmtNum(completedDozenRun.completed_remainder_pieces)} ق`
+                    : ''
+                }`
+              : undefined;
+            completed.push(
+              buildUnitCard({
+                cardKey: `${model.id}__model`,
                 model,
                 parts,
-                parts,
-                openRecs.map((r) => r.vendor_name || ''),
-                openRecs.map((r) => r.expected_exit_date || '').filter(Boolean)[0] || ''
-              )
+                unitKind: 'model_set',
+                unitLabel,
+                unitShortName: unitLabel,
+                unitSortOrder: 0,
+                partKey: null,
+                pieceFilterValues,
+                quantity: qty,
+                setsCount: qty,
+                pieceDefects: modelDefects,
+                extraNotes: doneRecs.map((r) => r.notes),
+                stageVendors: doneRecs.map((r) => r.vendor_name || ''),
+                receivedDate: latestDateOf([
+                  ...doneRecs.map((r) => r.actual_exit_date),
+                  completedDozenRun?.completed_at
+                ]),
+                dozenSummaryNote: dozenNote,
+                includeModelDestShortage: true
+              })
             );
-          } else if (allReached && !allPassed) {
-            ready.push(buildCard(model, parts, parts, [], ''));
-          }
-          if (allPassed) completed.push(buildCard(model, parts, parts, [], ''));
-        } else if (stage === 'dest') {
-          const openRecs = openAssemblyByModelStage.get(`${model.id}__dest`) || [];
-          const allReached =
-            rPieces.length > 0 &&
-            rPieces.every((p) => customStageRank(p.current_stage_key) >= customStageRank('dozens'));
-          const allPassed =
-            (rPieces.length > 0 && rPieces.every((p) => p.is_completed || p.current_stage_key === 'completed')) ||
-            model.status === 'مخزن الإنتاج التام' ||
-            model.status === 'مكتمل الإنتاج';
-          if (openRecs.length > 0) {
-            inProgress.push(
-              buildCard(
+          } else if (Boolean(readyDozenModel) || allReached) {
+            const qty = readyDozenModel?.actual_pieces || setsQty;
+            ready.push(
+              buildUnitCard({
+                cardKey: `${model.id}__model`,
                 model,
                 parts,
-                parts,
-                openRecs.map((r) => r.vendor_name || ''),
-                openRecs.map((r) => r.expected_exit_date || '').filter(Boolean)[0] || ''
-              )
+                unitKind: 'model_set',
+                unitLabel,
+                unitShortName: unitLabel,
+                unitSortOrder: 0,
+                partKey: null,
+                pieceFilterValues,
+                quantity: qty,
+                setsCount: qty,
+                pieceDefects: modelDefects,
+                stageVendors: [],
+                includeModelDestShortage: true
+              })
             );
-          } else if (allReached && !allPassed) {
-            ready.push(buildCard(model, parts, parts, [], ''));
           }
-          if (allPassed) completed.push(buildCard(model, parts, parts, [], ''));
         }
         continue;
       }
 
-      if (stage === 'print') {
-        const openDispatches = openPrintByModel.get(model.id) || [];
-        const openParts = new Set(openDispatches.map((d) => normalizePartKey(d.piece_type || 'shirt')));
-        const readyParts = parts.filter((p) => partStage(p) === 'printing' && !openParts.has(p));
-        const allPassed =
-          parts.length > 0 && parts.every((p) => stageRank(partStage(p)) > stageRank('printing'));
+      // ------------------------------------------------------------------
+      // CUSTOM ROUTING MODELS (per piece for print; per group/standalone piece for sewing/finishing/ironing)
+      // ------------------------------------------------------------------
+      if (model.routing_mode === 'custom') {
+        const rPieces = model.routing_pieces || model.routing_pieces_summary || [];
+        const rGroups = model.routing_groups || [];
 
-        if (readyParts.length > 0) {
-          ready.push(buildCard(model, parts, readyParts, [], ''));
-        }
-        if (openDispatches.length > 0) {
-          inProgress.push(
-            buildCard(
-              model,
-              parts,
-              Array.from(openParts),
-              openDispatches.map((d) => d.shop_name),
-              openDispatches.map((d) => d.expected_delivery_date || '').filter(Boolean)[0] || ''
-            )
-          );
-        }
-        if (allPassed) {
-          completed.push(buildCard(model, parts, parts, [], ''));
-        }
-      } else if (stage === 'sewing') {
-        const openDispatches = openSewingByModel.get(model.id) || [];
-        const openParts = new Set(openDispatches.map((d) => normalizePartKey(d.piece_type || 'shirt')));
-        const readyParts = parts.filter((p) => partStage(p) === 'sewing' && !openParts.has(p));
-        const allPassed =
-          parts.length > 0 && parts.every((p) => stageRank(partStage(p)) > stageRank('sewing'));
+        if (stage === 'print') {
+          for (const piece of rPieces) {
+            const pieceDispatches = modelPrints.filter((d) => {
+              const dPid = Number(d.routing_piece_id ?? d.routingPieceId ?? 0);
+              if (dPid > 0) return dPid === Number(piece.id);
+              const dName = String(d.routing_piece_name || '').trim();
+              if (dName) return dName === String(piece.name || '').trim();
+              return false;
+            });
 
-        if (readyParts.length > 0) {
-          ready.push(buildCard(model, parts, readyParts, [], ''));
-        }
-        if (openDispatches.length > 0) {
-          inProgress.push(
-            buildCard(
-              model,
-              parts,
-              Array.from(openParts),
-              openDispatches.map((d) => d.workshop_name),
-              openDispatches.map((d) => d.expected_delivery_date || '').filter(Boolean)[0] || ''
-            )
-          );
-        }
-        if (allPassed) {
-          completed.push(buildCard(model, parts, parts, [], ''));
-        }
-      } else if (stage === 'finishing') {
-        const openRecs = openFinishingByModel.get(model.id) || [];
-        const openParts = new Set(openRecs.map((r) => normalizePartKey(r.part_type || 'shirt')));
-        const readyParts = parts.filter((p) => partStage(p) === 'finishing' && !openParts.has(p));
-        const allPassed =
-          parts.length > 0 && parts.every((p) => stageRank(partStage(p)) > stageRank('finishing'));
+            // Pieces whose routing path has NO 'printing' step at all do not belong in Print Readiness
+            if (!pieceHasStageInRouting(piece, 'printing') && pieceDispatches.length === 0) {
+              continue;
+            }
 
-        if (readyParts.length > 0) {
-          ready.push(buildCard(model, parts, readyParts, [], ''));
-        }
-        if (openRecs.length > 0) {
-          inProgress.push(
-            buildCard(
-              model,
-              parts,
-              Array.from(openParts),
-              openRecs.map((r) => r.vendor_name || ''),
-              openRecs.map((r) => r.expected_exit_date || '').filter(Boolean)[0] || ''
-            )
-          );
-        }
-        if (allPassed) {
-          completed.push(buildCard(model, parts, parts, [], ''));
-        }
-      } else if (stage === 'ironing') {
-        const openRecs = openAssemblyByModelStage.get(`${model.id}__ironing`) || [];
-        const hasModelLevelOpen = openRecs.some((r) => !r.part_type);
-        const openParts = new Set(
-          openRecs.filter((r) => Boolean(r.part_type)).map((r) => normalizePartKey(r.part_type))
-        );
-        const readyParts = hasModelLevelOpen
-          ? []
-          : parts.filter((p) => partStage(p) === 'ironing' && !openParts.has(p));
-        const allPassed =
-          parts.length > 0 && parts.every((p) => stageRank(partStage(p)) > stageRank('ironing'));
+            const openDisps = pieceDispatches.filter(isPrintDispatchOpen);
+            const recDisps = pieceDispatches.filter(isPrintDispatchReceived);
+            const curIdx = Number(piece.current_step_index || 1);
+            const curCycle = Number(piece.current_cycle_number || 1);
+            const hasFuturePrint = pieceHasFutureStageStep(piece, 'printing');
+            const curStepReceived = recDisps.some((d) => {
+              const stepIdx = Number(d.routing_step_index ?? d.routingStepIndex ?? 0);
+              if (stepIdx > 0) return stepIdx === curIdx;
+              return Number(d.cycle_number ?? d.cycleNumber ?? 1) === curCycle;
+            });
+            const isAtUnfulfilledPrintStep =
+              piece.current_stage_key === 'printing' && !curStepReceived;
 
-        if (readyParts.length > 0) {
-          ready.push(buildCard(model, parts, readyParts, [], ''));
-        }
-        if (openRecs.length > 0) {
-          inProgress.push(
-            buildCard(
-              model,
-              parts,
-              hasModelLevelOpen ? parts : Array.from(openParts),
-              openRecs.map((r) => r.vendor_name || ''),
-              openRecs.map((r) => r.expected_exit_date || '').filter(Boolean)[0] || ''
-            )
-          );
-        }
-        if (allPassed) {
-          completed.push(buildCard(model, parts, parts, [], ''));
-        }
-      } else if (stage === 'packaging') {
-        const openRecs = openAssemblyByModelStage.get(`${model.id}__packaging`) || [];
-        const allReachedPackaging =
-          parts.length > 0 && parts.every((p) => stageRank(partStage(p)) >= stageRank('packaging'));
-        const allPassed =
-          parts.length > 0 && parts.every((p) => stageRank(partStage(p)) > stageRank('packaging'));
+            const inferredPart =
+              inferPartFromText(piece.group_garment_type) ||
+              inferPartFromText(piece.group_name) ||
+              inferPartFromText(piece.name);
+            const unitLabel = formatCustomPieceLabel(piece);
+            const filterVals = [
+              piece.name,
+              unitLabel,
+              piece.group_name,
+              piece.group_garment_type,
+              inferredPart || '',
+              inferredPart ? getPartLabel(inferredPart) : ''
+            ];
+            const pieceDefects = computeRoutingQcDefects(model.id, {
+              routingPieceIds: [piece.id],
+              partKey: inferredPart
+            });
+            const qcDetail = inferredPart ? computePartQcDetail(model, inferredPart) : undefined;
+            const baseQty =
+              Number(piece.expected_quantity || 0) ||
+              qcDetail?.counts.beforePrintGood ||
+              qcDetail?.actualCut ||
+              0;
 
-        if (openRecs.length > 0) {
-          inProgress.push(
-            buildCard(
-              model,
-              parts,
-              parts,
-              openRecs.map((r) => r.vendor_name || ''),
-              openRecs.map((r) => r.expected_exit_date || '').filter(Boolean)[0] || ''
-            )
-          );
-        } else if (allReachedPackaging && !allPassed) {
-          ready.push(buildCard(model, parts, parts, [], ''));
+            if (openDisps.length > 0) {
+              const openQty =
+                openDisps.reduce((s, d) => s + Number(d.pieces_count || 0), 0) || baseQty;
+              inProgress.push(
+                buildUnitCard({
+                  cardKey: `${model.id}__piece_${piece.id}`,
+                  model,
+                  parts,
+                  unitKind: 'routing_piece',
+                  unitLabel,
+                  unitShortName: piece.name,
+                  unitParentGroupName: piece.group_name || undefined,
+                  unitSortOrder: Number(piece.sort_order || 0),
+                  partKey: inferredPart,
+                  routingPieceId: piece.id,
+                  routingGroupId: piece.group_id,
+                  pieceFilterValues: filterVals,
+                  quantity: openQty,
+                  pieceDefects,
+                  extraNotes: openDisps.map((d) => d.notes),
+                  stageVendors: openDisps.map((d) => d.shop_name),
+                  expectedDate: earliestDateOf(openDisps.map((d) => d.expected_delivery_date)),
+                  qcDetail
+                })
+              );
+            } else if (
+              !hasFuturePrint &&
+              !isAtUnfulfilledPrintStep &&
+              (recDisps.length > 0 ||
+                customStageRank(piece.current_stage_key) > customStageRank('printing'))
+            ) {
+              const doneQty =
+                recDisps.reduce((s, d) => s + dispatchEffectiveReceived(d), 0) || baseQty;
+              completed.push(
+                buildUnitCard({
+                  cardKey: `${model.id}__piece_${piece.id}`,
+                  model,
+                  parts,
+                  unitKind: 'routing_piece',
+                  unitLabel,
+                  unitShortName: piece.name,
+                  unitParentGroupName: piece.group_name || undefined,
+                  unitSortOrder: Number(piece.sort_order || 0),
+                  partKey: inferredPart,
+                  routingPieceId: piece.id,
+                  routingGroupId: piece.group_id,
+                  pieceFilterValues: filterVals,
+                  quantity: doneQty,
+                  pieceDefects,
+                  extraNotes: recDisps.map((d) => d.notes),
+                  stageVendors: recDisps.map((d) => d.shop_name),
+                  receivedDate: latestDateOf(recDisps.map((d) => d.received_at)),
+                  currentStageBadge: customStageLabel(piece.current_stage_key),
+                  qcDetail
+                })
+              );
+            } else if (piece.current_stage_key === 'printing') {
+              ready.push(
+                buildUnitCard({
+                  cardKey: `${model.id}__piece_${piece.id}`,
+                  model,
+                  parts,
+                  unitKind: 'routing_piece',
+                  unitLabel,
+                  unitShortName: piece.name,
+                  unitParentGroupName: piece.group_name || undefined,
+                  unitSortOrder: Number(piece.sort_order || 0),
+                  partKey: inferredPart,
+                  routingPieceId: piece.id,
+                  routingGroupId: piece.group_id,
+                  pieceFilterValues: filterVals,
+                  quantity: baseQty,
+                  pieceDefects,
+                  stageVendors: [],
+                  qcDetail
+                })
+              );
+            }
+          }
+          continue;
         }
-        if (allPassed) {
-          completed.push(buildCard(model, parts, parts, [], ''));
-        }
-      } else if (stage === 'dest') {
-        const openRecs = openAssemblyByModelStage.get(`${model.id}__dest`) || [];
-        const allReachedDest =
-          parts.length > 0 && parts.every((p) => stageRank(partStage(p)) >= stageRank('dest'));
-        const allPassed =
-          (parts.length > 0 && parts.every((p) => partStage(p) === 'completed')) ||
-          model.status === 'مخزن الإنتاج التام' ||
-          model.status === 'مكتمل الإنتاج';
 
-        if (openRecs.length > 0) {
-          inProgress.push(
-            buildCard(
-              model,
-              parts,
-              parts,
-              openRecs.map((r) => r.vendor_name || ''),
-              openRecs.map((r) => r.expected_exit_date || '').filter(Boolean)[0] || ''
-            )
-          );
-        } else if (allReachedDest && !allPassed) {
-          ready.push(buildCard(model, parts, parts, [], ''));
+        // Converged units for sewing / finishing / ironing:
+        // Each ModelRoutingGroup + each standalone ModelRoutingPieceSummary (group_id == null)
+        type ConvergedUnit =
+          | {
+              kind: 'group';
+              group: ModelRoutingGroup;
+              pieces: ModelRoutingPieceSummary[];
+              sortOrder: number;
+            }
+          | {
+              kind: 'piece';
+              piece: ModelRoutingPieceSummary;
+              pieces: ModelRoutingPieceSummary[];
+              sortOrder: number;
+            };
+
+        const units: ConvergedUnit[] = [];
+        rGroups.forEach((g) => {
+          const gPieces = rPieces.filter((p) => Number(p.group_id) === Number(g.id));
+          units.push({
+            kind: 'group',
+            group: g,
+            pieces: gPieces,
+            sortOrder: Number(g.sort_order || 0)
+          });
+        });
+        rPieces
+          .filter((p) => p.group_id == null)
+          .forEach((p) => {
+            units.push({
+              kind: 'piece',
+              piece: p,
+              pieces: [p],
+              sortOrder: 100 + Number(p.sort_order || 0)
+            });
+          });
+
+        const readySewingUnits = model.routing_sewing_units?.ready_units || [];
+        const modelIroningRecs =
+          stage === 'ironing' ? assemblyByModelStage.get(`${model.id}__ironing`) || [] : [];
+
+        for (const u of units) {
+          const isGroup = u.kind === 'group';
+          const unitId = isGroup ? Number(u.group.id) : Number(u.piece.id);
+          const unitName = isGroup ? u.group.name : u.piece.name;
+          const unitCardKey = isGroup
+            ? `${model.id}__group_${unitId}`
+            : `${model.id}__piece_${unitId}`;
+          const inferredPart = isGroup
+            ? inferPartFromText(u.group.garment_type) || inferPartFromText(u.group.name)
+            : inferPartFromText(u.piece.name);
+          const subPieceNames = isGroup ? u.pieces.map((p) => p.name) : [];
+          const filterVals = [
+            unitName,
+            ...(isGroup ? [u.group.garment_type, ...subPieceNames] : []),
+            inferredPart || '',
+            inferredPart ? getPartLabel(inferredPart) : ''
+          ];
+          const pieceDefects = computeRoutingQcDefects(model.id, {
+            routingGroupId: isGroup ? unitId : null,
+            routingPieceIds: u.pieces.map((p) => p.id),
+            partKey: inferredPart
+          });
+          const qcDetail = inferredPart ? computePartQcDetail(model, inferredPart) : undefined;
+          const pieceExpectedList = u.pieces
+            .map((p) => Number(p.expected_quantity || 0))
+            .filter((n) => n > 0);
+          const minPieceExpected =
+            pieceExpectedList.length > 0 ? Math.min(...pieceExpectedList) : 0;
+          const fallbackUnitQty =
+            minPieceExpected ||
+            (isGroup ? Number(u.group.cut_pieces || 0) : 0) ||
+            qcDetail?.counts.afterPrintGood ||
+            qcDetail?.actualCut ||
+            0;
+
+          if (stage === 'sewing') {
+            const unitDisps = modelSewings.filter((d) => {
+              const dGid = Number(d.routing_group_id ?? d.routingGroupId ?? 0);
+              const dPid = Number(d.routing_piece_id ?? d.routingPieceId ?? 0);
+              if (isGroup) {
+                if (dGid > 0) return dGid === unitId;
+                return dGid === 0 && dPid === 0 && String(d.piece_label || '').trim() === unitName.trim();
+              }
+              if (dPid > 0 && dGid === 0) return dPid === unitId;
+              return dGid === 0 && dPid === 0 && String(d.piece_label || '').trim() === unitName.trim();
+            });
+
+            const unitHasSewingInRouting =
+              u.pieces.length === 0 ||
+              u.pieces.some((p) => pieceHasStageInRouting(p, 'sewing')) ||
+              unitDisps.length > 0;
+            if (!unitHasSewingInRouting) continue;
+
+            const openDisps = unitDisps.filter(isSewingDispatchOpen);
+            const recDisps = unitDisps.filter(isSewingDispatchReceived);
+            const matchedReadyUnit = readySewingUnits.find((ru) =>
+              isGroup
+                ? ru.unit_type === 'group' && Number(ru.routing_group_id) === unitId
+                : ru.unit_type === 'piece' && Number(ru.routing_piece_id) === unitId
+            );
+
+            const hasFutureSewing = u.pieces.some((p) => pieceHasFutureStageStep(p, 'sewing'));
+            const isReadyForNextSewingCycle = Boolean(
+              matchedReadyUnit &&
+                Number(matchedReadyUnit.remaining_quantity || 0) > 0 &&
+                u.pieces.some(
+                  (p) => p.current_stage_key === 'sewing' && Number(p.current_cycle_number || 1) > 1
+                )
+            );
+            const allConvergedAtSewing =
+              u.pieces.length > 0 && u.pieces.every((p) => p.current_stage_key === 'sewing');
+            const allPassedSewing =
+              u.pieces.length > 0 &&
+              u.pieces.every((p) => customStageRank(p.current_stage_key) > customStageRank('sewing'));
+
+            if (openDisps.length > 0) {
+              const openQty =
+                openDisps.reduce((s, d) => s + Number(d.pieces_count || 0), 0) ||
+                matchedReadyUnit?.available_quantity ||
+                fallbackUnitQty;
+              inProgress.push(
+                buildUnitCard({
+                  cardKey: unitCardKey,
+                  model,
+                  parts,
+                  unitKind: isGroup ? 'routing_group' : 'routing_piece',
+                  unitLabel: unitName,
+                  unitShortName: unitName,
+                  subPieceNames,
+                  unitSortOrder: u.sortOrder,
+                  partKey: inferredPart,
+                  routingGroupId: isGroup ? unitId : null,
+                  routingPieceId: isGroup ? null : unitId,
+                  pieceFilterValues: filterVals,
+                  quantity: openQty,
+                  pieceDefects,
+                  extraNotes: openDisps.map((d) => d.notes),
+                  stageVendors: openDisps.map((d) => d.workshop_name),
+                  expectedDate: earliestDateOf(openDisps.map((d) => d.expected_delivery_date)),
+                  qcDetail
+                })
+              );
+            } else if (
+              !hasFutureSewing &&
+              !isReadyForNextSewingCycle &&
+              (recDisps.length > 0 || allPassedSewing)
+            ) {
+              const doneQty =
+                recDisps.reduce((s, d) => s + dispatchEffectiveReceived(d), 0) || fallbackUnitQty;
+              const slowestStage = u.pieces.reduce<string | undefined>((acc, p) => {
+                if (!acc) return p.current_stage_key;
+                return customStageRank(p.current_stage_key) < customStageRank(acc)
+                  ? p.current_stage_key
+                  : acc;
+              }, undefined);
+              completed.push(
+                buildUnitCard({
+                  cardKey: unitCardKey,
+                  model,
+                  parts,
+                  unitKind: isGroup ? 'routing_group' : 'routing_piece',
+                  unitLabel: unitName,
+                  unitShortName: unitName,
+                  subPieceNames,
+                  unitSortOrder: u.sortOrder,
+                  partKey: inferredPart,
+                  routingGroupId: isGroup ? unitId : null,
+                  routingPieceId: isGroup ? null : unitId,
+                  pieceFilterValues: filterVals,
+                  quantity: doneQty,
+                  pieceDefects,
+                  extraNotes: recDisps.map((d) => d.notes),
+                  stageVendors: recDisps.map((d) => d.workshop_name),
+                  receivedDate: latestDateOf(recDisps.map((d) => d.received_at)),
+                  currentStageBadge: customStageLabel(slowestStage),
+                  qcDetail
+                })
+              );
+            } else if (Boolean(matchedReadyUnit) || allConvergedAtSewing) {
+              const readyQty =
+                matchedReadyUnit?.remaining_quantity ||
+                matchedReadyUnit?.available_quantity ||
+                fallbackUnitQty;
+              ready.push(
+                buildUnitCard({
+                  cardKey: unitCardKey,
+                  model,
+                  parts,
+                  unitKind: isGroup ? 'routing_group' : 'routing_piece',
+                  unitLabel: unitName,
+                  unitShortName: unitName,
+                  subPieceNames,
+                  unitSortOrder: u.sortOrder,
+                  partKey: inferredPart,
+                  routingGroupId: isGroup ? unitId : null,
+                  routingPieceId: isGroup ? null : unitId,
+                  pieceFilterValues: filterVals,
+                  quantity: readyQty,
+                  pieceDefects,
+                  stageVendors: [],
+                  qcDetail
+                })
+              );
+            }
+          } else if (stage === 'finishing') {
+            const unitRecs = modelFinishings.filter((r) => {
+              if (isGroup) {
+                return (
+                  Number(r.routing_group_id ?? 0) === unitId ||
+                  String(r.part_type) === `grp-${unitId}` ||
+                  (!r.routing_group_id &&
+                    !r.routing_piece_id &&
+                    String(r.piece_label || '').trim() === unitName.trim())
+                );
+              }
+              return (
+                (!r.routing_group_id && Number(r.routing_piece_id ?? 0) === unitId) ||
+                String(r.part_type) === `pc-${unitId}` ||
+                (!r.routing_group_id &&
+                  !r.routing_piece_id &&
+                  String(r.piece_label || '').trim() === unitName.trim())
+              );
+            });
+            const openRecs = unitRecs.filter(isFinishingRecordOpen);
+            const doneRecs = unitRecs.filter(isFinishingRecordDone);
+
+            const anyAtFinishing = u.pieces.some((p) => p.current_stage_key === 'finishing');
+            const allAtOrBeyondFinishing =
+              u.pieces.length > 0 &&
+              u.pieces.every(
+                (p) => customStageRank(p.current_stage_key) >= customStageRank('finishing')
+              );
+            const allPassedFinishing =
+              u.pieces.length > 0 &&
+              u.pieces.every(
+                (p) => customStageRank(p.current_stage_key) > customStageRank('finishing')
+              );
+
+            if (openRecs.length > 0) {
+              const openQty =
+                openRecs.reduce((s, r) => s + Number(r.pieces_count || 0), 0) || fallbackUnitQty;
+              inProgress.push(
+                buildUnitCard({
+                  cardKey: unitCardKey,
+                  model,
+                  parts,
+                  unitKind: isGroup ? 'routing_group' : 'routing_piece',
+                  unitLabel: unitName,
+                  unitShortName: unitName,
+                  subPieceNames,
+                  unitSortOrder: u.sortOrder,
+                  partKey: inferredPart,
+                  routingGroupId: isGroup ? unitId : null,
+                  routingPieceId: isGroup ? null : unitId,
+                  pieceFilterValues: filterVals,
+                  quantity: openQty,
+                  pieceDefects,
+                  extraNotes: openRecs.map((r) => r.notes),
+                  stageVendors: openRecs.map((r) => r.vendor_name || ''),
+                  expectedDate: earliestDateOf(openRecs.map((r) => r.expected_exit_date)),
+                  qcDetail
+                })
+              );
+            } else if (doneRecs.length > 0 || allPassedFinishing) {
+              const doneQty =
+                doneRecs.reduce((s, r) => s + Number(r.pieces_count || 0), 0) || fallbackUnitQty;
+              completed.push(
+                buildUnitCard({
+                  cardKey: unitCardKey,
+                  model,
+                  parts,
+                  unitKind: isGroup ? 'routing_group' : 'routing_piece',
+                  unitLabel: unitName,
+                  unitShortName: unitName,
+                  subPieceNames,
+                  unitSortOrder: u.sortOrder,
+                  partKey: inferredPart,
+                  routingGroupId: isGroup ? unitId : null,
+                  routingPieceId: isGroup ? null : unitId,
+                  pieceFilterValues: filterVals,
+                  quantity: doneQty,
+                  pieceDefects,
+                  extraNotes: doneRecs.map((r) => r.notes),
+                  stageVendors: doneRecs.map((r) => r.vendor_name || ''),
+                  receivedDate: latestDateOf(doneRecs.map((r) => r.actual_exit_date)),
+                  qcDetail
+                })
+              );
+            } else if (anyAtFinishing && allAtOrBeyondFinishing) {
+              ready.push(
+                buildUnitCard({
+                  cardKey: unitCardKey,
+                  model,
+                  parts,
+                  unitKind: isGroup ? 'routing_group' : 'routing_piece',
+                  unitLabel: unitName,
+                  unitShortName: unitName,
+                  subPieceNames,
+                  unitSortOrder: u.sortOrder,
+                  partKey: inferredPart,
+                  routingGroupId: isGroup ? unitId : null,
+                  routingPieceId: isGroup ? null : unitId,
+                  pieceFilterValues: filterVals,
+                  quantity: fallbackUnitQty,
+                  pieceDefects,
+                  stageVendors: [],
+                  qcDetail
+                })
+              );
+            }
+          } else if (stage === 'ironing') {
+            const unitRecs = modelIroningRecs.filter((r) => {
+              if (!r.part_type) return true;
+              if (isGroup && String(r.part_type) === `grp-${unitId}`) return true;
+              if (!isGroup && String(r.part_type) === `pc-${unitId}`) return true;
+              return inferredPart !== null && normalizePartKey(r.part_type) === inferredPart;
+            });
+            const openRecs = unitRecs.filter(isAssemblyRecordOpen);
+            const doneRecs = unitRecs.filter(isAssemblyRecordDone);
+
+            const anyAtIroning = u.pieces.some((p) => p.current_stage_key === 'ironing');
+            const allAtOrBeyondIroning =
+              u.pieces.length > 0 &&
+              u.pieces.every(
+                (p) => customStageRank(p.current_stage_key) >= customStageRank('ironing')
+              );
+            const allPassedIroning =
+              u.pieces.length > 0 &&
+              u.pieces.every(
+                (p) => customStageRank(p.current_stage_key) > customStageRank('ironing')
+              );
+
+            if (openRecs.length > 0) {
+              inProgress.push(
+                buildUnitCard({
+                  cardKey: unitCardKey,
+                  model,
+                  parts,
+                  unitKind: isGroup ? 'routing_group' : 'routing_piece',
+                  unitLabel: unitName,
+                  unitShortName: unitName,
+                  subPieceNames,
+                  unitSortOrder: u.sortOrder,
+                  partKey: inferredPart,
+                  routingGroupId: isGroup ? unitId : null,
+                  routingPieceId: isGroup ? null : unitId,
+                  pieceFilterValues: filterVals,
+                  quantity: fallbackUnitQty,
+                  pieceDefects,
+                  extraNotes: openRecs.map((r) => r.notes),
+                  stageVendors: openRecs.map((r) => r.vendor_name || ''),
+                  expectedDate: earliestDateOf(openRecs.map((r) => r.expected_exit_date)),
+                  qcDetail
+                })
+              );
+            } else if (doneRecs.length > 0 || allPassedIroning) {
+              completed.push(
+                buildUnitCard({
+                  cardKey: unitCardKey,
+                  model,
+                  parts,
+                  unitKind: isGroup ? 'routing_group' : 'routing_piece',
+                  unitLabel: unitName,
+                  unitShortName: unitName,
+                  subPieceNames,
+                  unitSortOrder: u.sortOrder,
+                  partKey: inferredPart,
+                  routingGroupId: isGroup ? unitId : null,
+                  routingPieceId: isGroup ? null : unitId,
+                  pieceFilterValues: filterVals,
+                  quantity: fallbackUnitQty,
+                  pieceDefects,
+                  extraNotes: doneRecs.map((r) => r.notes),
+                  stageVendors: doneRecs.map((r) => r.vendor_name || ''),
+                  receivedDate: latestDateOf(doneRecs.map((r) => r.actual_exit_date)),
+                  qcDetail
+                })
+              );
+            } else if (anyAtIroning && allAtOrBeyondIroning) {
+              ready.push(
+                buildUnitCard({
+                  cardKey: unitCardKey,
+                  model,
+                  parts,
+                  unitKind: isGroup ? 'routing_group' : 'routing_piece',
+                  unitLabel: unitName,
+                  unitShortName: unitName,
+                  subPieceNames,
+                  unitSortOrder: u.sortOrder,
+                  partKey: inferredPart,
+                  routingGroupId: isGroup ? unitId : null,
+                  routingPieceId: isGroup ? null : unitId,
+                  pieceFilterValues: filterVals,
+                  quantity: fallbackUnitQty,
+                  pieceDefects,
+                  stageVendors: [],
+                  qcDetail
+                })
+              );
+            }
+          }
         }
-        if (allPassed) {
-          completed.push(buildCard(model, parts, parts, [], ''));
+        continue;
+      }
+
+      // ------------------------------------------------------------------
+      // LEGACY MODELS (independent card per garment part: تيشرت / بنطلون / جاكيت / قطعة واحدة)
+      // ------------------------------------------------------------------
+      const modelIroningRecs =
+        stage === 'ironing' ? assemblyByModelStage.get(`${model.id}__ironing`) || [] : [];
+
+      for (const part of parts) {
+        const pStage = partStage(part);
+        const pLabel = getPartLabel(part);
+        const qcDetail = computePartQcDetail(model, part);
+        const { counts, actualCut } = qcDetail;
+        const partDefects =
+          Number(counts.beforePrintDefect || 0) +
+          Number(counts.afterPrintDefect || 0) +
+          Number(counts.afterSewingDefect || 0);
+        const filterVals = [part, pLabel];
+        const cardKey = `${model.id}__part_${part}`;
+        const sortOrder = PART_SORT_ORDER[part] ?? 9;
+
+        if (stage === 'print') {
+          const partDisps = modelPrints.filter(
+            (d) => normalizePartKey(d.piece_type || d.piece_label || 'shirt') === part
+          );
+          const openDisps = partDisps.filter(isPrintDispatchOpen);
+          const recDisps = partDisps.filter(isPrintDispatchReceived);
+          const baseQty = counts.beforePrintGood || actualCut || 0;
+
+          if (openDisps.length > 0) {
+            const openQty =
+              openDisps.reduce((s, d) => s + Number(d.pieces_count || 0), 0) || baseQty;
+            inProgress.push(
+              buildUnitCard({
+                cardKey,
+                model,
+                parts,
+                unitKind: 'legacy_part',
+                unitLabel: pLabel,
+                unitShortName: pLabel,
+                unitSortOrder: sortOrder,
+                partKey: part,
+                pieceFilterValues: filterVals,
+                quantity: openQty,
+                pieceDefects: partDefects,
+                extraNotes: openDisps.map((d) => d.notes),
+                stageVendors: openDisps.map((d) => d.shop_name),
+                expectedDate: earliestDateOf(openDisps.map((d) => d.expected_delivery_date)),
+                qcDetail
+              })
+            );
+          } else if (recDisps.length > 0 || stageRank(pStage) > stageRank('printing')) {
+            const doneQty =
+              counts.afterPrintGood ||
+              recDisps.reduce((s, d) => s + dispatchEffectiveReceived(d), 0) ||
+              baseQty;
+            completed.push(
+              buildUnitCard({
+                cardKey,
+                model,
+                parts,
+                unitKind: 'legacy_part',
+                unitLabel: pLabel,
+                unitShortName: pLabel,
+                unitSortOrder: sortOrder,
+                partKey: part,
+                pieceFilterValues: filterVals,
+                quantity: doneQty,
+                pieceDefects: partDefects,
+                extraNotes: recDisps.map((d) => d.notes),
+                stageVendors: recDisps.map((d) => d.shop_name),
+                receivedDate: latestDateOf(recDisps.map((d) => d.received_at)),
+                currentStageBadge: PART_STAGE_LABELS[pStage] || undefined,
+                qcDetail
+              })
+            );
+          } else if (pStage === 'printing') {
+            ready.push(
+              buildUnitCard({
+                cardKey,
+                model,
+                parts,
+                unitKind: 'legacy_part',
+                unitLabel: pLabel,
+                unitShortName: pLabel,
+                unitSortOrder: sortOrder,
+                partKey: part,
+                pieceFilterValues: filterVals,
+                quantity: baseQty,
+                pieceDefects: partDefects,
+                stageVendors: [],
+                qcDetail
+              })
+            );
+          }
+        } else if (stage === 'sewing') {
+          const partDisps = modelSewings.filter(
+            (d) => normalizePartKey(d.piece_type || d.piece_label || 'shirt') === part
+          );
+          const openDisps = partDisps.filter(isSewingDispatchOpen);
+          const recDisps = partDisps.filter(isSewingDispatchReceived);
+          const readyQty =
+            Number(model.sewing_available?.[part] || 0) ||
+            counts.afterPrintGood ||
+            counts.beforePrintGood ||
+            actualCut ||
+            0;
+
+          if (openDisps.length > 0) {
+            const openQty =
+              openDisps.reduce((s, d) => s + Number(d.pieces_count || 0), 0) || readyQty;
+            inProgress.push(
+              buildUnitCard({
+                cardKey,
+                model,
+                parts,
+                unitKind: 'legacy_part',
+                unitLabel: pLabel,
+                unitShortName: pLabel,
+                unitSortOrder: sortOrder,
+                partKey: part,
+                pieceFilterValues: filterVals,
+                quantity: openQty,
+                pieceDefects: partDefects,
+                extraNotes: openDisps.map((d) => d.notes),
+                stageVendors: openDisps.map((d) => d.workshop_name),
+                expectedDate: earliestDateOf(openDisps.map((d) => d.expected_delivery_date)),
+                qcDetail
+              })
+            );
+          } else if (recDisps.length > 0 || stageRank(pStage) > stageRank('sewing')) {
+            const doneQty =
+              recDisps.reduce((s, d) => s + dispatchEffectiveReceived(d), 0) ||
+              counts.sewingReceived ||
+              counts.afterSewingGood ||
+              readyQty;
+            completed.push(
+              buildUnitCard({
+                cardKey,
+                model,
+                parts,
+                unitKind: 'legacy_part',
+                unitLabel: pLabel,
+                unitShortName: pLabel,
+                unitSortOrder: sortOrder,
+                partKey: part,
+                pieceFilterValues: filterVals,
+                quantity: doneQty,
+                pieceDefects: partDefects,
+                extraNotes: recDisps.map((d) => d.notes),
+                stageVendors: recDisps.map((d) => d.workshop_name),
+                receivedDate: latestDateOf(recDisps.map((d) => d.received_at)),
+                currentStageBadge: PART_STAGE_LABELS[pStage] || undefined,
+                qcDetail
+              })
+            );
+          } else if (pStage === 'sewing') {
+            ready.push(
+              buildUnitCard({
+                cardKey,
+                model,
+                parts,
+                unitKind: 'legacy_part',
+                unitLabel: pLabel,
+                unitShortName: pLabel,
+                unitSortOrder: sortOrder,
+                partKey: part,
+                pieceFilterValues: filterVals,
+                quantity: readyQty,
+                pieceDefects: partDefects,
+                stageVendors: [],
+                qcDetail
+              })
+            );
+          }
+        } else if (stage === 'finishing') {
+          const partRecs = modelFinishings.filter(
+            (r) =>
+              !r.routing_group_id &&
+              !r.routing_piece_id &&
+              normalizePartKey(r.part_type || r.piece_label || 'shirt') === part
+          );
+          const openRecs = partRecs.filter(isFinishingRecordOpen);
+          const doneRecs = partRecs.filter(isFinishingRecordDone);
+          const baseQty =
+            counts.afterSewingGood ||
+            counts.sewingReceived ||
+            counts.afterPrintGood ||
+            actualCut ||
+            0;
+
+          if (openRecs.length > 0) {
+            const openQty =
+              openRecs.reduce((s, r) => s + Number(r.pieces_count || 0), 0) || baseQty;
+            inProgress.push(
+              buildUnitCard({
+                cardKey,
+                model,
+                parts,
+                unitKind: 'legacy_part',
+                unitLabel: pLabel,
+                unitShortName: pLabel,
+                unitSortOrder: sortOrder,
+                partKey: part,
+                pieceFilterValues: filterVals,
+                quantity: openQty,
+                pieceDefects: partDefects,
+                extraNotes: openRecs.map((r) => r.notes),
+                stageVendors: openRecs.map((r) => r.vendor_name || ''),
+                expectedDate: earliestDateOf(openRecs.map((r) => r.expected_exit_date)),
+                qcDetail
+              })
+            );
+          } else if (doneRecs.length > 0 || stageRank(pStage) > stageRank('finishing')) {
+            const doneQty =
+              doneRecs.reduce((s, r) => s + Number(r.pieces_count || 0), 0) || baseQty;
+            completed.push(
+              buildUnitCard({
+                cardKey,
+                model,
+                parts,
+                unitKind: 'legacy_part',
+                unitLabel: pLabel,
+                unitShortName: pLabel,
+                unitSortOrder: sortOrder,
+                partKey: part,
+                pieceFilterValues: filterVals,
+                quantity: doneQty,
+                pieceDefects: partDefects,
+                extraNotes: doneRecs.map((r) => r.notes),
+                stageVendors: doneRecs.map((r) => r.vendor_name || ''),
+                receivedDate: latestDateOf(doneRecs.map((r) => r.actual_exit_date)),
+                currentStageBadge: PART_STAGE_LABELS[pStage] || undefined,
+                qcDetail
+              })
+            );
+          } else if (pStage === 'finishing') {
+            ready.push(
+              buildUnitCard({
+                cardKey,
+                model,
+                parts,
+                unitKind: 'legacy_part',
+                unitLabel: pLabel,
+                unitShortName: pLabel,
+                unitSortOrder: sortOrder,
+                partKey: part,
+                pieceFilterValues: filterVals,
+                quantity: baseQty,
+                pieceDefects: partDefects,
+                stageVendors: [],
+                qcDetail
+              })
+            );
+          }
+        } else if (stage === 'ironing') {
+          const partRecs = modelIroningRecs.filter(
+            (r) => !r.part_type || normalizePartKey(r.part_type) === part
+          );
+          const openRecs = partRecs.filter(isAssemblyRecordOpen);
+          const doneRecs = partRecs.filter(isAssemblyRecordDone);
+          const baseQty =
+            counts.afterSewingGood ||
+            counts.sewingReceived ||
+            counts.afterPrintGood ||
+            actualCut ||
+            0;
+
+          if (openRecs.length > 0) {
+            inProgress.push(
+              buildUnitCard({
+                cardKey,
+                model,
+                parts,
+                unitKind: 'legacy_part',
+                unitLabel: pLabel,
+                unitShortName: pLabel,
+                unitSortOrder: sortOrder,
+                partKey: part,
+                pieceFilterValues: filterVals,
+                quantity: baseQty,
+                pieceDefects: partDefects,
+                extraNotes: openRecs.map((r) => r.notes),
+                stageVendors: openRecs.map((r) => r.vendor_name || ''),
+                expectedDate: earliestDateOf(openRecs.map((r) => r.expected_exit_date)),
+                qcDetail
+              })
+            );
+          } else if (doneRecs.length > 0 || stageRank(pStage) > stageRank('ironing')) {
+            completed.push(
+              buildUnitCard({
+                cardKey,
+                model,
+                parts,
+                unitKind: 'legacy_part',
+                unitLabel: pLabel,
+                unitShortName: pLabel,
+                unitSortOrder: sortOrder,
+                partKey: part,
+                pieceFilterValues: filterVals,
+                quantity: baseQty,
+                pieceDefects: partDefects,
+                extraNotes: doneRecs.map((r) => r.notes),
+                stageVendors: doneRecs.map((r) => r.vendor_name || ''),
+                receivedDate: latestDateOf(doneRecs.map((r) => r.actual_exit_date)),
+                currentStageBadge: PART_STAGE_LABELS[pStage] || undefined,
+                qcDetail
+              })
+            );
+          } else if (pStage === 'ironing') {
+            ready.push(
+              buildUnitCard({
+                cardKey,
+                model,
+                parts,
+                unitKind: 'legacy_part',
+                unitLabel: pLabel,
+                unitShortName: pLabel,
+                unitSortOrder: sortOrder,
+                partKey: part,
+                pieceFilterValues: filterVals,
+                quantity: baseQty,
+                pieceDefects: partDefects,
+                stageVendors: [],
+                qcDetail
+              })
+            );
+          }
         }
       }
     }
 
-    const sortByCode = (a: ReadinessCardItem, b: ReadinessCardItem) =>
-      String(a.model.model_code || '').localeCompare(String(b.model.model_code || ''));
+    const defaultSort = (a: ReadinessCardItem, b: ReadinessCardItem) =>
+      compareNatural(a.model.model_code, b.model.model_code) ||
+      a.unitSortOrder - b.unitSortOrder ||
+      a.unitLabel.localeCompare(b.unitLabel, 'ar');
 
     return {
-      ready: ready.sort(sortByCode),
-      in_progress: inProgress.sort(sortByCode),
-      completed: completed.sort(sortByCode)
+      ready: ready.sort(defaultSort),
+      in_progress: inProgress.sort(defaultSort),
+      completed: completed.sort(defaultSort)
     };
   }, [
     models,
@@ -954,6 +2003,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
     assemblyStageRecords,
     packagingRequirements,
     modelSecondaryRequirements,
+    dozensDashboard,
     stage,
     getModelParts,
     getPartStages,
@@ -964,40 +2014,36 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
 
   const bucketItems = indexed[effectiveBucket];
 
-  const getReadinessModelFacilities = (item: ReadinessCardItem): string[] => {
-    const names = new Set<string>(item.activeVendors.map((v: string) => String(v || '').trim()).filter(Boolean));
-    const mId = item.model.id;
-    printDispatches
-      .filter((d) => d.model_id === mId && d.shop_name)
-      .forEach((d) => names.add(String(d.shop_name || '').trim()));
-    sewingDispatches
-      .filter((d) => d.model_id === mId && d.workshop_name)
-      .forEach((d) => names.add(String(d.workshop_name || '').trim()));
-    finishingRecords
-      .filter((r) => r.model_id === mId && r.vendor_name)
-      .forEach((r) => names.add(String(r.vendor_name || '').trim()));
-    assemblyStageRecords
-      .filter((r) => r.model_id === mId && r.vendor_name)
-      .forEach((r) => names.add(String(r.vendor_name || '').trim()));
-    if (item.model.print_house_name) names.add(item.model.print_house_name.trim());
-    if (item.model.sewing_workshop) names.add(item.model.sewing_workshop.trim());
-    return Array.from(names).filter(Boolean);
+  /**
+   * Stage- & Piece-Scoped Workshop Resolution:
+   * - Never mixes printshops into sewing or another piece's workshop into this card.
+   * - Always empty on "جاهزة للدخول" (ready).
+   */
+  const getStagePieceFacilities = (item: ReadinessCardItem): string[] => {
+    if (effectiveBucket === 'ready') return [];
+    return item.stageVendors;
   };
 
+  const effectiveFunnelFilter: AdvancedFunnelFilterState = useMemo(
+    () => (effectiveBucket === 'ready' ? { ...funnelFilter, facility: 'all' } : funnelFilter),
+    [effectiveBucket, funnelFilter]
+  );
+
   const readinessFacilityOptions = useMemo(() => {
+    if (effectiveBucket === 'ready') return [];
     const names = new Set<string>();
-    bucketItems.forEach((item) => getReadinessModelFacilities(item).forEach((n) => names.add(n)));
+    bucketItems.forEach((item) => item.stageVendors.forEach((n) => names.add(n)));
     return Array.from(names).sort((a, b) => a.localeCompare(b, 'ar'));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bucketItems, printDispatches, sewingDispatches, finishingRecords, assemblyStageRecords]);
+  }, [bucketItems, effectiveBucket]);
 
   const readinessPieceOptions = useMemo(
     () =>
       buildPieceFilterOptions(
-        bucketItems.flatMap((item) => [
-          ...(item.model.routing_groups || []).map((g) => g.name),
-          ...(item.model.routing_pieces || []).map((p) => p.name)
-        ])
+        bucketItems.flatMap((item) =>
+          item.unitKind === 'model_set'
+            ? item.pieceFilterValues
+            : [item.unitShortName, item.unitParentGroupName || '']
+        )
       ),
     [bucketItems]
   );
@@ -1012,7 +2058,10 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
     const q = toLatinDigits(searchQuery).trim().toLowerCase();
     const list = bucketItems.filter((item) => {
       if (genderFilter !== 'all' && item.gender !== genderFilter) return false;
-      if (sizeCategoryFilter !== 'all' && (item.model.size_category_id || '') !== sizeCategoryFilter) {
+      if (
+        sizeCategoryFilter !== 'all' &&
+        (item.model.size_category_id || '') !== sizeCategoryFilter
+      ) {
         return false;
       }
       if (issuesOnly && !item.hasIssue) return false;
@@ -1026,64 +2075,76 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
       ) {
         return false;
       }
-      const itemPieces = [
-        ...item.parts.flatMap((p) => [p, getPartLabel(p)]),
-        ...(item.model.routing_groups || []).map((g) => g.name),
-        ...(item.model.routing_pieces || []).map((p) => p.name)
-      ];
       if (
-        !matchesAdvancedFunnelFilter(funnelFilter, {
+        !matchesAdvancedFunnelFilter(effectiveFunnelFilter, {
           model: item.model,
-          facilityNames: getReadinessModelFacilities(item),
-          pieceValues: itemPieces
+          facilityNames: getStagePieceFacilities(item),
+          pieceValues: item.pieceFilterValues
         })
       ) {
         return false;
       }
       if (q) {
         const hit =
-          (item.model.model_code || '').toLowerCase().includes(q) ||
+          toLatinDigits(item.model.model_code || '').toLowerCase().includes(q) ||
           (item.model.model_type || '').toLowerCase().includes(q) ||
+          item.unitLabel.toLowerCase().includes(q) ||
           item.sizeCategoryName.toLowerCase().includes(q) ||
           item.colors.some((c) => c.toLowerCase().includes(q)) ||
-          item.notesSummary.toLowerCase().includes(q) ||
-          item.activeVendors.some((v) => v.toLowerCase().includes(q));
+          item.pieceNotes.toLowerCase().includes(q) ||
+          getStagePieceFacilities(item).some((v) => v.toLowerCase().includes(q));
         if (!hit) return false;
       }
       return true;
     });
+
     return [...list].sort((a, b) => {
-      if (sortBy === 'code_desc') return compareNatural(b.model.model_code, a.model.model_code);
-      if (sortBy === 'qty_desc') return b.totalPieces - a.totalPieces;
-      if (sortBy === 'qty_asc') return a.totalPieces - b.totalPieces;
-      if (sortBy === 'newest') return toTimestamp(b.model.created_at) - toTimestamp(a.model.created_at);
-      if (sortBy === 'oldest') return toTimestamp(a.model.created_at) - toTimestamp(b.model.created_at);
-      return compareNatural(a.model.model_code, b.model.model_code);
+      let cmp = 0;
+      if (sortBy === 'code_desc') cmp = compareNatural(b.model.model_code, a.model.model_code);
+      else if (sortBy === 'qty_desc') cmp = b.quantity - a.quantity;
+      else if (sortBy === 'qty_asc') cmp = a.quantity - b.quantity;
+      else if (sortBy === 'newest')
+        cmp = toTimestamp(b.model.created_at) - toTimestamp(a.model.created_at);
+      else if (sortBy === 'oldest')
+        cmp = toTimestamp(a.model.created_at) - toTimestamp(b.model.created_at);
+      else cmp = compareNatural(a.model.model_code, b.model.model_code);
+      if (cmp !== 0) return cmp;
+      return a.unitSortOrder - b.unitSortOrder || a.unitLabel.localeCompare(b.unitLabel, 'ar');
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bucketItems, searchQuery, genderFilter, sizeCategoryFilter, issuesOnly, photoCardFilter, sortBy, funnelFilter, printDispatches, sewingDispatches, finishingRecords, assemblyStageRecords]);
+  }, [
+    bucketItems,
+    searchQuery,
+    genderFilter,
+    sizeCategoryFilter,
+    issuesOnly,
+    photoCardFilter,
+    sortBy,
+    effectiveFunnelFilter,
+    effectiveBucket
+  ]);
 
-  // Dynamic KPIs for current tab & filters
+  // Dynamic KPIs for current tab & filters (reflecting independent cards/pieces)
   const kpis = useMemo(() => {
     let boys = 0;
     let girls = 0;
     let other = 0;
-    let totalPieces = 0;
-    let totalSets = 0;
+    let totalQuantity = 0;
+    const uniqueModelIds = new Set<string>();
     filteredItems.forEach((item) => {
+      uniqueModelIds.add(item.model.id);
       if (item.gender === 'girls') girls += 1;
       else if (item.gender === 'boys') boys += 1;
       else other += 1;
-      totalPieces += item.totalPieces;
-      totalSets += item.setsCount;
+      totalQuantity += item.quantity;
     });
     return {
-      totalModels: filteredItems.length,
+      totalCards: filteredItems.length,
+      uniqueModelsCount: uniqueModelIds.size,
       boys,
       girls,
       other,
-      totalPieces,
-      totalSets
+      totalQuantity
     };
   }, [filteredItems]);
 
@@ -1106,7 +2167,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
   const handleQuickJump = (item: ReadinessCardItem) => {
     logAction(
       'جاهزية الموديلات',
-      `انتقال سريع (${cfg.actionLabel}) للموديل ${item.model.model_code} من شاشة جاهزية ${cfg.label}`,
+      `انتقال سريع (${cfg.actionLabel}) للموديل ${toLatinDigits(item.model.model_code)} (${item.unitLabel}) من شاشة جاهزية ${cfg.label}`,
       { persist: true, actionType: 'custom', targetName: item.model.model_code }
     );
     if (canJumpToOperationalStage) {
@@ -1121,7 +2182,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
   const handleOpenUnifiedCard = (item: ReadinessCardItem) => {
     logAction(
       'جاهزية الموديلات',
-      `فتح بطاقة الموديل الشاملة للموديل ${item.model.model_code} من جاهزية ${cfg.label}`,
+      `فتح بطاقة الموديل الشاملة للموديل ${toLatinDigits(item.model.model_code)} (${item.unitLabel}) من جاهزية ${cfg.label}`,
       { persist: true, actionType: 'custom', targetName: item.model.model_code }
     );
     onNavigate('unified_model_cards', item.model.id);
@@ -1130,59 +2191,62 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
   const handleExportExcel = () => {
     const headers: CsvValue[] = [
       'كود الموديل',
+      'القطعة / الوحدة',
       'النوع',
       'التصنيف',
       'فئة المقاس',
       'حالة المرحلة',
-      'القطع والكميات',
-      'إجمالي القطع',
-      'الأطقم',
+      isModelSetStage ? 'الأطقم التامة' : 'الكمية بالقطعة',
       'الألوان',
       'المقاسات',
       'التصوير',
       'الكارت/الباركود',
-      'العيوب/التوالف',
-      'الجهة الحالية',
+      'جاهزية الإكسسوارات',
+      'العيوب/العجز',
+      cfg.facilityLabel,
+      effectiveBucket === 'completed' ? 'تاريخ الاستلام' : 'تاريخ متوقع',
       'ملاحظات'
     ];
     const rows: CsvValue[][] = filteredItems.map((it) => [
-      it.model.model_code,
+      toLatinDigits(it.model.model_code),
+      it.unitLabel,
       it.model.model_type || 'أولادي',
       genderLabel(it.gender),
       it.sizeCategoryName,
       bucketLabel,
-      it.partQuantities.map((pq) => `${getPartLabel(pq.part)}: ${pq.qty}`).join(' | '),
-      it.totalPieces,
-      it.setsCount,
+      toLatinDigits(it.quantity),
       it.colors.join('، ') || '—',
-      it.sizes.join('، ') || '—',
+      toLatinDigits(it.sizes.join('، ') || '—'),
       it.photoStatus === 'done'
         ? 'تم التصوير'
         : it.photoStatus === 'sent'
-        ? `في التصوير (${it.photoSentQty})`
+        ? `في التصوير (${toLatinDigits(it.photoSentQty)})`
         : 'لم يتصور',
       it.cardStatus === 'done'
         ? 'تم عمل الكارت'
         : it.cardStatus === 'sent'
         ? 'قيد الطباعة'
         : 'بدون كارت',
-      it.totalDefects + it.destShortage + it.photoShortage,
-      it.activeVendors.join('، ') || '—',
-      it.notesSummary || ''
+      it.model.accessories_ready_for_sewing ? 'جاهز' : 'غير مؤكد',
+      toLatinDigits(it.pieceDefects + it.destShortage + it.photoShortage),
+      getStagePieceFacilities(it).join('، ') || '—',
+      effectiveBucket === 'completed' ? it.receivedDate || '—' : it.expectedDate || '—',
+      toLatinDigits(it.pieceNotes || '')
     ]);
-    exportCsv(datedFileName(`readiness_${stage}_${bucket}`), headers, rows);
+    exportCsv(datedFileName(`readiness_${stage}_${effectiveBucket}`), headers, rows);
     logAction(
       'جاهزية الموديلات',
-      `تصدير شيت Excel لـ ${cfg.fullTitle} (${bucketLabel} — ${filteredItems.length} موديل)`,
+      `تصدير شيت Excel لـ ${cfg.fullTitle} (${bucketLabel} — ${toLatinDigits(filteredItems.length)} كارت)`,
       { persist: true, actionType: 'export', targetName: `${cfg.label} (${bucketLabel})` }
     );
     addFlashMessage(`تم تصدير كشف جاهزية ${cfg.label} بنجاح`);
   };
 
+  // Pure Black-and-White (#ffffff / #000000) A4 Landscape Print
   const handlePrint = () => {
     logClientPrintAction(
       'جاهزية الموديلات',
-      `طباعة كشف ${cfg.fullTitle} (${bucketLabel} — ${filteredItems.length} موديل)`,
+      `طباعة كشف ${cfg.fullTitle} (${bucketLabel} — ${toLatinDigits(filteredItems.length)} كارت)`,
       `${cfg.label} - ${bucketLabel}`
     );
 
@@ -1191,164 +2255,47 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
     const isPrintCompleted = stage === 'print' && effectiveBucket === 'completed';
 
     const showDefectsCol = !isSewingInProgress;
-    const showVendorNotesCol = !(isSewingReady || isPrintCompleted);
-
-    const activeLabel = activePartStatusLabel(stage, effectiveBucket);
-    const badgeToneClass =
-      effectiveBucket === 'in_progress'
-        ? ' is-progress'
-        : effectiveBucket === 'completed'
-        ? ' is-done'
-        : '';
-
-    const renderSmartPartsHtml = (it: ReadinessCardItem): string => {
-      const details = it.partDetails;
-      if (details.length === 0) return '<span class="muted">—</span>';
-
-      const allInCurrent = details.length >= 2 && details.every((d) => d.isInCurrentBucket);
-      if (allInCurrent) {
-        const summaryBadge = `<div class="part-all-badge${badgeToneClass}">${escapeHtml(
-          allPartsSummaryLabel(stage, effectiveBucket, details.length)
-        )}</div>`;
-        const lines = details
-          .map((d) => {
-            const label = escapeHtml(getPartLabel(d.part));
-            const qtyTxt = d.qty.toLocaleString('en-US');
-            const extraStage = isPrintCompleted
-              ? ` <span class="part-tag-other">${escapeHtml(describeOtherPartLocation(d))}</span>`
-              : '';
-            return `<div class="part-line part-active"><strong>${label}:</strong> <span class="num">${qtyTxt}</span>${extraStage}</div>`;
-          })
-          .join('');
-        return `${summaryBadge}${lines}`;
-      }
-
-      const ordered = [
-        ...details.filter((d) => d.isInCurrentBucket),
-        ...details.filter((d) => !d.isInCurrentBucket)
-      ];
-
-      return ordered
-        .map((d) => {
-          const label = escapeHtml(getPartLabel(d.part));
-          if (d.isInCurrentBucket) {
-            return `<div class="part-line part-active"><strong>${label}:</strong> <span class="num">${d.qty.toLocaleString(
-              'en-US'
-            )}</span> <span class="part-tag-active${badgeToneClass}">(${escapeHtml(
-              activeLabel
-            )})</span></div>`;
-          }
-          return `<div class="part-line part-other"><strong>${label}:</strong> <span class="part-tag-other">${escapeHtml(
-            describeOtherPartLocation(d)
-          )}</span></div>`;
-        })
-        .join('');
-    };
+    const showVendorNotesCol = effectiveBucket !== 'ready';
 
     const renderDefectsCellHtml = (it: ReadinessCardItem): string => {
-      if (isSewingReady) {
-        const targetDetails = it.partDetails.filter((d) => d.isInCurrentBucket);
-        const list = targetDetails.length > 0 ? targetDetails : it.partDetails;
-        const lines: string[] = [];
-        let anyCounted = false;
-        let anyShortage = false;
-        let anyUncounted = false;
+      if (isSewingReady && it.qcDetail) {
+        const d = it.qcDetail;
+        const lastGood = d.hasAfterPrintQc
+          ? d.counts.afterPrintGood
+          : d.hasBeforePrintQc
+          ? d.counts.beforePrintGood
+          : null;
+        if (d.actualCut > 0 && lastGood !== null) {
+          const shortage = Math.max(0, d.actualCut - lastGood);
+          return shortage > 0
+            ? `<strong>عجز: -${escapeHtml(fmtNum(shortage))} ق</strong>`
+            : '<span>لا يوجد عجز</span>';
+        }
+        return '<span>لم يُعدّ بعد</span>';
+      }
 
-        list.forEach((d) => {
-          const lastGood = d.hasAfterPrintQc
-            ? d.counts.afterPrintGood
-            : d.hasBeforePrintQc
+      if (isPrintCompleted && it.qcDetail) {
+        const d = it.qcDetail;
+        if (!d.hasAfterPrintQc) return '<span>لم يُعدّ بعد</span>';
+        const baseline =
+          d.hasBeforePrintQc && d.counts.beforePrintGood > 0
             ? d.counts.beforePrintGood
-            : null;
-          if (d.actualCut > 0 && lastGood !== null) {
-            anyCounted = true;
-            const shortage = Math.max(0, d.actualCut - lastGood);
-            if (shortage > 0) {
-              anyShortage = true;
-              lines.push(
-                `<div class="bad">${escapeHtml(getPartLabel(d.part))}: -${shortage.toLocaleString(
-                  'en-US'
-                )} ق</div>`
-              );
-            } else {
-              lines.push(
-                `<div class="ok">${escapeHtml(getPartLabel(d.part))}: لا يوجد عجز</div>`
-              );
-            }
-          } else {
-            anyUncounted = true;
-            lines.push(
-              `<div class="muted">${escapeHtml(getPartLabel(d.part))}: لم يُعدّ بعد</div>`
-            );
-          }
-        });
-
-        if (!anyCounted) {
-          return '<span class="muted">لم يُعدّ بعد</span>';
-        }
-        if (!anyShortage && !anyUncounted) {
-          return '<span class="ok">لا يوجد عجز</span>';
-        }
-        return lines.join('');
+            : d.actualCut;
+        const shortage =
+          baseline > 0
+            ? Math.max(0, baseline - d.counts.afterPrintGood)
+            : d.counts.afterPrintDefect;
+        return shortage > 0
+          ? `<strong>عجز: ${escapeHtml(fmtNum(shortage))} ق</strong>`
+          : '<span>لا يوجد عجز</span>';
       }
 
-      if (isPrintCompleted) {
-        const anyAfterPrint = it.partDetails.some((d) => d.hasAfterPrintQc);
-        if (!anyAfterPrint) {
-          return '<span class="warn">لم يُعدّ بعد</span>';
-        }
-        const lines: string[] = [];
-        let anyShortage = false;
-        let anyMissingAfterPrint = false;
-
-        it.partDetails.forEach((d) => {
-          if (!d.hasAfterPrintQc) {
-            anyMissingAfterPrint = true;
-            lines.push(
-              `<div class="warn">${escapeHtml(getPartLabel(d.part))}: لم يُعدّ بعد</div>`
-            );
-            return;
-          }
-          const baseline =
-            d.hasBeforePrintQc && d.counts.beforePrintGood > 0
-              ? d.counts.beforePrintGood
-              : d.actualCut;
-          const shortage =
-            baseline > 0
-              ? Math.max(0, baseline - d.counts.afterPrintGood)
-              : d.counts.afterPrintDefect;
-          if (shortage > 0) {
-            anyShortage = true;
-            lines.push(
-              `<div class="bad">عجز ${escapeHtml(getPartLabel(d.part))}: ${shortage.toLocaleString(
-                'en-US'
-              )} ق</div>`
-            );
-          } else {
-            lines.push(
-              `<div class="ok">${escapeHtml(getPartLabel(d.part))}: لا يوجد عجز</div>`
-            );
-          }
-        });
-
-        if (!anyShortage && !anyMissingAfterPrint) {
-          return '<span class="ok">لا يوجد عجز</span>';
-        }
-        return lines.join('');
-      }
-
-      if (!it.hasIssue) return '<span class="muted">—</span>';
+      if (!it.hasIssue) return '<span>—</span>';
       const issueBits: string[] = [];
-      if (it.totalDefects > 0) {
-        issueBits.push(`${it.totalDefects.toLocaleString('en-US')} تالف`);
-      }
-      if (it.destShortage > 0) {
-        issueBits.push(`${it.destShortage.toLocaleString('en-US')} عجز`);
-      }
-      if (it.photoShortage > 0) {
-        issueBits.push(`${it.photoShortage.toLocaleString('en-US')} تصوير`);
-      }
-      return `<span class="bad">${issueBits.join(' • ') || '—'}</span>`;
+      if (it.pieceDefects > 0) issueBits.push(`${fmtNum(it.pieceDefects)} تالف`);
+      if (it.destShortage > 0) issueBits.push(`${fmtNum(it.destShortage)} عجز`);
+      if (it.photoShortage > 0) issueBits.push(`${fmtNum(it.photoShortage)} تصوير`);
+      return `<strong>${escapeHtml(issueBits.join(' • ') || '—')}</strong>`;
     };
 
     const totalCols = 9 + (showDefectsCol ? 1 : 0) + (showVendorNotesCol ? 1 : 0);
@@ -1357,35 +2304,58 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
     const rowsHtml = filteredItems
       .map((it, idx) => {
         const imgSrc = safeImageSrc(it.model.image);
-        const partsHtml = renderSmartPartsHtml(it);
         const photoTxt =
           it.photoStatus === 'done'
-            ? '<span class="ok">تم التصوير</span>'
+            ? 'تم التصوير'
             : it.photoStatus === 'sent'
-            ? `<span class="warn">قيد التصوير${it.photoSentQty ? ` (${it.photoSentQty})` : ''}</span>`
-            : '<span class="muted">لم يتصور</span>';
+            ? `قيد التصوير${it.photoSentQty ? ` (${fmtNum(it.photoSentQty)})` : ''}`
+            : 'لم يتصور';
 
         const defectsTd = showDefectsCol
           ? `<td class="num">${renderDefectsCellHtml(it)}</td>`
           : '';
+        const vendorsText = getStagePieceFacilities(it).join('، ');
+        const dateText =
+          effectiveBucket === 'completed'
+            ? it.receivedDate
+              ? `استلام: ${it.receivedDate}`
+              : ''
+            : it.expectedDate
+            ? `متوقع: ${it.expectedDate}`
+            : '';
+        const tailSummary = [vendorsText, dateText, toLatinDigits(it.pieceNotes)]
+          .filter(Boolean)
+          .join(' • ');
         const vendorNotesTd = showVendorNotesCol
-          ? `<td class="text-right">${escapeHtml(it.activeVendors.join('، ') || it.notesSummary || '—')}</td>`
+          ? `<td class="text-right">${escapeHtml(tailSummary || '—')}</td>`
           : '';
 
         return `<tr>
-          <td class="num muted">${idx + 1}</td>
+          <td class="num">${escapeHtml(toLatinDigits(idx + 1))}</td>
           <td class="rd-img-cell">${
             imgSrc
-              ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(it.model.model_code)}" class="rd-thumb" onerror="this.style.display='none'" />`
+              ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(
+                  toLatinDigits(it.model.model_code)
+                )}" class="rd-thumb" onerror="this.style.display='none'" />`
               : '<div class="rd-thumb-empty">بدون صورة</div>'
           }</td>
-          <td class="text-right"><strong>${escapeHtml(it.model.model_code)}</strong><div style="font-size:8.5px;color:#64748b">${escapeHtml(it.model.model_type || '')}</div></td>
+          <td class="text-right">
+            <strong>${escapeHtml(toLatinDigits(it.model.model_code))}</strong>
+            <div class="rd-sub">${escapeHtml(it.model.model_type || '')}</div>
+          </td>
+          <td class="text-right">
+            <span class="rd-piece-pill">${escapeHtml(it.unitLabel)}</span>
+            ${
+              it.subPieceNames.length > 0
+                ? `<div class="rd-sub">${escapeHtml(it.subPieceNames.join('، '))}</div>`
+                : ''
+            }
+          </td>
           <td>${escapeHtml(genderLabel(it.gender))}</td>
-          <td>${escapeHtml(it.sizeCategoryName)}</td>
-          <td class="text-right">${partsHtml}</td>
-          <td class="num"><strong>${it.totalPieces.toLocaleString('en-US')}</strong></td>
-          <td>${escapeHtml(it.sizes.join(' - ') || '—')}</td>
-          <td>${photoTxt}</td>
+          <td>${escapeHtml(toLatinDigits(it.sizeCategoryName))}</td>
+          <td class="num"><strong>${escapeHtml(fmtNum(it.quantity))}</strong></td>
+          <td>${escapeHtml(toLatinDigits(it.sizes.join(' - ') || '—'))}</td>
+          <td>${escapeHtml(photoTxt)}</td>
           ${defectsTd}
           ${vendorNotesTd}
         </tr>`;
@@ -1393,29 +2363,46 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
       .join('');
 
     const bodyHtml = `
-      <div class="p-kpis">
-        <div class="p-kpi"><span class="p-kpi-label">إجمالي الموديلات</span><span class="p-kpi-val">${kpis.totalModels.toLocaleString('en-US')}</span></div>
-        <div class="p-kpi"><span class="p-kpi-label">ولادي</span><span class="p-kpi-val">${kpis.boys.toLocaleString('en-US')}</span></div>
-        <div class="p-kpi"><span class="p-kpi-label">بناتي</span><span class="p-kpi-val">${kpis.girls.toLocaleString('en-US')}</span></div>
-        <div class="p-kpi"><span class="p-kpi-label">إجمالي القطع / الأطقم</span><span class="p-kpi-val ok">${kpis.totalPieces.toLocaleString('en-US')}</span></div>
+      <div class="p-kpis rd-bw-kpis">
+        <div class="p-kpi"><span class="p-kpi-label">${
+          isModelSetStage ? 'إجمالي الموديلات' : 'إجمالي القطع / الكروت'
+        }</span><span class="p-kpi-val">${escapeHtml(fmtNum(kpis.totalCards))}</span></div>
+        <div class="p-kpi"><span class="p-kpi-label">ولادي</span><span class="p-kpi-val">${escapeHtml(
+          fmtNum(kpis.boys)
+        )}</span></div>
+        <div class="p-kpi"><span class="p-kpi-label">بناتي</span><span class="p-kpi-val">${escapeHtml(
+          fmtNum(kpis.girls)
+        )}</span></div>
+        <div class="p-kpi"><span class="p-kpi-label">${
+          isModelSetStage ? 'إجمالي الأطقم التامة' : 'إجمالي الكمية بالقطعة'
+        }</span><span class="p-kpi-val">${escapeHtml(fmtNum(kpis.totalQuantity))}</span></div>
       </div>
       <table class="rd-table">
         <thead>
           <tr>
             <th style="width:3%">#</th>
-            <th style="width:13%">الصورة</th>
-            <th class="text-right" style="width:${hasBothTailCols ? '10%' : '11%'}">الموديل</th>
-            <th style="width:${hasBothTailCols ? '5%' : '6%'}">الجنس</th>
-            <th style="width:${hasBothTailCols ? '7%' : '8%'}">فئة المقاس</th>
-            <th class="text-right" style="width:${hasBothTailCols ? '21%' : '24%'}">توزيع القطع</th>
-            <th style="width:${hasBothTailCols ? '6%' : '7%'}">الإجمالي</th>
-            <th style="width:8%">المقاسات</th>
-            <th style="width:${hasBothTailCols ? '7%' : '8%'}">التصوير</th>
-            ${showDefectsCol ? `<th style="width:${hasBothTailCols ? '10%' : '12%'}">عيوب / عجز</th>` : ''}
-            ${showVendorNotesCol ? `<th class="text-right" style="width:${hasBothTailCols ? '10%' : '12%'}">جهة / ملاحظات</th>` : ''}
+            <th style="width:12%">الصورة</th>
+            <th class="text-right" style="width:${hasBothTailCols ? '10%' : '12%'}">الموديل</th>
+            <th class="text-right" style="width:${hasBothTailCols ? '14%' : '17%'}">القطعة / الوحدة</th>
+            <th style="width:6%">الجنس</th>
+            <th style="width:8%">فئة المقاس</th>
+            <th style="width:7%">${isModelSetStage ? 'الأطقم' : 'الكمية'}</th>
+            <th style="width:9%">المقاسات</th>
+            <th style="width:8%">التصوير</th>
+            ${showDefectsCol ? `<th style="width:${hasBothTailCols ? '10%' : '13%'}">عيوب / عجز</th>` : ''}
+            ${
+              showVendorNotesCol
+                ? `<th class="text-right" style="width:${hasBothTailCols ? '13%' : '16%'}">${escapeHtml(
+                    cfg.facilityLabel
+                  )} / ملاحظات</th>`
+                : ''
+            }
           </tr>
         </thead>
-        <tbody>${rowsHtml || `<tr><td colspan="${totalCols}" class="muted">لا توجد موديلات مطابقة للفلتر الحالي.</td></tr>`}</tbody>
+        <tbody>${
+          rowsHtml ||
+          `<tr><td colspan="${totalCols}">لا توجد قطع مطابقة للفلتر الحالي.</td></tr>`
+        }</tbody>
       </table>
       ${renderSignatureBar(['مسؤول المتابعة', 'مشرف القسم', 'مدير الإنتاج'], true)}
     `;
@@ -1430,109 +2417,88 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
         title: `${cfg.fullTitle} — ${bucketLabel}`,
         subtitle: `المرحلة السابقة: ${cfg.precedingLabel}`,
         metaItems: [
-          `عدد الموديلات: ${kpis.totalModels.toLocaleString('en-US')}`,
-          `إجمالي القطع: ${kpis.totalPieces.toLocaleString('en-US')}`
+          `${isModelSetStage ? 'عدد الموديلات' : 'عدد القطع / الكروت'}: ${fmtNum(kpis.totalCards)}`,
+          `${isModelSetStage ? 'إجمالي الأطقم' : 'إجمالي الكمية بالقطعة'}: ${fmtNum(kpis.totalQuantity)}`
         ]
       },
       bodyHtml,
       extraCss: `
-        table.rd-table { table-layout: fixed; }
+        html, body, .print-sheet, .p-header, .p-kpis, .p-kpi, table.rd-table, table.rd-table th, table.rd-table td {
+          background: #ffffff !important;
+          color: #000000 !important;
+          border-color: #000000 !important;
+        }
+        .p-kpi {
+          border: 1px solid #000000 !important;
+          background: #ffffff !important;
+        }
+        .p-kpi-label, .p-kpi-val, .ok, .warn, .bad, .muted {
+          color: #000000 !important;
+          background: #ffffff !important;
+        }
+        table.rd-table {
+          table-layout: fixed;
+          border-collapse: collapse;
+          border: 1px solid #000000 !important;
+        }
+        table.rd-table th {
+          border: 1px solid #000000 !important;
+          font-weight: 800;
+          color: #000000 !important;
+          background: #ffffff !important;
+        }
+        table.rd-table td {
+          border: 1px solid #000000 !important;
+          color: #000000 !important;
+          background: #ffffff !important;
+          vertical-align: middle;
+        }
         table.rd-table td.rd-img-cell { padding: 4px !important; text-align: center; vertical-align: middle; }
         .rd-thumb {
-          width: 118px;
-          height: 118px;
+          width: 96px;
+          height: 96px;
           object-fit: contain;
-          border: 1px solid #cbd5e1;
-          border-radius: 6px;
+          border: 1px solid #000000;
+          border-radius: 4px;
           background: #ffffff;
           display: block;
           margin: 0 auto;
         }
         .rd-thumb-empty {
-          width: 118px;
-          height: 118px;
+          width: 96px;
+          height: 96px;
           margin: 0 auto;
-          border: 1px dashed #cbd5e1;
-          border-radius: 6px;
-          background: #f8fafc;
-          color: #94a3b8;
+          border: 1px dashed #000000;
+          border-radius: 4px;
+          background: #ffffff;
+          color: #000000;
           font-size: 9px;
           font-weight: 700;
           display: flex;
           align-items: center;
           justify-content: center;
         }
-        .part-all-badge {
+        .rd-piece-pill {
           display: inline-block;
-          font-size: 9px;
-          font-weight: 800;
-          padding: 1.5px 6px;
-          border-radius: 4px;
-          background: #ecfdf5;
-          color: #047857;
-          border: 1px solid #a7f3d0;
-          margin-bottom: 4px;
-        }
-        .part-all-badge.is-progress {
-          background: #fffbeb;
-          color: #b45309;
-          border-color: #fde68a;
-        }
-        .part-all-badge.is-done {
-          background: #eff6ff;
-          color: #1d4ed8;
-          border-color: #bfdbfe;
-        }
-        .part-line {
-          margin: 2px 0;
-          line-height: 1.45;
           font-size: 9.5px;
-        }
-        .part-line.part-active {
-          color: #0f172a;
-          font-weight: 700;
-        }
-        .part-line.part-other {
-          color: #475569;
-          font-weight: 600;
-        }
-        .part-tag-active {
-          display: inline-block;
-          font-size: 8.5px;
           font-weight: 800;
-          color: #047857;
-          background: #ecfdf5;
-          border: 1px solid #a7f3d0;
-          border-radius: 3px;
-          padding: 0 4px;
-          margin-right: 3px;
+          padding: 2px 6px;
+          border-radius: 4px;
+          border: 1px solid #000000;
+          background: #ffffff;
+          color: #000000;
         }
-        .part-tag-active.is-progress {
-          color: #b45309;
-          background: #fffbeb;
-          border-color: #fde68a;
-        }
-        .part-tag-active.is-done {
-          color: #1d4ed8;
-          background: #eff6ff;
-          border-color: #bfdbfe;
-        }
-        .part-tag-other {
-          display: inline-block;
+        .rd-sub {
           font-size: 8.5px;
-          font-weight: 700;
-          color: #475569;
-          background: #f1f5f9;
-          border: 1px solid #cbd5e1;
-          border-radius: 3px;
-          padding: 0 5px;
+          color: #000000;
+          margin-top: 2px;
         }
       `,
       popupBlockedMessage: 'يرجى السماح بالنوافذ المنبثقة (Pop-ups) لطباعة كشف الجاهزية.'
     });
   };
 
-  const advancedFilterCount = countActiveAdvancedFilters(funnelFilter);
+  const advancedFilterCount = countActiveAdvancedFilters(effectiveFunnelFilter);
 
   const hasActiveFilters =
     searchQuery.trim() !== '' ||
@@ -1553,7 +2519,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
   };
 
   return (
-    <div className="space-y-5 animate-in fade-in duration-200">
+    <div className="space-y-5 animate-in fade-in duration-200 min-w-0 overflow-x-hidden">
       {/* Header & 3-State Segmented Switcher */}
       <div className="bg-white dark:bg-[#1e1f20] rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-[#3c4043] shadow-sm space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -1568,12 +2534,16 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                 <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-[#e3e3e3]">
                   {cfg.fullTitle}
                 </h1>
-                <span className={`text-[11px] font-black px-2.5 py-0.5 rounded-full border ${cfg.accentBadge}`}>
+                <span
+                  className={`text-[11px] font-black px-2.5 py-0.5 rounded-full border ${cfg.accentBadge}`}
+                >
                   بعد: {cfg.precedingLabel}
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-[#9aa0a6] mt-1">
-                متابعة فورية للموديلات الجاهزة للدخول أو الجارية حالياً أو المنتهية من مرحلة {cfg.label}.
+                {isModelSetStage
+                  ? `متابعة فورية للموديلات الجاهزة للدخول أو الجارية حالياً أو المنتهية من مرحلة ${cfg.label}.`
+                  : `متابعة مستقلة لكل قطعة (كارت مستقل لكل قطعة) — الجاهزة للدخول، قيد التشغيل، والمنتهية من مرحلة ${cfg.label}.`}
               </p>
             </div>
           </div>
@@ -1598,7 +2568,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
           </div>
         </div>
 
-        {/* Segmented Switcher ("تم الانتهاء منها" gated by previous_models_view) */}
+        {/* Segmented Switcher ("تم الانتهاء منها" gated by previous_models_view + auto-hydrates archive) */}
         <div
           className={`grid grid-cols-1 ${
             canSeePrevious ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
@@ -1606,7 +2576,12 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
         >
           <button
             type="button"
-            onClick={() => setBucket('ready')}
+            onClick={() => {
+              setBucket('ready');
+              if (funnelFilter.facility && funnelFilter.facility !== 'all') {
+                setFunnelFilter((prev) => ({ ...prev, facility: 'all' }));
+              }
+            }}
             className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black transition cursor-pointer ${
               effectiveBucket === 'ready'
                 ? 'bg-white dark:bg-[#1e1f20] text-slate-900 dark:text-[#e3e3e3] shadow-sm ring-1 ring-slate-200 dark:ring-[#3c4043]'
@@ -1622,13 +2597,13 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
             />
             <span>جاهزة للدخول</span>
             <span
-              className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-black ${
+              className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-black tabular-nums ${
                 effectiveBucket === 'ready'
                   ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
                   : 'bg-slate-200 dark:bg-[#323438] text-slate-600 dark:text-[#c4c7c5]'
               }`}
             >
-              {indexed.ready.length}
+              {fmtNum(indexed.ready.length)}
             </span>
           </button>
 
@@ -1650,116 +2625,136 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
             />
             <span>قيد التشغيل حالياً</span>
             <span
-              className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-black ${
+              className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-black tabular-nums ${
                 effectiveBucket === 'in_progress'
                   ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300'
                   : 'bg-slate-200 dark:bg-[#323438] text-slate-600 dark:text-[#c4c7c5]'
               }`}
             >
-              {indexed.in_progress.length}
+              {fmtNum(indexed.in_progress.length)}
             </span>
           </button>
 
           {canSeePrevious && (
             <button
               type="button"
-              onClick={() => setBucket('completed')}
+              onClick={() => {
+                setBucket('completed');
+                void ensureArchivedModelsLoaded();
+              }}
               className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black transition cursor-pointer ${
                 effectiveBucket === 'completed'
                   ? 'bg-white dark:bg-[#1e1f20] text-slate-900 dark:text-[#e3e3e3] shadow-sm ring-1 ring-slate-200 dark:ring-[#3c4043]'
                   : 'text-slate-600 dark:text-[#c4c7c5] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
               }`}
             >
-              <Layers
-                className={`w-4 h-4 ${
-                  effectiveBucket === 'completed'
-                    ? 'text-blue-600 dark:text-blue-400'
-                    : 'text-slate-400 dark:text-[#9aa0a6]'
-                }`}
-              />
+              {isLoadingArchived && effectiveBucket === 'completed' ? (
+                <Loader2 className="w-4 h-4 animate-spin text-blue-600 dark:text-[#8ab4f8]" />
+              ) : (
+                <Layers
+                  className={`w-4 h-4 ${
+                    effectiveBucket === 'completed'
+                      ? 'text-blue-600 dark:text-[#8ab4f8]'
+                      : 'text-slate-400 dark:text-[#9aa0a6]'
+                  }`}
+                />
+              )}
               <span>تم الانتهاء منها</span>
               <span
-                className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-black ${
+                className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-black tabular-nums ${
                   effectiveBucket === 'completed'
-                    ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300'
+                    ? 'bg-blue-100 dark:bg-[#8ab4f8]/20 text-blue-800 dark:text-[#8ab4f8]'
                     : 'bg-slate-200 dark:bg-[#323438] text-slate-600 dark:text-[#c4c7c5]'
                 }`}
               >
-                {indexed.completed.length}
+                {fmtNum(indexed.completed.length)}
               </span>
             </button>
           )}
         </div>
 
-        {/* Dynamic KPI Summary Cards */}
+        {/* Archive Loading Banner when hydrating older completed models */}
+        {effectiveBucket === 'completed' && isLoadingArchived && (
+          <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-blue-50 dark:bg-[#28292c] border border-blue-200 dark:border-[#8ab4f8]/40 text-xs font-bold text-blue-800 dark:text-[#8ab4f8]">
+            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+            <span>
+              جاري تحميل أرشيف الموديلات المنتهية الأقدم من 30 يوماً
+              {archivedModelsCount > 0 ? ` (${fmtNum(archivedModelsCount)} موديل مؤرشف)` : ''}...
+            </span>
+          </div>
+        )}
+
+        {/* Dynamic KPI Summary Cards (Per-Piece / Per-Card Counts) */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] p-3.5">
             <span className="text-[11px] font-bold text-slate-600 dark:text-[#c4c7c5] block">
-              إجمالي الموديلات
+              {isModelSetStage ? 'إجمالي الموديلات' : 'إجمالي القطع / الكروت'}
             </span>
-            <strong className="text-2xl font-black text-slate-900 dark:text-[#e3e3e3] font-mono">
-              {kpis.totalModels.toLocaleString('en-US')}
+            <strong className="text-2xl font-black text-slate-900 dark:text-[#e3e3e3] font-mono tabular-nums">
+              {fmtNum(kpis.totalCards)}
             </strong>
-            <span className="text-[10px] font-bold text-slate-400 dark:text-[#9aa0a6] block mt-0.5">
-              {bucketLabel}
+            <span className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6] block mt-0.5">
+              {isModelSetStage
+                ? bucketLabel
+                : `${bucketLabel} • ${fmtNum(kpis.uniqueModelsCount)} موديل`}
             </span>
           </div>
 
           <div className="rounded-xl border border-blue-200/80 dark:border-blue-800/60 bg-blue-50/50 dark:bg-blue-950/40 p-3.5">
-            <span className="text-[11px] font-bold text-blue-700 dark:text-blue-300 block">
-              موديلات ولادي
+            <span className="text-[11px] font-bold text-blue-700 dark:text-[#8ab4f8] block">
+              ولادي
             </span>
-            <strong className="text-2xl font-black text-blue-900 dark:text-blue-100 font-mono">
-              {kpis.boys.toLocaleString('en-US')}
+            <strong className="text-2xl font-black text-blue-900 dark:text-[#e3e3e3] font-mono tabular-nums">
+              {fmtNum(kpis.boys)}
             </strong>
-            <span className="text-[10px] font-bold text-blue-600/80 dark:text-blue-400 block mt-0.5">
-              {kpis.totalModels > 0 ? `${Math.round((kpis.boys / kpis.totalModels) * 100)}%` : '0%'}
+            <span className="text-[10px] font-bold text-blue-600/80 dark:text-[#8ab4f8] block mt-0.5 font-mono tabular-nums">
+              {kpis.totalCards > 0
+                ? `${toLatinDigits(Math.round((kpis.boys / kpis.totalCards) * 100))}%`
+                : '0%'}
             </span>
           </div>
 
           <div className="rounded-xl border border-pink-200/80 dark:border-pink-800/60 bg-pink-50/50 dark:bg-pink-950/40 p-3.5">
             <span className="text-[11px] font-bold text-pink-700 dark:text-pink-300 block">
-              موديلات بناتي
+              بناتي
             </span>
-            <strong className="text-2xl font-black text-pink-900 dark:text-pink-100 font-mono">
-              {kpis.girls.toLocaleString('en-US')}
+            <strong className="text-2xl font-black text-pink-900 dark:text-[#e3e3e3] font-mono tabular-nums">
+              {fmtNum(kpis.girls)}
             </strong>
-            <span className="text-[10px] font-bold text-pink-600/80 dark:text-pink-400 block mt-0.5">
+            <span className="text-[10px] font-bold text-pink-600/80 dark:text-pink-300 block mt-0.5 font-mono tabular-nums">
               {kpis.other > 0
-                ? `+ ${kpis.other} أخرى`
-                : kpis.totalModels > 0
-                ? `${Math.round((kpis.girls / kpis.totalModels) * 100)}%`
+                ? `+ ${fmtNum(kpis.other)} أخرى`
+                : kpis.totalCards > 0
+                ? `${toLatinDigits(Math.round((kpis.girls / kpis.totalCards) * 100))}%`
                 : '0%'}
             </span>
           </div>
 
           <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-800/60 bg-emerald-50/50 dark:bg-emerald-950/40 p-3.5">
             <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 block">
-              {stage === 'packaging' || stage === 'dest' ? 'إجمالي الأطقم التامة' : 'إجمالي القطع المتاحة'}
+              {isModelSetStage ? 'إجمالي الأطقم التامة' : 'إجمالي الكمية بالقطعة'}
             </span>
-            <strong className="text-2xl font-black text-emerald-900 dark:text-emerald-100 font-mono">
-              {kpis.totalPieces.toLocaleString('en-US')}
+            <strong className="text-2xl font-black text-emerald-900 dark:text-[#e3e3e3] font-mono tabular-nums">
+              {fmtNum(kpis.totalQuantity)}
             </strong>
-            {stage !== 'packaging' && stage !== 'dest' && (
-              <span className="text-[10px] font-bold text-emerald-700/80 dark:text-emerald-400 block mt-0.5">
-                أطقم تقريبية: {kpis.totalSets.toLocaleString('en-US')}
-              </span>
-            )}
+            <span className="text-[10px] font-bold text-emerald-700/80 dark:text-emerald-400 block mt-0.5">
+              {isModelSetStage ? 'طقم تام' : 'إجمالي القطع في العرض الحالي'}
+            </span>
           </div>
         </div>
 
         {/* Search & Smart Filters Bar */}
         <div className="pt-3 border-t border-slate-200 dark:border-[#3c4043] flex flex-col gap-3">
-          <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
+          <div className="flex flex-col md:flex-row flex-wrap items-stretch md:items-center gap-2.5">
             {/* Search */}
-            <div className="relative flex-1">
+            <div className="relative flex-1 min-w-[220px]">
               <Search className="w-4 h-4 text-slate-400 dark:text-[#9aa0a6] absolute start-3 top-2.5" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="بحث بكود الموديل، النوع، اللون، الورشة، أو الملاحظات..."
-                className="w-full ps-9 pe-8 py-2 bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] rounded-xl text-xs font-semibold text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                placeholder="بحث بكود الموديل، اسم القطعة، النوع، اللون، الورشة، أو الملاحظات..."
+                className="w-full ps-9 pe-8 py-2 bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] rounded-xl text-xs font-semibold text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#8e918f] focus:outline-hidden focus:ring-2 focus:ring-indigo-500 dark:focus:ring-[#8ab4f8]"
               />
               {searchQuery && (
                 <button
@@ -1803,12 +2798,12 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
             <select
               value={sizeCategoryFilter}
               onChange={(e) => setSizeCategoryFilter(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-900 dark:text-[#e3e3e3] focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+              className="px-3 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-900 dark:text-[#e3e3e3] focus:outline-hidden focus:ring-2 focus:ring-indigo-500 dark:focus:ring-[#8ab4f8]"
             >
               <option value="all">كل فئات المقاس</option>
               {sizeDefs.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.name}
+                  {toLatinDigits(s.name)}
                 </option>
               ))}
             </select>
@@ -1823,7 +2818,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
             <select
               value={photoCardFilter}
               onChange={(e) => setPhotoCardFilter(e.target.value as PhotoCardFilter)}
-              className="px-3 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-900 dark:text-[#e3e3e3] focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+              className="px-3 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-xs font-bold text-slate-900 dark:text-[#e3e3e3] focus:outline-hidden focus:ring-2 focus:ring-indigo-500 dark:focus:ring-[#8ab4f8]"
             >
               <option value="all">التصوير والكارت: الكل</option>
               <option value="no_photo">لم يتصور بعد</option>
@@ -1873,10 +2868,16 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
 
           <AdvancedFilterFunnelPanel
             open={funnelOpen}
-            value={funnelFilter}
-            onChange={setFunnelFilter}
-            facilityLabel="الورشة / المطبعة"
+            value={effectiveFunnelFilter}
+            onChange={(next) =>
+              setFunnelFilter(
+                effectiveBucket === 'ready' ? { ...next, facility: 'all' } : next
+              )
+            }
+            facilityLabel={cfg.facilityLabel}
             facilityOptions={readinessFacilityOptions}
+            disableFacilityFilter={effectiveBucket === 'ready'}
+            facilityDisabledHint="فلتر الورشة متاح في (قيد التشغيل) و(تم الانتهاء)"
             pieceOptions={readinessPieceOptions}
             factories={factories}
             modelTypes={readinessModelTypes}
@@ -1884,7 +2885,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
         </div>
       </div>
 
-      {/* Rich Actionable Model Cards Grid */}
+      {/* Independent Per-Piece Actionable Cards Grid */}
       {filteredItems.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filteredItems.map((item) => {
@@ -1893,22 +2894,30 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
               item.gender === 'girls'
                 ? 'bg-pink-50 dark:bg-pink-950/40 text-pink-700 dark:text-pink-300 border-pink-200 dark:border-pink-800/60'
                 : item.gender === 'boys'
-                ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60'
+                ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-[#8ab4f8] border-blue-200 dark:border-[#8ab4f8]/40'
                 : 'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#c4c7c5] border-slate-200 dark:border-[#3c4043]';
+            const cardFacilities = getStagePieceFacilities(item);
+            const quantityBoxLabel = isModelSetStage
+              ? 'الأطقم التامة الجاهزة'
+              : effectiveBucket === 'in_progress'
+              ? 'كمية القطعة قيد التشغيل'
+              : effectiveBucket === 'completed'
+              ? 'كمية القطعة المنتهية'
+              : 'كمية القطعة الجاهزة للمرحلة';
 
             return (
               <div
-                key={model.id}
-                className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] hover:border-indigo-300 dark:hover:border-indigo-500/50 p-4 shadow-sm hover:shadow-md transition flex flex-col justify-between gap-3.5"
+                key={item.cardKey}
+                className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] hover:border-indigo-300 dark:hover:border-[#8ab4f8]/60 p-4 shadow-sm hover:shadow-md transition flex flex-col justify-between gap-3.5"
               >
-                {/* Top: Photo + Code + Badges */}
+                {/* Top: Photo + Model Code + Prominent Piece Header Pill */}
                 <div className="flex items-start gap-3">
                   {model.image ? (
                     <ZoomableImage
                       src={model.image}
                       thumbSrc={model.image_thumb}
-                      alt={model.model_code}
-                      downloadName={`${model.model_code}.jpg`}
+                      alt={`${toLatinDigits(model.model_code)} - ${item.unitLabel}`}
+                      downloadName={`${toLatinDigits(model.model_code)}.jpg`}
                       className="w-18 h-18 rounded-xl object-contain bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] shrink-0 p-0.5"
                     />
                   ) : (
@@ -1919,10 +2928,20 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                   )}
 
                   <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex items-center justify-between gap-1.5">
-                      <h3 className="font-black text-base text-slate-900 dark:text-[#e3e3e3] truncate">
-                        {model.model_code}
-                      </h3>
+                    <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                      <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                        <h3 className="font-black text-base text-slate-900 dark:text-[#e3e3e3] font-mono">
+                          {toLatinDigits(model.model_code)}
+                        </h3>
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[11px] font-black shadow-2xs ${unitPillClasses(
+                            item.unitTone
+                          )}`}
+                        >
+                          <span>{item.unitEmoji}</span>
+                          <span className="truncate max-w-[165px]">{item.unitLabel}</span>
+                        </span>
+                      </div>
                       <span
                         className={`text-[10px] font-black px-2 py-0.5 rounded-full border shrink-0 ${genderBadgeClass}`}
                       >
@@ -1933,59 +2952,88 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#c4c7c5]">
                         <Tag className="w-3 h-3 text-slate-400 dark:text-[#9aa0a6]" />
-                        {item.sizeCategoryName}
+                        {toLatinDigits(item.sizeCategoryName)}
                       </span>
                       {model.model_type && (
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] border border-slate-200 dark:border-[#3c4043]">
                           {model.model_type}
                         </span>
                       )}
+                      {effectiveBucket === 'completed' && item.currentStageBadge && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-50 dark:bg-[#8ab4f8]/15 text-blue-700 dark:text-[#8ab4f8] border border-blue-200 dark:border-[#8ab4f8]/30">
+                          المرحلة الحالية: {item.currentStageBadge}
+                        </span>
+                      )}
                     </div>
 
-                    {item.activeVendors.length > 0 && (
-                      <p className="text-[11px] font-bold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-lg px-2 py-0.5 truncate">
-                        الجهة الحالية: {item.activeVendors.join('، ')}
-                        {item.expectedDate ? ` • متوقع ${item.expectedDate.slice(0, 10)}` : ''}
-                      </p>
-                    )}
+                    {/* Stage- & Piece-Scoped Workshop / Date Pill (ONLY on in_progress & completed) */}
+                    {effectiveBucket === 'in_progress' &&
+                      (cardFacilities.length > 0 || item.expectedDate) && (
+                        <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-lg px-2 py-1 truncate">
+                          <Wrench className="w-3 h-3 shrink-0" />
+                          <span className="truncate">
+                            {cardFacilities.length > 0
+                              ? `${cfg.facilityLabel}: ${cardFacilities.join('، ')}`
+                              : 'قيد التشغيل'}
+                            {item.expectedDate ? ` • متوقع ${item.expectedDate}` : ''}
+                          </span>
+                        </div>
+                      )}
+
+                    {effectiveBucket === 'completed' &&
+                      (cardFacilities.length > 0 || item.receivedDate) && (
+                        <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-lg px-2 py-1 truncate">
+                          {cardFacilities.length > 0 ? (
+                            <Wrench className="w-3 h-3 shrink-0" />
+                          ) : (
+                            <Calendar className="w-3 h-3 shrink-0" />
+                          )}
+                          <span className="truncate">
+                            {cardFacilities.length > 0
+                              ? `${cfg.facilityLabel}: ${cardFacilities.join('، ')}`
+                              : 'تم الاستلام'}
+                            {item.receivedDate ? ` • استلام ${item.receivedDate}` : ''}
+                          </span>
+                        </div>
+                      )}
                   </div>
                 </div>
 
-                {/* Quantities per Part */}
+                {/* Single-Piece Quantity Box */}
                 <div className="rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-3 space-y-2">
-                  <div className="flex items-center justify-between text-xs">
+                  <div className="flex items-center justify-between text-xs gap-2">
                     <span className="font-bold text-slate-600 dark:text-[#c4c7c5]">
-                      {stage === 'packaging' || stage === 'dest'
-                        ? 'الأطقم التامة الجاهزة'
-                        : 'الكمية المتاحة للمرحلة'}
+                      {quantityBoxLabel}
                     </span>
-                    <strong className="font-mono font-black text-slate-900 dark:text-[#e3e3e3] text-sm">
-                      {item.totalPieces.toLocaleString('en-US')}{' '}
+                    <strong className="font-mono font-black text-slate-900 dark:text-[#e3e3e3] text-base tabular-nums">
+                      {fmtNum(item.quantity)}{' '}
                       <span className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">
-                        {stage === 'packaging' || stage === 'dest' ? 'طقم' : 'قطعة'}
+                        {isModelSetStage ? 'طقم' : 'قطعة'}
                       </span>
                     </strong>
                   </div>
 
-                  <div className="flex flex-wrap gap-1.5">
-                    {item.partQuantities.map(({ part, qty }) => {
-                      const isRelevant = item.relevantParts.includes(part);
-                      return (
+                  {item.subPieceNames.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-slate-200/80 dark:border-[#3c4043]">
+                      <span className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">
+                        أجزاء المجموعة:
+                      </span>
+                      {item.subPieceNames.map((sp) => (
                         <span
-                          key={part}
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold border ${
-                            isRelevant
-                              ? 'bg-white dark:bg-[#1e1f20] border-slate-300 dark:border-[#3c4043] text-slate-900 dark:text-[#e3e3e3] shadow-2xs'
-                              : 'bg-slate-100/70 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-500 dark:text-[#9aa0a6]'
-                          }`}
+                          key={sp}
+                          className="px-1.5 py-0.5 rounded-md bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] text-[10px] font-bold text-slate-700 dark:text-[#e3e3e3]"
                         >
-                          <span>{PART_EMOJI[part]}</span>
-                          <span>{getPartLabel(part)}:</span>
-                          <strong className="font-mono">{qty.toLocaleString('en-US')}</strong>
+                          {sp}
                         </span>
-                      );
-                    })}
-                  </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {item.dozenSummaryNote && (
+                    <div className="text-[11px] font-black text-indigo-700 dark:text-[#8ab4f8] pt-1 border-t border-slate-200/80 dark:border-[#3c4043]">
+                      {item.dozenSummaryNote}
+                    </div>
+                  )}
                 </div>
 
                 {/* Dynamic Routing Live Pieces Summary Strip */}
@@ -1996,11 +3044,13 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                   />
                 )}
 
-                {/* Colors & Sizes */}
+                {/* Piece-Scoped Colors & Model Sizes */}
                 <div className="space-y-1.5 text-[11px]">
                   {item.colors.length > 0 && (
                     <div className="flex items-center gap-1 flex-wrap">
-                      <span className="font-black text-slate-600 dark:text-[#9aa0a6] me-1">الألوان:</span>
+                      <span className="font-black text-slate-600 dark:text-[#9aa0a6] me-1">
+                        الألوان:
+                      </span>
                       {item.colors.slice(0, 6).map((c) => (
                         <span
                           key={c}
@@ -2010,28 +3060,30 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                         </span>
                       ))}
                       {item.colors.length > 6 && (
-                        <span className="text-slate-400 dark:text-[#9aa0a6] font-bold">
-                          +{item.colors.length - 6}
+                        <span className="text-slate-500 dark:text-[#9aa0a6] font-bold font-mono">
+                          +{toLatinDigits(item.colors.length - 6)}
                         </span>
                       )}
                     </div>
                   )}
                   {item.sizes.length > 0 && (
                     <div className="flex items-center gap-1 flex-wrap">
-                      <span className="font-black text-slate-600 dark:text-[#9aa0a6] me-1">المقاسات:</span>
+                      <span className="font-black text-slate-600 dark:text-[#9aa0a6] me-1">
+                        المقاسات:
+                      </span>
                       {item.sizes.map((sz) => (
                         <span
                           key={sz}
-                          className="px-1.5 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 font-mono font-bold text-[10px]"
+                          className="px-1.5 py-0.5 rounded-md bg-indigo-50 dark:bg-[#8ab4f8]/15 text-indigo-700 dark:text-[#8ab4f8] font-mono font-bold text-[10px]"
                         >
-                          {sz}
+                          {toLatinDigits(sz)}
                         </span>
                       ))}
                     </div>
                   )}
                 </div>
 
-                {/* Packaging Status Indicators: Photography & Card/Barcode */}
+                {/* Accessories Readiness + Photography & Card/Barcode Badges */}
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-bold ${
@@ -2047,12 +3099,13 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                       {item.photoStatus === 'done'
                         ? 'تم التصوير'
                         : item.photoStatus === 'sent'
-                        ? `قيد التصوير${item.photoSentQty ? ` (${item.photoSentQty} عينة)` : ''}`
+                        ? `قيد التصوير${
+                            item.photoSentQty ? ` (${fmtNum(item.photoSentQty)} عينة)` : ''
+                          }`
                         : 'لم يتصور'}
                     </span>
                   </span>
 
-                  {/* Quick Accessories Readiness Status / Toggle Pill */}
                   {allowConfirmAccessories ? (
                     <button
                       type="button"
@@ -2060,7 +3113,11 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                       onClick={() => void handleQuickToggleAccessoriesReady(model)}
                       title={
                         model.accessories_ready_for_sewing
-                          ? `تم تأكيد جاهزية الإكسسوارات للمكن${model.accessories_ready_confirmed_by ? ` بواسطة ${model.accessories_ready_confirmed_by}` : ''} — اضغط لإلغاء التأكيد`
+                          ? `تم تأكيد جاهزية الإكسسوارات للمكن${
+                              model.accessories_ready_confirmed_by
+                                ? ` بواسطة ${model.accessories_ready_confirmed_by}`
+                                : ''
+                            } — اضغط لإلغاء التأكيد`
                           : 'اضغط لتأكيد جاهزية إكسسوارات الموديل للمكن'
                       }
                       className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-black transition cursor-pointer disabled:opacity-60 ${
@@ -2068,7 +3125,7 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                           ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700/70 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
                           : model.entered_sewing_without_accessories_confirmation
                           ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border-amber-400 dark:border-amber-600/80 hover:bg-amber-200/70'
-                          : 'bg-amber-50 dark:bg-[#28292c] text-amber-800 dark:text-amber-300 border-amber-200 dark:border-[#3c4043] hover:bg-amber-100 dark:hover:bg-[#333539]'
+                          : 'bg-amber-50 dark:bg-[#28292c] text-amber-800 dark:text-amber-300 border-amber-200 dark:border-[#3c4043] hover:bg-amber-100 dark:hover:bg-[#323438]'
                       }`}
                     >
                       {model.accessories_ready_for_sewing ? (
@@ -2088,7 +3145,11 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                     <span
                       title={
                         model.accessories_ready_for_sewing
-                          ? `تم تأكيد جاهزية الإكسسوارات للمكن${model.accessories_ready_confirmed_by ? ` بواسطة ${model.accessories_ready_confirmed_by}` : ''}`
+                          ? `تم تأكيد جاهزية الإكسسوارات للمكن${
+                              model.accessories_ready_confirmed_by
+                                ? ` بواسطة ${model.accessories_ready_confirmed_by}`
+                                : ''
+                            }`
                           : 'بانتظار تأكيد جاهزية الإكسسوارات للمكن'
                       }
                       className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-black ${
@@ -2103,7 +3164,9 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
                         <Clock className="w-3.5 h-3.5" />
                       )}
                       <span>
-                        {model.accessories_ready_for_sewing ? 'إكسسوار جاهز ✓' : 'إكسسوار غير مؤكد'}
+                        {model.accessories_ready_for_sewing
+                          ? 'إكسسوار جاهز ✓'
+                          : 'إكسسوار غير مؤكد'}
                       </span>
                     </span>
                   )}
@@ -2129,25 +3192,31 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
 
                   {item.photoOutstanding > 0 && (
                     <span className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-800/60 text-[10px] font-bold">
-                      📷 {item.photoOutstanding} عينة محتجزة
+                      📷 {fmtNum(item.photoOutstanding)} عينة محتجزة
                     </span>
                   )}
                 </div>
 
-                {/* Defects & Notes Summary */}
-                {(item.hasIssue || item.notesSummary) && (
+                {/* Piece-Scoped Defects & Notes Summary */}
+                {(item.hasIssue || item.pieceNotes) && (
                   <div className="space-y-1">
                     {item.hasIssue && (
                       <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-black text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded-xl px-2.5 py-1.5">
                         <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                        {item.totalDefects > 0 && <span>توالف فرز: {item.totalDefects}</span>}
-                        {item.destShortage > 0 && <span>• عجز دَست: {item.destShortage}</span>}
-                        {item.photoShortage > 0 && <span>• عجز تصوير: {item.photoShortage}</span>}
+                        {item.pieceDefects > 0 && (
+                          <span>توالف فرز القطعة: {fmtNum(item.pieceDefects)}</span>
+                        )}
+                        {item.destShortage > 0 && (
+                          <span>• عجز دَست: {fmtNum(item.destShortage)}</span>
+                        )}
+                        {item.photoShortage > 0 && (
+                          <span>• عجز تصوير: {fmtNum(item.photoShortage)}</span>
+                        )}
                       </div>
                     )}
-                    {item.notesSummary && (
+                    {item.pieceNotes && (
                       <p className="text-[11px] text-slate-600 dark:text-[#c4c7c5] bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] rounded-xl px-2.5 py-1.5 line-clamp-2">
-                        {item.notesSummary}
+                        {toLatinDigits(item.pieceNotes)}
                       </p>
                     )}
                   </div>
@@ -2185,14 +3254,15 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
         <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-dashed border-slate-300 dark:border-[#3c4043] p-12 text-center space-y-2 shadow-sm">
           <StageIcon className="w-10 h-10 mx-auto text-slate-300 dark:text-[#8e918f]" />
           <p className="text-sm font-black text-slate-700 dark:text-[#e3e3e3]">
-            لا توجد موديلات في حالة «{bucketLabel}» لمرحلة {cfg.label}
+            لا توجد {isModelSetStage ? 'موديلات' : 'قطع'} في حالة «{bucketLabel}» لمرحلة{' '}
+            {cfg.label}
           </p>
           <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
             {hasActiveFilters
-              ? 'جرّب تعديل أو مسح الفلاتر لعرض باقي الموديلات.'
-              : bucket === 'ready'
-              ? `ستظهر الموديلات هنا تلقائياً فور انتهائها من مرحلة «${cfg.precedingLabel}».`
-              : 'لا توجد موديلات مطابقة حالياً.'}
+              ? 'جرّب تعديل أو مسح الفلاتر لعرض باقي العناصر.'
+              : effectiveBucket === 'ready'
+              ? `ستظهر العناصر هنا تلقائياً فور انتهائها من مرحلة «${cfg.precedingLabel}».`
+              : 'لا توجد عناصر مطابقة حالياً.'}
           </p>
         </div>
       )}
