@@ -1308,9 +1308,10 @@ class ModelSecondaryRequirementSerializer(serializers.ModelSerializer):
             'barcode_ordered_date': to_date_str(instance.barcode_ordered_date) or None,
             'barcode_received_date': to_date_str(instance.barcode_received_date) or None,
             'barcode_notes': instance.barcode_notes or '',
-            # 4. الكروت
+            # 3. الكروت (تجهيز ولصق الباركود — عمال)
             'cards_status': instance.cards_status or 'not_started',
             'cards_printer_name': instance.cards_printer_name or '',
+            'cards_employee_name': instance.cards_printer_name or '',
             'cards_requested_qty': int(instance.cards_requested_qty or 0),
             'cards_ordered_date': to_date_str(instance.cards_ordered_date) or None,
             'cards_received_date': to_date_str(instance.cards_received_date) or None,

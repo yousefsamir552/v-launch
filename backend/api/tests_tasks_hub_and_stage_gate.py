@@ -32,6 +32,7 @@ from .models import (
     RANK_LEVEL_TWO,
     RANK_LEVEL_THREE,
 )
+from .cache_version import get_cache_version, reset_cache_versions
 from .services import ensure_initial_seed
 from .services_schema_seed import rescue_stuck_model_435_task_once
 from .services_routing import save_model_routing
@@ -1315,3 +1316,103 @@ class TasksHubAndStageGateTests(APITestCase):
         rescue_stuck_model_435_task_once()
         t435_future.refresh_from_db()
         self.assertEqual(t435_future.status, 'pending_approval')
+
+    # ------------------------------------------------------------------
+    # 12. Cache Version Hygiene: Non-Blocking & Acknowledge Never Bust /api/state/
+    # ------------------------------------------------------------------
+    def test_tasks_cache_version_hygiene_for_state_etag(self):
+        reset_cache_versions()
+        c_mgr = self._client_for(self.manager_user)
+        c_ass = self._client_for(self.assignee_user)
+
+        model = ModelItem.objects.create(
+            model_code='CACHE-HYGIENE-334',
+            status='في القص',
+            routing_mode='legacy',
+            total_cut_pieces=40,
+        )
+
+        # Prime /api/state/ ETag
+        st1 = c_mgr.get('/api/state/')
+        self.assertEqual(st1.status_code, status.HTTP_200_OK)
+        etag1 = st1.get('ETag')
+        ver1 = get_cache_version('state', ttl_seconds=0)
+
+        # Non-blocking task create -> acknowledge -> complete: state version unchanged, 304 Not Modified
+        t_nb = c_mgr.post(
+            '/api/tasks/delegated/',
+            {
+                'title': 'مهمة متابعة غير موقفة',
+                'assignee_id': self.assignee_user.client_id,
+                'blocks_model_progression': False,
+                'urgency_mode': 'not_urgent',
+            },
+            format='json',
+        )
+        self.assertEqual(t_nb.status_code, status.HTTP_201_CREATED)
+        nb_id = t_nb.data['id']
+        self.assertEqual(get_cache_version('state', ttl_seconds=0), ver1)
+
+        self.assertEqual(
+            c_ass.post(f'/api/tasks/delegated/{nb_id}/acknowledge/').status_code,
+            status.HTTP_200_OK,
+        )
+        self.assertEqual(get_cache_version('state', ttl_seconds=0), ver1)
+
+        self.assertEqual(
+            c_ass.post(
+                f'/api/tasks/delegated/{nb_id}/complete/',
+                {'completion_note': 'تم'},
+                format='json',
+            ).status_code,
+            status.HTTP_200_OK,
+        )
+        self.assertEqual(get_cache_version('state', ttl_seconds=0), ver1)
+
+        st_304 = c_mgr.get('/api/state/', HTTP_IF_NONE_MATCH=etag1)
+        self.assertEqual(st_304.status_code, status.HTTP_304_NOT_MODIFIED)
+        self.assertEqual(len(st_304.content), 0)
+
+        # Blocking task create -> bumps state
+        t_blk = c_mgr.post(
+            '/api/tasks/delegated/',
+            {
+                'title': 'مهمة موقفة لـ 334',
+                'assignee_id': self.assignee_user.client_id,
+                'linked_model_id': model.client_id,
+                'blocks_model_progression': True,
+                'blocked_stage_code': 'sewing',
+                'urgency_mode': 'urgent',
+            },
+            format='json',
+        )
+        self.assertEqual(t_blk.status_code, status.HTTP_201_CREATED)
+        blk_id = t_blk.data['id']
+        ver2 = get_cache_version('state', ttl_seconds=0)
+        self.assertNotEqual(ver2, ver1)
+
+        # Re-prime /api/state/, then acknowledge the blocking task -> MUST NOT bump state!
+        st2 = c_mgr.get('/api/state/')
+        self.assertEqual(st2.status_code, status.HTTP_200_OK)
+        etag2 = st2.get('ETag')
+        ver_before_ack = get_cache_version('state', ttl_seconds=0)
+
+        self.assertEqual(
+            c_ass.post(f'/api/tasks/delegated/{blk_id}/acknowledge/').status_code,
+            status.HTTP_200_OK,
+        )
+        self.assertEqual(get_cache_version('state', ttl_seconds=0), ver_before_ack)
+        st2_304 = c_mgr.get('/api/state/', HTTP_IF_NONE_MATCH=etag2)
+        self.assertEqual(st2_304.status_code, status.HTTP_304_NOT_MODIFIED)
+        self.assertEqual(len(st2_304.content), 0)
+
+        # Completing the blocking task -> MUST bump state
+        self.assertEqual(
+            c_ass.post(
+                f'/api/tasks/delegated/{blk_id}/complete/',
+                {'completion_note': 'تم فك الإيقاف'},
+                format='json',
+            ).status_code,
+            status.HTTP_200_OK,
+        )
+        self.assertNotEqual(get_cache_version('state', ttl_seconds=0), ver_before_ack)

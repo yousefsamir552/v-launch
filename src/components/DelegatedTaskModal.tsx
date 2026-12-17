@@ -88,6 +88,7 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
   const [requiresAck, setRequiresAck] = useState(true);
   const [requiresManagerApproval, setRequiresManagerApproval] = useState(false);
   const [confirmApprovalOpen, setConfirmApprovalOpen] = useState(false);
+  const [confirmStageGateOpen, setConfirmStageGateOpen] = useState(false);
 
   // Linked models & Stage Gate
   const [selectedModelIds, setSelectedModelIds] = useState<string[]>([]);
@@ -120,6 +121,10 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useModalBackHandler(isOpen, () => {
+    if (confirmStageGateOpen) {
+      setConfirmStageGateOpen(false);
+      return;
+    }
     if (confirmApprovalOpen) {
       setConfirmApprovalOpen(false);
       return;
@@ -128,6 +133,27 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
   });
 
   const activeModels = useMemo(() => models.filter((m) => !m.is_deleted), [models]);
+
+  const selectedModelsList = useMemo(
+    () =>
+      selectedModelIds
+        .map((id) => activeModels.find((m) => m.id === id))
+        .filter((m): m is NonNullable<typeof m> => Boolean(m)),
+    [activeModels, selectedModelIds]
+  );
+
+  const selectedModelsLabel = useMemo(() => {
+    const codes = selectedModelsList
+      .map((m) => toLatinDigits(m.model_code || '').trim())
+      .filter(Boolean);
+    if (codes.length === 0) {
+      return selectedModelIds.length > 1 ? 'الموديلات المحددة' : 'الموديل المحدد';
+    }
+    if (codes.length === 1) {
+      return `الموديل (${codes[0]})`;
+    }
+    return `الموديلات (${codes.join('، ')})`;
+  }, [selectedModelsList, selectedModelIds.length]);
 
   const singleSelectedModel = useMemo(
     () =>
@@ -138,6 +164,38 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
   );
 
   const isSingleCustomRoutingModel = singleSelectedModel?.routing_mode === 'custom';
+
+  const selectedStageLabel = useMemo(() => {
+    if (!blocksModel) return '';
+    if (
+      selectedModelIds.length === 1 &&
+      isSingleCustomRoutingModel &&
+      blockedRoutingStepId &&
+      routingData?.pieces?.length
+    ) {
+      for (const piece of routingData.pieces) {
+        const matchedStep = (piece.steps || []).find((s) => s.id === blockedRoutingStepId);
+        if (matchedStep) {
+          const base =
+            matchedStep.label ||
+            ROUTING_STAGE_LABELS[matchedStep.stage_key] ||
+            matchedStep.stage_key;
+          return piece.name ? `${piece.name} — ${base}` : base;
+        }
+      }
+    }
+    if (!blockedStageCode) return '';
+    const legacyMatch = LEGACY_STAGE_OPTIONS.find((opt) => opt.code === blockedStageCode);
+    if (legacyMatch) return legacyMatch.label;
+    return ROUTING_STAGE_LABELS[blockedStageCode] || blockedStageCode;
+  }, [
+    blocksModel,
+    selectedModelIds.length,
+    isSingleCustomRoutingModel,
+    blockedRoutingStepId,
+    routingData,
+    blockedStageCode
+  ]);
 
   const stopRecorderCleanup = () => {
     if (recordTimerRef.current !== null) {
@@ -156,9 +214,11 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
     if (!isOpen) {
       stopRecorderCleanup();
       setConfirmApprovalOpen(false);
+      setConfirmStageGateOpen(false);
       return;
     }
     setConfirmApprovalOpen(false);
+    setConfirmStageGateOpen(false);
 
     if (editingTask) {
       setTitle(editingTask.title || '');
@@ -290,13 +350,15 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
   };
 
   const handleToggleBlocksModel = (checked: boolean) => {
-    setBlocksModel(checked);
-    if (!checked) {
-      setBlockedStageCode('');
-      setBlockedRoutingStepId(null);
-    } else if (!blockedStageCode) {
-      setBlockedStageCode('sewing');
+    if (checked && !blocksModel) {
+      // Mandatory explicit confirmation when turning ON (false -> true)
+      setConfirmStageGateOpen(true);
+      return;
     }
+    // Turning OFF (true -> false) happens immediately without confirmation
+    setBlocksModel(false);
+    setBlockedStageCode('');
+    setBlockedRoutingStepId(null);
   };
 
   const handleToggleRequiresApproval = (nextChecked: boolean) => {
@@ -1001,6 +1063,14 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
                         </div>
                       </div>
                     )}
+
+                    {/* Prominent Active Stage Gate Warning Banner */}
+                    {selectedStageLabel && (
+                      <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800/70 text-xs font-black text-rose-800 dark:text-rose-200 leading-relaxed">
+                        ⛔ تنبيه نشط: سيتم إيقاف {selectedModelsLabel} مؤقتاً عند مرحلة [
+                        {toLatinDigits(selectedStageLabel)}] ولن يسمح النظام بتمريره حتى تُنفَّذ هذه المهمة.
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -1066,6 +1136,67 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
           </div>
         </form>
       </div>
+
+      {/* Explicit Confirmation Dialog When Enabling Model Stage Gate (blocks_model_progression) */}
+      {confirmStageGateOpen && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-900/65 dark:bg-black/80 backdrop-blur-xs flex items-center justify-center p-3"
+          onClick={(e) => {
+            e.stopPropagation();
+            setConfirmStageGateOpen(false);
+          }}
+        >
+          <div
+            dir="rtl"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white dark:bg-[#1e1f20] border border-rose-300 dark:border-rose-800/80 rounded-2xl shadow-2xl p-5 space-y-4 animate-in fade-in zoom-in-95 duration-150"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/70 text-rose-600 dark:text-rose-300 flex items-center justify-center shrink-0">
+                <ShieldAlert className="w-5 h-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h4 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
+                  ⚠️ تأكيد إيقاف الموديل لحين تنفيذ المهمة
+                </h4>
+                <p className="text-xs text-slate-600 dark:text-[#c4c7c5] mt-2 leading-relaxed">
+                  هل أنت متأكد أنك تريد إيقاف{' '}
+                  <strong className="text-slate-900 dark:text-[#e3e3e3]">
+                    {selectedModelsLabel}
+                  </strong>{' '}
+                  ومنع دخوله/تحويله عند المرحلة التي ستحددها لحين إتمام هذه المهمة؟
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-[#3c4043]">
+              <button
+                type="button"
+                onClick={() => {
+                  setBlocksModel(false);
+                  setConfirmStageGateOpen(false);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold transition cursor-pointer"
+              >
+                تراجع
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setBlocksModel(true);
+                  if (!blockedStageCode) {
+                    setBlockedStageCode('sewing');
+                  }
+                  setConfirmStageGateOpen(false);
+                }}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black shadow-xs transition cursor-pointer"
+              >
+                نعم، متأكد — تفعيل إيقاف الموديل
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Explicit Confirmation Dialog When Enabling requires_manager_approval */}
       {confirmApprovalOpen && (

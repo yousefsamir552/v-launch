@@ -74,7 +74,9 @@ import {
   SnoozeHours,
   SNOOZED_NOTIFICATIONS_STORAGE_KEY,
   UIPreferences,
-  DEFAULT_UI_PREFERENCES
+  DEFAULT_UI_PREFERENCES,
+  DelegatedTaskItem,
+  ModelStageHoldSummary
 } from '../types';
 import { buildPackagingDemandMap } from '../utils/packagingMaterials';
 import { finishedSetsOf, photographyOutstandingOf } from '../utils/completedModels';
@@ -222,6 +224,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [tasksOpenCount, setTasksOpenCount] = useState<number>(0);
   const [tasksActionableCount, setTasksActionableCount] = useState<number>(0);
   const [tasksAutomatedCount, setTasksAutomatedCount] = useState<number>(0);
+  const tasksCountsRef = useRef<{ personal: number; delegated: number; automated: number }>({
+    personal: 0,
+    delegated: 0,
+    automated: 0
+  });
   const [materialAnomalyOpenCount, setMaterialAnomalyOpenCount] = useState<number>(0);
   const [materialAnomalyCriticalCount, setMaterialAnomalyCriticalCount] = useState<number>(0);
   const [serverTaskNotifications, setServerTaskNotifications] = useState<AppNotification[]>([]);
@@ -736,6 +743,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setTasksOpenCount(0);
     setTasksActionableCount(0);
     setTasksAutomatedCount(0);
+    tasksCountsRef.current = { personal: 0, delegated: 0, automated: 0 };
     setServerTaskNotifications([]);
   }, [setCurrentUser]);
 
@@ -1280,11 +1288,124 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [currentUser, canViewAnomalies]);
 
+  const syncDelegatedTaskHoldInModels = useCallback(
+    (task: DelegatedTaskItem, options?: { deleted?: boolean }) => {
+      if (!task || typeof task.id !== 'number') return;
+      const ACTIVE_BLOCKING_STATUSES = new Set<string>([
+        'open',
+        'pending',
+        'acknowledged',
+        'in_progress',
+        'pending_approval',
+        'rejected'
+      ]);
+      const linkedIds = new Set<string>();
+      if (task.linked_model_id) linkedIds.add(String(task.linked_model_id));
+      if (Array.isArray(task.linked_model_ids)) {
+        task.linked_model_ids.forEach((id) => {
+          if (id) linkedIds.add(String(id));
+        });
+      }
+      if (Array.isArray(task.linked_models)) {
+        task.linked_models.forEach((m) => {
+          if (m?.id) linkedIds.add(String(m.id));
+        });
+      }
+      const isActivelyBlocking =
+        !options?.deleted &&
+        Boolean(task.blocks_model_progression) &&
+        !task.gate_overridden_at &&
+        ACTIVE_BLOCKING_STATUSES.has(String(task.status || '')) &&
+        linkedIds.size > 0;
+
+      const holdEntry: ModelStageHoldSummary = {
+        id: task.id,
+        title: task.title,
+        status: task.status,
+        status_label: task.status_label,
+        urgency_mode: task.urgency_mode,
+        due_date: task.due_date ?? null,
+        assignee_key: task.assignee_key || '',
+        assignee_name: task.assignee_name || '',
+        created_by_key: task.created_by_key || '',
+        created_by_name: task.created_by_name || '',
+        requires_manager_approval: Boolean(task.requires_manager_approval),
+        blocked_stage_code: task.blocked_stage_code || '',
+        blocked_stage_label: task.blocked_stage_label || '',
+        blocked_routing_step_id: task.blocked_routing_step_id ?? null,
+        blocked_routing_step_label: task.blocked_routing_step_label || '',
+        display_gate_label:
+          task.display_gate_label ||
+          task.blocked_routing_step_label ||
+          task.blocked_stage_label ||
+          task.blocked_stage_code ||
+          ''
+      };
+
+      setModels((prev) => {
+        let anyChanged = false;
+        const next = prev.map((model) => {
+          const existing = Array.isArray(model.active_stage_holds) ? model.active_stage_holds : [];
+          const hadTask = existing.some(
+            (h: any) => h?.id === task.id || h?.task_id === task.id
+          );
+          const shouldHaveTask = isActivelyBlocking && linkedIds.has(String(model.id));
+          if (!hadTask && !shouldHaveTask) {
+            return model;
+          }
+          anyChanged = true;
+          const withoutTask = existing.filter(
+            (h: any) => h?.id !== task.id && h?.task_id !== task.id
+          );
+          const nextHolds = shouldHaveTask ? [holdEntry, ...withoutTask] : withoutTask;
+          return {
+            ...model,
+            active_stage_holds: nextHolds
+          };
+        });
+        return anyChanged ? next : prev;
+      });
+    },
+    []
+  );
+
+  const updateLocalTasksBadgeCounts = useCallback(
+    (patch: {
+      personalOpenCount?: number;
+      delegatedOpenCount?: number;
+      automatedOpenCount?: number;
+    }) => {
+      const nextPersonal =
+        patch.personalOpenCount !== undefined
+          ? Math.max(0, Number(patch.personalOpenCount) || 0)
+          : tasksCountsRef.current.personal;
+      const nextDelegated =
+        patch.delegatedOpenCount !== undefined
+          ? Math.max(0, Number(patch.delegatedOpenCount) || 0)
+          : tasksCountsRef.current.delegated;
+      const nextAutomated =
+        patch.automatedOpenCount !== undefined
+          ? Math.max(0, Number(patch.automatedOpenCount) || 0)
+          : tasksCountsRef.current.automated;
+      tasksCountsRef.current = {
+        personal: nextPersonal,
+        delegated: nextDelegated,
+        automated: nextAutomated
+      };
+      const actionable = nextPersonal + nextDelegated;
+      setTasksActionableCount(actionable);
+      setTasksAutomatedCount(nextAutomated);
+      setTasksOpenCount(actionable + nextAutomated);
+    },
+    []
+  );
+
   const refreshTasksSummary = useCallback(async () => {
     if (!currentUser) {
       setTasksOpenCount(0);
       setTasksActionableCount(0);
       setTasksAutomatedCount(0);
+      tasksCountsRef.current = { personal: 0, delegated: 0, automated: 0 };
       setMaterialAnomalyOpenCount(0);
       setMaterialAnomalyCriticalCount(0);
       setServerTaskNotifications([]);
@@ -1307,6 +1428,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             ? Number(res.actionable_open_count || 0)
             : personalOpen + delegatedOpen;
         const automated = Number(res?.automated_open_count || 0);
+        tasksCountsRef.current = {
+          personal: personalOpen,
+          delegated: delegatedOpen,
+          automated
+        };
         setTasksActionableCount(actionable);
         setTasksAutomatedCount(automated);
         setTasksOpenCount(Number(res?.total_open_count ?? actionable + automated));
@@ -1317,6 +1443,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setTasksOpenCount(0);
       setTasksActionableCount(0);
       setTasksAutomatedCount(0);
+      tasksCountsRef.current = { personal: 0, delegated: 0, automated: 0 };
     }
     try {
       const notifRes = await api.getNotifications();
@@ -1755,6 +1882,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         tasksActionableCount,
         tasksAutomatedCount,
         refreshTasksSummary,
+        syncDelegatedTaskHoldInModels,
+        updateLocalTasksBadgeCounts,
         canViewMaterialAnomalies,
         canResolveMaterialAnomalies,
         canConfirmAccessoriesReady,

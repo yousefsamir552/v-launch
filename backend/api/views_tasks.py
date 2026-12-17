@@ -1299,7 +1299,12 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
             return Response({'detail': msg}, status=status.HTTP_400_BAD_REQUEST)
 
         task = self._base_qs().get(pk=task.pk)
-        bump_cache_version('state', 'tasks', 'notifications')
+        was_blocking = bool(before['blocks_model_progression'])
+        is_now_blocking = bool(task.blocks_model_progression)
+        if was_blocking or is_now_blocking:
+            bump_cache_version('state', 'tasks', 'notifications')
+        else:
+            bump_cache_version('tasks', 'notifications')
         after = {
             'title': task.title,
             'urgency_mode': task.urgency_mode,
@@ -1350,14 +1355,19 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
         title = task.title
+        was_blocking = bool(task.blocks_model_progression)
         with transaction.atomic():
             locked = DelegatedTask.objects.select_for_update(of=('self',)).get(pk=task.pk)
+            was_blocking = was_blocking or bool(locked.blocks_model_progression)
             locked.status = TASK_STATUS_CANCELLED
             locked.blocks_model_progression = False
             locked.save(update_fields=['status', 'blocks_model_progression', 'updated_at'])
 
         task = self._base_qs().get(pk=task.pk)
-        bump_cache_version('state', 'tasks', 'notifications')
+        if was_blocking:
+            bump_cache_version('state', 'tasks', 'notifications')
+        else:
+            bump_cache_version('tasks', 'notifications')
         log_action(
             request,
             section='قائمة المهام',
@@ -1392,6 +1402,7 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
                 locked.acknowledged_at = now
             if locked.status == TASK_STATUS_OPEN:
                 locked.status = TASK_STATUS_IN_PROGRESS
+            locked._skip_state_cache_bump = True
             locked.save(update_fields=['acknowledged_at', 'status', 'updated_at'])
             if my_key:
                 DelegatedTaskAssignee.objects.filter(
@@ -1496,7 +1507,10 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
             )
 
         task = self._base_qs().get(pk=task.pk)
-        bump_cache_version('state', 'tasks', 'notifications')
+        if task.blocks_model_progression:
+            bump_cache_version('state', 'tasks', 'notifications')
+        else:
+            bump_cache_version('tasks', 'notifications')
         log_action(
             request,
             section='قائمة المهام',
@@ -1620,7 +1634,10 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
             )
 
         task = self._base_qs().get(pk=task.pk)
-        bump_cache_version('state', 'tasks', 'notifications')
+        if task.blocks_model_progression:
+            bump_cache_version('state', 'tasks', 'notifications')
+        else:
+            bump_cache_version('tasks', 'notifications')
         log_action(
             request,
             section='قائمة المهام',
@@ -1734,7 +1751,10 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
                 )
 
         task = self._base_qs().get(pk=task.pk)
-        bump_cache_version('state', 'tasks', 'notifications')
+        if task.blocks_model_progression:
+            bump_cache_version('state', 'tasks', 'notifications')
+        else:
+            bump_cache_version('tasks', 'notifications')
         log_action(
             request,
             section='قائمة المهام',
@@ -1815,7 +1835,10 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
             )
 
         task = self._base_qs().get(pk=task.pk)
-        bump_cache_version('state', 'tasks', 'notifications')
+        if task.blocks_model_progression:
+            bump_cache_version('state', 'tasks', 'notifications')
+        else:
+            bump_cache_version('tasks', 'notifications')
         log_action(
             request,
             section='قائمة المهام',

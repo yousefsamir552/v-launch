@@ -182,8 +182,8 @@ export const PERMISSION_DOMAIN_GROUPS: PermissionDomainGroup[] = [
         kind: 'boolean',
         permKey: 'model_secondary_requirements',
         label: 'المتطلبات الثانوية للموديلات',
-        description: 'متابعة التصوير وورق التصوير والباركود والكروت للموديلات',
-        keywords: 'تصوير باركود كروت ورق',
+        description: 'متابعة التصوير والباركود والكروت للموديلات وطباعة استمارات التسليم (A3)',
+        keywords: 'تصوير باركود كروت استمارة',
         tone: 'indigo'
       },
       {

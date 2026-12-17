@@ -69,7 +69,8 @@ import {
   deriveStatusFromStages,
   SnoozeHours,
   SNOOZED_NOTIFICATIONS_STORAGE_KEY,
-  UIPreferences
+  UIPreferences,
+  DelegatedTaskItem
 } from '../types';
 import { buildPackagingDemandMap } from '../utils/packagingMaterials';
 import { finishedSetsOf, photographyOutstandingOf } from '../utils/completedModels';
@@ -422,6 +423,12 @@ export interface AppContextType {
   tasksActionableCount: number;
   tasksAutomatedCount: number;
   refreshTasksSummary: () => Promise<void>;
+  syncDelegatedTaskHoldInModels: (task: DelegatedTaskItem, options?: { deleted?: boolean }) => void;
+  updateLocalTasksBadgeCounts: (patch: {
+    personalOpenCount?: number;
+    delegatedOpenCount?: number;
+    automatedOpenCount?: number;
+  }) => void;
   canViewMaterialAnomalies: () => boolean;
   canResolveMaterialAnomalies: () => boolean;
   canConfirmAccessoriesReady: () => boolean;

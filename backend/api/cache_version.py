@@ -43,6 +43,7 @@ _NO_BUST_PATH_PREFIXES = (
     '/api/push/',
     '/api/reports/velocity-monitors/',
     '/api/upload-image/',
+    '/api/tasks/upload-media/',
 )
 
 
@@ -208,13 +209,8 @@ class CacheVersionMutationMiddleware:
                             bump_cache_version('chat')
                         elif path.startswith('/api/notifications/'):
                             bump_cache_version('notifications')
-                        elif (
-                            path.startswith('/api/tasks/personal/')
-                            or path.startswith('/api/tasks/delegated/')
-                            or path.startswith('/api/tasks/upload-media/')
-                            or path.startswith('/api/tasks/cron/')
-                        ):
-                            # Blocking DelegatedTask mutations bump 'state' via model signals.
+                        elif path.startswith('/api/tasks/'):
+                            # Blocking DelegatedTask mutations bump 'state' explicitly via views/signals only.
                             bump_cache_version('tasks', 'notifications')
                         elif (
                             path.startswith('/api/hr-')

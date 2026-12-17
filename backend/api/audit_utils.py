@@ -399,7 +399,7 @@ PERMISSION_LABELS = {
     'previous_models_view': 'عرض الموديلات السابقة / المنتهية',
     'customize_navigation': 'تخصيص شكل التنقل والواجهة',
     'model_stage_rollback': 'سجل المراحل والتراجع (History / Undo)',
-    'model_secondary_requirements': 'المتطلبات الثانوية للموديلات (التصوير / الورق / الباركود / الكروت)',
+    'model_secondary_requirements': 'المتطلبات الثانوية للموديلات (التصوير / الباركود / الكروت)',
     'dozens_packing': 'قسم الدست',
     'finished_goods_warehouse': 'مخزن الإنتاج التام',
     'manage_finished_goods_prices': 'إدارة أسعار مخزن الإنتاج التام',

@@ -147,6 +147,10 @@ export function clearApiEtagCache(): void {
   apiEtagCache.clear();
 }
 
+export function invalidateStateEtagCache(): void {
+  deleteCachedEtagsBySuffix(['/state/']);
+}
+
 function deleteCachedEtagsBySuffix(suffixes: string[]): void {
   if (apiEtagCache.size === 0 || suffixes.length === 0) return;
   for (const key of Array.from(apiEtagCache.keys())) {
@@ -168,7 +172,8 @@ function invalidateEtagCacheForMutation(endpoint: string): void {
     cleanPath.startsWith('/audit-logs/client-action/') ||
     cleanPath.startsWith('/auth/heartbeat/') ||
     cleanPath.startsWith('/reports/velocity-monitors/') ||
-    cleanPath.startsWith('/upload-image/')
+    cleanPath.startsWith('/upload-image/') ||
+    cleanPath.startsWith('/tasks/upload-media/')
   ) {
     return;
   }
@@ -181,7 +186,9 @@ function invalidateEtagCacheForMutation(endpoint: string): void {
     return;
   }
   if (cleanPath.startsWith('/tasks/delegated/')) {
-    deleteCachedEtagsBySuffix(['/state/', '/tasks/summary/', '/notifications/']);
+    // Never invalidate /state/ by default on delegated task mutations (especially acknowledge or non-blocking tasks).
+    // Callers invoke invalidateStateEtagCache() ONLY when blocks_model_progression was or is true.
+    deleteCachedEtagsBySuffix(['/tasks/summary/', '/notifications/']);
     return;
   }
   if (cleanPath.startsWith('/hr-') || cleanPath.startsWith('/accounting/')) {

@@ -314,7 +314,7 @@ export function getAuthorizedNavSections(perms: NavPermissionCheckers): NavSecti
     {
       id: 'model_secondary_requirements',
       label: 'المتطلبات الثانوية للموديلات',
-      subtitle: 'التصوير، ورق التصوير، الباركود، والكروت لكل موديل',
+      subtitle: 'التصوير، الباركود، والكروت لكل موديل',
       defaultGroupId: 'grp-production',
       defaultGroupTitle: 'التصنيع ومتابعة الإنتاج',
       icon: Camera,

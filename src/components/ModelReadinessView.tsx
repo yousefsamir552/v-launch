@@ -569,11 +569,9 @@ export const ModelReadinessView: React.FC<ModelReadinessViewProps> = ({ stage, o
         ? 'sent'
         : 'none';
       const cardStatus: 'done' | 'sent' | 'none' = secReq
-        ? secReq.cards_status === 'received' && secReq.photo_paper_status === 'received'
+        ? secReq.cards_status === 'received'
           ? 'done'
-          : secReq.cards_status !== 'not_started' ||
-            secReq.photo_paper_status !== 'not_started' ||
-            secReq.barcode_status !== 'not_started'
+          : secReq.cards_status === 'in_progress'
           ? 'sent'
           : 'none'
         : pkgReq?.received_printed_cards_date

@@ -809,7 +809,7 @@ def get_or_create_secondary_requirement(model):
             if legacy.received_from_photo_date
             else ('in_progress' if (legacy.sent_to_photo_date or int(legacy.photography_sent_qty or 0) > 0) else 'not_started')
         )
-        paper_status = (
+        cards_status = (
             'received'
             if legacy.received_printed_cards_date
             else ('in_progress' if legacy.sent_to_print_cards_date else 'not_started')
@@ -821,10 +821,7 @@ def get_or_create_secondary_requirement(model):
             'photo_received_date': legacy.received_from_photo_date,
             'photo_received_qty': int(legacy.photography_received_qty or 0),
             'photo_notes': legacy.notes or '',
-            'photo_paper_status': paper_status,
-            'photo_paper_sent_date': legacy.sent_to_print_cards_date,
-            'photo_paper_received_date': legacy.received_printed_cards_date,
-            'cards_status': paper_status,
+            'cards_status': cards_status,
             'cards_ordered_date': legacy.sent_to_print_cards_date,
             'cards_received_date': legacy.received_printed_cards_date,
         }
@@ -857,23 +854,21 @@ def sync_packaging_requirement_from_secondary(sec_req):
     pkg_req.photography_sent_qty = sent_qty
     pkg_req.photography_received_qty = recv_qty
 
-    # 2. ورق التصوير / الكروت
-    cards_or_paper_in_progress = sec_req.photo_paper_status in ('in_progress', 'received') or sec_req.cards_status in ('in_progress', 'received')
-    cards_or_paper_received = sec_req.photo_paper_status == 'received' or sec_req.cards_status == 'received'
-    sent_print_date = sec_req.photo_paper_sent_date or sec_req.cards_ordered_date
-    recv_print_date = sec_req.photo_paper_received_date or sec_req.cards_received_date
+    # 2. الكروت (تُزامن مباشرةً من cards_status وتواريخ الكروت دون الاعتماد على ورق التصوير)
+    sent_print_date = sec_req.cards_ordered_date
+    recv_print_date = sec_req.cards_received_date
 
-    if cards_or_paper_received:
+    if sec_req.cards_status == 'received':
         pkg_req.sent_to_print_cards_date = sent_print_date or pkg_req.sent_to_print_cards_date or today
         pkg_req.received_printed_cards_date = recv_print_date or pkg_req.received_printed_cards_date or today
-    elif cards_or_paper_in_progress:
+    elif sec_req.cards_status == 'in_progress':
         pkg_req.sent_to_print_cards_date = sent_print_date or pkg_req.sent_to_print_cards_date or today
         pkg_req.received_printed_cards_date = recv_print_date
     else:
         pkg_req.sent_to_print_cards_date = sent_print_date
         pkg_req.received_printed_cards_date = recv_print_date
 
-    pkg_req.notes = sec_req.photo_notes or sec_req.photo_paper_notes or sec_req.cards_notes or pkg_req.notes or ''
+    pkg_req.notes = sec_req.photo_notes or sec_req.cards_notes or pkg_req.notes or ''
     pkg_req.save()
     return pkg_req
 

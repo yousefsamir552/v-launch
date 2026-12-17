@@ -5651,7 +5651,7 @@ class ModelSecondaryRequirementViewSet(BasePermViewSet):
         'barcode_received_date': 'تاريخ استلام الباركود',
         'barcode_notes': 'ملاحظات الباركود',
         'cards_status': 'حالة الكروت',
-        'cards_printer_name': 'اسم المطبعة (الكروت)',
+        'cards_printer_name': 'اسم الموظف (الكروت)',
         'cards_requested_qty': 'العدد المطلوب/المطبوع (الكروت)',
         'cards_ordered_date': 'تاريخ طلب الكروت',
         'cards_received_date': 'تاريخ استلام الكروت',
@@ -5744,7 +5744,9 @@ class ModelSecondaryRequirementViewSet(BasePermViewSet):
 
     def update(self, request, *args, **kwargs):
         target = self.get_object()
-        data = request.data if isinstance(request.data, dict) else {}
+        data = dict(request.data) if isinstance(request.data, dict) else {}
+        if 'cards_employee_name' in data and 'cards_printer_name' not in data:
+            data['cards_printer_name'] = data.get('cards_employee_name')
         profile = getattr(request, 'user_profile', None)
         user_name = (
             (data.get('user_name') or '').strip()

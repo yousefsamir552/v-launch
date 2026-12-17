@@ -180,7 +180,7 @@ export interface RolePermissions {
   // Dedicated permission for Model Stage History / Undo (سجل المراحل والتراجع)
   model_stage_rollback?: boolean;
 
-  // Dedicated permission for Model Secondary Requirements (التصوير / ورق التصوير / الباركود / الكروت)
+  // Dedicated permission for Model Secondary Requirements (التصوير / الباركود / الكروت)
   model_secondary_requirements?: boolean;
 
   // Phase 1: Dozens Packing & Finished Goods Warehouse permissions
@@ -1508,9 +1508,10 @@ export interface ModelSecondaryRequirement {
   barcode_ordered_date?: string | null;
   barcode_received_date?: string | null;
   barcode_notes: string;
-  // 4. الكروت
+  // 3. الكروت (تجهيز ولصق الباركود — عمال)
   cards_status: SecondaryReqStatus;
   cards_printer_name: string;
+  cards_employee_name?: string;
   cards_requested_qty: number;
   cards_ordered_date?: string | null;
   cards_received_date?: string | null;

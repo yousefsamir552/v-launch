@@ -601,6 +601,121 @@ class StateEtagAndGzipTests(TestCase):
         hold_task.save(update_fields=['blocks_model_progression'])
         self.assertNotEqual(ver_before_release, get_cache_version('state', ttl_seconds=0))
 
+    def test_delegated_task_http_endpoints_preserve_state_304_when_non_blocking_and_on_acknowledge(self):
+        model = ModelItem.objects.create(
+            model_code='ETAG-TASK-M1',
+            model_type='أولادي',
+            status='مرحلة التصميم',
+            target_cut_quantity=80,
+        )
+
+        # Prime /api/state/ and record ETag + state cache version
+        res_prime = self.client.get('/api/state/')
+        self.assertEqual(res_prime.status_code, 200)
+        etag1 = res_prime.get('ETag')
+        ver1 = get_cache_version('state', ttl_seconds=0)
+
+        # 1) Creating a non-blocking delegated task (even linked to a model) MUST NOT bump 'state'
+        res_create_nb = self.client.post(
+            '/api/tasks/delegated/',
+            {
+                'title': 'مهمة غير موقفة',
+                'assignee_id': self.user.client_id,
+                'linked_model_id': model.client_id,
+                'blocks_model_progression': False,
+                'urgency_mode': 'not_urgent',
+            },
+            format='json',
+        )
+        self.assertEqual(res_create_nb.status_code, 201, res_create_nb.content)
+        nb_id = res_create_nb.json()['id']
+        self.assertEqual(get_cache_version('state', ttl_seconds=0), ver1)
+
+        # 2) Acknowledging a non-blocking task MUST NOT bump 'state'
+        res_ack_nb = self.client.post(f'/api/tasks/delegated/{nb_id}/acknowledge/')
+        self.assertEqual(res_ack_nb.status_code, 200, res_ack_nb.content)
+        self.assertEqual(get_cache_version('state', ttl_seconds=0), ver1)
+
+        # 3) Completing a non-blocking task MUST NOT bump 'state'
+        res_comp_nb = self.client.post(
+            f'/api/tasks/delegated/{nb_id}/complete/',
+            {'completion_note': 'تم'},
+            format='json',
+        )
+        self.assertEqual(res_comp_nb.status_code, 200, res_comp_nb.content)
+        self.assertEqual(get_cache_version('state', ttl_seconds=0), ver1)
+
+        # /api/state/ with original ETag STILL returns 304 Not Modified (0 bytes)!
+        res_304 = self.client.get('/api/state/', HTTP_IF_NONE_MATCH=etag1)
+        self.assertEqual(res_304.status_code, 304)
+        self.assertEqual(len(res_304.content), 0)
+
+        # 4) Creating a BLOCKING delegated task MUST bump 'state'
+        res_create_blk = self.client.post(
+            '/api/tasks/delegated/',
+            {
+                'title': 'مهمة موقفة للمكن',
+                'assignee_id': self.user.client_id,
+                'linked_model_id': model.client_id,
+                'blocks_model_progression': True,
+                'blocked_stage_code': 'sewing',
+                'urgency_mode': 'urgent',
+            },
+            format='json',
+        )
+        self.assertEqual(res_create_blk.status_code, 201, res_create_blk.content)
+        blk_id = res_create_blk.json()['id']
+        ver_after_blk_create = get_cache_version('state', ttl_seconds=0)
+        self.assertNotEqual(ver_after_blk_create, ver1)
+
+        # Re-prime /api/state/
+        res_prime2 = self.client.get('/api/state/')
+        self.assertEqual(res_prime2.status_code, 200)
+        etag2 = res_prime2.get('ETag')
+        ver2 = get_cache_version('state', ttl_seconds=0)
+
+        # 5) Acknowledging even a BLOCKING task MUST NOT bump 'state' -> 304 Not Modified (0 bytes)!
+        res_ack_blk = self.client.post(f'/api/tasks/delegated/{blk_id}/acknowledge/')
+        self.assertEqual(res_ack_blk.status_code, 200, res_ack_blk.content)
+        self.assertEqual(get_cache_version('state', ttl_seconds=0), ver2)
+        res_304_ack = self.client.get('/api/state/', HTTP_IF_NONE_MATCH=etag2)
+        self.assertEqual(res_304_ack.status_code, 304)
+        self.assertEqual(len(res_304_ack.content), 0)
+
+        # 6) Unchecking blocks_model_progression (True -> False) via PATCH MUST bump 'state'
+        res_patch_unblk = self.client.patch(
+            f'/api/tasks/delegated/{blk_id}/',
+            {'blocks_model_progression': False},
+            format='json',
+        )
+        self.assertEqual(res_patch_unblk.status_code, 200, res_patch_unblk.content)
+        ver3 = get_cache_version('state', ttl_seconds=0)
+        self.assertNotEqual(ver3, ver2)
+
+        # 7) Closing a blocking task via close-by-delegator MUST bump 'state'
+        res_blk2 = self.client.post(
+            '/api/tasks/delegated/',
+            {
+                'title': 'مهمة موقفة للإغلاق من طرفي',
+                'assignee_id': self.user.client_id,
+                'linked_model_id': model.client_id,
+                'blocks_model_progression': True,
+                'blocked_stage_code': 'sewing',
+                'urgency_mode': 'urgent',
+            },
+            format='json',
+        )
+        self.assertEqual(res_blk2.status_code, 201, res_blk2.content)
+        blk2_id = res_blk2.json()['id']
+        ver_before_close = get_cache_version('state', ttl_seconds=0)
+        res_close = self.client.post(
+            f'/api/tasks/delegated/{blk2_id}/close-by-delegator/',
+            {'note': 'تم الإغلاق'},
+            format='json',
+        )
+        self.assertEqual(res_close.status_code, 200, res_close.content)
+        self.assertNotEqual(get_cache_version('state', ttl_seconds=0), ver_before_close)
+
 
 class AuditBase64StripAndMigrationCommandTests(TestCase):
     def test_audit_utils_strips_base64_from_snapshots_changes_and_logs(self):

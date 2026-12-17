@@ -26,7 +26,7 @@ import {
   UserCheck,
   X
 } from 'lucide-react';
-import { api } from '../api/client';
+import { api, invalidateStateEtagCache } from '../api/client';
 import { useApp } from '../context/AppContext';
 import { DelegatedTaskModal } from './DelegatedTaskModal';
 import { ExecutiveDashboardView } from './ExecutiveDashboardView';
@@ -54,16 +54,7 @@ import {
 } from '../utils/viewDataCache';
 
 const TASKS_SWR_TTL_MS = 30_000;
-
-interface DelegatedScopePayload {
-  results: DelegatedTaskItem[];
-  counts: {
-    assigned_to_me: number;
-    delegated_by_me: number;
-    pending_approval: number;
-    completed: number;
-  };
-}
+const DELEGATED_ALL_CACHE_KEY = 'tasks:delegated:all';
 
 interface TasksHubViewProps {
   onNavigate: (tab: string, modelId?: string) => void;
@@ -197,8 +188,9 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
     canAccessTasksDelegated,
     canDelegateTasks,
     addFlashMessage,
-    refreshState,
-    refreshTasksSummary
+    refreshTasksSummary,
+    syncDelegatedTaskHoldInModels,
+    updateLocalTasksBadgeCounts
   } = useApp();
 
   const allowDelegated = canAccessTasksDelegated() || canDelegateTasks();
@@ -240,23 +232,14 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
     () => getCached<TasksSummaryResponse>('tasks:summary')?.data ?? null
   );
 
-  // Delegated state
+  // Delegated state (single 'all' fetch cached in viewDataCache -> 0ms sub-tab switching!)
   const [delegatedScope, setDelegatedScope] = useState<DelegatedScope>('assigned_to_me');
-  const initialDelegatedCache = getCached<DelegatedScopePayload>('tasks:delegated:assigned_to_me')?.data;
-  const [delegatedTasks, setDelegatedTasks] = useState<DelegatedTaskItem[]>(
-    () => initialDelegatedCache?.results ?? []
-  );
-  const [delegatedCounts, setDelegatedCounts] = useState(
-    () =>
-      initialDelegatedCache?.counts ?? {
-        assigned_to_me: 0,
-        delegated_by_me: 0,
-        pending_approval: 0,
-        completed: 0
-      }
+  const initialDelegatedAll = getCached<DelegatedTaskItem[]>(DELEGATED_ALL_CACHE_KEY)?.data;
+  const [allDelegatedTasks, setAllDelegatedTasks] = useState<DelegatedTaskItem[]>(
+    () => initialDelegatedAll ?? []
   );
   const [delegatedSearch, setDelegatedSearch] = useState('');
-  const [loadingDelegated, setLoadingDelegated] = useState<boolean>(() => !initialDelegatedCache);
+  const [loadingDelegated, setLoadingDelegated] = useState<boolean>(() => !initialDelegatedAll);
   const [revalidatingDelegated, setRevalidatingDelegated] = useState<boolean>(false);
   const [assignees, setAssignees] = useState<TaskAssigneeOption[]>(
     () => getCached<TaskAssigneeOption[]>('tasks:assignees')?.data ?? []
@@ -264,6 +247,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<DelegatedTaskItem | null>(null);
   const [busyTaskId, setBusyTaskId] = useState<number | null>(null);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
 
   // Action prompts (complete note / reject note / override gate reason / close by delegator)
   const [promptState, setPromptState] = useState<{
@@ -291,6 +275,152 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
   const [editPersonalNotes, setEditPersonalNotes] = useState('');
   const [editPersonalDue, setEditPersonalDue] = useState('');
 
+  const isTaskDelegatedByMe = useCallback(
+    (task: DelegatedTaskItem): boolean => {
+      const delegatorKey = task.created_by_key || (task as any).delegator_key || '';
+      const delegatorId = task.created_by_id || (task as any).delegator_id || '';
+      return (
+        (Boolean(delegatorKey) && delegatorKey === myUserKey) ||
+        (Boolean(delegatorId) && Boolean(myUserId) && String(delegatorId) === myUserId)
+      );
+    },
+    [myUserKey, myUserId]
+  );
+
+  const isTaskAssignedToMe = useCallback(
+    (task: DelegatedTaskItem): boolean => {
+      const isMultiAssignee =
+        (Array.isArray(task.assignees) &&
+          task.assignees.some(
+            (a) =>
+              (a.key && a.key === myUserKey) ||
+              (a.id && Boolean(myUserId) && String(a.id) === myUserId)
+          )) ||
+        (Array.isArray(task.assignee_ids) &&
+          Boolean(myUserId) &&
+          task.assignee_ids.includes(myUserId));
+      return (
+        isMultiAssignee ||
+        (Boolean(task.assignee_key) && task.assignee_key === myUserKey) ||
+        (Boolean(task.assignee_id) && Boolean(myUserId) && String(task.assignee_id) === myUserId)
+      );
+    },
+    [myUserKey, myUserId]
+  );
+
+  const computeDelegatedBadgeCounts = useCallback(
+    (tasksList: DelegatedTaskItem[]) => {
+      const isAdminScope = isSudo || hasManagePerms;
+      let assignedOpen = 0;
+      let delegatedByMeOpen = 0;
+      let pendingApproval = 0;
+
+      for (const t of tasksList) {
+        if (t.status === 'completed' || t.status === 'cancelled') continue;
+        const assigned = isTaskAssignedToMe(t);
+        const createdByMe = isTaskDelegatedByMe(t);
+        if (assigned && (t.status === 'open' || t.status === 'in_progress')) {
+          assignedOpen += 1;
+        }
+        if (allowDelegate && (isAdminScope || createdByMe)) {
+          delegatedByMeOpen += 1;
+          if (t.status === 'pending_approval') {
+            pendingApproval += 1;
+          }
+        }
+      }
+      return {
+        assignedOpen,
+        delegatedByMeOpen,
+        pendingApproval,
+        delegatedAttention: assignedOpen + pendingApproval
+      };
+    },
+    [allowDelegate, hasManagePerms, isSudo, isTaskAssignedToMe, isTaskDelegatedByMe]
+  );
+
+  const syncLocalSummaryFromDelegated = useCallback(
+    (tasksList: DelegatedTaskItem[]) => {
+      const { assignedOpen, delegatedByMeOpen, pendingApproval, delegatedAttention } =
+        computeDelegatedBadgeCounts(tasksList);
+      setSummary((prev) => {
+        if (!prev) return prev;
+        const personalOpen = prev.personal_open_count ?? 0;
+        const automatedOpen = prev.automated_open_count ?? 0;
+        const next: TasksSummaryResponse = {
+          ...prev,
+          delegated_assigned_open_count: assignedOpen,
+          delegated_by_me_open_count: delegatedByMeOpen,
+          delegated_pending_approval_count: pendingApproval,
+          delegated_open_count: delegatedAttention,
+          actionable_open_count: personalOpen + delegatedAttention,
+          total_open_count: personalOpen + delegatedAttention + automatedOpen
+        };
+        setCached('tasks:summary', next);
+        return next;
+      });
+      updateLocalTasksBadgeCounts({ delegatedOpenCount: delegatedAttention });
+    },
+    [computeDelegatedBadgeCounts, updateLocalTasksBadgeCounts]
+  );
+
+  const syncLocalSummaryFromPersonal = useCallback(
+    (tasksList: PersonalTaskItem[]) => {
+      const activeCount = tasksList.filter((t) => !t.is_completed).length;
+      setSummary((prev) => {
+        if (!prev) return prev;
+        const delegatedOpen = prev.delegated_open_count ?? 0;
+        const automatedOpen = prev.automated_open_count ?? 0;
+        const next: TasksSummaryResponse = {
+          ...prev,
+          personal_open_count: activeCount,
+          actionable_open_count: activeCount + delegatedOpen,
+          total_open_count: activeCount + delegatedOpen + automatedOpen
+        };
+        setCached('tasks:summary', next);
+        return next;
+      });
+      updateLocalTasksBadgeCounts({ personalOpenCount: activeCount });
+    },
+    [updateLocalTasksBadgeCounts]
+  );
+
+  const patchDelegatedTaskInPlace = useCallback(
+    (
+      saved: DelegatedTaskItem,
+      options?: {
+        prevTask?: DelegatedTaskItem | null;
+        deleted?: boolean;
+        skipStateEtagInvalidation?: boolean;
+      }
+    ) => {
+      setAllDelegatedTasks((prev) => {
+        let next: DelegatedTaskItem[];
+        if (options?.deleted) {
+          next = prev.filter((t) => t.id !== saved.id);
+        } else if (prev.some((t) => t.id === saved.id)) {
+          next = prev.map((t) => (t.id === saved.id ? saved : t));
+        } else {
+          next = [saved, ...prev];
+        }
+        setCached(DELEGATED_ALL_CACHE_KEY, next);
+        syncLocalSummaryFromDelegated(next);
+        return next;
+      });
+
+      const touchesStageHold = Boolean(
+        options?.prevTask?.blocks_model_progression || saved.blocks_model_progression
+      );
+      if (touchesStageHold) {
+        syncDelegatedTaskHoldInModels(saved, { deleted: options?.deleted });
+        if (!options?.skipStateEtagInvalidation) {
+          invalidateStateEtagCache();
+        }
+      }
+    },
+    [syncDelegatedTaskHoldInModels, syncLocalSummaryFromDelegated]
+  );
+
   const loadSummary = useCallback(
     async (opts?: { force?: boolean }) => {
       const cacheKey = 'tasks:summary';
@@ -317,17 +447,15 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
   );
 
   const loadDelegated = useCallback(
-    async (scope: DelegatedScope = delegatedScope, opts?: { force?: boolean }) => {
+    async (opts?: { force?: boolean }) => {
       if (!allowDelegated) return;
-      const cacheKey = `tasks:delegated:${scope}`;
-      const cached = getCached<DelegatedScopePayload>(cacheKey);
+      const cached = getCached<DelegatedTaskItem[]>(DELEGATED_ALL_CACHE_KEY);
 
       if (cached) {
         // Instant 0ms render from cache — NO loading spinner!
-        setDelegatedTasks(cached.data.results);
-        setDelegatedCounts(cached.data.counts);
+        setAllDelegatedTasks(cached.data);
         setLoadingDelegated(false);
-        if (!opts?.force && !isCacheStale(cacheKey, TASKS_SWR_TTL_MS)) {
+        if (!opts?.force && !isCacheStale(DELEGATED_ALL_CACHE_KEY, TASKS_SWR_TTL_MS)) {
           return;
         }
         setRevalidatingDelegated(true);
@@ -337,24 +465,16 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
       }
 
       try {
-        const res = await fetchWithCache<DelegatedScopePayload>(
-          cacheKey,
+        const list = await fetchWithCache<DelegatedTaskItem[]>(
+          DELEGATED_ALL_CACHE_KEY,
           async () => {
-            const raw = await api.getDelegatedTasks({ scope });
-            return {
-              results: raw.results || [],
-              counts: raw.counts || {
-                assigned_to_me: 0,
-                delegated_by_me: 0,
-                pending_approval: 0,
-                completed: 0
-              }
-            };
+            const raw = await api.getDelegatedTasks({ scope: 'all' });
+            return Array.isArray(raw?.results) ? raw.results : [];
           },
           { force: Boolean(opts?.force) }
         );
-        setDelegatedTasks(res.results);
-        setDelegatedCounts(res.counts);
+        setAllDelegatedTasks(list);
+        syncLocalSummaryFromDelegated(list);
       } catch (err: any) {
         if (!cached) {
           addFlashMessage(err?.message || 'تعذر تحميل المهام الموكلة.', 'danger');
@@ -364,7 +484,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
         setRevalidatingDelegated(false);
       }
     },
-    [allowDelegated, delegatedScope, addFlashMessage]
+    [allowDelegated, addFlashMessage, syncLocalSummaryFromDelegated]
   );
 
   const loadAssignees = useCallback(
@@ -428,21 +548,65 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
   useEffect(() => {
     loadSummary();
     if (allowDelegated) {
-      loadDelegated(delegatedScope);
+      loadDelegated();
       loadAssignees();
     }
     if (allowPersonal) {
       loadPersonal();
     }
-  }, [loadSummary, allowDelegated, allowPersonal, loadAssignees, loadPersonal]);
+  }, [loadSummary, allowDelegated, allowPersonal, loadDelegated, loadAssignees, loadPersonal]);
 
-  useEffect(() => {
-    if (allowDelegated && mainTab === 'delegated') {
-      loadDelegated(delegatedScope);
-    } else if (allowPersonal && mainTab === 'personal') {
-      loadPersonal();
+  // Client-side scoped lists and badge counts (0ms tab switching — ZERO network calls!)
+  const scopedDelegated = useMemo(() => {
+    const isAdminScope = isSudo || hasManagePerms;
+    const assigned_to_me: DelegatedTaskItem[] = [];
+    const delegated_by_me: DelegatedTaskItem[] = [];
+    const pending_approval: DelegatedTaskItem[] = [];
+    const completed: DelegatedTaskItem[] = [];
+    let assignedOpenCount = 0;
+
+    for (const t of allDelegatedTasks) {
+      if (t.status === 'completed' || t.status === 'cancelled') {
+        completed.push(t);
+        continue;
+      }
+      const assigned = isTaskAssignedToMe(t);
+      const createdByMe = isTaskDelegatedByMe(t);
+
+      if (assigned) {
+        assigned_to_me.push(t);
+        if (t.status === 'open' || t.status === 'in_progress') {
+          assignedOpenCount += 1;
+        }
+      }
+      if (allowDelegate && (isAdminScope || createdByMe)) {
+        delegated_by_me.push(t);
+        if (t.status === 'pending_approval') {
+          pending_approval.push(t);
+        }
+      }
     }
-  }, [delegatedScope, mainTab, allowDelegated, allowPersonal, loadDelegated, loadPersonal]);
+
+    return {
+      lists: {
+        assigned_to_me,
+        delegated_by_me,
+        pending_approval,
+        completed
+      },
+      counts: {
+        assigned_to_me: assigned_to_me.length,
+        delegated_by_me: delegated_by_me.length,
+        pending_approval: pending_approval.length,
+        completed: completed.length
+      },
+      assignedOpenCount,
+      delegatedAttentionCount: assignedOpenCount + pending_approval.length
+    };
+  }, [allDelegatedTasks, allowDelegate, hasManagePerms, isSudo, isTaskAssignedToMe, isTaskDelegatedByMe]);
+
+  const delegatedCounts = scopedDelegated.counts;
+  const activeScopeTasks = scopedDelegated.lists[delegatedScope];
 
   // Live sync when the 30s background reminder checker fires personal reminders
   useEffect(() => {
@@ -476,11 +640,11 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
     };
   }, [allowPersonal]);
 
-  // Filtered Delegated Tasks
+  // Filtered Delegated Tasks (purely client-side — 0ms search & sub-tab switching)
   const filteredDelegated = useMemo(() => {
     const q = toLatinDigits(delegatedSearch).trim().toLowerCase();
-    if (!q) return delegatedTasks;
-    return delegatedTasks.filter((t) => {
+    if (!q) return activeScopeTasks;
+    return activeScopeTasks.filter((t) => {
       const assigneesText = Array.isArray(t.assignees)
         ? t.assignees.map((a) => `${a.real_name || ''} ${a.username || ''}`).join(' ')
         : '';
@@ -499,43 +663,39 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
         toLatinDigits(modelsText).toLowerCase().includes(q)
       );
     });
-  }, [delegatedTasks, delegatedSearch]);
+  }, [activeScopeTasks, delegatedSearch]);
 
-  // Delegated actions — immediately invalidate SWR cache after every local write
+  // Delegated actions — 0ms in-place optimistic patching, ZERO full list reloads, ZERO /api/state/ calls!
   const handleAcknowledge = async (task: DelegatedTaskItem) => {
     setBusyTaskId(task.id);
+    setBusyAction('ack');
     try {
-      await api.acknowledgeDelegatedTask(task.id);
-      invalidateCache('tasks:delegated:');
-      invalidateCache('tasks:summary');
+      const updated = await api.acknowledgeDelegatedTask(task.id);
+      patchDelegatedTaskInPlace(updated, {
+        prevTask: task,
+        skipStateEtagInvalidation: true
+      });
       addFlashMessage('تم تأكيد استلام المهمة وبدء التنفيذ.', 'success');
-      await Promise.all([
-        loadDelegated(delegatedScope, { force: true }),
-        loadSummary({ force: true })
-      ]);
     } catch (err: any) {
       addFlashMessage(err?.message || 'تعذر تأكيد استلام المهمة.', 'danger');
     } finally {
       setBusyTaskId(null);
+      setBusyAction(null);
     }
   };
 
   const handleApprove = async (task: DelegatedTaskItem) => {
     setBusyTaskId(task.id);
+    setBusyAction('approve');
     try {
-      await api.approveDelegatedTask(task.id);
-      invalidateCache('tasks:delegated:');
-      invalidateCache('tasks:summary');
+      const updated = await api.approveDelegatedTask(task.id);
+      patchDelegatedTaskInPlace(updated, { prevTask: task });
       addFlashMessage('تمت الموافقة وإغلاق المهمة وفك أي إيقاف مرتبط بها.', 'success');
-      await Promise.all([
-        loadDelegated(delegatedScope, { force: true }),
-        loadSummary({ force: true }),
-        refreshState()
-      ]);
     } catch (err: any) {
       addFlashMessage(err?.message || 'تعذر اعتماد المهمة.', 'danger');
     } finally {
       setBusyTaskId(null);
+      setBusyAction(null);
     }
   };
 
@@ -543,9 +703,11 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
     if (!promptState) return;
     const { kind, task } = promptState;
     setBusyTaskId(task.id);
+    setBusyAction(kind);
     try {
+      let updated: DelegatedTaskItem;
       if (kind === 'complete') {
-        const updated = await api.completeDelegatedTask(task.id, promptText.trim());
+        updated = await api.completeDelegatedTask(task.id, promptText.trim());
         addFlashMessage(
           updated.status === 'pending_approval'
             ? 'تم تسليم المهمة وبانتظار موافقة المدير لفك الإيقاف والإغلاق.'
@@ -553,32 +715,27 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
           'success'
         );
       } else if (kind === 'reject') {
-        await api.rejectDelegatedTask(task.id, promptText.trim());
+        updated = await api.rejectDelegatedTask(task.id, promptText.trim());
         addFlashMessage('تم إرجاع المهمة للموظف للتعديل.', 'info');
       } else if (kind === 'override') {
-        await api.overrideDelegatedTaskGate(task.id, promptText.trim());
+        updated = await api.overrideDelegatedTaskGate(task.id, promptText.trim());
         addFlashMessage('تم فك إيقاف الموديل اضطرارياً وتسجيل الإجراء في سجل التدقيق.', 'warning');
-      } else if (kind === 'close_by_delegator') {
-        await api.closeDelegatedTaskByDelegator(task.id, promptText.trim());
+      } else {
+        updated = await api.closeDelegatedTaskByDelegator(task.id, promptText.trim());
         addFlashMessage('تم إغلاق المهمة من طرفك وفك أي إيقاف مرتبط بها بنجاح.', 'success');
       }
-      invalidateCache('tasks:delegated:');
-      invalidateCache('tasks:summary');
+      patchDelegatedTaskInPlace(updated, { prevTask: task });
       setPromptState(null);
       setPromptText('');
-      await Promise.all([
-        loadDelegated(delegatedScope, { force: true }),
-        loadSummary({ force: true }),
-        refreshState()
-      ]);
     } catch (err: any) {
       addFlashMessage(err?.message || 'تعذر تنفيذ الإجراء.', 'danger');
     } finally {
       setBusyTaskId(null);
+      setBusyAction(null);
     }
   };
 
-  // Personal actions — immediately update/invalidate SWR cache after every local write
+  // Personal actions — in-place state & local badge sync without redundant summary reloads
   const handleAddPersonal = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = newPersonalTitle.trim();
@@ -593,13 +750,12 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
       setPersonalTasks((prev) => {
         const next = [created, ...prev];
         setCached('tasks:personal', next);
+        syncLocalSummaryFromPersonal(next);
         return next;
       });
-      invalidateCache('tasks:summary');
       setNewPersonalTitle('');
       setNewPersonalNotes('');
       setNewPersonalDue('');
-      loadSummary({ force: true });
     } catch (err: any) {
       addFlashMessage(err?.message || 'تعذر إضافة المهمة الشخصية.', 'danger');
     } finally {
@@ -613,10 +769,9 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
       setPersonalTasks((prev) => {
         const next = prev.map((t) => (t.id === task.id ? updated : t));
         setCached('tasks:personal', next);
+        syncLocalSummaryFromPersonal(next);
         return next;
       });
-      invalidateCache('tasks:summary');
-      loadSummary({ force: true });
     } catch (err: any) {
       addFlashMessage(err?.message || 'تعذر تحديث المهمة.', 'danger');
     }
@@ -649,10 +804,9 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
       setPersonalTasks((prev) => {
         const next = prev.filter((t) => t.id !== taskId);
         setCached('tasks:personal', next);
+        syncLocalSummaryFromPersonal(next);
         return next;
       });
-      invalidateCache('tasks:summary');
-      loadSummary({ force: true });
     } catch (err: any) {
       addFlashMessage(err?.message || 'تعذر حذف المهمة.', 'danger');
     }
@@ -669,10 +823,14 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
   const displayedPersonal = personalFilter === 'active' ? activePersonalList : completedPersonalList;
 
   const delegatedBadgeCount =
-    (summary?.delegated_assigned_open_count ?? delegatedCounts.assigned_to_me) +
-    (summary?.delegated_pending_approval_count ?? delegatedCounts.pending_approval);
+    allDelegatedTasks.length > 0 || !loadingDelegated
+      ? scopedDelegated.delegatedAttentionCount
+      : (summary?.delegated_assigned_open_count ?? delegatedCounts.assigned_to_me) +
+        (summary?.delegated_pending_approval_count ?? delegatedCounts.pending_approval);
   const automatedBadgeCount = summary?.automated_open_count ?? 0;
-  const personalBadgeCount = summary?.personal_open_count ?? activePersonalList.length;
+  const personalBadgeCount = !loadingPersonal
+    ? activePersonalList.length
+    : (summary?.personal_open_count ?? activePersonalList.length);
 
   return (
     <div className="min-w-0 overflow-x-hidden space-y-5">
@@ -709,9 +867,9 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
           <button
             type="button"
             onClick={() => {
-              invalidateCache('tasks:');
+              // Background re-sync without wiping out visible cards or cache
               loadSummary({ force: true });
-              if (mainTab === 'delegated') loadDelegated(delegatedScope, { force: true });
+              if (mainTab === 'delegated') loadDelegated({ force: true });
               if (mainTab === 'personal') loadPersonal({ force: true });
               if (mainTab === 'automated') setAutomatedRefreshTick((t) => t + 1);
             }}
@@ -924,30 +1082,9 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
           ) : (
             <div className="grid grid-cols-1 gap-3">
               {filteredDelegated.map((task) => {
-                const isCreator =
-                  (Boolean(task.created_by_key) && task.created_by_key === myUserKey) ||
-                  (Boolean(task.created_by_id) &&
-                    Boolean(myUserId) &&
-                    String(task.created_by_id) === myUserId);
-                const isCreatorOrAdmin = isSudo || hasManagePerms || isCreator;
-
-                const isMultiAssignee =
-                  (Array.isArray(task.assignees) &&
-                    task.assignees.some(
-                      (a) =>
-                        (a.key && a.key === myUserKey) ||
-                        (a.id && Boolean(myUserId) && String(a.id) === myUserId)
-                    )) ||
-                  (Array.isArray(task.assignee_ids) &&
-                    Boolean(myUserId) &&
-                    task.assignee_ids.includes(myUserId));
-                const isAssignee =
-                  isMultiAssignee ||
-                  (Boolean(task.assignee_key) && task.assignee_key === myUserKey) ||
-                  (Boolean(task.assignee_id) &&
-                    Boolean(myUserId) &&
-                    String(task.assignee_id) === myUserId);
-                const isAssigneeOrSudo = isSudo || isAssignee;
+                const isDelegatedByMe = isTaskDelegatedByMe(task);
+                const isAssignedToMe = isTaskAssignedToMe(task);
+                const isAssigneeOrSudo = isSudo || isAssignedToMe;
 
                 const myAssigneeEntry = Array.isArray(task.assignees)
                   ? task.assignees.find(
@@ -965,6 +1102,30 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                 const isOpenOrProgress =
                   task.status === 'open' || task.status === 'in_progress';
                 const busy = busyTaskId === task.id;
+
+                // Strict Task 1 visibility rules:
+                // - NEVER render "إغلاق من طرفي" inside "مطلوبة مني" (assigned_to_me).
+                // - Do NOT grant "إغلاق من طرفي" / "تعديل" merely because a user holds manage_permissions
+                //   on a task delegated to them by someone else.
+                const isDelegatorViewTab =
+                  delegatedScope === 'delegated_by_me' || delegatedScope === 'pending_approval';
+                const canCloseFromMySide =
+                  isActiveTask &&
+                  delegatedScope !== 'assigned_to_me' &&
+                  (isSudo ||
+                    (isDelegatedByMe && (!isAssignedToMe || isDelegatorViewTab)));
+                const canEditTask =
+                  isActiveTask &&
+                  delegatedScope !== 'assigned_to_me' &&
+                  (isSudo || (isDelegatedByMe && isDelegatorViewTab));
+                const canApproveOrReject =
+                  delegatedScope !== 'assigned_to_me' &&
+                  task.status === 'pending_approval' &&
+                  (isSudo || isDelegatedByMe || (hasManagePerms && !isAssignedToMe));
+                const canOverrideGate =
+                  delegatedScope !== 'assigned_to_me' &&
+                  task.is_gate_active &&
+                  (isSudo || isDelegatedByMe || (hasManagePerms && !isAssignedToMe));
 
                 const assigneesList =
                   Array.isArray(task.assignees) && task.assignees.length > 0
@@ -1065,30 +1226,37 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                         )}
                       </div>
 
-                      {/* Creator / Sudo / manage_permissions: Close From My Side + Edit Buttons */}
-                      {isCreatorOrAdmin && isActiveTask && (
+                      {/* Delegator (outside assigned_to_me) / Sudo: Close From My Side + Edit Buttons */}
+                      {(canCloseFromMySide || canEditTask) && (
                         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => {
-                              setPromptText('');
-                              setPromptState({ kind: 'close_by_delegator', task });
-                            }}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black shadow-xs transition cursor-pointer disabled:opacity-50"
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>إغلاق من طرفي</span>
-                          </button>
-
-                          {(allowDelegate || isSudo || hasManagePerms) && (
+                          {canCloseFromMySide && (
                             <button
                               type="button"
+                              disabled={busy}
+                              onClick={() => {
+                                setPromptText('');
+                                setPromptState({ kind: 'close_by_delegator', task });
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black shadow-xs transition cursor-pointer disabled:opacity-50"
+                            >
+                              {busy && busyAction === 'close_by_delegator' ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                              )}
+                              <span>إغلاق من طرفي</span>
+                            </button>
+                          )}
+
+                          {canEditTask && (
+                            <button
+                              type="button"
+                              disabled={busy}
                               onClick={() => {
                                 setEditingTask(task);
                                 setModalOpen(true);
                               }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-bold transition cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-bold transition cursor-pointer disabled:opacity-50"
                             >
                               <Edit2 className="w-3.5 h-3.5" />
                               <span>تعديل</span>
@@ -1297,14 +1465,18 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                         {isAssigneeOrSudo &&
                           isOpenOrProgress &&
                           ((task.status === 'open' && (task.requires_ack || !task.acknowledged_at)) ||
-                            (task.requires_ack && isAssignee && !hasMyAck)) && (
+                            (task.requires_ack && isAssignedToMe && !hasMyAck)) && (
                             <button
                               type="button"
                               disabled={busy}
                               onClick={() => handleAcknowledge(task)}
                               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black transition cursor-pointer disabled:opacity-50"
                             >
-                              <UserCheck className="w-3.5 h-3.5" />
+                              {busy && busyAction === 'ack' ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <UserCheck className="w-3.5 h-3.5" />
+                              )}
                               <span>تأكيد الاستلام وبدء التنفيذ</span>
                             </button>
                           )}
@@ -1320,57 +1492,69 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                             }}
                             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition cursor-pointer disabled:opacity-50"
                           >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            {busy && busyAction === 'complete' ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                            )}
                             <span>تم التنفيذ</span>
                           </button>
                         )}
 
-                        {/* Manager / Sudo: Approve / Request Changes */}
-                        {(allowDelegate || isSudo || hasManagePerms) &&
-                          isCreatorOrAdmin &&
-                          task.status === 'pending_approval' && (
-                            <>
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => handleApprove(task)}
-                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition cursor-pointer disabled:opacity-50"
-                              >
+                        {/* Delegator / Sudo: Approve / Request Changes */}
+                        {canApproveOrReject && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleApprove(task)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition cursor-pointer disabled:opacity-50"
+                            >
+                              {busy && busyAction === 'approve' ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
                                 <Check className="w-4 h-4" />
-                                <span>اعتماد وإغلاق (Approve)</span>
-                              </button>
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => {
-                                  setPromptText('');
-                                  setPromptState({ kind: 'reject', task });
-                                }}
-                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black transition cursor-pointer disabled:opacity-50"
-                              >
-                                <RotateCcw className="w-3.5 h-3.5" />
-                                <span>إرجاع للتعديل (Request Changes)</span>
-                              </button>
-                            </>
-                          )}
-
-                        {/* Manager / Sudo: Emergency Override Gate */}
-                        {(allowDelegate || isSudo || hasManagePerms) &&
-                          isCreatorOrAdmin &&
-                          task.is_gate_active && (
+                              )}
+                              <span>اعتماد وإغلاق (Approve)</span>
+                            </button>
                             <button
                               type="button"
                               disabled={busy}
                               onClick={() => {
                                 setPromptText('');
-                                setPromptState({ kind: 'override', task });
+                                setPromptState({ kind: 'reject', task });
                               }}
-                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-xs font-black transition cursor-pointer mr-auto disabled:opacity-50"
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black transition cursor-pointer disabled:opacity-50"
                             >
-                              <ShieldOff className="w-3.5 h-3.5" />
-                              <span>فك الإيقاف اضطرارياً</span>
+                              {busy && busyAction === 'reject' ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <RotateCcw className="w-3.5 h-3.5" />
+                              )}
+                              <span>إرجاع للتعديل (Request Changes)</span>
                             </button>
-                          )}
+                          </>
+                        )}
+
+                        {/* Delegator / Sudo: Emergency Override Gate */}
+                        {canOverrideGate && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                              setPromptText('');
+                              setPromptState({ kind: 'override', task });
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-xs font-black transition cursor-pointer mr-auto disabled:opacity-50"
+                          >
+                            {busy && busyAction === 'override' ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <ShieldOff className="w-3.5 h-3.5" />
+                            )}
+                            <span>فك الإيقاف اضطرارياً</span>
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -1651,12 +1835,8 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
           setModalOpen(false);
           setEditingTask(null);
         }}
-        onSaved={() => {
-          invalidateCache('tasks:delegated:');
-          invalidateCache('tasks:summary');
-          loadDelegated(delegatedScope, { force: true });
-          loadSummary({ force: true });
-          refreshState();
+        onSaved={(saved) => {
+          patchDelegatedTaskInPlace(saved, { prevTask: editingTask });
         }}
       />
 

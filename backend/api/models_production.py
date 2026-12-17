@@ -975,10 +975,10 @@ class ModelSecondaryRequirement(models.Model):
     """
     المتطلبات الثانوية للموديل (مستقلة عن الأسمبلي والأمبالاج):
       1. التصوير (خروج العينات للتصوير)
-      2. ورق التصوير (طباعة صور الموديل)
-      3. الباركود (طباعة استيكر الباركود)
-      4. الكروت (طباعة وتجهيز كروت الموديل)
+      2. الباركود (طباعة وتسليم الباركود)
+      3. الكروت (تجهيز ولصق الباركود على الكروت — عمال)
     ترتبط 1-1 بـ ModelItem وتُزامن تلقائياً مع PackagingRequirement وجاهزية الموديلات.
+    (تُبقى أعمدة photo_paper_* القديمة في قاعدة البيانات للتوافق دون استخدام أو اشتراطها للاكتمال.)
     """
     client_id = models.CharField(max_length=100, blank=True, null=True, db_index=True, verbose_name="المعرف")
     model = models.OneToOneField(
@@ -1052,8 +1052,6 @@ class ModelSecondaryRequirement(models.Model):
     def is_all_complete(self) -> bool:
         return (
             self.photo_status == 'received'
-            and self.photo_paper_status == 'received'
-            and self.barcode_status == 'received'
             and self.cards_status == 'received'
         )
 

@@ -309,7 +309,7 @@ class SixUpgradesBackendTests(TestCase):
         self.assertTrue(any(row['model_code'] == 'M-SECREQ-1' for row in res_list.data))
         self.assertTrue(ModelSecondaryRequirement.objects.filter(model=model).exists())
 
-        # PATCH تحديث الأقسام الأربعة
+        # PATCH تحديث الأقسام الثلاثة (التصوير / الباركود / الكروت — بدون ورق التصوير أو حالة الباركود)
         res_patch = self.client.patch(
             f'/api/model-secondary-requirements/{model.pk}/',
             {
@@ -319,22 +319,13 @@ class SixUpgradesBackendTests(TestCase):
                 'photo_studio_name': 'استوديو النيل',
                 'photo_sent_date': '2026-11-28',
                 'photo_notes': 'تصوير عينة صيفي',
-                'photo_paper_status': 'received',
-                'photo_paper_printer_name': 'مطبعة الشروق',
-                'photo_paper_requested_qty': 500,
-                'photo_paper_received_qty': 500,
-                'photo_paper_sent_date': '2026-11-25',
-                'photo_paper_received_date': '2026-11-29',
-                'barcode_status': 'received',
                 'barcode_requested_qty': 500,
-                'barcode_ordered_date': '2026-11-25',
-                'barcode_received_date': '2026-11-27',
+                'barcode_notes': 'طباعة مقاسات 2-4-6-8',
                 'cards_status': 'received',
-                'cards_printer_name': 'مطبعة الشروق',
-                'cards_requested_qty': 500,
-                'cards_received_qty': 500,
+                'cards_printer_name': 'أحمد محمود',
                 'cards_ordered_date': '2026-11-25',
                 'cards_received_date': '2026-11-29',
+                'cards_notes': 'تم لصق الباركود على الكروت',
             },
             format='json',
         )
@@ -342,18 +333,48 @@ class SixUpgradesBackendTests(TestCase):
         self.assertEqual(res_patch.data['photo_status'], 'in_progress')
         self.assertEqual(res_patch.data['photo_studio_name'], 'استوديو النيل')
         self.assertEqual(res_patch.data['photo_outstanding_qty'], 3)
-        self.assertEqual(res_patch.data['photo_paper_status'], 'received')
-        self.assertEqual(res_patch.data['barcode_status'], 'received')
+        self.assertEqual(res_patch.data['barcode_requested_qty'], 500)
+        self.assertEqual(res_patch.data['barcode_notes'], 'طباعة مقاسات 2-4-6-8')
         self.assertEqual(res_patch.data['cards_status'], 'received')
+        self.assertEqual(res_patch.data['cards_printer_name'], 'أحمد محمود')
+        self.assertEqual(res_patch.data['cards_employee_name'], 'أحمد محمود')
+        self.assertEqual(res_patch.data['cards_ordered_date'], '2026-11-25')
+        self.assertEqual(res_patch.data['cards_received_date'], '2026-11-29')
         self.assertFalse(res_patch.data['is_all_complete'])
 
-        # التحقق من مزامنة PackagingRequirement تلقائياً (جاهزية الموديلات)
+        # التحقق من مزامنة PackagingRequirement تلقائياً (جاهزية الموديلات) بدون الاعتماد على photo_paper_status
         pkg = PackagingRequirement.objects.get(model=model)
         self.assertEqual(pkg.photography_sent_qty, 4)
         self.assertEqual(pkg.photography_received_qty, 1)
         self.assertEqual(pkg.photography_outstanding_qty, 3)
         self.assertIsNotNone(pkg.sent_to_photo_date)
-        self.assertIsNotNone(pkg.received_printed_cards_date)
+        self.assertEqual(pkg.sent_to_print_cards_date.isoformat(), '2026-11-25')
+        self.assertEqual(pkg.received_printed_cards_date.isoformat(), '2026-11-29')
+        self.assertFalse(pkg.is_complete)
+
+        # إتمام التصوير فقط مع بقاء photo_paper_status='not_started' و barcode_status='not_started'
+        # يجب أن يكتمل is_all_complete و PackagingRequirement.is_complete بالكامل
+        res_complete = self.client.patch(
+            f'/api/model-secondary-requirements/{model.pk}/',
+            {
+                'photo_status': 'received',
+                'photo_received_qty': 4,
+                'photo_received_date': '2026-11-30',
+                'cards_employee_name': 'محمد علي',
+            },
+            format='json',
+        )
+        self.assertEqual(res_complete.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_complete.data['photo_paper_status'], 'not_started')
+        self.assertEqual(res_complete.data['barcode_status'], 'not_started')
+        self.assertEqual(res_complete.data['cards_printer_name'], 'محمد علي')
+        self.assertEqual(res_complete.data['cards_employee_name'], 'محمد علي')
+        self.assertTrue(res_complete.data['is_all_complete'])
+
+        pkg.refresh_from_db()
+        self.assertTrue(pkg.is_complete)
+        self.assertEqual(pkg.photography_outstanding_qty, 0)
+        self.assertEqual(pkg.received_from_photo_date.isoformat(), '2026-11-30')
 
         # التحقق من تسجيل AuditLog
         audit = AuditLog.objects.filter(
@@ -361,7 +382,31 @@ class SixUpgradesBackendTests(TestCase):
             target_name='M-SECREQ-1',
         ).first()
         self.assertIsNotNone(audit)
-        self.assertTrue(len(audit.changes) >= 4)
+        self.assertTrue(len(audit.changes) >= 1)
+
+        # التحقق من أن photo_paper_status وحده لا يُكمل الكروت أو PackagingRequirement
+        model2 = ModelItem.objects.create(
+            model_code='M-SECREQ-2',
+            model_type='ولادي',
+            status='في التعبئة والتغليف',
+            target_cut_quantity=150,
+        )
+        res_m2 = self.client.patch(
+            f'/api/model-secondary-requirements/{model2.pk}/',
+            {
+                'photo_status': 'received',
+                'photo_sent_date': '2026-12-01',
+                'photo_received_date': '2026-12-02',
+                'photo_paper_status': 'received',
+                'cards_status': 'not_started',
+            },
+            format='json',
+        )
+        self.assertEqual(res_m2.status_code, status.HTTP_200_OK)
+        self.assertFalse(res_m2.data['is_all_complete'])
+        pkg2 = PackagingRequirement.objects.get(model=model2)
+        self.assertIsNone(pkg2.received_printed_cards_date)
+        self.assertFalse(pkg2.is_complete)
 
         # التحقق من منع غير المصرح له
         unpriv = _make_user('no_sec_perm', fabric_warehouse_view=True)
