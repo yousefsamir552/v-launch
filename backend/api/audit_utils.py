@@ -209,6 +209,8 @@ SECTION_BY_MODEL = {
     'DashboardAlertState': 'لوحة المتابعة الصباحية',
     'PersonalTask': 'قائمة المهام',
     'DelegatedTask': 'قائمة المهام',
+    'DelegatedTaskAssignee': 'قائمة المهام',
+    'DelegatedTaskModelLink': 'قائمة المهام',
     'MaterialAnomalyEvent': 'رقابة الخامات والانحرافات',
 }
 
@@ -270,6 +272,8 @@ NOUN_BY_MODEL = {
     'DashboardAlertState': 'تنبيه لوحة المتابعة الصباحية',
     'PersonalTask': 'مهمة شخصية',
     'DelegatedTask': 'مهمة موكلة',
+    'DelegatedTaskAssignee': 'موظف موكل إليه مهمة',
+    'DelegatedTaskModelLink': 'ربط موديل بمهمة موكلة',
     'MaterialAnomalyEvent': 'حدث رقابة خامات',
 }
 
@@ -407,6 +411,7 @@ PERMISSION_LABELS = {
     'tasks_automated': 'المهام التلقائية',
     'tasks_delegated': 'استقبال المهام الموكلة',
     'tasks_delegate': 'توكيل المهام وإدارتها',
+    'tasks_require_approval': 'اشتراط اعتماد الموكِّل قبل إغلاق المهام الموكلة',
     'material_anomaly_alerts': 'استلام إشعارات وعرض رقابة الخامات',
     'material_anomaly_resolve': 'اعتماد وتصحيح انحرافات الخامات',
     'confirm_accessories_ready': 'تأكيد جاهزية إكسسوارات الموديل للمكن',
@@ -794,8 +799,8 @@ def build_field_changes(before: dict, after: dict, model=None, max_items=None) -
         new_value = after.get(key)
         if _normalize_compare(old_value) == _normalize_compare(new_value):
             continue
-        # حقول can_* و accessory_cycle_count مشتقة تلقائياً من permissions_json فلا نكررها.
-        if permission_changed and (key.startswith('can_') or key == 'accessory_cycle_count'):
+        # حقول can_* و accessory_cycle_count و tasks_require_approval مشتقة تلقائياً من permissions_json فلا نكررها.
+        if permission_changed and (key.startswith('can_') or key in ('accessory_cycle_count', 'tasks_require_approval')):
             continue
         # role_title مشتق من role فلا نكرر تغييره.
         if key == 'role_title' and role_changed:

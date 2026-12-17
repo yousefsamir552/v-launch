@@ -14,6 +14,8 @@ from .models import (
     AuditLog,
     CuttingRecord,
     DelegatedTask,
+    DelegatedTaskAssignee,
+    DelegatedTaskModelLink,
     Fabric,
     FabricColor,
     ModelItem,
@@ -21,14 +23,17 @@ from .models import (
     ModelRoutingGroup,
     ModelRoutingPiece,
     ModelRoutingStep,
+    ModelTimeline,
     PersonalTask,
     QCRecord,
     Role,
+    SystemSetting,
     UserProfile,
     RANK_LEVEL_TWO,
     RANK_LEVEL_THREE,
 )
 from .services import ensure_initial_seed
+from .services_schema_seed import rescue_stuck_model_435_task_once
 from .services_routing import save_model_routing
 from .services_tasks import process_task_escalations
 
@@ -136,13 +141,14 @@ class TasksHubAndStageGateTests(APITestCase):
             auth_token='tok-tasks-assignee-2',
         )
 
-        # Manager with tasks_delegate + production permissions for testing stage gates
+        # Manager with tasks_delegate + tasks_require_approval + production permissions for testing stage gates
         self.manager_role = Role.objects.create(
             name='مدير توكيل وإنتاج',
             rank_level=RANK_LEVEL_TWO,
             permissions_json={
                 'tasks_delegate': True,
                 'tasks_delegated': True,
+                'tasks_require_approval': True,
                 'design_view': True,
                 'design_edit': True,
                 'cutting_view': True,
@@ -164,6 +170,26 @@ class TasksHubAndStageGateTests(APITestCase):
             role=self.manager_role,
             rank_level=RANK_LEVEL_TWO,
             auth_token='tok-tasks-manager',
+        )
+
+        # Regular delegator (has tasks_delegate + manage_permissions, but NOT tasks_require_approval)
+        self.regular_delegator_role = Role.objects.create(
+            name='مشرف توكيل عادي',
+            rank_level=RANK_LEVEL_TWO,
+            permissions_json={
+                'tasks_delegate': True,
+                'tasks_delegated': True,
+                'manage_permissions': True,
+                'sewing_view': True,
+                'sewing_edit': True,
+            },
+        )
+        self.regular_delegator_user = UserProfile.objects.create(
+            username='sup_tarek',
+            real_name='طارق المشرف',
+            role=self.regular_delegator_role,
+            rank_level=RANK_LEVEL_TWO,
+            auth_token='tok-tasks-regular-delegator',
         )
 
     def _client_for(self, user: UserProfile) -> APIClient:
@@ -215,7 +241,7 @@ class TasksHubAndStageGateTests(APITestCase):
         )
         self.assertEqual(res_forbid_create.status_code, status.HTTP_403_FORBIDDEN)
 
-        # Sudo has all 4 permissions and works cleanly across every endpoint
+        # Sudo has all 5 permissions and works cleanly across every endpoint
         c_sudo = self._client_for(self.sudo_user)
         res_sudo_sum = c_sudo.get('/api/tasks/summary/')
         self.assertEqual(res_sudo_sum.status_code, status.HTTP_200_OK)
@@ -226,6 +252,7 @@ class TasksHubAndStageGateTests(APITestCase):
                 'tasks_automated': True,
                 'tasks_delegated': True,
                 'tasks_delegate': True,
+                'tasks_require_approval': True,
             },
         )
         res_sudo_p = c_sudo.post('/api/tasks/personal/', {'title': 'مهمة سودو الخاصة'}, format='json')
@@ -785,3 +812,506 @@ class TasksHubAndStageGateTests(APITestCase):
         self.assertEqual(res3['escalated_count'], 0)
         deadline_task.refresh_from_db()
         self.assertIsNone(deadline_task.escalated_at)
+
+    # ------------------------------------------------------------------
+    # 7. Upper-Management Permission: tasks_require_approval RBAC
+    # ------------------------------------------------------------------
+    def test_tasks_require_approval_rbac_enforcement(self):
+        c_reg = self._client_for(self.regular_delegator_user)
+        c_mgr = self._client_for(self.manager_user)
+        c_sudo = self._client_for(self.sudo_user)
+
+        # Even manage_permissions + tasks_delegate does NOT auto-grant tasks_require_approval
+        res_sum_reg = c_reg.get('/api/tasks/summary/')
+        self.assertEqual(res_sum_reg.status_code, status.HTTP_200_OK)
+        self.assertTrue(res_sum_reg.data['permissions']['tasks_delegate'])
+        self.assertFalse(res_sum_reg.data['permissions']['tasks_require_approval'])
+
+        # POST with requires_manager_approval=True -> 403 Forbidden
+        res_forbid = c_reg.post(
+            '/api/tasks/delegated/',
+            {
+                'title': 'مهمة باعتماد غير مصرح',
+                'assignee_id': self.assignee_user.client_id,
+                'requires_manager_approval': True,
+            },
+            format='json',
+        )
+        self.assertEqual(res_forbid.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertIn('اشتراط اعتماد الموكِّل', res_forbid.data['detail'])
+
+        # Omitting requires_manager_approval defaults to False and succeeds (201)
+        res_default = c_reg.post(
+            '/api/tasks/delegated/',
+            {
+                'title': 'مهمة عادية بدون اعتماد',
+                'assignee_id': self.assignee_user.client_id,
+            },
+            format='json',
+        )
+        self.assertEqual(res_default.status_code, status.HTTP_201_CREATED)
+        self.assertFalse(res_default.data['requires_manager_approval'])
+        task_id = res_default.data['id']
+
+        # PATCH attempting to enable requires_manager_approval=True -> 403 Forbidden
+        res_patch_forbid = c_reg.patch(
+            f'/api/tasks/delegated/{task_id}/',
+            {'requires_manager_approval': True},
+            format='json',
+        )
+        self.assertEqual(res_patch_forbid.status_code, status.HTTP_403_FORBIDDEN)
+
+        # User with explicit tasks_require_approval succeeds (201)
+        res_mgr_ok = c_mgr.post(
+            '/api/tasks/delegated/',
+            {
+                'title': 'مهمة باعتماد مصرح للمدير',
+                'assignee_id': self.assignee_user.client_id,
+                'requires_manager_approval': True,
+            },
+            format='json',
+        )
+        self.assertEqual(res_mgr_ok.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(res_mgr_ok.data['requires_manager_approval'])
+
+        # Sudo succeeds (201)
+        res_sudo_ok = c_sudo.post(
+            '/api/tasks/delegated/',
+            {
+                'title': 'مهمة باعتماد من الإدارة العليا',
+                'assignee_id': self.assignee_user.client_id,
+                'requires_manager_approval': True,
+            },
+            format='json',
+        )
+        self.assertEqual(res_sudo_ok.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(res_sudo_ok.data['requires_manager_approval'])
+
+    # ------------------------------------------------------------------
+    # 8. Employee pending_approval vs Sudo Direct-Close Shortcut
+    # ------------------------------------------------------------------
+    def test_employee_pending_approval_blocking_and_sudo_direct_close_shortcut(self):
+        c_mgr = self._client_for(self.manager_user)
+        c_ass = self._client_for(self.assignee_user)
+        c_sudo = self._client_for(self.sudo_user)
+
+        model_a = ModelItem.objects.create(
+            model_code='SUDO-GATE-A',
+            status='في القص',
+            routing_mode='legacy',
+            total_cut_pieces=80,
+            cut_shirt_pieces=80,
+            garment_composition='single_piece',
+            garment_parts=['single'],
+            part_stages={'single': 'qc_after_print'},
+            accessories_ready_for_sewing=True,
+        )
+        model_b = ModelItem.objects.create(
+            model_code='SUDO-GATE-B',
+            status='في القص',
+            routing_mode='legacy',
+            total_cut_pieces=80,
+            cut_shirt_pieces=80,
+            garment_composition='single_piece',
+            garment_parts=['single'],
+            part_stages={'single': 'qc_after_print'},
+            accessories_ready_for_sewing=True,
+        )
+        sewing_payload = {
+            'workshop_name': 'ورشة الفتح',
+            'pieces_count': 40,
+            'expected_delivery_date': (timezone.localdate() + timedelta(days=3)).isoformat(),
+            'piece_type': 'single',
+        }
+
+        # Task A: manager creates blocking task with requires_manager_approval=True
+        res_ta = c_mgr.post(
+            '/api/tasks/delegated/',
+            {
+                'title': 'فحص مقاسات قبل المكن A',
+                'assignee_id': self.assignee_user.client_id,
+                'linked_model_id': model_a.client_id,
+                'blocks_model_progression': True,
+                'blocked_stage_code': 'sewing',
+                'requires_manager_approval': True,
+            },
+            format='json',
+        )
+        self.assertEqual(res_ta.status_code, status.HTTP_201_CREATED)
+        ta_id = res_ta.data['id']
+
+        # Employee completes -> pending_approval + completed_at set + attribution + STILL blocks model_a!
+        res_emp_comp = c_ass.post(
+            f'/api/tasks/delegated/{ta_id}/complete/',
+            {'completion_note': 'تم الفحص من الموظف'},
+            format='json',
+        )
+        self.assertEqual(res_emp_comp.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_emp_comp.data['status'], 'pending_approval')
+        self.assertIsNotNone(res_emp_comp.data['completed_at'])
+        self.assertEqual(res_emp_comp.data['closed_mode'], 'assignee')
+        self.assertEqual(res_emp_comp.data['closed_by_name'], self.assignee_user.real_name)
+        self.assertTrue(res_emp_comp.data['is_gate_active'])
+
+        res_blocked = c_mgr.post(f'/api/models/{model_a.client_id}/dispatch_to_sewing/', sewing_payload, format='json')
+        self.assertEqual(res_blocked.status_code, status.HTTP_409_CONFLICT)
+
+        # Delegator approves -> preserves employee attribution (closed_mode='assignee') & unblocks
+        res_app = c_mgr.post(f'/api/tasks/delegated/{ta_id}/approve/')
+        self.assertEqual(res_app.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_app.data['status'], 'completed')
+        self.assertEqual(res_app.data['closed_mode'], 'assignee')
+        self.assertEqual(res_app.data['closed_by_name'], self.assignee_user.real_name)
+        res_unblocked_a = c_mgr.post(f'/api/models/{model_a.client_id}/dispatch_to_sewing/', sewing_payload, format='json')
+        self.assertEqual(res_unblocked_a.status_code, status.HTTP_200_OK)
+
+        # Task B: manager creates blocking task with requires_manager_approval=True; SUDO calls complete/ directly!
+        res_tb = c_mgr.post(
+            '/api/tasks/delegated/',
+            {
+                'title': 'فحص عاجل قبل المكن B',
+                'assignee_id': self.assignee_user.client_id,
+                'linked_model_id': model_b.client_id,
+                'blocks_model_progression': True,
+                'blocked_stage_code': 'sewing',
+                'requires_manager_approval': True,
+            },
+            format='json',
+        )
+        self.assertEqual(res_tb.status_code, status.HTTP_201_CREATED)
+        tb_id = res_tb.data['id']
+
+        # Sudo calls complete/ -> bypasses pending_approval immediately -> completed + admin attribution + unblocked!
+        res_sudo_comp = c_sudo.post(
+            f'/api/tasks/delegated/{tb_id}/complete/',
+            {'completion_note': 'اعتماد وإغلاق مباشر من الإدارة العليا'},
+            format='json',
+        )
+        self.assertEqual(res_sudo_comp.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_sudo_comp.data['status'], 'completed')
+        self.assertEqual(res_sudo_comp.data['closed_mode'], 'admin')
+        self.assertEqual(res_sudo_comp.data['closed_by_key'], 'sudo')
+        self.assertEqual(res_sudo_comp.data['closed_by_name'], 'الإدارة العليا')
+        self.assertIsNotNone(res_sudo_comp.data['approved_at'])
+        self.assertFalse(res_sudo_comp.data['is_gate_active'])
+
+        # Sudo audit log recorded (include_sudo=True)
+        self.assertTrue(
+            AuditLog.objects.filter(section='قائمة المهام', target_name='فحص عاجل قبل المكن B').exists()
+        )
+
+        # Model B immediately unblocked!
+        res_unblocked_b = c_mgr.post(f'/api/models/{model_b.client_id}/dispatch_to_sewing/', sewing_payload, format='json')
+        self.assertEqual(res_unblocked_b.status_code, status.HTTP_200_OK)
+
+    # ------------------------------------------------------------------
+    # 9. Close-By-Delegator ("إغلاق من طرفي"), PATCH Unblock & DELETE Unblock
+    # ------------------------------------------------------------------
+    def test_close_by_delegator_and_patch_or_delete_unblocking(self):
+        c_mgr = self._client_for(self.manager_user)
+        c_ass = self._client_for(self.assignee_user)
+
+        def _make_sewing_model(code):
+            return ModelItem.objects.create(
+                model_code=code,
+                status='في القص',
+                routing_mode='legacy',
+                total_cut_pieces=60,
+                cut_shirt_pieces=60,
+                garment_composition='single_piece',
+                garment_parts=['single'],
+                part_stages={'single': 'qc_after_print'},
+                accessories_ready_for_sewing=True,
+            )
+
+        sewing_payload = {
+            'workshop_name': 'ورشة السلام',
+            'pieces_count': 30,
+            'expected_delivery_date': (timezone.localdate() + timedelta(days=2)).isoformat(),
+            'piece_type': 'single',
+        }
+
+        # 9A. close-by-delegator from open status
+        m1 = _make_sewing_model('CBD-MOD-1')
+        t1 = c_mgr.post(
+            '/api/tasks/delegated/',
+            {
+                'title': 'مهمة إغلاق من طرفي',
+                'assignee_id': self.assignee_user.client_id,
+                'linked_model_id': m1.client_id,
+                'blocks_model_progression': True,
+                'blocked_stage_code': 'sewing',
+                'requires_manager_approval': True,
+            },
+            format='json',
+        ).data['id']
+
+        # Assignee cannot call close-by-delegator -> 403
+        self.assertEqual(
+            c_ass.post(f'/api/tasks/delegated/{t1}/close-by-delegator/').status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Delegator closes directly -> completed + closed_mode='delegator' + ModelTimeline + unblocked!
+        res_cbd = c_mgr.post(
+            f'/api/tasks/delegated/{t1}/close-by-delegator/',
+            {'note': 'تمت المراجعة شخصياً'},
+            format='json',
+        )
+        self.assertEqual(res_cbd.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_cbd.data['status'], 'completed')
+        self.assertEqual(res_cbd.data['closed_mode'], 'delegator')
+        self.assertEqual(res_cbd.data['closed_by_name'], self.manager_user.real_name)
+        self.assertFalse(res_cbd.data['is_gate_active'])
+        self.assertTrue(
+            ModelTimeline.objects.filter(model=m1, title__icontains='إغلاق المهمة من طرف الموكِّل').exists()
+        )
+        self.assertEqual(
+            c_mgr.post(f'/api/models/{m1.client_id}/dispatch_to_sewing/', sewing_payload, format='json').status_code,
+            status.HTTP_200_OK,
+        )
+
+        # 9B. PATCH blocks_model_progression=False (even while pending_approval & stale blocked_stage_code sent!)
+        m2 = _make_sewing_model('PATCH-UNBLK-2')
+        t2 = c_mgr.post(
+            '/api/tasks/delegated/',
+            {
+                'title': 'مهمة فك إيقاف بالتعديل',
+                'assignee_id': self.assignee_user.client_id,
+                'linked_model_id': m2.client_id,
+                'blocks_model_progression': True,
+                'blocked_stage_code': 'sewing',
+                'requires_manager_approval': True,
+            },
+            format='json',
+        ).data['id']
+        c_ass.post(f'/api/tasks/delegated/{t2}/complete/', {'completion_note': 'تم'}, format='json')
+        self.assertEqual(
+            c_mgr.post(f'/api/models/{m2.client_id}/dispatch_to_sewing/', sewing_payload, format='json').status_code,
+            status.HTTP_409_CONFLICT,
+        )
+
+        res_patch_unblk = c_mgr.patch(
+            f'/api/tasks/delegated/{t2}/',
+            {'blocks_model_progression': False, 'blocked_stage_code': 'sewing'},
+            format='json',
+        )
+        self.assertEqual(res_patch_unblk.status_code, status.HTTP_200_OK)
+        self.assertFalse(res_patch_unblk.data['blocks_model_progression'])
+        self.assertEqual(res_patch_unblk.data['blocked_stage_code'], '')
+        self.assertIsNone(res_patch_unblk.data['blocked_routing_step_id'])
+        self.assertEqual(
+            c_mgr.post(f'/api/models/{m2.client_id}/dispatch_to_sewing/', sewing_payload, format='json').status_code,
+            status.HTTP_200_OK,
+        )
+
+        # 9C. DELETE task immediately unblocks & clears blocks_model_progression
+        m3 = _make_sewing_model('DEL-UNBLK-3')
+        t3 = c_mgr.post(
+            '/api/tasks/delegated/',
+            {
+                'title': 'مهمة فك إيقاف بالحذف',
+                'assignee_id': self.assignee_user.client_id,
+                'linked_model_id': m3.client_id,
+                'blocks_model_progression': True,
+                'blocked_stage_code': 'sewing',
+            },
+            format='json',
+        ).data['id']
+        self.assertEqual(
+            c_mgr.post(f'/api/models/{m3.client_id}/dispatch_to_sewing/', sewing_payload, format='json').status_code,
+            status.HTTP_409_CONFLICT,
+        )
+        res_del = c_mgr.delete(f'/api/tasks/delegated/{t3}/')
+        self.assertEqual(res_del.status_code, status.HTTP_200_OK)
+        self.assertFalse(res_del.data['task']['blocks_model_progression'])
+        self.assertEqual(res_del.data['task']['status'], 'cancelled')
+        self.assertEqual(
+            c_mgr.post(f'/api/models/{m3.client_id}/dispatch_to_sewing/', sewing_payload, format='json').status_code,
+            status.HTTP_200_OK,
+        )
+
+    # ------------------------------------------------------------------
+    # 10. Multi-Assignee Shared Task & Multi-Model Stage Blocking
+    # ------------------------------------------------------------------
+    def test_multi_assignee_and_multi_model_stage_blocking_and_unblocking(self):
+        c_mgr = self._client_for(self.manager_user)
+        c_emp1 = self._client_for(self.assignee_user)
+        c_emp2 = self._client_for(self.other_assignee)
+
+        model_x = ModelItem.objects.create(
+            model_code='MULTI-MOD-X',
+            status='في القص',
+            routing_mode='legacy',
+            total_cut_pieces=50,
+            cut_shirt_pieces=50,
+            garment_composition='single_piece',
+            garment_parts=['single'],
+            part_stages={'single': 'qc_after_print'},
+            accessories_ready_for_sewing=True,
+        )
+        model_y = ModelItem.objects.create(
+            model_code='MULTI-MOD-Y',
+            status='في القص',
+            routing_mode='legacy',
+            total_cut_pieces=50,
+            cut_shirt_pieces=50,
+            garment_composition='single_piece',
+            garment_parts=['single'],
+            part_stages={'single': 'qc_after_print'},
+            accessories_ready_for_sewing=True,
+        )
+
+        # Create 1 shared task assigned to [emp1, emp2] linked to [model_x, model_y] blocking 'sewing'
+        res_multi = c_mgr.post(
+            '/api/tasks/delegated/',
+            {
+                'title': 'تجهيز إكسسوارات مشتركة لموديلين',
+                'assignee_ids': [self.assignee_user.client_id, self.other_assignee.client_id],
+                'linked_model_ids': [model_x.client_id, model_y.client_id],
+                'blocks_model_progression': True,
+                'blocked_stage_code': 'sewing',
+                'requires_manager_approval': False,
+            },
+            format='json',
+        )
+        self.assertEqual(res_multi.status_code, status.HTTP_201_CREATED)
+        data = res_multi.data
+        mt_id = data['id']
+
+        self.assertEqual(len(data['assignee_ids']), 2)
+        self.assertEqual(len(data['assignees']), 2)
+        self.assertEqual(len(data['linked_model_ids']), 2)
+        self.assertEqual(len(data['linked_models']), 2)
+        self.assertEqual({m['model_code'] for m in data['linked_models']}, {'MULTI-MOD-X', 'MULTI-MOD-Y'})
+        self.assertIsNone(data['blocked_routing_step_id'])
+        self.assertEqual(DelegatedTaskAssignee.objects.filter(task_id=mt_id).count(), 2)
+        self.assertEqual(DelegatedTaskModelLink.objects.filter(task_id=mt_id).count(), 2)
+
+        # Both emp1 and emp2 see it in assigned_to_me (exact count=1, no join duplicates) & got notifications
+        for cli, emp in ((c_emp1, self.assignee_user), (c_emp2, self.other_assignee)):
+            res_list = cli.get('/api/tasks/delegated/?scope=assigned_to_me')
+            self.assertEqual(res_list.status_code, status.HTTP_200_OK)
+            self.assertEqual(res_list.data['counts']['assigned_to_me'], 1)
+            self.assertEqual([r['id'] for r in res_list.data['results']], [mt_id])
+            res_sum = cli.get('/api/tasks/summary/')
+            self.assertEqual(res_sum.data['delegated_assigned_open_count'], 1)
+            self.assertTrue(
+                AppNotification.objects.filter(user=emp, notification_key=f'task-assigned-{mt_id}').exists()
+            )
+
+        # Both model_x and model_y are blocked at sewing AND shown in /api/state/ active_stage_holds!
+        sewing_payload = {
+            'workshop_name': 'ورشة التوحيد',
+            'pieces_count': 25,
+            'expected_delivery_date': (timezone.localdate() + timedelta(days=3)).isoformat(),
+            'piece_type': 'single',
+        }
+        self.assertEqual(
+            c_mgr.post(f'/api/models/{model_x.client_id}/dispatch_to_sewing/', sewing_payload, format='json').status_code,
+            status.HTTP_409_CONFLICT,
+        )
+        self.assertEqual(
+            c_mgr.post(f'/api/models/{model_y.client_id}/dispatch_to_sewing/', sewing_payload, format='json').status_code,
+            status.HTTP_409_CONFLICT,
+        )
+
+        state_res = c_mgr.get('/api/state/')
+        self.assertEqual(state_res.status_code, status.HTTP_200_OK)
+        holds_by_code = {m['model_code']: m.get('active_stage_holds', []) for m in state_res.data['models']}
+        self.assertEqual(len(holds_by_code.get('MULTI-MOD-X', [])), 1)
+        self.assertEqual(len(holds_by_code.get('MULTI-MOD-Y', [])), 1)
+
+        # emp1 acknowledges, then emp2 completes -> shared task closes for everyone & unblocks BOTH models!
+        res_ack1 = c_emp1.post(f'/api/tasks/delegated/{mt_id}/acknowledge/')
+        self.assertEqual(res_ack1.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(res_ack1.data['acknowledged_by']), 1)
+
+        res_comp2 = c_emp2.post(
+            f'/api/tasks/delegated/{mt_id}/complete/',
+            {'completion_note': 'تم التجهيز من عمر نيابة عن الفريق'},
+            format='json',
+        )
+        self.assertEqual(res_comp2.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_comp2.data['status'], 'completed')
+        self.assertEqual(res_comp2.data['closed_mode'], 'assignee')
+        self.assertEqual(res_comp2.data['closed_by_name'], self.other_assignee.real_name)
+
+        self.assertEqual(
+            c_mgr.post(f'/api/models/{model_x.client_id}/dispatch_to_sewing/', sewing_payload, format='json').status_code,
+            status.HTTP_200_OK,
+        )
+        self.assertEqual(
+            c_mgr.post(f'/api/models/{model_y.client_id}/dispatch_to_sewing/', sewing_payload, format='json').status_code,
+            status.HTTP_200_OK,
+        )
+
+    # ------------------------------------------------------------------
+    # 11. Targeted One-Time Live Rescue for Stuck Model 435 Only
+    # ------------------------------------------------------------------
+    def test_targeted_one_time_rescue_for_model_435_only(self):
+        SystemSetting.objects.filter(key='rescue_stuck_model_435_task_v1').delete()
+
+        m435 = ModelItem.objects.create(model_code='435', status='في القص', routing_mode='legacy')
+        m436 = ModelItem.objects.create(model_code='436', status='في القص', routing_mode='legacy')
+
+        t435 = DelegatedTask.objects.create(
+            title='مهمة عالقة على 435',
+            created_by=self.manager_user,
+            created_by_key=self.manager_user.client_id,
+            created_by_name=self.manager_user.real_name,
+            assignee=self.assignee_user,
+            assignee_key=self.assignee_user.client_id,
+            assignee_name=self.assignee_user.real_name,
+            status='pending_approval',
+            requires_manager_approval=True,
+            linked_model=m435,
+            blocks_model_progression=True,
+            blocked_stage_code='sewing',
+        )
+        t436 = DelegatedTask.objects.create(
+            title='مهمة عادية بانتظار موافقة على 436',
+            created_by=self.manager_user,
+            created_by_key=self.manager_user.client_id,
+            created_by_name=self.manager_user.real_name,
+            assignee=self.assignee_user,
+            assignee_key=self.assignee_user.client_id,
+            assignee_name=self.assignee_user.real_name,
+            status='pending_approval',
+            requires_manager_approval=True,
+            linked_model=m436,
+            blocks_model_progression=True,
+            blocked_stage_code='sewing',
+        )
+
+        rescue_stuck_model_435_task_once()
+
+        t435.refresh_from_db()
+        t436.refresh_from_db()
+        self.assertEqual(t435.status, 'completed')
+        self.assertEqual(t435.closed_mode, 'admin')
+        self.assertEqual(t435.closed_by_name, 'الإدارة العليا')
+        self.assertIsNotNone(t435.approved_at)
+
+        # Model 436's pending_approval task must NOT be touched!
+        self.assertEqual(t436.status, 'pending_approval')
+        self.assertTrue(t436.is_gate_active)
+
+        # Future tasks on Model 435 must work normally (guard setting already exists)
+        t435_future = DelegatedTask.objects.create(
+            title='مهمة مستقبلية على 435',
+            created_by=self.manager_user,
+            created_by_key=self.manager_user.client_id,
+            created_by_name=self.manager_user.real_name,
+            assignee=self.assignee_user,
+            assignee_key=self.assignee_user.client_id,
+            assignee_name=self.assignee_user.real_name,
+            status='pending_approval',
+            requires_manager_approval=True,
+            linked_model=m435,
+            blocks_model_progression=True,
+            blocked_stage_code='sewing',
+        )
+        rescue_stuck_model_435_task_once()
+        t435_future.refresh_from_db()
+        self.assertEqual(t435_future.status, 'pending_approval')

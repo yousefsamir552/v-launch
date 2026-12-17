@@ -81,11 +81,17 @@ def _bump_scoped_cache_for_model(sender, instance, *, is_delete: bool = False):
         return
     if model_name == 'DelegatedTask':
         blocks_now = bool(getattr(instance, 'blocks_model_progression', False))
-        blocks_prev = False if is_delete else bool(getattr(instance, '_prev_blocks_model_progression', False))
-        if blocks_now or blocks_prev:
+        blocks_prev = bool(getattr(instance, '_prev_blocks_model_progression', False))
+        if is_delete or blocks_now or blocks_prev:
             bump_cache_version('state', 'tasks', 'notifications')
         else:
             bump_cache_version('tasks', 'notifications')
+        return
+    if model_name == 'DelegatedTaskModelLink':
+        bump_cache_version('state', 'tasks', 'notifications')
+        return
+    if model_name == 'DelegatedTaskAssignee':
+        bump_cache_version('tasks', 'notifications')
         return
     if model_name in _TASKS_AND_NOTIFICATIONS_MODELS:
         bump_cache_version('tasks', 'notifications')

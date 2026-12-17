@@ -712,17 +712,31 @@ class StateViewSet(viewsets.ViewSet):
 
             from .models_tasks import DelegatedTask, TASK_BLOCKING_STATUSES
             blocking_tasks_by_model = {}
+            seen_bt_pairs = set()
             for bt in (
                 DelegatedTask.objects.filter(
-                    linked_model__isnull=False,
+                    Q(linked_model__isnull=False) | Q(model_links__isnull=False),
                     blocks_model_progression=True,
                     gate_overridden_at__isnull=True,
                     status__in=TASK_BLOCKING_STATUSES,
                 )
                 .select_related('blocked_routing_step', 'blocked_routing_step__piece')
+                .prefetch_related('model_links')
+                .distinct()
                 .order_by('-created_at', '-id')
             ):
-                blocking_tasks_by_model.setdefault(bt.linked_model_id, []).append(bt)
+                linked_pks = []
+                if bt.linked_model_id:
+                    linked_pks.append(bt.linked_model_id)
+                for ml in bt.model_links.all():
+                    if ml.model_item_id and ml.model_item_id not in linked_pks:
+                        linked_pks.append(ml.model_item_id)
+                for m_pk in linked_pks:
+                    pair = (m_pk, bt.pk)
+                    if pair in seen_bt_pairs:
+                        continue
+                    seen_bt_pairs.add(pair)
+                    blocking_tasks_by_model.setdefault(m_pk, []).append(bt)
 
             models_ctx = {
                 **req_ctx,

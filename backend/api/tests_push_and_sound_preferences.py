@@ -56,6 +56,7 @@ class WebPushAndSoundPreferencesTests(TestCase):
                 'tasks_personal': True,
                 'tasks_delegated': True,
                 'tasks_delegate': True,
+                'tasks_require_approval': True,
                 'tasks_automated': True,
             },
         )

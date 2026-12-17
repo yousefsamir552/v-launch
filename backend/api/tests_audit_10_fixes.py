@@ -649,10 +649,12 @@ class CatalogDeleteGuardsAndPermissionsTests(TestCase):
         self.assertEqual(res_ok.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(SizeDef.objects.filter(pk=sz_free.pk).exists())
 
-    def test_canonical_permission_classes_and_86_matrix_integrity(self):
-        # 86 / 86 canonical keys exact count check (including accessory_cycle_count)
+    def test_canonical_permission_classes_and_87_matrix_integrity(self):
+        # 87 / 87 canonical keys exact count check (including tasks_require_approval)
         base_perms = Role().get_permissions_dict()
-        self.assertEqual(len(base_perms), 86)
+        self.assertEqual(len(base_perms), 87)
+        self.assertIn('tasks_require_approval', base_perms)
+        self.assertFalse(base_perms['tasks_require_approval'])
         self.assertNotIn('can_view_fabric_prices', base_perms)
         self.assertNotIn('can_view_accessory_prices', base_perms)
         self.assertNotIn('can_send_whatsapp', base_perms)

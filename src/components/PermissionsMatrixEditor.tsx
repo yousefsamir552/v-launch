@@ -650,6 +650,15 @@ export const PERMISSION_DOMAIN_GROUPS: PermissionDomainGroup[] = [
       },
       {
         kind: 'boolean',
+        permKey: 'tasks_require_approval',
+        label: 'اشتراط اعتماد الموكِّل قبل إغلاق المهام الموكلة',
+        description: 'تفعيل خيار إلزام اعتماد الموكِّل يدوياً قبل إغلاق المهمة وفك إيقاف الموديل (صلاحية عليا)',
+        keywords: 'اعتماد موكل موافقة مدير مهام اغلاق ادارة عليا حساس',
+        sensitive: true,
+        tone: 'rose'
+      },
+      {
+        kind: 'boolean',
         permKey: 'material_anomaly_alerts',
         label: 'استلام إشعارات وعرض رقابة الخامات',
         description: 'استلام تنبيهات الانحرافات الفورية وعرض سجل رقابة الخامات والفروقات',
@@ -860,6 +869,7 @@ const _EXHAUSTIVE_ROLE_PERMISSION_CHECK: Record<keyof RolePermissions, true> = {
   tasks_automated: true,
   tasks_delegated: true,
   tasks_delegate: true,
+  tasks_require_approval: true,
   material_anomaly_alerts: true,
   material_anomaly_resolve: true,
   confirm_accessories_ready: true,

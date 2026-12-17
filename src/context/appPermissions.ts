@@ -164,6 +164,7 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
         tasks_automated: true,
         tasks_delegated: true,
         tasks_delegate: true,
+        tasks_require_approval: true,
         material_anomaly_alerts: true,
         material_anomaly_resolve: true,
         confirm_accessories_ready: true,
@@ -499,6 +500,13 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
     );
   };
 
+  // صلاحية عليا لاشتراط اعتماد الموكِّل قبل إغلاق المهمة — مفعّلة افتراضياً للـ sudo فقط
+  const canRequireTaskApproval = (): boolean => {
+    if (!currentUser) return false;
+    if (currentUser.username?.toLowerCase() === 'sudo' || currentUser.is_sudo) return true;
+    return hasSpecificPermission('tasks_require_approval');
+  };
+
   const canAccessTasksHub = (): boolean =>
     canAccessTasksPersonal() ||
     canAccessTasksAutomated() ||
@@ -829,6 +837,7 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
     canAccessTasksAutomated,
     canAccessTasksDelegated,
     canDelegateTasks,
+    canRequireTaskApproval,
     canAccessTasksHub,
     canViewModelCostingProfitability,
     canViewMaterialAnomalies,

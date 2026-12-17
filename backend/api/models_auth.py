@@ -89,16 +89,18 @@ ACCOUNTING_PERM_KEYS = (
 # صلاحية مستقلة للوحة المتابعة الصباحية للإدارة (مفعّلة افتراضياً للـ sudo وقابلة للتخصيص من شاشة الأدوار).
 EXECUTIVE_DASHBOARD_PERM_KEY = 'executive_dashboard'
 
-# صلاحيات قائمة المهام الموحدة (4 صلاحيات دقيقة قابلة للتخصيص).
+# صلاحيات قائمة المهام الموحدة (5 صلاحيات دقيقة قابلة للتخصيص).
 TASKS_PERSONAL_PERM_KEY = 'tasks_personal'
 TASKS_AUTOMATED_PERM_KEY = 'tasks_automated'
 TASKS_DELEGATED_PERM_KEY = 'tasks_delegated'
 TASKS_DELEGATE_PERM_KEY = 'tasks_delegate'
+TASKS_REQUIRE_APPROVAL_PERM_KEY = 'tasks_require_approval'
 TASKS_PERM_KEYS = (
     TASKS_PERSONAL_PERM_KEY,
     TASKS_AUTOMATED_PERM_KEY,
     TASKS_DELEGATED_PERM_KEY,
     TASKS_DELEGATE_PERM_KEY,
+    TASKS_REQUIRE_APPROVAL_PERM_KEY,
 )
 
 # صلاحية عليا مستقلة لتقرير التكلفة والربحية للموديلات (مفعّلة افتراضياً لحساب sudo فقط).
@@ -505,6 +507,10 @@ class Role(models.Model):
         default=False,
         verbose_name="إجراء واعتماد الجرد الفعلي لمخزن الإكسسوارات",
     )
+    tasks_require_approval = models.BooleanField(
+        default=False,
+        verbose_name="اشتراط اعتماد الموكِّل قبل إغلاق المهام الموكلة",
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -601,11 +607,12 @@ class Role(models.Model):
             # Executive Morning Dashboard & High-Privilege Model Costing/Profitability Report
             'executive_dashboard': False,
             'view_model_costing_profitability': False,
-            # Unified Tasks Hub (قائمة المهام — 4 صلاحيات دقيقة)
+            # Unified Tasks Hub (قائمة المهام — 5 صلاحيات دقيقة)
             'tasks_personal': False,
             'tasks_automated': False,
             'tasks_delegated': False,
             'tasks_delegate': False,
+            'tasks_require_approval': bool(self.tasks_require_approval),
             # Material Anomaly & Tampering Monitor (رقابة الخامات والانحرافات)
             'material_anomaly_alerts': False,
             'material_anomaly_resolve': False,
@@ -655,6 +662,7 @@ class Role(models.Model):
         self.can_send_whatsapp = bool(merged.get('send_whatsapp_requests'))
         self.can_send_messages = bool(merged.get('send_internal_messages'))
         self.accessory_cycle_count = bool(merged.get('accessory_cycle_count'))
+        self.tasks_require_approval = bool(merged.get('tasks_require_approval'))
 
     def save(self, *args, **kwargs):
         if not self.client_id:

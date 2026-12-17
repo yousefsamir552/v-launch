@@ -197,11 +197,12 @@ export interface RolePermissions {
   executive_dashboard?: boolean;
   view_model_costing_profitability?: boolean;
 
-  // Unified Tasks Hub (قائمة المهام — 4 صلاحيات دقيقة)
+  // Unified Tasks Hub (قائمة المهام — 5 صلاحيات دقيقة)
   tasks_personal?: boolean;
   tasks_automated?: boolean;
   tasks_delegated?: boolean;
   tasks_delegate?: boolean;
+  tasks_require_approval?: boolean;
 
   // Material Anomaly & Tampering Monitor (رقابة الخامات والانحرافات)
   material_anomaly_alerts?: boolean;
@@ -4203,6 +4204,21 @@ export interface DelegatedTaskItem {
   assignee_id: string | null;
   assignee_key: string;
   assignee_name: string;
+  assignee_ids?: string[];
+  assignees?: Array<{
+    id: string;
+    key: string;
+    username: string;
+    real_name: string;
+    role: string;
+    avatar: string;
+    acknowledged_at?: string | null;
+  }>;
+  acknowledged_by?: Array<{
+    key: string;
+    name: string;
+    acknowledged_at: string;
+  }>;
   urgency_mode: TaskUrgencyMode;
   urgency_label: string;
   due_date: string | null;
@@ -4217,11 +4233,27 @@ export interface DelegatedTaskItem {
   approved_by_name: string;
   approved_at: string | null;
   rejection_note: string;
+  closed_by_key?: string;
+  closed_by_name?: string;
+  closed_mode?: 'assignee' | 'delegator' | 'admin' | '';
   linked_model_id: string | null;
   linked_model_pk: number | null;
   linked_model_code: string;
   linked_model_image: string;
+  linked_model_image_thumb?: string;
   linked_model_routing_mode: 'legacy' | 'custom';
+  linked_model_ids?: string[];
+  linked_models?: Array<{
+    id: string;
+    pk: number;
+    model_code: string;
+    model_type: string;
+    factory_name: string;
+    status: string;
+    image?: string;
+    image_thumb: string;
+    routing_mode?: 'legacy' | 'custom';
+  }>;
   blocks_model_progression: boolean;
   blocked_stage_code: string;
   blocked_stage_label: string;
@@ -4258,6 +4290,7 @@ export interface TasksSummaryResponse {
     tasks_automated: boolean;
     tasks_delegated: boolean;
     tasks_delegate: boolean;
+    tasks_require_approval?: boolean;
   };
   personal_open_count: number;
   delegated_assigned_open_count: number;

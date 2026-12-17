@@ -415,6 +415,7 @@ export interface AppContextType {
   canAccessTasksAutomated: () => boolean;
   canAccessTasksDelegated: () => boolean;
   canDelegateTasks: () => boolean;
+  canRequireTaskApproval: () => boolean;
   canAccessTasksHub: () => boolean;
   tasksOpenCount: number;
   tasksActionableCount: number;

@@ -472,6 +472,12 @@ export const ADMIN_AND_SETTINGS_PERMISSIONS_LIST: {
     badge: 'إدارة عليا'
   },
   {
+    key: 'tasks_require_approval',
+    label: 'اشتراط اعتماد الموكِّل قبل إغلاق المهام الموكلة',
+    description: 'صلاحية عليا تتيح للموكِّل إلزام مراجعة واعتماد المهمة يدوياً قبل إغلاقها وفك إيقاف الموديل — مفعّلة افتراضياً لحساب Sudo فقط',
+    badge: 'صلاحية عليا جداً'
+  },
+  {
     key: 'executive_dashboard',
     label: 'لوحة المتابعة الصباحية (توافقية — تمنح المهام التلقائية)',
     description: 'صلاحية متوافقة مع الإصدار السابق وتمنح الوصول التلقائي لتبويب المهام التلقائية داخل قائمة المهام',
@@ -704,6 +710,7 @@ export const DEFAULT_PERMISSIONS: RolePermissions = {
   tasks_automated: false,
   tasks_delegated: true,
   tasks_delegate: false,
+  tasks_require_approval: false,
   view_model_costing_profitability: false,
   material_anomaly_alerts: false,
   material_anomaly_resolve: false,
@@ -963,6 +970,7 @@ export const RoleManagementSection: React.FC = () => {
         next.tasks_automated = true;
         next.tasks_delegated = true;
         next.tasks_delegate = true;
+        next.tasks_require_approval = false;
         next.view_model_costing_profitability = false;
         next.material_anomaly_alerts = true;
         next.material_anomaly_resolve = false;

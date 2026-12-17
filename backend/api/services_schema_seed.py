@@ -176,6 +176,7 @@ def ensure_schema_columns():
                     'can_view_assembly_prices', 'can_edit_assembly_prices',
                     'can_purchase_requests',
                     'accessory_cycle_count',
+                    'tasks_require_approval',
                 ):
                     if price_col not in cols:
                         cursor.execute(f'ALTER TABLE api_role ADD COLUMN {price_col} boolean NOT NULL DEFAULT false;')
@@ -1075,6 +1076,7 @@ def ensure_schema_columns():
                         assignee_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
                         assignee_key varchar(120) NOT NULL DEFAULT '',
                         assignee_name varchar(150) NOT NULL DEFAULT '',
+                        assignees_meta {json_col_type} NOT NULL DEFAULT {json_list_default},
                         urgency_mode varchar(20) NOT NULL DEFAULT 'not_urgent',
                         due_date date NULL,
                         requires_ack boolean NOT NULL DEFAULT {bool_false},
@@ -1086,6 +1088,9 @@ def ensure_schema_columns():
                         approved_by_name varchar(150) NOT NULL DEFAULT '',
                         approved_at {dt_type} NULL,
                         rejection_note text NOT NULL DEFAULT '',
+                        closed_by_key varchar(100) NOT NULL DEFAULT '',
+                        closed_by_name varchar(150) NOT NULL DEFAULT '',
+                        closed_mode varchar(30) NOT NULL DEFAULT '',
                         linked_model_id {fk_type} NULL REFERENCES api_modelitem(id) ON DELETE SET NULL,
                         blocks_model_progression boolean NOT NULL DEFAULT {bool_false},
                         blocked_stage_code varchar(40) NOT NULL DEFAULT '',
@@ -1117,6 +1122,61 @@ def ensure_schema_columns():
                     'ON api_delegatedtask (linked_model_id, blocks_model_progression, status);'
                 )
                 table_names.append('api_delegatedtask')
+            else:
+                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_delegatedtask')]
+                if 'assignees_meta' not in cols:
+                    cursor.execute(
+                        f'ALTER TABLE api_delegatedtask ADD COLUMN assignees_meta {json_col_type} NOT NULL DEFAULT {json_list_default};'
+                    )
+                if 'closed_by_key' not in cols:
+                    cursor.execute("ALTER TABLE api_delegatedtask ADD COLUMN closed_by_key varchar(100) NOT NULL DEFAULT '';")
+                if 'closed_by_name' not in cols:
+                    cursor.execute("ALTER TABLE api_delegatedtask ADD COLUMN closed_by_name varchar(150) NOT NULL DEFAULT '';")
+                if 'closed_mode' not in cols:
+                    cursor.execute("ALTER TABLE api_delegatedtask ADD COLUMN closed_mode varchar(30) NOT NULL DEFAULT '';")
+
+            # 0069: تعدد الموظفين الموكل إليهم وتعدد الموديلات المرتبطة بالمهمة الموكلة
+            if 'api_delegatedtaskassignee' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_delegatedtaskassignee (
+                        id {pk_def},
+                        task_id {fk_type} NOT NULL REFERENCES api_delegatedtask(id) ON DELETE CASCADE,
+                        user_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                        user_key varchar(100) NOT NULL,
+                        user_name varchar(150) NOT NULL DEFAULT '',
+                        acknowledged_at {dt_type} NULL,
+                        UNIQUE (task_id, user_key)
+                    );
+                ''')
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_delegatedtaskassignee_user_key_idx '
+                    'ON api_delegatedtaskassignee (user_key);'
+                )
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_delegatedtaskassignee_task_id_idx '
+                    'ON api_delegatedtaskassignee (task_id);'
+                )
+                table_names.append('api_delegatedtaskassignee')
+
+            if 'api_delegatedtaskmodellink' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_delegatedtaskmodellink (
+                        id {pk_def},
+                        task_id {fk_type} NOT NULL REFERENCES api_delegatedtask(id) ON DELETE CASCADE,
+                        model_item_id {fk_type} NOT NULL REFERENCES api_modelitem(id) ON DELETE CASCADE,
+                        sort_order integer NOT NULL DEFAULT 0,
+                        UNIQUE (task_id, model_item_id)
+                    );
+                ''')
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_delegatedtaskmodellink_task_id_idx '
+                    'ON api_delegatedtaskmodellink (task_id);'
+                )
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_delegatedtaskmodellink_model_item_id_idx '
+                    'ON api_delegatedtaskmodellink (model_item_id);'
+                )
+                table_names.append('api_delegatedtaskmodellink')
 
             # إشعارات الدفع (Web Push VAPID) وتفضيلات الأصوات والإشعارات لكل مستخدم (بما في ذلك Sudo)
             if 'api_webpushconfig' not in table_names:
@@ -1606,6 +1666,126 @@ def backfill_issued_accessories_once():
     SystemSetting.objects.create(key='accessory_issue_backfill_v1', value={'seeded': True})
 
 
+def backfill_delegated_task_relations_once():
+    """ترحيل ذاتي آمن لمرة واحدة لمزامنة الموظفين والموديلات المرتبطة بالمهام الموكلة القائمة."""
+    if SystemSetting.objects.filter(key='delegated_task_relations_backfill_v1').exists():
+        return
+    try:
+        from .models_tasks import (
+            DelegatedTask,
+            DelegatedTaskAssignee,
+            DelegatedTaskModelLink,
+            task_user_key,
+        )
+        from .serializers import get_ext_id
+
+        tasks = list(
+            DelegatedTask.objects.select_related('assignee', 'assignee__role', 'linked_model')
+            .prefetch_related('task_assignees', 'model_links')
+        )
+        for task in tasks:
+            existing_keys = {ta.user_key for ta in task.task_assignees.all()}
+            key = (task.assignee_key or (task_user_key(task.assignee) if task.assignee_id else '')).strip()
+            if key and key not in existing_keys:
+                DelegatedTaskAssignee.objects.get_or_create(
+                    task=task,
+                    user_key=key,
+                    defaults={
+                        'user': task.assignee,
+                        'user_name': task.assignee_name or (task.assignee.real_name if task.assignee else ''),
+                        'acknowledged_at': task.acknowledged_at,
+                    },
+                )
+            if key and not task.assignees_meta:
+                u = task.assignee
+                meta_entry = {
+                    'id': get_ext_id(u) if u is not None else key,
+                    'key': key,
+                    'username': u.username if u is not None else '',
+                    'real_name': task.assignee_name or (u.real_name if u is not None else ''),
+                    'role': (u.role_title or (u.role.name if u.role else '')) if u is not None else '',
+                    'avatar': (u.avatar or '') if u is not None else '',
+                }
+                DelegatedTask.objects.filter(pk=task.pk).update(assignees_meta=[meta_entry])
+
+            if task.linked_model_id:
+                existing_model_ids = {ml.model_item_id for ml in task.model_links.all()}
+                if task.linked_model_id not in existing_model_ids:
+                    DelegatedTaskModelLink.objects.get_or_create(
+                        task=task,
+                        model_item_id=task.linked_model_id,
+                        defaults={'sort_order': 0},
+                    )
+    except Exception:
+        logger.warning('backfill_delegated_task_relations_once failed; will retry', exc_info=True)
+        return
+    SystemSetting.objects.get_or_create(
+        key='delegated_task_relations_backfill_v1',
+        defaults={'value': {'done': True}},
+    )
+
+
+def rescue_stuck_model_435_task_once():
+    """إنقاذ لمرة واحدة لمهام إيقاف الموديل 435 العالقة على الإنتاج دون المساس بأي مهام أخرى."""
+    if SystemSetting.objects.filter(key='rescue_stuck_model_435_task_v1').exists():
+        return
+    rescued_ids = []
+    try:
+        from django.db.models import Q
+        from .cache_version import bump_cache_version
+        from .models_tasks import (
+            DelegatedTask,
+            TASK_CLOSED_MODE_ADMIN,
+            TASK_STATUS_CANCELLED,
+            TASK_STATUS_COMPLETED,
+        )
+
+        model_435_ids = list(
+            ModelItem.objects.filter(model_code='435').values_list('id', flat=True)
+        )
+        if model_435_ids:
+            now = timezone.now()
+            stuck_tasks = list(
+                DelegatedTask.objects.filter(
+                    Q(linked_model_id__in=model_435_ids)
+                    | Q(model_links__model_item_id__in=model_435_ids),
+                    blocks_model_progression=True,
+                )
+                .exclude(status__in=(TASK_STATUS_COMPLETED, TASK_STATUS_CANCELLED))
+                .distinct()
+            )
+            for task in stuck_tasks:
+                task.status = TASK_STATUS_COMPLETED
+                task.completed_at = task.completed_at or now
+                task.approved_at = now
+                task.approved_by_name = task.approved_by_name or 'الإدارة العليا'
+                task.closed_mode = TASK_CLOSED_MODE_ADMIN
+                task.closed_by_key = 'user-sudo'
+                task.closed_by_name = 'الإدارة العليا'
+                task.save(
+                    update_fields=[
+                        'status',
+                        'completed_at',
+                        'approved_at',
+                        'approved_by_name',
+                        'closed_mode',
+                        'closed_by_key',
+                        'closed_by_name',
+                        'updated_at',
+                    ]
+                )
+                rescued_ids.append(task.pk)
+            if rescued_ids:
+                bump_cache_version('state', 'tasks', 'notifications')
+    except Exception:
+        logger.warning('rescue_stuck_model_435_task_once failed; will retry', exc_info=True)
+        return
+    SystemSetting.objects.get_or_create(
+        key='rescue_stuck_model_435_task_v1',
+        defaults={'value': {'done': True, 'rescued_ids': rescued_ids}},
+    )
+
+
 def ensure_initial_seed():
     """
     Ensures the Sudo emergency superuser account, GlobalSettings, and initial roles/catalog exist.
@@ -1618,6 +1798,10 @@ def ensure_initial_seed():
     GlobalSettings.get_solo()
     # ترحيل لمرة واحدة لإكسسوارات الموديلات القديمة التي صُرفت قبل إضافة حقل is_issued.
     backfill_issued_accessories_once()
+    # ترحيل لمرة واحدة لمزامنة علاقات تعدد الموظفين وتعدد الموديلات بالمهام الموكلة.
+    backfill_delegated_task_relations_once()
+    # إنقاذ مستهدف لمرة واحدة للموديل 435 العالق على الإنتاج.
+    rescue_stuck_model_435_task_once()
 
     # 1. Always ensure Sudo role & Sudo emergency account exist so admin is never locked out
     sudo_role = Role.objects.filter(client_id='role-1').first() or Role.objects.filter(name='مدير عام المصنع').first()

@@ -8,6 +8,7 @@ from .models_auth import UserProfile
 from .models_production import AppNotification, ModelItem, ModelRoutingPiece, ModelRoutingStep
 from .models_tasks import (
     DelegatedTask,
+    DelegatedTaskModelLink,
     PersonalTask,
     TASK_BLOCKING_STATUSES,
     TASK_STATUS_IN_PROGRESS,
@@ -98,8 +99,12 @@ def serialize_blocking_task(task: DelegatedTask) -> dict:
         'due_date': task.due_date.isoformat() if task.due_date else None,
         'assignee_key': task.assignee_key or '',
         'assignee_name': task.assignee_name or '',
+        'assignees': list(task.assignees_meta or []),
         'created_by_key': task.created_by_key or '',
         'created_by_name': task.created_by_name or '',
+        'closed_by_key': task.closed_by_key or '',
+        'closed_by_name': task.closed_by_name or '',
+        'closed_mode': task.closed_mode or '',
         'requires_manager_approval': bool(task.requires_manager_approval),
         'blocked_stage_code': stage_code,
         'blocked_stage_label': stage_gate_label(stage_code),
@@ -147,9 +152,10 @@ def get_active_blocking_tasks(
         return []
     model_pk = model_item.pk if isinstance(model_item, ModelItem) else int(model_item)
 
+    linked_task_ids = DelegatedTaskModelLink.objects.filter(model_item_id=model_pk).values('task_id')
     qs = (
         DelegatedTask.objects.filter(
-            linked_model_id=model_pk,
+            Q(linked_model_id=model_pk) | Q(pk__in=linked_task_ids),
             blocks_model_progression=True,
             gate_overridden_at__isnull=True,
             status__in=TASK_BLOCKING_STATUSES,
@@ -173,7 +179,7 @@ def get_active_blocking_tasks(
         cond = Q(blocked_routing_step_id=routing_step_id)
         if step_aliases:
             cond |= Q(blocked_routing_step__isnull=True, blocked_stage_code__in=tuple(step_aliases))
-        return list(qs.filter(cond))
+        return list(qs.filter(cond).distinct())
 
     # إذا لم تُمرّر routing_step_id صراحة ولكن لدينا piece أو group لموديل Dynamic Routing:
     if (routing_piece_id is not None or routing_group_id is not None) and aliases:
@@ -193,12 +199,12 @@ def get_active_blocking_tasks(
             cond = Q(blocked_routing_step__isnull=True, blocked_stage_code__in=aliases)
             if step_ids:
                 cond |= Q(blocked_routing_step_id__in=step_ids)
-            return list(qs.filter(cond))
+            return list(qs.filter(cond).distinct())
 
     # الوضع التقليدي (Legacy) أو المراحل الشاملة للموديل بالكامل (التشطيب/المكواة/التعبئة/الدست):
     if aliases:
         cond = Q(blocked_stage_code__in=aliases) | Q(blocked_routing_step__stage_key__in=aliases)
-        return list(qs.filter(cond))
+        return list(qs.filter(cond).distinct())
 
     return list(qs)
 

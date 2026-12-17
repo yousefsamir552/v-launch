@@ -19,6 +19,7 @@ from .models import (
     TASKS_AUTOMATED_PERM_KEY,
     TASKS_DELEGATED_PERM_KEY,
     TASKS_DELEGATE_PERM_KEY,
+    TASKS_REQUIRE_APPROVAL_PERM_KEY,
     TASKS_PERM_KEYS,
     MATERIAL_ANOMALY_ALERTS_PERM_KEY,
     MATERIAL_ANOMALY_RESOLVE_PERM_KEY,
@@ -90,6 +91,17 @@ def can_delegate_tasks(profile) -> bool:
         return True
     has_perm = getattr(profile, 'has_perm', None)
     return bool(callable(has_perm) and has_perm(TASKS_DELEGATE_PERM_KEY))
+
+
+def can_require_task_approval(profile) -> bool:
+    """صلاحية عليا لاشتراط اعتماد الموكِّل قبل إغلاق المهام الموكلة — مفعّلة افتراضياً للـ sudo فقط."""
+    profile = _unwrap_profile(profile)
+    if profile is None:
+        return False
+    if getattr(profile, 'is_sudo', False) or str(getattr(profile, 'username', '') or '').lower() == 'sudo':
+        return True
+    has_perm = getattr(profile, 'has_perm', None)
+    return bool(callable(has_perm) and has_perm(TASKS_REQUIRE_APPROVAL_PERM_KEY))
 
 
 def can_access_delegated_tasks_tab(profile) -> bool:
@@ -248,6 +260,18 @@ class CanDelegateTasks(permissions.BasePermission):
             return False
         request.user_profile = profile
         return can_delegate_tasks(profile)
+
+
+class CanRequireTaskApproval(permissions.BasePermission):
+    """يتحقق من الصلاحية العليا لاشتراط اعتماد الموكِّل قبل إغلاق المهام الموكلة (tasks_require_approval)."""
+    message = 'ليس لديك صلاحية اشتراط اعتماد الموكِّل قبل إغلاق المهمة (مخصصة للإدارة العليا).'
+
+    def has_permission(self, request, view):
+        profile = resolve_profile_from_request(request)
+        if profile is None:
+            return False
+        request.user_profile = profile
+        return can_require_task_approval(profile)
 
 
 class CanAccessAnyTasks(permissions.BasePermission):

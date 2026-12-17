@@ -17,11 +17,16 @@ from rest_framework.views import APIView
 
 from .audit_utils import log_action
 from .models_auth import UserProfile
-from .models_production import ModelItem, ModelRoutingStep
+from .models_production import ModelItem, ModelRoutingStep, ModelTimeline
 from .models_tasks import (
     DelegatedTask,
+    DelegatedTaskAssignee,
+    DelegatedTaskModelLink,
     PersonalTask,
     TASK_BLOCKING_STATUSES,
+    TASK_CLOSED_MODE_ADMIN,
+    TASK_CLOSED_MODE_ASSIGNEE,
+    TASK_CLOSED_MODE_DELEGATOR,
     TASK_MAX_VOICE_DURATION_SECONDS,
     TASK_STATUS_CANCELLED,
     TASK_STATUS_COMPLETED,
@@ -45,6 +50,7 @@ from .permissions import (
     can_access_tasks_delegated,
     can_access_tasks_personal,
     can_delegate_tasks,
+    can_require_task_approval,
 )
 from .serializers import get_ext_id, resolve_by_id
 from .services import ensure_initial_seed, ensure_schema_columns
@@ -60,6 +66,7 @@ from .services_tasks import (
 from .cache_version import (
     attach_etag,
     build_etag,
+    bump_cache_version,
     etag_matches,
     get_cache_version,
     not_modified_response,
@@ -136,8 +143,149 @@ def _serialize_personal_task(task: PersonalTask) -> dict:
     }
 
 
+def _build_assignee_meta(user_obj: UserProfile) -> dict:
+    return {
+        'id': get_ext_id(user_obj),
+        'key': task_user_key(user_obj),
+        'username': user_obj.username or '',
+        'real_name': safe_actor_name(user_obj, fallback=user_obj.username),
+        'role': user_obj.role_title or (user_obj.role.name if user_obj.role_id and user_obj.role else ''),
+        'avatar': user_obj.avatar or '',
+    }
+
+
+def _collect_task_assignees(task: DelegatedTask):
+    """Returns (assignee_ids, assignees_list, acknowledged_by_list) without N+1 queries."""
+    prefetched = getattr(task, '_prefetched_objects_cache', None) or {}
+    if 'task_assignees' in prefetched:
+        rows = list(prefetched['task_assignees'])
+    else:
+        rows = list(task.task_assignees.select_related('user', 'user__role').all())
+
+    ack_by_key = {}
+    acknowledged_by = []
+    for row in rows:
+        ack_iso = row.acknowledged_at.isoformat() if row.acknowledged_at else None
+        if row.user_key:
+            ack_by_key[row.user_key] = ack_iso
+        if ack_iso:
+            acknowledged_by.append({
+                'key': row.user_key,
+                'name': row.user_name or (safe_actor_name(row.user) if row.user_id and row.user else row.user_key),
+                'acknowledged_at': ack_iso,
+            })
+
+    meta_by_key = {}
+    ordered_meta = []
+    if isinstance(task.assignees_meta, list) and task.assignees_meta:
+        for item in task.assignees_meta:
+            if not isinstance(item, dict):
+                continue
+            k = str(item.get('key') or '').strip()
+            if not k or k in meta_by_key:
+                continue
+            entry = {
+                'id': str(item.get('id') or k),
+                'key': k,
+                'username': str(item.get('username') or ''),
+                'real_name': str(item.get('real_name') or ''),
+                'role': str(item.get('role') or ''),
+                'avatar': str(item.get('avatar') or ''),
+                'acknowledged_at': ack_by_key.get(k),
+            }
+            meta_by_key[k] = entry
+            ordered_meta.append(entry)
+
+    # Merge any rows present in DelegatedTaskAssignee not yet in assignees_meta
+    for row in rows:
+        k = str(row.user_key or '').strip()
+        if not k or k in meta_by_key:
+            continue
+        u = row.user
+        entry = {
+            'id': get_ext_id(u) if u is not None else k,
+            'key': k,
+            'username': u.username if u is not None else '',
+            'real_name': row.user_name or (safe_actor_name(u, fallback=u.username) if u is not None else k),
+            'role': (u.role_title or (u.role.name if u.role_id and u.role else '')) if u is not None else '',
+            'avatar': (u.avatar or '') if u is not None else '',
+            'acknowledged_at': ack_by_key.get(k),
+        }
+        meta_by_key[k] = entry
+        ordered_meta.append(entry)
+
+    # Legacy fallback when task was created directly in DB without junction rows
+    if not ordered_meta and (task.assignee_key or task.assignee_id):
+        u = getattr(task, 'assignee', None)
+        k = (task.assignee_key or (task_user_key(u) if u is not None else '')).strip()
+        if k:
+            ack_iso = task.acknowledged_at.isoformat() if task.acknowledged_at else None
+            entry = {
+                'id': get_ext_id(u) if u is not None else k,
+                'key': k,
+                'username': u.username if u is not None else '',
+                'real_name': task.assignee_name or (safe_actor_name(u, fallback=u.username) if u is not None else k),
+                'role': (u.role_title or (u.role.name if u.role_id and u.role else '')) if u is not None else '',
+                'avatar': (u.avatar or '') if u is not None else '',
+                'acknowledged_at': ack_iso,
+            }
+            ordered_meta.append(entry)
+            if ack_iso and not acknowledged_by:
+                acknowledged_by.append({
+                    'key': k,
+                    'name': entry['real_name'],
+                    'acknowledged_at': ack_iso,
+                })
+
+    assignee_ids = [a['id'] for a in ordered_meta if a.get('id')]
+    return assignee_ids, ordered_meta, acknowledged_by
+
+
+def _collect_task_linked_models(task: DelegatedTask):
+    """Returns (linked_model_ids, linked_models_list, model_objects) without N+1 queries."""
+    prefetched = getattr(task, '_prefetched_objects_cache', None) or {}
+    if 'model_links' in prefetched:
+        links = list(prefetched['model_links'])
+    else:
+        links = list(task.model_links.select_related('model_item', 'model_item__factory').all())
+
+    seen_pks = set()
+    model_objs = []
+    for lnk in links:
+        m = getattr(lnk, 'model_item', None)
+        if m is not None and not getattr(m, 'is_deleted', False) and m.pk not in seen_pks:
+            seen_pks.add(m.pk)
+            model_objs.append(m)
+
+    primary = getattr(task, 'linked_model', None)
+    if primary is not None and not getattr(primary, 'is_deleted', False) and primary.pk not in seen_pks:
+        seen_pks.add(primary.pk)
+        model_objs.insert(0, primary)
+
+    serialized_models = []
+    for m in model_objs:
+        factory_obj = getattr(m, 'factory', None)
+        clean_img = clean_public_image_url(m.image)
+        serialized_models.append({
+            'id': get_ext_id(m),
+            'pk': m.pk,
+            'model_code': m.model_code or '',
+            'model_type': m.model_type or '',
+            'factory_name': factory_obj.name if factory_obj is not None else '',
+            'status': m.status or '',
+            'image': clean_img,
+            'image_thumb': thumb_url_for_image_url(clean_img),
+            'routing_mode': m.routing_mode or 'legacy',
+        })
+    linked_model_ids = [item['id'] for item in serialized_models]
+    return linked_model_ids, serialized_models, model_objs
+
+
 def _serialize_delegated_task(task: DelegatedTask) -> dict:
-    model = getattr(task, 'linked_model', None)
+    linked_model_ids, linked_models, model_objs = _collect_task_linked_models(task)
+    assignee_ids, assignees, acknowledged_by = _collect_task_assignees(task)
+
+    model = getattr(task, 'linked_model', None) or (model_objs[0] if model_objs else None)
     step = getattr(task, 'blocked_routing_step', None)
     piece = getattr(step, 'piece', None) if step is not None else None
 
@@ -166,9 +314,12 @@ def _serialize_delegated_task(task: DelegatedTask) -> dict:
         'created_by_id': get_ext_id(task.created_by) if task.created_by_id else None,
         'created_by_key': task.created_by_key or '',
         'created_by_name': task.created_by_name or '',
-        'assignee_id': get_ext_id(task.assignee) if task.assignee_id else None,
+        'assignee_id': get_ext_id(task.assignee) if task.assignee_id else (assignee_ids[0] if assignee_ids else None),
         'assignee_key': task.assignee_key or '',
         'assignee_name': task.assignee_name or '',
+        'assignee_ids': assignee_ids,
+        'assignees': assignees,
+        'acknowledged_by': acknowledged_by,
         'urgency_mode': task.urgency_mode,
         'urgency_label': TASK_URGENCY_LABELS.get(task.urgency_mode, task.urgency_mode),
         'due_date': task.due_date.isoformat() if task.due_date else None,
@@ -183,12 +334,17 @@ def _serialize_delegated_task(task: DelegatedTask) -> dict:
         'approved_by_name': task.approved_by_name or '',
         'approved_at': task.approved_at.isoformat() if task.approved_at else None,
         'rejection_note': task.rejection_note or '',
+        'closed_by_key': task.closed_by_key or '',
+        'closed_by_name': task.closed_by_name or '',
+        'closed_mode': task.closed_mode or '',
         'linked_model_id': get_ext_id(model) if model is not None else None,
         'linked_model_pk': model.pk if model is not None else None,
         'linked_model_code': model.model_code if model is not None else '',
         'linked_model_image': clean_public_image_url(model.image) if model is not None else '',
         'linked_model_image_thumb': thumb_url_for_image_url(model.image) if model is not None else '',
         'linked_model_routing_mode': (model.routing_mode or 'legacy') if model is not None else 'legacy',
+        'linked_model_ids': linked_model_ids,
+        'linked_models': linked_models,
         'blocks_model_progression': bool(task.blocks_model_progression),
         'blocked_stage_code': stage_code,
         'blocked_stage_label': stage_label,
@@ -210,16 +366,45 @@ def _serialize_delegated_task(task: DelegatedTask) -> dict:
     }
 
 
-def _is_task_creator_or_sudo(profile, task: DelegatedTask) -> bool:
+def _assigned_to_user_q(profile, my_key: str) -> Q:
+    """فلتر غير مُضاعِف للصفوف (بدون JOIN) لكل المهام الموكلة للمستخدم (فردية أو مشتركة)."""
+    assigned_pks = DelegatedTaskAssignee.objects.filter(
+        Q(user_key=my_key) | Q(user_id=profile.pk)
+    ).values('task_id')
+    return Q(assignee_key=my_key) | Q(assignee_id=profile.pk) | Q(pk__in=assigned_pks)
+
+
+def _linked_to_model_q(model_obj) -> Q:
+    """فلتر غير مُضاعِف للصفوف (بدون JOIN) لكل المهام المرتبطة بالموديل (منفرد أو متعدد)."""
+    linked_pks = DelegatedTaskModelLink.objects.filter(
+        model_item=model_obj
+    ).values('task_id')
+    return Q(linked_model=model_obj) | Q(pk__in=linked_pks)
+
+
+def _has_manage_permissions(profile) -> bool:
     if profile is None:
         return False
-    if is_sudo_profile(profile):
-        return True
+    has_perm = getattr(profile, 'has_perm', None)
+    return bool(callable(has_perm) and has_perm('manage_permissions'))
+
+
+def _is_task_creator(profile, task: DelegatedTask) -> bool:
+    if profile is None:
+        return False
     my_key = task_user_key(profile)
     return bool(
         (task.created_by_key and task.created_by_key == my_key)
         or (task.created_by_id and task.created_by_id == profile.pk)
     )
+
+
+def _is_task_creator_or_sudo(profile, task: DelegatedTask) -> bool:
+    if profile is None:
+        return False
+    if is_sudo_profile(profile) or _has_manage_permissions(profile):
+        return True
+    return _is_task_creator(profile, task)
 
 
 def _is_task_assignee_or_sudo(profile, task: DelegatedTask) -> bool:
@@ -228,10 +413,79 @@ def _is_task_assignee_or_sudo(profile, task: DelegatedTask) -> bool:
     if is_sudo_profile(profile):
         return True
     my_key = task_user_key(profile)
-    return bool(
-        (task.assignee_key and task.assignee_key == my_key)
-        or (task.assignee_id and task.assignee_id == profile.pk)
+    if (task.assignee_key and task.assignee_key == my_key) or (
+        task.assignee_id and task.assignee_id == profile.pk
+    ):
+        return True
+    prefetched = getattr(task, '_prefetched_objects_cache', None) or {}
+    if 'task_assignees' in prefetched:
+        return any(
+            (ta.user_key and ta.user_key == my_key)
+            or (ta.user_id and ta.user_id == profile.pk)
+            for ta in prefetched['task_assignees']
+        )
+    return task.task_assignees.filter(
+        Q(user_key=my_key) | Q(user_id=profile.pk)
+    ).exists()
+
+
+def _notify_task_assignees(
+    task: DelegatedTask,
+    *,
+    actor_key: str,
+    notification_key: str,
+    title: str,
+    message: str,
+    urgency: str = 'today',
+    target_name: str = '',
+    expected_date=None,
+    require_interaction: bool = False,
+):
+    """يرسل إشعار AppNotification و Web Push لكل موظف موكل إليه المهمة (باستثناء المنفذ)."""
+    targets = []
+    seen_keys = set()
+    prefetched = getattr(task, '_prefetched_objects_cache', None) or {}
+    rows = (
+        list(prefetched['task_assignees'])
+        if 'task_assignees' in prefetched
+        else list(task.task_assignees.select_related('user').all())
     )
+    for row in rows:
+        k = (row.user_key or (task_user_key(row.user) if row.user_id and row.user else '')).strip()
+        if k and k not in seen_keys:
+            seen_keys.add(k)
+            targets.append((row.user, k))
+    if not targets and (task.assignee_key or task.assignee_id):
+        k = (task.assignee_key or (task_user_key(task.assignee) if task.assignee_id and task.assignee else '')).strip()
+        if k:
+            targets.append((task.assignee, k))
+
+    for user_obj, user_key in targets:
+        if user_key == actor_key:
+            continue
+        create_task_notification(
+            user_obj,
+            user_key,
+            notification_key=notification_key,
+            title=title,
+            message=message,
+            urgency=urgency,
+            model_item=task.linked_model,
+            target_name=target_name,
+            expected_date=expected_date,
+        )
+        try:
+            send_push_to_owner(
+                user_key,
+                title=title,
+                body=message,
+                url='/?tab=tasks',
+                tag=notification_key,
+                category='task',
+                require_interaction=require_interaction,
+            )
+        except Exception:
+            pass
 
 
 class TasksSummaryView(APIView):
@@ -251,6 +505,7 @@ class TasksSummaryView(APIView):
         has_automated = can_access_tasks_automated(profile)
         has_delegated = can_access_tasks_delegated(profile)
         has_delegate = can_delegate_tasks(profile)
+        has_require_approval = can_require_task_approval(profile)
 
         fired_personal_reminders = []
         if has_personal:
@@ -262,13 +517,14 @@ class TasksSummaryView(APIView):
 
         # Conditional GET (ETag / 304 Not Modified) when no new personal reminder just fired.
         summary_etag = build_etag(
-            'tasks-summary-v3',
+            'tasks-summary-v4',
             profile.pk if profile else 0,
             profile.role_id if profile else 0,
             int(has_personal),
             int(has_automated),
             int(has_delegated),
             int(has_delegate),
+            int(has_require_approval),
             int(is_sudo_profile(profile)),
             get_cache_version('tasks', ttl_seconds=20),
             get_cache_version('state', ttl_seconds=20),
@@ -289,9 +545,9 @@ class TasksSummaryView(APIView):
         pending_approval_count = 0
         if has_delegated or has_delegate:
             open_statuses = (TASK_STATUS_OPEN, TASK_STATUS_IN_PROGRESS)
-            assigned_q = Q(assignee_key=my_key) | Q(assignee_id=profile.pk)
+            assigned_q = _assigned_to_user_q(profile, my_key)
             if has_delegate:
-                if is_sudo_profile(profile):
+                if is_sudo_profile(profile) or _has_manage_permissions(profile):
                     agg = DelegatedTask.objects.aggregate(
                         assigned_open=Count('id', filter=assigned_q & Q(status__in=open_statuses)),
                         delegated_by_me_open=Count('id', filter=Q(status__in=TASK_BLOCKING_STATUSES)),
@@ -334,6 +590,7 @@ class TasksSummaryView(APIView):
                 'tasks_automated': has_automated,
                 'tasks_delegated': has_delegated,
                 'tasks_delegate': has_delegate,
+                'tasks_require_approval': has_require_approval,
             },
             'personal_open_count': personal_open,
             'delegated_assigned_open_count': assigned_open,
@@ -512,6 +769,7 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
     - POST   /api/tasks/delegated/<id>/acknowledge/
     - POST   /api/tasks/delegated/<id>/complete/
     - POST   /api/tasks/delegated/<id>/approve/
+    - POST   /api/tasks/delegated/<id>/close-by-delegator/
     - POST   /api/tasks/delegated/<id>/reject/
     - POST   /api/tasks/delegated/<id>/override-gate/
     """
@@ -519,28 +777,40 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
     permission_classes = [CanAccessDelegatedTasks]
 
     def _base_qs(self):
-        return DelegatedTask.objects.select_related(
-            'created_by',
-            'assignee',
-            'linked_model',
-            'blocked_routing_step',
-            'blocked_routing_step__piece',
-            'gate_overridden_by',
+        return (
+            DelegatedTask.objects.select_related(
+                'created_by',
+                'assignee',
+                'assignee__role',
+                'linked_model',
+                'linked_model__factory',
+                'blocked_routing_step',
+                'blocked_routing_step__piece',
+                'gate_overridden_by',
+            )
+            .prefetch_related(
+                'task_assignees',
+                'task_assignees__user',
+                'task_assignees__user__role',
+                'model_links',
+                'model_links__model_item',
+                'model_links__model_item__factory',
+            )
         )
 
     def _visible_qs(self, profile):
         qs = self._base_qs()
-        if is_sudo_profile(profile):
+        if is_sudo_profile(profile) or _has_manage_permissions(profile):
             return qs
         my_key = task_user_key(profile)
+        assigned_q = _assigned_to_user_q(profile, my_key)
         if can_delegate_tasks(profile):
             return qs.filter(
                 Q(created_by_key=my_key)
                 | Q(created_by_id=profile.pk)
-                | Q(assignee_key=my_key)
-                | Q(assignee_id=profile.pk)
+                | assigned_q
             )
-        return qs.filter(Q(assignee_key=my_key) | Q(assignee_id=profile.pk))
+        return qs.filter(assigned_q)
 
     def _get_visible_task(self, request, pk):
         profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
@@ -553,8 +823,44 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
             raise Http404
         return task
 
+    def _sync_task_assignees(self, task: DelegatedTask, resolved_assignees: list):
+        existing_ack = {
+            row.user_key: row.acknowledged_at
+            for row in DelegatedTaskAssignee.objects.filter(task=task)
+        }
+        desired_keys = []
+        for u in resolved_assignees:
+            ukey = task_user_key(u)
+            desired_keys.append(ukey)
+            DelegatedTaskAssignee.objects.update_or_create(
+                task=task,
+                user_key=ukey,
+                defaults={
+                    'user': u,
+                    'user_name': safe_actor_name(u, fallback=u.username),
+                    'acknowledged_at': existing_ack.get(ukey),
+                },
+            )
+        DelegatedTaskAssignee.objects.filter(task=task).exclude(user_key__in=desired_keys).delete()
+
+    def _sync_task_model_links(self, task: DelegatedTask, resolved_models: list):
+        desired_pks = [m.pk for m in resolved_models]
+        if desired_pks:
+            DelegatedTaskModelLink.objects.filter(task=task).exclude(model_item_id__in=desired_pks).delete()
+        else:
+            DelegatedTaskModelLink.objects.filter(task=task).delete()
+        for idx, m in enumerate(resolved_models):
+            DelegatedTaskModelLink.objects.update_or_create(
+                task=task,
+                model_item=m,
+                defaults={'sort_order': idx},
+            )
+
     def _validate_and_apply_fields(self, data: dict, task: DelegatedTask, *, is_create: bool):
-        """يتحقق من الحقول ويطبقها على DelegatedTask. يرفع ValueError برسالة عربية عند الخطأ."""
+        """
+        يتحقق من الحقول ويطبقها على DelegatedTask. يرفع ValueError برسالة عربية عند الخطأ.
+        يرجع tuple: (resolved_assignees_or_None, resolved_models_or_None) لمزامنة الجداول الوسيطة بعد الحفظ.
+        """
         if is_create or 'title' in data:
             title = str(data.get('title') or '').strip()
             if not title:
@@ -564,20 +870,53 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
         if is_create or 'description' in data:
             task.description = str(data.get('description') or '').strip()
 
-        if is_create or 'assignee_id' in data or 'assignee' in data or 'assignee_key' in data:
-            raw_assignee = (
-                data.get('assignee_id')
-                if 'assignee_id' in data
-                else (data.get('assignee') if 'assignee' in data else data.get('assignee_key'))
-            )
-            assignee_obj = _resolve_assignee(raw_assignee)
-            if assignee_obj is None:
+        resolved_assignees = None
+        if (
+            is_create
+            or 'assignee_ids' in data
+            or 'assignee_id' in data
+            or 'assignee' in data
+            or 'assignee_key' in data
+        ):
+            raw_list = None
+            if 'assignee_ids' in data and data.get('assignee_ids') is not None:
+                raw_ids = data.get('assignee_ids')
+                if isinstance(raw_ids, (list, tuple)):
+                    raw_list = list(raw_ids)
+                elif raw_ids != '':
+                    raw_list = [raw_ids]
+                else:
+                    raw_list = []
+            else:
+                raw_single = (
+                    data.get('assignee_id')
+                    if 'assignee_id' in data
+                    else (data.get('assignee') if 'assignee' in data else data.get('assignee_key'))
+                )
+                raw_list = [] if raw_single in (None, '') else [raw_single]
+
+            if not raw_list:
                 raise ValueError('يرجى اختيار الموظف المستهدف للمهمة.')
-            if not assignee_obj.is_active:
-                raise ValueError('حساب الموظف المحدد غير نشط حالياً.')
-            task.assignee = assignee_obj
-            task.assignee_key = task_user_key(assignee_obj)
-            task.assignee_name = safe_actor_name(assignee_obj, fallback=assignee_obj.username)
+
+            resolved_assignees = []
+            seen_keys = set()
+            for raw_item in raw_list:
+                u = _resolve_assignee(raw_item)
+                if u is None:
+                    raise ValueError('يرجى اختيار الموظف المستهدف للمهمة.')
+                if not u.is_active:
+                    raise ValueError(f'حساب الموظف ({u.real_name or u.username}) غير نشط حالياً.')
+                ukey = task_user_key(u)
+                if ukey not in seen_keys:
+                    seen_keys.add(ukey)
+                    resolved_assignees.append(u)
+
+            first = resolved_assignees[0]
+            names = [safe_actor_name(u, fallback=u.username) for u in resolved_assignees]
+            task.assignee = first
+            task.assignee_key = task_user_key(first)
+            task.assignee_name = '، '.join(names)[:150]
+            task.assignees_meta = [_build_assignee_meta(u) for u in resolved_assignees]
 
         old_urgency = task.urgency_mode
         old_due_date = task.due_date
@@ -617,27 +956,58 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
                 data.get('requires_manager_approval'), default=False
             )
 
-        # ربط الموديل وبوابة توقيف المرحلة
-        if is_create or 'linked_model_id' in data or 'linked_model' in data:
-            raw_model = (
-                data.get('linked_model_id')
-                if 'linked_model_id' in data
-                else data.get('linked_model')
-            )
-            if raw_model in (None, ''):
+        # ربط الموديلات (موديل واحد أو متعدد) وبوابة توقيف المرحلة
+        resolved_models = None
+        if is_create or 'linked_model_ids' in data or 'linked_model_id' in data or 'linked_model' in data:
+            if 'linked_model_ids' in data and data.get('linked_model_ids') is not None:
+                raw_mids = data.get('linked_model_ids')
+                if isinstance(raw_mids, (list, tuple)):
+                    raw_model_list = [x for x in raw_mids if x not in (None, '')]
+                elif raw_mids != '':
+                    raw_model_list = [raw_mids]
+                else:
+                    raw_model_list = []
+            else:
+                raw_model = (
+                    data.get('linked_model_id')
+                    if 'linked_model_id' in data
+                    else data.get('linked_model')
+                )
+                raw_model_list = [] if raw_model in (None, '') else [raw_model]
+
+            resolved_models = []
+            seen_mpks = set()
+            for raw_m in raw_model_list:
+                model_obj = resolve_by_id(ModelItem, raw_m)
+                if model_obj is None or model_obj.is_deleted:
+                    raise ValueError('الموديل المحدد غير موجود.')
+                if model_obj.pk not in seen_mpks:
+                    seen_mpks.add(model_obj.pk)
+                    resolved_models.append(model_obj)
+
+            if not resolved_models:
                 task.linked_model = None
                 task.blocks_model_progression = False
                 task.blocked_stage_code = ''
                 task.blocked_routing_step = None
             else:
-                model_obj = resolve_by_id(ModelItem, raw_model)
-                if model_obj is None or model_obj.is_deleted:
-                    raise ValueError('الموديل المحدد غير موجود.')
-                task.linked_model = model_obj
+                old_primary_id = task.linked_model_id
+                task.linked_model = resolved_models[0]
+                if len(resolved_models) > 1:
+                    # عند ربط أكثر من موديل: الإيقاف يكون على مستوى المرحلة العامة فقط.
+                    task.blocked_routing_step = None
+                elif old_primary_id and old_primary_id != resolved_models[0].pk:
+                    task.blocked_routing_step = None
+
+        # تحديد القائمة الفعلية للموديلات المرتبطة (سواء حُدّثت الآن أو قائمة مسبقاً)
+        if resolved_models is not None:
+            effective_models = resolved_models
+        else:
+            _, _, effective_models = _collect_task_linked_models(task) if task.pk else ([], [], [task.linked_model] if task.linked_model else [])
 
         if is_create or 'blocks_model_progression' in data:
             blocks = parse_bool_flag(data.get('blocks_model_progression'), default=False)
-            if blocks and task.linked_model is None:
+            if blocks and not effective_models:
                 raise ValueError('لا يمكن تفعيل إيقاف الموديل دون ربط المهمة بموديل أولاً.')
             task.blocks_model_progression = blocks
             if not blocks:
@@ -645,7 +1015,9 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
                 task.blocked_routing_step = None
 
         if task.blocks_model_progression:
-            if is_create or 'blocked_routing_step_id' in data or 'blocked_routing_step' in data:
+            if len(effective_models) > 1:
+                task.blocked_routing_step = None
+            elif is_create or 'blocked_routing_step_id' in data or 'blocked_routing_step' in data:
                 raw_step = (
                     data.get('blocked_routing_step_id')
                     if 'blocked_routing_step_id' in data
@@ -660,7 +1032,7 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
                         raise ValueError('معرف خطوة خط السير غير صالح.')
                     step_obj = (
                         ModelRoutingStep.objects.select_related('piece')
-                        .filter(pk=step_pk, piece__model_item=task.linked_model)
+                        .filter(pk=step_pk, piece__model_item=effective_models[0])
                         .first()
                     )
                     if step_obj is None:
@@ -716,6 +1088,8 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
                     )
                 task.audio_duration_sec = dur_int
 
+        return resolved_assignees, resolved_models
+
     def list(self, request):
         ensure_initial_seed()
         profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
@@ -730,16 +1104,17 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
         if model_filter:
             m = resolve_by_id(ModelItem, model_filter)
             if m:
-                qs = qs.filter(linked_model=m)
+                qs = qs.filter(_linked_to_model_q(m))
             else:
                 qs = qs.none()
 
         is_sudo = is_sudo_profile(profile)
+        is_admin = is_sudo or _has_manage_permissions(profile)
         can_del = can_delegate_tasks(profile)
 
-        assigned_q = Q(assignee_key=my_key) | Q(assignee_id=profile.pk)
+        assigned_q = _assigned_to_user_q(profile, my_key)
         assigned_base = qs.filter(assigned_q)
-        if is_sudo:
+        if is_admin:
             delegated_by_me_q = Q()
             delegated_by_me_base = qs
         elif can_del:
@@ -802,6 +1177,12 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
             )
 
         data = request.data if isinstance(request.data, dict) else {}
+        if parse_bool_flag(data.get('requires_manager_approval'), default=False) and not can_require_task_approval(profile):
+            return Response(
+                {'detail': 'ليس لديك صلاحية اشتراط اعتماد الموكِّل قبل إغلاق المهمة (مخصصة للإدارة العليا).'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         actor_profile = safe_actor_profile(request)
         actor_name = safe_actor_name(profile)
         actor_key = task_user_key(profile)
@@ -813,16 +1194,30 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
             status=TASK_STATUS_OPEN,
         )
         try:
-            self._validate_and_apply_fields(data, task, is_create=True)
-            task.save()
+            with transaction.atomic():
+                resolved_assignees, resolved_models = self._validate_and_apply_fields(data, task, is_create=True)
+                task.save()
+                if resolved_assignees is not None:
+                    self._sync_task_assignees(task, resolved_assignees)
+                if resolved_models is not None:
+                    self._sync_task_model_links(task, resolved_models)
         except (ValueError, ValidationError) as exc:
             msg = ' — '.join(exc.messages) if hasattr(exc, 'messages') else str(exc)
             return Response({'detail': msg}, status=status.HTTP_400_BAD_REQUEST)
 
         task = self._base_qs().get(pk=task.pk)
+        if task.blocks_model_progression:
+            bump_cache_version('state', 'tasks', 'notifications')
+        else:
+            bump_cache_version('tasks', 'notifications')
+
         gate_note = ''
         if task.is_gate_active:
-            gate_note = f' | إيقاف الموديل ({task.linked_model.model_code}) عند مرحلة [{stage_gate_label(task.blocked_stage_code)}]'
+            _, linked_models_list, _ = _collect_task_linked_models(task)
+            codes_str = '، '.join(m['model_code'] for m in linked_models_list if m.get('model_code'))
+            if not codes_str and task.linked_model:
+                codes_str = task.linked_model.model_code
+            gate_note = f' | إيقاف الموديل ({codes_str}) عند مرحلة [{stage_gate_label(task.blocked_stage_code)}]'
 
         log_action(
             request,
@@ -831,33 +1226,21 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
             target_name=task.title,
             details=f'توكيل مهمة جديدة ({task.title}) إلى [{task.assignee_name}] — الأولوية: {TASK_URGENCY_LABELS.get(task.urgency_mode, task.urgency_mode)}{gate_note}',
             user=profile,
+            include_sudo=True,
         )
 
-        # إشعار داخلي للموظف الموكل إليه
-        if task.assignee_key != actor_key:
-            create_task_notification(
-                task.assignee,
-                task.assignee_key,
-                notification_key=f'task-assigned-{task.pk}',
-                title=f'📋 مهمة جديدة موكلة لك: {task.title}',
-                message=f'قام [{actor_name}] بتوكيل مهمة لك: [{task.title}]{gate_note}',
-                urgency='overdue' if task.urgency_mode == TASK_URGENCY_URGENT else 'today',
-                model_item=task.linked_model,
-                target_name=actor_name,
-                expected_date=task.due_date,
-            )
-            try:
-                send_push_to_owner(
-                    task.assignee_key,
-                    title=f'📋 مهمة جديدة موكلة لك: {task.title}',
-                    body=f'قام [{actor_name}] بتوكيل مهمة لك: [{task.title}]{gate_note}',
-                    url='/?tab=tasks',
-                    tag=f'task-assigned-{task.pk}',
-                    category='task',
-                    require_interaction=(task.urgency_mode == TASK_URGENCY_URGENT),
-                )
-            except Exception:
-                pass
+        # إشعار داخلي + Web Push لكل الموظفين الموكل إليهم
+        _notify_task_assignees(
+            task,
+            actor_key=actor_key,
+            notification_key=f'task-assigned-{task.pk}',
+            title=f'📋 مهمة جديدة موكلة لك: {task.title}',
+            message=f'قام [{actor_name}] بتوكيل مهمة لك: [{task.title}]{gate_note}',
+            urgency='overdue' if task.urgency_mode == TASK_URGENCY_URGENT else 'today',
+            target_name=actor_name,
+            expected_date=task.due_date,
+            require_interaction=(task.urgency_mode == TASK_URGENCY_URGENT),
+        )
 
         return Response(_serialize_delegated_task(task), status=status.HTTP_201_CREATED)
 
@@ -869,7 +1252,7 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
 
     def _update_delegated(self, request, pk):
         profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
-        if not can_delegate_tasks(profile):
+        if not (can_delegate_tasks(profile) or is_sudo_profile(profile) or _has_manage_permissions(profile)):
             return Response(
                 {'detail': 'ليس لديك صلاحية تعديل المهام الموكلة.'},
                 status=status.HTTP_403_FORBIDDEN,
@@ -887,6 +1270,14 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
             )
 
         data = request.data if isinstance(request.data, dict) else {}
+        if 'requires_manager_approval' in data:
+            want_approval = parse_bool_flag(data.get('requires_manager_approval'), default=False)
+            if want_approval and not task.requires_manager_approval and not can_require_task_approval(profile):
+                return Response(
+                    {'detail': 'ليس لديك صلاحية اشتراط اعتماد الموكِّل قبل إغلاق المهمة (مخصصة للإدارة العليا).'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
         before = {
             'title': task.title,
             'urgency_mode': task.urgency_mode,
@@ -895,13 +1286,20 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
             'requires_manager_approval': task.requires_manager_approval,
         }
         try:
-            self._validate_and_apply_fields(data, task, is_create=False)
-            task.save()
+            with transaction.atomic():
+                locked = DelegatedTask.objects.select_for_update(of=('self',)).get(pk=task.pk)
+                resolved_assignees, resolved_models = self._validate_and_apply_fields(data, locked, is_create=False)
+                locked.save()
+                if resolved_assignees is not None:
+                    self._sync_task_assignees(locked, resolved_assignees)
+                if resolved_models is not None:
+                    self._sync_task_model_links(locked, resolved_models)
         except (ValueError, ValidationError) as exc:
             msg = ' — '.join(exc.messages) if hasattr(exc, 'messages') else str(exc)
             return Response({'detail': msg}, status=status.HTTP_400_BAD_REQUEST)
 
         task = self._base_qs().get(pk=task.pk)
+        bump_cache_version('state', 'tasks', 'notifications')
         after = {
             'title': task.title,
             'urgency_mode': task.urgency_mode,
@@ -934,12 +1332,13 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
             details=f'تعديل المهمة الموكلة ({task.title}) — الموظف: {task.assignee_name}',
             changes=changes,
             user=profile,
+            include_sudo=True,
         )
         return Response(_serialize_delegated_task(task))
 
     def destroy(self, request, pk=None):
         profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
-        if not can_delegate_tasks(profile):
+        if not (can_delegate_tasks(profile) or is_sudo_profile(profile) or _has_manage_permissions(profile)):
             return Response(
                 {'detail': 'ليس لديك صلاحية حذف أو إلغاء المهام الموكلة.'},
                 status=status.HTTP_403_FORBIDDEN,
@@ -951,8 +1350,14 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
         title = task.title
-        task.status = TASK_STATUS_CANCELLED
-        task.save(update_fields=['status', 'updated_at'])
+        with transaction.atomic():
+            locked = DelegatedTask.objects.select_for_update(of=('self',)).get(pk=task.pk)
+            locked.status = TASK_STATUS_CANCELLED
+            locked.blocks_model_progression = False
+            locked.save(update_fields=['status', 'blocks_model_progression', 'updated_at'])
+
+        task = self._base_qs().get(pk=task.pk)
+        bump_cache_version('state', 'tasks', 'notifications')
         log_action(
             request,
             section='قائمة المهام',
@@ -960,6 +1365,7 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
             target_name=title,
             details=f'إلغاء المهمة الموكلة ({title}) وفك أي إيقاف مرتبط بها',
             user=profile,
+            include_sudo=True,
         )
         return Response({'ok': True, 'task': _serialize_delegated_task(task)})
 
@@ -979,15 +1385,23 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
             )
 
         now = timezone.now()
+        my_key = task_user_key(profile)
         with transaction.atomic():
-            locked = DelegatedTask.objects.select_for_update().get(pk=task.pk)
+            locked = DelegatedTask.objects.select_for_update(of=('self',)).get(pk=task.pk)
             if locked.acknowledged_at is None:
                 locked.acknowledged_at = now
             if locked.status == TASK_STATUS_OPEN:
                 locked.status = TASK_STATUS_IN_PROGRESS
             locked.save(update_fields=['acknowledged_at', 'status', 'updated_at'])
+            if my_key:
+                DelegatedTaskAssignee.objects.filter(
+                    task=locked,
+                    user_key=my_key,
+                    acknowledged_at__isnull=True,
+                ).update(acknowledged_at=now)
 
         task = self._base_qs().get(pk=task.pk)
+        bump_cache_version('tasks', 'notifications')
         log_action(
             request,
             section='قائمة المهام',
@@ -995,6 +1409,7 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
             target_name=task.title,
             details=f'تأكيد استلام وبدء تنفيذ المهمة ({task.title}) بواسطة [{safe_actor_name(profile)}]',
             user=profile,
+            include_sudo=True,
         )
         return Response(_serialize_delegated_task(task))
 
@@ -1002,6 +1417,7 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
     def complete(self, request, pk=None):
         profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
         task = self._get_visible_task(request, pk)
+        is_sudo = is_sudo_profile(profile)
         if not _is_task_assignee_or_sudo(profile, task):
             return Response(
                 {'detail': 'إتمام المهمة مسموح فقط للموظف الموكلة إليه المهمة.'},
@@ -1012,7 +1428,7 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
                 {'detail': 'هذه المهمة مغلقة بالفعل.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        if task.status == TASK_STATUS_PENDING_APPROVAL:
+        if task.status == TASK_STATUS_PENDING_APPROVAL and not is_sudo:
             return Response(
                 {'detail': 'تم تسليم المهمة بالفعل وهي بانتظار موافقة المدير.'},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -1022,20 +1438,47 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
         completion_note = str(data.get('completion_note') or data.get('note') or '').strip()
         now = timezone.now()
         actor_name = safe_actor_name(profile)
+        actor_key = task_user_key(profile)
 
         with transaction.atomic():
-            locked = DelegatedTask.objects.select_for_update().get(pk=task.pk)
+            locked = DelegatedTask.objects.select_for_update(of=('self',)).get(pk=task.pk)
             old_status = locked.status
             if locked.acknowledged_at is None:
                 locked.acknowledged_at = now
-            locked.completion_note = completion_note
+            if actor_key:
+                DelegatedTaskAssignee.objects.filter(
+                    task=locked,
+                    user_key=actor_key,
+                    acknowledged_at__isnull=True,
+                ).update(acknowledged_at=now)
+
             locked.rejection_note = ''
-            if locked.requires_manager_approval:
-                locked.status = TASK_STATUS_PENDING_APPROVAL
-                locked.completed_at = None
-            else:
+            if is_sudo:
+                # اختصار الإدارة العليا (Sudo): إغلاق فوري مباشر وتجاوز pending_approval وفك جميع الإيقافات
+                if completion_note:
+                    locked.completion_note = (
+                        f'{locked.completion_note}\n{completion_note}'
+                        if locked.completion_note
+                        else completion_note
+                    )
                 locked.status = TASK_STATUS_COMPLETED
+                locked.completed_at = locked.completed_at or now
+                locked.approved_at = now
+                locked.approved_by_name = 'الإدارة العليا'
+                locked.closed_mode = TASK_CLOSED_MODE_ADMIN
+                locked.closed_by_key = 'sudo'
+                locked.closed_by_name = 'الإدارة العليا'
+            else:
+                locked.completion_note = completion_note
+                locked.closed_by_key = actor_key
+                locked.closed_by_name = actor_name
+                locked.closed_mode = TASK_CLOSED_MODE_ASSIGNEE
                 locked.completed_at = now
+                if locked.requires_manager_approval:
+                    locked.status = TASK_STATUS_PENDING_APPROVAL
+                else:
+                    locked.status = TASK_STATUS_COMPLETED
+
             locked.save(
                 update_fields=[
                     'acknowledged_at',
@@ -1043,11 +1486,17 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
                     'rejection_note',
                     'status',
                     'completed_at',
+                    'approved_at',
+                    'approved_by_name',
+                    'closed_mode',
+                    'closed_by_key',
+                    'closed_by_name',
                     'updated_at',
                 ]
             )
 
         task = self._base_qs().get(pk=task.pk)
+        bump_cache_version('state', 'tasks', 'notifications')
         log_action(
             request,
             section='قائمة المهام',
@@ -1056,7 +1505,7 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
             details=(
                 f'تسليم المهمة ({task.title}) بانتظار موافقة المدير بواسطة [{actor_name}]'
                 if task.status == TASK_STATUS_PENDING_APPROVAL
-                else f'إتمام وإغلاق المهمة ({task.title}) بواسطة [{actor_name}]'
+                else f'إتمام وإغلاق المهمة ({task.title}) بواسطة [{"الإدارة العليا" if is_sudo else actor_name}]'
             ) + (f' — ملاحظة: {completion_note}' if completion_note else ''),
             changes=[{
                 'field': 'status',
@@ -1065,9 +1514,9 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
                 'new': TASK_STATUS_LABELS.get(task.status, task.status),
             }],
             user=profile,
+            include_sudo=True,
         )
 
-        actor_key = task_user_key(profile)
         if task.status == TASK_STATUS_PENDING_APPROVAL:
             create_task_notification(
                 task.created_by,
@@ -1093,11 +1542,12 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
                 except Exception:
                     pass
         elif task.created_by_key and task.created_by_key != actor_key:
+            closer_lbl = 'الإدارة العليا' if is_sudo else actor_name
             try:
                 send_push_to_owner(
                     task.created_by_key,
                     title=f'✅ تم إتمام المهمة: {task.title}',
-                    body=f'أنهى [{actor_name}] تنفيذ المهمة [{task.title}].',
+                    body=f'أنهى [{closer_lbl}] تنفيذ المهمة [{task.title}].',
                     url='/?tab=tasks',
                     tag=f'task-completed-{task.pk}',
                     category='task',
@@ -1111,7 +1561,8 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
     @action(detail=True, methods=['post'], url_path='approve')
     def approve(self, request, pk=None):
         profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
-        if not can_delegate_tasks(profile):
+        is_sudo = is_sudo_profile(profile)
+        if not (can_delegate_tasks(profile) or is_sudo or _has_manage_permissions(profile)):
             return Response(
                 {'detail': 'ليس لديك صلاحية اعتماد المهام الموكلة.'},
                 status=status.HTTP_403_FORBIDDEN,
@@ -1122,7 +1573,12 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
                 {'detail': 'الاعتماد مسموح فقط لموكِّل المهمة أو مدير النظام.'},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        if task.status != TASK_STATUS_PENDING_APPROVAL:
+        if task.status in (TASK_STATUS_COMPLETED, TASK_STATUS_CANCELLED):
+            return Response(
+                {'detail': 'هذه المهمة مغلقة بالفعل.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if task.status != TASK_STATUS_PENDING_APPROVAL and not is_sudo:
             return Response(
                 {'detail': 'لا يمكن اعتماد مهمة ليست في حالة «بانتظار موافقة المدير».'},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -1130,13 +1586,25 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
 
         now = timezone.now()
         actor_name = safe_actor_name(profile)
+        actor_key = task_user_key(profile)
         with transaction.atomic():
-            locked = DelegatedTask.objects.select_for_update().get(pk=task.pk)
+            locked = DelegatedTask.objects.select_for_update(of=('self',)).get(pk=task.pk)
+            old_status = locked.status
             locked.status = TASK_STATUS_COMPLETED
-            locked.approved_by_name = actor_name
+            locked.approved_by_name = 'الإدارة العليا' if is_sudo else actor_name
             locked.approved_at = now
-            locked.completed_at = now
+            locked.completed_at = locked.completed_at or now
             locked.rejection_note = ''
+            if old_status == TASK_STATUS_PENDING_APPROVAL:
+                # الحفاظ على نسبة التنفيذ للموظف الذي أتمّ المهمة
+                locked.closed_mode = locked.closed_mode or TASK_CLOSED_MODE_ASSIGNEE
+                locked.closed_by_key = locked.closed_by_key or locked.assignee_key
+                locked.closed_by_name = locked.closed_by_name or locked.assignee_name
+            else:
+                # اعتماد وإغلاق مباشر من الإدارة العليا (Sudo)
+                locked.closed_mode = TASK_CLOSED_MODE_ADMIN
+                locked.closed_by_key = 'sudo'
+                locked.closed_by_name = 'الإدارة العليا'
             locked.save(
                 update_fields=[
                     'status',
@@ -1144,56 +1612,167 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
                     'approved_at',
                     'completed_at',
                     'rejection_note',
+                    'closed_mode',
+                    'closed_by_key',
+                    'closed_by_name',
                     'updated_at',
                 ]
             )
 
         task = self._base_qs().get(pk=task.pk)
+        bump_cache_version('state', 'tasks', 'notifications')
         log_action(
             request,
             section='قائمة المهام',
             action_type='status_change',
             target_name=task.title,
-            details=f'موافقة وإغلاق المهمة ({task.title}) وفك إيقاف الموديل بواسطة [{actor_name}]',
+            details=f'موافقة وإغلاق المهمة ({task.title}) وفك إيقاف الموديل بواسطة [{task.approved_by_name}]',
             changes=[{
                 'field': 'status',
                 'label': 'حالة المهمة',
-                'old': TASK_STATUS_LABELS[TASK_STATUS_PENDING_APPROVAL],
+                'old': TASK_STATUS_LABELS.get(old_status, old_status),
                 'new': TASK_STATUS_LABELS[TASK_STATUS_COMPLETED],
             }],
             user=profile,
+            include_sudo=True,
         )
 
-        create_task_notification(
-            task.assignee,
-            task.assignee_key,
+        _notify_task_assignees(
+            task,
+            actor_key=actor_key,
             notification_key=f'task-approved-{task.pk}',
             title=f'✅ تمت الموافقة على المهمة: {task.title}',
-            message=f'وافق [{actor_name}] على إتمام وإغلاق المهمة [{task.title}].',
+            message=f'وافق [{task.approved_by_name}] على إتمام وإغلاق المهمة [{task.title}].',
             urgency='today',
-            model_item=task.linked_model,
-            target_name=actor_name,
+            target_name=task.approved_by_name,
+            require_interaction=False,
         )
-        if task.assignee_key and task.assignee_key != task_user_key(profile):
-            try:
-                send_push_to_owner(
-                    task.assignee_key,
-                    title=f'✅ تمت الموافقة على المهمة: {task.title}',
-                    body=f'وافق [{actor_name}] على إتمام وإغلاق المهمة [{task.title}].',
-                    url='/?tab=tasks',
-                    tag=f'task-approved-{task.pk}',
-                    category='task',
-                    require_interaction=False,
+
+        return Response(_serialize_delegated_task(task))
+
+    @action(detail=True, methods=['post'], url_path='close-by-delegator')
+    def close_by_delegator(self, request, pk=None):
+        """POST /api/tasks/delegated/<id>/close-by-delegator/ — إغلاق المهمة من طرف الموكِّل أو الإدارة العليا فوراً."""
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        task = self._get_visible_task(request, pk)
+        if not _is_task_creator_or_sudo(profile, task):
+            return Response(
+                {'detail': 'إغلاق المهمة من طرف الموكِّل مسموح فقط لموكِّل المهمة أو الإدارة العليا.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if task.status in (TASK_STATUS_COMPLETED, TASK_STATUS_CANCELLED):
+            return Response(
+                {'detail': 'هذه المهمة مغلقة بالفعل.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        data = request.data if isinstance(request.data, dict) else {}
+        note = str(data.get('completion_note') or data.get('note') or '').strip()
+        now = timezone.now()
+        is_sudo = is_sudo_profile(profile)
+        actor_key = task_user_key(profile)
+        actor_name = safe_actor_name(profile)
+        is_creator = _is_task_creator(profile, task)
+
+        with transaction.atomic():
+            locked = DelegatedTask.objects.select_for_update(of=('self',)).get(pk=task.pk)
+            old_status = locked.status
+            locked.status = TASK_STATUS_COMPLETED
+            locked.completed_at = locked.completed_at or now
+            locked.approved_at = now
+            locked.rejection_note = ''
+            if is_creator and not is_sudo:
+                locked.closed_mode = TASK_CLOSED_MODE_DELEGATOR
+                locked.closed_by_key = actor_key
+                locked.closed_by_name = actor_name
+                locked.approved_by_name = actor_name
+            else:
+                locked.closed_mode = TASK_CLOSED_MODE_ADMIN
+                locked.closed_by_key = 'sudo' if is_sudo else actor_key
+                locked.closed_by_name = 'الإدارة العليا' if is_sudo else actor_name
+                locked.approved_by_name = locked.closed_by_name
+
+            if note:
+                locked.completion_note = (
+                    f'{locked.completion_note}\n{note}'
+                    if locked.completion_note
+                    else note
                 )
-            except Exception:
-                pass
+
+            locked.save(
+                update_fields=[
+                    'status',
+                    'completed_at',
+                    'approved_at',
+                    'approved_by_name',
+                    'rejection_note',
+                    'completion_note',
+                    'closed_mode',
+                    'closed_by_key',
+                    'closed_by_name',
+                    'updated_at',
+                ]
+            )
+
+            # تسجيل حركة واضحة في السجل الزمني (ModelTimeline) لكل موديل مرتبط
+            _, _, linked_model_objs = _collect_task_linked_models(task)
+            role_phrase = 'الموكِّل' if locked.closed_mode == TASK_CLOSED_MODE_DELEGATOR else 'الإدارة العليا'
+            stage_suffix = (
+                f' وفك إيقاف مرحلة [{stage_gate_label(locked.blocked_stage_code)}]'
+                if locked.blocks_model_progression
+                else ''
+            )
+            timeline_title = f'إغلاق المهمة من طرف {role_phrase} ({locked.closed_by_name}){stage_suffix}'
+            timeline_notes = f'المهمة: {locked.title}' + (f' — ملاحظة: {note}' if note else '')
+            for m_obj in linked_model_objs:
+                ModelTimeline.objects.create(
+                    model=m_obj,
+                    stage=m_obj.status or 'قائمة المهام',
+                    title=timeline_title[:200],
+                    notes=timeline_notes,
+                    user=locked.closed_by_name,
+                )
+
+        task = self._base_qs().get(pk=task.pk)
+        bump_cache_version('state', 'tasks', 'notifications')
+        log_action(
+            request,
+            section='قائمة المهام',
+            action_type='status_change',
+            target_name=task.title,
+            details=(
+                f'إغلاق المهمة ({task.title}) من طرف '
+                f'{"الموكِّل" if task.closed_mode == TASK_CLOSED_MODE_DELEGATOR else "الإدارة العليا"} '
+                f'[{task.closed_by_name}] وفك أي إيقاف مرتبط بها'
+                + (f' — ملاحظة: {note}' if note else '')
+            ),
+            changes=[{
+                'field': 'status',
+                'label': 'حالة المهمة',
+                'old': TASK_STATUS_LABELS.get(old_status, old_status),
+                'new': TASK_STATUS_LABELS[TASK_STATUS_COMPLETED],
+            }],
+            user=profile,
+            include_sudo=True,
+        )
+
+        _notify_task_assignees(
+            task,
+            actor_key=actor_key,
+            notification_key=f'task-closed-by-delegator-{task.pk}',
+            title=f'✅ تم إغلاق المهمة من طرف الإدارة: {task.title}',
+            message=f'أغلق [{task.closed_by_name}] المهمة [{task.title}] من طرفه.',
+            urgency='today',
+            target_name=task.closed_by_name,
+            require_interaction=False,
+        )
 
         return Response(_serialize_delegated_task(task))
 
     @action(detail=True, methods=['post'], url_path='reject')
     def reject(self, request, pk=None):
         profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
-        if not can_delegate_tasks(profile):
+        if not (can_delegate_tasks(profile) or is_sudo_profile(profile) or _has_manage_permissions(profile)):
             return Response(
                 {'detail': 'ليس لديك صلاحية إرجاع المهام للتعديل.'},
                 status=status.HTTP_403_FORBIDDEN,
@@ -1213,15 +1792,30 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
         data = request.data if isinstance(request.data, dict) else {}
         note = str(data.get('rejection_note') or data.get('note') or '').strip()
         actor_name = safe_actor_name(profile)
+        actor_key = task_user_key(profile)
 
         with transaction.atomic():
-            locked = DelegatedTask.objects.select_for_update().get(pk=task.pk)
+            locked = DelegatedTask.objects.select_for_update(of=('self',)).get(pk=task.pk)
             locked.status = TASK_STATUS_IN_PROGRESS
             locked.rejection_note = note
             locked.completed_at = None
-            locked.save(update_fields=['status', 'rejection_note', 'completed_at', 'updated_at'])
+            locked.closed_by_key = ''
+            locked.closed_by_name = ''
+            locked.closed_mode = ''
+            locked.save(
+                update_fields=[
+                    'status',
+                    'rejection_note',
+                    'completed_at',
+                    'closed_by_key',
+                    'closed_by_name',
+                    'closed_mode',
+                    'updated_at',
+                ]
+            )
 
         task = self._base_qs().get(pk=task.pk)
+        bump_cache_version('state', 'tasks', 'notifications')
         log_action(
             request,
             section='قائمة المهام',
@@ -1235,39 +1829,27 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
                 'new': TASK_STATUS_LABELS[TASK_STATUS_IN_PROGRESS],
             }],
             user=profile,
+            include_sudo=True,
         )
 
         reject_tag = f'task-rejected-{task.pk}-{int(timezone.now().timestamp())}'
-        create_task_notification(
-            task.assignee,
-            task.assignee_key,
+        _notify_task_assignees(
+            task,
+            actor_key=actor_key,
             notification_key=reject_tag,
             title=f'↩️ إرجاع مهمة للتعديل: {task.title}',
             message=f'أرجع [{actor_name}] المهمة [{task.title}] للتعديل' + (f': {note}' if note else '.'),
             urgency='overdue',
-            model_item=task.linked_model,
             target_name=actor_name,
+            require_interaction=True,
         )
-        if task.assignee_key and task.assignee_key != task_user_key(profile):
-            try:
-                send_push_to_owner(
-                    task.assignee_key,
-                    title=f'↩️ إرجاع مهمة للتعديل: {task.title}',
-                    body=f'أرجع [{actor_name}] المهمة [{task.title}] للتعديل' + (f': {note}' if note else '.'),
-                    url='/?tab=tasks',
-                    tag=reject_tag,
-                    category='task',
-                    require_interaction=True,
-                )
-            except Exception:
-                pass
 
         return Response(_serialize_delegated_task(task))
 
     @action(detail=True, methods=['post'], url_path='override-gate')
     def override_gate(self, request, pk=None):
         profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
-        if not can_delegate_tasks(profile):
+        if not (can_delegate_tasks(profile) or is_sudo_profile(profile) or _has_manage_permissions(profile)):
             return Response(
                 {'detail': 'ليس لديك صلاحية فك إيقاف الموديل اضطرارياً.'},
                 status=status.HTTP_403_FORBIDDEN,
@@ -1278,7 +1860,8 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
                 {'detail': 'فك الإيقاف الاضطراري مسموح فقط لموكِّل المهمة أو مدير النظام.'},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        if not task.blocks_model_progression or not task.linked_model_id:
+        _, linked_models_list, _ = _collect_task_linked_models(task)
+        if not task.blocks_model_progression or not linked_models_list:
             return Response(
                 {'detail': 'هذه المهمة لا تحمل بوابة إيقاف نشطة على موديل.'},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -1291,7 +1874,7 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
         now = timezone.now()
 
         with transaction.atomic():
-            locked = DelegatedTask.objects.select_for_update().get(pk=task.pk)
+            locked = DelegatedTask.objects.select_for_update(of=('self',)).get(pk=task.pk)
             locked.gate_overridden_at = now
             locked.gate_overridden_by = actor_profile
             locked.gate_overridden_by_name = actor_name
@@ -1307,7 +1890,8 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
             )
 
         task = self._base_qs().get(pk=task.pk)
-        model_code = task.linked_model.model_code if task.linked_model else ''
+        bump_cache_version('state', 'tasks', 'notifications')
+        model_code = '، '.join(m['model_code'] for m in linked_models_list if m.get('model_code'))
         stage_lbl = stage_gate_label(task.blocked_stage_code)
         log_action(
             request,
@@ -1326,6 +1910,7 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
                 'new': 'تم فك الإيقاف اضطرارياً',
             }],
             user=profile,
+            include_sudo=True,
         )
 
         return Response(_serialize_delegated_task(task))
@@ -1406,6 +1991,8 @@ class TaskLocalMediaServeView(APIView):
                     | Q(created_by_id=profile.pk)
                     | Q(assignee_key=my_key)
                     | Q(assignee_id=profile.pk)
+                    | Q(task_assignees__user_key=my_key)
+                    | Q(task_assignees__user_id=profile.pk)
                 ).exists()
                 if not allowed:
                     return Response(
