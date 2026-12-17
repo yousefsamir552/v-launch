@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { toLatinDigits } from '../utils/latinDigits';
 import { useApp } from '../context/AppContext';
 import {
@@ -20,7 +20,9 @@ import {
   Flame,
   Package,
   PackageCheck,
-  Rocket
+  Rocket,
+  History,
+  Loader2
 } from 'lucide-react';
 import { ZoomableImage } from './ZoomableImage';
 import {
@@ -767,7 +769,11 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
     sizeDefs,
     packagingRequirements,
     finishingRecords,
-    assemblyStageRecords
+    assemblyStageRecords,
+    archivedModelsCount,
+    isArchivedLoaded,
+    isLoadingArchived,
+    ensureArchivedModelsLoaded
   } = useApp();
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -1125,6 +1131,24 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
     (m) => m.status.includes('مكتمل') || m.status.includes('الإنتاج التام')
   ).length;
 
+  // تحميل أرشيف الموديلات الأقدم تلقائياً عند فتح تبويب المكتمل أو عند البحث بدون نتائج في النافذة النشطة
+  useEffect(() => {
+    if (archivedModelsCount <= 0 || isArchivedLoaded) return;
+    if (
+      selectedStatusFilter === 'completed' ||
+      (searchTerm.trim().length > 0 && filteredModels.length === 0)
+    ) {
+      void ensureArchivedModelsLoaded();
+    }
+  }, [
+    archivedModelsCount,
+    isArchivedLoaded,
+    selectedStatusFilter,
+    searchTerm,
+    filteredModels.length,
+    ensureArchivedModelsLoaded
+  ]);
+
   const getStatusBadgeColor = (status: string) => {
     const s = status || '';
     if (s.includes('دست') || s.includes('الدَست')) return 'bg-indigo-100 dark:bg-indigo-950/50 text-indigo-900 dark:text-indigo-200 border-indigo-300 dark:border-indigo-800/60';
@@ -1234,7 +1258,26 @@ export const MasterModelTrackingView: React.FC<MasterModelTrackingViewProps> = (
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {archivedModelsCount > 0 && !isArchivedLoaded && (
+            <button
+              type="button"
+              onClick={() => void ensureArchivedModelsLoaded()}
+              disabled={isLoadingArchived}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-50 dark:bg-[#28292c] border border-amber-300 dark:border-[#3c4043] text-amber-900 dark:text-[#8ab4f8] hover:bg-amber-100 dark:hover:bg-[#323438] font-black text-xs shadow-sm transition cursor-pointer disabled:opacity-60"
+            >
+              {isLoadingArchived ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <History className="w-4 h-4" />
+              )}
+              <span>
+                {isLoadingArchived
+                  ? 'جارٍ تحميل الأرشيف الأقدم...'
+                  : `تحميل الأرشيف الأقدم (+${toLatinDigits(archivedModelsCount)} موديل)`}
+              </span>
+            </button>
+          )}
           <button
             onClick={() => setShowMasterPrintModal(true)}
             className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] font-bold text-sm shadow-sm transition cursor-pointer"

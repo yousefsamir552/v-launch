@@ -6,6 +6,7 @@
 - التعامل الآمن مع المدخلات غير الصالحة بإرجاع HTTP 400 برسالة عربية واضحة.
 - التحقق من ترحيل المراحل وتسجيل سجل التدقيق AuditLog بدون أي استثناءات.
 """
+from datetime import date
 from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -17,6 +18,7 @@ from .models import (
     QCRecord,
     RANK_LEVEL_TWO,
     Role,
+    SewingDispatch,
     UserProfile,
 )
 
@@ -231,7 +233,25 @@ class QCSaveAndApproveRegressionTests(TestCase):
         self.model_630.refresh_from_db()
         self.assertEqual(self.model_630.status, 'جاهز للطباعة / التجميع')
 
-        # نقل الموديل إلى العد بعد المكن ثم اختباره في finish_qc_to_production
+        # نقل الموديل إلى العد بعد المكن (مع إرساليات مكن فعلية للقطع) ثم اختباره في finish_qc_to_production
+        SewingDispatch.objects.create(
+            model=self.model_630,
+            workshop_name='ورشة مكن تجريبية',
+            piece_type='shirt',
+            pieces_count=100,
+            received_pieces=100,
+            expected_delivery_date=date.today(),
+            status='تم الاستلام',
+        )
+        SewingDispatch.objects.create(
+            model=self.model_630,
+            workshop_name='ورشة مكن تجريبية',
+            piece_type='pants',
+            pieces_count=100,
+            received_pieces=100,
+            expected_delivery_date=date.today(),
+            status='تم الاستلام',
+        )
         self.model_630.status = 'العد بعد المكن'
         self.model_630.part_stages = {'shirt': 'qc_after_sewing', 'pants': 'qc_after_sewing'}
         self.model_630.save(update_fields=['status', 'part_stages'])

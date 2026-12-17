@@ -27,7 +27,7 @@ from .storage_r2 import (
     upload_branding_logo_file,
 )
 from .serializers import rank_payload, serialize_public_branding
-from django.db.models import Count as _Count
+from django.db.models import Count as _Count, Exists, OuterRef
 from django.http import HttpResponseRedirect
 from rest_framework.views import APIView
 
@@ -470,6 +470,310 @@ def filter_state_by_sections(payload, allowed_sections):
     return payload
 
 
+ARCHIVED_WINDOW_DAYS = 30
+COMPLETED_ARCHIVE_STATUSES = ('مخزن الإنتاج التام', 'مكتمل الإنتاج')
+MODEL_SCOPED_STATE_KEYS = (
+    'models',
+    'requirements',
+    'accessories',
+    'cuttingRecords',
+    'qcRecords',
+    'printDispatches',
+    'sewingDispatches',
+    'packagingRequirements',
+    'modelSecondaryRequirements',
+    'finishingRecords',
+    'assemblyStageRecords',
+    'workshopEvaluations',
+)
+
+
+def _active_and_recent_models_q(now_dt):
+    """Q filter for non-deleted ModelItem rows belonging to the hot 30-day /api/state/ window."""
+    from .models_tasks import DelegatedTask, TASK_BLOCKING_STATUSES
+
+    cutoff_dt = now_dt - timedelta(days=ARCHIVED_WINDOW_DAYS)
+    open_print_exists = Exists(
+        PrintDispatch.objects.filter(model_id=OuterRef('pk')).exclude(
+            status__in=('تم الاستلام', 'تم الاستلام بالمصنع')
+        )
+    )
+    open_sewing_exists = Exists(
+        SewingDispatch.objects.filter(model_id=OuterRef('pk')).exclude(
+            status='تم الاستلام'
+        )
+    )
+    open_finishing_exists = Exists(
+        FinishingRecord.objects.filter(model_id=OuterRef('pk'), actual_exit_date__isnull=True)
+    )
+    open_assembly_exists = Exists(
+        AssemblyStageRecord.objects.filter(model_id=OuterRef('pk'), actual_exit_date__isnull=True)
+    )
+    open_dozen_exists = Exists(
+        DozenProductionRun.objects.filter(model_id=OuterRef('pk'), completed_at__isnull=True)
+    )
+    active_blocking_task_exists = Exists(
+        DelegatedTask.objects.filter(
+            Q(linked_model_id=OuterRef('pk')) | Q(model_links__model_item_id=OuterRef('pk')),
+            blocks_model_progression=True,
+            gate_overridden_at__isnull=True,
+            status__in=TASK_BLOCKING_STATUSES,
+        )
+    )
+    return (
+        ~Q(status__in=COMPLETED_ARCHIVE_STATUSES)
+        | Q(updated_at__gte=cutoff_dt)
+        | Q(created_at__gte=cutoff_dt)
+        | open_print_exists
+        | open_sewing_exists
+        | open_finishing_exists
+        | open_assembly_exists
+        | open_dozen_exists
+        | active_blocking_task_exists
+    )
+
+
+def _serialize_model_scoped_collections(scoped_model_pks, req_ctx, section_allowed):
+    """Serializes the 12 model-bound ERP collections scoped to ``scoped_model_pks`` (or all non-deleted if None)."""
+    empty_payload = {key: [] for key in MODEL_SCOPED_STATE_KEYS}
+    if scoped_model_pks is not None and len(scoped_model_pks) == 0:
+        return empty_payload
+
+    need_models = section_allowed('models')
+    need_finishing = section_allowed('finishingRecords')
+    need_cutting = section_allowed('cuttingRecords') or need_models
+    need_qc = section_allowed('qcRecords') or need_models
+    need_print = section_allowed('printDispatches') or need_models
+    need_sewing = section_allowed('sewingDispatches') or need_models or need_finishing
+
+    def _scope_child_qs(qs):
+        if scoped_model_pks is None:
+            return qs.filter(model__is_deleted=False)
+        return qs.filter(model__is_deleted=False, model_id__in=scoped_model_pks)
+
+    cutting_records_list = (
+        list(
+            _scope_child_qs(
+                CuttingRecord.objects.select_related('model', 'routing_group', 'routing_piece')
+                .prefetch_related('color_layers__spread')
+            )
+        )
+        if need_cutting
+        else []
+    )
+    qc_records_list = (
+        list(
+            _scope_child_qs(
+                QCRecord.objects.select_related('model', 'routing_piece', 'routing_piece__group')
+            )
+        )
+        if need_qc
+        else []
+    )
+    print_dispatches_list = (
+        list(
+            _scope_child_qs(
+                PrintDispatch.objects.select_related('model', 'workshop', 'routing_piece', 'routing_piece__group')
+            )
+        )
+        if need_print
+        else []
+    )
+    sewing_dispatches_list = (
+        list(
+            _scope_child_qs(
+                SewingDispatch.objects.select_related('model', 'workshop', 'routing_group', 'routing_piece')
+            )
+        )
+        if need_sewing
+        else []
+    )
+
+    routing_sewings_by_model = {}
+    for rec in sewing_dispatches_list:
+        routing_sewings_by_model.setdefault(rec.model_id, []).append(rec)
+
+    finishing_records_data = []
+    if need_finishing:
+        daily_qs = FinishingDailyProductionEntry.objects.filter(
+            finishing_record__model__is_deleted=False
+        )
+        if scoped_model_pks is not None:
+            daily_qs = daily_qs.filter(finishing_record__model_id__in=scoped_model_pks)
+        finishing_log_counts = {
+            row['finishing_record_id']: (int(row['days'] or 0), int(row['entries'] or 0))
+            for row in daily_qs.values('finishing_record_id').annotate(
+                days=_Count('work_date', distinct=True),
+                entries=_Count('id'),
+            )
+        }
+        finishing_ctx = {
+            **req_ctx,
+            'finishing_log_counts': finishing_log_counts,
+            'routing_sewings_by_model': routing_sewings_by_model,
+        }
+        finishing_records_data = FinishingRecordSerializer(
+            _scope_child_qs(
+                FinishingRecord.objects.select_related('model', 'workshop', 'routing_group', 'routing_piece')
+            ),
+            many=True,
+            context=finishing_ctx,
+        ).data
+
+    models_data = []
+    if need_models:
+        routing_cuts_by_model = {}
+        for rec in cutting_records_list:
+            routing_cuts_by_model.setdefault(rec.model_id, []).append(rec)
+        routing_qcs_by_model = {}
+        for rec in qc_records_list:
+            routing_qcs_by_model.setdefault(rec.model_id, []).append(rec)
+        routing_prints_by_model = {}
+        for rec in print_dispatches_list:
+            routing_prints_by_model.setdefault(rec.model_id, []).append(rec)
+
+        from .models_tasks import DelegatedTask, TASK_BLOCKING_STATUSES
+        blocking_tasks_by_model = {}
+        seen_bt_pairs = set()
+        bt_qs = DelegatedTask.objects.filter(
+            Q(linked_model__isnull=False) | Q(model_links__isnull=False),
+            blocks_model_progression=True,
+            gate_overridden_at__isnull=True,
+            status__in=TASK_BLOCKING_STATUSES,
+        )
+        if scoped_model_pks is not None:
+            bt_qs = bt_qs.filter(
+                Q(linked_model_id__in=scoped_model_pks) | Q(model_links__model_item_id__in=scoped_model_pks)
+            )
+        for bt in (
+            bt_qs.select_related('blocked_routing_step', 'blocked_routing_step__piece')
+            .prefetch_related('model_links')
+            .distinct()
+            .order_by('-created_at', '-id')
+        ):
+            linked_pks = []
+            if bt.linked_model_id:
+                linked_pks.append(bt.linked_model_id)
+            for ml in bt.model_links.all():
+                if ml.model_item_id and ml.model_item_id not in linked_pks:
+                    linked_pks.append(ml.model_item_id)
+            for m_pk in linked_pks:
+                pair = (m_pk, bt.pk)
+                if pair in seen_bt_pairs:
+                    continue
+                seen_bt_pairs.add(pair)
+                blocking_tasks_by_model.setdefault(m_pk, []).append(bt)
+
+        models_ctx = {
+            **req_ctx,
+            'routing_cuts_by_model': routing_cuts_by_model,
+            'routing_qcs_by_model': routing_qcs_by_model,
+            'routing_prints_by_model': routing_prints_by_model,
+            'routing_sewings_by_model': routing_sewings_by_model,
+            'blocking_tasks_by_model': blocking_tasks_by_model,
+        }
+        models_qs = ModelItem.objects.filter(is_deleted=False)
+        if scoped_model_pks is not None:
+            models_qs = models_qs.filter(pk__in=scoped_model_pks)
+        models_data = ModelItemSerializer(
+            models_qs.select_related('factory', 'secondary_requirement', 'packaging_requirement')
+            .prefetch_related(
+                'timeline', 'accessories__model', 'requirements', 'requirements__color',
+                'fabric_dispositions__fabric_color',
+                'routing_groups', 'routing_pieces', 'routing_pieces__group', 'routing_pieces__steps',
+            ),
+            many=True,
+            context=models_ctx,
+        ).data
+
+    requirements_data = []
+    if section_allowed('requirements'):
+        from .services_fabric_ledger import compute_fabric_ledger_for_models
+        reqs_list = list(
+            _scope_child_qs(ModelRequirement.objects.select_related('model', 'color'))
+        )
+        req_model_ids = sorted({r.model_id for r in reqs_list if r.model_id})
+        fabric_ledger_map = compute_fabric_ledger_for_models(req_model_ids)
+        requirements_data = ModelRequirementSerializer(
+            reqs_list,
+            many=True,
+            context={**req_ctx, 'fabric_ledger_map': fabric_ledger_map},
+        ).data
+
+    return {
+        'models': models_data,
+        'requirements': requirements_data,
+        'accessories': (
+            ModelAccessorySerializer(
+                _scope_child_qs(ModelAccessory.objects.select_related('model')),
+                many=True,
+                context=req_ctx,
+            ).data
+            if section_allowed('accessories')
+            else []
+        ),
+        'cuttingRecords': (
+            CuttingRecordSerializer(cutting_records_list, many=True).data
+            if section_allowed('cuttingRecords')
+            else []
+        ),
+        'qcRecords': (
+            QCRecordSerializer(qc_records_list, many=True).data
+            if section_allowed('qcRecords')
+            else []
+        ),
+        'printDispatches': (
+            PrintDispatchSerializer(print_dispatches_list, many=True, context=req_ctx).data
+            if section_allowed('printDispatches')
+            else []
+        ),
+        'sewingDispatches': (
+            SewingDispatchSerializer(sewing_dispatches_list, many=True, context=req_ctx).data
+            if section_allowed('sewingDispatches')
+            else []
+        ),
+        'packagingRequirements': (
+            PackagingRequirementSerializer(
+                _scope_child_qs(PackagingRequirement.objects.select_related('model')),
+                many=True,
+            ).data
+            if section_allowed('packagingRequirements')
+            else []
+        ),
+        'modelSecondaryRequirements': (
+            ModelSecondaryRequirementSerializer(
+                _scope_child_qs(ModelSecondaryRequirement.objects.select_related('model')),
+                many=True,
+            ).data
+            if section_allowed('modelSecondaryRequirements')
+            else []
+        ),
+        'finishingRecords': finishing_records_data,
+        'assemblyStageRecords': (
+            AssemblyStageRecordSerializer(
+                _scope_child_qs(AssemblyStageRecord.objects.select_related('model', 'workshop')),
+                many=True,
+                context=req_ctx,
+            ).data
+            if section_allowed('assemblyStageRecords')
+            else []
+        ),
+        'workshopEvaluations': (
+            WorkshopEvaluationSerializer(
+                _scope_child_qs(
+                    WorkshopEvaluation.objects.select_related(
+                        'workshop', 'model', 'print_dispatch', 'sewing_dispatch', 'finishing_record'
+                    )
+                ),
+                many=True,
+                context=req_ctx,
+            ).data
+            if section_allowed('workshopEvaluations')
+            else []
+        ),
+    }
+
+
 class StateViewSet(viewsets.ViewSet):
     """
     Returns the complete, live ERP database state in a single atomic request.
@@ -497,6 +801,12 @@ class StateViewSet(viewsets.ViewSet):
         viewer_rank = get_viewer_rank(request)
         viewer_is_sudo = bool(current_profile and is_sudo_profile(current_profile))
         allowed_sections = visible_sections_for(current_profile)
+        qp = getattr(request, 'query_params', None)
+        if qp is None:
+            qp = getattr(request, 'GET', {}) or {}
+        include_archived = str(qp.get('include_archived') or '').strip().lower() in (
+            '1', 'true', 'yes',
+        )
 
         # Conditional GET (ETag / 304 Not Modified) — 0 bytes & minimal SQL queries when unchanged.
         def _compute_state_etag():
@@ -506,6 +816,7 @@ class StateViewSet(viewsets.ViewSet):
                 current_profile.role_id if current_profile else 0,
                 viewer_rank,
                 int(viewer_is_sudo),
+                int(include_archived),
                 get_cache_version('state', ttl_seconds=20),
                 timezone.localdate().isoformat(),
             )
@@ -656,149 +967,27 @@ class StateViewSet(viewsets.ViewSet):
             accessory_items_data = AccessorySerializer(accessory_items_qs, many=True, context=req_ctx).data
 
         need_models = _section_allowed('models')
-        need_finishing = _section_allowed('finishingRecords')
-        need_cutting = _section_allowed('cuttingRecords') or need_models
-        need_qc = _section_allowed('qcRecords') or need_models
-        need_print = _section_allowed('printDispatches') or need_models
-        need_sewing = _section_allowed('sewingDispatches') or need_models or need_finishing
-
-        cutting_records_list = (
-            list(
-                CuttingRecord.objects.select_related('model', 'routing_group', 'routing_piece')
-                .prefetch_related('color_layers__spread')
-                .filter(model__is_deleted=False)
+        any_model_section = any(_section_allowed(k) for k in MODEL_SCOPED_STATE_KEYS)
+        if include_archived:
+            scoped_model_pks = None if any_model_section else []
+            archived_count = 0
+        elif any_model_section:
+            hot_q = _active_and_recent_models_q(now_dt)
+            scoped_model_pks = list(
+                ModelItem.objects.filter(is_deleted=False).filter(hot_q).values_list('pk', flat=True)
             )
-            if need_cutting
-            else []
+            archived_count = (
+                ModelItem.objects.filter(is_deleted=False).exclude(hot_q).count()
+                if need_models
+                else 0
+            )
+        else:
+            scoped_model_pks = []
+            archived_count = 0
+
+        model_scoped_data = _serialize_model_scoped_collections(
+            scoped_model_pks, req_ctx, _section_allowed
         )
-        qc_records_list = (
-            list(
-                QCRecord.objects.select_related('model', 'routing_piece', 'routing_piece__group')
-                .filter(model__is_deleted=False)
-            )
-            if need_qc
-            else []
-        )
-        print_dispatches_list = (
-            list(
-                PrintDispatch.objects.select_related('model', 'workshop', 'routing_piece', 'routing_piece__group')
-                .filter(model__is_deleted=False)
-            )
-            if need_print
-            else []
-        )
-        sewing_dispatches_list = (
-            list(
-                SewingDispatch.objects.select_related('model', 'workshop', 'routing_group', 'routing_piece')
-                .filter(model__is_deleted=False)
-            )
-            if need_sewing
-            else []
-        )
-
-        routing_sewings_by_model = {}
-        for rec in sewing_dispatches_list:
-            routing_sewings_by_model.setdefault(rec.model_id, []).append(rec)
-
-        finishing_records_data = []
-        if need_finishing:
-            finishing_log_counts = {
-                row['finishing_record_id']: (int(row['days'] or 0), int(row['entries'] or 0))
-                for row in FinishingDailyProductionEntry.objects.filter(
-                    finishing_record__model__is_deleted=False
-                )
-                .values('finishing_record_id')
-                .annotate(
-                    days=_Count('work_date', distinct=True),
-                    entries=_Count('id'),
-                )
-            }
-            finishing_ctx = {
-                **req_ctx,
-                'finishing_log_counts': finishing_log_counts,
-                'routing_sewings_by_model': routing_sewings_by_model,
-            }
-            finishing_records_data = FinishingRecordSerializer(
-                FinishingRecord.objects.select_related('model', 'workshop', 'routing_group', 'routing_piece').filter(
-                    model__is_deleted=False
-                ),
-                many=True,
-                context=finishing_ctx,
-            ).data
-
-        models_data = []
-        if need_models:
-            routing_cuts_by_model = {}
-            for rec in cutting_records_list:
-                routing_cuts_by_model.setdefault(rec.model_id, []).append(rec)
-            routing_qcs_by_model = {}
-            for rec in qc_records_list:
-                routing_qcs_by_model.setdefault(rec.model_id, []).append(rec)
-            routing_prints_by_model = {}
-            for rec in print_dispatches_list:
-                routing_prints_by_model.setdefault(rec.model_id, []).append(rec)
-
-            from .models_tasks import DelegatedTask, TASK_BLOCKING_STATUSES
-            blocking_tasks_by_model = {}
-            seen_bt_pairs = set()
-            for bt in (
-                DelegatedTask.objects.filter(
-                    Q(linked_model__isnull=False) | Q(model_links__isnull=False),
-                    blocks_model_progression=True,
-                    gate_overridden_at__isnull=True,
-                    status__in=TASK_BLOCKING_STATUSES,
-                )
-                .select_related('blocked_routing_step', 'blocked_routing_step__piece')
-                .prefetch_related('model_links')
-                .distinct()
-                .order_by('-created_at', '-id')
-            ):
-                linked_pks = []
-                if bt.linked_model_id:
-                    linked_pks.append(bt.linked_model_id)
-                for ml in bt.model_links.all():
-                    if ml.model_item_id and ml.model_item_id not in linked_pks:
-                        linked_pks.append(ml.model_item_id)
-                for m_pk in linked_pks:
-                    pair = (m_pk, bt.pk)
-                    if pair in seen_bt_pairs:
-                        continue
-                    seen_bt_pairs.add(pair)
-                    blocking_tasks_by_model.setdefault(m_pk, []).append(bt)
-
-            models_ctx = {
-                **req_ctx,
-                'routing_cuts_by_model': routing_cuts_by_model,
-                'routing_qcs_by_model': routing_qcs_by_model,
-                'routing_prints_by_model': routing_prints_by_model,
-                'routing_sewings_by_model': routing_sewings_by_model,
-                'blocking_tasks_by_model': blocking_tasks_by_model,
-            }
-            models_data = ModelItemSerializer(
-                ModelItem.objects.filter(is_deleted=False)
-                .select_related('factory', 'secondary_requirement', 'packaging_requirement')
-                .prefetch_related(
-                    'timeline', 'accessories__model', 'requirements', 'requirements__color',
-                    'fabric_dispositions__fabric_color',
-                    'routing_groups', 'routing_pieces', 'routing_pieces__group', 'routing_pieces__steps',
-                ),
-                many=True,
-                context=models_ctx,
-            ).data
-
-        requirements_data = []
-        if _section_allowed('requirements'):
-            from .services_fabric_ledger import compute_fabric_ledger_for_models
-            reqs_list = list(
-                ModelRequirement.objects.select_related('model', 'color').filter(model__is_deleted=False)
-            )
-            req_model_ids = sorted({r.model_id for r in reqs_list if r.model_id})
-            fabric_ledger_map = compute_fabric_ledger_for_models(req_model_ids)
-            requirements_data = ModelRequirementSerializer(
-                reqs_list,
-                many=True,
-                context={**req_ctx, 'fabric_ledger_map': fabric_ledger_map},
-            ).data
 
         payload = {
             'globalSettings': GlobalSettingsSerializer(GlobalSettings.get_solo()).data,
@@ -850,71 +1039,9 @@ class StateViewSet(viewsets.ViewSet):
                 if _section_allowed('purchaseRequests')
                 else []
             ),
-            'models': models_data,
-            'requirements': requirements_data,
-            'accessories': (
-                ModelAccessorySerializer(
-                    ModelAccessory.objects.select_related('model').filter(model__is_deleted=False),
-                    many=True, context=req_ctx
-                ).data
-                if _section_allowed('accessories')
-                else []
-            ),
-            'cuttingRecords': (
-                CuttingRecordSerializer(cutting_records_list, many=True).data
-                if _section_allowed('cuttingRecords')
-                else []
-            ),
-            'qcRecords': (
-                QCRecordSerializer(qc_records_list, many=True).data
-                if _section_allowed('qcRecords')
-                else []
-            ),
-            'printDispatches': (
-                PrintDispatchSerializer(print_dispatches_list, many=True, context=req_ctx).data
-                if _section_allowed('printDispatches')
-                else []
-            ),
-            'sewingDispatches': (
-                SewingDispatchSerializer(sewing_dispatches_list, many=True, context=req_ctx).data
-                if _section_allowed('sewingDispatches')
-                else []
-            ),
-            'packagingRequirements': (
-                PackagingRequirementSerializer(
-                    PackagingRequirement.objects.select_related('model').filter(model__is_deleted=False),
-                    many=True
-                ).data
-                if _section_allowed('packagingRequirements')
-                else []
-            ),
-            'modelSecondaryRequirements': (
-                ModelSecondaryRequirementSerializer(
-                    ModelSecondaryRequirement.objects.select_related('model').filter(model__is_deleted=False),
-                    many=True
-                ).data
-                if _section_allowed('modelSecondaryRequirements')
-                else []
-            ),
-            'finishingRecords': finishing_records_data,
-            'assemblyStageRecords': (
-                AssemblyStageRecordSerializer(
-                    AssemblyStageRecord.objects.select_related('model', 'workshop').filter(model__is_deleted=False),
-                    many=True, context=req_ctx
-                ).data
-                if _section_allowed('assemblyStageRecords')
-                else []
-            ),
-            'workshopEvaluations': (
-                WorkshopEvaluationSerializer(
-                    WorkshopEvaluation.objects.select_related(
-                        'workshop', 'model', 'print_dispatch', 'sewing_dispatch', 'finishing_record'
-                    ).filter(model__is_deleted=False),
-                    many=True, context=req_ctx
-                ).data
-                if _section_allowed('workshopEvaluations')
-                else []
-            ),
+            **model_scoped_data,
+            'archivedModelsCount': int(archived_count) if need_models else 0,
+            'archivedWindowDays': ARCHIVED_WINDOW_DAYS,
             'packagingMaterialRules': (
                 PackagingMaterialRuleSerializer(
                     PackagingMaterialRule.objects.prefetch_related(
@@ -940,6 +1067,57 @@ class StateViewSet(viewsets.ViewSet):
         }
         resp = Response(filter_state_by_sections(payload, allowed_sections))
         return attach_etag(resp, state_etag, cache_control='private, no-cache')
+
+    @action(detail=False, methods=['get'], url_path='archived')
+    def archived(self, request):
+        """Returns ONLY archived (> 30 days completed, no open operations) models & child lists with ETag/304."""
+        ensure_initial_seed()
+        req_ctx = {'request': request}
+        current_profile = resolve_request_user_profile(request)
+        now_dt = timezone.now()
+        if current_profile:
+            request.user_profile = current_profile
+
+        viewer_rank = get_viewer_rank(request)
+        viewer_is_sudo = bool(current_profile and is_sudo_profile(current_profile))
+        allowed_sections = visible_sections_for(current_profile)
+
+        archived_etag = build_etag(
+            'state-archived-v1',
+            current_profile.pk if current_profile else 0,
+            current_profile.role_id if current_profile else 0,
+            viewer_rank,
+            int(viewer_is_sudo),
+            get_cache_version('state', ttl_seconds=20),
+            timezone.localdate().isoformat(),
+        )
+        if etag_matches(request, archived_etag):
+            return not_modified_response(archived_etag)
+
+        def _section_allowed(payload_key: str) -> bool:
+            if allowed_sections is None:
+                return True
+            req_sections = STATE_SECTION_KEYS.get(payload_key)
+            if not req_sections:
+                return True
+            return bool(allowed_sections & set(req_sections))
+
+        any_model_section = any(_section_allowed(k) for k in MODEL_SCOPED_STATE_KEYS)
+        if any_model_section:
+            hot_q = _active_and_recent_models_q(now_dt)
+            archived_model_pks = list(
+                ModelItem.objects.filter(is_deleted=False).exclude(hot_q).values_list('pk', flat=True)
+            )
+        else:
+            archived_model_pks = []
+
+        payload = _serialize_model_scoped_collections(
+            archived_model_pks, req_ctx, _section_allowed
+        )
+        payload['archivedModelsCount'] = len(archived_model_pks) if _section_allowed('models') else 0
+        payload['archivedWindowDays'] = ARCHIVED_WINDOW_DAYS
+        resp = Response(filter_state_by_sections(payload, allowed_sections))
+        return attach_etag(resp, archived_etag, cache_control='private, no-cache')
 
 
 class MediaImageServeView(APIView):

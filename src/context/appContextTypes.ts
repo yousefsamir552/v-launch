@@ -248,6 +248,16 @@ export interface AppContextType {
   isStateLoaded: boolean;
   /** True only during cold boot on a device with no cached permissions yet while initial `/api/state/` is loading. */
   isAwaitingInitialPermissions: boolean;
+  /** عدد الموديلات المكتملة الأقدم من نافذة الـ 30 يوماً المحفوظة في الأرشيف ولم تُحمّل بعد في الجلسة. */
+  archivedModelsCount: number;
+  /** طول نافذة الحالة النشطة بالأيام (افتراضياً 30 يوماً). */
+  archivedWindowDays: number;
+  /** هل تم تحميل أرشيف الموديلات الأقدم في هذه الجلسة ودمجه في الحالة؟ */
+  isArchivedLoaded: boolean;
+  /** هل جارٍ تحميل أرشيف الموديلات الأقدم حالياً؟ */
+  isLoadingArchived: boolean;
+  /** يحمّل `/api/state/archived/` مرة واحدة ويدمج السجلات المؤرشفة بالمعرف `id` مع الحفاظ عليها عبر تحديثات الجلسة. */
+  ensureArchivedModelsLoaded: () => Promise<void>;
   globalSettings: GlobalSiteSettings;
   updateGlobalSettings: (updates: Partial<GlobalSiteSettings>) => Promise<boolean>;
   formatSupplierWhatsappMessage: (params: {

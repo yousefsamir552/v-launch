@@ -1,6 +1,7 @@
-import React from 'react';
-import { CheckCircle2, History } from 'lucide-react';
+import React, { useEffect } from 'react';
+import { CheckCircle2, History, Loader2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { toLatinDigits } from '../utils/latinDigits';
 
 export type CompletedToggleTone = 'slate' | 'rose' | 'teal' | 'purple' | 'emerald' | 'orange';
 
@@ -37,18 +38,38 @@ export const CompletedModelsToggle: React.FC<CompletedModelsToggleProps> = ({
   className = '',
   tone = 'slate'
 }) => {
-  const { canViewPreviousModels } = useApp();
+  const {
+    canViewPreviousModels,
+    archivedModelsCount,
+    isArchivedLoaded,
+    isLoadingArchived,
+    ensureArchivedModelsLoaded
+  } = useApp();
+
+  useEffect(() => {
+    if (enabled && archivedModelsCount > 0 && !isArchivedLoaded) {
+      void ensureArchivedModelsLoaded();
+    }
+  }, [enabled, archivedModelsCount, isArchivedLoaded, ensureArchivedModelsLoaded]);
 
   if (!canViewPreviousModels()) {
     return null;
   }
+
+  const handleToggle = () => {
+    const nextEnabled = !enabled;
+    if (nextEnabled && archivedModelsCount > 0 && !isArchivedLoaded) {
+      void ensureArchivedModelsLoaded();
+    }
+    onChange(nextEnabled);
+  };
 
   return (
     <button
       type="button"
       role="switch"
       aria-checked={enabled}
-      onClick={() => onChange(!enabled)}
+      onClick={handleToggle}
       title={
         enabled
           ? 'العودة لعرض الموديلات الحالية النشطة فقط'
@@ -60,16 +81,26 @@ export const CompletedModelsToggle: React.FC<CompletedModelsToggleProps> = ({
           : 'bg-white dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border-slate-300 dark:border-[#3c4043] hover:bg-slate-50 dark:hover:bg-[#323438]'
       } ${className}`}
     >
-      <History className="w-4 h-4" />
+      {isLoadingArchived ? (
+        <Loader2 className="w-4 h-4 animate-spin" />
+      ) : (
+        <History className="w-4 h-4" />
+      )}
       <span>الموديلات السابقة</span>
       {typeof count === 'number' && (
         <span
-          className={`min-w-[20px] h-5 px-1 rounded-full text-[10px] flex items-center justify-center font-black ${
+          className={`min-w-[20px] h-5 px-1.5 rounded-full text-[10px] flex items-center justify-center font-black tabular-nums ${
             enabled ? 'bg-white/25 text-white' : 'bg-slate-100 dark:bg-[#323438] text-slate-700 dark:text-[#e3e3e3]'
           }`}
         >
-          {count}
+          {toLatinDigits(count)}
+          {archivedModelsCount > 0 && !isArchivedLoaded && !isLoadingArchived
+            ? ` (+${toLatinDigits(archivedModelsCount)})`
+            : ''}
         </span>
+      )}
+      {isLoadingArchived && (
+        <span className="text-[10px] font-bold opacity-90">جارٍ تحميل الأرشيف...</span>
       )}
       {/* dir="ltr" يثبّت اتجاه مسار السويتش ليبقى طرفا التفعيل/الإيقاف داخل المسار مهما كان اتجاه الصفحة */}
       <span

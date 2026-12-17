@@ -752,6 +752,7 @@ export interface DesignModel {
   sewing_accessories_override_reason?: string;
   timeline?: ModelTimelineEvent[];
   accessories?: ModelAccessory[];
+  fabric_dispositions?: CuttingFabricDispositionItem[];
 }
 
 export type Model = DesignModel;

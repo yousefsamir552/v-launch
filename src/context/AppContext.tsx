@@ -120,6 +120,29 @@ const hasKnownPartPrefix = (value?: string | null): boolean => {
   );
 };
 
+const mergeRecordsById = <T extends { id?: string | number }>(
+  hotList: T[],
+  archivedList?: T[] | null
+): T[] => {
+  if (!Array.isArray(archivedList) || archivedList.length === 0) {
+    return hotList;
+  }
+  const seen = new Set<string>();
+  const merged: T[] = [];
+  hotList.forEach((item) => {
+    const key = String(item?.id ?? '');
+    if (key) seen.add(key);
+    merged.push(item);
+  });
+  archivedList.forEach((item) => {
+    const key = String(item?.id ?? '');
+    if (key && seen.has(key)) return;
+    if (key) seen.add(key);
+    merged.push(item);
+  });
+  return merged;
+};
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { syncBrandingFromGlobalSettings } = useBranding();
   useEffect(() => {
@@ -186,6 +209,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [isLoadingState, setIsLoadingState] = useState<boolean>(true);
   const [isStateLoaded, setIsStateLoaded] = useState<boolean>(false);
+  const [archivedModelsCount, setArchivedModelsCount] = useState<number>(0);
+  const [archivedWindowDays, setArchivedWindowDays] = useState<number>(30);
+  const [isArchivedLoaded, setIsArchivedLoaded] = useState<boolean>(false);
+  const [isLoadingArchived, setIsLoadingArchived] = useState<boolean>(false);
+  const archivedDataRef = useRef<Record<string, any[]> | null>(null);
+  const archivedInFlightRef = useRef<Promise<void> | null>(null);
   const [globalSettings, setGlobalSettings] = useState<GlobalSiteSettings>(DEFAULT_GLOBAL_SETTINGS);
   const [roles, setRoles] = useState<CustomRole[]>([]);
   const [users, setUsers] = useState<User[]>([]);
@@ -464,6 +493,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setBootCachedPermissions(null);
       setBootCachedRole(null);
       lastStateObjRef.current = null;
+      archivedDataRef.current = null;
+      archivedInFlightRef.current = null;
+      setArchivedModelsCount(0);
+      setArchivedWindowDays(30);
+      setIsArchivedLoaded(false);
+      setIsLoadingArchived(false);
       if (nextId) {
         try {
           const rawLocal = localStorage.getItem(`joneer_dismissed_notifications_${nextId}`);
@@ -539,25 +574,84 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setPurchaseRequests(
           Array.isArray(state.purchaseRequests) ? state.purchaseRequests : []
         );
-        setModels(Array.isArray(state.models) ? state.models : []);
-        setRequirements(Array.isArray(state.requirements) ? state.requirements : []);
-        setAccessories(Array.isArray(state.accessories) ? state.accessories : []);
-        setCuttingRecords(Array.isArray(state.cuttingRecords) ? state.cuttingRecords : []);
-        setQcRecords(Array.isArray(state.qcRecords) ? state.qcRecords : []);
-        setPrintDispatches(Array.isArray(state.printDispatches) ? state.printDispatches : []);
-        setSewingDispatches(Array.isArray(state.sewingDispatches) ? state.sewingDispatches : []);
+        const archivedSnap = archivedDataRef.current;
+        if (typeof state.archivedModelsCount === 'number') {
+          setArchivedModelsCount(Math.max(0, Number(state.archivedModelsCount) || 0));
+        }
+        if (typeof state.archivedWindowDays === 'number' && state.archivedWindowDays > 0) {
+          setArchivedWindowDays(Number(state.archivedWindowDays));
+        }
+        setModels(
+          mergeRecordsById(
+            Array.isArray(state.models) ? state.models : [],
+            archivedSnap?.models
+          )
+        );
+        setRequirements(
+          mergeRecordsById(
+            Array.isArray(state.requirements) ? state.requirements : [],
+            archivedSnap?.requirements
+          )
+        );
+        setAccessories(
+          mergeRecordsById(
+            Array.isArray(state.accessories) ? state.accessories : [],
+            archivedSnap?.accessories
+          )
+        );
+        setCuttingRecords(
+          mergeRecordsById(
+            Array.isArray(state.cuttingRecords) ? state.cuttingRecords : [],
+            archivedSnap?.cuttingRecords
+          )
+        );
+        setQcRecords(
+          mergeRecordsById(
+            Array.isArray(state.qcRecords) ? state.qcRecords : [],
+            archivedSnap?.qcRecords
+          )
+        );
+        setPrintDispatches(
+          mergeRecordsById(
+            Array.isArray(state.printDispatches) ? state.printDispatches : [],
+            archivedSnap?.printDispatches
+          )
+        );
+        setSewingDispatches(
+          mergeRecordsById(
+            Array.isArray(state.sewingDispatches) ? state.sewingDispatches : [],
+            archivedSnap?.sewingDispatches
+          )
+        );
         setPackagingRequirements(
-          Array.isArray(state.packagingRequirements) ? state.packagingRequirements : []
+          mergeRecordsById(
+            Array.isArray(state.packagingRequirements) ? state.packagingRequirements : [],
+            archivedSnap?.packagingRequirements
+          )
         );
         setModelSecondaryRequirements(
-          Array.isArray(state.modelSecondaryRequirements) ? state.modelSecondaryRequirements : []
+          mergeRecordsById(
+            Array.isArray(state.modelSecondaryRequirements) ? state.modelSecondaryRequirements : [],
+            archivedSnap?.modelSecondaryRequirements
+          )
         );
-        setFinishingRecords(Array.isArray(state.finishingRecords) ? state.finishingRecords : []);
+        setFinishingRecords(
+          mergeRecordsById(
+            Array.isArray(state.finishingRecords) ? state.finishingRecords : [],
+            archivedSnap?.finishingRecords
+          )
+        );
         setAssemblyStageRecords(
-          Array.isArray(state.assemblyStageRecords) ? state.assemblyStageRecords : []
+          mergeRecordsById(
+            Array.isArray(state.assemblyStageRecords) ? state.assemblyStageRecords : [],
+            archivedSnap?.assemblyStageRecords
+          )
         );
         setWorkshopEvaluations(
-          Array.isArray(state.workshopEvaluations) ? state.workshopEvaluations : []
+          mergeRecordsById(
+            Array.isArray(state.workshopEvaluations) ? state.workshopEvaluations : [],
+            archivedSnap?.workshopEvaluations
+          )
         );
         setPackagingMaterialRules(
           Array.isArray(state.packagingMaterialRules) ? state.packagingMaterialRules : []
@@ -588,6 +682,73 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setIsLoadingState(false);
     }
   }, [syncBrandingFromGlobalSettings, setCurrentUser]);
+
+  const ensureArchivedModelsLoaded = useCallback(async (): Promise<void> => {
+    if (archivedDataRef.current) {
+      setIsArchivedLoaded(true);
+      return;
+    }
+    if (archivedInFlightRef.current) {
+      return archivedInFlightRef.current;
+    }
+    if (!localStorage.getItem('factory_erp_auth_token')) {
+      return;
+    }
+    const task = (async () => {
+      setIsLoadingArchived(true);
+      try {
+        const archived = await api.getArchivedState();
+        if (!archived || typeof archived !== 'object') return;
+        const normalized: Record<string, any[]> = {
+          models: Array.isArray(archived.models) ? archived.models : [],
+          requirements: Array.isArray(archived.requirements) ? archived.requirements : [],
+          accessories: Array.isArray(archived.accessories) ? archived.accessories : [],
+          cuttingRecords: Array.isArray(archived.cuttingRecords) ? archived.cuttingRecords : [],
+          qcRecords: Array.isArray(archived.qcRecords) ? archived.qcRecords : [],
+          printDispatches: Array.isArray(archived.printDispatches) ? archived.printDispatches : [],
+          sewingDispatches: Array.isArray(archived.sewingDispatches) ? archived.sewingDispatches : [],
+          packagingRequirements: Array.isArray(archived.packagingRequirements)
+            ? archived.packagingRequirements
+            : [],
+          modelSecondaryRequirements: Array.isArray(archived.modelSecondaryRequirements)
+            ? archived.modelSecondaryRequirements
+            : [],
+          finishingRecords: Array.isArray(archived.finishingRecords)
+            ? archived.finishingRecords
+            : [],
+          assemblyStageRecords: Array.isArray(archived.assemblyStageRecords)
+            ? archived.assemblyStageRecords
+            : [],
+          workshopEvaluations: Array.isArray(archived.workshopEvaluations)
+            ? archived.workshopEvaluations
+            : []
+        };
+        archivedDataRef.current = normalized;
+        setModels((prev) => mergeRecordsById(prev, normalized.models));
+        setRequirements((prev) => mergeRecordsById(prev, normalized.requirements));
+        setAccessories((prev) => mergeRecordsById(prev, normalized.accessories));
+        setCuttingRecords((prev) => mergeRecordsById(prev, normalized.cuttingRecords));
+        setQcRecords((prev) => mergeRecordsById(prev, normalized.qcRecords));
+        setPrintDispatches((prev) => mergeRecordsById(prev, normalized.printDispatches));
+        setSewingDispatches((prev) => mergeRecordsById(prev, normalized.sewingDispatches));
+        setPackagingRequirements((prev) => mergeRecordsById(prev, normalized.packagingRequirements));
+        setModelSecondaryRequirements((prev) =>
+          mergeRecordsById(prev, normalized.modelSecondaryRequirements)
+        );
+        setFinishingRecords((prev) => mergeRecordsById(prev, normalized.finishingRecords));
+        setAssemblyStageRecords((prev) => mergeRecordsById(prev, normalized.assemblyStageRecords));
+        setWorkshopEvaluations((prev) => mergeRecordsById(prev, normalized.workshopEvaluations));
+        setIsArchivedLoaded(true);
+      } catch (err) {
+        console.error('Failed to load archived ERP state:', err);
+      } finally {
+        setIsLoadingArchived(false);
+        archivedInFlightRef.current = null;
+      }
+    })();
+    archivedInFlightRef.current = task;
+    return task;
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -706,6 +867,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setBootCachedPermissions(null);
     setBootCachedRole(null);
     lastStateObjRef.current = null;
+    archivedDataRef.current = null;
+    archivedInFlightRef.current = null;
+    setArchivedModelsCount(0);
+    setArchivedWindowDays(30);
+    setIsArchivedLoaded(false);
+    setIsLoadingArchived(false);
     setIsStateLoaded(false);
     setCurrentUser(null);
     // مسح كافة بيانات الجلسة من الذاكرة فوراً لمنع تسرب أي بيانات عند تبديل الحسابات.
@@ -1785,6 +1952,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         isLoadingState,
         isStateLoaded,
         isAwaitingInitialPermissions,
+        archivedModelsCount,
+        archivedWindowDays,
+        isArchivedLoaded,
+        isLoadingArchived,
+        ensureArchivedModelsLoaded,
         globalSettings,
         updateGlobalSettings,
         formatSupplierWhatsappMessage,

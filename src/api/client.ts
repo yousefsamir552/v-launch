@@ -148,7 +148,7 @@ export function clearApiEtagCache(): void {
 }
 
 export function invalidateStateEtagCache(): void {
-  deleteCachedEtagsBySuffix(['/state/']);
+  deleteCachedEtagsBySuffix(['/state/', '/state/archived/']);
 }
 
 function deleteCachedEtagsBySuffix(suffixes: string[]): void {
@@ -204,14 +204,14 @@ function invalidateEtagCacheForMutation(endpoint: string): void {
     return;
   }
   if (cleanPath.startsWith('/branding/')) {
-    deleteCachedEtagsBySuffix(['/branding/', '/state/']);
+    deleteCachedEtagsBySuffix(['/branding/', '/state/', '/state/archived/']);
     return;
   }
   if (cleanPath.startsWith('/settings/custom-icons/')) {
     deleteCachedEtagsBySuffix(['/settings/custom-icons/']);
     return;
   }
-  deleteCachedEtagsBySuffix(['/state/', '/notifications/', '/tasks/summary/']);
+  deleteCachedEtagsBySuffix(['/state/', '/state/archived/', '/notifications/', '/tasks/summary/']);
 }
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -434,6 +434,8 @@ export const api = {
 
   // جلب الحالة الكاملة للنظام من قاعدة البيانات المركزية (مع دعم ETag / 304 Not Modified)
   getState: () => requestWithEtag<any>('/state/'),
+  // جلب أرشيف الموديلات المكتملة الأقدم من 30 يوماً عند الطلب فقط (مع دعم ETag / 304 Not Modified)
+  getArchivedState: () => requestWithEtag<any>('/state/archived/'),
 
   // رفع الصورة الأصلية 100% بدون أي ضغط مفقِد إلى Cloudflare R2 (ويولّد السيرفر مصغّرة 420px تلقائياً)
   uploadImage: async (file: File, folder: string = 'general') => {

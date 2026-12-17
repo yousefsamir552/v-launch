@@ -78,15 +78,18 @@ QC_STAGE_ARABIC_LABELS = {
 
 
 def validate_qc_stage_progression(model, stage, parts, *, routing_piece=None, routing_step_index=None):
-    """يتحقق من أن القطع وصلت فعلياً إلى مرحلة الفرز المطلوبة (يمنع القفز من القص للتشطيب/المكن)."""
+    """يتحقق من أن القطع وصلت فعلياً إلى مرحلة الفرز المطلوبة (يمنع القفز من القص للتشطيب/المكن
+    ويمنع تسجيل عد بعد الطباعة أو بعد المكن لقطعة لم تدخل المطبعة أو ورشة المكن فعلياً)."""
     if stage not in QC_STAGE_TO_REQUIRED_PART_STAGE:
         raise ValueError('مرحلة الفرز غير معروفة')
     if (getattr(model, 'routing_mode', None) or 'legacy') == 'custom' and routing_piece is not None:
+        from django.db.models import Q as _Q
         from .services_routing import get_piece_ordered_steps
         required_key = QC_STAGE_TO_REQUIRED_PART_STAGE[stage]
         stage_label = QC_STAGE_ARABIC_LABELS.get(stage, stage)
         steps = get_piece_ordered_steps(routing_piece)
         cur_idx = int(routing_piece.current_step_index or 1)
+        matched_step = None
         if routing_step_index is not None:
             target_idx = int(routing_step_index)
             matched_step = next(
@@ -111,6 +114,33 @@ def validate_qc_stage_progression(model, stage, parts, *, routing_piece=None, ro
                 raise ValueError(
                     f"القطعة «{routing_piece.name}» لم تصل بعد إلى مرحلة ({stage_label})."
                 )
+            matched_step = matching_steps[0]
+
+        if stage == 'after_print':
+            print_qs = PrintDispatch.objects.filter(model=model, routing_piece=routing_piece)
+            if matched_step is not None and int(getattr(matched_step, 'cycle_number', 1) or 1) > 1:
+                has_print = print_qs.filter(cycle_number=int(matched_step.cycle_number)).exists()
+            else:
+                has_print = print_qs.exists()
+            if not has_print:
+                raise ValueError(
+                    f"لا يمكن تسجيل ({stage_label}) للقطعة «{routing_piece.name}» لأنها لم تدخل المطبعة فعلياً "
+                    f"(لا توجد إرسالية طباعة/تطريز مسجلة لها)."
+                )
+        elif stage == 'after_sewing':
+            if routing_piece.group_id:
+                has_sewing = SewingDispatch.objects.filter(model=model).filter(
+                    _Q(routing_group_id=routing_piece.group_id) | _Q(routing_piece=routing_piece)
+                ).exists()
+            else:
+                has_sewing = SewingDispatch.objects.filter(
+                    model=model, routing_piece=routing_piece
+                ).exists()
+            if not has_sewing:
+                raise ValueError(
+                    f"لا يمكن تسجيل ({stage_label}) للقطعة «{routing_piece.name}» لأنها لم تدخل ورشة المكن فعلياً "
+                    f"(لا توجد إرسالية خياطة مسجلة لها)."
+                )
         return
 
     if (model.status or '') in DESIGN_STAGES:
@@ -120,9 +150,9 @@ def validate_qc_stage_progression(model, stage, parts, *, routing_piece=None, ro
     required_stage = QC_STAGE_TO_REQUIRED_PART_STAGE[stage]
     required_idx = _stage_index(required_stage)
     stage_label = QC_STAGE_ARABIC_LABELS.get(stage, stage)
+    normalized_parts = [normalize_part_key(raw_part) for raw_part in (parts or ['shirt'])]
     not_ready = []
-    for raw_part in (parts or ['shirt']):
-        part = normalize_part_key(raw_part)
+    for part in normalized_parts:
         cur = stages.get(part, 'cutting')
         if _stage_index(cur) < required_idx:
             not_ready.append(f"{PART_LABELS.get(part, part)} ({PART_STAGE_LABELS.get(cur, cur)})")
@@ -130,6 +160,37 @@ def validate_qc_stage_progression(model, stage, parts, *, routing_piece=None, ro
         raise ValueError(
             f"لا يمكن تسجيل ({stage_label}) قبل وصول القطع إلى المرحلة المطلوبة: {' / '.join(not_ready)}"
         )
+
+    if stage == 'after_print':
+        dispatched_print_parts = {
+            normalize_part_key(d.piece_type or d.piece_label or 'shirt')
+            for d in PrintDispatch.objects.filter(model=model).only('piece_type', 'piece_label')
+        }
+        missing_print = [
+            PART_LABELS.get(part, part)
+            for part in dict.fromkeys(normalized_parts)
+            if part not in dispatched_print_parts
+        ]
+        if missing_print:
+            raise ValueError(
+                f"لا يمكن تسجيل ({stage_label}) لأن القطع التالية لم تدخل المطبعة فعلياً "
+                f"(لا توجد إرسالية طباعة/تطريز مسجلة): {' / '.join(missing_print)}"
+            )
+    elif stage == 'after_sewing':
+        dispatched_sewing_parts = {
+            normalize_part_key(d.piece_type or d.piece_label or 'shirt')
+            for d in SewingDispatch.objects.filter(model=model).only('piece_type', 'piece_label')
+        }
+        missing_sewing = [
+            PART_LABELS.get(part, part)
+            for part in dict.fromkeys(normalized_parts)
+            if part not in dispatched_sewing_parts
+        ]
+        if missing_sewing:
+            raise ValueError(
+                f"لا يمكن تسجيل ({stage_label}) لأن القطع التالية لم تدخل ورشة المكن فعلياً "
+                f"(لا توجد إرسالية خياطة مسجلة): {' / '.join(missing_sewing)}"
+            )
 
 
 def parse_qc_nonneg_int(value, field_label='الكمية', default=0):
