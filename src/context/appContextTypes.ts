@@ -877,11 +877,17 @@ export interface AppContextType {
     expectedExitDate?: string;
     vendorName?: string;
     notes?: string;
+    piecesCount?: number;
+    pieceLabel?: string;
+    routingGroupId?: number | null;
+    routingPieceId?: number | null;
+    dailyLogReminderEnabled?: boolean;
     /** سعر تشطيب القطعة (يُرسل فقط لمن يملك edit_assembly_prices). */
     costPerPiece?: number;
     totalCost?: number;
-  }) => void;
-  receiveFinishing: (recordId: string, actualExitDate?: string, notes?: string) => void;
+  }) => Promise<boolean>;
+  receiveFinishing: (recordId: string, actualExitDate?: string, notes?: string) => Promise<boolean>;
+  patchFinishingRecordLocal: (recordId: string, patch: Partial<FinishingRecord>) => void;
   startAssemblyStage: (data: {
     modelId: string;
     stage: AssemblyStageKey;

@@ -163,20 +163,36 @@ export const buildAssemblyActions = (ctx: AppInternalContext) => {
       });
   };
 
-  const startFinishing = (data: {
+  const patchFinishingRecordLocal = (recordId: string, patch: Partial<FinishingRecord>) => {
+    if (!recordId) return;
+    setFinishingRecords((prev) =>
+      prev.map((rec) => (rec.id === recordId ? { ...rec, ...patch } : rec))
+    );
+  };
+
+  const startFinishing = async (data: {
     modelId: string;
     parts?: GarmentPart[];
     entryDate?: string;
     expectedExitDate?: string;
     vendorName?: string;
     notes?: string;
+    piecesCount?: number;
+    pieceLabel?: string;
+    routingGroupId?: number | null;
+    routingPieceId?: number | null;
+    dailyLogReminderEnabled?: boolean;
     costPerPiece?: number;
     totalCost?: number;
-  }) => {
+  }): Promise<boolean> => {
     const targetModel = models.find((m) => m.id === data.modelId);
     const parts = data.parts && data.parts.length ? data.parts : getModelParts(data.modelId);
     const cleanNotes = data.notes?.trim() || '';
     const cleanVendor = data.vendorName?.trim() || '';
+    const cleanPieceLabel = data.pieceLabel?.trim() || '';
+    const resolvedEntry = data.entryDate || new Date().toISOString().slice(0, 10);
+    const reminderEnabled =
+      data.dailyLogReminderEnabled === undefined ? true : Boolean(data.dailyLogReminderEnabled);
     // السعر يُرسل فقط لمن يملك صلاحية تعديل أسعار الأسمبلي/التشطيب.
     // لا نرسل total_cost: 0 أبداً حتى يحسب الباك إند الإجمالي بدقة من سعر القطعة × عدد القطع.
     const canSetPrice = canEditAssemblyPrices();
@@ -185,6 +201,13 @@ export const buildAssemblyActions = (ctx: AppInternalContext) => {
       canSetPrice && data.totalCost !== undefined && Number(data.totalCost) > 0
         ? Number(data.totalCost)
         : undefined;
+
+    const targetPartKeys: string[] =
+      data.routingGroupId != null
+        ? [`grp-${data.routingGroupId}`]
+        : data.routingPieceId != null
+          ? [`pc-${data.routingPieceId}`]
+          : parts;
 
     setModels((prev) =>
       prev.map((m) => {
@@ -196,14 +219,24 @@ export const buildAssemblyActions = (ctx: AppInternalContext) => {
         return { ...m, status: 'في التشطيب' as DesignModel['status'], part_stages: stages };
       })
     );
-    const optimistic: FinishingRecord[] = parts.map((part, index) => ({
+    const optimistic: FinishingRecord[] = targetPartKeys.map((partKey, index) => ({
       id: `finish-${Date.now()}-${index}`,
       model_id: data.modelId,
       model_code: targetModel?.model_code,
-      part_type: part,
-      piece_label: getPartLabel(part),
+      part_type: partKey as GarmentPart,
+      piece_label:
+        cleanPieceLabel ||
+        (partKey === 'shirt' || partKey === 'pants' || partKey === 'jacket' || partKey === 'single'
+          ? getPartLabel(partKey)
+          : partKey),
+      routing_group_id: data.routingGroupId ?? null,
+      routing_piece_id: data.routingPieceId ?? null,
+      pieces_count: data.piecesCount !== undefined ? Math.max(0, Math.round(data.piecesCount)) : undefined,
+      daily_log_reminder_enabled: reminderEnabled,
+      logged_days_count: 0,
+      total_logged_entries: 0,
       vendor_name: cleanVendor,
-      entry_date: data.entryDate || new Date().toISOString().slice(0, 10),
+      entry_date: resolvedEntry,
       expected_exit_date: data.expectedExitDate || null,
       actual_exit_date: null,
       status: 'في التشطيب',
@@ -213,49 +246,69 @@ export const buildAssemblyActions = (ctx: AppInternalContext) => {
         ? { cost_per_piece: piecePrice, ...(explicitTotal !== undefined ? { total_cost: explicitTotal } : {}) }
         : {})
     }));
+    const replacingKeys = new Set(targetPartKeys);
     setFinishingRecords((prev) => [
       ...optimistic,
-      ...prev.filter((rec) => rec.model_id !== data.modelId)
+      ...prev.filter(
+        (rec) => !(rec.model_id === data.modelId && replacingKeys.has(String(rec.part_type)))
+      )
     ]);
 
-    api
-      .startFinishing(data.modelId, {
+    try {
+      const res = await api.startFinishing(data.modelId, {
         parts,
-        entry_date: data.entryDate,
+        entry_date: resolvedEntry,
         expected_exit_date: data.expectedExitDate,
         vendor_name: cleanVendor,
         notes: cleanNotes,
         user_name: currentUser?.real_name || 'مسؤول التشطيب',
-        ...(canSetPrice
+        ...(data.piecesCount !== undefined ? { pieces_count: Math.max(0, Math.round(data.piecesCount)) } : {}),
+        ...(cleanPieceLabel ? { piece_label: cleanPieceLabel } : {}),
+        ...(data.routingGroupId != null ? { routing_group_id: data.routingGroupId } : {}),
+        ...(data.routingPieceId != null ? { routing_piece_id: data.routingPieceId } : {}),
+        daily_log_reminder_enabled: reminderEnabled,
+        ...(canSetPrice && (piecePrice > 0 || explicitTotal !== undefined)
           ? { cost_per_piece: piecePrice, ...(explicitTotal !== undefined ? { total_cost: explicitTotal } : {}) }
           : {})
-      })
-      .then((res) => {
-        const saved: FinishingRecord[] = Array.isArray(res?.finishingRecords)
-          ? res.finishingRecords
-          : [];
-        if (saved.length) {
-          setFinishingRecords((prev) => [
-            ...saved,
-            ...prev.filter((rec) => rec.model_id !== data.modelId)
-          ]);
-        }
-        refreshState();
-        logAction(
-          'قسم التشطيب',
-          `دخول قطع (${parts.map((p) => getPartLabel(p)).join(' / ')}) للموديل ${targetModel?.model_code} للتشطيب`
-        );
-        addFlashMessage('تم تسجيل دخول القطع لقسم التشطيب بنجاح');
-      })
-      .catch((err) => {
-        refreshState();
-        addFlashMessage(err.message || 'فشل تسجيل التشطيب في الباك إند', 'danger');
       });
+      const saved: FinishingRecord[] = Array.isArray(res?.finishingRecords)
+        ? res.finishingRecords
+        : [];
+      if (saved.length) {
+        const savedPartKeys = new Set(saved.map((r) => String(r.part_type)));
+        const savedIds = new Set(saved.map((r) => r.id));
+        setFinishingRecords((prev) => [
+          ...saved,
+          ...prev.filter(
+            (rec) =>
+              !savedIds.has(rec.id) &&
+              !(rec.model_id === data.modelId && savedPartKeys.has(String(rec.part_type)))
+          )
+        ]);
+      }
+      if (res?.model && res.model.id) {
+        setModels((prev) => prev.map((m) => (m.id === res.model.id ? { ...m, ...res.model } : m)));
+      }
+      logAction(
+        'قسم التشطيب',
+        `دخول قطع (${cleanPieceLabel || parts.map((p) => getPartLabel(p)).join(' / ')}) للموديل ${targetModel?.model_code} للتشطيب`
+      );
+      addFlashMessage('تم تسجيل دخول القطع لقسم التشطيب بنجاح');
+      return true;
+    } catch (err: any) {
+      refreshState();
+      addFlashMessage(err?.message || 'فشل تسجيل التشطيب في الباك إند', 'danger');
+      return false;
+    }
   };
 
-  const receiveFinishing = (recordId: string, actualExitDate?: string, notes?: string) => {
+  const receiveFinishing = async (
+    recordId: string,
+    actualExitDate?: string,
+    notes?: string
+  ): Promise<boolean> => {
     const record = finishingRecords.find((rec) => rec.id === recordId);
-    if (!record) return;
+    if (!record) return false;
     const targetModel = models.find((m) => m.id === record.model_id);
     const resolvedDate = actualExitDate || new Date().toISOString().slice(0, 10);
     const cleanNotes = notes?.trim() || '';
@@ -301,34 +354,36 @@ export const buildAssemblyActions = (ctx: AppInternalContext) => {
       })
     );
 
-    api
-      .receiveFinishing(record.model_id, {
+    try {
+      const res = await api.receiveFinishing(record.model_id, {
         record_id: recordId,
         actual_exit_date: resolvedDate,
         notes: cleanNotes,
         user_name: currentUser?.real_name || 'مسؤول التشطيب'
-      })
-      .then((res) => {
-        const saved: FinishingRecord[] = Array.isArray(res?.finishingRecords)
-          ? res.finishingRecords
-          : [];
-        if (saved.length) {
-          setFinishingRecords((prev) => [
-            ...saved,
-            ...prev.filter((rec) => rec.model_id !== record.model_id)
-          ]);
-        }
-        refreshState();
-        logAction(
-          'قسم التشطيب',
-          `استلام قطعة ${record.piece_label || getPartLabel(record.part_type)} من التشطيب للموديل ${targetModel?.model_code}`
-        );
-        addFlashMessage('تم تسجيل استلام القطعة من التشطيب بنجاح');
-      })
-      .catch((err) => {
-        refreshState();
-        addFlashMessage(err.message || 'فشل تسجيل استلام التشطيب في الباك إند', 'danger');
       });
+      const saved: FinishingRecord[] = Array.isArray(res?.finishingRecords)
+        ? res.finishingRecords
+        : [];
+      if (saved.length) {
+        setFinishingRecords((prev) => [
+          ...saved,
+          ...prev.filter((rec) => rec.model_id !== record.model_id)
+        ]);
+      }
+      if (res?.model && res.model.id) {
+        setModels((prev) => prev.map((m) => (m.id === res.model.id ? { ...m, ...res.model } : m)));
+      }
+      logAction(
+        'قسم التشطيب',
+        `استلام قطعة ${record.piece_label || getPartLabel(record.part_type)} من التشطيب للموديل ${targetModel?.model_code}`
+      );
+      addFlashMessage('تم تسجيل استلام القطعة من التشطيب بنجاح');
+      return true;
+    } catch (err: any) {
+      refreshState();
+      addFlashMessage(err?.message || 'فشل تسجيل استلام التشطيب في الباك إند', 'danger');
+      return false;
+    }
   };
 
   /** Starts (or updates) ironing for one or more parts (per-part tracking). */
@@ -881,6 +936,7 @@ export const buildAssemblyActions = (ctx: AppInternalContext) => {
     setPackagingStep,
     startFinishing,
     receiveFinishing,
+    patchFinishingRecordLocal,
     startIroning,
     receiveIroning,
     ASSEMBLY_STAGE_STATUS_MAP,

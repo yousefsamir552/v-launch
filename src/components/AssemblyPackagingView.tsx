@@ -16,6 +16,7 @@ import {
   Star
 } from 'lucide-react';
 import { ZoomableImage } from './ZoomableImage';
+import { FinishingView } from './FinishingView';
 import {
   DesignModel,
   GarmentPart,
@@ -1741,6 +1742,31 @@ const STAGE_PAGE_META: Record<
 };
 
 export const AssemblyPackagingView: React.FC<AssemblyPackagingViewProps> = ({
+  fixedTab = 'finishing',
+  initialModelId,
+  initialModelTrigger,
+  onClearInitialModel
+}) => {
+  if (fixedTab === 'finishing') {
+    return (
+      <FinishingView
+        initialModelId={initialModelId}
+        initialModelTrigger={initialModelTrigger}
+        onClearInitialModel={onClearInitialModel}
+      />
+    );
+  }
+  return (
+    <AssemblyPackagingStageView
+      fixedTab={fixedTab}
+      initialModelId={initialModelId}
+      initialModelTrigger={initialModelTrigger}
+      onClearInitialModel={onClearInitialModel}
+    />
+  );
+};
+
+const AssemblyPackagingStageView: React.FC<AssemblyPackagingViewProps> = ({
   fixedTab = 'finishing',
   initialModelId,
   initialModelTrigger,

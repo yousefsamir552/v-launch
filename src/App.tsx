@@ -29,6 +29,7 @@ import { QCDetailsView } from './components/QCDetailsView';
 import { ProductionControlView } from './components/ProductionControlView';
 import { UnifiedModelCardsView } from './components/UnifiedModelCardsView';
 import { AssemblyPackagingView } from './components/AssemblyPackagingView';
+import { FinishingView } from './components/FinishingView';
 import { DozensView } from './components/DozensView';
 import { FinishedGoodsWarehouseView } from './components/FinishedGoodsWarehouseView';
 import { SettingsView } from './components/SettingsView';
@@ -761,8 +762,7 @@ export const App: React.FC = () => {
 
         {/* Finishing & Packaging Group (4 Independent Pages: Finishing, Ironing, Packing, Dozens) */}
         {(currentTab === 'assembly_packaging' || currentTab === 'finishing') && (
-          <AssemblyPackagingView
-            fixedTab="finishing"
+          <FinishingView
             initialModelId={selectedModelId}
             initialModelTrigger={modelOpenNonce}
             onClearInitialModel={() => setSelectedModelId('')}
