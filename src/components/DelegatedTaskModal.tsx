@@ -1,14 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertOctagon,
+  AlertTriangle,
   ArrowLeft,
   Calendar,
   CheckCircle2,
   Clock,
   Image as ImageIcon,
   Loader2,
+  Lock,
   Mic,
-  Search,
   ShieldAlert,
   Square,
   Upload,
@@ -16,6 +17,8 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useApp } from '../context/AppContext';
+import { TaskAssigneeMultiPicker } from './TaskAssigneeMultiPicker';
+import { TaskModelMultiPicker } from './TaskModelMultiPicker';
 import { VoiceMessagePlayer } from './VoiceMessagePlayer';
 import type {
   DelegatedTaskItem,
@@ -74,22 +77,22 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
   onClose,
   onSaved
 }) => {
-  const { models, addFlashMessage } = useApp();
-  useModalBackHandler(isOpen, onClose);
+  const { models, addFlashMessage, canRequireTaskApproval } = useApp();
+  const allowRequireApproval = canRequireTaskApproval();
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [assigneeId, setAssigneeId] = useState('');
+  const [selectedAssigneeIds, setSelectedAssigneeIds] = useState<string[]>([]);
   const [urgencyMode, setUrgencyMode] = useState<TaskUrgencyMode>('urgent');
   const [dueDate, setDueDate] = useState('');
   const [requiresAck, setRequiresAck] = useState(true);
   const [requiresManagerApproval, setRequiresManagerApproval] = useState(false);
+  const [confirmApprovalOpen, setConfirmApprovalOpen] = useState(false);
 
-  // Linked model & Stage Gate
-  const [modelSearch, setModelSearch] = useState('');
-  const [linkedModelId, setLinkedModelId] = useState<string>('');
+  // Linked models & Stage Gate
+  const [selectedModelIds, setSelectedModelIds] = useState<string[]>([]);
   const [blocksModel, setBlocksModel] = useState(false);
-  const [blockedStageCode, setBlockedStageCode] = useState('sewing');
+  const [blockedStageCode, setBlockedStageCode] = useState('');
   const [blockedRoutingStepId, setBlockedRoutingStepId] = useState<number | null>(null);
   const [routingData, setRoutingData] = useState<ModelRoutingResponse | null>(null);
   const [loadingRouting, setLoadingRouting] = useState(false);
@@ -116,27 +119,25 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
   const [saving, setSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  useModalBackHandler(isOpen, () => {
+    if (confirmApprovalOpen) {
+      setConfirmApprovalOpen(false);
+      return;
+    }
+    onClose();
+  });
+
   const activeModels = useMemo(() => models.filter((m) => !m.is_deleted), [models]);
 
-  const filteredModels = useMemo(() => {
-    const q = toLatinDigits(modelSearch).trim().toLowerCase();
-    if (!q) return activeModels.slice(0, 40);
-    return activeModels
-      .filter(
-        (m) =>
-          (m.model_code || '').toLowerCase().includes(q) ||
-          (m.model_type || '').toLowerCase().includes(q) ||
-          (m.factory_name || '').toLowerCase().includes(q)
-      )
-      .slice(0, 40);
-  }, [activeModels, modelSearch]);
-
-  const selectedModel = useMemo(
-    () => activeModels.find((m) => m.id === linkedModelId) || null,
-    [activeModels, linkedModelId]
+  const singleSelectedModel = useMemo(
+    () =>
+      selectedModelIds.length === 1
+        ? activeModels.find((m) => m.id === selectedModelIds[0]) || null
+        : null,
+    [activeModels, selectedModelIds]
   );
 
-  const isCustomRoutingModel = selectedModel?.routing_mode === 'custom';
+  const isSingleCustomRoutingModel = singleSelectedModel?.routing_mode === 'custom';
 
   const stopRecorderCleanup = () => {
     if (recordTimerRef.current !== null) {
@@ -154,59 +155,110 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
   useEffect(() => {
     if (!isOpen) {
       stopRecorderCleanup();
+      setConfirmApprovalOpen(false);
       return;
     }
+    setConfirmApprovalOpen(false);
+
     if (editingTask) {
       setTitle(editingTask.title || '');
       setDescription(editingTask.description || '');
-      setAssigneeId(editingTask.assignee_id || editingTask.assignee_key || '');
+
+      // Resolve initial multi-assignees cleanly against available assignee options
+      const rawAssigneeCandidates: string[] = [];
+      if (Array.isArray(editingTask.assignee_ids) && editingTask.assignee_ids.length > 0) {
+        rawAssigneeCandidates.push(...editingTask.assignee_ids);
+      } else if (Array.isArray(editingTask.assignees) && editingTask.assignees.length > 0) {
+        editingTask.assignees.forEach((a) => {
+          if (a.id) rawAssigneeCandidates.push(a.id);
+          else if (a.key) rawAssigneeCandidates.push(a.key);
+        });
+      } else if (editingTask.assignee_id || editingTask.assignee_key) {
+        rawAssigneeCandidates.push(editingTask.assignee_id || editingTask.assignee_key);
+      }
+
+      const mappedAssignees: string[] = [];
+      const seenAssignees = new Set<string>();
+      rawAssigneeCandidates.forEach((cand) => {
+        const clean = String(cand || '').trim();
+        if (!clean) return;
+        const matched = assignees.find(
+          (u) => u.id === clean || u.user_key === clean || String(u.pk) === clean
+        );
+        const resolvedId = matched ? matched.id : clean;
+        if (!seenAssignees.has(resolvedId)) {
+          seenAssignees.add(resolvedId);
+          mappedAssignees.push(resolvedId);
+        }
+      });
+      setSelectedAssigneeIds(mappedAssignees);
+
       setUrgencyMode(editingTask.urgency_mode || 'not_urgent');
       setDueDate(editingTask.due_date || '');
       setRequiresAck(Boolean(editingTask.requires_ack));
       setRequiresManagerApproval(Boolean(editingTask.requires_manager_approval));
-      setLinkedModelId(editingTask.linked_model_id || '');
-      setBlocksModel(Boolean(editingTask.blocks_model_progression));
-      setBlockedStageCode(editingTask.blocked_stage_code || 'sewing');
-      setBlockedRoutingStepId(editingTask.blocked_routing_step_id ?? null);
+
+      // Resolve initial multi-models
+      const rawModelIds: string[] = [];
+      if (Array.isArray(editingTask.linked_model_ids) && editingTask.linked_model_ids.length > 0) {
+        rawModelIds.push(...editingTask.linked_model_ids);
+      } else if (Array.isArray(editingTask.linked_models) && editingTask.linked_models.length > 0) {
+        editingTask.linked_models.forEach((m) => {
+          if (m.id) rawModelIds.push(m.id);
+        });
+      } else if (editingTask.linked_model_id) {
+        rawModelIds.push(editingTask.linked_model_id);
+      }
+      const uniqueModels = Array.from(new Set(rawModelIds.filter(Boolean)));
+      setSelectedModelIds(uniqueModels);
+
+      const isBlocking = Boolean(editingTask.blocks_model_progression && uniqueModels.length > 0);
+      setBlocksModel(isBlocking);
+      setBlockedStageCode(isBlocking ? editingTask.blocked_stage_code || 'sewing' : '');
+      setBlockedRoutingStepId(
+        isBlocking && uniqueModels.length === 1
+          ? (editingTask.blocked_routing_step_id ?? null)
+          : null
+      );
+
       setImageUrl(editingTask.image_url || '');
       setImageKey(editingTask.image_key || '');
       setAudioUrl(editingTask.audio_url || '');
       setAudioKey(editingTask.audio_key || '');
       setAudioDurationSec(editingTask.audio_duration_sec ?? null);
-      setModelSearch('');
     } else {
       setTitle('');
       setDescription('');
-      setAssigneeId(assignees[0]?.id || assignees[0]?.user_key || '');
+      setSelectedAssigneeIds([]);
       setUrgencyMode('urgent');
       const tomorrow = new Date();
       tomorrow.setDate(tomorrow.getDate() + 1);
       setDueDate(tomorrow.toISOString().slice(0, 10));
       setRequiresAck(true);
+      // Strictly OFF by default on new tasks
       setRequiresManagerApproval(false);
-      setLinkedModelId('');
+      setSelectedModelIds([]);
       setBlocksModel(false);
-      setBlockedStageCode('sewing');
+      setBlockedStageCode('');
       setBlockedRoutingStepId(null);
       setImageUrl('');
       setImageKey('');
       setAudioUrl('');
       setAudioKey('');
       setAudioDurationSec(null);
-      setModelSearch('');
     }
   }, [isOpen, editingTask, assignees]);
 
-  // Fetch Dynamic Routing steps when a custom-routing model is selected
+  // Fetch Dynamic Routing steps when exactly 1 custom-routing model is selected
   useEffect(() => {
-    if (!isOpen || !selectedModel || selectedModel.routing_mode !== 'custom') {
+    if (!isOpen || !singleSelectedModel || singleSelectedModel.routing_mode !== 'custom') {
       setRoutingData(null);
       return;
     }
     let cancelled = false;
     setLoadingRouting(true);
     api
-      .getModelRouting(selectedModel.id)
+      .getModelRouting(singleSelectedModel.id)
       .then((res) => {
         if (!cancelled) setRoutingData(res);
       })
@@ -219,36 +271,44 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, selectedModel]);
+  }, [isOpen, singleSelectedModel]);
 
-  // Flatten all routing steps for accessible dropdown fallback
-  const flatRoutingSteps = useMemo(() => {
-    if (!routingData?.pieces?.length) return [];
-    const out: Array<{
-      id: number;
-      pieceName: string;
-      stageKey: string;
-      label: string;
-      stepIndex: number;
-      cycleNumber: number;
-    }> = [];
-    routingData.pieces.forEach((piece) => {
-      (piece.steps || []).forEach((st) => {
-        if (typeof st.id !== 'number') return;
-        const baseLabel = st.label || ROUTING_STAGE_LABELS[st.stage_key] || st.stage_key;
-        const cycleSuffix = (st.cycle_number || 1) > 1 ? ` (دورة ${toLatinDigits(st.cycle_number)})` : '';
-        out.push({
-          id: st.id,
-          pieceName: piece.name,
-          stageKey: st.stage_key,
-          label: `${piece.name} — #${toLatinDigits(st.step_index)} ${baseLabel}${cycleSuffix}`,
-          stepIndex: st.step_index,
-          cycleNumber: st.cycle_number || 1
-        });
-      });
-    });
-    return out;
-  }, [routingData]);
+  const handleModelsChange = (nextIds: string[]) => {
+    setSelectedModelIds(nextIds);
+    if (nextIds.length === 0) {
+      setBlocksModel(false);
+      setBlockedStageCode('');
+      setBlockedRoutingStepId(null);
+    } else if (nextIds.length > 1) {
+      setBlockedRoutingStepId(null);
+      if (blocksModel && !blockedStageCode) {
+        setBlockedStageCode('sewing');
+      }
+    } else if (nextIds[0] !== selectedModelIds[0]) {
+      setBlockedRoutingStepId(null);
+    }
+  };
+
+  const handleToggleBlocksModel = (checked: boolean) => {
+    setBlocksModel(checked);
+    if (!checked) {
+      setBlockedStageCode('');
+      setBlockedRoutingStepId(null);
+    } else if (!blockedStageCode) {
+      setBlockedStageCode('sewing');
+    }
+  };
+
+  const handleToggleRequiresApproval = (nextChecked: boolean) => {
+    if (!allowRequireApproval) return;
+    if (nextChecked && !requiresManagerApproval) {
+      // Mandatory explicit confirmation when turning ON (false -> true)
+      setConfirmApprovalOpen(true);
+      return;
+    }
+    // Turning OFF (true -> false) happens immediately without confirmation
+    setRequiresManagerApproval(false);
+  };
 
   // Upload image helper (used by both File picker & Ctrl+V clipboard paste)
   const handleImageFile = async (file: File) => {
@@ -372,44 +432,58 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
       addFlashMessage('يرجى كتابة عنوان المهمة.', 'warning');
       return;
     }
-    if (!assigneeId) {
-      addFlashMessage('يرجى اختيار الموظف الموكل إليه.', 'warning');
+    if (selectedAssigneeIds.length === 0) {
+      addFlashMessage('يرجى اختيار موظف واحد على الأقل لتوكيل المهمة.', 'warning');
       return;
     }
     if (urgencyMode === 'deadline' && !dueDate) {
       addFlashMessage('يرجى تحديد تاريخ الاستحقاق.', 'warning');
       return;
     }
-    if (blocksModel && !linkedModelId) {
-      addFlashMessage('يرجى اختيار الموديل لتفعيل إيقاف المرحلة.', 'warning');
+    if (blocksModel && selectedModelIds.length === 0) {
+      addFlashMessage('يرجى اختيار موديل واحد على الأقل لتفعيل إيقاف المرحلة.', 'warning');
       return;
     }
-    if (blocksModel && isCustomRoutingModel && !blockedRoutingStepId && !blockedStageCode) {
+    if (blocksModel && isSingleCustomRoutingModel && !blockedRoutingStepId && !blockedStageCode) {
       addFlashMessage('يرجى اختيار خطوة أو مرحلة لإيقاف الموديل عندها.', 'warning');
+      return;
+    }
+    if (blocksModel && !isSingleCustomRoutingModel && !blockedStageCode) {
+      addFlashMessage('يرجى اختيار المرحلة التي سيتوقف عندها الموديل.', 'warning');
       return;
     }
 
     setSaving(true);
     try {
-      const payload = {
+      const effectiveBlocks = Boolean(selectedModelIds.length > 0 && blocksModel);
+      const payload: Parameters<typeof api.createDelegatedTask>[0] = {
         title: cleanTitle,
         description: description.trim(),
-        assignee_id: assigneeId,
+        assignee_id: selectedAssigneeIds[0],
+        assignee_ids: selectedAssigneeIds,
         urgency_mode: urgencyMode,
         due_date: urgencyMode === 'deadline' ? dueDate : null,
         requires_ack: requiresAck,
-        requires_manager_approval: requiresManagerApproval,
-        linked_model_id: linkedModelId || null,
-        blocks_model_progression: Boolean(linkedModelId && blocksModel),
-        blocked_stage_code: linkedModelId && blocksModel ? blockedStageCode : '',
+        linked_model_id: selectedModelIds[0] || null,
+        linked_model_ids: selectedModelIds,
+        blocks_model_progression: effectiveBlocks,
+        blocked_stage_code: effectiveBlocks ? blockedStageCode : '',
         blocked_routing_step_id:
-          linkedModelId && blocksModel && isCustomRoutingModel ? blockedRoutingStepId : null,
+          effectiveBlocks && selectedModelIds.length === 1 && isSingleCustomRoutingModel
+            ? blockedRoutingStepId
+            : null,
         image_url: imageUrl,
         image_key: imageKey,
         audio_url: audioUrl,
         audio_key: audioKey,
         audio_duration_sec: audioUrl ? audioDurationSec : null
       };
+
+      if (allowRequireApproval) {
+        payload.requires_manager_approval = requiresManagerApproval;
+      } else if (!editingTask) {
+        payload.requires_manager_approval = false;
+      }
 
       const saved = editingTask
         ? await api.updateDelegatedTask(editingTask.id, payload)
@@ -430,6 +504,9 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
 
   if (!isOpen) return null;
 
+  const showReadOnlyApprovalBadge =
+    !allowRequireApproval && Boolean(editingTask?.requires_manager_approval);
+
   return (
     <div
       className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
@@ -446,8 +523,8 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
             <h3 className="text-base font-black text-slate-900 dark:text-[#e3e3e3]">
               {editingTask ? 'تعديل المهمة الموكلة' : 'توكيل مهمة جديدة'}
             </h3>
-            <p className="text-xs text-slate-500 dark:text-[#8e918f] mt-0.5">
-              حدد الموظف والأولوية والمرفقات أو اربطها بإيقاف مرحلة لموديل معين
+            <p className="text-xs text-slate-500 dark:text-[#9aa0a6] mt-0.5">
+              حدد الموظفين والأولوية والمرفقات أو اربطها بموديل أو أكثر مع إيقاف مرحلة محددة
             </p>
           </div>
           <button
@@ -471,10 +548,10 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
               <input
                 type="text"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => setTitle(toLatinDigits(e.target.value))}
                 placeholder="مثال: مراجعة مقاسات عينة الموديل قبل دخول المكن"
                 required
-                className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-sm font-bold text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:focus:ring-[#8ab4f8]"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-sm font-bold text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#9aa0a6] focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:focus:ring-[#8ab4f8]"
               />
             </div>
 
@@ -485,31 +562,24 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
               <textarea
                 rows={3}
                 value={description}
-                onChange={(e) => setDescription(e.target.value)}
+                onChange={(e) => setDescription(toLatinDigits(e.target.value))}
                 placeholder="اكتب أي تفاصيل إضافية أو تعليمات تنفيذ..."
-                className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-xs font-semibold text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:focus:ring-[#8ab4f8]"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-xs font-semibold text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#9aa0a6] focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:focus:ring-[#8ab4f8]"
               />
             </div>
           </div>
 
-          {/* Assignee */}
+          {/* Multi-Assignee Custom Picker */}
           <div>
             <label className="block text-xs font-black text-slate-700 dark:text-[#e3e3e3] mb-1.5">
-              توكيل إلى (الموظف المستهدف) *
+              توكيل إلى (موظف واحد أو أكثر) *
             </label>
-            <select
-              value={assigneeId}
-              onChange={(e) => setAssigneeId(e.target.value)}
-              required
-              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-xs font-bold text-slate-900 dark:text-[#e3e3e3] focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:focus:ring-[#8ab4f8]"
-            >
-              <option value="">— اختر الموظف —</option>
-              {assignees.map((u) => (
-                <option key={u.user_key} value={u.id}>
-                  {u.real_name} {u.role_title ? `(${u.role_title})` : `(@${u.username})`}
-                </option>
-              ))}
-            </select>
+            <TaskAssigneeMultiPicker
+              assignees={assignees}
+              selectedIds={selectedAssigneeIds}
+              onChange={setSelectedAssigneeIds}
+              disabled={saving}
+            />
           </div>
 
           {/* Urgency Mode (3 modes) */}
@@ -524,14 +594,14 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
                 className={`p-3 rounded-xl border text-start transition cursor-pointer ${
                   urgencyMode === 'urgent'
                     ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-400 dark:border-rose-700 ring-1 ring-rose-400/50'
-                    : 'bg-slate-50 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] hover:border-slate-300'
+                    : 'bg-slate-50 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] hover:border-slate-300 dark:hover:border-[#8ab4f8]/40'
                 }`}
               >
                 <div className="flex items-center gap-1.5 text-xs font-black text-rose-700 dark:text-rose-300">
                   <AlertOctagon className="w-3.5 h-3.5 shrink-0" />
                   <span>عاجل — نفس اليوم</span>
                 </div>
-                <p className="text-[10px] text-slate-500 dark:text-[#8e918f] mt-1">
+                <p className="text-[10px] text-slate-500 dark:text-[#9aa0a6] mt-1">
                   تصعيد تلقائي غداً إذا لم تُنفَّذ اليوم
                 </p>
               </button>
@@ -542,14 +612,14 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
                 className={`p-3 rounded-xl border text-start transition cursor-pointer ${
                   urgencyMode === 'deadline'
                     ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-400 dark:border-amber-700 ring-1 ring-amber-400/50'
-                    : 'bg-slate-50 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] hover:border-slate-300'
+                    : 'bg-slate-50 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] hover:border-slate-300 dark:hover:border-[#8ab4f8]/40'
                 }`}
               >
                 <div className="flex items-center gap-1.5 text-xs font-black text-amber-700 dark:text-amber-300">
                   <Calendar className="w-3.5 h-3.5 shrink-0" />
                   <span>بتاريخ محدد</span>
                 </div>
-                <p className="text-[10px] text-slate-500 dark:text-[#8e918f] mt-1">
+                <p className="text-[10px] text-slate-500 dark:text-[#9aa0a6] mt-1">
                   تصعيد تلقائي بعد تجاوز الموعد
                 </p>
               </button>
@@ -560,14 +630,14 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
                 className={`p-3 rounded-xl border text-start transition cursor-pointer ${
                   urgencyMode === 'not_urgent'
                     ? 'bg-indigo-50 dark:bg-[#8ab4f8]/15 border-indigo-400 dark:border-[#8ab4f8]/40 ring-1 ring-indigo-400/40'
-                    : 'bg-slate-50 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] hover:border-slate-300'
+                    : 'bg-slate-50 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] hover:border-slate-300 dark:hover:border-[#8ab4f8]/40'
                 }`}
               >
                 <div className="flex items-center gap-1.5 text-xs font-black text-indigo-700 dark:text-[#8ab4f8]">
                   <Clock className="w-3.5 h-3.5 shrink-0" />
                   <span>غير عاجل — بدون موعد</span>
                 </div>
-                <p className="text-[10px] text-slate-500 dark:text-[#8e918f] mt-1">
+                <p className="text-[10px] text-slate-500 dark:text-[#9aa0a6] mt-1">
                   يمكنك تعديلها وإضافة موعد لاحقاً
                 </p>
               </button>
@@ -596,7 +666,7 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
               <span className="block text-xs font-black text-slate-800 dark:text-[#e3e3e3]">
                 طلب تأكيد الاستلام (تأكيد العلم وبدء التنفيذ)
               </span>
-              <span className="block text-[10px] text-slate-500 dark:text-[#8e918f]">
+              <span className="block text-[10px] text-slate-500 dark:text-[#9aa0a6]">
                 يظهر للموظف زر «تأكيد الاستلام وبدء التنفيذ» ويُسجَّل التوقيت تلقائياً
               </span>
             </div>
@@ -614,7 +684,7 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
               <span className="text-xs font-black text-slate-800 dark:text-[#e3e3e3]">
                 المرفقات (صورة + تسجيل صوتي)
               </span>
-              <span className="text-[10px] text-slate-500 dark:text-[#8e918f]">
+              <span className="text-[10px] text-slate-500 dark:text-[#9aa0a6]">
                 يمكنك لصق صورة مباشرة عبر Ctrl+V
               </span>
             </div>
@@ -645,6 +715,8 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
                   <img
                     src={imageUrl}
                     alt="مرفق المهمة"
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-28 object-cover rounded-xl border border-slate-200 dark:border-[#3c4043]"
                   />
                 ) : (
@@ -656,7 +728,7 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
                   >
                     {uploadingImage ? (
                       <>
-                        <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+                        <Loader2 className="w-4 h-4 animate-spin text-indigo-600 dark:text-[#8ab4f8]" />
                         <span>جاري الرفع...</span>
                       </>
                     ) : (
@@ -742,85 +814,58 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
             </div>
           </div>
 
-          {/* Linked Model Picker */}
+          {/* Rich Multi-Model Picker & Stage Gate */}
           <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#28292c]/80 border border-slate-200 dark:border-[#3c4043] space-y-3">
             <div className="flex items-center justify-between gap-2">
               <label className="text-xs font-black text-slate-800 dark:text-[#e3e3e3]">
-                ربط بموديل (اختياري)
+                ربط بموديل أو أكثر (اختياري)
               </label>
-              {linkedModelId && (
+              {selectedModelIds.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setLinkedModelId('');
-                    setBlocksModel(false);
-                    setBlockedRoutingStepId(null);
-                  }}
+                  onClick={() => handleModelsChange([])}
                   className="text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
                 >
-                  إلغاء الربط
+                  إلغاء ربط الكل
                 </button>
               )}
             </div>
 
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={modelSearch}
-                onChange={(e) => setModelSearch(e.target.value)}
-                placeholder="ابحث بكود الموديل أو النوع أو البراند..."
-                className="w-full pr-9 pl-3 py-2 rounded-xl bg-white dark:bg-[#1e1f20] border border-slate-300 dark:border-[#3c4043] text-xs font-bold text-slate-900 dark:text-[#e3e3e3]"
-              />
-            </div>
+            <TaskModelMultiPicker
+              models={activeModels}
+              selectedIds={selectedModelIds}
+              onChange={handleModelsChange}
+              disabled={saving}
+            />
 
-            <select
-              value={linkedModelId}
-              onChange={(e) => {
-                const val = e.target.value;
-                setLinkedModelId(val);
-                setBlockedRoutingStepId(null);
-                if (!val) setBlocksModel(false);
-              }}
-              className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#1e1f20] border border-slate-300 dark:border-[#3c4043] text-xs font-bold text-slate-900 dark:text-[#e3e3e3]"
-            >
-              <option value="">— بدون ربط بموديل —</option>
-              {filteredModels.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {toLatinDigits(m.model_code)} — {m.model_type || 'موديل'} ({m.status})
-                  {m.routing_mode === 'custom' ? ' [خط سير ديناميكي]' : ''}
-                </option>
-              ))}
-            </select>
-
-            {/* Model Stage Gate Blocker (appears when linked_model is selected) */}
-            {selectedModel && (
+            {/* Model Stage Gate Blocker (appears when 1+ models selected) */}
+            {selectedModelIds.length >= 1 && (
               <div className="pt-2 border-t border-slate-200 dark:border-[#3c4043] space-y-3">
                 <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 cursor-pointer">
                   <div className="flex items-center gap-2.5">
                     <ShieldAlert className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0" />
                     <div>
                       <span className="block text-xs font-black text-rose-900 dark:text-rose-200">
-                        إيقاف الموديل لحين التنفيذ (Model Stage Gate)
+                        إيقاف {selectedModelIds.length > 1 ? 'الموديلات المحددة' : 'الموديل'} لحين التنفيذ (Model Stage Gate)
                       </span>
                       <span className="block text-[10px] text-rose-700/80 dark:text-rose-300/80">
-                        يمنع بدء أو تحويل الموديل عند المرحلة المحددة حتى تُنفَّذ المهمة
+                        يمنع بدء أو تحويل {selectedModelIds.length > 1 ? 'الموديلات' : 'الموديل'} عند المرحلة المحددة حتى تُنفَّذ المهمة
                       </span>
                     </div>
                   </div>
                   <input
                     type="checkbox"
                     checked={blocksModel}
-                    onChange={(e) => setBlocksModel(e.target.checked)}
+                    onChange={(e) => handleToggleBlocksModel(e.target.checked)}
                     className="w-4 h-4 accent-rose-600 cursor-pointer shrink-0"
                   />
                 </label>
 
                 {blocksModel && (
                   <div className="p-3.5 rounded-xl bg-white dark:bg-[#1e1f20] border border-rose-200/80 dark:border-rose-900/60 space-y-3">
-                    {isCustomRoutingModel ? (
+                    {selectedModelIds.length === 1 && isSingleCustomRoutingModel ? (
                       <div className="space-y-3">
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
                           <span className="text-xs font-black text-slate-800 dark:text-[#e3e3e3]">
                             اختر خطوة الإيقاف من خط السير الديناميكي:
                           </span>
@@ -830,7 +875,7 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
                         </div>
 
                         {loadingRouting ? (
-                          <div className="py-4 flex items-center justify-center gap-2 text-xs text-slate-500">
+                          <div className="py-4 flex items-center justify-center gap-2 text-xs text-slate-500 dark:text-[#9aa0a6]">
                             <Loader2 className="w-4 h-4 animate-spin" />
                             <span>جاري تحميل خط سير الموديل...</span>
                           </div>
@@ -844,7 +889,7 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
                                 <div className="text-[11px] font-black text-slate-700 dark:text-[#e3e3e3]">
                                   🧩 {piece.name}
                                   {piece.group_name ? (
-                                    <span className="text-[10px] font-bold text-slate-500 dark:text-[#8e918f] mr-1.5">
+                                    <span className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6] mr-1.5">
                                       (مجموعة: {piece.group_name})
                                     </span>
                                   ) : null}
@@ -859,12 +904,14 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
                                     return (
                                       <React.Fragment key={step.id ?? `${piece.id}-${idx}`}>
                                         {idx > 0 && (
-                                          <ArrowLeft className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                          <ArrowLeft className="w-3.5 h-3.5 text-slate-400 dark:text-[#9aa0a6] shrink-0" />
                                         )}
                                         <button
                                           type="button"
                                           onClick={() => {
-                                            setBlockedRoutingStepId(typeof step.id === 'number' ? step.id : null);
+                                            setBlockedRoutingStepId(
+                                              typeof step.id === 'number' ? step.id : null
+                                            );
                                             setBlockedStageCode(step.stage_key);
                                           }}
                                           className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-black transition cursor-pointer flex items-center gap-1 ${
@@ -889,47 +936,49 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
                                 </div>
                               </div>
                             ))}
-
-                            {/* Accessible Dropdown Fallback */}
-                            <div>
-                              <label className="block text-[10px] font-bold text-slate-500 dark:text-[#8e918f] mb-1">
-                                أو اختر الخطوة من القائمة المنسدلة:
-                              </label>
-                              <select
-                                value={blockedRoutingStepId ?? ''}
-                                onChange={(e) => {
-                                  const raw = e.target.value;
-                                  if (!raw) {
-                                    setBlockedRoutingStepId(null);
-                                    return;
-                                  }
-                                  const stepId = Number(raw);
-                                  setBlockedRoutingStepId(stepId);
-                                  const matched = flatRoutingSteps.find((s) => s.id === stepId);
-                                  if (matched) setBlockedStageCode(matched.stageKey);
-                                }}
-                                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-xs font-bold text-slate-900 dark:text-[#e3e3e3]"
-                              >
-                                <option value="">— اختر خطوة خط السير —</option>
-                                {flatRoutingSteps.map((st) => (
-                                  <option key={st.id} value={st.id}>
-                                    {st.label}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
                           </div>
                         ) : (
-                          <div className="text-xs text-slate-500">
-                            لا توجد خطوات مترجمة — اختر المرحلة العامة أدناه:
+                          <div className="space-y-2">
+                            <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
+                              لا توجد خطوات مترجمة — اختر المرحلة العامة أدناه:
+                            </p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {LEGACY_STAGE_OPTIONS.map((opt) => {
+                                const active = blockedStageCode === opt.code;
+                                return (
+                                  <button
+                                    key={opt.code}
+                                    type="button"
+                                    onClick={() => setBlockedStageCode(opt.code)}
+                                    className={`px-3 py-1.5 rounded-xl border text-xs font-black transition cursor-pointer ${
+                                      active
+                                        ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+                                        : 'bg-slate-50 dark:bg-[#28292c] text-slate-700 dark:text-[#c4c7c5] border-slate-200 dark:border-[#3c4043] hover:border-rose-400'
+                                    }`}
+                                  >
+                                    {active ? '⛔ ' : ''}
+                                    {opt.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
                           </div>
                         )}
                       </div>
                     ) : (
-                      <div className="space-y-2">
+                      <div className="space-y-2.5">
                         <label className="block text-xs font-black text-slate-800 dark:text-[#e3e3e3]">
-                          المرحلة التي يتوقف عندها الموديل:
+                          المرحلة التي {selectedModelIds.length > 1 ? 'تتوقف عندها الموديلات' : 'يتوقف عندها الموديل'}:
                         </label>
+                        {selectedModelIds.length > 1 && (
+                          <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-[11px] font-bold text-amber-900 dark:text-amber-200">
+                            سيتم إيقاف جميع الموديلات المحددة (
+                            <span className="font-mono font-black">
+                              {toLatinDigits(selectedModelIds.length)}
+                            </span>
+                            ) عند هذه المرحلة لحين إتمام المهمة أو إغلاقها.
+                          </div>
+                        )}
                         <div className="flex flex-wrap gap-1.5">
                           {LEGACY_STAGE_OPTIONS.map((opt) => {
                             const active = blockedStageCode === opt.code;
@@ -952,47 +1001,44 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
                         </div>
                       </div>
                     )}
-
-                    {/* Manager Approval Checkbox */}
-                    <label className="flex items-start gap-2.5 pt-2 border-t border-slate-100 dark:border-[#3c4043] cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={requiresManagerApproval}
-                        onChange={(e) => setRequiresManagerApproval(e.target.checked)}
-                        className="w-4 h-4 mt-0.5 accent-indigo-600 cursor-pointer shrink-0"
-                      />
-                      <div>
-                        <span className="block text-xs font-black text-slate-800 dark:text-[#e3e3e3]">
-                          يتطلب موافقتي لفك الإيقاف حتى بعد إتمام الموظف للمهمة
-                        </span>
-                        <span className="block text-[10px] text-slate-500 dark:text-[#8e918f]">
-                          يبقى الموديل متوقفاً في حالة «بانتظار موافقة المدير» حتى تضغط اعتماد وإغلاق
-                        </span>
-                      </div>
-                    </label>
                   </div>
                 )}
               </div>
             )}
 
-            {/* Standalone Manager Approval option when not blocking a model */}
-            {(!selectedModel || !blocksModel) && (
-              <label className="flex items-center justify-between gap-3 pt-2 border-t border-slate-200 dark:border-[#3c4043] cursor-pointer">
+            {/* Manager Approval Permission-Gated Control */}
+            {allowRequireApproval && (
+              <label className="flex items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-[#3c4043] cursor-pointer">
                 <div>
-                  <span className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3]">
-                    تتطلب موافقة المدير قبل الإغلاق النهائي
+                  <span className="block text-xs font-black text-slate-800 dark:text-[#e3e3e3]">
+                    اشتراط اعتمادي بعد التنفيذ
                   </span>
-                  <span className="block text-[10px] text-slate-500 dark:text-[#8e918f]">
-                    عند إتمام الموظف للمهمة تنتقل إلى «بانتظار موافقتي» لمراجعتها واعتمادها
+                  <span className="block text-[10px] text-slate-500 dark:text-[#9aa0a6]">
+                    {blocksModel
+                      ? 'يبقى الموديل موقوفاً في حالة «بانتظار موافقة المدير» بعد تنفيذ الموظف حتى تعتمد الإغلاق يدوياً'
+                      : 'عند تنفيذ الموظف للمهمة تنتقل إلى «بانتظار موافقتي» ولا تُغلق تلقائياً حتى تعتمدها يدوياً'}
                   </span>
                 </div>
                 <input
                   type="checkbox"
                   checked={requiresManagerApproval}
-                  onChange={(e) => setRequiresManagerApproval(e.target.checked)}
+                  onChange={(e) => handleToggleRequiresApproval(e.target.checked)}
                   className="w-4 h-4 accent-indigo-600 cursor-pointer shrink-0"
                 />
               </label>
+            )}
+
+            {/* Read-only badge if editing an existing task that already requires approval without permission */}
+            {showReadOnlyApprovalBadge && (
+              <div className="pt-3 border-t border-slate-200 dark:border-[#3c4043] flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-xs font-bold text-slate-700 dark:text-[#c4c7c5]">
+                  اشتراط الاعتماد بعد التنفيذ
+                </span>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/45 border border-amber-300 dark:border-amber-800/70 text-amber-800 dark:text-amber-300 text-[11px] font-black">
+                  <Lock className="w-3 h-3" />
+                  <span>مفعّل بواسطة الإدارة العليا</span>
+                </span>
+              </div>
             )}
           </div>
 
@@ -1001,7 +1047,7 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#3c4043] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold transition cursor-pointer"
+              className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold transition cursor-pointer"
             >
               إلغاء
             </button>
@@ -1020,6 +1066,60 @@ export const DelegatedTaskModal: React.FC<DelegatedTaskModalProps> = ({
           </div>
         </form>
       </div>
+
+      {/* Explicit Confirmation Dialog When Enabling requires_manager_approval */}
+      {confirmApprovalOpen && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-900/65 dark:bg-black/80 backdrop-blur-xs flex items-center justify-center p-3"
+          onClick={(e) => {
+            e.stopPropagation();
+            setConfirmApprovalOpen(false);
+          }}
+        >
+          <div
+            dir="rtl"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white dark:bg-[#1e1f20] border border-amber-300 dark:border-amber-700/80 rounded-2xl shadow-2xl p-5 space-y-4 animate-in fade-in zoom-in-95 duration-150"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/70 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h4 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
+                  ⚠️ تأكيد تفعيل اشتراط الاعتماد اليدوي
+                </h4>
+                <p className="text-xs text-slate-600 dark:text-[#c4c7c5] mt-2 leading-relaxed">
+                  عند تفعيل هذا الخيار، لن تُغلق المهمة تلقائياً بعد تنفيذ الموظف لها (وسيظل أي موديل موقوفاً على هذه المهمة معلّقاً) لحين دخولك شخصياً واعتماد التنفيذ يدوياً. هل أنت متأكد أن هذه المهمة تستدعي اشتراط اعتمادك اليدوي؟
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-[#3c4043]">
+              <button
+                type="button"
+                onClick={() => {
+                  setRequiresManagerApproval(false);
+                  setConfirmApprovalOpen(false);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-xs font-bold transition cursor-pointer"
+              >
+                تراجع (إغلاق تلقائي فور التنفيذ)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRequiresManagerApproval(true);
+                  setConfirmApprovalOpen(false);
+                }}
+                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black shadow-xs transition cursor-pointer"
+              >
+                نعم، تفعيل اشتراط الاعتماد
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -4207,17 +4207,18 @@ export interface DelegatedTaskItem {
   assignee_ids?: string[];
   assignees?: Array<{
     id: string;
-    key: string;
+    key?: string;
     username: string;
     real_name: string;
-    role: string;
-    avatar: string;
+    role?: string;
+    avatar?: string;
     acknowledged_at?: string | null;
   }>;
   acknowledged_by?: Array<{
     key: string;
     name: string;
-    acknowledged_at: string;
+    acknowledged_at?: string;
+    at?: string;
   }>;
   urgency_mode: TaskUrgencyMode;
   urgency_label: string;
@@ -4245,13 +4246,13 @@ export interface DelegatedTaskItem {
   linked_model_ids?: string[];
   linked_models?: Array<{
     id: string;
-    pk: number;
+    pk?: number;
     model_code: string;
-    model_type: string;
-    factory_name: string;
-    status: string;
+    model_type?: string;
+    factory_name?: string;
+    status?: string;
     image?: string;
-    image_thumb: string;
+    image_thumb?: string;
     routing_mode?: 'legacy' | 'custom';
   }>;
   blocks_model_progression: boolean;

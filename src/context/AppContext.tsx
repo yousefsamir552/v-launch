@@ -1749,6 +1749,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         canAccessTasksDelegated,
         canDelegateTasks,
         canRequireTaskApproval,
+        isCurrentUserSudo,
         canAccessTasksHub,
         tasksOpenCount,
         tasksActionableCount,

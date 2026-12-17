@@ -180,6 +180,10 @@ function invalidateEtagCacheForMutation(endpoint: string): void {
     deleteCachedEtagsBySuffix(['/tasks/summary/', '/notifications/']);
     return;
   }
+  if (cleanPath.startsWith('/tasks/delegated/')) {
+    deleteCachedEtagsBySuffix(['/state/', '/tasks/summary/', '/notifications/']);
+    return;
+  }
   if (cleanPath.startsWith('/hr-') || cleanPath.startsWith('/accounting/')) {
     deleteCachedEtagsBySuffix(['/tasks/summary/', '/notifications/']);
     return;
@@ -2194,12 +2198,14 @@ export const api = {
   createDelegatedTask: (payload: {
     title: string;
     description?: string;
-    assignee_id: string;
+    assignee_id?: string;
+    assignee_ids?: string[];
     urgency_mode: TaskUrgencyMode;
     due_date?: string | null;
     requires_ack?: boolean;
     requires_manager_approval?: boolean;
     linked_model_id?: string | null;
+    linked_model_ids?: string[];
     blocks_model_progression?: boolean;
     blocked_stage_code?: string;
     blocked_routing_step_id?: number | null;
@@ -2220,11 +2226,13 @@ export const api = {
       title: string;
       description: string;
       assignee_id: string;
+      assignee_ids: string[];
       urgency_mode: TaskUrgencyMode;
       due_date: string | null;
       requires_ack: boolean;
       requires_manager_approval: boolean;
       linked_model_id: string | null;
+      linked_model_ids: string[];
       blocks_model_progression: boolean;
       blocked_stage_code: string;
       blocked_routing_step_id: number | null;
@@ -2261,6 +2269,12 @@ export const api = {
     request<DelegatedTaskItem>(`/tasks/delegated/${id}/approve/`, {
       method: 'POST',
       body: JSON.stringify({})
+    }),
+
+  closeDelegatedTaskByDelegator: (id: number, note?: string) =>
+    request<DelegatedTaskItem>(`/tasks/delegated/${id}/close-by-delegator/`, {
+      method: 'POST',
+      body: JSON.stringify({ note: note || '' })
     }),
 
   rejectDelegatedTask: (id: number, rejection_note: string) =>

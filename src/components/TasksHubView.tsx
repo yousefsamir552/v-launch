@@ -20,6 +20,7 @@ import {
   Send,
   ShieldAlert,
   ShieldOff,
+  Shirt,
   Sparkles,
   Trash2,
   UserCheck,
@@ -43,6 +44,7 @@ import {
   toLatinDigits
 } from '../utils/latinDigits';
 import { resolveChatMediaUrl } from '../utils/chatMedia';
+import { getThumbnailFallbackUrl, resolveThumbUrl } from '../utils/mediaUrl';
 import {
   fetchWithCache,
   getCached,
@@ -139,6 +141,48 @@ const TaskImageThumb: React.FC<{ src: string; alt: string; onZoom: (resolved: st
   );
 };
 
+/** صورة مصغّرة لموديل مرتبط بالمهمة مع تحميل كسول وبديل أيقونة نظيف. */
+const LinkedModelThumb: React.FC<{
+  image?: string | null;
+  imageThumb?: string | null;
+  code: string;
+}> = ({ image, imageThumb, code }) => {
+  const primary = useMemo(() => resolveThumbUrl(image, imageThumb), [image, imageThumb]);
+  const fallback = useMemo(() => getThumbnailFallbackUrl(image), [image]);
+  const [src, setSrc] = useState(primary);
+  const [failed, setFailed] = useState(!primary);
+
+  useEffect(() => {
+    setSrc(primary);
+    setFailed(!primary);
+  }, [primary]);
+
+  if (failed || !src) {
+    return (
+      <span className="w-7 h-7 rounded-lg border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] text-slate-400 dark:text-[#9aa0a6] flex items-center justify-center shrink-0">
+        <Shirt className="w-3.5 h-3.5" />
+      </span>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt={`موديل ${toLatinDigits(code)}`}
+      loading="lazy"
+      decoding="async"
+      onError={() => {
+        if (fallback && src !== fallback) {
+          setSrc(fallback);
+        } else {
+          setFailed(true);
+        }
+      }}
+      className="w-7 h-7 rounded-lg object-cover border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] shrink-0"
+    />
+  );
+};
+
 export const TasksHubView: React.FC<TasksHubViewProps> = ({
   onNavigate,
   initialSubTab,
@@ -146,6 +190,8 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
 }) => {
   const {
     currentUser,
+    isCurrentUserSudo,
+    canManagePermissions,
     canAccessTasksPersonal,
     canAccessTasksAutomated,
     canAccessTasksDelegated,
@@ -159,9 +205,10 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
   const allowDelegate = canDelegateTasks();
   const allowAutomated = canAccessTasksAutomated();
   const allowPersonal = canAccessTasksPersonal();
-  const isSudo =
-    Boolean(currentUser?.is_sudo) || currentUser?.username?.toLowerCase() === 'sudo';
-  const myUserKey = isSudo ? 'user-sudo' : String(currentUser?.id || '');
+  const isSudo = isCurrentUserSudo();
+  const hasManagePerms = canManagePermissions();
+  const myUserId = currentUser?.id ? String(currentUser.id) : '';
+  const myUserKey = isSudo ? 'user-sudo' : myUserId;
 
   const availableTabs = useMemo<MainTab[]>(() => {
     const tabs: MainTab[] = [];
@@ -218,9 +265,9 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
   const [editingTask, setEditingTask] = useState<DelegatedTaskItem | null>(null);
   const [busyTaskId, setBusyTaskId] = useState<number | null>(null);
 
-  // Action prompts (complete note / reject note / override gate reason)
+  // Action prompts (complete note / reject note / override gate reason / close by delegator)
   const [promptState, setPromptState] = useState<{
-    kind: 'complete' | 'reject' | 'override';
+    kind: 'complete' | 'reject' | 'override' | 'close_by_delegator';
     task: DelegatedTaskItem;
   } | null>(null);
   const [promptText, setPromptText] = useState('');
@@ -433,14 +480,25 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
   const filteredDelegated = useMemo(() => {
     const q = toLatinDigits(delegatedSearch).trim().toLowerCase();
     if (!q) return delegatedTasks;
-    return delegatedTasks.filter(
-      (t) =>
-        (t.title || '').toLowerCase().includes(q) ||
-        (t.description || '').toLowerCase().includes(q) ||
-        (t.assignee_name || '').toLowerCase().includes(q) ||
-        (t.created_by_name || '').toLowerCase().includes(q) ||
-        (t.linked_model_code || '').toLowerCase().includes(q)
-    );
+    return delegatedTasks.filter((t) => {
+      const assigneesText = Array.isArray(t.assignees)
+        ? t.assignees.map((a) => `${a.real_name || ''} ${a.username || ''}`).join(' ')
+        : '';
+      const modelsText = Array.isArray(t.linked_models)
+        ? t.linked_models
+            .map((m) => `${m.model_code || ''} ${m.model_type || ''} ${m.factory_name || ''}`)
+            .join(' ')
+        : '';
+      return (
+        toLatinDigits(t.title || '').toLowerCase().includes(q) ||
+        toLatinDigits(t.description || '').toLowerCase().includes(q) ||
+        toLatinDigits(t.assignee_name || '').toLowerCase().includes(q) ||
+        toLatinDigits(assigneesText).toLowerCase().includes(q) ||
+        toLatinDigits(t.created_by_name || '').toLowerCase().includes(q) ||
+        toLatinDigits(t.linked_model_code || '').toLowerCase().includes(q) ||
+        toLatinDigits(modelsText).toLowerCase().includes(q)
+      );
+    });
   }, [delegatedTasks, delegatedSearch]);
 
   // Delegated actions — immediately invalidate SWR cache after every local write
@@ -500,6 +558,9 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
       } else if (kind === 'override') {
         await api.overrideDelegatedTaskGate(task.id, promptText.trim());
         addFlashMessage('تم فك إيقاف الموديل اضطرارياً وتسجيل الإجراء في سجل التدقيق.', 'warning');
+      } else if (kind === 'close_by_delegator') {
+        await api.closeDelegatedTaskByDelegator(task.id, promptText.trim());
+        addFlashMessage('تم إغلاق المهمة من طرفك وفك أي إيقاف مرتبط بها بنجاح.', 'success');
       }
       invalidateCache('tasks:delegated:');
       invalidateCache('tasks:summary');
@@ -863,13 +924,69 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
           ) : (
             <div className="grid grid-cols-1 gap-3">
               {filteredDelegated.map((task) => {
-                const isCreatorOrSudo =
-                  isSudo || (Boolean(task.created_by_key) && task.created_by_key === myUserKey);
-                const isAssigneeOrSudo =
-                  isSudo || (Boolean(task.assignee_key) && task.assignee_key === myUserKey);
+                const isCreator =
+                  (Boolean(task.created_by_key) && task.created_by_key === myUserKey) ||
+                  (Boolean(task.created_by_id) &&
+                    Boolean(myUserId) &&
+                    String(task.created_by_id) === myUserId);
+                const isCreatorOrAdmin = isSudo || hasManagePerms || isCreator;
+
+                const isMultiAssignee =
+                  (Array.isArray(task.assignees) &&
+                    task.assignees.some(
+                      (a) =>
+                        (a.key && a.key === myUserKey) ||
+                        (a.id && Boolean(myUserId) && String(a.id) === myUserId)
+                    )) ||
+                  (Array.isArray(task.assignee_ids) &&
+                    Boolean(myUserId) &&
+                    task.assignee_ids.includes(myUserId));
+                const isAssignee =
+                  isMultiAssignee ||
+                  (Boolean(task.assignee_key) && task.assignee_key === myUserKey) ||
+                  (Boolean(task.assignee_id) &&
+                    Boolean(myUserId) &&
+                    String(task.assignee_id) === myUserId);
+                const isAssigneeOrSudo = isSudo || isAssignee;
+
+                const myAssigneeEntry = Array.isArray(task.assignees)
+                  ? task.assignees.find(
+                      (a) =>
+                        (a.key && a.key === myUserKey) ||
+                        (a.id && Boolean(myUserId) && String(a.id) === myUserId)
+                    )
+                  : undefined;
+                const hasMyAck = myAssigneeEntry
+                  ? Boolean(myAssigneeEntry.acknowledged_at)
+                  : Boolean(task.acknowledged_at);
+
+                const isActiveTask =
+                  task.status !== 'completed' && task.status !== 'cancelled';
                 const isOpenOrProgress =
                   task.status === 'open' || task.status === 'in_progress';
                 const busy = busyTaskId === task.id;
+
+                const assigneesList =
+                  Array.isArray(task.assignees) && task.assignees.length > 0
+                    ? task.assignees
+                    : [];
+
+                const linkedModelsList =
+                  Array.isArray(task.linked_models) && task.linked_models.length > 0
+                    ? task.linked_models
+                    : task.linked_model_code
+                    ? [
+                        {
+                          id: task.linked_model_id || '',
+                          model_code: task.linked_model_code,
+                          model_type: '',
+                          factory_name: '',
+                          status: '',
+                          image: task.linked_model_image,
+                          image_thumb: task.linked_model_image_thumb
+                        }
+                      ]
+                    : [];
 
                 return (
                   <div
@@ -882,7 +999,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                         : 'border-slate-200 dark:border-[#3c4043]'
                     }`}
                   >
-                    {/* Top Row: Badges + Title + Meta */}
+                    {/* Top Row: Badges + Title + Edit & Close-By-Delegator Actions */}
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -922,7 +1039,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                                 : task.status === 'in_progress'
                                 ? 'bg-indigo-50 dark:bg-[#8ab4f8]/15 text-indigo-700 dark:text-[#8ab4f8] border-indigo-200 dark:border-[#8ab4f8]/30'
                                 : task.status === 'cancelled'
-                                ? 'bg-slate-100 dark:bg-[#28292c] text-slate-500 border-slate-200 dark:border-[#3c4043]'
+                                ? 'bg-slate-100 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6] border-slate-200 dark:border-[#3c4043]'
                                 : 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60'
                             }`}
                           >
@@ -939,39 +1056,73 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                         </div>
 
                         <h3 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
-                          {task.title}
+                          {toLatinDigits(task.title)}
                         </h3>
                         {task.description && (
                           <p className="text-xs text-slate-600 dark:text-[#c4c7c5] whitespace-pre-wrap leading-relaxed">
-                            {task.description}
+                            {toLatinDigits(task.description)}
                           </p>
                         )}
                       </div>
 
-                      {/* Creator/Sudo Edit Button on non-completed tasks */}
-                      {allowDelegate && isCreatorOrSudo && task.status !== 'completed' && task.status !== 'cancelled' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingTask(task);
-                            setModalOpen(true);
-                          }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-bold transition cursor-pointer shrink-0"
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                          <span>تعديل</span>
-                        </button>
+                      {/* Creator / Sudo / manage_permissions: Close From My Side + Edit Buttons */}
+                      {isCreatorOrAdmin && isActiveTask && (
+                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                              setPromptText('');
+                              setPromptState({ kind: 'close_by_delegator', task });
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black shadow-xs transition cursor-pointer disabled:opacity-50"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>إغلاق من طرفي</span>
+                          </button>
+
+                          {(allowDelegate || isSudo || hasManagePerms) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingTask(task);
+                                setModalOpen(true);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] text-[11px] font-bold transition cursor-pointer"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                              <span>تعديل</span>
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
 
-                    {/* Metadata Line: Assignee, Delegator, Ack, Timestamps */}
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-[#9aa0a6]">
-                      <span>
-                        الموكَّل إليه:{' '}
-                        <strong className="text-slate-800 dark:text-[#e3e3e3]">
-                          {task.assignee_name || '—'}
-                        </strong>
-                      </span>
+                    {/* Metadata Line: Multi-Assignees, Delegator, Ack, Timestamps */}
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-slate-500 dark:text-[#9aa0a6]">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span>موكلة إلى:</span>
+                        {assigneesList.length > 0 ? (
+                          assigneesList.map((a) => (
+                            <span
+                              key={a.key || a.id || a.username}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] text-[11px] font-bold"
+                            >
+                              <span>{a.real_name || a.username}</span>
+                              {a.acknowledged_at && (
+                                <UserCheck
+                                  className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0"
+                                  aria-label="تم تأكيد الاستلام"
+                                />
+                              )}
+                            </span>
+                          ))
+                        ) : (
+                          <strong className="text-slate-800 dark:text-[#e3e3e3]">
+                            {task.assignee_name || '—'}
+                          </strong>
+                        )}
+                      </div>
                       <span>
                         بطلب من:{' '}
                         <strong className="text-slate-800 dark:text-[#e3e3e3]">
@@ -986,54 +1137,115 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                       {task.acknowledged_at && (
                         <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-bold">
                           <UserCheck className="w-3.5 h-3.5" />
-                          استُلمت: <span className="font-mono">{formatLatinDateTime(task.acknowledged_at)}</span>
+                          استُلمت:{' '}
+                          <span className="font-mono">
+                            {formatLatinDateTime(task.acknowledged_at)}
+                          </span>
                         </span>
                       )}
                     </div>
 
-                    {/* Linked Model & Stage Gate Blocker Banner */}
-                    {task.linked_model_code && (
+                    {/* Clear Closure Attribution Badge on Completed Tasks */}
+                    {task.status === 'completed' && (
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                        {task.closed_mode === 'delegator' ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-indigo-50 dark:bg-[#8ab4f8]/15 border border-indigo-200 dark:border-[#8ab4f8]/30 text-indigo-800 dark:text-[#8ab4f8] text-[11px] font-black">
+                            <span>
+                              🔒 أُغلقت من طرف الموكِّل:{' '}
+                              {task.closed_by_name || task.created_by_name || 'الموكِّل'}
+                            </span>
+                          </span>
+                        ) : task.closed_mode === 'admin' ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-purple-50 dark:bg-purple-950/45 border border-purple-200 dark:border-purple-800/70 text-purple-800 dark:text-purple-300 text-[11px] font-black">
+                            <span>
+                              🛡️ أُغلقت بواسطة الإدارة:{' '}
+                              {task.closed_by_name || 'الإدارة العليا'}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300 text-[11px] font-black">
+                            <span>
+                              ✅ أنجزها الموكَّل إليه:{' '}
+                              {task.closed_by_name || task.assignee_name || 'الموظف'}
+                              {task.requires_manager_approval &&
+                              (task.approved_by_name || task.created_by_name)
+                                ? ` • اعتمدها: ${task.approved_by_name || task.created_by_name}`
+                                : ''}
+                            </span>
+                          </span>
+                        )}
+
+                        {task.completed_at && (
+                          <span className="text-[11px] font-mono text-slate-500 dark:text-[#9aa0a6]">
+                            بتاريخ: {formatLatinDateTime(task.completed_at)}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Linked Models & Stage Gate Blocker Banner */}
+                    {linkedModelsList.length > 0 && (
                       <div
-                        className={`p-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs ${
+                        className={`p-2.5 rounded-xl border space-y-2 text-xs ${
                           task.is_gate_active
                             ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/70 text-rose-900 dark:text-rose-200'
                             : 'bg-slate-50 dark:bg-[#28292c]/80 border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3]'
                         }`}
                       >
-                        <div className="flex flex-wrap items-center gap-2 min-w-0">
-                          {task.is_gate_active ? (
-                            <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-                          ) : (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                          )}
-                          <span className="font-black font-mono">
-                            موديل {toLatinDigits(task.linked_model_code)}
-                          </span>
-                          {task.blocks_model_progression && (
-                            <span className="font-bold">
+                        {task.blocks_model_progression && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            {task.is_gate_active ? (
+                              <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                            ) : (
+                              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            )}
+                            <span className="font-black">
                               {task.is_gate_active
                                 ? `⛔ موقوف عند: [${task.display_gate_label}]`
                                 : task.gate_overridden_at
                                 ? `🔓 تم فك الإيقاف اضطرارياً بواسطة ${task.gate_overridden_by_name}`
                                 : `✅ تم فك الإيقاف عند [${task.display_gate_label}]`}
                             </span>
-                          )}
-                          {task.requires_manager_approval && task.is_gate_active && (
-                            <span className="px-2 py-0.5 rounded-full bg-white/80 dark:bg-[#1e1f20] text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-[10px] font-black">
-                              يتطلب موافقة المدير لفك الإيقاف
-                            </span>
-                          )}
-                        </div>
-                        {task.linked_model_id && (
-                          <button
-                            type="button"
-                            onClick={() => onNavigate('unified_model_cards', task.linked_model_id!)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] text-indigo-700 dark:text-[#8ab4f8] text-[11px] font-bold hover:bg-indigo-50 dark:hover:bg-[#28292c] transition cursor-pointer shrink-0"
-                          >
-                            <ExternalLink className="w-3 h-3" />
-                            <span>فتح بطاقة الموديل</span>
-                          </button>
+                            {task.requires_manager_approval && task.is_gate_active && (
+                              <span className="px-2 py-0.5 rounded-full bg-white/80 dark:bg-[#1e1f20] text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-[10px] font-black">
+                                يتطلب موافقة المدير لفك الإيقاف
+                              </span>
+                            )}
+                          </div>
                         )}
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {linkedModelsList.map((m, idx) => (
+                            <div
+                              key={m.id || `${m.model_code}-${idx}`}
+                              className="inline-flex items-center gap-2 ps-1.5 pe-2 py-1 rounded-xl bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043]"
+                            >
+                              <LinkedModelThumb
+                                image={m.image}
+                                imageThumb={m.image_thumb}
+                                code={m.model_code}
+                              />
+                              <span className="font-black font-mono text-slate-900 dark:text-[#e3e3e3]">
+                                موديل {toLatinDigits(m.model_code)}
+                              </span>
+                              {m.model_type && (
+                                <span className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">
+                                  ({m.model_type})
+                                </span>
+                              )}
+                              {m.id && (
+                                <button
+                                  type="button"
+                                  onClick={() => onNavigate('unified_model_cards', m.id)}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-[#8ab4f8]/15 text-indigo-700 dark:text-[#8ab4f8] text-[10px] font-black hover:bg-indigo-100 dark:hover:bg-[#8ab4f8]/25 transition cursor-pointer shrink-0"
+                                >
+                                  <ExternalLink className="w-3 h-3" />
+                                  <span>فتح</span>
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     )}
 
@@ -1041,19 +1253,19 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                     {task.rejection_note && (
                       <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200">
                         <strong className="ml-1">ملاحظة إرجاع للتعديل:</strong>
-                        {task.rejection_note}
+                        {toLatinDigits(task.rejection_note)}
                       </div>
                     )}
                     {task.completion_note && (
                       <div className="p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-200">
-                        <strong className="ml-1">ملاحظة التنفيذ:</strong>
-                        {task.completion_note}
+                        <strong className="ml-1">ملاحظة التنفيذ / الإغلاق:</strong>
+                        {toLatinDigits(task.completion_note)}
                       </div>
                     )}
                     {task.gate_override_reason && (
                       <div className="p-2 rounded-xl bg-slate-50 dark:bg-[#28292c] text-[11px] text-slate-600 dark:text-[#c4c7c5]">
                         <strong className="ml-1">سبب فك الإيقاف الاضطراري:</strong>
-                        {task.gate_override_reason}
+                        {toLatinDigits(task.gate_override_reason)}
                       </div>
                     )}
 
@@ -1079,12 +1291,13 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                     )}
 
                     {/* Action Bar */}
-                    {task.status !== 'completed' && task.status !== 'cancelled' && (
+                    {isActiveTask && (
                       <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-slate-100 dark:border-[#3c4043]">
                         {/* Assignee: Acknowledge */}
                         {isAssigneeOrSudo &&
-                          task.status === 'open' &&
-                          (task.requires_ack || !task.acknowledged_at) && (
+                          isOpenOrProgress &&
+                          ((task.status === 'open' && (task.requires_ack || !task.acknowledged_at)) ||
+                            (task.requires_ack && isAssignee && !hasMyAck)) && (
                             <button
                               type="button"
                               disabled={busy}
@@ -1096,7 +1309,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                             </button>
                           )}
 
-                        {/* Assignee: Mark Complete */}
+                        {/* Assignee or Sudo: Mark Complete */}
                         {isAssigneeOrSudo && isOpenOrProgress && (
                           <button
                             type="button"
@@ -1112,48 +1325,52 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                           </button>
                         )}
 
-                        {/* Manager: Approve / Request Changes */}
-                        {allowDelegate && isCreatorOrSudo && task.status === 'pending_approval' && (
-                          <>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => handleApprove(task)}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition cursor-pointer disabled:opacity-50"
-                            >
-                              <Check className="w-4 h-4" />
-                              <span>موافقة وإغلاق (Approve)</span>
-                            </button>
+                        {/* Manager / Sudo: Approve / Request Changes */}
+                        {(allowDelegate || isSudo || hasManagePerms) &&
+                          isCreatorOrAdmin &&
+                          task.status === 'pending_approval' && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleApprove(task)}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition cursor-pointer disabled:opacity-50"
+                              >
+                                <Check className="w-4 h-4" />
+                                <span>اعتماد وإغلاق (Approve)</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => {
+                                  setPromptText('');
+                                  setPromptState({ kind: 'reject', task });
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black transition cursor-pointer disabled:opacity-50"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                                <span>إرجاع للتعديل (Request Changes)</span>
+                              </button>
+                            </>
+                          )}
+
+                        {/* Manager / Sudo: Emergency Override Gate */}
+                        {(allowDelegate || isSudo || hasManagePerms) &&
+                          isCreatorOrAdmin &&
+                          task.is_gate_active && (
                             <button
                               type="button"
                               disabled={busy}
                               onClick={() => {
                                 setPromptText('');
-                                setPromptState({ kind: 'reject', task });
+                                setPromptState({ kind: 'override', task });
                               }}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black transition cursor-pointer disabled:opacity-50"
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-xs font-black transition cursor-pointer mr-auto disabled:opacity-50"
                             >
-                              <RotateCcw className="w-3.5 h-3.5" />
-                              <span>إرجاع للتعديل (Request Changes)</span>
+                              <ShieldOff className="w-3.5 h-3.5" />
+                              <span>فك الإيقاف اضطرارياً</span>
                             </button>
-                          </>
-                        )}
-
-                        {/* Manager: Emergency Override Gate */}
-                        {allowDelegate && isCreatorOrSudo && task.is_gate_active && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => {
-                              setPromptText('');
-                              setPromptState({ kind: 'override', task });
-                            }}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-xs font-black transition cursor-pointer mr-auto disabled:opacity-50"
-                          >
-                            <ShieldOff className="w-3.5 h-3.5" />
-                            <span>فك الإيقاف اضطرارياً</span>
-                          </button>
-                        )}
+                          )}
                       </div>
                     )}
                   </div>
@@ -1443,7 +1660,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
         }}
       />
 
-      {/* Action Note Modal (Complete / Reject / Override Gate) */}
+      {/* Action Note Modal (Complete / Reject / Override Gate / Close By Delegator) */}
       {promptState && (
         <div
           className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-3"
@@ -1460,6 +1677,8 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                   ? 'تأكيد إتمام المهمة'
                   : promptState.kind === 'reject'
                   ? 'إرجاع المهمة للتعديل'
+                  : promptState.kind === 'close_by_delegator'
+                  ? 'إغلاق المهمة من طرفي'
                   : 'فك إيقاف الموديل اضطرارياً'}
               </h3>
               <button
@@ -1472,8 +1691,20 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
             </div>
 
             <p className="text-xs text-slate-600 dark:text-[#c4c7c5]">
-              المهمة: <strong className="text-slate-900 dark:text-[#e3e3e3]">{promptState.task.title}</strong>
+              المهمة:{' '}
+              <strong className="text-slate-900 dark:text-[#e3e3e3]">
+                {toLatinDigits(promptState.task.title)}
+              </strong>
             </p>
+
+            {promptState.kind === 'close_by_delegator' && (
+              <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-[11px] text-emerald-900 dark:text-emerald-200 flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
+                <span>
+                  سيتم إغلاق هذه المهمة فوراً من طرفك وفك أي إيقاف مرتبط بها على الموديلات، مع تسجيل جهة الإغلاق بوضوح في تبويب «المكتملة».
+                </span>
+              </div>
+            )}
 
             {promptState.kind === 'override' && (
               <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-[11px] text-amber-900 dark:text-amber-200 flex items-start gap-2">
@@ -1487,15 +1718,17 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
             <textarea
               rows={3}
               value={promptText}
-              onChange={(e) => setPromptText(e.target.value)}
+              onChange={(e) => setPromptText(toLatinDigits(e.target.value))}
               placeholder={
                 promptState.kind === 'complete'
                   ? 'ملاحظة التنفيذ (اختياري)...'
                   : promptState.kind === 'reject'
                   ? 'اذكر التعديلات المطلوبة من الموظف...'
+                  : promptState.kind === 'close_by_delegator'
+                  ? 'ملاحظة الإغلاق — اختياري...'
                   : 'سبب فك الإيقاف الاضطراري (اختياري، مثل: الموظف في إجازة)...'
               }
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-xs font-semibold text-slate-900 dark:text-[#e3e3e3]"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-xs font-semibold text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#9aa0a6]"
             />
 
             <div className="flex items-center justify-end gap-2">
@@ -1511,7 +1744,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                 disabled={busyTaskId === promptState.task.id}
                 onClick={handleConfirmPrompt}
                 className={`px-4 py-2 rounded-xl text-white text-xs font-black cursor-pointer disabled:opacity-50 ${
-                  promptState.kind === 'complete'
+                  promptState.kind === 'complete' || promptState.kind === 'close_by_delegator'
                     ? 'bg-emerald-600 hover:bg-emerald-700'
                     : promptState.kind === 'reject'
                     ? 'bg-amber-500 hover:bg-amber-600'
@@ -1522,6 +1755,8 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                   ? 'تأكيد الإتمام'
                   : promptState.kind === 'reject'
                   ? 'إرسال الإرجاع'
+                  : promptState.kind === 'close_by_delegator'
+                  ? 'تأكيد إغلاق المهمة وفك الإيقاف'
                   : 'تأكيد فك الإيقاف'}
               </button>
             </div>

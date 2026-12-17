@@ -416,6 +416,7 @@ export interface AppContextType {
   canAccessTasksDelegated: () => boolean;
   canDelegateTasks: () => boolean;
   canRequireTaskApproval: () => boolean;
+  isCurrentUserSudo: () => boolean;
   canAccessTasksHub: () => boolean;
   tasksOpenCount: number;
   tasksActionableCount: number;
