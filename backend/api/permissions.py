@@ -729,6 +729,7 @@ class HasDynamicSectionPermission(permissions.BasePermission):
         'sewing': 'sewing_view',
         'assembly_packaging': 'assembly_packaging_view',
         'tracking': 'models_tracking_view',
+        'reports': 'reports_view',
     }
 
     def has_permission(self, request, view):

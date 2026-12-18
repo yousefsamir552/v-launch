@@ -472,7 +472,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         raw?.cards_layout && typeof raw.cards_layout === 'object' ? raw.cards_layout : null,
       settings_layout_mode: isValidSettingsLayoutMode(raw?.settings_layout_mode)
         ? raw.settings_layout_mode
-        : settingsLayoutModeLocal
+        : settingsLayoutModeLocal,
+      production_speed_monitors: Array.isArray(raw?.production_speed_monitors)
+        ? raw.production_speed_monitors
+        : []
     };
   }, [currentUser?.ui_preferences, sidebarCollapsedLocal, settingsLayoutModeLocal]);
 

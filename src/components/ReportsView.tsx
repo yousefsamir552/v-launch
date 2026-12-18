@@ -39,7 +39,7 @@ import { api } from '../api/client';
 import { useApp } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
 import { MaterialsReportSection } from './MaterialsAndModelConsumptionReports';
-import { VelocityMonitorsTab } from './VelocityMonitorsTab';
+import { ProductionSpeedStudio } from './reports/ProductionSpeedStudio';
 import type { StageNavigateFn } from '../utils/stageNavigation';
 import { datedFileName, exportCsv } from '../utils/exportExcel';
 import {
@@ -1326,7 +1326,7 @@ export const ReportsView: React.FC<{
           {/* TAB 2: الإنتاج والسرعة                                          */}
           {/* ============================================================== */}
           {activeTab === 'production' && (
-            <VelocityMonitorsTab
+            <ProductionSpeedStudio
               refreshTick={velocityRefreshTick}
               onOpenUnifiedModelCard={onOpenUnifiedModelCard}
             />

@@ -244,6 +244,7 @@ export interface UIPreferences {
   accordion_mode: boolean;
   cards_layout: CardsLayoutConfig | null;
   settings_layout_mode: SettingsLayoutMode;
+  production_speed_monitors?: SavedProductionSpeedMonitor[];
 }
 
 export const DEFAULT_UI_PREFERENCES: UIPreferences = {
@@ -251,7 +252,8 @@ export const DEFAULT_UI_PREFERENCES: UIPreferences = {
   sidebar_collapsed: false,
   accordion_mode: true,
   cards_layout: null,
-  settings_layout_mode: 'auto'
+  settings_layout_mode: 'auto',
+  production_speed_monitors: []
 };
 
 /**
@@ -3051,6 +3053,147 @@ export interface PinnedVelocityMonitor {
   created_at: string;
   updated_at: string;
   analytics?: VelocityMonitorAnalytics;
+}
+
+/* ------------------------------------------------------------------ */
+/* Production & Speed Analytics Studio (Prompt 4 — All 7 Departments)  */
+/* ------------------------------------------------------------------ */
+
+export type ProductionSpeedDepartmentKey =
+  | 'cutting'
+  | 'printing'
+  | 'sewing'
+  | 'finishing'
+  | 'ironing'
+  | 'packaging'
+  | 'dozens';
+
+export type ProductionSpeedUnitKey = 'piece' | 'set' | 'model' | 'dozen';
+export type ProductionSpeedPeriodKey = 'today' | '7d' | '14d' | '30d' | '90d' | 'this_month' | 'custom';
+export type ProductionSpeedGranularityKey = 'daily' | 'weekly' | 'monthly';
+export type ProductionSpeedChartMode = 'grouped' | 'stacked' | 'line';
+
+export interface SavedProductionSpeedMonitor {
+  id: string;
+  name: string;
+  department: ProductionSpeedDepartmentKey;
+  unit: ProductionSpeedUnitKey;
+  period: ProductionSpeedPeriodKey;
+  granularity: ProductionSpeedGranularityKey;
+  brand: string;
+  workers: string[];
+  stage_tasks: string[];
+  custom_date_from?: string;
+  custom_date_to?: string;
+}
+
+export interface ProductionSpeedWorkerOption {
+  key: string;
+  name: string;
+  employee_code?: string;
+  department: ProductionSpeedDepartmentKey;
+  department_label: string;
+  role_hint?: string;
+  logged_entries_count: number;
+}
+
+export interface ProductionSpeedBucket {
+  key: string;
+  label: string;
+  short_label: string;
+  start_date: string;
+  end_date: string;
+  total: number;
+  by_department: Record<string, number>;
+  by_worker: Record<string, number>;
+}
+
+export interface ProductionSpeedKPIs {
+  total: number;
+  daily_average: number;
+  peak_value: number;
+  peak_label: string;
+  previous_period_total: number;
+  change_pct: number | null;
+  distinct_models_count: number;
+  operations_count: number;
+}
+
+export interface ProductionSpeedDepartmentSummary {
+  department: ProductionSpeedDepartmentKey;
+  department_label: string;
+  total: number;
+  daily_average: number;
+  peak_value: number;
+  peak_label: string;
+  distinct_models_count: number;
+  operations_count: number;
+  share_pct: number;
+}
+
+export interface ProductionSpeedWorkerLeaderboardRow {
+  rank: number;
+  key: string;
+  name: string;
+  employee_code?: string;
+  role_hint?: string;
+  department: ProductionSpeedDepartmentKey;
+  department_label: string;
+  total: number;
+  daily_average: number;
+  active_days: number;
+  peak_value: number;
+  peak_date: string;
+  models_count: number;
+  operations_count: number;
+  share_pct: number;
+}
+
+export interface ProductionSpeedDrilldownRow {
+  id: string;
+  date: string;
+  bucket_key: string;
+  department: ProductionSpeedDepartmentKey;
+  department_label: string;
+  model_id: number;
+  model_client_id: string;
+  model_code: string;
+  model_type: string;
+  brand: string;
+  piece_label: string;
+  worker_key?: string;
+  worker_name?: string;
+  color_name?: string;
+  size_name?: string;
+  stage_task?: string;
+  value: number;
+  raw_pieces: number;
+  sets: number;
+  dozens: number;
+  notes?: string;
+}
+
+export interface ProductionSpeedResponse {
+  departments: ProductionSpeedDepartmentKey[];
+  department_labels: Record<string, string>;
+  unit: ProductionSpeedUnitKey;
+  unit_label: string;
+  unit_phrase: string;
+  period: ProductionSpeedPeriodKey;
+  granularity: ProductionSpeedGranularityKey;
+  date_from: string;
+  date_to: string;
+  brand: string;
+  available_workers: ProductionSpeedWorkerOption[];
+  available_stage_tasks: string[];
+  available_brands: string[];
+  buckets: ProductionSpeedBucket[];
+  kpis: ProductionSpeedKPIs;
+  department_summaries: ProductionSpeedDepartmentSummary[];
+  worker_leaderboard: ProductionSpeedWorkerLeaderboardRow[];
+  drilldown_rows: ProductionSpeedDrilldownRow[];
+  drilldown_truncated?: boolean;
+  generated_at: string;
 }
 
 /** نقطة يومية في سلسلة قسم (تبويب الإنتاج والسرعة). */

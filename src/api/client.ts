@@ -15,6 +15,12 @@ import type {
   VelocityUnitKey,
   VelocityPeriodKey,
   VelocityGranularityKey,
+  ProductionSpeedDepartmentKey,
+  ProductionSpeedUnitKey,
+  ProductionSpeedPeriodKey,
+  ProductionSpeedGranularityKey,
+  ProductionSpeedResponse,
+  SavedProductionSpeedMonitor,
   ReportMilestoneKey,
   FactoryBrand,
   DozensDashboardResponse,
@@ -415,6 +421,7 @@ export const api = {
       accordion_mode?: boolean;
       cards_layout?: any;
       settings_layout_mode?: 'auto' | 'sidebar_swap' | 'card_hub';
+      production_speed_monitors?: SavedProductionSpeedMonitor[];
     };
   }) => {
     const res = await request<{ user: any; token?: string }>('/auth/update_profile/', {
@@ -1601,6 +1608,36 @@ export const api = {
     request<{ deleted: boolean; id: number }>(`/reports/velocity-monitors/${id}/`, {
       method: 'DELETE'
     }),
+  getProductionSpeedReport: (params?: {
+    departments?: ProductionSpeedDepartmentKey[] | string;
+    period?: ProductionSpeedPeriodKey;
+    date_from?: string;
+    date_to?: string;
+    granularity?: ProductionSpeedGranularityKey;
+    unit?: ProductionSpeedUnitKey;
+    brand?: string;
+    workers?: string[];
+    stage_tasks?: string[];
+  }) => {
+    const deptsParam = Array.isArray(params?.departments)
+      ? params?.departments.join(',')
+      : params?.departments;
+    const workersParam = params?.workers?.length ? params.workers.join(',') : undefined;
+    const tasksParam = params?.stage_tasks?.length ? params.stage_tasks.join(',') : undefined;
+    return request<ProductionSpeedResponse>(
+      `/reports/production-speed/${buildQuery({
+        departments: deptsParam || undefined,
+        period: params?.period,
+        date_from: params?.date_from,
+        date_to: params?.date_to,
+        granularity: params?.granularity,
+        unit: params?.unit,
+        brand: params?.brand || undefined,
+        workers: workersParam,
+        stage_tasks: tasksParam
+      })}`
+    );
+  },
   getQualityReport: (params?: {
     search?: string;
     sort?: string;

@@ -286,7 +286,90 @@ DEFAULT_UI_PREFERENCES = {
     'accordion_mode': True,           # الافتراضي: فتح مجموعة واحدة فقط في المرة
     'cards_layout': None,             # None = الترتيب الافتراضي التلقائي للأقسام
     'settings_layout_mode': 'auto',   # 'auto' | 'sidebar_swap' | 'card_hub'
+    'production_speed_monitors': [],  # مراقبات الإنتاج والسرعة المحفوظة للمستخدم
 }
+
+_VALID_SPEED_DEPARTMENTS = frozenset({
+    'cutting', 'printing', 'sewing', 'finishing', 'ironing', 'packaging', 'dozens',
+})
+_VALID_SPEED_UNITS = frozenset({'piece', 'set', 'model', 'dozen'})
+_VALID_SPEED_PERIODS = frozenset({'today', '7d', '14d', '30d', '90d', 'this_month', 'custom'})
+_VALID_SPEED_GRANULARITIES = frozenset({'daily', 'weekly', 'monthly'})
+
+
+def normalize_production_speed_monitors(raw) -> list:
+    """تطبيع قائمة مراقبات الإنتاج والسرعة المحفوظة داخل ui_preferences بأمان."""
+    if not isinstance(raw, list):
+        return []
+    cleaned = []
+    seen_ids = set()
+    for idx, item in enumerate(raw[:50]):
+        if not isinstance(item, dict):
+            continue
+        mon_id = str(item.get('id') or '').strip()[:80]
+        if not mon_id or mon_id in seen_ids:
+            mon_id = f'mon-{idx + 1}'
+            while mon_id in seen_ids:
+                mon_id = f'{mon_id}x'
+        seen_ids.add(mon_id)
+
+        dept = str(item.get('department') or 'cutting').strip().lower()
+        if dept == 'packing':
+            dept = 'packaging'
+        elif dept == 'dest':
+            dept = 'dozens'
+        if dept not in _VALID_SPEED_DEPARTMENTS:
+            dept = 'cutting'
+
+        unit = str(item.get('unit') or 'piece').strip().lower()
+        unit_aliases = {'pieces': 'piece', 'sets': 'set', 'models': 'model', 'dozens': 'dozen'}
+        unit = unit_aliases.get(unit, unit)
+        if unit not in _VALID_SPEED_UNITS:
+            unit = 'piece'
+
+        period = str(item.get('period') or '30d').strip().lower()
+        if period not in _VALID_SPEED_PERIODS:
+            period = '30d'
+
+        granularity = str(item.get('granularity') or 'daily').strip().lower()
+        if granularity not in _VALID_SPEED_GRANULARITIES:
+            granularity = 'daily'
+
+        name = str(item.get('name') or '').strip()[:120]
+        brand = str(item.get('brand') or '').strip()[:150]
+        custom_from = str(item.get('custom_date_from') or '').strip()[:10]
+        custom_to = str(item.get('custom_date_to') or '').strip()[:10]
+
+        raw_workers = item.get('workers')
+        workers = []
+        if isinstance(raw_workers, list):
+            for w in raw_workers[:50]:
+                ws = str(w or '').strip()[:160]
+                if ws and ws not in workers:
+                    workers.append(ws)
+
+        raw_tasks = item.get('stage_tasks')
+        stage_tasks = []
+        if isinstance(raw_tasks, list):
+            for t in raw_tasks[:30]:
+                ts = str(t or '').strip()[:160]
+                if ts and ts not in stage_tasks:
+                    stage_tasks.append(ts)
+
+        cleaned.append({
+            'id': mon_id,
+            'name': name,
+            'department': dept,
+            'unit': unit,
+            'period': period,
+            'granularity': granularity,
+            'brand': brand,
+            'workers': workers,
+            'stage_tasks': stage_tasks,
+            'custom_date_from': custom_from if period == 'custom' else '',
+            'custom_date_to': custom_to if period == 'custom' else '',
+        })
+    return cleaned
 
 
 def normalize_ui_preferences(raw) -> dict:
@@ -306,12 +389,16 @@ def normalize_ui_preferences(raw) -> dict:
     settings_layout_mode = data.get('settings_layout_mode')
     if settings_layout_mode not in ('auto', 'sidebar_swap', 'card_hub'):
         settings_layout_mode = DEFAULT_UI_PREFERENCES['settings_layout_mode']
+    production_speed_monitors = normalize_production_speed_monitors(
+        data.get('production_speed_monitors')
+    )
     return {
         'nav_mode': nav_mode,
         'sidebar_collapsed': sidebar_collapsed,
         'accordion_mode': accordion_mode,
         'cards_layout': cards_layout,
         'settings_layout_mode': settings_layout_mode,
+        'production_speed_monitors': production_speed_monitors,
     }
 
 # صلاحيات قراءة/تعديل المرتب الشهري — مطابقة لواجهة canAccessHRSection('payroll')

@@ -19,7 +19,7 @@ from .views import (
     CustomerViewSet, InvoiceViewSet,
     CustomerPaymentViewSet, SalesReturnInvoiceViewSet,
     NotificationViewSet, InternalMessageViewSet,
-    AuditLogViewSet, ReportsViewSet, ExecutiveDashboardViewSet,
+    AuditLogViewSet, ReportsViewSet, ProductionSpeedAnalyticsView, ExecutiveDashboardViewSet,
     HRJobTitleViewSet, HREmployeeViewSet, HRAttendanceSettingsViewSet,
     HRAttendanceRecordViewSet, HRPenaltyViewSet, HRLoanViewSet,
     HRBonusPlanViewSet, HRDirectBonusViewSet,
@@ -226,5 +226,7 @@ urlpatterns = [
     path('settings/custom-icons/', CustomIconsListView.as_view(), name='settings-custom-icons-list'),
     path('settings/custom-icons/reset-all/', CustomIconsResetAllView.as_view(), name='settings-custom-icons-reset-all'),
     path('settings/custom-icons/<str:icon_key>/', CustomIconDetailView.as_view(), name='settings-custom-icons-detail'),
+    # تحليلات الإنتاج والسرعة ومقارنة العمال والأقسام (Read-Only, Zero-N+1)
+    path('reports/production-speed/', ProductionSpeedAnalyticsView.as_view(), name='reports-production-speed'),
     path('', include(router.urls)),
 ]

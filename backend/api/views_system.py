@@ -1,3 +1,4 @@
+from rest_framework.views import APIView
 from .views_common import *
 from .views_common import (
     _truthy_permission_keys,
@@ -1232,6 +1233,37 @@ class ReportsViewSet(viewsets.ViewSet):
             search=request.query_params.get('search') or request.query_params.get('q'),
             pricing_status=request.query_params.get('pricing_status', 'all'),
             sort=request.query_params.get('sort', 'profit_desc'),
+        )
+        return Response(data)
+
+
+class ProductionSpeedAnalyticsView(APIView):
+    """
+    Fast, read-only, zero-N+1 Production & Speed Analytics endpoint:
+    `GET /api/reports/production-speed/`
+
+    Guarded by `HasDynamicSectionPermission` (`required_section = 'reports'`) + full `sudo` support.
+    Never exposes HR salary, national_id, or financial fields.
+    """
+    permission_classes = [HasDynamicSectionPermission]
+    required_section = 'reports'
+
+    def get(self, request):
+        from .reports_production_speed import get_production_speed_analytics
+
+        ensure_initial_seed()
+        qp = request.query_params
+        data = get_production_speed_analytics(
+            departments=qp.get('departments'),
+            department=qp.get('department'),
+            period=qp.get('period'),
+            date_from=qp.get('date_from'),
+            date_to=qp.get('date_to'),
+            granularity=qp.get('granularity'),
+            unit=qp.get('unit', 'piece'),
+            brand=qp.get('brand') or qp.get('brand_id'),
+            workers=qp.get('workers'),
+            stage_tasks=qp.get('stage_tasks'),
         )
         return Response(data)
 

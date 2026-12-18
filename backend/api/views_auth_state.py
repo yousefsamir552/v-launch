@@ -372,6 +372,15 @@ class AuthViewSet(viewsets.ViewSet):
                     })
                 updated_prefs['settings_layout_mode'] = new_settings_mode
 
+            if 'production_speed_monitors' in incoming_prefs:
+                raw_monitors = incoming_prefs.get('production_speed_monitors')
+                if not isinstance(raw_monitors, list):
+                    return Response(
+                        {'detail': 'قائمة مراقبات الإنتاج والسرعة يجب أن تكون مصفوفة صالحة'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                updated_prefs['production_speed_monitors'] = raw_monitors
+
             profile.ui_preferences = normalize_ui_preferences(updated_prefs)
 
         new_password = data.get('new_password')
