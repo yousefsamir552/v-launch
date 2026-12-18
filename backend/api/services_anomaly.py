@@ -13,6 +13,7 @@ import logging
 import threading
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from .audit_utils import log_action
@@ -43,7 +44,7 @@ from .models_warehouse import (
     MATERIAL_ANOMALY_TYPE_LABELS,
     MaterialAnomalyEvent,
 )
-from .permissions import can_view_material_anomalies
+from .permissions import can_receive_notification, can_view_material_anomalies
 from .serializers import resolve_by_id
 from .services_pipeline import recompute_model_part_totals, sync_reserved_quantities
 from .services_push import send_push_to_owners
@@ -100,14 +101,14 @@ def _profile_display_name(profile, fallback: str = 'مدير النظام') -> s
 
 
 def get_authorized_anomaly_recipients() -> list:
-    """Returns active UserProfiles authorized to receive material anomaly alerts (strictly permission-gated)."""
+    """Returns active UserProfiles authorized and subscribed to receive material anomaly alerts."""
     recipients = []
     seen_pks = set()
     qs = UserProfile.objects.select_related('role').filter(is_active=True)
     for prof in qs:
         if prof.pk in seen_pks:
             continue
-        if can_view_material_anomalies(prof):
+        if can_view_material_anomalies(prof) and can_receive_notification(prof, 'notif_material_anomalies'):
             seen_pks.add(prof.pk)
             recipients.append(prof)
     # Always include Sudo accounts even if is_active was somehow toggled
@@ -118,49 +119,356 @@ def get_authorized_anomaly_recipients() -> list:
     return recipients
 
 
-def serialize_material_anomaly(event: MaterialAnomalyEvent) -> dict:
-    before = event.before_payload if isinstance(event.before_payload, dict) else {}
-    after = event.after_payload if isinstance(event.after_payload, dict) else {}
+def _extract_int_id(val):
+    if val is None or val == '':
+        return None
+    if isinstance(val, int):
+        return val
+    s = str(val).strip()
+    return int(s) if s.isdigit() else None
+
+
+def _derive_forensic_mechanism(event: MaterialAnomalyEvent, before: dict, after: dict) -> tuple:
+    """
+    Returns (source_method_code, source_method_label, source_screen_label) describing
+    EXACTLY how and from which screen the anomaly event occurred.
+    """
+    atype = str(event.anomaly_type or '').strip()
+    mtype = str(event.material_type or 'fabric').strip()
     target_kind = str(before.get('target_kind') or after.get('target_kind') or '').strip()
-    is_revertible = bool(
-        event.status == 'open'
-        and target_kind in ('model_requirement', 'model_accessory', 'fabric_color', 'accessory', 'cutting_record')
+    action_kind = str(after.get('action') or before.get('action') or '').strip().lower()
+    wh_screen = 'مخزن الإكسسوارات' if mtype == 'accessory' else 'مخزن القماش'
+
+    if atype == ANOMALY_TYPE_MANUAL_STOCK_ADJUSTMENT:
+        if action_kind == 'cycle_count':
+            return (
+                'cycle_count',
+                'تسوية جرد فعلي للمخزن (⚖️ الجرد الفعلي)',
+                f'الجرد الفعلي — {wh_screen}',
+            )
+        if action_kind == 'deduct':
+            return (
+                'manual_withdrawal',
+                'حركة صرف مخزني يدوي بدون ربط بموديل (- صرف)',
+                wh_screen,
+            )
+        if action_kind == 'add':
+            return (
+                'manual_addition',
+                'حركة وارد / إضافة يدوية للمخزن (+ وارد)',
+                wh_screen,
+            )
+        if action_kind in ('delete', 'delete_transaction', 'edit_transaction'):
+            return (
+                'transaction_edit_delete',
+                'حذف أو تعديل حركة مخزنية سابقة',
+                wh_screen,
+            )
+        return (
+            'direct_balance_edit',
+            'تعديل مباشر لرقم الرصيد من بطاقة الصنف (زر التعديل ✎)',
+            wh_screen,
+        )
+
+    if atype in (ANOMALY_TYPE_POST_CUTTING_FABRIC, ANOMALY_TYPE_POST_ISSUE_ACCESSORY):
+        if target_kind == 'cutting_record' and action_kind == 'delete':
+            return (
+                'transaction_edit_delete',
+                'حذف أو تعديل فرشة قص مسجلة',
+                'قسم القص',
+            )
+        screen = 'قسم القص' if target_kind == 'cutting_record' else 'بطاقة الموديل / التصميم'
+        return (
+            'post_stage_model_edit',
+            'تعديل مخصصات أو استهلاك موديل بعد الصرف / القص',
+            screen,
+        )
+
+    if atype == ANOMALY_TYPE_ROUTING_WITH_MATERIALS:
+        return (
+            'routing_change',
+            'تعديل خط السير لموديل عليه خامات مصروفة',
+            'خط سير الموديل',
+        )
+
+    if atype == ANOMALY_TYPE_DELETED_MODEL_UNREFUNDED:
+        return (
+            'deleted_model',
+            'حذف موديل بأرصدة خامات غير مستردة',
+            'إدارة الموديلات',
+        )
+
+    return (
+        'other',
+        MATERIAL_ANOMALY_TYPE_LABELS.get(atype, atype),
+        wh_screen,
     )
-    is_correctable = bool(
-        event.status == 'open'
-        and target_kind in ('model_requirement', 'model_accessory', 'fabric_color', 'accessory', 'cutting_record')
-    )
-    return {
-        'id': event.pk,
-        'anomaly_type': event.anomaly_type,
-        'anomaly_type_label': MATERIAL_ANOMALY_TYPE_LABELS.get(event.anomaly_type, event.anomaly_type),
-        'severity': event.severity,
-        'severity_label': MATERIAL_ANOMALY_SEVERITY_LABELS.get(event.severity, event.severity),
-        'status': event.status,
-        'status_label': MATERIAL_ANOMALY_STATUS_LABELS.get(event.status, event.status),
-        'model_item_id': event.model_item_id,
-        'model_code_snapshot': event.model_code_snapshot or '',
-        'model_name_snapshot': event.model_name_snapshot or '',
-        'material_type': event.material_type,
-        'material_id_snapshot': event.material_id_snapshot or '',
-        'material_name_snapshot': event.material_name_snapshot or '',
-        'before_payload': before,
-        'after_payload': after,
-        'stock_delta': float(_to_dec(event.stock_delta, Decimal('0'), places=3)),
-        'actor_name': event.actor_name or '',
-        'actor_user_id': event.actor_user_id,
-        'occurred_at': event.occurred_at.isoformat() if event.occurred_at else '',
-        'resolved_by_name': event.resolved_by_name or '',
-        'resolved_at': event.resolved_at.isoformat() if event.resolved_at else None,
-        'resolution_note': event.resolution_note or '',
-        'corrected_value': (
-            float(_to_dec(event.corrected_value, Decimal('0'), places=3))
-            if event.corrected_value is not None
-            else None
-        ),
-        'is_revertible': is_revertible,
-        'is_correctable': is_correctable,
-    }
+
+
+def _viewer_can_see_price(viewer_profile, material_type: str) -> bool:
+    if viewer_profile is None:
+        return False
+    if getattr(viewer_profile, 'is_sudo', False) or str(getattr(viewer_profile, 'username', '') or '').lower() == 'sudo':
+        return True
+    has_perm = getattr(viewer_profile, 'has_perm', None)
+    if not callable(has_perm):
+        return False
+    if has_perm('manage_permissions'):
+        return True
+    if material_type == 'accessory':
+        return bool(has_perm('view_accessory_prices') or has_perm('edit_accessory_prices'))
+    if material_type == 'fabric':
+        return bool(has_perm('view_fabric_prices') or has_perm('edit_fabric_prices'))
+    return False
+
+
+def enrich_and_serialize_material_anomalies(events, *, viewer_profile=None) -> list:
+    """
+    Bulk-enriches and serializes a list of MaterialAnomalyEvent rows with rich forensic context
+    (exact mechanism, screen, model linkage, recorded reason, actor role, consumable promotion)
+    using O(1) batched lookups and ZERO N+1 queries.
+    """
+    event_list = list(events or [])
+    if not event_list:
+        return []
+
+    model_pks = set()
+    model_codes = set()
+    acc_pks = set()
+    acc_client_ids = set()
+    color_pks = set()
+    actor_pks = set()
+
+    for ev in event_list:
+        before = ev.before_payload if isinstance(ev.before_payload, dict) else {}
+        after = ev.after_payload if isinstance(ev.after_payload, dict) else {}
+        if ev.model_item_id:
+            model_pks.add(ev.model_item_id)
+        elif ev.model_code_snapshot:
+            model_codes.add(ev.model_code_snapshot.strip())
+        if ev.actor_user_id:
+            actor_pks.add(ev.actor_user_id)
+        if ev.material_type == 'accessory':
+            for raw_id in (after.get('accessory_id'), before.get('accessory_id'), ev.material_id_snapshot):
+                pk_val = _extract_int_id(raw_id)
+                if pk_val is not None:
+                    acc_pks.add(pk_val)
+                elif raw_id:
+                    acc_client_ids.add(str(raw_id).strip())
+        elif ev.material_type == 'fabric':
+            for raw_id in (after.get('color_id'), before.get('color_id'), ev.material_id_snapshot):
+                pk_val = _extract_int_id(raw_id)
+                if pk_val is not None:
+                    color_pks.add(pk_val)
+
+    models_by_pk = {}
+    models_by_code = {}
+    if model_pks or model_codes:
+        m_cond = Q()
+        if model_pks:
+            m_cond |= Q(pk__in=model_pks)
+        if model_codes:
+            m_cond |= Q(model_code__in=model_codes, is_deleted=False)
+        for m in ModelItem.objects.filter(m_cond).only('id', 'client_id', 'model_code', 'model_type', 'status'):
+            models_by_pk[m.pk] = m
+            if m.model_code:
+                models_by_code[m.model_code.strip().lower()] = m
+
+    accessories_by_pk = {}
+    accessories_by_cid = {}
+    if acc_pks or acc_client_ids:
+        a_cond = Q()
+        if acc_pks:
+            a_cond |= Q(pk__in=acc_pks)
+        if acc_client_ids:
+            a_cond |= Q(client_id__in=acc_client_ids)
+        for a in Accessory.objects.filter(a_cond).only(
+            'id', 'client_id', 'code', 'name', 'unit', 'price_per_unit', 'supplier', 'is_general_consumable'
+        ):
+            accessories_by_pk[a.pk] = a
+            if a.client_id:
+                accessories_by_cid[a.client_id] = a
+
+    colors_by_pk = {}
+    if color_pks:
+        for col in FabricColor.objects.select_related('fabric').filter(pk__in=color_pks):
+            colors_by_pk[col.pk] = col
+
+    actors_by_pk = {}
+    if actor_pks:
+        for u in UserProfile.objects.select_related('role').filter(pk__in=actor_pks):
+            actors_by_pk[u.pk] = u
+
+    can_see_acc_price = _viewer_can_see_price(viewer_profile, 'accessory')
+    can_see_fab_price = _viewer_can_see_price(viewer_profile, 'fabric')
+
+    results = []
+    for event in event_list:
+        before = event.before_payload if isinstance(event.before_payload, dict) else {}
+        after = event.after_payload if isinstance(event.after_payload, dict) else {}
+        target_kind = str(before.get('target_kind') or after.get('target_kind') or '').strip()
+        is_revertible = bool(
+            event.status == 'open'
+            and target_kind in ('model_requirement', 'model_accessory', 'fabric_color', 'accessory', 'cutting_record')
+        )
+        is_correctable = bool(
+            event.status == 'open'
+            and target_kind in ('model_requirement', 'model_accessory', 'fabric_color', 'accessory', 'cutting_record')
+        )
+
+        source_method_code, source_method_label, source_screen_label = _derive_forensic_mechanism(
+            event, before, after
+        )
+
+        # Model linkage context
+        model_obj = models_by_pk.get(event.model_item_id) if event.model_item_id else None
+        if model_obj is None and event.model_code_snapshot:
+            model_obj = models_by_code.get(event.model_code_snapshot.strip().lower())
+        linked_model_code = (
+            str(event.model_code_snapshot or '').strip()
+            or (str(model_obj.model_code or '').strip() if model_obj else '')
+        )
+        is_linked_to_model = bool(linked_model_code or model_obj is not None)
+        linked_model_badge = (
+            f'موديل #{linked_model_code}'
+            if linked_model_code
+            else 'غير مرتبط بموديل (صرف / تعديل حر بالمخزن)'
+        )
+        linked_model_ext_id = (
+            (model_obj.client_id or str(model_obj.pk)) if model_obj is not None else ''
+        )
+        linked_model_type = (
+            str(event.model_name_snapshot or '').strip()
+            or (str(model_obj.model_type or '').strip() if model_obj else '')
+        )
+        linked_model_stage = str(model_obj.status or '').strip() if model_obj is not None else ''
+
+        # Reason / notes written by the actor
+        raw_reason = (
+            after.get('notes')
+            or before.get('notes')
+            or after.get('reason')
+            or before.get('reason')
+            or after.get('session_title')
+            or before.get('session_title')
+            or ''
+        )
+        recorded_reason = str(raw_reason).strip()
+        recorded_reason_display = (
+            recorded_reason if recorded_reason else 'لم يكتب الموظف سبباً أو ملاحظة'
+        )
+
+        # Actor role title
+        actor_obj = actors_by_pk.get(event.actor_user_id) if event.actor_user_id else None
+        actor_role_title = ''
+        if actor_obj is not None:
+            actor_role_title = (
+                (actor_obj.role.name if actor_obj.role else '')
+                or (actor_obj.role_title or '')
+                or ('الإدارة العليا' if actor_obj.is_sudo_account() else '')
+            )
+
+        # Related material lookup (Accessory / FabricColor)
+        acc_obj = None
+        if event.material_type == 'accessory':
+            for raw_id in (after.get('accessory_id'), before.get('accessory_id'), event.material_id_snapshot):
+                pk_val = _extract_int_id(raw_id)
+                if pk_val is not None and pk_val in accessories_by_pk:
+                    acc_obj = accessories_by_pk[pk_val]
+                    break
+                if raw_id and str(raw_id).strip() in accessories_by_cid:
+                    acc_obj = accessories_by_cid[str(raw_id).strip()]
+                    break
+
+        color_obj = None
+        if event.material_type == 'fabric':
+            for raw_id in (after.get('color_id'), before.get('color_id'), event.material_id_snapshot):
+                pk_val = _extract_int_id(raw_id)
+                if pk_val is not None and pk_val in colors_by_pk:
+                    color_obj = colors_by_pk[pk_val]
+                    break
+
+        supplier_name = ''
+        estimated_financial_impact = None
+        delta_dec = _to_dec(event.stock_delta, Decimal('0'), places=3)
+        if acc_obj is not None:
+            supplier_name = str(acc_obj.supplier or '').strip()
+            if can_see_acc_price and delta_dec != 0 and float(acc_obj.price_per_unit or 0) > 0:
+                estimated_financial_impact = round(
+                    float(delta_dec) * float(acc_obj.price_per_unit), 2
+                )
+        elif color_obj is not None:
+            supplier_name = str(getattr(color_obj.fabric, 'supplier', '') or '').strip()
+            if can_see_fab_price and delta_dec != 0 and float(color_obj.price_per_unit or 0) > 0:
+                estimated_financial_impact = round(
+                    float(delta_dec) * float(color_obj.price_per_unit), 2
+                )
+
+        can_promote_to_consumable = bool(
+            event.status == 'open'
+            and event.material_type == 'accessory'
+            and acc_obj is not None
+            and not bool(acc_obj.is_general_consumable)
+            and not is_linked_to_model
+            and event.anomaly_type == ANOMALY_TYPE_MANUAL_STOCK_ADJUSTMENT
+        )
+
+        status_label = 'معتمد' if event.status == 'ignored' else MATERIAL_ANOMALY_STATUS_LABELS.get(event.status, event.status)
+
+        results.append({
+            'id': event.pk,
+            'anomaly_type': event.anomaly_type,
+            'anomaly_type_label': MATERIAL_ANOMALY_TYPE_LABELS.get(event.anomaly_type, event.anomaly_type),
+            'severity': event.severity,
+            'severity_label': MATERIAL_ANOMALY_SEVERITY_LABELS.get(event.severity, event.severity),
+            'status': event.status,
+            'status_label': status_label,
+            'model_item_id': event.model_item_id,
+            'model_code_snapshot': event.model_code_snapshot or '',
+            'model_name_snapshot': event.model_name_snapshot or '',
+            'material_type': event.material_type,
+            'material_id_snapshot': event.material_id_snapshot or '',
+            'material_name_snapshot': event.material_name_snapshot or '',
+            'before_payload': before,
+            'after_payload': after,
+            'stock_delta': float(delta_dec),
+            'actor_name': event.actor_name or '',
+            'actor_user_id': event.actor_user_id,
+            'actor_role_title': actor_role_title,
+            'occurred_at': event.occurred_at.isoformat() if event.occurred_at else '',
+            'resolved_by_name': event.resolved_by_name or '',
+            'resolved_at': event.resolved_at.isoformat() if event.resolved_at else None,
+            'resolution_note': event.resolution_note or '',
+            'corrected_value': (
+                float(_to_dec(event.corrected_value, Decimal('0'), places=3))
+                if event.corrected_value is not None
+                else None
+            ),
+            'is_revertible': is_revertible,
+            'is_correctable': is_correctable,
+            # Rich forensic fields
+            'source_method_code': source_method_code,
+            'source_method_label': source_method_label,
+            'source_screen_label': source_screen_label,
+            'is_linked_to_model': is_linked_to_model,
+            'linked_model_badge': linked_model_badge,
+            'linked_model_ext_id': linked_model_ext_id,
+            'linked_model_type': linked_model_type,
+            'linked_model_stage': linked_model_stage,
+            'recorded_reason': recorded_reason,
+            'recorded_reason_display': recorded_reason_display,
+            'supplier_name': supplier_name,
+            'estimated_financial_impact': estimated_financial_impact,
+            'accessory_pk': acc_obj.pk if acc_obj is not None else None,
+            'accessory_ext_id': (acc_obj.client_id or str(acc_obj.pk)) if acc_obj is not None else '',
+            'accessory_is_general_consumable': bool(acc_obj.is_general_consumable) if acc_obj is not None else False,
+            'can_promote_to_consumable': can_promote_to_consumable,
+        })
+    return results
+
+
+def serialize_material_anomaly(event: MaterialAnomalyEvent, *, viewer_profile=None) -> dict:
+    return enrich_and_serialize_material_anomalies([event], viewer_profile=viewer_profile)[0]
 
 
 def record_material_anomaly(
@@ -271,6 +579,7 @@ def record_material_anomaly(
                 url='/?tab=settings&settings_tab=material_anomalies',
                 tag=notif_key,
                 category='material_anomaly',
+                notification_channel='notif_material_anomalies',
                 require_interaction=(clean_severity == 'critical'),
             )
         bump_cache_version('notifications', 'state')
@@ -287,9 +596,12 @@ def record_material_anomaly(
 def get_user_material_anomaly_notifications(profile) -> list:
     """
     Returns open material anomaly AppNotifications ONLY if the user holds
-    `material_anomaly_alerts`, `material_anomaly_resolve`, `manage_permissions`, or Sudo.
+    `material_anomaly_alerts`/`material_anomaly_resolve`/`manage_permissions`/Sudo
+    AND is subscribed to `notif_material_anomalies`.
     """
     if not can_view_material_anomalies(profile):
+        return []
+    if not can_receive_notification(profile, 'notif_material_anomalies'):
         return []
 
     now = timezone.now()
@@ -332,6 +644,7 @@ def get_user_material_anomaly_notifications(profile) -> list:
             'stage': 'material_anomaly',
             'kind': 'material_anomaly',
             'permission_key': 'material_anomaly_alerts',
+            'notification_channel': 'notif_material_anomalies',
             'link_tab': 'settings:material_anomalies',
             'model_code': model_code,
             'model_id': model_ext_id,
@@ -493,8 +806,239 @@ def remediate_anomaly_ignore(event_id: int, *, profile, resolution_note: str = '
                 include_sudo=True,
             )
 
-    bump_cache_version('notifications', 'state')
+    # Single approval does NOT change warehouse stock balances -> bump ONLY 'notifications' (never '/api/state/').
+    bump_cache_version('notifications')
     return event
+
+
+def remediate_anomalies_bulk_approve(
+    *,
+    profile,
+    anomaly_ids=None,
+    anomaly_type: str = '',
+    search: str = '',
+    include_critical: bool = True,
+    resolution_note: str = '',
+    request=None,
+) -> dict:
+    """
+    Atomically approves all matching open MaterialAnomalyEvent rows with select_for_update(of=('self',)),
+    closes their AppNotifications in bulk, writes ONE concise AuditLog (include_sudo=True),
+    and bumps ONLY 'notifications' cache version (ZERO /api/state/ cache bust!).
+    """
+    resolver_name = _profile_display_name(profile)
+    note = str(resolution_note or '').strip() or 'اعتماد جماعي بعد المراجعة'
+    now = timezone.now()
+
+    with suppress_anomaly_recording():
+        with transaction.atomic():
+            qs = MaterialAnomalyEvent.objects.select_for_update(of=('self',)).filter(status='open')
+
+            if anomaly_ids is not None:
+                clean_ids = []
+                for raw_id in anomaly_ids:
+                    try:
+                        clean_ids.append(int(raw_id))
+                    except (TypeError, ValueError):
+                        continue
+                if not clean_ids:
+                    return {
+                        'approved_count': 0,
+                        'approved_ids': [],
+                    }
+                qs = qs.filter(pk__in=clean_ids)
+
+            clean_type = str(anomaly_type or '').strip()
+            if clean_type and clean_type != 'all':
+                qs = qs.filter(anomaly_type=clean_type)
+
+            clean_search = str(search or '').strip()
+            if clean_search:
+                qs = qs.filter(
+                    Q(model_code_snapshot__icontains=clean_search)
+                    | Q(model_name_snapshot__icontains=clean_search)
+                    | Q(material_name_snapshot__icontains=clean_search)
+                    | Q(actor_name__icontains=clean_search)
+                    | Q(resolution_note__icontains=clean_search)
+                    | Q(resolved_by_name__icontains=clean_search)
+                )
+
+            if not include_critical:
+                qs = qs.exclude(severity='critical')
+
+            locked_events = list(qs.order_by('id'))
+            approved_ids = [ev.pk for ev in locked_events]
+            if not approved_ids:
+                return {
+                    'approved_count': 0,
+                    'approved_ids': [],
+                }
+
+            MaterialAnomalyEvent.objects.filter(pk__in=approved_ids, status='open').update(
+                status='ignored',
+                resolved_by_name=resolver_name[:200],
+                resolved_at=now,
+                resolution_note=note,
+            )
+
+            notif_keys = [f'material-anomaly-{eid}' for eid in approved_ids]
+            AppNotification.objects.filter(notification_key__in=notif_keys).update(
+                is_read=True,
+                is_dismissed=True,
+            )
+
+            log_action(
+                request,
+                section='رقابة الخامات والانحرافات',
+                action_type='material_anomaly_ignore',
+                target_name=f'اعتماد جماعي ({len(approved_ids)} بند)',
+                details=(
+                    f'اعتماد جماعي لعدد {len(approved_ids)} من أحداث رقابة الخامات والانحرافات'
+                    + (f' — ملاحظة: {note}' if note else '')
+                ),
+                changes=[
+                    {
+                        'field': 'approved_count',
+                        'label': 'عدد البنود المعتمدة',
+                        'old': '0',
+                        'new': str(len(approved_ids)),
+                    },
+                    {
+                        'field': 'resolution_note',
+                        'label': 'ملاحظة المراجع',
+                        'old': '—',
+                        'new': note,
+                    },
+                ],
+                user=profile,
+                include_sudo=True,
+            )
+
+    # Strictly bump ONLY 'notifications' — never bust '/api/state/' ETag cache!
+    bump_cache_version('notifications')
+    return {
+        'approved_count': len(approved_ids),
+        'approved_ids': approved_ids,
+    }
+
+
+def promote_accessory_to_consumable_and_approve(
+    event_id: int,
+    *,
+    profile,
+    resolution_note: str = '',
+    request=None,
+) -> dict:
+    """
+    Promotes the accessory linked to `event_id` to `is_general_consumable=True` AND atomically
+    approves this event plus all open unlinked-withdrawal anomalies for that accessory.
+    """
+    resolver_name = _profile_display_name(profile)
+    note = str(resolution_note or '').strip() or 'تعيين كصنف استهلاكي عام + اعتماد'
+    now = timezone.now()
+
+    with suppress_anomaly_recording():
+        with transaction.atomic():
+            event = MaterialAnomalyEvent.objects.select_for_update(of=('self',)).get(pk=event_id)
+            if event.material_type != 'accessory':
+                raise ValueError('هذا الإجراء متاح فقط لأحداث أصناف الإكسسوارات.')
+
+            before = event.before_payload if isinstance(event.before_payload, dict) else {}
+            after = event.after_payload if isinstance(event.after_payload, dict) else {}
+            acc_ref = after.get('accessory_id') or before.get('accessory_id') or event.material_id_snapshot
+            acc_pk = _extract_int_id(acc_ref)
+            if acc_pk is not None:
+                acc = Accessory.objects.select_for_update(of=('self',)).filter(pk=acc_pk).first()
+            else:
+                acc = Accessory.objects.select_for_update(of=('self',)).filter(client_id=str(acc_ref)).first()
+            if acc is None:
+                raise ValueError('صنف الإكسسوار المرتبط غير موجود في قاعدة البيانات.')
+
+            was_consumable = bool(acc.is_general_consumable)
+            if not was_consumable:
+                acc.is_general_consumable = True
+                acc.save(update_fields=['is_general_consumable'])
+
+            # Approve this event + all open unlinked withdrawal anomalies on this accessory
+            acc_id_candidates = [str(acc.pk)]
+            if acc.client_id:
+                acc_id_candidates.append(str(acc.client_id))
+
+            candidate_events = list(
+                MaterialAnomalyEvent.objects.select_for_update(of=('self',))
+                .filter(
+                    status='open',
+                    material_type='accessory',
+                    anomaly_type=ANOMALY_TYPE_MANUAL_STOCK_ADJUSTMENT,
+                    model_item__isnull=True,
+                )
+                .filter(
+                    Q(pk=event.pk) | Q(material_id_snapshot__in=acc_id_candidates)
+                )
+                .order_by('id')
+            )
+
+            approved_ids = []
+            for cand in candidate_events:
+                if cand.pk == event.pk:
+                    approved_ids.append(cand.pk)
+                    continue
+                c_after = cand.after_payload if isinstance(cand.after_payload, dict) else {}
+                c_before = cand.before_payload if isinstance(cand.before_payload, dict) else {}
+                c_action = str(c_after.get('action') or c_before.get('action') or '').strip().lower()
+                if c_action == 'deduct':
+                    approved_ids.append(cand.pk)
+
+            if approved_ids:
+                MaterialAnomalyEvent.objects.filter(pk__in=approved_ids, status='open').update(
+                    status='ignored',
+                    resolved_by_name=resolver_name[:200],
+                    resolved_at=now,
+                    resolution_note=note,
+                )
+                notif_keys = [f'material-anomaly-{eid}' for eid in approved_ids]
+                AppNotification.objects.filter(notification_key__in=notif_keys).update(
+                    is_read=True,
+                    is_dismissed=True,
+                )
+
+            acc_label = f'{acc.name} ({acc.code})' if acc.code else acc.name
+            log_action(
+                request,
+                section='رقابة الخامات والانحرافات',
+                action_type='material_anomaly_ignore',
+                target_name=acc_label,
+                details=(
+                    f'تعيين الصنف ({acc_label}) كصنف استهلاكي عام واعتماد {len(approved_ids)} حدث انحراف مفتوح'
+                ),
+                changes=[
+                    {
+                        'field': 'is_general_consumable',
+                        'label': 'صنف استهلاكي عام',
+                        'old': 'نعم' if was_consumable else 'لا',
+                        'new': 'نعم',
+                    },
+                    {
+                        'field': 'approved_count',
+                        'label': 'عدد البنود المعتمدة',
+                        'old': '0',
+                        'new': str(len(approved_ids)),
+                    },
+                ],
+                user=profile,
+                include_sudo=True,
+            )
+
+    # Accessory.is_general_consumable changed -> bump both 'notifications' and 'state'
+    bump_cache_version('notifications', 'state')
+    return {
+        'accessory_pk': acc.pk,
+        'accessory_ext_id': acc.client_id or str(acc.pk),
+        'accessory_name': acc.name,
+        'is_general_consumable': True,
+        'approved_count': len(approved_ids),
+        'approved_ids': approved_ids,
+    }
 
 
 def remediate_anomaly_revert(event_id: int, *, profile, resolution_note: str = '', request=None) -> MaterialAnomalyEvent:
@@ -988,6 +1532,7 @@ def remediate_anomaly_revert(event_id: int, *, profile, resolution_note: str = '
                 include_sudo=True,
             )
 
+
     bump_cache_version('notifications', 'state')
     return event
 
@@ -1260,6 +1805,7 @@ def remediate_anomaly_correct(
                 user=profile,
                 include_sudo=True,
             )
+
 
     bump_cache_version('notifications', 'state')
     return event

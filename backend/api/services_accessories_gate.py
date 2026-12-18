@@ -16,7 +16,7 @@ from .cache_version import bump_cache_version
 from .models_auth import UserProfile
 from .models_production import AppNotification, ModelItem
 from .models_push import DismissedNotificationKey
-from .permissions import can_confirm_accessories_ready
+from .permissions import can_confirm_accessories_ready, can_receive_notification
 from .serializers import get_ext_id
 from .services_push import push_owner_key, send_push_to_owners
 from .services_tasks import task_user_key
@@ -133,10 +133,10 @@ def check_accessories_readiness_gate(model: ModelItem, data: dict) -> dict:
 
 
 def get_authorized_accessories_gate_recipients() -> list:
-    """Returns all active UserProfiles who are Sudo or hold manage_permissions or confirm_accessories_ready."""
+    """Returns all active UserProfiles who are Sudo or hold confirm_accessories_ready + notif_accessory_gate_override."""
     recipients = []
     for profile in UserProfile.objects.select_related('role').filter(is_active=True):
-        if can_confirm_accessories_ready(profile):
+        if can_confirm_accessories_ready(profile) and can_receive_notification(profile, 'notif_accessory_gate_override'):
             recipients.append(profile)
     return recipients
 
@@ -197,6 +197,7 @@ def notify_accessories_gate_override(
                 url='/?tab=sewing',
                 tag=notif_key,
                 category='accessories_readiness',
+                notification_channel='notif_accessory_gate_override',
                 require_interaction=True,
             )
         bump_cache_version('notifications', 'state')
@@ -280,8 +281,10 @@ def record_accessories_gate_override(
 
 
 def get_user_accessories_gate_notifications(profile) -> list:
-    """Returns open accessories-gate override notifications for authorized users."""
+    """Returns open accessories-gate override notifications for authorized & subscribed users."""
     if not can_confirm_accessories_ready(profile):
+        return []
+    if not can_receive_notification(profile, 'notif_accessory_gate_override'):
         return []
 
     now = timezone.now()
@@ -327,6 +330,7 @@ def get_user_accessories_gate_notifications(profile) -> list:
             'stage': 'accessories_readiness',
             'kind': 'accessories_readiness',
             'permission_key': 'confirm_accessories_ready',
+            'notification_channel': 'notif_accessory_gate_override',
             'link_tab': 'sewing',
             'model_id': model_ext_id,
             'model_code': model_code,

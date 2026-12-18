@@ -23,7 +23,10 @@ import {
   safeImageSrc
 } from './printShared';
 
+export type StageWorkOrderKind = 'finishing' | 'ironing' | 'packing';
+
 export interface FinishingWorkOrderOptions {
+  stageKind?: StageWorkOrderKind;
   siteName?: string;
   logo?: string;
   subBrand?: SubBrandPrintIdentity | null;
@@ -37,13 +40,48 @@ export interface FinishingWorkOrderOptions {
   entryDate?: string;
   expectedExitDate?: string;
   sizes?: string[];
-  /** اسم ورشة المكن / الخياطة التي قامت بخياطة هذه القطعة (يُطبع أسفل المقاسات مباشرة). */
+  /** اسم الجهة السابقة (ورشة المكن / التشطيب / المكواة). */
   sewingWorkshopName?: string;
   /** ألوان الموديل/القطعة (في حال عدم توفر ألوان تُطبع 4 صفوف فارغة للكتابة اليدوية). */
   colors?: string[];
+  /** شريط حالة المتطلبات الثانوية (للتعبئة والتغليف: التصوير / الباركود / الكروت). */
+  secondaryStatusItems?: Array<{ label: string; statusLabel: string }>;
   imageUrl?: string;
   imageCrop?: ImageCropRegion | null;
 }
+
+const WORK_ORDER_STAGE_COPY: Record<
+  StageWorkOrderKind,
+  {
+    title: string;
+    deptSubtitle: string;
+    entityFieldLabel: string;
+    prevEntityFieldLabel: string;
+    signatures: [string, string, string];
+  }
+> = {
+  finishing: {
+    title: 'أمر تشغيل ورشة تشطيب',
+    deptSubtitle: 'قسم التشطيب',
+    entityFieldLabel: 'ورشة / جهة التشطيب',
+    prevEntityFieldLabel: 'اسم ورشة المكن / الخياطة',
+    signatures: ['مسؤول ورشة التشطيب', 'مسؤول الفرز والكنترول', 'مدير الإنتاج']
+  },
+  ironing: {
+    title: 'أمر تشغيل قسم المكواة',
+    deptSubtitle: 'قسم المكواة',
+    entityFieldLabel: 'جهة / ورشة المكواة',
+    prevEntityFieldLabel: 'جهة التشطيب / المكن السابقة',
+    signatures: ['مسؤول قسم المكواة', 'مسؤول الفرز والكنترول', 'مدير الإنتاج']
+  },
+  packing: {
+    title: 'أمر تشغيل التعبئة والتغليف',
+    deptSubtitle: 'قسم التعبئة والتغليف',
+    entityFieldLabel: 'جهة / ورشة التعبئة والتغليف',
+    prevEntityFieldLabel: 'جهة المكواة / التشطيب السابقة',
+    signatures: ['مسؤول التعبئة والتغليف', 'مسؤول الفرز والكنترول', 'مدير الإنتاج']
+  }
+};
 
 const fmtInt = (value: number): string =>
   Math.round(Number.isFinite(value) ? value : 0).toLocaleString('en-US');
@@ -171,8 +209,12 @@ const renderRepairsDefectsTable = (colorsInput: string[], sizesInput: string[]):
 };
 
 const renderFinishingWorkOrderSheet = (options: FinishingWorkOrderOptions): string => {
+  const stageKind: StageWorkOrderKind = options.stageKind || 'finishing';
+  const copy = WORK_ORDER_STAGE_COPY[stageKind] || WORK_ORDER_STAGE_COPY.finishing;
   const cleanModelCode = toLatinDigits(options.modelCode || '');
-  const pieceLabel = toLatinDigits(options.pieceLabel || 'القطعة');
+  const pieceLabel = toLatinDigits(
+    options.pieceLabel || (stageKind === 'packing' ? 'الموديل بالكامل' : 'القطعة')
+  );
   const piecesCount = Number(options.piecesCount) || 0;
   const sizes = Array.isArray(options.sizes) ? options.sizes.filter(Boolean) : [];
   const colors = Array.isArray(options.colors) ? options.colors.filter(Boolean) : [];
@@ -183,21 +225,32 @@ const renderFinishingWorkOrderSheet = (options: FinishingWorkOrderOptions): stri
     toLatinDigits(String(options.sewingWorkshopName || '').trim()) || '—';
   const entryDateText = toLatinDigits(options.entryDate || '—');
   const expectedExitText = toLatinDigits(options.expectedExitDate || '—');
+  const secItems = Array.isArray(options.secondaryStatusItems) ? options.secondaryStatusItems : [];
 
   const sizeChips =
     sizes.length > 0
       ? sizes.map((s) => `<span class="fin-chip num">${escapeHtml(toLatinDigits(s))}</span>`).join('')
       : '<span class="fin-muted">غير محددة</span>';
 
+  const secondaryStripHtml =
+    secItems.length > 0
+      ? `<div class="fin-sec-req-strip">${secItems
+          .map(
+            (it) =>
+              `<div class="fin-sec-req-cell"><span class="fin-k">${escapeHtml(it.label)}:</span> <span class="fin-v">${escapeHtml(it.statusLabel)}</span></div>`
+          )
+          .join('')}</div>`
+      : '';
+
   const headerHtml = renderUnifiedPrintHeader({
     siteName: options.siteName,
     logo: options.logo,
     subBrand: options.subBrand,
-    title: 'أمر تشغيل ورشة تشطيب',
-    subtitle: `قسم التشطيب — ورقة ${pieceLabel}`,
+    title: copy.title,
+    subtitle: `${copy.deptSubtitle} — ورقة ${pieceLabel}`,
     metaItems: [
       `الموديل: ${cleanModelCode}`,
-      ...(finishingWorkshop !== '—' ? [`ورشة التشطيب: ${finishingWorkshop}`] : [])
+      ...(finishingWorkshop !== '—' ? [`${copy.entityFieldLabel}: ${finishingWorkshop}`] : [])
     ],
     compact: true,
     qrCode: {
@@ -220,13 +273,14 @@ const renderFinishingWorkOrderSheet = (options: FinishingWorkOrderOptions): stri
         <div class="fin-field"><span class="fin-k">نوع الموديل</span><span class="fin-v">${escapeHtml(toLatinDigits(options.modelType || 'غير محدد'))}</span></div>
         <div class="fin-field"><span class="fin-k">القطعة</span><span class="fin-v">${escapeHtml(pieceLabel)}</span></div>
         <div class="fin-field"><span class="fin-k">فئة المقاسات</span><span class="fin-v">${escapeHtml(toLatinDigits(options.sizeCategoryName || '—'))}</span></div>
-        <div class="fin-field fin-qty-field"><span class="fin-k">العدد المسلم للورشة</span><span class="fin-v num fin-qty-strong">${fmtInt(piecesCount)} قطعة</span></div>
-        <div class="fin-field"><span class="fin-k">ورشة / جهة التشطيب</span><span class="fin-v">${escapeHtml(finishingWorkshop)}</span></div>
+        <div class="fin-field fin-qty-field"><span class="fin-k">العدد المسلم</span><span class="fin-v num fin-qty-strong">${fmtInt(piecesCount)} قطعة</span></div>
+        <div class="fin-field"><span class="fin-k">${escapeHtml(copy.entityFieldLabel)}</span><span class="fin-v">${escapeHtml(finishingWorkshop)}</span></div>
         <div class="fin-field"><span class="fin-k">تاريخ التسليم</span><span class="fin-v num">${escapeHtml(entryDateText)}</span></div>
         <div class="fin-field"><span class="fin-k">تاريخ الاستلام المتوقع</span><span class="fin-v num">${escapeHtml(expectedExitText)}</span></div>
         <div class="fin-field fin-full"><span class="fin-k">المقاسات</span><span class="fin-v fin-chips">${sizeChips}</span></div>
-        <div class="fin-field fin-full fin-sewing-row"><span class="fin-k">اسم ورشة المكن / الخياطة</span><span class="fin-v fin-sewing-val">${escapeHtml(sewingWorkshop)}</span></div>
+        <div class="fin-field fin-full fin-sewing-row"><span class="fin-k">${escapeHtml(copy.prevEntityFieldLabel)}</span><span class="fin-v fin-sewing-val">${escapeHtml(sewingWorkshop)}</span></div>
       </div>
+      ${secondaryStripHtml}
     </div>
 
     <div class="fin-matrix-wrap">
@@ -239,7 +293,7 @@ const renderFinishingWorkOrderSheet = (options: FinishingWorkOrderOptions): stri
       <div class="fin-notes-line"></div>
     </div>
 
-    ${renderSignatureBar(['مسؤول ورشة التشطيب', 'مسؤول الفرز والكنترول', 'مدير الإنتاج'], true)}
+    ${renderSignatureBar(copy.signatures, true)}
   `;
 };
 
@@ -341,6 +395,22 @@ const FINISHING_WORK_ORDER_CSS = `
     font-size: 11px;
     font-weight: 900;
     color: #000000;
+  }
+  .fin-sec-req-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 4px;
+    padding-top: 4px;
+    border-top: 1.2px solid #000000;
+    font-size: 9.5px;
+  }
+  .fin-sec-req-cell {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
   }
   .fin-chips {
     display: inline-flex;
@@ -485,18 +555,20 @@ const FINISHING_WORK_ORDER_CSS = `
 export const printFinishingWorkOrders = (sheets: FinishingWorkOrderOptions[]): void => {
   const list = Array.isArray(sheets) ? sheets.filter(Boolean) : [];
   if (list.length === 0) return;
+  const stageKind: StageWorkOrderKind = list[0].stageKind || 'finishing';
+  const copy = WORK_ORDER_STAGE_COPY[stageKind] || WORK_ORDER_STAGE_COPY.finishing;
   const modelCode = toLatinDigits(list[0].modelCode || '');
 
   logClientPrintAction(
     'الأسمبلي والأمبالاج',
-    `طباعة أمر تشغيل ورشة تشطيب (${list.length} ورقة) للموديل ${modelCode}`,
+    `طباعة ${copy.title} (${list.length} ورقة) للموديل ${modelCode}`,
     modelCode
   );
 
   const title =
     list.length > 1
-      ? `أمر تشغيل ورشة تشطيب - ${modelCode}`
-      : `أمر تشغيل ورشة تشطيب - ${list[0].pieceLabel || modelCode}`;
+      ? `${copy.title} - ${modelCode}`
+      : `${copy.title} - ${list[0].pieceLabel || modelCode}`;
 
   openUnifiedPrintWindow({
     documentTitle: title,
@@ -504,7 +576,7 @@ export const printFinishingWorkOrders = (sheets: FinishingWorkOrderOptions[]): v
     orientation: 'portrait',
     sheetsHtml: list.map(renderFinishingWorkOrderSheet),
     extraCss: FINISHING_WORK_ORDER_CSS,
-    popupBlockedMessage: 'يرجى السماح بالنوافذ المنبثقة (Pop-ups) لطباعة أمر تشغيل ورشة التشطيب.'
+    popupBlockedMessage: `يرجى السماح بالنوافذ المنبثقة (Pop-ups) لطباعة ${copy.title}.`
   });
 };
 

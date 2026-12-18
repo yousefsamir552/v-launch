@@ -482,6 +482,7 @@ def process_task_escalations() -> dict:
                     url='/?tab=tasks',
                     tag=esc_tag,
                     category='task',
+                    notification_channel='notif_delegated_tasks',
                     require_interaction=True,
                 )
         except Exception:
@@ -498,9 +499,10 @@ def get_user_task_notifications(profile) -> list:
     if profile is None:
         return []
     from .models_push import DismissedNotificationKey
-    from .permissions import can_access_any_tasks
+    from .permissions import can_access_any_tasks, can_receive_notification
     if not can_access_any_tasks(profile):
         return []
+    allow_delegated_notifs = can_receive_notification(profile, 'notif_delegated_tasks')
     now = timezone.now()
     owner_k = task_user_key(profile)
     dismissed_keys = set(
@@ -520,6 +522,9 @@ def get_user_task_notifications(profile) -> list:
         notif_key = row.notification_key or f'task-notif-{row.pk}'
         if notif_key in dismissed_keys or str(row.pk) in dismissed_keys:
             continue
+        is_personal_reminder = notif_key.startswith('personal-task-')
+        if not is_personal_reminder and not allow_delegated_notifs:
+            continue
         model_code = row.model.model_code if row.model else 'مهمة'
         model_ext_id = (row.model.client_id or str(row.model_id)) if row.model else ''
         out.append({
@@ -531,6 +536,7 @@ def get_user_task_notifications(profile) -> list:
             'stage': 'tasks',
             'kind': 'task',
             'permission_key': 'tasks',
+            'notification_channel': '' if is_personal_reminder else 'notif_delegated_tasks',
             'model_code': model_code,
             'model_id': model_ext_id,
             'source_name': row.target_name or 'قائمة المهام',

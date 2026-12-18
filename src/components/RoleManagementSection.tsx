@@ -2,6 +2,16 @@ import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { useModalBackHandler } from '../utils/mobileBackNav';
 import { PermissionsMatrixEditor } from './PermissionsMatrixEditor';
+import { NotificationPermissionsMatrixEditor } from './NotificationPermissionsMatrixEditor';
+import {
+  ALL_NOTIFICATION_PERMISSION_KEYS,
+  DEFAULT_NOTIFICATION_PERMISSIONS,
+  NotificationPermissionsMap,
+  countEnabledNotifications,
+  deriveDefaultNotificationsFromRolePerms,
+  normalizeNotificationPermissions
+} from '../utils/notificationPermissionsCatalog';
+import { toLatinDigits } from '../utils/latinDigits';
 import {
   CustomRole,
   RolePermissions,
@@ -39,7 +49,8 @@ import {
   Lock,
   KeyRound,
   ShoppingCart,
-  CheckCircle2
+  CheckCircle2,
+  Bell
 } from 'lucide-react';
 
 /**
@@ -743,6 +754,10 @@ export const RoleManagementSection: React.FC = () => {
   const [roleName, setRoleName] = useState('');
   const [roleDescription, setRoleDescription] = useState('');
   const [permissions, setPermissions] = useState<RolePermissions>(DEFAULT_PERMISSIONS);
+  const [notificationPerms, setNotificationPerms] = useState<NotificationPermissionsMap>({
+    ...DEFAULT_NOTIFICATION_PERMISSIONS
+  });
+  const [matrixTab, setMatrixTab] = useState<'permissions' | 'notifications'>('permissions');
   // الصلاحيات التي يحق لحاملي الدور منحها/تفويضها للغير (فارغة = كلها شخصية فقط).
   const [delegatable, setDelegatable] = useState<string[]>([]);
 
@@ -806,6 +821,8 @@ export const RoleManagementSection: React.FC = () => {
     setRoleName('');
     setRoleDescription('');
     setPermissions({ ...DEFAULT_PERMISSIONS });
+    setNotificationPerms({ ...DEFAULT_NOTIFICATION_PERMISSIONS });
+    setMatrixTab('permissions');
     setDelegatable([]);
     setRoleRank(Number(visibleRankOptions()[visibleRankOptions().length - 1]?.value ?? 3));
     setModalOpen(true);
@@ -817,10 +834,21 @@ export const RoleManagementSection: React.FC = () => {
     setEditingRole(role);
     setRoleName(role.name);
     setRoleDescription(role.description || '');
-    setPermissions({
+    const mergedPerms = {
       ...DEFAULT_PERMISSIONS,
       ...role.permissions
-    });
+    };
+    setPermissions(mergedPerms);
+    const hasExplicitNotifs =
+      role.notification_permissions &&
+      typeof role.notification_permissions === 'object' &&
+      ALL_NOTIFICATION_PERMISSION_KEYS.some((k) => k in (role.notification_permissions as any));
+    setNotificationPerms(
+      hasExplicitNotifs
+        ? normalizeNotificationPermissions(role.notification_permissions)
+        : deriveDefaultNotificationsFromRolePerms(mergedPerms)
+    );
+    setMatrixTab('permissions');
     setDelegatable([...(role.delegatable_permissions || [])]);
     const allowedRanks = visibleRankOptions().map((opt) => Number(opt.value));
     const currentRank = normalizedRank(role.rank_level);
@@ -1085,6 +1113,7 @@ export const RoleManagementSection: React.FC = () => {
         name: roleName.trim(),
         description: roleDescription.trim(),
         permissions,
+        notification_permissions: normalizeNotificationPermissions(notificationPerms),
         delegatable_permissions: delegatablePayload,
         rank_level: safeRank
       });
@@ -1093,6 +1122,7 @@ export const RoleManagementSection: React.FC = () => {
         name: roleName.trim(),
         description: roleDescription.trim(),
         permissions,
+        notification_permissions: normalizeNotificationPermissions(notificationPerms),
         delegatable_permissions: delegatablePayload,
         rank_level: safeRank
       });
@@ -1272,6 +1302,16 @@ export const RoleManagementSection: React.FC = () => {
                         طلبات واتساب
                       </span>
                     )}
+                    <span className="bg-blue-50 dark:bg-[#28292c] text-blue-700 dark:text-[#8ab4f8] border border-blue-200 dark:border-[#3c4043] px-2 py-0.5 rounded-full flex items-center gap-1 font-mono tabular-nums">
+                      <Bell className="w-3 h-3" />
+                      {toLatinDigits(
+                        countEnabledNotifications(
+                          role.notification_permissions ||
+                            deriveDefaultNotificationsFromRolePerms(role.permissions)
+                        )
+                      )}{' '}
+                      / {toLatinDigits(ALL_NOTIFICATION_PERMISSION_KEYS.length)} إشعار
+                    </span>
                   </div>
                 </div>
               </div>
@@ -1363,53 +1403,98 @@ export const RoleManagementSection: React.FC = () => {
                 </div>
               </div>
 
-              {/* Quick Presets */}
-              <div className="bg-slate-50 dark:bg-[#28292c]/80 p-4 rounded-2xl border border-slate-200/80 dark:border-[#3c4043] flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-600 dark:text-[#c4c7c5]">تطبيق نمط صلاحيات سريع:</span>
-                <div className="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => applyPreset('all_full')}
-                    className="px-3 py-1 rounded-lg text-xs font-bold bg-white dark:bg-[#1e1f20] hover:bg-blue-50 dark:hover:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-slate-200 dark:border-[#3c4043] shadow-2xs cursor-pointer"
-                  >
-                    تحديد الكل (كامل + إداري + مالي)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyPreset('warehouse_only')}
-                    className="px-3 py-1 rounded-lg text-xs font-bold bg-white dark:bg-[#1e1f20] hover:bg-slate-100 dark:hover:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] shadow-2xs cursor-pointer"
-                  >
-                    مخازن فقط
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyPreset('production_only')}
-                    className="px-3 py-1 rounded-lg text-xs font-bold bg-white dark:bg-[#1e1f20] hover:bg-slate-100 dark:hover:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] shadow-2xs cursor-pointer"
-                  >
-                    خطوط إنتاج وتشغيل + ملاحظات
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyPreset('all_view')}
-                    className="px-3 py-1 rounded-lg text-xs font-bold bg-white dark:bg-[#1e1f20] hover:bg-slate-100 dark:hover:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] shadow-2xs cursor-pointer"
-                  >
-                    مشاهدة فقط (بدون تعديل)
-                  </button>
-                </div>
+              {/* Segmented Mode Switcher: [ 🛡️ اختيار الصلاحيات (87) | 🔔 اختيار الإشعارات (X/14) ] */}
+              <div className="bg-slate-100 dark:bg-[#28292c] p-1.5 rounded-2xl border border-slate-200 dark:border-[#3c4043] grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setMatrixTab('permissions')}
+                  className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-black transition cursor-pointer ${
+                    matrixTab === 'permissions'
+                      ? 'bg-white dark:bg-[#1e1f20] text-indigo-700 dark:text-[#8ab4f8] shadow-xs border border-slate-200 dark:border-[#3c4043]'
+                      : 'text-slate-600 dark:text-[#c4c7c5] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
+                  }`}
+                >
+                  <ShieldCheck className="w-4 h-4 shrink-0" />
+                  <span>🛡️ اختيار الصلاحيات</span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums bg-indigo-50 dark:bg-[#8ab4f8]/15 text-indigo-700 dark:text-[#8ab4f8]">
+                    {toLatinDigits(87)}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMatrixTab('notifications')}
+                  className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-black transition cursor-pointer ${
+                    matrixTab === 'notifications'
+                      ? 'bg-white dark:bg-[#1e1f20] text-indigo-700 dark:text-[#8ab4f8] shadow-xs border border-slate-200 dark:border-[#3c4043]'
+                      : 'text-slate-600 dark:text-[#c4c7c5] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
+                  }`}
+                >
+                  <Bell className="w-4 h-4 shrink-0" />
+                  <span>🔔 اختيار الإشعارات</span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums bg-indigo-50 dark:bg-[#8ab4f8]/15 text-indigo-700 dark:text-[#8ab4f8]">
+                    {toLatinDigits(countEnabledNotifications(notificationPerms))}/
+                    {toLatinDigits(ALL_NOTIFICATION_PERMISSION_KEYS.length)}
+                  </span>
+                </button>
               </div>
 
-              {/* 8 Domain Groups Permissions Matrix (Search + Filters + Bulk Select + Sensitive Badges) */}
-              <PermissionsMatrixEditor
-                permissions={permissions}
-                delegatable={delegatable}
-                isPermissionVisible={isPermissionVisible}
-                canGrantPermission={(key) => hasSpecificPermission(key) && canDelegatePermission(key)}
-                canDelegatePermission={canDelegatePermission}
-                onToggleSectionPair={handleToggle}
-                onToggleBooleanPerm={handleToggleBooleanPerm}
-                onBulkSetGroup={handleBulkSetGroup}
-                onToggleDelegatable={toggleDelegatable}
-              />
+              {matrixTab === 'permissions' ? (
+                <>
+                  {/* Quick Presets */}
+                  <div className="bg-slate-50 dark:bg-[#28292c]/80 p-4 rounded-2xl border border-slate-200/80 dark:border-[#3c4043] flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-600 dark:text-[#c4c7c5]">تطبيق نمط صلاحيات سريع:</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => applyPreset('all_full')}
+                        className="px-3 py-1 rounded-lg text-xs font-bold bg-white dark:bg-[#1e1f20] hover:bg-blue-50 dark:hover:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-slate-200 dark:border-[#3c4043] shadow-2xs cursor-pointer"
+                      >
+                        تحديد الكل (كامل + إداري + مالي)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyPreset('warehouse_only')}
+                        className="px-3 py-1 rounded-lg text-xs font-bold bg-white dark:bg-[#1e1f20] hover:bg-slate-100 dark:hover:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] shadow-2xs cursor-pointer"
+                      >
+                        مخازن فقط
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyPreset('production_only')}
+                        className="px-3 py-1 rounded-lg text-xs font-bold bg-white dark:bg-[#1e1f20] hover:bg-slate-100 dark:hover:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] shadow-2xs cursor-pointer"
+                      >
+                        خطوط إنتاج وتشغيل + ملاحظات
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyPreset('all_view')}
+                        className="px-3 py-1 rounded-lg text-xs font-bold bg-white dark:bg-[#1e1f20] hover:bg-slate-100 dark:hover:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] shadow-2xs cursor-pointer"
+                      >
+                        مشاهدة فقط (بدون تعديل)
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 8 Domain Groups Permissions Matrix (Search + Filters + Bulk Select + Sensitive Badges) */}
+                  <PermissionsMatrixEditor
+                    permissions={permissions}
+                    delegatable={delegatable}
+                    isPermissionVisible={isPermissionVisible}
+                    canGrantPermission={(key) => hasSpecificPermission(key) && canDelegatePermission(key)}
+                    canDelegatePermission={canDelegatePermission}
+                    onToggleSectionPair={handleToggle}
+                    onToggleBooleanPerm={handleToggleBooleanPerm}
+                    onBulkSetGroup={handleBulkSetGroup}
+                    onToggleDelegatable={toggleDelegatable}
+                  />
+                </>
+              ) : (
+                <NotificationPermissionsMatrixEditor
+                  value={notificationPerms}
+                  onChange={setNotificationPerms}
+                  linkedPermissions={permissions}
+                />
+              )}
 
               {/* Role Hierarchical Rank Scope (Strict Less-Than — hidden from rank-3 viewers) */}
               {showRankSection && (

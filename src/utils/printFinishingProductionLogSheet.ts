@@ -19,7 +19,10 @@ import {
   safeImageSrc
 } from './printShared';
 
+export type WorkOrderStageKind = 'finishing' | 'ironing' | 'packing';
+
 export interface FinishingProductionLogSheetOptions {
+  stageKind?: WorkOrderStageKind;
   siteName?: string;
   logo?: string;
   subBrand?: SubBrandPrintIdentity | null;
@@ -34,14 +37,31 @@ export interface FinishingProductionLogSheetOptions {
   rowsCount?: number;
 }
 
+const LOG_SHEET_STAGE_TITLES: Record<WorkOrderStageKind, { title: string; shortTitle: string }> = {
+  finishing: {
+    title: 'استمارة تسجيل إنتاج عمال التشطيب',
+    shortTitle: 'استمارة إنتاج عمال التشطيب'
+  },
+  ironing: {
+    title: 'استمارة تسجيل إنتاج عمال المكواة',
+    shortTitle: 'استمارة إنتاج عمال المكواة'
+  },
+  packing: {
+    title: 'استمارة تسجيل إنتاج عمال التعبئة والتغليف',
+    shortTitle: 'استمارة إنتاج عمال التعبئة والتغليف'
+  }
+};
+
 const fmtInt = (value: number): string =>
   Math.round(Number.isFinite(value) ? value : 0).toLocaleString('en-US');
 
 export const printFinishingProductionLogSheet = (
   options: FinishingProductionLogSheetOptions
 ): void => {
+  const stageKind: WorkOrderStageKind = options.stageKind || 'finishing';
+  const stageTitles = LOG_SHEET_STAGE_TITLES[stageKind] || LOG_SHEET_STAGE_TITLES.finishing;
   const modelCode = toLatinDigits(options.modelCode || '');
-  const pieceLabel = toLatinDigits(options.pieceLabel || 'القطعة');
+  const pieceLabel = toLatinDigits(options.pieceLabel || (stageKind === 'packing' ? 'الموديل بالكامل' : 'القطعة'));
   const modelType = toLatinDigits(options.modelType || '—');
   const piecesCount = Number(options.piecesCount) || 0;
   const sizesList = Array.isArray(options.sizes)
@@ -53,7 +73,7 @@ export const printFinishingProductionLogSheet = (
 
   logClientPrintAction(
     'الأسمبلي والأمبالاج',
-    `طباعة استمارة تسجيل إنتاج عمال التشطيب للموديل ${modelCode} [${pieceLabel}]`,
+    `طباعة ${stageTitles.title} للموديل ${modelCode} [${pieceLabel}]`,
     modelCode
   );
 
@@ -78,6 +98,7 @@ export const printFinishingProductionLogSheet = (
       <td class="fpl-c-worker"></td>
       <td class="fpl-c-color"></td>
       <td class="fpl-c-size"></td>
+      <td class="fpl-c-qty"></td>
       <td class="fpl-c-stage"></td>
       <td class="fpl-c-notes"></td>
     </tr>`;
@@ -93,7 +114,7 @@ export const printFinishingProductionLogSheet = (
             <span class="fpl-logo">${logoHtml}</span>
             <span class="fpl-factory-name">${escapeHtml(identity.name)}</span>
           </div>
-          <div class="fpl-doc-title">استمارة تسجيل إنتاج عمال التشطيب</div>
+          <div class="fpl-doc-title">${escapeHtml(stageTitles.title)}</div>
         </div>
 
         <div class="fpl-meta-strip">
@@ -119,11 +140,12 @@ export const printFinishingProductionLogSheet = (
     <table class="fpl-table">
       <colgroup>
         <col style="width:5%;" />
-        <col style="width:27%;" />
-        <col style="width:14%;" />
-        <col style="width:10%;" />
-        <col style="width:19%;" />
-        <col style="width:25%;" />
+        <col style="width:24%;" />
+        <col style="width:13%;" />
+        <col style="width:9%;" />
+        <col style="width:9%;" />
+        <col style="width:18%;" />
+        <col style="width:22%;" />
       </colgroup>
       <thead>
         <tr>
@@ -131,6 +153,7 @@ export const printFinishingProductionLogSheet = (
           <th>اسم الموظف / العامل</th>
           <th>اللون</th>
           <th>المقاس</th>
+          <th>العدد</th>
           <th>المرحلة</th>
           <th>ملاحظات</th>
         </tr>
@@ -159,7 +182,7 @@ export const printFinishingProductionLogSheet = (
   `;
 
   openUnifiedPrintWindow({
-    documentTitle: `استمارة إنتاج عمال التشطيب - ${modelCode}`,
+    documentTitle: `${stageTitles.shortTitle} - ${modelCode}`,
     mode: 'fit-single-page',
     orientation: 'portrait',
     bodyHtml,

@@ -20,6 +20,7 @@ import {
   Search,
   Send,
   Shirt,
+  SkipForward,
   Sparkles,
   Truck,
   X
@@ -368,6 +369,7 @@ export const FinishingView: React.FC<FinishingViewProps> = ({
     getModelSizeList,
     startFinishing,
     receiveFinishing,
+    skipFinishing,
     patchFinishingRecordLocal,
     hasAssemblyPackagingAccess,
     canViewPreviousModels,
@@ -407,6 +409,11 @@ export const FinishingView: React.FC<FinishingViewProps> = ({
   const [receiveNotes, setReceiveNotes] = useState('');
   const [isSubmittingReceive, setIsSubmittingReceive] = useState(false);
 
+  // Skip to Ironing Confirmation Modal State
+  const [skipTargetCard, setSkipTargetCard] = useState<ReadyFinishingCard | null>(null);
+  const [skipReason, setSkipReason] = useState('');
+  const [isSubmittingSkip, setIsSubmittingSkip] = useState(false);
+
   // Evaluation Modal State (auto-opened immediately after receipt)
   const [evalTarget, setEvalTarget] = useState<WorkshopEvaluationTarget | null>(null);
 
@@ -428,6 +435,7 @@ export const FinishingView: React.FC<FinishingViewProps> = ({
 
   useModalBackHandler(Boolean(dispatchCard), () => setDispatchCard(null));
   useModalBackHandler(Boolean(receivingRecord), () => setReceivingRecord(null));
+  useModalBackHandler(Boolean(skipTargetCard), () => setSkipTargetCard(null));
   useModalBackHandler(Boolean(printTarget), () => setPrintTarget(null));
 
   // Helper: Resolve ready quantity for a Legacy part from Post-Sewing QC -> Sewing Received -> Fallback
@@ -1225,6 +1233,34 @@ export const FinishingView: React.FC<FinishingViewProps> = ({
     }
   };
 
+  // Confirm Skip Finishing -> Ironing
+  const handleConfirmSkipFinishing = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!skipTargetCard || !canEdit || isSubmittingSkip) return;
+    setIsSubmittingSkip(true);
+    try {
+      const ok = await skipFinishing({
+        modelId: skipTargetCard.model.id,
+        partType:
+          skipTargetCard.unitType === 'group' && skipTargetCard.routingGroupId != null
+            ? `grp-${skipTargetCard.routingGroupId}`
+            : skipTargetCard.unitType === 'piece' && skipTargetCard.routingPieceId != null
+              ? `pc-${skipTargetCard.routingPieceId}`
+              : skipTargetCard.part,
+        pieceLabel: skipTargetCard.pieceLabel,
+        routingGroupId: skipTargetCard.routingGroupId,
+        routingPieceId: skipTargetCard.routingPieceId,
+        reason: skipReason.trim()
+      });
+      if (ok) {
+        setSkipTargetCard(null);
+        setSkipReason('');
+      }
+    } finally {
+      setIsSubmittingSkip(false);
+    }
+  };
+
   // Open Receive Modal
   const openReceiveModal = (rec: FinishingRecord) => {
     if (!canEdit || rec.is_received) return;
@@ -1729,8 +1765,8 @@ export const FinishingView: React.FC<FinishingViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Action Button */}
-                    <div className="pt-3 border-t border-slate-100 dark:border-[#3c4043]">
+                    {/* Action Buttons */}
+                    <div className="pt-3 border-t border-slate-100 dark:border-[#3c4043] space-y-2">
                       <button
                         type="button"
                         disabled={!canEdit}
@@ -1740,6 +1776,20 @@ export const FinishingView: React.FC<FinishingViewProps> = ({
                         <Send className="w-3.5 h-3.5" />
                         <span>إرسال للتشطيب</span>
                       </button>
+
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSkipTargetCard(card);
+                            setSkipReason('');
+                          }}
+                          className="w-full py-1.5 px-3 rounded-xl font-bold text-[11px] transition flex items-center justify-center gap-1.5 border border-amber-300 dark:border-amber-800/60 bg-amber-50/80 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-950/50 text-amber-800 dark:text-amber-300 cursor-pointer"
+                        >
+                          <SkipForward className="w-3.5 h-3.5 shrink-0" />
+                          <span>تخطي إلى المكواة ⏭</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -2415,6 +2465,84 @@ export const FinishingView: React.FC<FinishingViewProps> = ({
                 >
                   {isSubmittingReceive && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>{isSubmittingReceive ? 'جارٍ الاستلام...' : 'تأكيد الاستلام'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* SKIP TO IRONING CONFIRMATION MODAL */}
+      {skipTargetCard && (
+        <div
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+          onClick={() => !isSubmittingSkip && setSkipTargetCard(null)}
+        >
+          <div
+            className="bg-white dark:bg-[#1e1f20] rounded-2xl w-[95vw] sm:w-full max-w-md p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-[#3c4043] animate-in fade-in zoom-in-95"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-[#3c4043]">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-2xl bg-amber-100 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800/60 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="font-black text-slate-900 dark:text-[#e3e3e3] text-sm sm:text-base">
+                    ⚠️ تأكيد تخطي التشطيب إلى المكواة
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-[#9aa0a6] truncate">
+                    موديل {toLatinDigits(skipTargetCard.model.model_code)} • {skipTargetCard.pieceLabel}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isSubmittingSkip}
+                onClick={() => setSkipTargetCard(null)}
+                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6] hover:bg-slate-200 dark:hover:bg-[#323438] flex items-center justify-center cursor-pointer transition shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmSkipFinishing} className="space-y-4 mt-4">
+              <div className="rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 p-3 text-xs text-amber-900 dark:text-amber-200 leading-relaxed font-semibold">
+                هل أنت متأكد من تخطي مرحلة <strong>التشطيب</strong> وتحويل القطعة (
+                <strong>{skipTargetCard.pieceLabel}</strong>) لموديل{' '}
+                <strong className="tabular-nums">{toLatinDigits(skipTargetCard.model.model_code)}</strong> مباشرة إلى{' '}
+                <strong>قسم المكواة</strong> دون فتح تشغيلة تشطيب؟
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
+                  سبب التخطي (اختياري)
+                </label>
+                <input
+                  type="text"
+                  value={skipReason}
+                  onChange={(e) => setSkipReason(e.target.value)}
+                  placeholder="مثال: تم التشطيب داخل ورشة الخياطة مباشرة..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#9aa0a6] text-xs font-semibold outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
+                />
+              </div>
+
+              <div className="pt-3 border-t border-slate-200 dark:border-[#3c4043] flex justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={isSubmittingSkip}
+                  onClick={() => setSkipTargetCard(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] transition cursor-pointer"
+                >
+                  تراجع
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingSkip}
+                  className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-black text-xs shadow-sm transition cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  {isSubmittingSkip && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{isSubmittingSkip ? 'جارٍ التحويل...' : 'نعم، تخطي إلى المكواة'}</span>
                 </button>
               </div>
             </form>

@@ -182,7 +182,7 @@ function invalidateEtagCacheForMutation(endpoint: string): void {
     return;
   }
   if (
-    cleanPath.startsWith('/finishing-records/') &&
+    (cleanPath.startsWith('/finishing-records/') || cleanPath.startsWith('/assembly-records/')) &&
     (cleanPath.endsWith('/daily-logs/') || cleanPath.endsWith('/toggle-reminder/'))
   ) {
     // Daily worker production log saves and reminder toggles must NEVER clear /state/ ETag.
@@ -736,6 +736,28 @@ export const api = {
         resolution_note: resolutionNote || ''
       })
     }),
+  bulkApproveMaterialAnomalies: (payload: {
+    anomaly_ids?: number[];
+    anomaly_type?: string;
+    search?: string;
+    include_critical?: boolean;
+    resolution_note?: string;
+  }) =>
+    request<import('../types').MaterialAnomalyBulkApproveResponse>(
+      '/material-anomalies/bulk-approve/',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      }
+    ),
+  promoteMaterialAnomalyConsumable: (id: number, resolutionNote?: string) =>
+    request<import('../types').MaterialAnomalyPromoteConsumableResponse>(
+      `/material-anomalies/${id}/promote-consumable/`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ resolution_note: resolutionNote || '' })
+      }
+    ),
   getFabricAudit: () =>
     request<import('../types').FabricAuditResponse>('/material-anomalies/fabric-audit/', {
       cache: 'no-store'
@@ -975,6 +997,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(data)
     }),
+  skipFinishing: (modelId: string, data: any) =>
+    request<any>(`/models/${encodeURIComponent(modelId)}/skip_finishing/`, {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
   getFinishingWorkers: () =>
     request<import('../types').FinishingWorkerOption[]>('/finishing-records/workers/'),
   getFinishingDailyLogs: (recordId: string) =>
@@ -989,6 +1016,8 @@ export const api = {
       worker_name: string;
       color_name?: string;
       size_name?: string;
+      quantity?: number;
+      is_quantity_manual?: boolean;
       stage_task?: string;
       notes?: string;
     }>
@@ -1011,6 +1040,46 @@ export const api = {
         body: JSON.stringify(enabled === undefined ? {} : { enabled })
       }
     ),
+  getAssemblyWorkers: (stage?: 'ironing' | 'packing' | 'packaging') =>
+    request<import('../types').FinishingWorkerOption[]>(
+      `/assembly-records/workers/${stage ? `?stage=${encodeURIComponent(stage)}` : ''}`
+    ),
+  getAssemblyDailyLogs: (recordId: string) =>
+    request<import('../types').FinishingDailyLogsResponse>(
+      `/assembly-records/${encodeURIComponent(recordId)}/daily-logs/`
+    ),
+  saveAssemblyDailyLogs: (
+    recordId: string,
+    workDate: string,
+    entries: Array<{
+      employee_id?: number | null;
+      worker_name: string;
+      color_name?: string;
+      size_name?: string;
+      quantity?: number;
+      is_quantity_manual?: boolean;
+      stage_task?: string;
+      notes?: string;
+    }>
+  ) =>
+    request<{
+      assembly_record_id: string;
+      work_date: string;
+      entries: import('../types').FinishingDailyLogEntry[];
+      logged_days_count: number;
+      total_logged_entries: number;
+    }>(`/assembly-records/${encodeURIComponent(recordId)}/daily-logs/`, {
+      method: 'PUT',
+      body: JSON.stringify({ work_date: workDate, entries })
+    }),
+  toggleAssemblyDailyReminder: (recordId: string, enabled?: boolean) =>
+    request<{ id: string; daily_log_reminder_enabled: boolean }>(
+      `/assembly-records/${encodeURIComponent(recordId)}/toggle-reminder/`,
+      {
+        method: 'POST',
+        body: JSON.stringify(enabled === undefined ? {} : { enabled })
+      }
+    ),
   startIroning: (modelId: string, data: any) =>
     request<any>(`/models/${encodeURIComponent(modelId)}/start_ironing/`, {
       method: 'POST',
@@ -1018,6 +1087,11 @@ export const api = {
     }),
   receiveIroning: (modelId: string, data: any) =>
     request<any>(`/models/${encodeURIComponent(modelId)}/receive_ironing/`, {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  skipIroning: (modelId: string, data: any) =>
+    request<any>(`/models/${encodeURIComponent(modelId)}/skip_ironing/`, {
       method: 'POST',
       body: JSON.stringify(data)
     }),
@@ -1557,11 +1631,12 @@ export const api = {
   submitWorkshopEvaluation: (data: {
     workshop_id?: string;
     workshop_name: string;
-    stage: 'printing' | 'sewing' | 'finishing';
+    stage: import('../types').WorkshopEvaluationStage;
     model_id: string;
     print_dispatch_id?: string;
     sewing_dispatch_id?: string;
     finishing_record_id?: string;
+    assembly_stage_record_id?: string;
     delivery_timeliness: number;
     work_quality: number;
     finishing_quality: number;

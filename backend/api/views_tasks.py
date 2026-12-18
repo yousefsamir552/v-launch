@@ -482,6 +482,7 @@ def _notify_task_assignees(
                 url='/?tab=tasks',
                 tag=notification_key,
                 category='task',
+                notification_channel='notif_delegated_tasks',
                 require_interaction=require_interaction,
             )
         except Exception:
@@ -1551,6 +1552,7 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
                         url='/?tab=tasks',
                         tag=f'task-pending-approval-{task.pk}',
                         category='task',
+                        notification_channel='notif_delegated_tasks',
                         require_interaction=False,
                     )
                 except Exception:
@@ -1565,6 +1567,7 @@ class DelegatedTaskViewSet(viewsets.ViewSet):
                     url='/?tab=tasks',
                     tag=f'task-completed-{task.pk}',
                     category='task',
+                    notification_channel='notif_delegated_tasks',
                     require_interaction=False,
                 )
             except Exception:

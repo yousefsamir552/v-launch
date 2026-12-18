@@ -249,6 +249,10 @@ export const InlineWorkshopEvaluationBox: React.FC<{
       ? `تقييم أداء المطبعة (${workshopName})`
       : effectiveStage === 'sewing'
       ? `تقييم أداء ورشة المكن (${workshopName})`
+      : effectiveStage === 'ironing'
+      ? `تقييم أداء قسم / ورشة المكواة (${workshopName})`
+      : effectiveStage === 'packing'
+      ? `تقييم أداء قسم / ورشة التعبئة والتغليف (${workshopName})`
       : `تقييم أداء ورشة التشطيب (${workshopName})`;
 
   return (
@@ -316,6 +320,7 @@ export interface WorkshopEvaluationTarget {
   printDispatchId?: string;
   sewingDispatchId?: string;
   finishingRecordId?: string;
+  assemblyStageRecordId?: string;
   expectedDate?: string | null;
   actualDate?: string | null;
   existing?: WorkshopEvaluation | null;
@@ -365,6 +370,14 @@ export const WorkshopEvaluationModal: React.FC<{
       ? target.existing
         ? 'تعديل تقييم ورشة المكن والخياطة'
         : 'تقييم أداء ورشة المكن والخياطة'
+      : target.stage === 'ironing'
+      ? target.existing
+        ? 'تعديل تقييم جهة المكواة'
+        : 'تقييم أداء جهة المكواة'
+      : target.stage === 'packing'
+      ? target.existing
+        ? 'تعديل تقييم جهة التعبئة والتغليف'
+        : 'تقييم أداء جهة التعبئة والتغليف'
       : target.existing
       ? 'تعديل تقييم ورشة التشطيب'
       : 'تقييم أداء ورشة التشطيب';
@@ -381,6 +394,7 @@ export const WorkshopEvaluationModal: React.FC<{
       printDispatchId: target.printDispatchId,
       sewingDispatchId: target.sewingDispatchId,
       finishingRecordId: target.finishingRecordId,
+      assemblyStageRecordId: target.assemblyStageRecordId,
       deliveryTimeliness: legacy.deliveryTimeliness,
       workQuality: legacy.workQuality,
       finishingQuality: legacy.finishingQuality,

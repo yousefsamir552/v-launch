@@ -83,6 +83,7 @@ interface SettingsViewProps {
   onOpenNavCards?: () => void;
   onOpenGlobalSearch?: () => void;
   onOpenModelCutting?: (modelId: string) => void;
+  onOpenModelDetails?: (modelId: string) => void;
   effectiveMode: EffectiveSettingsMode;
   activeTab: SettingsTabId;
   onSelectTab: (tabId: SettingsTabId) => void;
@@ -96,6 +97,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onOpenNavCards,
   onOpenGlobalSearch,
   onOpenModelCutting,
+  onOpenModelDetails,
   effectiveMode,
   activeTab,
   onSelectTab,
@@ -1032,7 +1034,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {/* Tab: Material Anomaly & Tampering Monitor (رقابة الخامات والانحرافات) */}
           {resolvedActiveTab === 'material_anomalies' && hasMaterialAnomalyPerm && (
-        <MaterialAnomalyMonitorView onOpenModelCutting={onOpenModelCutting} />
+        <MaterialAnomalyMonitorView
+          onOpenModelCutting={onOpenModelCutting}
+          onOpenModelDetails={onOpenModelDetails}
+        />
       )}
 
       {/* Tab 2: Global Site Settings & General Tools */}
@@ -3026,7 +3031,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <EditUserModal
           user={selectedUserForModal}
           onClose={() => setSelectedUserForModal(null)}
-          onSave={(userId, permissions, newPassword, newRole, roleId, newRank, delegatablePermissions) => {
+          onSave={(userId, permissions, newPassword, newRole, roleId, newRank, delegatablePermissions, customNotificationPermissions) => {
             updateUserPermissionsAndPassword(
               userId,
               permissions,
@@ -3034,7 +3039,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               newRole,
               roleId,
               newRank,
-              delegatablePermissions
+              delegatablePermissions,
+              customNotificationPermissions
             );
             setSelectedUserForModal(null);
           }}

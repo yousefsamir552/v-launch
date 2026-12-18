@@ -265,7 +265,8 @@ export const AccessoriesWarehouseView: React.FC = () => {
     usageType: 'stock' as AccessoryUsageType,
     customModelCode: '',
     targetQuantity: 100,
-    pricePerUnit: '' as string | number
+    pricePerUnit: '' as string | number,
+    isGeneralConsumable: false
   });
 
   // Reorder modal state
@@ -304,7 +305,8 @@ export const AccessoriesWarehouseView: React.FC = () => {
     pricePerUnit: 0,
     linkToModelAccessories: true,
     linkSection: 'shirt' as 'shirt' | 'pants' | 'jacket' | 'single',
-    pieceConsumption: 1
+    pieceConsumption: 1,
+    isGeneralConsumable: false
   });
 
   // New Type Form state
@@ -775,7 +777,8 @@ export const AccessoriesWarehouseView: React.FC = () => {
       pricePerUnit:
         item.price_per_unit !== null && item.price_per_unit !== undefined
           ? String(item.price_per_unit)
-          : ''
+          : '',
+      isGeneralConsumable: Boolean(item.is_general_consumable)
     });
     setShowEditModal(true);
   };
@@ -810,6 +813,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
       usage_type: editForm.usageType,
       custom_model_code: isCarryover ? '' : isCustom ? editForm.customModelCode.trim() : '',
       target_quantity: nextTarget,
+      is_general_consumable: Boolean(editForm.isGeneralConsumable),
       ...(isCarryover ? { delivered_quantity: 0, withdrawn_for_model: false } : {}),
       ...(canEditAccessoryPrices() && Number.isFinite(parsedPrice) && parsedPrice >= 0
         ? { price_per_unit: parsedPrice }
@@ -944,6 +948,7 @@ export const AccessoriesWarehouseView: React.FC = () => {
         custom_model_code: cleanModelCode,
         target_quantity: targetQty,
         delivered_quantity: isCarryover ? 0 : Number(addForm.quantity),
+        is_general_consumable: Boolean(addForm.isGeneralConsumable),
         // يرتبط الإكسسوار بجدول إكسسوارات الموديل بعد نجاح الإنشاء في الباك إند
         // (في AppContext) حتى يُلتقط سعر الوحدة وتُحدَّث الكميات المحجوزة بشكل صحيح.
         ...(addForm.usageType === 'custom_model' &&
@@ -978,7 +983,8 @@ export const AccessoriesWarehouseView: React.FC = () => {
           pricePerUnit: 0,
           linkToModelAccessories: true,
           linkSection: 'shirt',
-          pieceConsumption: 1
+          pieceConsumption: 1,
+          isGeneralConsumable: false
         });
       }
     } finally {
@@ -1599,6 +1605,11 @@ export const AccessoriesWarehouseView: React.FC = () => {
                         📦 رصيد سابق / مرحّل
                       </span>
                     )}
+                    {item.is_general_consumable && (
+                      <span className="px-2 py-0.5 text-[10px] font-black bg-teal-600/95 text-white rounded-md shadow-2xs">
+                        🧰 استهلاكي عام
+                      </span>
+                    )}
                   </div>
 
                   <div className="absolute top-2 end-2 flex items-center gap-1">
@@ -1913,6 +1924,11 @@ export const AccessoriesWarehouseView: React.FC = () => {
                           ) : (
                             <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-[#8ab4f8] border border-blue-200/80 dark:border-blue-800/50">
                               مستمر
+                            </span>
+                          )}
+                          {item.is_general_consumable && (
+                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-teal-50 dark:bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-500/30">
+                              🧰 استهلاكي عام
                             </span>
                           )}
                           <span className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6] truncate">
@@ -3162,6 +3178,56 @@ export const AccessoriesWarehouseView: React.FC = () => {
                 </div>
               </div>
 
+              {/* General Consumable Toggle Card */}
+              <div
+                onClick={() =>
+                  setAddForm((prev) => ({
+                    ...prev,
+                    isGeneralConsumable: !prev.isGeneralConsumable
+                  }))
+                }
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setAddForm((prev) => ({
+                      ...prev,
+                      isGeneralConsumable: !prev.isGeneralConsumable
+                    }));
+                  }
+                }}
+                className={`p-3.5 rounded-2xl border transition cursor-pointer flex items-start justify-between gap-3 ${
+                  addForm.isGeneralConsumable
+                    ? 'bg-teal-50/70 dark:bg-[#28292c] border-teal-300 dark:border-teal-500/50'
+                    : 'bg-slate-50 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] hover:border-teal-300 dark:hover:border-[#8ab4f8]/50'
+                }`}
+              >
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="text-xs font-black text-slate-900 dark:text-[#e3e3e3]">
+                    🧰 صنف استهلاكي عام للمصنع
+                  </div>
+                  <p className="text-[11px] font-medium text-slate-600 dark:text-[#c4c7c5] leading-relaxed">
+                    مثل بكر التنظيف، الإبر، الخيوط العامة؛ يُسمح بصرفه من المخزن بدون ربطه بموديل معين دون فتح بلاغ انحراف في رقابة الخامات.
+                  </p>
+                </div>
+                <span
+                  role="switch"
+                  aria-checked={addForm.isGeneralConsumable}
+                  className={`mt-0.5 relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
+                    addForm.isGeneralConsumable
+                      ? 'bg-teal-600 dark:bg-[#8ab4f8] border-teal-600 dark:border-[#8ab4f8]'
+                      : 'bg-slate-200 dark:bg-[#323438] border-slate-300 dark:border-[#3c4043]'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white dark:bg-[#131314] shadow-xs transition-transform ${
+                      addForm.isGeneralConsumable ? '-translate-x-4' : '-translate-x-0.5'
+                    }`}
+                  />
+                </span>
+              </div>
+
               <div className="pt-3 border-t border-slate-100 dark:border-[#3c4043] flex justify-end gap-2">
                 <button
                   type="button"
@@ -3479,6 +3545,56 @@ export const AccessoriesWarehouseView: React.FC = () => {
                     </button>
                   )}
                 </div>
+              </div>
+
+              {/* General Consumable Toggle Card */}
+              <div
+                onClick={() =>
+                  setEditForm((prev) => ({
+                    ...prev,
+                    isGeneralConsumable: !prev.isGeneralConsumable
+                  }))
+                }
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setEditForm((prev) => ({
+                      ...prev,
+                      isGeneralConsumable: !prev.isGeneralConsumable
+                    }));
+                  }
+                }}
+                className={`p-3.5 rounded-2xl border transition cursor-pointer flex items-start justify-between gap-3 ${
+                  editForm.isGeneralConsumable
+                    ? 'bg-teal-50/70 dark:bg-[#28292c] border-teal-300 dark:border-teal-500/50'
+                    : 'bg-slate-50 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] hover:border-teal-300 dark:hover:border-[#8ab4f8]/50'
+                }`}
+              >
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="text-xs font-black text-slate-900 dark:text-[#e3e3e3]">
+                    🧰 صنف استهلاكي عام للمصنع
+                  </div>
+                  <p className="text-[11px] font-medium text-slate-600 dark:text-[#c4c7c5] leading-relaxed">
+                    مثل بكر التنظيف، الإبر، الخيوط العامة؛ يُسمح بصرفه من المخزن بدون ربطه بموديل معين دون فتح بلاغ انحراف في رقابة الخامات.
+                  </p>
+                </div>
+                <span
+                  role="switch"
+                  aria-checked={editForm.isGeneralConsumable}
+                  className={`mt-0.5 relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
+                    editForm.isGeneralConsumable
+                      ? 'bg-teal-600 dark:bg-[#8ab4f8] border-teal-600 dark:border-[#8ab4f8]'
+                      : 'bg-slate-200 dark:bg-[#323438] border-slate-300 dark:border-[#3c4043]'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white dark:bg-[#131314] shadow-xs transition-transform ${
+                      editForm.isGeneralConsumable ? '-translate-x-4' : '-translate-x-0.5'
+                    }`}
+                  />
+                </span>
               </div>
 
               {canAccessoryCycleCount && (

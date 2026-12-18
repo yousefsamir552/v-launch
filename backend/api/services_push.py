@@ -316,6 +316,7 @@ def send_push_to_owners(
     url: str = '/',
     tag=None,
     category: str = 'task',
+    notification_channel=None,
     require_interaction: bool = False,
     async_dispatch: bool = True,
     force: bool = False,
@@ -336,6 +337,37 @@ def send_push_to_owners(
 
         if not clean_keys:
             return {'sent': 0, 'failed': 0, 'deactivated': 0, 'queued': 0}
+
+        # Filter recipients by granular notification channel when specified (Sudo always passes).
+        if notification_channel:
+            from .models_auth import UserProfile, can_receive_notification
+            filtered_keys = []
+            non_sudo_keys = [k for k in clean_keys if k != 'user-sudo']
+            profiles_by_key = {}
+            if non_sudo_keys:
+                pks = [int(k) for k in non_sudo_keys if str(k).isdigit()]
+                from django.db.models import Q
+                q_cond = Q(client_id__in=non_sudo_keys) | Q(username__in=non_sudo_keys)
+                if pks:
+                    q_cond |= Q(pk__in=pks)
+                for prof in UserProfile.objects.select_related('role').filter(q_cond):
+                    if prof.client_id:
+                        profiles_by_key[prof.client_id] = prof
+                    profiles_by_key[str(prof.pk)] = prof
+                    profiles_by_key[prof.username] = prof
+            for key in clean_keys:
+                if key == 'user-sudo':
+                    filtered_keys.append(key)
+                    continue
+                prof = profiles_by_key.get(key)
+                if prof is None:
+                    # Unknown key (no profile resolved): fail closed when channel is explicitly gated
+                    continue
+                if can_receive_notification(prof, notification_channel):
+                    filtered_keys.append(key)
+            clean_keys = filtered_keys
+            if not clean_keys:
+                return {'sent': 0, 'failed': 0, 'deactivated': 0, 'queued': 0}
 
         if not force:
             disabled_keys = set(
@@ -403,6 +435,7 @@ def send_push_to_owner(
     url: str = '/',
     tag=None,
     category: str = 'task',
+    notification_channel=None,
     require_interaction: bool = False,
     async_dispatch: bool = True,
     force: bool = False,
@@ -414,6 +447,7 @@ def send_push_to_owner(
         url=url,
         tag=tag,
         category=category,
+        notification_channel=notification_channel,
         require_interaction=require_interaction,
         async_dispatch=async_dispatch,
         force=force,

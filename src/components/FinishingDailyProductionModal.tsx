@@ -12,6 +12,7 @@ import {
   PenLine,
   Plus,
   RefreshCw,
+  RotateCcw,
   Save,
   Search,
   Trash2,
@@ -22,6 +23,8 @@ import {
 import { api } from '../api/client';
 import { useApp } from '../context/AppContext';
 import {
+  AssemblyStageRecord,
+  ColorSizeMatrix,
   FinishingDailyLogEntry,
   FinishingRecord,
   FinishingWorkerOption,
@@ -33,12 +36,42 @@ import { toLatinDigits } from '../utils/latinDigits';
 import { useModalBackHandler } from '../utils/mobileBackNav';
 import { ZoomableImage } from './ZoomableImage';
 
+export type DailyProductionStageKind = 'finishing' | 'ironing' | 'packing';
+
+export type StageDailyProductionRecord = Pick<
+  FinishingRecord,
+  | 'id'
+  | 'model_id'
+  | 'model_code'
+  | 'vendor_name'
+  | 'entry_date'
+  | 'actual_exit_date'
+  | 'pieces_count'
+  | 'daily_log_reminder_enabled'
+  | 'logged_days_count'
+  | 'total_logged_entries'
+> & {
+  part_type?: string;
+  piece_label?: string;
+  part_label?: string;
+  routing_group_id?: number | null;
+  routing_piece_id?: number | null;
+};
+
 export interface FinishingDailyProductionModalProps {
-  record: FinishingRecord;
+  record: StageDailyProductionRecord | FinishingRecord | AssemblyStageRecord;
   model: Model;
   canEdit: boolean;
+  stageKind?: DailyProductionStageKind;
   onClose: () => void;
-  onRecordPatched: (recordId: string, patch: Partial<FinishingRecord>) => void;
+  onRecordPatched: (
+    recordId: string,
+    patch: {
+      daily_log_reminder_enabled?: boolean;
+      logged_days_count?: number;
+      total_logged_entries?: number;
+    }
+  ) => void;
 }
 
 interface LocalProductionRow {
@@ -47,9 +80,99 @@ interface LocalProductionRow {
   worker_name: string;
   color_name: string;
   size_name: string;
+  quantity: number;
+  is_quantity_manual: boolean;
   stage_task: string;
   notes: string;
 }
+
+const ALL_COLORS_LABEL = 'كل الألوان';
+const ALL_SIZES_LABEL = 'كل المقاسات';
+const ALL_COLOR_KEYS = new Set(['كل الألوان', 'كل الالوان', 'الكل', 'all', 'all colors', '*']);
+const ALL_SIZE_KEYS = new Set(['كل المقاسات', 'الكل', 'all', 'all sizes', '*']);
+
+const resolveAutoQuantityFromMatrix = (
+  matrix: ColorSizeMatrix | null | undefined,
+  colorName: string,
+  sizeName: string
+): number => {
+  if (!matrix) return 0;
+  const rawC = toLatinDigits(String(colorName || '')).trim();
+  const rawS = toLatinDigits(String(sizeName || '')).trim();
+  if (!rawC && !rawS) return 0;
+
+  const normC = rawC.toLowerCase();
+  const normS = rawS.toLowerCase();
+  const isAllC = normC === '' || ALL_COLOR_KEYS.has(normC);
+  const isAllS = normS === '' || ALL_SIZE_KEYS.has(normS);
+
+  if (isAllC && isAllS) {
+    return Math.max(0, Math.round(Number(matrix.batch_total || 0)));
+  }
+
+  const cells = matrix.cells || {};
+  const colorTotals = matrix.color_totals || {};
+  const sizeTotals = matrix.size_totals || {};
+
+  const colorMap = new Map<string, string>();
+  Object.keys(colorTotals).forEach((k) => colorMap.set(toLatinDigits(k).trim().toLowerCase(), k));
+  Object.keys(cells).forEach((k) => {
+    const lk = toLatinDigits(k).trim().toLowerCase();
+    if (!colorMap.has(lk)) colorMap.set(lk, k);
+  });
+  const sizeMap = new Map<string, string>();
+  Object.keys(sizeTotals).forEach((k) => sizeMap.set(toLatinDigits(k).trim().toLowerCase(), k));
+
+  const matchedC = !isAllC ? colorMap.get(normC) : undefined;
+  const matchedS = !isAllS ? sizeMap.get(normS) : undefined;
+
+  if (!isAllC && isAllS) {
+    return matchedC ? Math.max(0, Math.round(Number(colorTotals[matchedC] || 0))) : 0;
+  }
+  if (isAllC && !isAllS) {
+    return matchedS ? Math.max(0, Math.round(Number(sizeTotals[matchedS] || 0))) : 0;
+  }
+  if (!matchedC) return 0;
+  const rowCells = cells[matchedC] || {};
+  if (matchedS && matchedS in rowCells) {
+    return Math.max(0, Math.round(Number(rowCells[matchedS] || 0)));
+  }
+  for (const [k, v] of Object.entries(rowCells)) {
+    if (toLatinDigits(k).trim().toLowerCase() === normS) {
+      return Math.max(0, Math.round(Number(v || 0)));
+    }
+  }
+  return 0;
+};
+
+const STAGE_COPY: Record<
+  DailyProductionStageKind,
+  {
+    deptLabel: string;
+    daysHeading: string;
+    taskPlaceholder: string;
+    emptySubtitle: string;
+  }
+> = {
+  finishing: {
+    deptLabel: 'التشطيب',
+    daysHeading: 'ورقات الأيام منذ دخول التشطيب',
+    taskPlaceholder: 'مثال: قص فتلة، زراير، نظافة...',
+    emptySubtitle: 'أضف العمال الذين عملوا على هذه القطعة مع تحديد اللون والمقاس والعدد والمرحلة والملاحظات.'
+  },
+  ironing: {
+    deptLabel: 'المكواة',
+    daysHeading: 'ورقات الأيام منذ دخول المكواة',
+    taskPlaceholder: 'مثال: كي بخار، فرد، ياقة، تلميع...',
+    emptySubtitle: 'أضف العمال الذين عملوا على هذه القطعة بالمكواة مع تحديد اللون والمقاس والعدد والمرحلة.'
+  },
+  packing: {
+    deptLabel: 'التعبئة والتغليف',
+    daysHeading: 'ورقات الأيام منذ دخول التعبئة والتغليف',
+    taskPlaceholder: 'مثال: تطبيق، تعبئة كيس، ليبل، كرتون...',
+    emptySubtitle: 'أضف العمال الذين عملوا على التعبئة والتغليف مع تحديد اللون والمقاس والعدد والمرحلة.'
+  }
+};
 
 type SaveStatus = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
 
@@ -130,15 +253,31 @@ const makeRowKey = (() => {
   return () => `row-${Date.now()}-${seq++}`;
 })();
 
-const entryToLocalRow = (e: FinishingDailyLogEntry): LocalProductionRow => ({
-  localKey: makeRowKey(),
-  employee_id: e.employee_id ?? null,
-  worker_name: e.worker_name || '',
-  color_name: e.color_name || '',
-  size_name: e.size_name || '',
-  stage_task: e.stage_task || '',
-  notes: e.notes || ''
-});
+const entryToLocalRow = (
+  e: FinishingDailyLogEntry,
+  matrix?: ColorSizeMatrix | null
+): LocalProductionRow => {
+  const isManual = Boolean(e.is_quantity_manual);
+  const rawQty = Number(e.quantity ?? 0);
+  const autoQty = resolveAutoQuantityFromMatrix(matrix, e.color_name || '', e.size_name || '');
+  const resolvedQty =
+    Number.isFinite(rawQty) && rawQty > 0
+      ? Math.round(rawQty)
+      : !isManual && autoQty > 0
+        ? autoQty
+        : 0;
+  return {
+    localKey: makeRowKey(),
+    employee_id: e.employee_id ?? null,
+    worker_name: e.worker_name || '',
+    color_name: e.color_name || '',
+    size_name: e.size_name || '',
+    quantity: resolvedQty,
+    is_quantity_manual: isManual,
+    stage_task: e.stage_task || '',
+    notes: e.notes || ''
+  };
+};
 
 const createBlankRow = (): LocalProductionRow => ({
   localKey: makeRowKey(),
@@ -146,6 +285,8 @@ const createBlankRow = (): LocalProductionRow => ({
   worker_name: '',
   color_name: '',
   size_name: '',
+  quantity: 0,
+  is_quantity_manual: false,
   stage_task: '',
   notes: ''
 });
@@ -446,14 +587,18 @@ export const FinishingDailyProductionModal: React.FC<FinishingDailyProductionMod
   record,
   model,
   canEdit,
+  stageKind = 'finishing',
   onClose,
   onRecordPatched
 }) => {
   const { getModelColorList, getModelSizeList, addFlashMessage } = useApp();
+  const stageCopy = STAGE_COPY[stageKind] || STAGE_COPY.finishing;
+  const isAssemblyStage = stageKind === 'ironing' || stageKind === 'packing';
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [workers, setWorkers] = useState<FinishingWorkerOption[]>([]);
+  const [colorSizeMatrix, setColorSizeMatrix] = useState<ColorSizeMatrix | null>(null);
   const [availableDates, setAvailableDates] = useState<string[]>([]);
   const [daysMap, setDaysMap] = useState<Record<string, LocalProductionRow[]>>({});
   const [selectedDate, setSelectedDate] = useState<string>('');
@@ -468,6 +613,8 @@ export const FinishingDailyProductionModal: React.FC<FinishingDailyProductionMod
 
   const daysMapRef = useRef<Record<string, LocalProductionRow[]>>({});
   daysMapRef.current = daysMap;
+  const matrixRef = useRef<ColorSizeMatrix | null>(null);
+  matrixRef.current = colorSizeMatrix;
 
   const dirtyDatesRef = useRef<Set<string>>(new Set());
   const debounceTimerRef = useRef<number | null>(null);
@@ -480,47 +627,80 @@ export const FinishingDailyProductionModal: React.FC<FinishingDailyProductionMod
   const todayIso = useMemo(() => getLocalTodayIso(), []);
   const yesterdayIso = useMemo(() => getLocalYesterdayIso(), []);
 
+  const recPieceLabel =
+    (record as any).piece_label || (record as any).part_label || '';
   const normalizedPart = useMemo(
-    () => normalizeGarmentPart(record.part_type) || normalizeGarmentPart(record.piece_label),
-    [record.part_type, record.piece_label]
+    () =>
+      stageKind === 'packing'
+        ? undefined
+        : normalizeGarmentPart(record.part_type) || normalizeGarmentPart(recPieceLabel),
+    [stageKind, record.part_type, recPieceLabel]
   );
 
   const pieceLabel =
-    record.piece_label ||
-    (normalizedPart ? getPartLabel(normalizedPart) : String(record.part_type || 'قطعة'));
+    stageKind === 'packing'
+      ? recPieceLabel || 'الموديل بالكامل'
+      : recPieceLabel ||
+        (normalizedPart ? getPartLabel(normalizedPart) : String(record.part_type || 'قطعة'));
 
-  // Model Colors & Sizes options
+  // Model Colors & Sizes options (include "كل الألوان" and "كل المقاسات" + matrix colors/sizes)
   const colorOptions: ComboboxOption[] = useMemo(() => {
-    const byPart = getModelColorList(model.id, normalizedPart);
-    const list = byPart.length > 0 ? byPart : getModelColorList(model.id);
+    const byPart = normalizedPart ? getModelColorList(model.id, normalizedPart) : [];
+    const list = [
+      ALL_COLORS_LABEL,
+      ...(colorSizeMatrix?.colors || []),
+      ...(byPart.length > 0 ? byPart : getModelColorList(model.id))
+    ];
     const seen = new Set<string>();
     const opts: ComboboxOption[] = [];
     list.forEach((col) => {
       const clean = String(col || '').trim();
       if (!clean) return;
-      const key = clean.toLowerCase();
+      const key = toLatinDigits(clean).toLowerCase();
       if (seen.has(key)) return;
       seen.add(key);
-      opts.push({ id: `col-${clean}`, label: clean });
+      const totalForColor =
+        clean === ALL_COLORS_LABEL
+          ? colorSizeMatrix?.batch_total
+          : colorSizeMatrix?.color_totals?.[clean];
+      opts.push({
+        id: `col-${clean}`,
+        label: clean,
+        badge:
+          totalForColor && totalForColor > 0
+            ? `${toLatinDigits(totalForColor.toLocaleString('en-US'))} ق`
+            : undefined
+      });
     });
     return opts;
-  }, [getModelColorList, model.id, normalizedPart]);
+  }, [getModelColorList, model.id, normalizedPart, colorSizeMatrix]);
 
   const sizeOptions: ComboboxOption[] = useMemo(() => {
     const rawSizes = getModelSizeList(model.id);
-    const merged = ['كل المقاسات', ...rawSizes];
+    const merged = [ALL_SIZES_LABEL, ...(colorSizeMatrix?.sizes || []), ...rawSizes];
     const seen = new Set<string>();
     const opts: ComboboxOption[] = [];
     merged.forEach((sz) => {
       const clean = String(sz || '').trim();
       if (!clean) return;
-      const key = clean.toLowerCase();
+      const key = toLatinDigits(clean).toLowerCase();
       if (seen.has(key)) return;
       seen.add(key);
-      opts.push({ id: `sz-${clean}`, label: clean });
+      const totalForSize =
+        clean === ALL_SIZES_LABEL
+          ? colorSizeMatrix?.batch_total
+          : colorSizeMatrix?.size_totals?.[clean];
+      opts.push({
+        id: `sz-${clean}`,
+        label: clean,
+        badge:
+          totalForSize && totalForSize > 0
+            ? `${toLatinDigits(totalForSize.toLocaleString('en-US'))} ق`
+            : undefined
+      });
     });
     return opts;
-  }, [getModelSizeList, model.id]);
+  }, [getModelSizeList, model.id, colorSizeMatrix]);
 
   const workerOptions: ComboboxOption[] = useMemo(
     () =>
@@ -539,9 +719,18 @@ export const FinishingDailyProductionModal: React.FC<FinishingDailyProductionMod
     setLoadError('');
     try {
       const [logsRes, workersRes] = await Promise.all([
-        api.getFinishingDailyLogs(record.id),
-        api.getFinishingWorkers().catch(() => [] as FinishingWorkerOption[])
+        isAssemblyStage
+          ? api.getAssemblyDailyLogs(record.id)
+          : api.getFinishingDailyLogs(record.id),
+        (isAssemblyStage
+          ? api.getAssemblyWorkers(stageKind === 'ironing' ? 'ironing' : 'packing')
+          : api.getFinishingWorkers()
+        ).catch(() => [] as FinishingWorkerOption[])
       ]);
+
+      const matrix = logsRes.color_size_matrix || null;
+      setColorSizeMatrix(matrix);
+      matrixRef.current = matrix;
 
       const startIso =
         logsRes.entry_date || record.entry_date || todayIso;
@@ -555,12 +744,12 @@ export const FinishingDailyProductionModal: React.FC<FinishingDailyProductionMod
       const convertedDays: Record<string, LocalProductionRow[]> = {};
       dates.forEach((d) => {
         const rawList = logsRes.days?.[d] || [];
-        convertedDays[d] = rawList.map(entryToLocalRow);
+        convertedDays[d] = rawList.map((entry) => entryToLocalRow(entry, matrix));
       });
       // Also preserve any dates present in logsRes.days outside range just in case
       Object.entries(logsRes.days || {}).forEach(([d, list]) => {
         if (!convertedDays[d]) {
-          convertedDays[d] = (list || []).map(entryToLocalRow);
+          convertedDays[d] = (list || []).map((entry) => entryToLocalRow(entry, matrix));
         }
       });
 
@@ -579,7 +768,7 @@ export const FinishingDailyProductionModal: React.FC<FinishingDailyProductionMod
     } finally {
       setLoading(false);
     }
-  }, [record.id, record.entry_date, record.actual_exit_date, todayIso]);
+  }, [isAssemblyStage, stageKind, record.id, record.entry_date, record.actual_exit_date, todayIso]);
 
   useEffect(() => {
     loadInitialData();
@@ -619,6 +808,8 @@ export const FinishingDailyProductionModal: React.FC<FinishingDailyProductionMod
           worker_name: r.worker_name.trim(),
           color_name: r.color_name.trim(),
           size_name: r.size_name.trim(),
+          quantity: Math.max(0, Math.round(Number(r.quantity) || 0)),
+          is_quantity_manual: Boolean(r.is_quantity_manual),
           stage_task: r.stage_task.trim(),
           notes: r.notes.trim()
         }))
@@ -627,8 +818,11 @@ export const FinishingDailyProductionModal: React.FC<FinishingDailyProductionMod
       setSaveStatus('saving');
       setSaveErrorText('');
 
-      const promise = api
-        .saveFinishingDailyLogs(record.id, workDate, payload)
+      const saveCall = isAssemblyStage
+        ? api.saveAssemblyDailyLogs(record.id, workDate, payload)
+        : api.saveFinishingDailyLogs(record.id, workDate, payload);
+
+      const promise = saveCall
         .then((res) => {
           onRecordPatched(record.id, {
             logged_days_count: res.logged_days_count,
@@ -652,7 +846,7 @@ export const FinishingDailyProductionModal: React.FC<FinishingDailyProductionMod
       inFlightSavesRef.current.set(workDate, promise);
       return promise;
     },
-    [canEdit, record.id, onRecordPatched]
+    [canEdit, isAssemblyStage, record.id, onRecordPatched]
   );
 
   const flushAllPendingSaves = useCallback(async (): Promise<boolean> => {
@@ -745,9 +939,47 @@ export const FinishingDailyProductionModal: React.FC<FinishingDailyProductionMod
     if (!canEdit || !selectedDate) return;
     setDaysMap((prev) => {
       const current = prev[selectedDate] || [];
-      const next = current.map((row) =>
-        row.localKey === localKey ? { ...row, ...patch } : row
-      );
+      const next = current.map((row) => {
+        if (row.localKey !== localKey) return row;
+        const merged: LocalProductionRow = { ...row, ...patch };
+        // Auto-calculate quantity in 0ms whenever color or size changes & user hasn't manually overridden it
+        if (
+          ('color_name' in patch || 'size_name' in patch) &&
+          !('quantity' in patch) &&
+          !merged.is_quantity_manual
+        ) {
+          merged.quantity = resolveAutoQuantityFromMatrix(
+            matrixRef.current,
+            merged.color_name,
+            merged.size_name
+          );
+        }
+        return merged;
+      });
+      const updatedMap = { ...prev, [selectedDate]: next };
+      daysMapRef.current = updatedMap;
+      return updatedMap;
+    });
+    scheduleAutoSave(selectedDate);
+  };
+
+  const resetRowQuantityToAuto = (localKey: string) => {
+    if (!canEdit || !selectedDate) return;
+    setDaysMap((prev) => {
+      const current = prev[selectedDate] || [];
+      const next = current.map((row) => {
+        if (row.localKey !== localKey) return row;
+        const autoQty = resolveAutoQuantityFromMatrix(
+          matrixRef.current,
+          row.color_name,
+          row.size_name
+        );
+        return {
+          ...row,
+          quantity: autoQty,
+          is_quantity_manual: false
+        };
+      });
       const updatedMap = { ...prev, [selectedDate]: next };
       daysMapRef.current = updatedMap;
       return updatedMap;
@@ -785,7 +1017,9 @@ export const FinishingDailyProductionModal: React.FC<FinishingDailyProductionMod
     const optimistic = !reminderEnabled;
     setReminderEnabled(optimistic);
     try {
-      const res = await api.toggleFinishingDailyReminder(record.id, optimistic);
+      const res = isAssemblyStage
+        ? await api.toggleAssemblyDailyReminder(record.id, optimistic)
+        : await api.toggleFinishingDailyReminder(record.id, optimistic);
       setReminderEnabled(Boolean(res.daily_log_reminder_enabled));
       onRecordPatched(record.id, {
         daily_log_reminder_enabled: Boolean(res.daily_log_reminder_enabled)
@@ -809,6 +1043,15 @@ export const FinishingDailyProductionModal: React.FC<FinishingDailyProductionMod
     [activeRows]
   );
 
+  const activeDayTotalPieces = useMemo(
+    () =>
+      activeRows.reduce(
+        (sum, r) => (r.worker_name.trim().length > 0 ? sum + Math.max(0, Number(r.quantity) || 0) : sum),
+        0
+      ),
+    [activeRows]
+  );
+
   return (
     <div
       className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
@@ -817,7 +1060,7 @@ export const FinishingDailyProductionModal: React.FC<FinishingDailyProductionMod
       }}
     >
       <div
-        className="bg-white dark:bg-[#1e1f20] rounded-2xl w-[97vw] sm:w-full max-w-5xl max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 dark:border-[#3c4043] overflow-hidden animate-in fade-in zoom-in-95"
+        className="bg-white dark:bg-[#1e1f20] rounded-2xl w-[97vw] sm:w-full max-w-6xl max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 dark:border-[#3c4043] overflow-hidden animate-in fade-in zoom-in-95"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
@@ -834,7 +1077,7 @@ export const FinishingDailyProductionModal: React.FC<FinishingDailyProductionMod
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="font-black text-base sm:text-lg text-slate-900 dark:text-[#e3e3e3] truncate">
-                  تسجيل الإنتاج اليومي — موديل {toLatinDigits(model.model_code)}
+                  تسجيل الإنتاج اليومي ({stageCopy.deptLabel}) — موديل {toLatinDigits(model.model_code)}
                 </h3>
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-indigo-50 dark:bg-[#28292c] text-indigo-700 dark:text-[#8ab4f8] border border-indigo-200 dark:border-[#3c4043]">
                   {pieceLabel}
@@ -935,9 +1178,12 @@ export const FinishingDailyProductionModal: React.FC<FinishingDailyProductionMod
         {/* Day-Sheets Navigator Bar */}
         <div className="px-4 py-3 bg-slate-50 dark:bg-[#131314] border-b border-slate-200 dark:border-[#3c4043] space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-black text-slate-700 dark:text-[#e3e3e3]">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-black text-slate-700 dark:text-[#e3e3e3]">
               <FileSpreadsheet className="w-4 h-4 text-indigo-600 dark:text-[#8ab4f8]" />
-              <span>ورقات الأيام منذ دخول التشطيب ({toLatinDigits(availableDates.length)} يوم)</span>
+              <span>{stageCopy.daysHeading} ({toLatinDigits(availableDates.length)} يوم)</span>
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 tabular-nums">
+                إجمالي اليوم: {toLatinDigits(activeDayTotalPieces.toLocaleString('en-US'))} قطعة
+              </span>
             </div>
             <div className="flex items-center gap-1.5">
               <button
@@ -1074,7 +1320,7 @@ export const FinishingDailyProductionModal: React.FC<FinishingDailyProductionMod
                   لا يوجد عمال مسجلون في ورقة يوم {getArabicWeekday(selectedDate)} ({toLatinDigits(selectedDate)})
                 </h4>
                 <p className="text-xs font-semibold text-slate-500 dark:text-[#9aa0a6] mt-1">
-                  أضف العمال الذين عملوا على هذه القطعة مع تحديد اللون والمقاس والمرحلة والملاحظات.
+                  {stageCopy.emptySubtitle}
                 </p>
               </div>
               {canEdit && (
@@ -1090,20 +1336,27 @@ export const FinishingDailyProductionModal: React.FC<FinishingDailyProductionMod
             </div>
           ) : (
             <>
-              {/* Desktop Column Header Guide */}
-              <div className="hidden lg:grid lg:grid-cols-12 gap-2.5 px-3 text-[11px] font-black text-slate-500 dark:text-[#9aa0a6]">
+              {/* Desktop Column Header Guide (6 Fields: Worker, Color, Size, Quantity, Task, Notes) */}
+              <div className="hidden lg:grid lg:grid-cols-12 gap-2 px-3 text-[11px] font-black text-slate-500 dark:text-[#9aa0a6]">
                 <div className="col-span-3 flex items-center gap-1">
                   <Search className="w-3 h-3" />
                   <span>اسم العامل *</span>
                 </div>
                 <div className="col-span-2">اللون</div>
-                <div className="col-span-2">المقاس</div>
+                <div className="col-span-1">المقاس</div>
+                <div className="col-span-2 text-center">العدد (تلقائي / يدوي)</div>
                 <div className="col-span-2">المرحلة</div>
-                <div className="col-span-3">الملاحظات</div>
+                <div className="col-span-2">الملاحظات</div>
               </div>
 
               <div className="space-y-2.5">
-                {activeRows.map((row, idx) => (
+                {activeRows.map((row, idx) => {
+                  const autoVal = resolveAutoQuantityFromMatrix(
+                    colorSizeMatrix,
+                    row.color_name,
+                    row.size_name
+                  );
+                  return (
                   <div
                     key={row.localKey}
                     className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] p-3 shadow-2xs transition hover:border-indigo-300 dark:hover:border-[#8ab4f8]/50"
@@ -1127,7 +1380,7 @@ export const FinishingDailyProductionModal: React.FC<FinishingDailyProductionMod
                       )}
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-center">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2 items-center">
                       {/* 1. اسم العامل (HR Picker + Free-hand) */}
                       <div className="lg:col-span-3 flex items-center gap-2">
                         <span className="hidden lg:flex w-6 h-6 rounded-lg bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] border border-slate-200 dark:border-[#3c4043] items-center justify-center text-[11px] font-black shrink-0 tabular-nums">
@@ -1159,7 +1412,7 @@ export const FinishingDailyProductionModal: React.FC<FinishingDailyProductionMod
                         </div>
                       </div>
 
-                      {/* 2. اللون (Model Colors Combobox + Free-hand) */}
+                      {/* 2. اللون (Model Colors Combobox + كل الألوان + Free-hand) */}
                       <div className="lg:col-span-2">
                         <label className="block lg:hidden text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6] mb-1">
                           اللون
@@ -1175,8 +1428,8 @@ export const FinishingDailyProductionModal: React.FC<FinishingDailyProductionMod
                         />
                       </div>
 
-                      {/* 3. المقاس (Model Sizes Combobox + Free-hand) */}
-                      <div className="lg:col-span-2">
+                      {/* 3. المقاس (Model Sizes Combobox + كل المقاسات + Free-hand) */}
+                      <div className="lg:col-span-1">
                         <label className="block lg:hidden text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6] mb-1">
                           المقاس
                         </label>
@@ -1184,14 +1437,60 @@ export const FinishingDailyProductionModal: React.FC<FinishingDailyProductionMod
                           value={row.size_name}
                           onChange={(val) => updateRow(row.localKey, { size_name: val })}
                           options={sizeOptions}
-                          placeholder="اختر أو اكتب المقاس"
+                          placeholder="المقاس"
                           disabled={!canEdit}
-                          freeTextPrefix="اعتماد المقاس:"
-                          emptyOptionsText="لا توجد مقاسات مسجلة — اكتب يدوياً"
+                          freeTextPrefix="اعتماد:"
+                          emptyOptionsText="اكتب يدوياً"
                         />
                       </div>
 
-                      {/* 4. المرحلة (Manual Text Input) */}
+                      {/* 4. العدد (Auto-calculated from Color × Size Matrix + Editable + 1-click ↺ reset) */}
+                      <div className="lg:col-span-2">
+                        <label className="block lg:hidden text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6] mb-1">
+                          العدد ({row.is_quantity_manual ? 'يدوي' : 'تلقائي'})
+                        </label>
+                        <div className="flex items-center gap-1">
+                          <div className="relative flex-1 min-w-0">
+                            <input
+                              type="number"
+                              min={0}
+                              disabled={!canEdit}
+                              value={row.quantity === 0 && !row.is_quantity_manual ? '' : row.quantity}
+                              placeholder="0"
+                              onChange={(e) => {
+                                const rawStr = toLatinDigits(e.target.value).trim();
+                                const parsed = rawStr === '' ? 0 : Math.max(0, parseInt(rawStr, 10) || 0);
+                                updateRow(row.localKey, {
+                                  quantity: parsed,
+                                  is_quantity_manual: true
+                                });
+                              }}
+                              className="w-full ps-2 pe-12 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#9aa0a6] text-xs font-black text-center tabular-nums outline-none focus:border-indigo-500 dark:focus:border-[#8ab4f8] focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-[#8ab4f8]/20 disabled:opacity-60"
+                            />
+                            <span
+                              className={`pointer-events-none absolute end-1.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded-md text-[9px] font-black border ${
+                                row.is_quantity_manual
+                                  ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
+                                  : 'bg-indigo-50 dark:bg-[#1e1f20] text-indigo-700 dark:text-[#8ab4f8] border-indigo-200 dark:border-[#3c4043]'
+                              }`}
+                            >
+                              {row.is_quantity_manual ? 'يدوي' : 'تلقائي'}
+                            </span>
+                          </div>
+                          {canEdit && row.is_quantity_manual && (
+                            <button
+                              type="button"
+                              onClick={() => resetRowQuantityToAuto(row.localKey)}
+                              title={`إرجاع العدد التلقائي (${toLatinDigits(autoVal)})`}
+                              className="p-2 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-indigo-50 dark:hover:bg-[#323438] text-slate-600 dark:text-[#c4c7c5] hover:text-indigo-700 dark:hover:text-[#8ab4f8] border border-slate-200 dark:border-[#3c4043] transition cursor-pointer shrink-0"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* 5. المرحلة (Manual Text Input) */}
                       <div className="lg:col-span-2">
                         <label className="block lg:hidden text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6] mb-1">
                           المرحلة
@@ -1203,13 +1502,13 @@ export const FinishingDailyProductionModal: React.FC<FinishingDailyProductionMod
                           onChange={(e) =>
                             updateRow(row.localKey, { stage_task: e.target.value })
                           }
-                          placeholder="مثال: قص فتلة، زراير، نظافة..."
+                          placeholder={stageCopy.taskPlaceholder}
                           className="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#9aa0a6] text-xs font-bold outline-none focus:border-indigo-500 dark:focus:border-[#8ab4f8] focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-[#8ab4f8]/20 disabled:opacity-60"
                         />
                       </div>
 
-                      {/* 5. الملاحظات + Delete Button */}
-                      <div className="lg:col-span-3 flex items-center gap-1.5">
+                      {/* 6. الملاحظات + Delete Button */}
+                      <div className="lg:col-span-2 flex items-center gap-1.5">
                         <div className="flex-1 min-w-0">
                           <label className="block lg:hidden text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6] mb-1">
                             الملاحظات
@@ -1219,7 +1518,7 @@ export const FinishingDailyProductionModal: React.FC<FinishingDailyProductionMod
                             disabled={!canEdit}
                             value={row.notes}
                             onChange={(e) => updateRow(row.localKey, { notes: e.target.value })}
-                            placeholder="ملاحظات إضافية..."
+                            placeholder="ملاحظات..."
                             className="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#9aa0a6] text-xs font-semibold outline-none focus:border-indigo-500 dark:focus:border-[#8ab4f8] focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-[#8ab4f8]/20 disabled:opacity-60"
                           />
                         </div>
@@ -1236,7 +1535,8 @@ export const FinishingDailyProductionModal: React.FC<FinishingDailyProductionMod
                       </div>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
 
               {canEdit && (
@@ -1260,6 +1560,9 @@ export const FinishingDailyProductionModal: React.FC<FinishingDailyProductionMod
           <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-600 dark:text-[#c4c7c5]">
             <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] tabular-nums">
               عمال هذا اليوم: <strong className="text-slate-900 dark:text-[#e3e3e3]">{toLatinDigits(activeDayFilledCount)}</strong>
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 tabular-nums">
+              إجمالي اليوم: <strong>{toLatinDigits(activeDayTotalPieces.toLocaleString('en-US'))} قطعة</strong>
             </span>
             <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] tabular-nums">
               إجمالي الأيام المسجلة: <strong className="text-indigo-700 dark:text-[#8ab4f8]">{toLatinDigits(loggedDaysTotal)}</strong>
@@ -1287,4 +1590,5 @@ export const FinishingDailyProductionModal: React.FC<FinishingDailyProductionMod
   );
 };
 
+export const StageDailyProductionModal = FinishingDailyProductionModal;
 export default FinishingDailyProductionModal;

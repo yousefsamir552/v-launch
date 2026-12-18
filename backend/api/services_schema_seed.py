@@ -17,6 +17,7 @@ from .models import (
     SewingDispatch, AppNotification, InternalMessage, AuditLog,
     COMPOSITION_TO_PARTS, DEFAULT_GARMENT_COMPOSITION,
     PackagingRequirement, FinishingRecord, FinishingDailyProductionEntry, AssemblyStageRecord,
+    AssemblyDailyProductionEntry,
     PackagingMaterialRule, PackagingMaterialSizeRule, PackagingMaterialTransaction,
     PACKAGING_MATERIAL_LABELS, PACKAGING_MATERIAL_EMOJI,
     PACKAGING_STEP_ORDER, PACKAGING_STEP_LABELS, ASSEMBLY_STAGE_LABELS,
@@ -1515,6 +1516,167 @@ def ensure_schema_columns():
                     'ON api_finishingdailyproductionentry (work_date);'
                 )
                 table_names.append('api_finishingdailyproductionentry')
+
+            # 0071: صلاحيات الإشعارات التفصيلية للأدوار والموظفين + الأصناف الاستهلاكية العامة للمخزن
+            if 'api_role' in table_names:
+                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_role')]
+                if 'notification_permissions' not in cols:
+                    if connection.vendor == 'postgresql':
+                        cursor.execute(
+                            "ALTER TABLE api_role ADD COLUMN notification_permissions jsonb NOT NULL DEFAULT '{}'::jsonb;"
+                        )
+                    else:
+                        cursor.execute(
+                            "ALTER TABLE api_role ADD COLUMN notification_permissions text NOT NULL DEFAULT '{}';"
+                        )
+            if 'api_userprofile' in table_names:
+                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_userprofile')]
+                if 'custom_notification_permissions' not in cols:
+                    if connection.vendor == 'postgresql':
+                        cursor.execute(
+                            'ALTER TABLE api_userprofile ADD COLUMN custom_notification_permissions jsonb NULL;'
+                        )
+                    else:
+                        cursor.execute(
+                            'ALTER TABLE api_userprofile ADD COLUMN custom_notification_permissions text NULL;'
+                        )
+            if 'api_accessory' in table_names:
+                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_accessory')]
+                if 'is_general_consumable' not in cols:
+                    cursor.execute(
+                        f'ALTER TABLE api_accessory ADD COLUMN is_general_consumable boolean NOT NULL DEFAULT {bool_false};'
+                    )
+
+            # 0072: العدد التلقائي/اليدوي في الإنتاج اليومي + توحيد المكواة والتعبئة والتغليف + تقييم الورش
+            if 'api_finishingdailyproductionentry' in table_names:
+                cols = [
+                    col.name
+                    for col in connection.introspection.get_table_description(cursor, 'api_finishingdailyproductionentry')
+                ]
+                if 'quantity' not in cols:
+                    cursor.execute(
+                        'ALTER TABLE api_finishingdailyproductionentry ADD COLUMN quantity integer NOT NULL DEFAULT 0;'
+                    )
+                if 'is_quantity_manual' not in cols:
+                    cursor.execute(
+                        f'ALTER TABLE api_finishingdailyproductionentry ADD COLUMN is_quantity_manual boolean NOT NULL DEFAULT {bool_false};'
+                    )
+
+            if 'api_assemblystagerecord' in table_names:
+                cols = [
+                    col.name
+                    for col in connection.introspection.get_table_description(cursor, 'api_assemblystagerecord')
+                ]
+                if 'piece_label' not in cols:
+                    cursor.execute(
+                        "ALTER TABLE api_assemblystagerecord ADD COLUMN piece_label varchar(100) NOT NULL DEFAULT '';"
+                    )
+                if 'routing_group_id' not in cols:
+                    cursor.execute(
+                        f'ALTER TABLE api_assemblystagerecord ADD COLUMN routing_group_id {fk_type} NULL REFERENCES api_modelroutinggroup(id) ON DELETE SET NULL;'
+                    )
+                if 'routing_piece_id' not in cols:
+                    cursor.execute(
+                        f'ALTER TABLE api_assemblystagerecord ADD COLUMN routing_piece_id {fk_type} NULL REFERENCES api_modelroutingpiece(id) ON DELETE SET NULL;'
+                    )
+                if 'pieces_count' not in cols:
+                    cursor.execute(
+                        'ALTER TABLE api_assemblystagerecord ADD COLUMN pieces_count integer NOT NULL DEFAULT 0;'
+                    )
+                if 'daily_log_reminder_enabled' not in cols:
+                    cursor.execute(
+                        f'ALTER TABLE api_assemblystagerecord ADD COLUMN daily_log_reminder_enabled boolean NOT NULL DEFAULT {bool_true};'
+                    )
+                if connection.vendor == 'postgresql':
+                    cursor.execute('ALTER TABLE api_assemblystagerecord ALTER COLUMN part_type TYPE varchar(100);')
+                    # إزالة أي قيد فريد قديم على (model_id, stage) فقط ليسمح بسجلات متعددة لكل قطعة/مجموعة في المكواة
+                    cursor.execute(
+                        '''
+                        DO $$
+                        DECLARE
+                            con_rec RECORD;
+                        BEGIN
+                            FOR con_rec IN
+                                SELECT con.conname
+                                FROM pg_constraint con
+                                JOIN pg_class rel ON rel.oid = con.conrelid
+                                WHERE rel.relname = 'api_assemblystagerecord'
+                                  AND con.contype = 'u'
+                                  AND array_length(con.conkey, 1) = 2
+                                  AND (
+                                    SELECT array_agg(att.attname::text ORDER BY att.attname::text)
+                                    FROM unnest(con.conkey) AS k(attnum)
+                                    JOIN pg_attribute att ON att.attrelid = rel.oid AND att.attnum = k.attnum
+                                  ) = ARRAY['model_id', 'stage']
+                            LOOP
+                                EXECUTE format('ALTER TABLE api_assemblystagerecord DROP CONSTRAINT IF EXISTS %I', con_rec.conname);
+                            END LOOP;
+                        END $$;
+                        '''
+                    )
+
+            if 'api_assemblydailyproductionentry' not in table_names:
+                cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS api_assemblydailyproductionentry (
+                        id {pk_def},
+                        assembly_record_id {fk_type} NOT NULL REFERENCES api_assemblystagerecord(id) ON DELETE CASCADE,
+                        work_date date NOT NULL,
+                        employee_id {fk_type} NULL REFERENCES api_hremployee(id) ON DELETE SET NULL,
+                        worker_name varchar(150) NOT NULL,
+                        color_name varchar(120) NOT NULL DEFAULT '',
+                        size_name varchar(60) NOT NULL DEFAULT '',
+                        quantity integer NOT NULL DEFAULT 0,
+                        is_quantity_manual boolean NOT NULL DEFAULT {bool_false},
+                        stage_task varchar(160) NOT NULL DEFAULT '',
+                        notes text NOT NULL DEFAULT '',
+                        sort_order integer NOT NULL DEFAULT 0,
+                        updated_by varchar(150) NOT NULL DEFAULT '',
+                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                ''')
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS asm_daily_rec_date_idx '
+                    'ON api_assemblydailyproductionentry (assembly_record_id, work_date);'
+                )
+                cursor.execute(
+                    'CREATE INDEX IF NOT EXISTS api_assemblydailyproductionentry_work_date_idx '
+                    'ON api_assemblydailyproductionentry (work_date);'
+                )
+                table_names.append('api_assemblydailyproductionentry')
+
+            if 'api_workshopevaluation' in table_names:
+                cols = [
+                    col.name
+                    for col in connection.introspection.get_table_description(cursor, 'api_workshopevaluation')
+                ]
+                if 'assembly_stage_record_id' not in cols:
+                    cursor.execute(
+                        f'ALTER TABLE api_workshopevaluation ADD COLUMN assembly_stage_record_id {fk_type} NULL REFERENCES api_assemblystagerecord(id) ON DELETE SET NULL;'
+                    )
+        # Safe one-time backfill for any legacy Role rows still having empty notification_permissions
+        try:
+            from .models_auth import (
+                NOTIFICATION_PERMISSION_KEY_SET,
+                Role,
+                derive_default_notifications_from_role_perms,
+            )
+            for role_row in Role.objects.all():
+                raw_notifs = role_row.notification_permissions
+                if not isinstance(raw_notifs, dict) or not any(
+                    k in NOTIFICATION_PERMISSION_KEY_SET for k in raw_notifs
+                ):
+                    role_row.notification_permissions = derive_default_notifications_from_role_perms(
+                        role_row.get_permissions_dict()
+                    )
+                    role_row.save(update_fields=['notification_permissions'])
+        except Exception:
+            logger.debug('Role notification_permissions backfill skipped safely', exc_info=True)
+        # Safe idempotent backfill for FinishingDailyProductionEntry.quantity == 0
+        try:
+            backfill_finishing_daily_entry_quantities()
+        except Exception:
+            logger.debug('FinishingDailyProductionEntry quantity backfill skipped safely', exc_info=True)
         # Only mark as done after a fully successful pass so transient failures retry.
         _SCHEMA_ENSURED = True
     except Exception:
@@ -2053,13 +2215,64 @@ NOTIFICATION_STAGE_PERMISSION = {
 }
 
 
+NOTIFICATION_STAGE_CHANNEL = {
+    'printing': 'notif_delay_printing',
+    'sewing': 'notif_delay_sewing',
+    'finishing': 'notif_delay_finishing',
+    'ironing': 'notif_delay_ironing',
+    'packaging': 'notif_delay_packaging',
+    'dest': 'notif_delay_packaging',
+    'dozens': 'notif_delay_packaging',
+    'fabric_warehouse': 'notif_stock_fabric',
+    'warehouse': 'notif_stock_fabric',
+    'accessories_warehouse': 'notif_stock_accessories',
+    'purchase_requests': 'notif_stock_accessories',
+    'materials': 'notif_stock_packaging',
+    'daily_production_log': 'notif_daily_production_log',
+    'stage_readiness': 'notif_stage_readiness',
+    'secondary_requirements': 'notif_secondary_requirements',
+    'material_anomaly': 'notif_material_anomalies',
+    'accessories_readiness': 'notif_accessory_gate_override',
+    'tasks': 'notif_delegated_tasks',
+}
+
+
+def resolve_notification_channel(notification: dict) -> str:
+    """Resolves the canonical 14-key notification channel for a notification payload."""
+    if not isinstance(notification, dict):
+        return ''
+    explicit = str(notification.get('notification_channel') or '').strip()
+    if explicit:
+        return explicit
+    nid = str(notification.get('id') or notification.get('notification_key') or '').strip()
+    kind = str(notification.get('kind') or '').strip()
+    stage = str(notification.get('stage') or '').strip()
+    if (
+        kind == 'daily_production_log'
+        or nid.startswith('finishing-missing-log-')
+        or nid.startswith('assembly-missing-log-')
+    ):
+        return 'notif_daily_production_log'
+    if kind == 'material_anomaly' or stage == 'material_anomaly':
+        return 'notif_material_anomalies'
+    if kind == 'accessories_readiness' or stage == 'accessories_readiness':
+        return 'notif_accessory_gate_override'
+    if kind == 'task' or stage == 'tasks':
+        return 'notif_delegated_tasks'
+    if kind == 'material' or stage == 'materials':
+        return 'notif_stock_packaging'
+    return NOTIFICATION_STAGE_CHANNEL.get(stage, '')
+
+
 def attach_notification_permission_keys(notifications):
-    """Adds ``permission_key`` to every notification so clients can scope them by section."""
+    """Adds ``permission_key`` and ``notification_channel`` to every notification."""
     for notification in notifications:
         if not notification.get('permission_key'):
             notification['permission_key'] = NOTIFICATION_STAGE_PERMISSION.get(
                 notification.get('stage'), ''
             )
+        if not notification.get('notification_channel'):
+            notification['notification_channel'] = resolve_notification_channel(notification)
     return notifications
 
 
@@ -2129,10 +2342,19 @@ def _profile_has_notification_permission(profile, permission_key: str, stage: st
 
 def filter_notifications_by_permission(notifications, profile=None):
     """
-    Keeps only the notifications of sections the user actually holds permission for.
+    Filters server notifications using the user's granular 14-channel notification
+    subscriptions (`can_receive_notification`), decoupled from page access permissions.
 
-    حساب sudo يرى كل التنبيهات دائماً، وأي مستخدم عادي يُفلتر بصرامة حسب صلاحيات الأقسام.
+    - Sudo always receives all notifications.
+    - For notifications mapped to one of the 14 canonical channels, `can_receive_notification`
+      is authoritative (so disabling `notif_delay_printing` on a role/user hides printing
+      delay alerts even if the user has `printing_edit`, while enabling it on a coordinator
+      delivers them cleanly).
+    - Security-sensitive channels (`material_anomaly`, `accessories_readiness`) also retain
+      their dedicated governance permission check.
     """
+    from .models_auth import can_receive_notification
+
     notifications = list(notifications)
     if profile is None:
         return []
@@ -2140,12 +2362,20 @@ def filter_notifications_by_permission(notifications, profile=None):
         return notifications
     allowed = []
     for notification in notifications:
+        channel_key = resolve_notification_channel(notification)
         permission_key = notification.get('permission_key') or NOTIFICATION_STAGE_PERMISSION.get(
             notification.get('stage'), ''
         )
-        if _profile_has_notification_permission(
-            profile, permission_key, stage=str(notification.get('stage') or '')
-        ):
+        stage = str(notification.get('stage') or '')
+        if channel_key:
+            if not can_receive_notification(profile, channel_key):
+                continue
+            # Extra defense-in-depth for restricted governance screens
+            if channel_key in ('notif_material_anomalies', 'notif_accessory_gate_override'):
+                if not _profile_has_notification_permission(profile, permission_key, stage=stage):
+                    continue
+            allowed.append(notification)
+        elif _profile_has_notification_permission(profile, permission_key, stage=stage):
             allowed.append(notification)
     return allowed
 
@@ -2402,11 +2632,47 @@ def generate_assembly_delivery_notifications():
     return attach_notification_permission_keys(notifications)
 
 
+def backfill_finishing_daily_entry_quantities():
+    """تعبئة تلقائية آمنة وقابلة للتكرار لحقل quantity في سجلات إنتاج التشطيب القديمة التي تحمل 0."""
+    try:
+        from .services_stages import build_model_piece_color_size_matrix, resolve_auto_quantity
+        zero_entries = list(
+            FinishingDailyProductionEntry.objects.filter(quantity=0, is_quantity_manual=False)
+            .select_related('finishing_record', 'finishing_record__model')
+        )
+        if not zero_entries:
+            return 0
+        matrix_cache = {}
+        to_update = []
+        for entry in zero_entries:
+            rec = entry.finishing_record
+            if rec is None or rec.model_id is None:
+                continue
+            cache_key = rec.pk
+            if cache_key not in matrix_cache:
+                matrix_cache[cache_key] = build_model_piece_color_size_matrix(
+                    rec.model,
+                    part_type=rec.part_type or '',
+                    routing_group_id=rec.routing_group_id,
+                    routing_piece_id=rec.routing_piece_id,
+                    batch_pieces_count=int(rec.pieces_count or 0),
+                )
+            qty = resolve_auto_quantity(matrix_cache[cache_key], entry.color_name, entry.size_name)
+            if qty > 0:
+                entry.quantity = qty
+                to_update.append(entry)
+        if to_update:
+            FinishingDailyProductionEntry.objects.bulk_update(to_update, ['quantity'])
+        return len(to_update)
+    except Exception:
+        return 0
+
+
 def generate_finishing_missing_log_notifications():
     """
-    تذكير تسجيل الإنتاج اليومي لقسم التشطيب:
-    يفحص سجلات التشطيب المفتوحة (التي دخلت أمس أو قبله و daily_log_reminder_enabled=True)
-    ولم يُسجل لها أي صف إنتاج لعمال التشطيب عن يوم أمس — باستعلام واحد مجمّع بدون N+1،
+    تذكير تسجيل الإنتاج اليومي لأقسام التشطيب والمكواة والتعبئة والتغليف:
+    يفحص السجلات المفتوحة (التي دخلت أمس أو قبله و daily_log_reminder_enabled=True)
+    ولم يُسجل لها أي صف إنتاج للعمال عن يوم أمس — باستعلامات مجمّعة بدون N+1،
     مع مراعاة يوم الإجازة الأسبوعية في HRAttendanceSettings.
     """
     from django.db.models import Exists, OuterRef
@@ -2455,6 +2721,8 @@ def generate_finishing_missing_log_notifications():
             'title': f"📝 تذكير تسجيل إنتاج التشطيب ({code})",
             'urgency': 'today',
             'stage': 'finishing',
+            'kind': 'daily_production_log',
+            'notification_channel': 'notif_daily_production_log',
             'model_code': code,
             'model_id': m_ext_id,
             'finishing_record_id': r_ext_id,
@@ -2464,6 +2732,58 @@ def generate_finishing_missing_log_notifications():
             'days_diff': 0,
             'message': f"لم يتم تسجيل إنتاج عمال التشطيب ليوم أمس ({y_iso}) للموديل {code} [{label}].",
         })
+
+    # تذكير تسجيل الإنتاج اليومي لسجلات المكواة والتعبئة والتغليف النشطة
+    has_asm_yesterday_log = AssemblyDailyProductionEntry.objects.filter(
+        assembly_record_id=OuterRef('pk'),
+        work_date=yesterday,
+    )
+    missing_asm_qs = (
+        AssemblyStageRecord.objects.filter(
+            stage__in=['ironing', 'packaging'],
+            actual_exit_date__isnull=True,
+            model__is_deleted=False,
+            daily_log_reminder_enabled=True,
+            entry_date__lte=yesterday,
+        )
+        .annotate(_has_yesterday_log=Exists(has_asm_yesterday_log))
+        .filter(_has_yesterday_log=False)
+        .select_related('model')
+    )
+    if is_yesterday_off:
+        missing_asm_qs = missing_asm_qs.filter(entry_date=yesterday)
+
+    for rec in missing_asm_qs:
+        code = rec.model.model_code
+        m_ext_id = rec.model.client_id or str(rec.model_id)
+        r_ext_id = rec.client_id or str(rec.id)
+        is_ironing = rec.stage == 'ironing'
+        dept_label = 'قسم المكواة' if is_ironing else 'قسم التعبئة والتغليف'
+        short_dept = 'المكواة' if is_ironing else 'التعبئة والتغليف'
+        piece_lbl = (
+            (rec.piece_label or rec.get_part_type_display() or rec.part_type or 'قطعة')
+            if is_ironing
+            else 'الموديل بالكامل'
+        )
+        notif_key = f"assembly-missing-log-{r_ext_id}-{y_iso}"
+        notifications.append({
+            'id': notif_key,
+            'notification_key': notif_key,
+            'title': f"📝 تذكير تسجيل إنتاج {short_dept} ({code})",
+            'urgency': 'today',
+            'stage': 'ironing' if is_ironing else 'packaging',
+            'kind': 'daily_production_log',
+            'notification_channel': 'notif_daily_production_log',
+            'model_code': code,
+            'model_id': m_ext_id,
+            'assembly_record_id': r_ext_id,
+            'source_name': dept_label,
+            'target_name': dept_label,
+            'expected_date': y_iso,
+            'days_diff': 0,
+            'message': f"لم يتم تسجيل إنتاج عمال {short_dept} ليوم أمس ({y_iso}) للموديل {code} [{piece_lbl}].",
+        })
+
     return attach_notification_permission_keys(notifications)
 
 

@@ -308,6 +308,7 @@ export interface AppContextType {
     printDispatchId?: string;
     sewingDispatchId?: string;
     finishingRecordId?: string;
+    assemblyStageRecordId?: string;
     deliveryTimeliness: number;
     workQuality: number;
     finishingQuality: number;
@@ -446,7 +447,10 @@ export interface AppContextType {
   canPerformAccessoryCycleCount: () => boolean;
   materialAnomalyOpenCount: number;
   materialAnomalyCriticalCount: number;
+  setLocalMaterialAnomalyCounts: (openCount: number, criticalCount?: number) => void;
   refreshMaterialAnomalySummary: () => Promise<void>;
+  effectiveNotificationPermissions: import('../utils/notificationPermissionsCatalog').NotificationPermissionsMap;
+  canReceiveNotification: (key: import('../utils/notificationPermissionsCatalog').NotificationPermissionKey) => boolean;
   canViewModelCostingProfitability: () => boolean;
 
   // User Navigation & UI Preferences (تفضيلات التنقل والواجهة لكل مستخدم)
@@ -535,6 +539,7 @@ export interface AppContextType {
     custom_model_code?: string;
     target_quantity?: number;
     delivered_quantity?: number;
+    is_general_consumable?: boolean;
     /** ربط تلقائي بجدول إكسسوارات الموديل بعد نجاح الإنشاء في الباك إند. */
     link_model?: {
       modelId: string;
@@ -897,14 +902,28 @@ export interface AppContextType {
     totalCost?: number;
   }) => Promise<boolean>;
   receiveFinishing: (recordId: string, actualExitDate?: string, notes?: string) => Promise<boolean>;
+  skipFinishing: (data: {
+    modelId: string;
+    partType?: GarmentPart | string;
+    pieceLabel?: string;
+    routingGroupId?: number | null;
+    routingPieceId?: number | null;
+    reason?: string;
+  }) => Promise<boolean>;
   patchFinishingRecordLocal: (recordId: string, patch: Partial<FinishingRecord>) => void;
+  patchAssemblyStageRecordLocal: (recordId: string, patch: Partial<AssemblyStageRecord>) => void;
   startAssemblyStage: (data: {
     modelId: string;
     stage: AssemblyStageKey;
     entryDate?: string;
     expectedExitDate?: string;
     vendorName?: string;
-    partType?: GarmentPart;
+    partType?: GarmentPart | string;
+    pieceLabel?: string;
+    piecesCount?: number;
+    routingGroupId?: number | null;
+    routingPieceId?: number | null;
+    dailyLogReminderEnabled?: boolean;
     notes?: string;
     /** سعر المرحلة (يُرسل فقط لمن يملك edit_assembly_prices). */
     costPerPiece?: number;
@@ -917,20 +936,33 @@ export interface AppContextType {
     actualExitDate?: string,
     notes?: string,
     completedPieces?: number
-  ) => void;
+  ) => Promise<boolean>;
   startIroning: (data: {
     modelId: string;
-    partType?: GarmentPart;
+    partType?: GarmentPart | string;
     parts?: GarmentPart[];
     entryDate?: string;
     expectedExitDate?: string;
     vendorName?: string;
     notes?: string;
+    piecesCount?: number;
+    pieceLabel?: string;
+    routingGroupId?: number | null;
+    routingPieceId?: number | null;
+    dailyLogReminderEnabled?: boolean;
     /** سعر المكواة للقطعة (يُرسل فقط لمن يملك edit_assembly_prices). */
     costPerPiece?: number;
     totalCost?: number;
-  }) => void;
-  receiveIroning: (recordId: string, actualExitDate?: string, notes?: string) => void;
+  }) => Promise<boolean>;
+  receiveIroning: (recordId: string, actualExitDate?: string, notes?: string) => Promise<boolean>;
+  skipIroning: (data: {
+    modelId: string;
+    partType?: GarmentPart | string;
+    pieceLabel?: string;
+    routingGroupId?: number | null;
+    routingPieceId?: number | null;
+    reason?: string;
+  }) => Promise<boolean>;
   /** Independent stage of each garment part (falls back to the model status). */
   getPartStages: (modelId: string) => Partial<Record<GarmentPart, PartStage>>;
   /** True when every part of the model reached the packaging stage. */
@@ -994,7 +1026,8 @@ export interface AppContextType {
     newRole?: string,
     roleId?: string,
     newRank?: number,
-    delegatablePermissions?: string[]
+    delegatablePermissions?: string[],
+    customNotificationPermissions?: Partial<Record<import('../utils/notificationPermissionsCatalog').NotificationPermissionKey, boolean>> | null
   ) => void;
   deleteUser: (userId: string, cascade?: boolean) => { success: boolean; message: string };
 

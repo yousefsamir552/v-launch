@@ -133,11 +133,16 @@ class NotificationViewSet(viewsets.ViewSet):
                 pass
 
         viewer_is_sudo = bool(profile and is_sudo_profile(profile))
+        notif_perm_sig = ''
+        if profile is not None:
+            eff_notifs = profile.get_effective_notification_permissions()
+            notif_perm_sig = ''.join('1' if eff_notifs.get(k) else '0' for k in sorted(eff_notifs.keys()))
         notif_etag = build_etag(
-            'notifs-v3',
+            'notifs-v4',
             profile.pk if profile else 0,
             profile.role_id if profile else 0,
             int(viewer_is_sudo),
+            notif_perm_sig,
             get_cache_version('notifications', ttl_seconds=20),
             get_cache_version('state', ttl_seconds=20),
             timezone.localtime().strftime('%Y-%m-%d:%H:%M'),

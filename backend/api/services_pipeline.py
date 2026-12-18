@@ -521,10 +521,14 @@ def ensure_part_stages(model):
 
     # Finishing records: open → finishing, received → ironing.
     for rec in FinishingRecord.objects.filter(model=model):
+        if rec.routing_group_id or rec.routing_piece_id or str(rec.part_type or '').startswith(('grp-', 'pc-')):
+            continue
         imply(rec.part_type, 'ironing' if rec.actual_exit_date else 'finishing')
 
     # Per-part ironing records: open → ironing, completed → packaging.
     for rec in AssemblyStageRecord.objects.filter(model=model, stage='ironing').exclude(part_type=''):
+        if rec.routing_group_id or rec.routing_piece_id or str(rec.part_type or '').startswith(('grp-', 'pc-')):
+            continue
         imply(rec.part_type, 'packaging' if rec.actual_exit_date else 'ironing')
 
     # Model-level packaging / dest records promote every part.

@@ -1146,7 +1146,7 @@ class FinishingRecord(models.Model):
 class FinishingDailyProductionEntry(models.Model):
     """
     صف تسجيل إنتاج يومي لعامل واحد داخل قسم التشطيب في يوم محدد.
-    بتصميم المصنع الصريح: لا يوجد حقل كمية — كل عامل يُتم دفعة اللون × المقاس كاملة.
+    يُحسب «العدد» تلقائياً من مصفوفة (اللون × المقاس) مع إمكانية التعديل اليدوي.
     """
     finishing_record = models.ForeignKey(
         FinishingRecord,
@@ -1166,6 +1166,8 @@ class FinishingDailyProductionEntry(models.Model):
     worker_name = models.CharField(max_length=150, verbose_name="اسم العامل")
     color_name = models.CharField(max_length=120, blank=True, default='', verbose_name="اللون")
     size_name = models.CharField(max_length=60, blank=True, default='', verbose_name="المقاس")
+    quantity = models.PositiveIntegerField(default=0, verbose_name="العدد")
+    is_quantity_manual = models.BooleanField(default=False, verbose_name="تم تعديل العدد يدوياً")
     stage_task = models.CharField(max_length=160, blank=True, default='', verbose_name="المرحلة")
     notes = models.TextField(blank=True, default='', verbose_name="ملاحظات")
     sort_order = models.PositiveIntegerField(default=0, verbose_name="الترتيب")
@@ -1185,21 +1187,43 @@ class FinishingDailyProductionEntry(models.Model):
         return f"{self.finishing_record} | {self.work_date} - {self.worker_name}"
 
 
-
 class AssemblyStageRecord(models.Model):
     """
-    مراحل الأسمبلي والتعبئة على مستوى الموديل بالكامل:
-    المكواة (ironing) → التعبئة والتغليف (packaging) → الدَست (dest).
-    كل مرحلة لها تاريخ دخول وتاريخ خروج متوقع وتاريخ خروج فعلي + ملاحظات.
+    مراحل الأسمبلي والتعبئة:
+    المكواة (ironing — لكل قطعة أو مجموعة خط سير) → التعبئة والتغليف (packaging — للموديل المجمّع) → الدَست (dest).
+    كل مرحلة لها تاريخ دخول وتاريخ خروج متوقع وتاريخ خروج فعلي + ملاحظات + سجل إنتاج يومي للعمال.
     """
     client_id = models.CharField(max_length=100, blank=True, null=True, db_index=True, verbose_name="المعرف")
     model = models.ForeignKey(
         ModelItem, on_delete=models.CASCADE, related_name='assembly_stage_records', verbose_name="الموديل"
     )
     stage = models.CharField(max_length=20, choices=ASSEMBLY_STAGE_CHOICES, verbose_name="المرحلة")
-    # For the ironing stage the record is per garment part (shirt / pants / jacket).
+    # For the ironing stage the record is per garment part / routing group / routing piece.
     # Packaging and dest stay model-level, so part_type is left as ''.
-    part_type = models.CharField(max_length=20, blank=True, default='', verbose_name="نوع القطعة (للمكواة)")
+    part_type = models.CharField(max_length=100, blank=True, default='', verbose_name="نوع القطعة")
+    piece_label = models.CharField(max_length=100, blank=True, default='', verbose_name="اسم القطعة")
+    routing_group = models.ForeignKey(
+        ModelRoutingGroup,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='assembly_stage_records',
+        verbose_name="مجموعة خط السير",
+    )
+    routing_piece = models.ForeignKey(
+        ModelRoutingPiece,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='assembly_stage_records',
+        verbose_name="قطعة خط السير المنفردة",
+    )
+    pieces_count = models.PositiveIntegerField(
+        default=0, verbose_name="عدد القطع المسلمة للمرحلة"
+    )
+    daily_log_reminder_enabled = models.BooleanField(
+        default=True, verbose_name="تفعيل تذكير تسجيل الإنتاج اليومي"
+    )
     vendor_name = models.CharField(max_length=150, blank=True, default='', verbose_name="الجهة / الورشة")
     # الربط الاختياري بسجل الورشة المسجل (يُبقى الاسم النصي أعلاه كما هو للتوافقية).
     workshop = models.ForeignKey(Workshop, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="الورشة المسجلة")
@@ -1238,11 +1262,15 @@ class AssemblyStageRecord(models.Model):
         ordering = ['-created_at', '-id']
         unique_together = ('model', 'stage', 'part_type')
 
+    def get_part_type_display(self):
+        return dict(PART_TYPE_CHOICES).get(self.part_type, self.part_type or '')
+
     @property
     def stage_label(self) -> str:
         label = ASSEMBLY_STAGE_LABELS.get(self.stage, self.stage)
-        if self.stage == 'ironing' and self.part_type:
-            return f"{label} - {dict(PART_TYPE_CHOICES).get(self.part_type, self.part_type)}"
+        if self.stage == 'ironing' and (self.piece_label or self.part_type):
+            part_disp = self.piece_label or dict(PART_TYPE_CHOICES).get(self.part_type, self.part_type)
+            return f"{label} - {part_disp}"
         return label
 
     @property
@@ -1258,6 +1286,8 @@ class AssemblyStageRecord(models.Model):
     def save(self, *args, **kwargs):
         if not self.client_id:
             self.client_id = generate_client_id('asm-stage')
+        if self.stage == 'ironing' and not self.piece_label and self.part_type:
+            self.piece_label = dict(PART_TYPE_CHOICES).get(self.part_type, self.part_type or '')[:100]
         if self.stage == 'dest' and self.completed_pieces is not None:
             self.shortage_pieces = max(0, int(self.expected_pieces or 0) - int(self.completed_pieces))
         elif self.stage != 'dest':
@@ -1266,6 +1296,50 @@ class AssemblyStageRecord(models.Model):
 
     def __str__(self):
         return f"{self.stage_label} - {self.model.model_code}"
+
+
+class AssemblyDailyProductionEntry(models.Model):
+    """
+    صف تسجيل إنتاج يومي لعامل واحد داخل قسم المكواة أو التعبئة والتغليف في يوم محدد.
+    يُحسب «العدد» تلقائياً من مصفوفة (اللون × المقاس) مع إمكانية التعديل اليدوي.
+    """
+    assembly_record = models.ForeignKey(
+        AssemblyStageRecord,
+        on_delete=models.CASCADE,
+        related_name='daily_production_entries',
+        verbose_name="سجل المرحلة",
+    )
+    work_date = models.DateField(db_index=True, verbose_name="تاريخ اليوم")
+    employee = models.ForeignKey(
+        'HREmployee',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='assembly_daily_entries',
+        verbose_name="الموظف",
+    )
+    worker_name = models.CharField(max_length=150, verbose_name="اسم العامل")
+    color_name = models.CharField(max_length=120, blank=True, default='', verbose_name="اللون")
+    size_name = models.CharField(max_length=60, blank=True, default='', verbose_name="المقاس")
+    quantity = models.PositiveIntegerField(default=0, verbose_name="العدد")
+    is_quantity_manual = models.BooleanField(default=False, verbose_name="تم تعديل العدد يدوياً")
+    stage_task = models.CharField(max_length=160, blank=True, default='', verbose_name="المرحلة")
+    notes = models.TextField(blank=True, default='', verbose_name="ملاحظات")
+    sort_order = models.PositiveIntegerField(default=0, verbose_name="الترتيب")
+    updated_by = models.CharField(max_length=150, blank=True, default='', verbose_name="آخر تعديل بواسطة")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['work_date', 'sort_order', 'id']
+        indexes = [
+            models.Index(fields=['assembly_record', 'work_date'], name='asm_daily_rec_date_idx'),
+        ]
+        verbose_name = "سجل إنتاج يومي للمكواة والتغليف"
+        verbose_name_plural = "سجلات الإنتاج اليومي للمكواة والتغليف"
+
+    def __str__(self):
+        return f"{self.assembly_record} | {self.work_date} - {self.worker_name}"
 
 
 class DozenProductionRun(models.Model):
@@ -1438,6 +1512,8 @@ WORKSHOP_EVALUATION_STAGE_CHOICES = [
     ('printing', 'مطابع وتطريز'),
     ('sewing', 'مكن وخياطة'),
     ('finishing', 'تشطيب'),
+    ('ironing', 'مكواة'),
+    ('packing', 'تعبئة وتغليف'),
 ]
 WORKSHOP_EVALUATION_STAGE_KEYS = [key for key, _label in WORKSHOP_EVALUATION_STAGE_CHOICES]
 WORKSHOP_EVALUATION_STAGE_LABELS = dict(WORKSHOP_EVALUATION_STAGE_CHOICES)
@@ -1445,7 +1521,7 @@ WORKSHOP_EVALUATION_STAGE_LABELS = dict(WORKSHOP_EVALUATION_STAGE_CHOICES)
 # معايير التقييم المخصصة لكل نوع جهة:
 # - المطابع والتطريز: 4 معايير (بدون «جودة التشطيب» نهائياً!)
 # - ورش المكن والخياطة: 4 معايير مخصصة للخياطة والأوفر والمقاسات
-# - ورش التشطيب: 3 معايير
+# - ورش التشطيب / المكواة / التعبئة والتغليف: 3 معايير
 WORKSHOP_EVALUATION_CRITERIA = {
     'printing': [
         ('print_quality', 'جودة الطباعة / التطريز'),
@@ -1464,11 +1540,22 @@ WORKSHOP_EVALUATION_CRITERIA = {
         ('work_quality', 'نظافة ودقة الشغل'),
         ('delivery_timeliness', 'الالتزام بموعد التسليم'),
     ],
+    'ironing': [
+        ('work_quality', 'جودة الكي والفرد'),
+        ('finishing_quality', 'نظافة القطعة وسلامة القماش'),
+        ('delivery_timeliness', 'الالتزام بموعد التسليم'),
+    ],
+    'packing': [
+        ('work_quality', 'جودة التطبيق والتعبئة'),
+        ('finishing_quality', 'دقة الكروت والليبل والتغليف'),
+        ('delivery_timeliness', 'الالتزام بموعد التسليم'),
+    ],
 }
 
 
 def get_workshop_criteria_defs(stage: str):
-    return WORKSHOP_EVALUATION_CRITERIA.get(stage or 'sewing', WORKSHOP_EVALUATION_CRITERIA['sewing'])
+    norm = 'packing' if stage == 'packaging' else (stage or 'sewing')
+    return WORKSHOP_EVALUATION_CRITERIA.get(norm, WORKSHOP_EVALUATION_CRITERIA['sewing'])
 
 
 class WorkshopEvaluation(models.Model):
@@ -1500,6 +1587,10 @@ class WorkshopEvaluation(models.Model):
     finishing_record = models.ForeignKey(
         FinishingRecord, on_delete=models.SET_NULL, null=True, blank=True,
         related_name='evaluations', verbose_name="سجل التشطيب"
+    )
+    assembly_stage_record = models.ForeignKey(
+        AssemblyStageRecord, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='evaluations', verbose_name="سجل مرحلة الأسمبلي"
     )
     delivery_timeliness = models.PositiveSmallIntegerField(default=5, verbose_name="ميعاد التسليم")
     work_quality = models.PositiveSmallIntegerField(default=5, verbose_name="جودة الشغل")
@@ -1566,6 +1657,8 @@ class WorkshopEvaluation(models.Model):
         )
 
     def save(self, *args, **kwargs):
+        if self.stage == 'packaging':
+            self.stage = 'packing'
         if not self.client_id:
             self.client_id = generate_client_id('weval')
         self.delivery_timeliness = max(1, min(5, int(self.delivery_timeliness or 5)))

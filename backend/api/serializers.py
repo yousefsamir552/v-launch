@@ -14,7 +14,8 @@ from .models import (
     ModelRoutingGroup, ModelRoutingPiece, ModelRoutingStep,
     CuttingRecord, CuttingSpreadLayer, CuttingFabricDisposition, CUTTING_DISPOSITION_TYPE_LABELS, QCRecord, PrintDispatch,
     SewingDispatch, AppNotification, InternalMessage, AuditLog, ModelStageRollbackLog,
-    PackagingRequirement, ModelSecondaryRequirement, FinishingRecord, FinishingDailyProductionEntry, AssemblyStageRecord,
+    PackagingRequirement, ModelSecondaryRequirement, FinishingRecord, FinishingDailyProductionEntry,
+    AssemblyStageRecord, AssemblyDailyProductionEntry,
     DozenProductionRun, DozenProductionLog, FinishedGoodsStock,
     Customer, Invoice, InvoiceItem,
     CustomerPayment, SalesReturnInvoice, SalesReturnItem,
@@ -269,6 +270,7 @@ class RoleSerializer(serializers.ModelSerializer):
             'name': instance.name,
             'description': instance.description or '',
             'permissions': instance.get_permissions_dict(),
+            'notification_permissions': instance.get_notification_permissions_dict(),
             'delegatable_permissions': list(instance.delegatable_permissions or []),
             'users_count': self.get_users_count(instance),
             'created_at': instance.created_at.isoformat() if instance.created_at else '',
@@ -306,6 +308,12 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'role_id': role_ext_id,
             'is_sudo': bool(instance.is_sudo or instance.username.lower() == 'sudo'),
             'permissions': instance.custom_permissions or {},
+            'custom_notification_permissions': (
+                instance.custom_notification_permissions
+                if isinstance(instance.custom_notification_permissions, dict)
+                else None
+            ),
+            'effective_notification_permissions': instance.get_effective_notification_permissions(),
             'delegatable_permissions': list(instance.delegatable_permissions or []),
             'created_by': None if creator_is_sudo else (get_ext_id(creator) if creator else None),
             'created_by_name': '' if creator_is_sudo else (instance.created_by_name or ''),
@@ -545,6 +553,7 @@ class AccessorySerializer(serializers.ModelSerializer):
             'target_quantity': round(float(instance.target_quantity or 0), 3),
             'delivered_quantity': round(float(instance.delivered_quantity or 0), 3),
             'withdrawn_for_model': bool(instance.withdrawn_for_model),
+            'is_general_consumable': bool(getattr(instance, 'is_general_consumable', False)),
             'deficit_quantity': round(float(instance.deficit_quantity or 0), 3),
             'notes': instance.notes or '',
         }
@@ -1476,6 +1485,112 @@ class FinishingRecordSerializer(serializers.ModelSerializer):
         }
 
 
+def _resolve_assembly_previous_workshop_name(
+    instance,
+    *,
+    finishings_by_model=None,
+    ironings_by_model=None,
+    dispatches_by_model=None,
+) -> str:
+    """
+    يحدد اسم الجهة/الورشة السابقة لسجل مرحلة أسمبلي:
+    - للمكواة (ironing): جهة التشطيب للقطعة/المجموعة -> وإلا ورشة المكن / الخياطة.
+    - للتعبئة والتغليف (packaging): جهة المكواة -> وإلا جهة التشطيب -> وإلا ورشة المكن / الخياطة.
+    """
+    model = instance.model
+
+    def _norm_part(val: str) -> str:
+        s = str(val or '').strip().lower()
+        if not s:
+            return ''
+        if s in ('shirt', 'tshirt', 't-shirt', 'tee') or 'تيشرت' in s or 'تيشيرت' in s or 'قميص' in s:
+            return 'shirt'
+        if s in ('pants', 'pant', 'trousers') or 'بنطلون' in s or 'بنطال' in s or 'شورت' in s:
+            return 'pants'
+        if s == 'jacket' or 'جاكيت' in s or 'سويت' in s:
+            return 'jacket'
+        if s == 'single' or 'قطعة واحدة' in s or 'كامل' in s:
+            return 'single'
+        return s
+
+    def _unique_vendors(rows) -> str:
+        seen = set()
+        out = []
+        for r in rows:
+            name = str(getattr(r, 'vendor_name', '') or '').strip()
+            if not name:
+                continue
+            key = name.lower()
+            if key not in seen:
+                seen.add(key)
+                out.append(name)
+        return ' / '.join(out)
+
+    def _match_scoped(rows):
+        if not rows:
+            return []
+        if getattr(instance, 'routing_group_id', None):
+            scoped = [r for r in rows if getattr(r, 'routing_group_id', None) == instance.routing_group_id]
+            if scoped:
+                return scoped
+        if getattr(instance, 'routing_piece_id', None):
+            scoped = [r for r in rows if getattr(r, 'routing_piece_id', None) == instance.routing_piece_id]
+            if scoped:
+                return scoped
+        if instance.part_type:
+            pt_lower = str(instance.part_type).strip().lower()
+            scoped = [r for r in rows if str(getattr(r, 'part_type', '') or '').strip().lower() == pt_lower]
+            if scoped:
+                return scoped
+            norm_inst = _norm_part(instance.part_type or instance.piece_label)
+            if norm_inst:
+                scoped = [
+                    r for r in rows
+                    if _norm_part(getattr(r, 'part_type', '') or getattr(r, 'piece_label', '')) == norm_inst
+                ]
+                if scoped:
+                    return scoped
+        return rows
+
+    if finishings_by_model is not None:
+        fin_rows = list(finishings_by_model.get(instance.model_id, ()))
+    else:
+        fin_rows = list(FinishingRecord.objects.filter(model_id=instance.model_id).order_by('id'))
+
+    if instance.stage == 'packaging':
+        if ironings_by_model is not None:
+            iron_rows = list(ironings_by_model.get(instance.model_id, ()))
+        else:
+            iron_rows = list(
+                AssemblyStageRecord.objects.filter(model_id=instance.model_id, stage='ironing').order_by('id')
+            )
+        iron_names = _unique_vendors(iron_rows)
+        if iron_names:
+            return iron_names
+        fin_names = _unique_vendors(fin_rows)
+        if fin_names:
+            return fin_names
+    elif instance.stage == 'ironing':
+        fin_names = _unique_vendors(_match_scoped(fin_rows))
+        if fin_names:
+            return fin_names
+
+    return _resolve_finishing_sewing_workshop_name(instance, dispatches_by_model=dispatches_by_model)
+
+
+def _fallback_assembly_pieces_count(instance) -> int:
+    stored = int(getattr(instance, 'pieces_count', 0) or 0)
+    if stored > 0:
+        return stored
+    if instance.stage == 'ironing' and instance.part_type:
+        from .services_stages import _model_part_pieces
+        return int(_model_part_pieces(instance.model, instance.part_type) or 0)
+    if instance.stage == 'packaging':
+        from .services_stages import _model_sets_count
+        return int(_model_sets_count(instance.model) or 0)
+    return int(getattr(instance, 'expected_pieces', 0) or 0)
+
+
 class AssemblyStageRecordSerializer(serializers.ModelSerializer):
     class Meta:
         model = AssemblyStageRecord
@@ -1483,6 +1598,33 @@ class AssemblyStageRecordSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         can_view_prices = viewer_can_view(self.context, 'view_assembly_prices')
+        ctx = self.context if isinstance(self.context, dict) else {}
+        log_counts_map = ctx.get('assembly_log_counts')
+        if isinstance(log_counts_map, dict):
+            days_cnt, entries_cnt = log_counts_map.get(instance.pk, (0, 0))
+        elif hasattr(instance, '_logged_days_count') and hasattr(instance, '_total_logged_entries'):
+            days_cnt = int(getattr(instance, '_logged_days_count') or 0)
+            entries_cnt = int(getattr(instance, '_total_logged_entries') or 0)
+        else:
+            from django.db.models import Count as _Count
+            agg = AssemblyDailyProductionEntry.objects.filter(assembly_record_id=instance.pk).aggregate(
+                days=_Count('work_date', distinct=True),
+                entries=_Count('id'),
+            )
+            days_cnt = int(agg.get('days') or 0)
+            entries_cnt = int(agg.get('entries') or 0)
+
+        prev_workshop_name = _resolve_assembly_previous_workshop_name(
+            instance,
+            finishings_by_model=ctx.get('routing_finishings_by_model'),
+            ironings_by_model=ctx.get('routing_ironings_by_model'),
+            dispatches_by_model=ctx.get('routing_sewings_by_model'),
+        )
+        part_label_resolved = (
+            instance.piece_label
+            or (dict(PART_TYPE_CHOICES).get(instance.part_type, instance.part_type) if instance.part_type else '')
+        )
+
         return {
             'id': get_ext_id(instance),
             'model_id': get_ext_id(instance.model),
@@ -1490,7 +1632,15 @@ class AssemblyStageRecordSerializer(serializers.ModelSerializer):
             'stage': instance.stage,
             'stage_label': instance.stage_label,
             'part_type': instance.part_type or '',
-            'part_label': dict(PART_TYPE_CHOICES).get(instance.part_type, '') if instance.part_type else '',
+            'piece_label': part_label_resolved,
+            'part_label': part_label_resolved,
+            'routing_group_id': instance.routing_group_id,
+            'routing_piece_id': instance.routing_piece_id,
+            'pieces_count': _fallback_assembly_pieces_count(instance),
+            'daily_log_reminder_enabled': bool(instance.daily_log_reminder_enabled),
+            'logged_days_count': int(days_cnt),
+            'total_logged_entries': int(entries_cnt),
+            'previous_workshop_name': prev_workshop_name,
             'vendor_name': instance.vendor_name or '',
             'workshop_id': workshop_ext_id(instance),
             'entry_date': to_date_str(instance.entry_date) or None,
@@ -1542,6 +1692,7 @@ class WorkshopEvaluationSerializer(serializers.ModelSerializer):
             'print_dispatch_id': get_ext_id(instance.print_dispatch) if instance.print_dispatch_id else '',
             'sewing_dispatch_id': get_ext_id(instance.sewing_dispatch) if instance.sewing_dispatch_id else '',
             'finishing_record_id': get_ext_id(instance.finishing_record) if instance.finishing_record_id else '',
+            'assembly_stage_record_id': get_ext_id(instance.assembly_stage_record) if getattr(instance, 'assembly_stage_record_id', None) else '',
             'delivery_timeliness': int(instance.delivery_timeliness or 5),
             'work_quality': int(instance.work_quality or 5),
             'finishing_quality': int(instance.finishing_quality or 5),

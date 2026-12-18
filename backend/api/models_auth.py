@@ -123,6 +123,162 @@ FABRIC_CYCLE_COUNT_PERM_KEY = 'fabric_cycle_count'
 # صلاحية إجراء واعتماد الجرد الفعلي لمخزن الإكسسوارات (Accessory Cycle Count).
 ACCESSORY_CYCLE_COUNT_PERM_KEY = 'accessory_cycle_count'
 
+# ---------------------------------------------------------------------------
+# Granular Notification Subscriptions Catalog (14 keys in 4 Arabic categories)
+# IMPORTANT: Strictly separate from the 87 / 87 RolePermissions security matrix!
+# ---------------------------------------------------------------------------
+NOTIFICATION_PERMISSION_CATEGORIES = (
+    {
+        'id': 'workshop_delays',
+        'title': 'متابعة المواعيد والتأخيرات الخارجية',
+        'items': (
+            ('notif_delay_printing', 'مواعيد استلام وتأخيرات المطابع والتطريز (اليوم / غداً / متأخر)'),
+            ('notif_delay_sewing', 'مواعيد استلام وتأخيرات ورش المكن والخياطة'),
+            ('notif_delay_finishing', 'مواعيد استلام وتأخيرات ورش التشطيب'),
+            ('notif_delay_ironing', 'مواعيد استلام وتأخيرات المكواة'),
+            ('notif_delay_packaging', 'مواعيد استلام وتأخيرات التعبئة والتغليف والدَست'),
+        ),
+    },
+    {
+        'id': 'warehouse_stock',
+        'title': 'تنبيهات المخازن ونقص الخامات',
+        'items': (
+            ('notif_stock_fabric', 'تنبيهات نقص أرصدة القماش وحد الأمان'),
+            ('notif_stock_accessories', 'تنبيهات نقص الإكسسوارات وطلبات الشراء'),
+            ('notif_stock_packaging', 'تنبيهات نقص خامات التعبئة والتغليف (أكياس / كرتون / شماعات)'),
+        ),
+    },
+    {
+        'id': 'daily_operations',
+        'title': 'تنبيهات التشغيل اليومي والجاهزية',
+        'items': (
+            ('notif_daily_production_log', 'تذكير نسيان تسجيل إنتاج العمال اليومي (التشطيب / المكواة / التغليف)'),
+            ('notif_stage_readiness', 'تنبيهات جاهزية الموديلات للمرحلة التالية وأذونات صرف الإكسسوارات'),
+            ('notif_secondary_requirements', 'تنبيهات المتطلبات الثانوية للموديل (التصوير / الباركود / الكروت)'),
+        ),
+    },
+    {
+        'id': 'governance_tasks',
+        'title': 'الرقابة الإدارية والمهام',
+        'items': (
+            ('notif_material_anomalies', 'تنبيهات رقابة الخامات والانحرافات وتعديلات المخزن'),
+            ('notif_accessory_gate_override', 'تنبيهات تجاوز بوابة جاهزية الإكسسوارات قبل دخول المكن'),
+            ('notif_delegated_tasks', 'إشعارات المهام الموكلة والمتابعة'),
+        ),
+    },
+)
+
+ALL_NOTIFICATION_PERMISSION_KEYS = tuple(
+    key
+    for category in NOTIFICATION_PERMISSION_CATEGORIES
+    for key, _label in category['items']
+)
+NOTIFICATION_PERMISSION_KEY_SET = frozenset(ALL_NOTIFICATION_PERMISSION_KEYS)
+
+
+def normalize_notification_permissions(raw) -> dict:
+    """Normalizes a notification_permissions dict to the exact 14 canonical boolean keys (omitted -> False)."""
+    src = raw if isinstance(raw, dict) else {}
+    return {key: bool(src.get(key, False)) for key in ALL_NOTIFICATION_PERMISSION_KEYS}
+
+
+def derive_default_notifications_from_role_perms(perms_dict) -> dict:
+    """
+    Derives sensible default notification subscriptions from a role's (or user's)
+    existing section/governance permissions dictionary (used for one-time backfill and UI auto-sync).
+    """
+    p = perms_dict if isinstance(perms_dict, dict) else {}
+
+    def _has(*keys) -> bool:
+        for k in keys:
+            val = p.get(k)
+            if isinstance(val, str):
+                if val in ('view', 'edit', 'true', 'True'):
+                    return True
+            elif bool(val):
+                return True
+        return False
+
+    has_printing = _has('printing_view', 'printing_edit', 'printing', 'can_printing')
+    has_sewing = _has('sewing_view', 'sewing_edit', 'sewing', 'can_sewing')
+    has_assembly = _has(
+        'assembly_packaging_view',
+        'assembly_packaging_edit',
+        'assembly_packaging',
+        'can_assembly_packaging',
+    )
+    has_dozens = _has('dozens_packing')
+    has_fabric = _has('fabric_warehouse_view', 'fabric_warehouse_edit', 'fabric_warehouse', 'can_fabric_warehouse')
+    has_accessories = _has(
+        'accessories_warehouse_view',
+        'accessories_warehouse_edit',
+        'accessories_warehouse',
+        'can_accessories_warehouse',
+        'purchase_requests_view',
+        'purchase_requests_edit',
+        'purchase_requests',
+        'can_purchase_requests',
+    )
+    has_readiness = _has(
+        'accessories_warehouse_view',
+        'accessories_warehouse_edit',
+        'accessories_warehouse',
+        'can_accessories_warehouse',
+        *READINESS_PERM_KEYS,
+    )
+    has_secondary = _has(
+        MODEL_SECONDARY_REQUIREMENTS_PERM_KEY,
+        'model_secondary_requirements_view',
+        'model_secondary_requirements_edit',
+    )
+    has_manage = _has('manage_permissions')
+    has_anomalies = has_manage or _has(
+        MATERIAL_ANOMALY_ALERTS_PERM_KEY,
+        MATERIAL_ANOMALY_RESOLVE_PERM_KEY,
+    )
+    has_gate = has_manage or _has(CONFIRM_ACCESSORIES_READY_PERM_KEY)
+    has_tasks = has_manage or _has(*TASKS_PERM_KEYS)
+
+    return {
+        'notif_delay_printing': has_printing,
+        'notif_delay_sewing': has_sewing,
+        'notif_delay_finishing': has_assembly,
+        'notif_delay_ironing': has_assembly,
+        'notif_delay_packaging': has_assembly or has_dozens,
+        'notif_stock_fabric': has_fabric,
+        'notif_stock_accessories': has_accessories,
+        'notif_stock_packaging': has_assembly,
+        'notif_daily_production_log': has_assembly,
+        'notif_stage_readiness': has_readiness,
+        'notif_secondary_requirements': has_secondary,
+        'notif_material_anomalies': has_anomalies,
+        'notif_accessory_gate_override': has_gate,
+        'notif_delegated_tasks': has_tasks,
+    }
+
+
+def can_receive_notification(profile, notif_key: str) -> bool:
+    """
+    Checks whether a UserProfile is subscribed to a specific notification channel key.
+    - Sudo always receives all notification channels (while still respecting personal mute/snooze).
+    - Unknown/empty keys fail closed (False).
+    """
+    if profile is None:
+        return False
+    if hasattr(profile, 'user_profile'):
+        profile = getattr(profile, 'user_profile', None)
+        if profile is None:
+            return False
+    if getattr(profile, 'is_sudo', False) or str(getattr(profile, 'username', '') or '').lower() == 'sudo':
+        return True
+    key = str(notif_key or '').strip()
+    if not key or key not in NOTIFICATION_PERMISSION_KEY_SET:
+        return False
+    getter = getattr(profile, 'get_effective_notification_permissions', None)
+    if callable(getter):
+        return bool(getter().get(key, False))
+    return False
+
 # القيم الافتراضية لتفضيلات الواجهة والتنقل المحفوظة على حساب كل مستخدم.
 DEFAULT_UI_PREFERENCES = {
     'nav_mode': 'sidebar',            # 'sidebar' | 'cards'
@@ -466,6 +622,7 @@ class Role(models.Model):
     name = models.CharField(max_length=100, unique=True, verbose_name="اسم الدور")
     description = models.TextField(blank=True, null=True, verbose_name="الوصف")
     permissions_json = models.JSONField(default=dict, blank=True, verbose_name="صلاحيات العرض والتعديل التفصيلية")
+    notification_permissions = models.JSONField(default=dict, blank=True, verbose_name="صلاحيات الإشعارات")
     # الصلاحيات التي يحق لحاملي هذا الدور تفويضها/منحها للغير (فارغة = كل الصلاحيات شخصية فقط).
     delegatable_permissions = models.JSONField(
         default=list,
@@ -635,6 +792,17 @@ class Role(models.Model):
             base['tasks_automated'] = True
         return normalize_financial_permissions(normalize_assembly_permissions(base))
 
+    def get_notification_permissions_dict(self) -> dict:
+        """
+        Returns the resolved 14-key notification subscription map for this Role.
+        If `notification_permissions` has explicit keys saved, uses them (omitted keys -> False);
+        if empty (`{}` or `None`, e.g. legacy/uninitialized role), derives defaults from role permissions.
+        """
+        raw = self.notification_permissions
+        if isinstance(raw, dict) and any(k in NOTIFICATION_PERMISSION_KEY_SET for k in raw):
+            return normalize_notification_permissions(raw)
+        return derive_default_notifications_from_role_perms(self.get_permissions_dict())
+
     def sync_booleans_from_permissions(self, perms: dict):
         if not isinstance(perms, dict):
             return
@@ -702,6 +870,11 @@ class UserProfile(models.Model):
     )
     is_active = models.BooleanField(default=True, verbose_name="نشط")
     custom_permissions = models.JSONField(default=dict, blank=True, verbose_name="تخصيص صلاحيات إضافية")
+    custom_notification_permissions = models.JSONField(
+        null=True,
+        blank=True,
+        verbose_name="تخصيص الإشعارات للموظف",
+    )
     # الصلاحيات التي يحق لهذا المستخدم منحها/توريثها لغيره (فارغة = كل صلاحياته شخصية فقط).
     delegatable_permissions = models.JSONField(
         default=list,
@@ -827,6 +1000,36 @@ class UserProfile(models.Model):
 
     def is_sudo_account(self) -> bool:
         return bool(self.is_sudo or (self.username or '').lower() == 'sudo')
+
+    def get_effective_notification_permissions(self) -> dict:
+        """
+        Resolves the effective 14-key notification subscriptions for this user:
+        - Sudo: all 14 channels True.
+        - Base: from `role.get_notification_permissions_dict()`, or derived from
+          `custom_permissions` when no role is assigned (or merged with any extra custom_permissions
+          when role has no explicit notification_permissions yet).
+        - Overrides: any explicit boolean key in `custom_notification_permissions` overrides the base.
+        """
+        if self.is_sudo_account():
+            return {key: True for key in ALL_NOTIFICATION_PERMISSION_KEYS}
+        if self.role is not None:
+            raw_role_notifs = getattr(self.role, 'notification_permissions', None)
+            if isinstance(raw_role_notifs, dict) and any(k in NOTIFICATION_PERMISSION_KEY_SET for k in raw_role_notifs):
+                base = normalize_notification_permissions(raw_role_notifs)
+            else:
+                # Legacy uninitialized role: combine role perms + custom_permissions for zero disruption.
+                merged_perms = self.role.get_permissions_dict()
+                if isinstance(self.custom_permissions, dict) and self.custom_permissions:
+                    merged_perms.update(self.custom_permissions)
+                base = derive_default_notifications_from_role_perms(merged_perms)
+        else:
+            base = derive_default_notifications_from_role_perms(self.custom_permissions or {})
+
+        if isinstance(self.custom_notification_permissions, dict):
+            for key, val in self.custom_notification_permissions.items():
+                if key in NOTIFICATION_PERMISSION_KEY_SET and val is not None:
+                    base[key] = bool(val)
+        return base
 
     def get_effective_delegatable_permissions(self):
         """الصلاحيات التي يحق لهذا المستخدم منحها/توريثها للغير.

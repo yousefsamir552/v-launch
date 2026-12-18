@@ -13,7 +13,8 @@ from .models import (
     CuttingRecord, QCRecord, PrintDispatch,
     SewingDispatch, AppNotification, InternalMessage, AuditLog,
     COMPOSITION_TO_PARTS, DEFAULT_GARMENT_COMPOSITION,
-    PackagingRequirement, ModelSecondaryRequirement, FinishingRecord, FinishingDailyProductionEntry, AssemblyStageRecord,
+    PackagingRequirement, ModelSecondaryRequirement, FinishingRecord, FinishingDailyProductionEntry,
+    AssemblyStageRecord, AssemblyDailyProductionEntry,
     PackagingMaterialRule, PackagingMaterialSizeRule, PackagingMaterialTransaction,
     PACKAGING_MATERIAL_LABELS, PACKAGING_MATERIAL_EMOJI,
     PACKAGING_STEP_ORDER, PACKAGING_STEP_LABELS, ASSEMBLY_STAGE_LABELS,
@@ -1420,79 +1421,204 @@ ASSEMBLY_STAGE_NEXT_STATUS = {
 def start_ironing_service(model, part_type=None, parts=None, entry_date=None,
                           expected_exit_date=None, notes=None, vendor_name=None,
                           user_name='مسؤول المكواة', cost_per_piece=0.0, total_cost=None,
-                          workshop=None):
-    """Starts (or updates) the ironing stage for one or more garment parts.
+                          workshop=None, pieces_count=None, routing_group_id=None,
+                          routing_piece_id=None, piece_label=None,
+                          daily_log_reminder_enabled=None):
+    """Starts (or updates) the ironing stage for one or more garment parts or dynamic routing unit.
 
-    Ironing is tracked per part: each part gets its own AssemblyStageRecord with
-    ``stage='ironing'`` and its own ``part_stages`` entry.
+    Ironing is tracked per part / routing unit: each unit gets its own AssemblyStageRecord with
+    ``stage='ironing'`` and never alters sibling parts.
     """
     if not model:
         raise ValueError('الموديل غير موجود')
 
     clean_notes = (notes or '').strip()
     clean_vendor = (vendor_name or '').strip()
+    clean_piece_label = (piece_label or '').strip()[:100]
     entry = _parse_date_value(entry_date) or date.today()
     expected = _parse_date_value(expected_exit_date)
     now_str = timezone.now().strftime('%Y-%m-%d %H:%M')
     unit_cost, total_iron_cost = resolve_cost_values(cost_per_piece, total_cost)
+
+    explicit_pieces = None
+    if pieces_count not in (None, ''):
+        if isinstance(pieces_count, bool):
+            raise ValueError('عدد القطع المسلمة للمكواة غير صالح')
+        try:
+            explicit_pieces = int(float(pieces_count))
+        except (TypeError, ValueError):
+            raise ValueError('عدد القطع المسلمة للمكواة يجب أن يكون رقماً صحيحاً غير سالب')
+        if explicit_pieces < 0:
+            raise ValueError('عدد القطع المسلمة للمكواة لا يمكن أن يكون سالباً')
+
+    reminder_explicit = daily_log_reminder_enabled is not None
+    reminder_val = True if daily_log_reminder_enabled is None else bool(daily_log_reminder_enabled)
 
     # اربط الورشة المسجلة بالاسم إن لم تُمرَّر صريحاً، مع الإبقاء على الاسم النصي كما هو.
     if workshop is None and clean_vendor:
         workshop = Workshop.objects.filter(name__iexact=clean_vendor).first()
 
     with transaction.atomic():
-        model = ModelItem.objects.select_for_update().get(pk=model.pk)
+        model = ModelItem.objects.select_for_update(of=('self',)).get(pk=model.pk)
         ensure_part_stages(model)
         stages = get_part_stages(model)
 
         is_custom = (getattr(model, 'routing_mode', None) or 'legacy') == 'custom'
-        requested = []
-        for value in (parts or ([part_type] if part_type else [])):
-            key = normalize_part_key(value)
-            if key in ('shirt', 'pants', 'jacket') and key not in requested:
-                requested.append(key)
+        routing_group = None
+        routing_piece = None
+        if routing_group_id not in (None, ''):
+            from .models_production import ModelRoutingGroup
+            try:
+                rg_pk = int(routing_group_id)
+            except (TypeError, ValueError):
+                raise ValueError('معرف مجموعة خط السير غير صالح')
+            routing_group = ModelRoutingGroup.objects.filter(pk=rg_pk, model_item=model).first()
+            if not routing_group:
+                raise ValueError('مجموعة خط السير المحددة غير موجودة لهذا الموديل.')
+        elif routing_piece_id not in (None, ''):
+            from .models_production import ModelRoutingPiece
+            try:
+                rp_pk = int(routing_piece_id)
+            except (TypeError, ValueError):
+                raise ValueError('معرف قطعة خط السير غير صالح')
+            routing_piece = ModelRoutingPiece.objects.filter(pk=rp_pk, model_item=model).first()
+            if not routing_piece:
+                raise ValueError('قطعة خط السير المحددة غير موجودة لهذا الموديل.')
+
+        targets = []
+        if routing_group is not None:
+            from .services_routing import get_routing_group_expected_quantity
+            try:
+                grp_expected = int(get_routing_group_expected_quantity(routing_group, 'ironing') or 0)
+            except Exception:
+                grp_expected = 0
+            fallback_key = normalize_part_key(routing_group.garment_type or routing_group.name)
+            fin_rec = FinishingRecord.objects.filter(
+                model=model, routing_group=routing_group
+            ).only('pieces_count').first()
+            default_pcs = (
+                int(fin_rec.pieces_count or 0) if fin_rec and int(fin_rec.pieces_count or 0) > 0
+                else (grp_expected or _model_part_pieces(model, fallback_key))
+            )
+            targets.append({
+                'part_key': f'grp-{routing_group.pk}',
+                'piece_label': clean_piece_label or (routing_group.name or '').strip()[:100] or f'grp-{routing_group.pk}',
+                'routing_group': routing_group,
+                'routing_piece': None,
+                'default_pieces': default_pcs,
+                'legacy_stage_key': fallback_key,
+            })
+        elif routing_piece is not None:
+            from .services_routing import get_routing_piece_expected_quantity
+            try:
+                pc_expected = int(
+                    get_routing_piece_expected_quantity(
+                        routing_piece, int(routing_piece.current_step_index or 1)
+                    ) or 0
+                )
+            except Exception:
+                pc_expected = 0
+            fallback_key = normalize_part_key(routing_piece.name)
+            fin_rec = FinishingRecord.objects.filter(
+                model=model, routing_piece=routing_piece
+            ).only('pieces_count').first()
+            default_pcs = (
+                int(fin_rec.pieces_count or 0) if fin_rec and int(fin_rec.pieces_count or 0) > 0
+                else (pc_expected or _model_part_pieces(model, fallback_key))
+            )
+            targets.append({
+                'part_key': f'pc-{routing_piece.pk}',
+                'piece_label': clean_piece_label or (routing_piece.name or '').strip()[:100] or f'pc-{routing_piece.pk}',
+                'routing_group': None,
+                'routing_piece': routing_piece,
+                'default_pieces': default_pcs,
+                'legacy_stage_key': fallback_key,
+            })
+        else:
+            requested = []
+            for value in (parts or ([part_type] if part_type else [])):
+                key = normalize_part_key(value)
+                if key in ('shirt', 'pants', 'jacket', 'single') and key not in requested:
+                    requested.append(key)
+            if is_custom:
+                if not requested:
+                    requested = [
+                        p for p in (get_model_parts(model) or ['shirt'])
+                        if p in ('shirt', 'pants', 'jacket', 'single')
+                    ] or ['shirt']
+            else:
+                if not requested:
+                    requested = [part for part, st in stages.items() if st == 'ironing']
+                if not requested:
+                    raise ValueError('لا توجد قطعة في مرحلة المكواة لتسجيل دخولها')
+
+            for part in requested:
+                fin_rec = FinishingRecord.objects.filter(
+                    model=model, part_type=part
+                ).only('pieces_count').first()
+                default_pcs = (
+                    int(fin_rec.pieces_count or 0) if fin_rec and int(fin_rec.pieces_count or 0) > 0
+                    else _model_part_pieces(model, part)
+                )
+                lbl = (
+                    clean_piece_label
+                    if (clean_piece_label and len(requested) == 1)
+                    else PART_LABELS.get(part, part)
+                )
+                targets.append({
+                    'part_key': part,
+                    'piece_label': lbl[:100],
+                    'routing_group': None,
+                    'routing_piece': None,
+                    'default_pieces': default_pcs,
+                    'legacy_stage_key': part,
+                })
+
         if is_custom:
             from .models_production import ModelRoutingPiece
             from .services_routing import get_piece_current_step
             custom_pieces = list(ModelRoutingPiece.objects.filter(model_item=model).prefetch_related('steps'))
+            if routing_group is not None:
+                scoped_pieces = [p for p in custom_pieces if p.group_id == routing_group.pk]
+            elif routing_piece is not None:
+                scoped_pieces = [p for p in custom_pieces if p.pk == routing_piece.pk]
+            else:
+                scoped_pieces = custom_pieces
             has_ironing_ready = any(
                 (st := get_piece_current_step(p)) is not None and st.stage_key == 'ironing'
-                for p in custom_pieces
+                for p in scoped_pieces
             )
             if not has_ironing_ready:
                 raise ValueError('لا توجد قطع وصلت إلى مرحلة المكواة في خط سير الموديل حالياً.')
-            if not requested:
-                requested = get_model_parts(model) or ['shirt']
-                requested = [p for p in requested if p in ('shirt', 'pants', 'jacket')] or ['shirt']
         else:
-            if not requested:
-                requested = [part for part, stage in stages.items() if stage == 'ironing']
-            if not requested:
-                raise ValueError('لا توجد قطعة في مرحلة المكواة لتسجيل دخولها')
-
             # Never pull a part back: parts already sent to packaging keep their stage.
-            requested = [
-                part for part in requested
-                if _stage_index(stages.get(part, 'cutting')) <= _stage_index('ironing')
+            targets = [
+                t for t in targets
+                if _stage_index(stages.get(t['legacy_stage_key'], 'cutting')) <= _stage_index('ironing')
             ]
-            if not requested:
+            if not targets:
                 raise ValueError('القطع المحددة تجاوزت مرحلة المكواة بالفعل')
-            not_ready = [part for part in requested if stages.get(part) != 'ironing']
+            not_ready = [t['legacy_stage_key'] for t in targets if stages.get(t['legacy_stage_key']) != 'ironing']
             if not_ready:
                 labels = ' / '.join(PART_LABELS.get(part, part) for part in not_ready)
                 raise ValueError(f"لا يمكن بدء المكواة قبل استلام ({labels}) من التشطيب")
 
         records = []
         part_totals = []
+        part_keys_out = []
         split_explicit_total = (
-            round(float(total_iron_cost) / len(requested), 2)
-            if (unit_cost == 0 and total_iron_cost > 0 and len(requested) > 1)
+            round(float(total_iron_cost) / len(targets), 2)
+            if (unit_cost == 0 and total_iron_cost > 0 and len(targets) > 1)
             else total_cost
         )
-        for part in requested:
-            part_pieces = _model_part_pieces(model, part)
+        for target in targets:
+            part = target['part_key']
+            part_keys_out.append(part)
+            resolved_pieces = (
+                explicit_pieces if explicit_pieces is not None else int(target['default_pieces'] or 0)
+            )
             part_unit_cost, part_total_cost = resolve_cost_values(
-                cost_per_piece, split_explicit_total, pieces_count=part_pieces
+                cost_per_piece, split_explicit_total, pieces_count=resolved_pieces
             )
             part_totals.append(part_total_cost)
             record, created = AssemblyStageRecord.objects.get_or_create(
@@ -1500,6 +1626,11 @@ def start_ironing_service(model, part_type=None, parts=None, entry_date=None,
                 stage='ironing',
                 part_type=part,
                 defaults={
+                    'piece_label': target['piece_label'],
+                    'routing_group': target['routing_group'],
+                    'routing_piece': target['routing_piece'],
+                    'pieces_count': resolved_pieces,
+                    'daily_log_reminder_enabled': reminder_val,
                     'entry_date': entry,
                     'expected_exit_date': expected,
                     'vendor_name': clean_vendor,
@@ -1519,11 +1650,25 @@ def start_ironing_service(model, part_type=None, parts=None, entry_date=None,
                     record.workshop = workshop
                 if clean_notes:
                     record.notes = clean_notes
+                if target['routing_group'] is not None:
+                    record.routing_group = target['routing_group']
+                if target['routing_piece'] is not None:
+                    record.routing_piece = target['routing_piece']
+                if clean_piece_label or not record.piece_label:
+                    record.piece_label = target['piece_label']
+                if explicit_pieces is not None:
+                    record.pieces_count = explicit_pieces
+                elif not int(record.pieces_count or 0) and resolved_pieces > 0:
+                    record.pieces_count = resolved_pieces
+                if reminder_explicit:
+                    record.daily_log_reminder_enabled = reminder_val
                 if part_unit_cost or part_total_cost:
                     record.cost_per_piece = part_unit_cost
                     record.total_cost = part_total_cost
                 record.save()
-            stages[part] = 'ironing'
+            legacy_k = target['legacy_stage_key']
+            if not is_custom and (legacy_k in stages or legacy_k in ('shirt', 'pants', 'jacket', 'single')):
+                stages[legacy_k] = 'ironing'
             records.append(record)
 
         # دائماً نحسب الإجمالي من مجموع تكلفة قطع كل الأجزاء على الباك إند (ولا يُصفّر بصفر من الواجهة).
@@ -1558,7 +1703,8 @@ def start_ironing_service(model, part_type=None, parts=None, entry_date=None,
             details={
                 'phase_type': 'ironing_start',
                 'record_ids': [record.client_id or str(record.id) for record in records],
-                'parts': requested,
+                'parts': part_keys_out,
+                'pieces_count': sum(int(r.pieces_count or 0) for r in records) if len(records) == 1 else None,
                 'entry_date': entry.isoformat(),
                 'expected_exit_date': expected.isoformat() if expected else '',
                 'vendor_name': clean_vendor,
@@ -1573,7 +1719,7 @@ def start_ironing_service(model, part_type=None, parts=None, entry_date=None,
 
 def receive_ironing_service(record_id, actual_exit_date=None, notes=None,
                             user_name='مسؤول المكواة'):
-    """Completes the ironing of one part and moves that part to packaging."""
+    """Completes the ironing of one part / routing unit and moves ONLY that unit to packaging."""
     target = resolve_by_id(AssemblyStageRecord, record_id)
     if not target or target.stage != 'ironing':
         raise ValueError('سجل المكواة غير موجود')
@@ -1590,19 +1736,23 @@ def receive_ironing_service(record_id, actual_exit_date=None, notes=None,
             record.notes = _append_receive_note(record.notes, clean_notes)
         record.save()
 
-        # ensure_part_stages promotes this part to packaging (the record is now
-        # completed); sync then derives status from the least advanced part.
-        ensure_part_stages(model)
+        # Promote ONLY this part / routing unit to packaging; sibling parts keep their stage.
         if (getattr(model, 'routing_mode', None) or 'legacy') == 'custom':
-            from .services_routing import advance_custom_model_pieces_at_stage, sync_custom_model_status
-            advance_custom_model_pieces_at_stage(model, 'ironing', part_type=record.part_type)
-            all_ironing_done = not AssemblyStageRecord.objects.filter(
-                model=model, stage='ironing', actual_exit_date__isnull=True
-            ).exists()
-            if all_ironing_done:
-                advance_custom_model_pieces_at_stage(model, 'ironing')
+            from .services_routing import (
+                advance_custom_model_pieces_at_stage,
+                advance_routing_group_stage,
+                advance_routing_piece,
+                sync_custom_model_status,
+            )
+            if record.routing_group_id:
+                advance_routing_group_stage(model, record.routing_group_id, 'ironing')
+            elif record.routing_piece_id:
+                advance_routing_piece(record.routing_piece_id, 'ironing')
+            else:
+                advance_custom_model_pieces_at_stage(model, 'ironing', part_type=record.part_type)
             sync_custom_model_status(model, save=True)
         else:
+            ensure_part_stages(model)
             sync_model_status_from_part_stages(model)
 
         now_str = timezone.now().strftime('%Y-%m-%d %H:%M')
@@ -1622,6 +1772,7 @@ def receive_ironing_service(record_id, actual_exit_date=None, notes=None,
                 'phase_type': 'ironing_receive',
                 'record_id': record.client_id or str(record.id),
                 'part_type': record.part_type,
+                'piece_label': record.piece_label or record.get_part_type_display(),
                 'entry_date': record.entry_date.isoformat() if record.entry_date else '',
                 'expected_exit_date': record.expected_exit_date.isoformat() if record.expected_exit_date else '',
                 'actual_exit_date': actual.isoformat(),
@@ -1840,11 +1991,13 @@ def _validate_and_deduct_packaging_materials(model, sets_count, now_str):
 def start_assembly_stage_service(model, stage, entry_date=None, expected_exit_date=None,
                                  notes=None, vendor_name=None, part_type=None,
                                  user_name='مسؤول الأسمبلي', cost_per_piece=0.0, total_cost=None,
-                                 workshop=None, completed_pieces=None, expected_pieces=None):
+                                 workshop=None, completed_pieces=None, expected_pieces=None,
+                                 pieces_count=None, routing_group_id=None, routing_piece_id=None,
+                                 piece_label=None, daily_log_reminder_enabled=None):
     """
     Starts (or updates) one assembly stage (ironing / packaging / dest).
 
-    * ironing   → delegates to start_ironing_service (tracked per garment part).
+    * ironing   → delegates to start_ironing_service (tracked per garment part / routing unit).
     * packaging → model-level, allowed only once every part reached packaging.
                   Enforces strict packaging-material stock gate and auto-deducts
                   required materials once (guarded by ``materials_deducted``).
@@ -1853,11 +2006,13 @@ def start_assembly_stage_service(model, stage, entry_date=None, expected_exit_da
     """
     if not model:
         raise ValueError('الموديل غير موجود')
+    if stage == 'packing':
+        stage = 'packaging'
     if stage not in ASSEMBLY_STAGE_STATUS:
         raise ValueError('مرحلة الأسمبلي غير معروفة')
 
     if stage == 'ironing':
-        return start_ironing_service(
+        records = start_ironing_service(
             model,
             part_type=part_type,
             entry_date=entry_date,
@@ -1868,7 +2023,13 @@ def start_assembly_stage_service(model, stage, entry_date=None, expected_exit_da
             cost_per_piece=cost_per_piece,
             total_cost=total_cost,
             workshop=workshop,
+            pieces_count=pieces_count,
+            routing_group_id=routing_group_id,
+            routing_piece_id=routing_piece_id,
+            piece_label=piece_label,
+            daily_log_reminder_enabled=daily_log_reminder_enabled,
         )
+        return records[0] if records else None
 
     is_custom = (getattr(model, 'routing_mode', None) or 'legacy') == 'custom'
     if stage == 'packaging':
@@ -1948,20 +2109,33 @@ def start_assembly_stage_service(model, stage, entry_date=None, expected_exit_da
         except (TypeError, ValueError):
             parsed_expected_override = None
 
+    explicit_pieces = None
+    if pieces_count not in (None, ''):
+        if isinstance(pieces_count, bool):
+            raise ValueError('عدد القطع المسلمة للمرحلة غير صالح')
+        try:
+            explicit_pieces = max(0, int(float(pieces_count)))
+        except (TypeError, ValueError):
+            raise ValueError('عدد القطع المسلمة للمرحلة يجب أن يكون رقماً صحيحاً غير سالب')
+
+    reminder_explicit = daily_log_reminder_enabled is not None
+    reminder_val = True if daily_log_reminder_enabled is None else bool(daily_log_reminder_enabled)
+
     # اربط الورشة المسجلة بالاسم إن لم تُمرَّر صريحاً، مع الإبقاء على الاسم النصي كما هو.
     if workshop is None and clean_vendor:
         workshop = Workshop.objects.filter(name__iexact=clean_vendor).first()
 
     deducted_now = []
     with transaction.atomic():
-        model = ModelItem.objects.select_for_update().get(pk=model.pk)
+        model = ModelItem.objects.select_for_update(of=('self',)).get(pk=model.pk)
         stage_pieces = _model_sets_count(model)
+        resolved_pieces = explicit_pieces if explicit_pieces is not None else stage_pieces
         unit_cost, total_stage_cost = resolve_cost_values(
-            cost_per_piece, total_cost, pieces_count=stage_pieces
+            cost_per_piece, total_cost, pieces_count=resolved_pieces
         )
 
         record = (
-            AssemblyStageRecord.objects.select_for_update()
+            AssemblyStageRecord.objects.select_for_update(of=('self',))
             .filter(model=model, stage=stage, part_type='')
             .first()
         )
@@ -1970,7 +2144,7 @@ def start_assembly_stage_service(model, stage, entry_date=None, expected_exit_da
         # بوابة فحص وخصم خامات التعبئة والتغليف تلقائياً (مرة واحدة فقط لمنع الخصم المزدوج).
         if stage == 'packaging' and (created or not record.materials_deducted):
             deducted_now = _validate_and_deduct_packaging_materials(
-                model, sets_count=stage_pieces, now_str=now_str
+                model, sets_count=resolved_pieces or stage_pieces, now_str=now_str
             )
 
         if created:
@@ -1983,6 +2157,9 @@ def start_assembly_stage_service(model, stage, entry_date=None, expected_exit_da
                 model=model,
                 stage=stage,
                 part_type='',
+                piece_label=(piece_label or '').strip()[:100],
+                pieces_count=resolved_pieces if stage == 'packaging' else 0,
+                daily_log_reminder_enabled=reminder_val,
                 entry_date=entry,
                 expected_exit_date=expected,
                 vendor_name=clean_vendor,
@@ -2005,6 +2182,12 @@ def start_assembly_stage_service(model, stage, entry_date=None, expected_exit_da
                 record.workshop = workshop
             if clean_notes:
                 record.notes = clean_notes
+            if explicit_pieces is not None and stage == 'packaging':
+                record.pieces_count = explicit_pieces
+            elif stage == 'packaging' and not int(record.pieces_count or 0) and resolved_pieces > 0:
+                record.pieces_count = resolved_pieces
+            if reminder_explicit:
+                record.daily_log_reminder_enabled = reminder_val
             if unit_cost or total_stage_cost:
                 record.cost_per_piece = unit_cost
                 record.total_cost = total_stage_cost
@@ -2087,6 +2270,13 @@ def receive_assembly_stage_service(record_id, actual_exit_date=None, notes=None,
     target = resolve_by_id(AssemblyStageRecord, record_id)
     if not target:
         raise ValueError('سجل مرحلة الأسمبلي غير موجود')
+    if target.stage == 'ironing':
+        return receive_ironing_service(
+            record_id,
+            actual_exit_date=actual_exit_date,
+            notes=notes,
+            user_name=user_name,
+        )
 
     actual = _parse_date_value(actual_exit_date) or date.today()
     clean_notes = (notes or '').strip()
@@ -2181,3 +2371,753 @@ def receive_assembly_stage_service(record_id, actual_exit_date=None, notes=None,
             },
         )
     return record
+
+
+# ---------------------------------------------------------------------------
+# Color × Size Matrix Calculation & Auto-Quantity Resolver (Daily Worker Logs)
+# ---------------------------------------------------------------------------
+
+_ARABIC_DIGIT_TRANS = str.maketrans('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789')
+_ALL_COLOR_TOKENS = frozenset({'كل الألوان', 'كل الالوان', 'الكل', 'all', 'all colors', '*'})
+_ALL_SIZE_TOKENS = frozenset({'كل المقاسات', 'الكل', 'all', 'all sizes', '*'})
+
+
+def _to_latin_clean(value) -> str:
+    return str(value or '').translate(_ARABIC_DIGIT_TRANS).strip()
+
+
+def _norm_matrix_key(value) -> str:
+    return _to_latin_clean(value).lower()
+
+
+def _clean_layer_color_label(raw_color: str) -> str:
+    text = _to_latin_clean(raw_color)
+    if not text:
+        return ''
+    # Strip trailing "(50 راق)" summary markers if derived from CuttingRecord.fabric_color
+    idx = text.find('(')
+    if idx > 0 and 'راق' in text[idx:]:
+        text = text[:idx].strip()
+    return text
+
+
+def _get_ordered_model_sizes(model) -> list:
+    size_def = resolve_by_id(SizeDef, getattr(model, 'size_category_id', None))
+    if not size_def or not size_def.values:
+        return []
+    raw_vals = str(size_def.values).replace('،', ',')
+    out = []
+    seen = set()
+    for token in raw_vals.split(','):
+        clean = _to_latin_clean(token)
+        if not clean:
+            continue
+        lk = clean.lower()
+        if lk not in seen:
+            seen.add(lk)
+            out.append(clean)
+    return out
+
+
+def build_model_piece_color_size_matrix(
+    model,
+    part_type: str = '',
+    routing_group_id=None,
+    routing_piece_id=None,
+    batch_pieces_count: int = 0,
+) -> dict:
+    """
+    يحسب مصفوفة (اللون × المقاس) الدقيقة لعدد القطع لقطعة/مجموعة أو للموديل المجمّع (التعبئة والتغليف):
+      1. الأولوية الأولى: أحدث سجل فحص وجودة (QCRecord) ينطبق على القطعة/المجموعة
+         بترتيب (after_sewing -> after_print -> before_print) إذا توفرت خلايا سليمة موجبة.
+      2. الأولوية الثانية: فرشات القص (CuttingRecord، is_sub_cut=False) وصفوف ألوانها
+         (CuttingSpreadLayer) بحساب (الراقات × نسبة المقاس) وتجميعها لكل (لون، مقاس).
+      3. الأولوية الثالثة (Fallback): ألوان متطلبات الموديل ومقاسات فئته مع توزيع منتظم
+         فقط إذا كان batch_pieces_count يقبل القسمة التامة، وإلا تُترك الخلايا 0 للكتابة الحرة.
+    """
+    ordered_sizes = _get_ordered_model_sizes(model)
+    clean_part = str(part_type or '').strip()
+    is_converged_model_level = (
+        not clean_part and routing_group_id is None and routing_piece_id is None
+    )
+    is_custom = (getattr(model, 'routing_mode', None) or 'legacy') == 'custom'
+    norm_legacy_part = (
+        normalize_part_key(clean_part)
+        if clean_part and not clean_part.startswith(('grp-', 'pc-'))
+        else ''
+    )
+
+    def _finalize_matrix(cells_raw: dict, colors_order: list, sizes_order: list, fallback_total: int = 0) -> dict:
+        final_colors = []
+        seen_c = set()
+        for c in list(colors_order) + list(cells_raw.keys()):
+            cc = _to_latin_clean(c)
+            if not cc:
+                continue
+            lk = cc.lower()
+            if lk not in seen_c:
+                seen_c.add(lk)
+                final_colors.append(cc)
+
+        final_sizes = []
+        seen_s = set()
+        extra_sizes = []
+        for c_map in cells_raw.values():
+            for sk in c_map.keys():
+                extra_sizes.append(sk)
+        for s in list(sizes_order) + extra_sizes:
+            ss = _to_latin_clean(s)
+            if not ss:
+                continue
+            lk = ss.lower()
+            if lk not in seen_s:
+                seen_s.add(lk)
+                final_sizes.append(ss)
+
+        # Normalize cell dict keys cleanly into canonical display keys
+        canonical_color = {c.lower(): c for c in final_colors}
+        canonical_size = {s.lower(): s for s in final_sizes}
+
+        cells = {c: {s: 0 for s in final_sizes} for c in final_colors}
+        for raw_c, s_map in cells_raw.items():
+            cc = canonical_color.get(_to_latin_clean(raw_c).lower())
+            if not cc:
+                continue
+            for raw_s, val in s_map.items():
+                ss = canonical_size.get(_to_latin_clean(raw_s).lower())
+                if not ss:
+                    continue
+                cells[cc][ss] = cells[cc].get(ss, 0) + max(0, int(val or 0))
+
+        color_totals = {c: sum(cells[c].values()) for c in final_colors}
+        size_totals = {
+            s: sum(cells[c].get(s, 0) for c in final_colors)
+            for s in final_sizes
+        }
+        computed_total = sum(color_totals.values())
+        batch_total = computed_total if computed_total > 0 else max(0, int(fallback_total or 0))
+        return {
+            'colors': final_colors,
+            'sizes': final_sizes,
+            'cells': cells,
+            'color_totals': color_totals,
+            'size_totals': size_totals,
+            'batch_total': batch_total,
+        }
+
+    # --- Source 1: Latest applicable QCRecord matrix (after_sewing -> after_print -> before_print) ---
+    qc_qs = QCRecord.objects.filter(model=model).select_related('routing_piece').order_by('id')
+    all_qc = list(qc_qs)
+
+    def _qc_matches_target(rec) -> bool:
+        if routing_group_id is not None:
+            if rec.routing_piece_id and rec.routing_piece and rec.routing_piece.group_id == int(routing_group_id):
+                return True
+            return False
+        if routing_piece_id is not None:
+            return rec.routing_piece_id == int(routing_piece_id)
+        if norm_legacy_part:
+            return normalize_part_key(rec.part_type or 'shirt') == norm_legacy_part
+        return True
+
+    for stage_key in ('after_sewing', 'after_print', 'before_print'):
+        stage_rows = [
+            r for r in all_qc
+            if r.stage == stage_key and int(r.counted_pieces or 0) > 0
+            and ((r.color_name or '').strip() or (r.size or '').strip())
+        ]
+        if not stage_rows:
+            continue
+
+        if is_converged_model_level:
+            # Converged model-level (Packaging): compute min across garment parts when multi-part
+            by_part = {}
+            c_order = []
+            s_order = list(ordered_sizes)
+            for r in stage_rows:
+                pk_key = (
+                    f'grp-{r.routing_piece.group_id}'
+                    if (is_custom and r.routing_piece_id and r.routing_piece and r.routing_piece.group_id)
+                    else (
+                        f'pc-{r.routing_piece_id}'
+                        if (is_custom and r.routing_piece_id)
+                        else normalize_part_key(r.part_type or 'shirt')
+                    )
+                )
+                cn = _to_latin_clean(r.color_name) or 'بدون لون'
+                sn = _to_latin_clean(r.size) or 'كل المقاسات'
+                if cn not in c_order:
+                    c_order.append(cn)
+                if sn not in s_order:
+                    s_order.append(sn)
+                by_part.setdefault(pk_key, {}).setdefault(cn, {})
+                by_part[pk_key][cn][sn] = by_part[pk_key][cn].get(sn, 0) + int(r.counted_pieces or 0)
+
+            part_keys = list(by_part.keys())
+            if part_keys:
+                merged = {}
+                for cn in c_order:
+                    merged[cn] = {}
+                    for sn in s_order:
+                        if len(part_keys) > 1:
+                            vals = [
+                                by_part[pk].get(cn, {}).get(sn, 0)
+                                for pk in part_keys
+                                if cn in by_part[pk]
+                            ]
+                            merged[cn][sn] = min(vals) if vals else 0
+                        else:
+                            merged[cn][sn] = by_part[part_keys[0]].get(cn, {}).get(sn, 0)
+                mat = _finalize_matrix(merged, c_order, s_order, fallback_total=batch_pieces_count)
+                if mat['batch_total'] > 0:
+                    return mat
+        else:
+            matched_rows = [r for r in stage_rows if _qc_matches_target(r)]
+            # For custom routing group with multiple sub-pieces in QC, take min across sub-pieces
+            if matched_rows:
+                c_order = []
+                s_order = list(ordered_sizes)
+                if routing_group_id is not None:
+                    by_sub = {}
+                    for r in matched_rows:
+                        sub_k = r.routing_piece_id or 0
+                        cn = _to_latin_clean(r.color_name) or 'بدون لون'
+                        sn = _to_latin_clean(r.size) or 'كل المقاسات'
+                        if cn not in c_order:
+                            c_order.append(cn)
+                        if sn not in s_order:
+                            s_order.append(sn)
+                        by_sub.setdefault(sub_k, {}).setdefault(cn, {})
+                        by_sub[sub_k][cn][sn] = by_sub[sub_k][cn].get(sn, 0) + int(r.counted_pieces or 0)
+                    sub_keys = list(by_sub.keys())
+                    cells_raw = {}
+                    for cn in c_order:
+                        cells_raw[cn] = {}
+                        for sn in s_order:
+                            vals = [
+                                by_sub[sk].get(cn, {}).get(sn, 0)
+                                for sk in sub_keys
+                                if cn in by_sub[sk]
+                            ]
+                            cells_raw[cn][sn] = min(vals) if vals else 0
+                else:
+                    cells_raw = {}
+                    for r in matched_rows:
+                        cn = _to_latin_clean(r.color_name) or 'بدون لون'
+                        sn = _to_latin_clean(r.size) or 'كل المقاسات'
+                        if cn not in c_order:
+                            c_order.append(cn)
+                        if sn not in s_order:
+                            s_order.append(sn)
+                        cells_raw.setdefault(cn, {})
+                        cells_raw[cn][sn] = cells_raw[cn].get(sn, 0) + int(r.counted_pieces or 0)
+                mat = _finalize_matrix(cells_raw, c_order, s_order, fallback_total=batch_pieces_count)
+                if mat['batch_total'] > 0:
+                    return mat
+
+    # --- Source 2: CuttingRecord spreads & CuttingSpreadLayer color rows ---
+    all_cuts = list(
+        CuttingRecord.objects.filter(model=model, is_sub_cut=False)
+        .prefetch_related('color_layers')
+        .order_by('id')
+    )
+
+    def _cut_matches_target(rec) -> bool:
+        if routing_group_id is not None:
+            return rec.routing_group_id == int(routing_group_id)
+        if routing_piece_id is not None:
+            return rec.routing_piece_id == int(routing_piece_id)
+        if norm_legacy_part:
+            return normalize_part_key(rec.part_type or 'shirt') == norm_legacy_part
+        return True
+
+    def _accumulate_spreads(spreads_list, sizes_list):
+        cells_acc = {}
+        c_order = []
+        eff_sizes = list(sizes_list) if sizes_list else ['كل المقاسات']
+        num_sizes = len(eff_sizes)
+        for rec in spreads_list:
+            layers = list(rec.color_layers.all())
+            ppl = int(rec.pieces_per_layer or 0)
+            if layers:
+                layer_specs = [
+                    (
+                        _clean_layer_color_label(lay.color_name),
+                        int(lay.layers_count or 0),
+                        int(lay.pieces_count or 0),
+                    )
+                    for lay in layers
+                ]
+            else:
+                fc = _clean_layer_color_label(rec.fabric_color or '')
+                layer_specs = [(fc or 'بدون لون', int(rec.layers_count or 0), int(rec.pieces_count or 0))]
+
+            for cname, l_cnt, l_pcs in layer_specs:
+                if not cname:
+                    continue
+                if cname not in c_order:
+                    c_order.append(cname)
+                total_pcs = l_pcs if l_pcs > 0 else (l_cnt * ppl if (l_cnt > 0 and ppl > 0) else 0)
+                if total_pcs <= 0 and l_cnt > 0:
+                    total_pcs = l_cnt * num_sizes
+
+                if num_sizes == 1:
+                    per_size_counts = [total_pcs]
+                elif ppl > 0 and ppl % num_sizes == 0 and l_cnt > 0:
+                    ratio = ppl // num_sizes
+                    per_size_counts = [l_cnt * ratio] * num_sizes
+                elif total_pcs > 0:
+                    base, rem = divmod(total_pcs, num_sizes)
+                    per_size_counts = [base + (1 if idx < rem else 0) for idx in range(num_sizes)]
+                else:
+                    per_size_counts = [0] * num_sizes
+
+                cells_acc.setdefault(cname, {})
+                for idx, sz in enumerate(eff_sizes):
+                    cells_acc[cname][sz] = cells_acc[cname].get(sz, 0) + per_size_counts[idx]
+        return cells_acc, c_order, eff_sizes
+
+    if all_cuts:
+        if is_converged_model_level:
+            cuts_by_unit = {}
+            for rec in all_cuts:
+                uk = (
+                    f'grp-{rec.routing_group_id}'
+                    if rec.routing_group_id
+                    else (
+                        f'pc-{rec.routing_piece_id}'
+                        if rec.routing_piece_id
+                        else normalize_part_key(rec.part_type or 'shirt')
+                    )
+                )
+                cuts_by_unit.setdefault(uk, []).append(rec)
+            unit_keys = list(cuts_by_unit.keys())
+            unit_mats = {}
+            c_order = []
+            eff_sizes = list(ordered_sizes) if ordered_sizes else ['كل المقاسات']
+            for uk in unit_keys:
+                u_cells, u_colors, u_sizes = _accumulate_spreads(cuts_by_unit[uk], ordered_sizes)
+                unit_mats[uk] = u_cells
+                for c in u_colors:
+                    if c not in c_order:
+                        c_order.append(c)
+                eff_sizes = u_sizes
+            merged = {}
+            for cn in c_order:
+                merged[cn] = {}
+                for sz in eff_sizes:
+                    if len(unit_keys) > 1:
+                        vals = [
+                            unit_mats[uk].get(cn, {}).get(sz, 0)
+                            for uk in unit_keys
+                            if cn in unit_mats[uk]
+                        ]
+                        merged[cn][sz] = min(vals) if vals else 0
+                    else:
+                        merged[cn][sz] = unit_mats[unit_keys[0]].get(cn, {}).get(sz, 0)
+            mat = _finalize_matrix(merged, c_order, eff_sizes, fallback_total=batch_pieces_count)
+            if mat['batch_total'] > 0:
+                return mat
+        else:
+            scoped_cuts = [r for r in all_cuts if _cut_matches_target(r)]
+            if not scoped_cuts:
+                scoped_cuts = all_cuts
+            c_cells, c_order, eff_sizes = _accumulate_spreads(scoped_cuts, ordered_sizes)
+            mat = _finalize_matrix(c_cells, c_order, eff_sizes, fallback_total=batch_pieces_count)
+            if mat['batch_total'] > 0:
+                return mat
+
+    # --- Source 3: Fallback (Model requirements colors + SizeDef sizes) ---
+    req_colors = []
+    seen_req_c = set()
+    for req in ModelRequirement.objects.filter(model=model).select_related('color').order_by('id'):
+        col_obj = getattr(req, 'color', None)
+        if col_obj is None:
+            continue
+        label = _to_latin_clean(getattr(col_obj, 'color_name', '') or getattr(col_obj, 'color_code', ''))
+        if label and label.lower() not in seen_req_c:
+            seen_req_c.add(label.lower())
+            req_colors.append(label)
+
+    cells_fallback = {}
+    fallback_batch = max(0, int(batch_pieces_count or 0))
+    if req_colors and ordered_sizes:
+        total_cells = len(req_colors) * len(ordered_sizes)
+        if fallback_batch > 0 and total_cells > 0 and fallback_batch % total_cells == 0:
+            per_cell = fallback_batch // total_cells
+            for cn in req_colors:
+                cells_fallback[cn] = {sz: per_cell for sz in ordered_sizes}
+        else:
+            for cn in req_colors:
+                cells_fallback[cn] = {sz: 0 for sz in ordered_sizes}
+
+    return _finalize_matrix(cells_fallback, req_colors, ordered_sizes, fallback_total=fallback_batch)
+
+
+def resolve_auto_quantity(matrix: dict, color_name: str, size_name: str) -> int:
+    """
+    يحسب العدد التلقائي لصف عامل واحد انطلاقاً من مصفوفة (اللون × المقاس):
+      - لون محدد + مقاس محدد -> matrix.cells[color][size]
+      - لون محدد + ('كل المقاسات' أو '') -> matrix.color_totals[color]
+      - ('كل الألوان' أو '') + مقاس محدد -> matrix.size_totals[size]
+      - 'كل الألوان' + 'كل المقاسات' -> matrix.batch_total
+      - كلاهما فارغ ('', '') -> 0
+    """
+    if not isinstance(matrix, dict):
+        return 0
+    raw_c = _to_latin_clean(color_name)
+    raw_s = _to_latin_clean(size_name)
+    if not raw_c and not raw_s:
+        return 0
+
+    norm_c = raw_c.lower()
+    norm_s = raw_s.lower()
+    is_all_c = (norm_c == '') or (norm_c in _ALL_COLOR_TOKENS)
+    is_all_s = (norm_s == '') or (norm_s in _ALL_SIZE_TOKENS)
+
+    if is_all_c and is_all_s:
+        return max(0, int(matrix.get('batch_total') or 0))
+
+    cells = matrix.get('cells') or {}
+    color_totals = matrix.get('color_totals') or {}
+    size_totals = matrix.get('size_totals') or {}
+
+    color_lookup = {_norm_matrix_key(k): k for k in color_totals.keys()}
+    for k in cells.keys():
+        color_lookup.setdefault(_norm_matrix_key(k), k)
+    size_lookup = {_norm_matrix_key(k): k for k in size_totals.keys()}
+
+    matched_c = color_lookup.get(norm_c) if not is_all_c else None
+    matched_s = size_lookup.get(norm_s) if not is_all_s else None
+
+    if not is_all_c and is_all_s:
+        if matched_c is None:
+            return 0
+        return max(0, int(color_totals.get(matched_c) or 0))
+
+    if is_all_c and not is_all_s:
+        if matched_s is None:
+            return 0
+        return max(0, int(size_totals.get(matched_s) or 0))
+
+    if matched_c is None:
+        return 0
+    row_map = cells.get(matched_c) or {}
+    if matched_s is not None and matched_s in row_map:
+        return max(0, int(row_map.get(matched_s) or 0))
+    # Fallback scan inside that color's keys in case size wasn't in size_totals
+    for sk, sv in row_map.items():
+        if _norm_matrix_key(sk) == norm_s:
+            return max(0, int(sv or 0))
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# Skip-Stage Services (تخطي التشطيب إلى المكواة / تخطي المكواة إلى التعبئة والتغليف)
+# ---------------------------------------------------------------------------
+
+def skip_finishing_service(
+    model,
+    *,
+    part_type=None,
+    piece_label=None,
+    routing_group_id=None,
+    routing_piece_id=None,
+    reason='',
+    user_name='مسؤول التشطيب',
+):
+    """
+    يتخطى مرحلة التشطيب لقطعة أو مجموعة واحدة فقط وينقلها مباشرةً إلى مرحلة المكواة
+    (أو الخطوة التالية في خط السير الديناميكي)، مع منع التخطي إذا كان هناك سجل تشطيب مفتوح.
+    """
+    if not model:
+        raise ValueError('الموديل غير موجود')
+
+    clean_reason = str(reason or '').strip()
+    clean_label = str(piece_label or '').strip()[:100]
+    now_str = timezone.now().strftime('%Y-%m-%d %H:%M')
+
+    with transaction.atomic():
+        model = ModelItem.objects.select_for_update(of=('self',)).get(pk=model.pk)
+        is_custom = (getattr(model, 'routing_mode', None) or 'legacy') == 'custom'
+
+        if is_custom:
+            from .models_production import ModelRoutingGroup, ModelRoutingPiece
+            from .services_routing import (
+                advance_custom_model_pieces_at_stage,
+                advance_routing_group_stage,
+                advance_routing_piece,
+                sync_custom_model_status,
+            )
+
+            rg_id = int(routing_group_id) if routing_group_id not in (None, '') else None
+            rp_id = int(routing_piece_id) if routing_piece_id not in (None, '') else None
+
+            if rg_id is not None:
+                grp = ModelRoutingGroup.objects.filter(pk=rg_id, model_item=model).first()
+                if not grp:
+                    raise ValueError('مجموعة خط السير المحددة غير موجودة لهذا الموديل.')
+                if FinishingRecord.objects.filter(
+                    model=model, routing_group_id=rg_id, actual_exit_date__isnull=True
+                ).exists() or FinishingRecord.objects.filter(
+                    model=model, part_type=f'grp-{rg_id}', actual_exit_date__isnull=True
+                ).exists():
+                    raise ValueError('لا يمكن تخطي التشطيب لوجود تشغيلة تشطيب مفتوحة لم تُستلم بعد لهذه المجموعة.')
+                transitions = advance_routing_group_stage(model, rg_id, 'finishing')
+                if not transitions:
+                    raise ValueError(f'المجموعة «{grp.name}» لا تقف حالياً على مرحلة التشطيب.')
+                resolved_label = clean_label or grp.name
+                resolved_part = f'grp-{rg_id}'
+                next_stage_label = transitions[0].get('next_stage_label') or 'المكواة'
+            elif rp_id is not None:
+                pc = ModelRoutingPiece.objects.filter(pk=rp_id, model_item=model).first()
+                if not pc:
+                    raise ValueError('قطعة خط السير المحددة غير موجودة لهذا الموديل.')
+                if FinishingRecord.objects.filter(
+                    model=model, routing_piece_id=rp_id, actual_exit_date__isnull=True
+                ).exists() or FinishingRecord.objects.filter(
+                    model=model, part_type=f'pc-{rp_id}', actual_exit_date__isnull=True
+                ).exists():
+                    raise ValueError('لا يمكن تخطي التشطيب لوجود تشغيلة تشطيب مفتوحة لم تُستلم بعد لهذه القطعة.')
+                res = advance_routing_piece(pc, 'finishing')
+                if not res.get('advanced'):
+                    raise ValueError(f'القطعة «{pc.name}» لا تقف حالياً على مرحلة التشطيب.')
+                resolved_label = clean_label or pc.name
+                resolved_part = f'pc-{rp_id}'
+                next_stage_label = res.get('next_stage_label') or 'المكواة'
+            else:
+                if FinishingRecord.objects.filter(
+                    model=model,
+                    part_type=normalize_part_key(part_type or 'shirt'),
+                    actual_exit_date__isnull=True,
+                ).exists():
+                    raise ValueError('لا يمكن تخطي التشطيب لوجود تشغيلة تشطيب مفتوحة لم تُستلم بعد.')
+                transitions = advance_custom_model_pieces_at_stage(
+                    model, 'finishing', part_type=part_type
+                )
+                if not transitions:
+                    raise ValueError('لا توجد قطع واقفة على مرحلة التشطيب لتخطيها.')
+                resolved_part = normalize_part_key(part_type or 'shirt')
+                resolved_label = clean_label or PART_LABELS.get(resolved_part, resolved_part)
+                next_stage_label = transitions[0].get('next_stage_label') or 'المكواة'
+
+            sync_custom_model_status(model, save=True)
+        else:
+            ensure_part_stages(model)
+            stages = get_part_stages(model)
+            if part_type:
+                target_part = normalize_part_key(part_type)
+            else:
+                target_part = next(
+                    (p for p, st in stages.items() if st in ('finishing', 'qc_after_sewing')),
+                    (get_model_parts(model) or ['shirt'])[0],
+                )
+
+            cur_stage = stages.get(target_part, 'cutting')
+            if _stage_index(cur_stage) < _stage_index('qc_after_sewing'):
+                raise ValueError(
+                    f"لا يمكن تخطي التشطيب للقطعة ({PART_LABELS.get(target_part, target_part)}) قبل وصولها لمرحلة ما بعد المكن."
+                )
+            if _stage_index(cur_stage) > _stage_index('finishing'):
+                raise ValueError(
+                    f"القطعة ({PART_LABELS.get(target_part, target_part)}) تجاوزت مرحلة التشطيب بالفعل."
+                )
+            if FinishingRecord.objects.filter(
+                model=model, part_type=target_part, actual_exit_date__isnull=True
+            ).exists():
+                raise ValueError(
+                    f"لا يمكن تخطي التشطيب للقطعة ({PART_LABELS.get(target_part, target_part)}) لوجود تشغيلة تشطيب مفتوحة لم تُستلم بعد."
+                )
+
+            stages[target_part] = 'ironing'
+            model.part_stages = stages
+            model._skip_timeline_signal = True
+            model.save(update_fields=['part_stages', 'updated_at'])
+            sync_model_status_from_part_stages(model)
+
+            resolved_part = target_part
+            resolved_label = clean_label or PART_LABELS.get(target_part, target_part)
+            next_stage_label = 'المكواة'
+
+        tl_notes = f"تم تخطي مرحلة التشطيب للقطعة [{resolved_label}] وتحويلها مباشرة إلى ({next_stage_label})"
+        if clean_reason:
+            tl_notes += f" | السبب: {clean_reason}"
+
+        ModelTimeline.objects.create(
+            model=model,
+            stage='قسم التشطيب',
+            title=f'تخطي التشطيب للقطعة [{resolved_label}] إلى {next_stage_label}',
+            notes=tl_notes,
+            user=user_name,
+            timestamp_str=now_str,
+            details={
+                'phase_type': 'finishing_skipped',
+                'part_type': resolved_part,
+                'piece_label': resolved_label,
+                'routing_group_id': routing_group_id,
+                'routing_piece_id': routing_piece_id,
+                'reason': clean_reason,
+                'next_stage': 'ironing',
+                'operator_name': user_name,
+            },
+        )
+
+    return {
+        'model': model,
+        'part_type': resolved_part,
+        'piece_label': resolved_label,
+        'next_stage_label': next_stage_label,
+    }
+
+
+def skip_ironing_service(
+    model,
+    *,
+    part_type=None,
+    piece_label=None,
+    routing_group_id=None,
+    routing_piece_id=None,
+    reason='',
+    user_name='مسؤول المكواة',
+):
+    """
+    يتخطى مرحلة المكواة لقطعة أو مجموعة واحدة فقط وينقلها مباشرةً إلى التعبئة والتغليف
+    (أو الخطوة التالية في خط السير الديناميكي)، مع منع التخطي إذا كان هناك سجل مكواة مفتوح.
+    """
+    if not model:
+        raise ValueError('الموديل غير موجود')
+
+    clean_reason = str(reason or '').strip()
+    clean_label = str(piece_label or '').strip()[:100]
+    now_str = timezone.now().strftime('%Y-%m-%d %H:%M')
+
+    with transaction.atomic():
+        model = ModelItem.objects.select_for_update(of=('self',)).get(pk=model.pk)
+        is_custom = (getattr(model, 'routing_mode', None) or 'legacy') == 'custom'
+
+        if is_custom:
+            from .models_production import ModelRoutingGroup, ModelRoutingPiece
+            from .services_routing import (
+                advance_custom_model_pieces_at_stage,
+                advance_routing_group_stage,
+                advance_routing_piece,
+                sync_custom_model_status,
+            )
+
+            rg_id = int(routing_group_id) if routing_group_id not in (None, '') else None
+            rp_id = int(routing_piece_id) if routing_piece_id not in (None, '') else None
+
+            if rg_id is not None:
+                grp = ModelRoutingGroup.objects.filter(pk=rg_id, model_item=model).first()
+                if not grp:
+                    raise ValueError('مجموعة خط السير المحددة غير موجودة لهذا الموديل.')
+                if AssemblyStageRecord.objects.filter(
+                    model=model, stage='ironing', routing_group_id=rg_id, actual_exit_date__isnull=True
+                ).exists() or AssemblyStageRecord.objects.filter(
+                    model=model, stage='ironing', part_type=f'grp-{rg_id}', actual_exit_date__isnull=True
+                ).exists():
+                    raise ValueError('لا يمكن تخطي المكواة لوجود تشغيلة مكواة مفتوحة لم تُستلم بعد لهذه المجموعة.')
+                transitions = advance_routing_group_stage(model, rg_id, 'ironing')
+                if not transitions:
+                    raise ValueError(f'المجموعة «{grp.name}» لا تقف حالياً على مرحلة المكواة.')
+                resolved_label = clean_label or grp.name
+                resolved_part = f'grp-{rg_id}'
+                next_stage_label = transitions[0].get('next_stage_label') or 'التعبئة والتغليف'
+            elif rp_id is not None:
+                pc = ModelRoutingPiece.objects.filter(pk=rp_id, model_item=model).first()
+                if not pc:
+                    raise ValueError('قطعة خط السير المحددة غير موجودة لهذا الموديل.')
+                if AssemblyStageRecord.objects.filter(
+                    model=model, stage='ironing', routing_piece_id=rp_id, actual_exit_date__isnull=True
+                ).exists() or AssemblyStageRecord.objects.filter(
+                    model=model, stage='ironing', part_type=f'pc-{rp_id}', actual_exit_date__isnull=True
+                ).exists():
+                    raise ValueError('لا يمكن تخطي المكواة لوجود تشغيلة مكواة مفتوحة لم تُستلم بعد لهذه القطعة.')
+                res = advance_routing_piece(pc, 'ironing')
+                if not res.get('advanced'):
+                    raise ValueError(f'القطعة «{pc.name}» لا تقف حالياً على مرحلة المكواة.')
+                resolved_label = clean_label or pc.name
+                resolved_part = f'pc-{rp_id}'
+                next_stage_label = res.get('next_stage_label') or 'التعبئة والتغليف'
+            else:
+                norm_pt = normalize_part_key(part_type or 'shirt')
+                if AssemblyStageRecord.objects.filter(
+                    model=model, stage='ironing', part_type=norm_pt, actual_exit_date__isnull=True
+                ).exists():
+                    raise ValueError('لا يمكن تخطي المكواة لوجود تشغيلة مكواة مفتوحة لم تُستلم بعد.')
+                transitions = advance_custom_model_pieces_at_stage(
+                    model, 'ironing', part_type=part_type
+                )
+                if not transitions:
+                    raise ValueError('لا توجد قطع واقفة على مرحلة المكواة لتخطيها.')
+                resolved_part = norm_pt
+                resolved_label = clean_label or PART_LABELS.get(resolved_part, resolved_part)
+                next_stage_label = transitions[0].get('next_stage_label') or 'التعبئة والتغليف'
+
+            sync_custom_model_status(model, save=True)
+        else:
+            ensure_part_stages(model)
+            stages = get_part_stages(model)
+            if part_type:
+                target_part = normalize_part_key(part_type)
+            else:
+                target_part = next(
+                    (p for p, st in stages.items() if st == 'ironing'),
+                    (get_model_parts(model) or ['shirt'])[0],
+                )
+
+            cur_stage = stages.get(target_part, 'cutting')
+            if _stage_index(cur_stage) < _stage_index('ironing'):
+                raise ValueError(
+                    f"لا يمكن تخطي المكواة للقطعة ({PART_LABELS.get(target_part, target_part)}) قبل وصولها إلى مرحلة المكواة."
+                )
+            if _stage_index(cur_stage) > _stage_index('ironing'):
+                raise ValueError(
+                    f"القطعة ({PART_LABELS.get(target_part, target_part)}) تجاوزت مرحلة المكواة بالفعل."
+                )
+            if AssemblyStageRecord.objects.filter(
+                model=model, stage='ironing', part_type=target_part, actual_exit_date__isnull=True
+            ).exists():
+                raise ValueError(
+                    f"لا يمكن تخطي المكواة للقطعة ({PART_LABELS.get(target_part, target_part)}) لوجود تشغيلة مكواة مفتوحة لم تُستلم بعد."
+                )
+
+            stages[target_part] = 'packaging'
+            model.part_stages = stages
+            model._skip_timeline_signal = True
+            model.save(update_fields=['part_stages', 'updated_at'])
+            sync_model_status_from_part_stages(model)
+
+            resolved_part = target_part
+            resolved_label = clean_label or PART_LABELS.get(target_part, target_part)
+            next_stage_label = 'التعبئة والتغليف'
+
+        tl_notes = f"تم تخطي مرحلة المكواة للقطعة [{resolved_label}] وتحويلها مباشرة إلى ({next_stage_label})"
+        if clean_reason:
+            tl_notes += f" | السبب: {clean_reason}"
+
+        ModelTimeline.objects.create(
+            model=model,
+            stage='قسم المكواة',
+            title=f'تخطي المكواة للقطعة [{resolved_label}] إلى {next_stage_label}',
+            notes=tl_notes,
+            user=user_name,
+            timestamp_str=now_str,
+            details={
+                'phase_type': 'ironing_skipped',
+                'part_type': resolved_part,
+                'piece_label': resolved_label,
+                'routing_group_id': routing_group_id,
+                'routing_piece_id': routing_piece_id,
+                'reason': clean_reason,
+                'next_stage': 'packaging',
+                'operator_name': user_name,
+            },
+        )
+
+    return {
+        'model': model,
+        'part_type': resolved_part,
+        'piece_label': resolved_label,
+        'next_stage_label': next_stage_label,
+    }

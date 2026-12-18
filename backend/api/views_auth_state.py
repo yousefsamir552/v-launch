@@ -1,6 +1,11 @@
 from .views_common import *
 from .views_common import _truthy_permission_keys, _accessory_price_snapshot
-from .models_auth import normalize_ui_preferences, CUSTOMIZE_NAVIGATION_PERM_KEY
+from .models_auth import (
+    normalize_ui_preferences,
+    CUSTOMIZE_NAVIGATION_PERM_KEY,
+    NOTIFICATION_PERMISSION_KEY_SET,
+    normalize_notification_permissions,
+)
 from .throttles import ProfileUpdateRateThrottle
 from .cache_version import (
     attach_etag,
@@ -218,7 +223,8 @@ class AuthViewSet(viewsets.ViewSet):
         # منع تعديل أي حقل إداري/صلاحيات عبر هذا الإجراء نهائياً.
         forbidden_keys = (
             'role', 'role_id', 'role_title', 'rank_level',
-            'permissions', 'custom_permissions', 'delegatable_permissions',
+            'permissions', 'custom_permissions', 'custom_notification_permissions',
+            'delegatable_permissions',
             'is_sudo', 'is_active', 'username',
         )
         attempted_forbidden = [k for k in forbidden_keys if k in data]
@@ -567,10 +573,11 @@ def _serialize_model_scoped_collections(scoped_model_pks, req_ctx, section_allow
 
     need_models = section_allowed('models')
     need_finishing = section_allowed('finishingRecords')
+    need_assembly = section_allowed('assemblyStageRecords')
     need_cutting = section_allowed('cuttingRecords') or need_models
     need_qc = section_allowed('qcRecords') or need_models
     need_print = section_allowed('printDispatches') or need_models
-    need_sewing = section_allowed('sewingDispatches') or need_models or need_finishing
+    need_sewing = section_allowed('sewingDispatches') or need_models or need_finishing or need_assembly
 
     def _scope_child_qs(qs):
         if scoped_model_pks is None:
@@ -619,6 +626,19 @@ def _serialize_model_scoped_collections(scoped_model_pks, req_ctx, section_allow
     for rec in sewing_dispatches_list:
         routing_sewings_by_model.setdefault(rec.model_id, []).append(rec)
 
+    finishing_records_list = (
+        list(
+            _scope_child_qs(
+                FinishingRecord.objects.select_related('model', 'workshop', 'routing_group', 'routing_piece')
+            )
+        )
+        if (need_finishing or need_assembly)
+        else []
+    )
+    routing_finishings_by_model = {}
+    for rec in finishing_records_list:
+        routing_finishings_by_model.setdefault(rec.model_id, []).append(rec)
+
     finishing_records_data = []
     if need_finishing:
         daily_qs = FinishingDailyProductionEntry.objects.filter(
@@ -639,11 +659,46 @@ def _serialize_model_scoped_collections(scoped_model_pks, req_ctx, section_allow
             'routing_sewings_by_model': routing_sewings_by_model,
         }
         finishing_records_data = FinishingRecordSerializer(
-            _scope_child_qs(
-                FinishingRecord.objects.select_related('model', 'workshop', 'routing_group', 'routing_piece')
-            ),
+            finishing_records_list,
             many=True,
             context=finishing_ctx,
+        ).data
+
+    assembly_stage_records_data = []
+    if need_assembly:
+        assembly_records_list = list(
+            _scope_child_qs(
+                AssemblyStageRecord.objects.select_related('model', 'workshop', 'routing_group', 'routing_piece')
+            )
+        )
+        routing_ironings_by_model = {}
+        for rec in assembly_records_list:
+            if rec.stage == 'ironing':
+                routing_ironings_by_model.setdefault(rec.model_id, []).append(rec)
+
+        asm_daily_qs = AssemblyDailyProductionEntry.objects.filter(
+            assembly_record__model__is_deleted=False
+        )
+        if scoped_model_pks is not None:
+            asm_daily_qs = asm_daily_qs.filter(assembly_record__model_id__in=scoped_model_pks)
+        assembly_log_counts = {
+            row['assembly_record_id']: (int(row['days'] or 0), int(row['entries'] or 0))
+            for row in asm_daily_qs.values('assembly_record_id').annotate(
+                days=_Count('work_date', distinct=True),
+                entries=_Count('id'),
+            )
+        }
+        assembly_ctx = {
+            **req_ctx,
+            'assembly_log_counts': assembly_log_counts,
+            'routing_finishings_by_model': routing_finishings_by_model,
+            'routing_ironings_by_model': routing_ironings_by_model,
+            'routing_sewings_by_model': routing_sewings_by_model,
+        }
+        assembly_stage_records_data = AssemblyStageRecordSerializer(
+            assembly_records_list,
+            many=True,
+            context=assembly_ctx,
         ).data
 
     models_data = []
@@ -775,20 +830,13 @@ def _serialize_model_scoped_collections(scoped_model_pks, req_ctx, section_allow
             else []
         ),
         'finishingRecords': finishing_records_data,
-        'assemblyStageRecords': (
-            AssemblyStageRecordSerializer(
-                _scope_child_qs(AssemblyStageRecord.objects.select_related('model', 'workshop')),
-                many=True,
-                context=req_ctx,
-            ).data
-            if section_allowed('assemblyStageRecords')
-            else []
-        ),
+        'assemblyStageRecords': assembly_stage_records_data,
         'workshopEvaluations': (
             WorkshopEvaluationSerializer(
                 _scope_child_qs(
                     WorkshopEvaluation.objects.select_related(
-                        'workshop', 'model', 'print_dispatch', 'sewing_dispatch', 'finishing_record'
+                        'workshop', 'model', 'print_dispatch', 'sewing_dispatch',
+                        'finishing_record', 'assembly_stage_record'
                     )
                 ),
                 many=True,
@@ -1870,15 +1918,23 @@ class RoleViewSet(BasePermViewSet):
         )
         if delegatable_error:
             return delegatable_error
+        raw_notif_perms = data.get('notification_permissions')
+        notif_perms = (
+            normalize_notification_permissions(raw_notif_perms)
+            if isinstance(raw_notif_perms, dict)
+            else normalize_notification_permissions({})
+        )
         role = Role(
             client_id=data.get('id') or data.get('client_id'),
             name=name,
             description=data.get('description') or '',
             permissions_json=permissions,
+            notification_permissions=notif_perms,
             delegatable_permissions=delegatable,
             rank_level=rank,
         )
         role.save()
+        bump_cache_version('notifications')
         return Response(
             RoleSerializer(role, context={'request': request}).data,
             status=status.HTTP_201_CREATED,
@@ -1905,6 +1961,8 @@ class RoleViewSet(BasePermViewSet):
             if denied:
                 return denied
             role.sync_booleans_from_permissions(data['permissions'])
+        if 'notification_permissions' in data and isinstance(data['notification_permissions'], dict):
+            role.notification_permissions = normalize_notification_permissions(data['notification_permissions'])
         if 'delegatable_permissions' in data:
             delegatable, delegatable_error = sanitize_delegatable_list(
                 request,
@@ -1927,6 +1985,7 @@ class RoleViewSet(BasePermViewSet):
                 return rank_error
             role.rank_level = new_rank
         role.save()
+        bump_cache_version('notifications')
         # Update cached role_title on non-sudo users assigned to this role
         UserProfile.objects.filter(role=role).exclude(username__iexact='sudo').exclude(is_sudo=True).update(role_title=role.name)
         return Response(RoleSerializer(role, context={'request': request}).data)
@@ -2058,6 +2117,19 @@ class UserProfileViewSet(BasePermViewSet):
                 if bool(v) != bool(role_base.get(k, False))
             }
 
+        custom_notif_perms = None
+        if 'custom_notification_permissions' in data:
+            raw_cn = data.get('custom_notification_permissions')
+            if isinstance(raw_cn, dict):
+                cleaned_cn = {
+                    k: bool(v)
+                    for k, v in raw_cn.items()
+                    if k in NOTIFICATION_PERMISSION_KEY_SET and v is not None
+                }
+                custom_notif_perms = cleaned_cn if cleaned_cn else None
+            else:
+                custom_notif_perms = None
+
         user = UserProfile(
             client_id=data.get('id') or data.get('client_id'),
             username=username,
@@ -2068,6 +2140,7 @@ class UserProfileViewSet(BasePermViewSet):
             is_sudo=False,  # Sudo is strictly reserved for the immutable emergency account
             is_active=data.get('is_active', True),
             custom_permissions=custom_permissions,
+            custom_notification_permissions=custom_notif_perms,
             delegatable_permissions=delegatable,
             created_by=creator,
             created_by_name=((creator.real_name or creator.username) if creator else ''),
@@ -2116,7 +2189,8 @@ class UserProfileViewSet(BasePermViewSet):
 
         # منع تصعيد الذات: لا يعدّل المستخدم صلاحياته أو دوره أو قائمة تفويضه بنفسه.
         self_privilege_fields = {
-            'permissions', 'custom_permissions', 'delegatable_permissions', 'role', 'role_id',
+            'permissions', 'custom_permissions', 'custom_notification_permissions',
+            'delegatable_permissions', 'role', 'role_id',
         }
         if is_self and any(field in data for field in self_privilege_fields):
             return Response(
@@ -2228,7 +2302,20 @@ class UserProfileViewSet(BasePermViewSet):
             if not is_self:
                 user.auth_token = None
 
+        if 'custom_notification_permissions' in data:
+            raw_cn = data.get('custom_notification_permissions')
+            if raw_cn is None:
+                user.custom_notification_permissions = None
+            elif isinstance(raw_cn, dict):
+                cleaned_cn = {
+                    k: bool(v)
+                    for k, v in raw_cn.items()
+                    if k in NOTIFICATION_PERMISSION_KEY_SET and v is not None
+                }
+                user.custom_notification_permissions = cleaned_cn if cleaned_cn else None
+
         user.save()
+        bump_cache_version('notifications')
         return Response(UserProfileSerializer(user, context={'request': request}).data)
 
     def destroy(self, request, *args, **kwargs):

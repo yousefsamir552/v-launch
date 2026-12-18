@@ -36,6 +36,8 @@ _NOTIFICATION_ONLY_MODELS = frozenset({
     'AppNotification',
     'DismissedNotificationKey',
     'FinishingDailyProductionEntry',
+    'AssemblyDailyProductionEntry',
+    'MaterialAnomalyEvent',
 })
 
 # Non-state operational models (PersonalTask, HR, Accounting, Finished Goods, Cycle Count Session).

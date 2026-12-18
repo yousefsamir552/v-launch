@@ -458,7 +458,8 @@ export const buildSettingsUsersActions = (ctx: AppInternalContext) => {
     newRole?: string,
     roleId?: string,
     newRank?: number,
-    delegatablePermissions?: string[]
+    delegatablePermissions?: string[],
+    customNotificationPermissions?: Partial<Record<import('../utils/notificationPermissionsCatalog').NotificationPermissionKey, boolean>> | null
   ) => {
     const target = users.find((u) => u.id === userId);
     if (target && (target.username?.toLowerCase() === 'sudo' || target.is_sudo)) {
@@ -484,6 +485,9 @@ export const buildSettingsUsersActions = (ctx: AppInternalContext) => {
         return {
           ...u,
           permissions: { ...permissions },
+          ...(customNotificationPermissions !== undefined
+            ? { custom_notification_permissions: customNotificationPermissions }
+            : {}),
           ...(delegatablePermissions !== undefined
             ? { delegatable_permissions: [...delegatablePermissions] }
             : {}),
@@ -497,6 +501,9 @@ export const buildSettingsUsersActions = (ctx: AppInternalContext) => {
     api
       .updateUser(userId, {
         permissions,
+        ...(customNotificationPermissions !== undefined
+          ? { custom_notification_permissions: customNotificationPermissions }
+          : {}),
         ...(delegatablePermissions !== undefined
           ? { delegatable_permissions: delegatablePermissions }
           : {}),

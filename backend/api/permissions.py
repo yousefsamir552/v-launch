@@ -27,6 +27,7 @@ from .models import (
     CONFIRM_ACCESSORIES_READY_PERM_KEY,
     FABRIC_CYCLE_COUNT_PERM_KEY,
     ACCESSORY_CYCLE_COUNT_PERM_KEY,
+    can_receive_notification,
 )
 
 

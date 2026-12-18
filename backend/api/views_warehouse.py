@@ -832,6 +832,7 @@ class AccessoryViewSet(BasePermViewSet):
                 target_quantity=target_qty,
                 delivered_quantity=delivered_qty,
                 withdrawn_for_model=False if usage_type == 'carryover' else bool(data.get('withdrawn_for_model', False)),
+                is_general_consumable=parse_bool_flag(data.get('is_general_consumable'), default=False),
                 notes=data.get('notes') or '',
                 created_at_str=data.get('created_at') or date.today().isoformat(),
             )
@@ -931,6 +932,8 @@ class AccessoryViewSet(BasePermViewSet):
                 acc.delivered_quantity = max(Decimal('0'), to_decimal(data['delivered_quantity'], Decimal('0')))
             if 'withdrawn_for_model' in data:
                 acc.withdrawn_for_model = bool(data['withdrawn_for_model'])
+            if 'is_general_consumable' in data:
+                acc.is_general_consumable = parse_bool_flag(data['is_general_consumable'], default=False)
             if 'notes' in data:
                 acc.notes = data['notes'] or ''
             # تطبيع "الرصيد السابق / المرحّل": لا حد تنبيه ولا بيانات موديل مخصص.
@@ -1131,7 +1134,7 @@ class AccessoryViewSet(BasePermViewSet):
                 {'field': 'current_stock', 'label': f'الرصيد ({unit_label})', 'old': f'{old_stock_num:g}', 'new': f'{new_stock_num:g}'},
             ],
         )
-        if op != 'add' and linked_model is None:
+        if op != 'add' and linked_model is None and not getattr(acc, 'is_general_consumable', False):
             record_material_anomaly(
                 anomaly_type='manual_stock_adjustment',
                 severity='critical' if amount_dec >= 100 else 'high',

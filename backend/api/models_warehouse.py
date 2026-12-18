@@ -210,6 +210,10 @@ class Accessory(models.Model):
     target_quantity = models.DecimalField(max_digits=12, decimal_places=3, default=Decimal('0'), verbose_name="الكمية المطلوبة / المستهدفة")
     delivered_quantity = models.DecimalField(max_digits=12, decimal_places=3, default=Decimal('0'), verbose_name="الكمية التي تم توريدها")
     withdrawn_for_model = models.BooleanField(default=False, verbose_name="تم سحبه واكتماله بالكامل للموديل")
+    is_general_consumable = models.BooleanField(
+        default=False,
+        verbose_name="صنف استهلاكي عام (لا يشترط ربطه بموديل عند الصرف)",
+    )
 
     price_per_unit = models.DecimalField(max_digits=10, decimal_places=2, default=0.0, verbose_name="سعر الوحدة")
     supplier_id_ref = models.CharField(max_length=100, blank=True, null=True, verbose_name="معرف المورد")

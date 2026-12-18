@@ -6,11 +6,23 @@ import {
   DEFAULT_PERMISSIONS
 } from './RoleManagementSection';
 import { PermissionsMatrixEditor } from './PermissionsMatrixEditor';
+import { NotificationPermissionsMatrixEditor } from './NotificationPermissionsMatrixEditor';
+import {
+  ALL_NOTIFICATION_PERMISSION_KEYS,
+  NotificationPermissionKey,
+  NotificationPermissionsMap,
+  countEnabledNotifications,
+  deriveDefaultNotificationsFromRolePerms,
+  normalizeNotificationPermissions
+} from '../utils/notificationPermissionsCatalog';
+import { toLatinDigits } from '../utils/latinDigits';
 import {
   X,
   Eye,
   EyeOff,
-  Check
+  Check,
+  ShieldCheck,
+  Bell
 } from 'lucide-react';
 
 interface EditUserModalProps {
@@ -23,7 +35,8 @@ interface EditUserModalProps {
     newRole?: string,
     roleId?: string,
     newRank?: number,
-    delegatablePermissions?: string[]
+    delegatablePermissions?: string[],
+    customNotificationPermissions?: Partial<Record<NotificationPermissionKey, boolean>> | null
   ) => void;
 }
 
@@ -82,6 +95,40 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onS
     return base;
   });
 
+  // Granular Notification Subscriptions state (inherit role automatically vs per-employee override)
+  const [editorTab, setEditorTab] = useState<'permissions' | 'notifications'>('permissions');
+  const hasInitialCustomNotifs = Boolean(
+    user.custom_notification_permissions &&
+      typeof user.custom_notification_permissions === 'object' &&
+      Object.keys(user.custom_notification_permissions).length > 0
+  );
+  const [inheritRoleNotifs, setInheritRoleNotifs] = useState<boolean>(!hasInitialCustomNotifs);
+
+  const resolveRoleNotificationMap = (roleObj?: typeof currentRoleObj): NotificationPermissionsMap => {
+    if (
+      roleObj?.notification_permissions &&
+      typeof roleObj.notification_permissions === 'object' &&
+      ALL_NOTIFICATION_PERMISSION_KEYS.some((k) => k in (roleObj.notification_permissions as any))
+    ) {
+      return normalizeNotificationPermissions(roleObj.notification_permissions);
+    }
+    return deriveDefaultNotificationsFromRolePerms(roleObj?.permissions || customPerms);
+  };
+
+  const [notifPerms, setNotifPerms] = useState<NotificationPermissionsMap>(() => {
+    const roleBase = resolveRoleNotificationMap(currentRoleObj);
+    if (hasInitialCustomNotifs && user.custom_notification_permissions) {
+      return normalizeNotificationPermissions({
+        ...roleBase,
+        ...user.custom_notification_permissions
+      });
+    }
+    if (user.effective_notification_permissions) {
+      return normalizeNotificationPermissions(user.effective_notification_permissions);
+    }
+    return roleBase;
+  });
+
   const handleRoleChange = (roleId: string) => {
     setSelectedRoleId(roleId);
     const matched = assignableRoles.find((r) => r.id === roleId);
@@ -91,6 +138,9 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onS
         ...DEFAULT_PERMISSIONS,
         ...matched.permissions
       });
+      if (inheritRoleNotifs) {
+        setNotifPerms(resolveRoleNotificationMap(matched));
+      }
     }
   };
 
@@ -179,6 +229,18 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onS
       });
     }
 
+    let customNotifPayload: Partial<Record<NotificationPermissionKey, boolean>> | null = null;
+    if (!inheritRoleNotifs) {
+      const roleBase = resolveRoleNotificationMap(currentRoleObj);
+      const diff: Partial<Record<NotificationPermissionKey, boolean>> = {};
+      ALL_NOTIFICATION_PERMISSION_KEYS.forEach((k) => {
+        if (Boolean(notifPerms[k]) !== Boolean(roleBase[k])) {
+          diff[k] = Boolean(notifPerms[k]);
+        }
+      });
+      customNotifPayload = Object.keys(diff).length > 0 ? diff : normalizeNotificationPermissions(notifPerms);
+    }
+
     onSave(
       user.id,
       overridesPayload as UserPermissions,
@@ -186,7 +248,8 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onS
       roleName,
       selectedRoleId || undefined,
       canChooseRank ? rankLevel : forcedRankLevel,
-      delegatablePayload
+      delegatablePayload,
+      customNotifPayload
     );
     onClose();
   };
@@ -312,22 +375,111 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onS
             </div>
           )}
 
-          {/* Direct User Permission Customization — 8 Organized Domain Groups */}
-          <div className="space-y-2.5">
+          {/* Direct User Permission & Notification Customization with Segmented Switcher */}
+          <div className="space-y-3">
             <label className="block text-xs font-extrabold text-slate-800 dark:text-[#e3e3e3]">
-              2. تخصيص صلاحيات هذا المستخدم (8 مجموعات منظّمة مع بحث وفلاتر سريعة):
+              2. تخصيص صلاحيات وإشعارات هذا الموظف:
             </label>
-            <PermissionsMatrixEditor
-              permissions={customPerms}
-              delegatable={delegatablePerms}
-              isPermissionVisible={isPermissionVisible}
-              canGrantPermission={(key) => hasSpecificPermission(key) && canDelegatePermission(key)}
-              canDelegatePermission={canDelegatePermission}
-              onToggleSectionPair={handleToggleSectionPair}
-              onToggleBooleanPerm={(key) => togglePermKey(String(key))}
-              onBulkSetGroup={handleBulkSetGroup}
-              onToggleDelegatable={toggleDelegatable}
-            />
+
+            <div className="bg-slate-100 dark:bg-[#28292c] p-1.5 rounded-2xl border border-slate-200 dark:border-[#3c4043] grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setEditorTab('permissions')}
+                className={`flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-black transition cursor-pointer ${
+                  editorTab === 'permissions'
+                    ? 'bg-white dark:bg-[#1e1f20] text-indigo-700 dark:text-[#8ab4f8] shadow-xs border border-slate-200 dark:border-[#3c4043]'
+                    : 'text-slate-600 dark:text-[#c4c7c5] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
+                }`}
+              >
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <span>🛡️ الصلاحيات</span>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums bg-indigo-50 dark:bg-[#8ab4f8]/15 text-indigo-700 dark:text-[#8ab4f8]">
+                  {toLatinDigits(87)}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditorTab('notifications')}
+                className={`flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-black transition cursor-pointer ${
+                  editorTab === 'notifications'
+                    ? 'bg-white dark:bg-[#1e1f20] text-indigo-700 dark:text-[#8ab4f8] shadow-xs border border-slate-200 dark:border-[#3c4043]'
+                    : 'text-slate-600 dark:text-[#c4c7c5] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
+                }`}
+              >
+                <Bell className="w-4 h-4 shrink-0" />
+                <span>🔔 الإشعارات</span>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums bg-indigo-50 dark:bg-[#8ab4f8]/15 text-indigo-700 dark:text-[#8ab4f8]">
+                  {toLatinDigits(countEnabledNotifications(notifPerms))}/
+                  {toLatinDigits(ALL_NOTIFICATION_PERMISSION_KEYS.length)}
+                </span>
+              </button>
+            </div>
+
+            {editorTab === 'permissions' ? (
+              <PermissionsMatrixEditor
+                permissions={customPerms}
+                delegatable={delegatablePerms}
+                isPermissionVisible={isPermissionVisible}
+                canGrantPermission={(key) => hasSpecificPermission(key) && canDelegatePermission(key)}
+                canDelegatePermission={canDelegatePermission}
+                onToggleSectionPair={handleToggleSectionPair}
+                onToggleBooleanPerm={(key) => togglePermKey(String(key))}
+                onBulkSetGroup={handleBulkSetGroup}
+                onToggleDelegatable={toggleDelegatable}
+              />
+            ) : (
+              <div className="space-y-3">
+                {/* Inheritance Mode Switch */}
+                <div className="rounded-2xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] p-3.5 flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-black text-slate-900 dark:text-[#e3e3e3]">
+                      وراثة إشعارات الدور الوظيفي تلقائياً
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6] mt-0.5">
+                      عند التفعيل يرث الموظف قنوات إشعارات دوره الوظيفي ({currentRoleObj?.name || roleName || 'الدور المختار'}) تلقائياً؛ وعند الإيقاف يمكنك تخصيص قنوات مستقلة لهذا الموظف فقط.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={inheritRoleNotifs}
+                    onClick={() => {
+                      const nextInherit = !inheritRoleNotifs;
+                      setInheritRoleNotifs(nextInherit);
+                      if (nextInherit) {
+                        setNotifPerms(resolveRoleNotificationMap(currentRoleObj));
+                      }
+                    }}
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
+                      inheritRoleNotifs
+                        ? 'bg-indigo-600 dark:bg-[#8ab4f8] border-indigo-600 dark:border-[#8ab4f8]'
+                        : 'bg-slate-200 dark:bg-[#323438] border-slate-300 dark:border-[#3c4043]'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white dark:bg-[#131314] shadow-xs transition-transform ${
+                        inheritRoleNotifs ? '-translate-x-5' : '-translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                <NotificationPermissionsMatrixEditor
+                  value={notifPerms}
+                  onChange={(next) => {
+                    if (inheritRoleNotifs) setInheritRoleNotifs(false);
+                    setNotifPerms(next);
+                  }}
+                  linkedPermissions={customPerms}
+                  disabled={inheritRoleNotifs}
+                  helperNote={
+                    inheritRoleNotifs
+                      ? `هذا الموظف يرث حالياً قنوات إشعارات الدور الوظيفي (${currentRoleObj?.name || roleName || '—'}) تلقائياً. أوقف خيار الوراثة أعلاه للتخصيص الفردي.`
+                      : 'وضع التخصيص الفردي مفعّل: التغييرات هنا تسري على هذا الموظف فقط وتتفوق على إعدادات دوره الوظيفي.'
+                  }
+                />
+              </div>
+            )}
           </div>
 
           {/* Footer Buttons */}

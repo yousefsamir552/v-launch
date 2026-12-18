@@ -97,6 +97,15 @@ import { buildPrintSewingActions } from './appPrintSewingActions';
 import { buildAssemblyActions } from './appAssemblyActions';
 import { buildSettingsUsersActions } from './appSettingsUsersActions';
 import { buildAppNotifications } from './appNotificationsBuilder';
+import {
+  ALL_ENABLED_NOTIFICATION_PERMISSIONS,
+  ALL_NOTIFICATION_PERMISSION_KEYS,
+  NotificationPermissionKey,
+  NotificationPermissionsMap,
+  deriveDefaultNotificationsFromRolePerms,
+  normalizeNotificationPermissions,
+  resolveNotificationChannelFromEvent
+} from '../utils/notificationPermissionsCatalog';
 
 const AppContext = createContext<AppContextType | null>(null);
 
@@ -1441,6 +1450,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       printDispatchId?: string;
       sewingDispatchId?: string;
       finishingRecordId?: string;
+      assemblyStageRecordId?: string;
       deliveryTimeliness: number;
       workQuality: number;
       finishingQuality: number;
@@ -1456,6 +1466,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           print_dispatch_id: data.printDispatchId,
           sewing_dispatch_id: data.sewingDispatchId,
           finishing_record_id: data.finishingRecordId,
+          assembly_stage_record_id: data.assemblyStageRecordId,
           delivery_timeliness: data.deliveryTimeliness,
           work_quality: data.workQuality,
           finishing_quality: data.finishingQuality,
@@ -1714,7 +1725,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           n?.stage === 'tasks' ||
           n?.kind === 'task' ||
           n?.stage === 'material_anomaly' ||
-          n?.kind === 'material_anomaly'
+          n?.kind === 'material_anomaly' ||
+          n?.stage === 'accessories_readiness' ||
+          n?.kind === 'accessories_readiness' ||
+          n?.kind === 'daily_production_log' ||
+          String(n?.id || '').startsWith('finishing-missing-log-')
       );
       setServerTaskNotifications(taskNotifs as AppNotification[]);
     } catch {
@@ -1840,7 +1855,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const { addCuttingRecord, updateCuttingRecord, deleteCuttingRecord, finishCuttingToQC, exportCuttingCsv, recordQCData, saveQCMatrix, recordQCStageCount, finishQCApproval, exportQcCsv } = buildCuttingQcActions(fullCtx);
   const { modelCodeOf, exportDesignModelsCsv, exportFabricTransactionsCsv, exportAccessoryTransactionsCsv, exportProductionWarehouseCsv, exportPrintDispatchesCsv, exportSewingDispatchesCsv, exportAssemblyPackagingCsv, exportPackagingMaterialsCsv, exportSuppliersCsv, exportWorkshopsCsv, exportAuditLogsCsv, buildHRSectionsSheets, exportHRSectionsZip, exportFullBackupZip } = buildExportActions(fullCtx);
   const { addPrintDispatch, updateDispatchStatus, skipPrintToSewing, dispatchModelToSewing, receiveModelFromSewing, finishSewingToQC, finishQCToProduction } = buildPrintSewingActions(fullCtx);
-  const { setPackagingStep, startFinishing, receiveFinishing, patchFinishingRecordLocal, startIroning, receiveIroning, ASSEMBLY_STAGE_STATUS_MAP, ASSEMBLY_STAGE_NEXT_STATUS_MAP, startAssemblyStage, receiveAssemblyStage, savePackagingMaterialRule, deletePackagingMaterialRule, recordPackagingMaterialTransaction } = buildAssemblyActions(fullCtx);
+  const { setPackagingStep, startFinishing, receiveFinishing, skipFinishing, patchFinishingRecordLocal, patchAssemblyStageRecordLocal, startIroning, receiveIroning, skipIroning, ASSEMBLY_STAGE_STATUS_MAP, ASSEMBLY_STAGE_NEXT_STATUS_MAP, startAssemblyStage, receiveAssemblyStage, savePackagingMaterialRule, deletePackagingMaterialRule, recordPackagingMaterialTransaction } = buildAssemblyActions(fullCtx);
   const { addSizeDef, addSupplier, updateSizeDef, deleteSizeDef, updateSupplier, deleteSupplier, addWorkshop, updateWorkshop, deleteWorkshop, addFactory, updateFactory, deleteFactory, addUser, toggleUserActive, updateUserPermissionsAndPassword, deleteUser, markNotificationRead, dismissNotification, snoozeNotification, clearSnoozedNotifications } = buildSettingsUsersActions(fullCtx);
 
   const toggleModelAccessoriesReady = useCallback(
@@ -1865,18 +1880,91 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [addFlashMessage, refreshState]
   );
 
-  const canViewNotificationStage = useCallback(
-    (stage?: AppNotification['stage'] | string, permissionKey?: string): boolean => {
+  const effectiveNotificationPermissions = useMemo<NotificationPermissionsMap>(() => {
+    const isSudo =
+      Boolean(currentUser?.is_sudo) || currentUser?.username?.toLowerCase() === 'sudo';
+    if (isSudo) return ALL_ENABLED_NOTIFICATION_PERMISSIONS;
+
+    const matchedRole = currentUser
+      ? roles.find((r) => r.id === currentUser.role_id || r.name === currentUser.role)
+      : undefined;
+
+    let base: NotificationPermissionsMap;
+    if (
+      matchedRole?.notification_permissions &&
+      typeof matchedRole.notification_permissions === 'object' &&
+      ALL_NOTIFICATION_PERMISSION_KEYS.some((k) => k in (matchedRole.notification_permissions as any))
+    ) {
+      base = normalizeNotificationPermissions(matchedRole.notification_permissions);
+    } else if (
+      currentUser?.effective_notification_permissions &&
+      typeof currentUser.effective_notification_permissions === 'object'
+    ) {
+      base = normalizeNotificationPermissions(currentUser.effective_notification_permissions);
+    } else {
+      base = deriveDefaultNotificationsFromRolePerms(getUserPermissionsObject());
+    }
+
+    const customOverrides = currentUser?.custom_notification_permissions;
+    if (customOverrides && typeof customOverrides === 'object') {
+      const merged = { ...base };
+      ALL_NOTIFICATION_PERMISSION_KEYS.forEach((k) => {
+        if (customOverrides[k] !== undefined && customOverrides[k] !== null) {
+          merged[k] = Boolean(customOverrides[k]);
+        }
+      });
+      return merged;
+    }
+    return base;
+  }, [currentUser, roles, getUserPermissionsObject]);
+
+  const canReceiveNotification = useCallback(
+    (key: NotificationPermissionKey): boolean => {
       const isSudo =
         Boolean(currentUser?.is_sudo) || currentUser?.username?.toLowerCase() === 'sudo';
       if (isSudo) return true;
+      return Boolean(effectiveNotificationPermissions[key]);
+    },
+    [currentUser, effectiveNotificationPermissions]
+  );
+
+  const setLocalMaterialAnomalyCounts = useCallback(
+    (openCount: number, criticalCount?: number) => {
+      setMaterialAnomalyOpenCount(Math.max(0, Number(openCount || 0)));
+      if (criticalCount !== undefined) {
+        setMaterialAnomalyCriticalCount(Math.max(0, Number(criticalCount || 0)));
+      }
+    },
+    []
+  );
+
+  const canViewNotificationStage = useCallback(
+    (stage?: AppNotification['stage'] | string, permissionKey?: string, notif?: Partial<AppNotification>): boolean => {
+      const isSudo =
+        Boolean(currentUser?.is_sudo) || currentUser?.username?.toLowerCase() === 'sudo';
+      if (isSudo) return true;
+
+      const channel = resolveNotificationChannelFromEvent({
+        id: String(notif?.id || ''),
+        stage: (stage || '') as AppNotification['stage'],
+        kind: notif?.kind,
+        notification_channel: notif?.notification_channel
+      });
+      if (channel) {
+        if (!canReceiveNotification(channel)) return false;
+        if (channel === 'notif_material_anomalies') return canViewMaterialAnomalies();
+        if (channel === 'notif_accessory_gate_override') return canConfirmAccessoriesReady();
+        if (channel === 'notif_delegated_tasks') return canAccessTasksHub();
+        return true;
+      }
+
       const key = String(permissionKey || '').trim();
       const stg = String(stage || '').trim();
       if (stg === 'material_anomaly' || key === 'material_anomaly_alerts' || key === 'material_anomaly_resolve') {
-        return canViewMaterialAnomalies();
+        return canViewMaterialAnomalies() && canReceiveNotification('notif_material_anomalies');
       }
       if (stg === 'accessories_readiness' || key === 'confirm_accessories_ready') {
-        return canConfirmAccessoriesReady();
+        return canConfirmAccessoriesReady() && canReceiveNotification('notif_accessory_gate_override');
       }
       if (stg === 'tasks' || key === 'tasks') return canAccessTasksHub();
       if (stg === 'printing' || key === 'printing') return hasPermission('printing');
@@ -1909,6 +1997,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [
       currentUser,
       roles,
+      canReceiveNotification,
       canAccessTasksHub,
       hasPermission,
       canAccessDozensPacking,
@@ -1917,7 +2006,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       canAccessAccounting,
       canAccessFinishedGoodsWarehouse,
       canAccessExecutiveDashboard,
-      canViewMaterialAnomalies
+      canViewMaterialAnomalies,
+      canConfirmAccessoriesReady
     ]
   );
 
@@ -1930,7 +2020,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       packagingMaterialRules,
       models,
       readNotificationIds,
-      canViewStage: (stage) => canViewNotificationStage(stage)
+      canViewStage: (stage) => canViewNotificationStage(stage),
+      canReceiveNotification
     });
     if (!serverTaskNotifications.length) return built;
     const seen = new Set(built.map((n) => n.id));
@@ -1953,7 +2044,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     models,
     readNotificationIds,
     serverTaskNotifications,
-    canViewNotificationStage
+    canViewNotificationStage,
+    canReceiveNotification
   ]);
 
   const dismissedSet = useMemo(() => new Set(dismissedNotificationIds), [dismissedNotificationIds]);
@@ -1964,7 +2056,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (dismissedSet.has(notif.id)) return false;
       const until = snoozedNotifications[notif.id];
       if (until && new Date(until).getTime() > now) return false;
-      return canViewNotificationStage(notif.stage, notif.permission_key);
+      return canViewNotificationStage(notif.stage, notif.permission_key, notif);
     });
   }, [appNotifications, dismissedSet, snoozedNotifications, canViewNotificationStage]);
 
@@ -2145,7 +2237,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         canPerformAccessoryCycleCount,
         materialAnomalyOpenCount,
         materialAnomalyCriticalCount,
+        setLocalMaterialAnomalyCounts,
         refreshMaterialAnomalySummary,
+        effectiveNotificationPermissions,
+        canReceiveNotification,
         canViewModelCostingProfitability,
         uiPreferences,
         setSidebarCollapsed,
@@ -2250,11 +2345,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setPackagingStep,
         startFinishing,
         receiveFinishing,
+        skipFinishing,
         patchFinishingRecordLocal,
+        patchAssemblyStageRecordLocal,
         startAssemblyStage,
         receiveAssemblyStage,
         startIroning,
         receiveIroning,
+        skipIroning,
         getPartStages,
         isPackagingReady,
         addSizeDef,

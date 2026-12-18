@@ -631,8 +631,10 @@ class ModelItemViewSet(BasePermViewSet):
         'set_packaging_step': 'assembly_packaging',
         'start_finishing': 'assembly_packaging',
         'receive_finishing': 'assembly_packaging',
+        'skip_finishing': 'assembly_packaging',
         'start_ironing': 'assembly_packaging',
         'receive_ironing': 'assembly_packaging',
+        'skip_ironing': 'assembly_packaging',
         'start_assembly_stage': 'assembly_packaging',
         'receive_assembly_stage': 'assembly_packaging',
         'part_stages': 'assembly_packaging',
@@ -3907,14 +3909,96 @@ class ModelItemViewSet(BasePermViewSet):
         })
 
     @action(detail=True, methods=['post'])
-    def start_ironing(self, request, pk=None):
-        """Starts (or updates) the ironing stage for one or more garment parts."""
+    def skip_finishing(self, request, pk=None):
+        """Skips finishing for a single part / routing unit and advances it directly to ironing."""
         model = self.get_object()
+        data = request.data or {}
+        raw_rg = data.get('routing_group_id') if 'routing_group_id' in data else data.get('routingGroupId')
+        raw_rp = data.get('routing_piece_id') if 'routing_piece_id' in data else data.get('routingPieceId')
+        rg_id = None
+        rp_id = None
         try:
-            assert_model_not_blocked_for_stage(model, 'ironing')
+            if raw_rg not in (None, ''):
+                rg_id = int(raw_rg)
+            if raw_rp not in (None, ''):
+                rp_id = int(raw_rp)
+        except (TypeError, ValueError):
+            return Response({'detail': 'معرف مجموعة/قطعة خط السير غير صالح'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            assert_model_not_blocked_for_stage(
+                model,
+                'ironing',
+                routing_piece_id=rp_id,
+                routing_group_id=rg_id,
+            )
         except ModelStageBlockedError as exc:
             return stage_blocked_response(exc)
+
+        actor = _safe_actor_user(request)
+        user_name = (
+            str(data.get('user_name') or data.get('user') or '').strip()
+            or safe_actor_name(actor, fallback='مسؤول التشطيب')
+        )
+        reason = str(data.get('reason') or data.get('notes') or '').strip()
+
+        try:
+            result = skip_finishing_service(
+                model,
+                part_type=data.get('part_type') or data.get('partType'),
+                piece_label=data.get('piece_label') or data.get('pieceLabel'),
+                routing_group_id=rg_id,
+                routing_piece_id=rp_id,
+                reason=reason,
+                user_name=user_name,
+            )
+        except ValueError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        bump_cache_version('state', 'notifications', 'tasks')
+        piece_lbl = result.get('piece_label') or ''
+        next_lbl = result.get('next_stage_label') or 'المكواة'
+        log_action(
+            request,
+            section='الأسمبلي والأمبالاج',
+            action_type='status_change',
+            target_name=f'{model.model_code} - {piece_lbl}',
+            details=(
+                f"تخطي مرحلة التشطيب للقطعة [{piece_lbl}] بالموديل {model.model_code} إلى {next_lbl}"
+                + (f" — السبب: {reason}" if reason else "")
+            ),
+            changes=[
+                {'field': 'stage', 'label': f'مرحلة القطعة ({piece_lbl})', 'old': 'التشطيب', 'new': next_lbl},
+            ],
+            include_sudo=True,
+        )
+        request._audit_already_logged = True
+        refreshed_model = self.get_queryset().get(pk=model.pk)
+        return Response({
+            'model': ModelItemSerializer(refreshed_model, context={'request': request}).data,
+            'partStages': part_stages_payload(refreshed_model),
+            'packagingReadiness': packaging_readiness(refreshed_model),
+        })
+
+    @action(detail=True, methods=['post'])
+    def start_ironing(self, request, pk=None):
+        """Starts (or updates) the ironing stage for one or more garment parts or routing unit."""
+        model = self.get_object()
         data = request.data or {}
+        raw_rg = data.get('routing_group_id') if 'routing_group_id' in data else data.get('routingGroupId')
+        raw_rp = data.get('routing_piece_id') if 'routing_piece_id' in data else data.get('routingPieceId')
+        try:
+            assert_model_not_blocked_for_stage(
+                model,
+                'ironing',
+                routing_piece_id=int(raw_rp) if raw_rp not in (None, '') else None,
+                routing_group_id=int(raw_rg) if raw_rg not in (None, '') else None,
+            )
+        except ModelStageBlockedError as exc:
+            return stage_blocked_response(exc)
+        except (TypeError, ValueError):
+            return Response({'detail': 'معرف مجموعة/قطعة خط السير غير صالح'}, status=status.HTTP_400_BAD_REQUEST)
+
         profile = getattr(request, 'user_profile', None)
         ironing_cost, ironing_total = read_department_cost_payload(
             request, profile, 'edit_assembly_prices', 'أسعار المكواة'
@@ -3924,6 +4008,33 @@ class ModelItemViewSet(BasePermViewSet):
             parts = [parts]
         if not isinstance(parts, list):
             parts = None
+
+        raw_pieces_count = (
+            data.get('pieces_count')
+            if 'pieces_count' in data
+            else data.get('piecesCount')
+        )
+        raw_piece_label = (
+            data.get('piece_label')
+            if 'piece_label' in data
+            else data.get('pieceLabel')
+        )
+        reminder_provided = (
+            'daily_log_reminder_enabled' in data or 'dailyLogReminderEnabled' in data
+        )
+        raw_reminder = (
+            data.get('daily_log_reminder_enabled')
+            if 'daily_log_reminder_enabled' in data
+            else data.get('dailyLogReminderEnabled')
+        )
+        if reminder_provided and raw_reminder is not None:
+            if isinstance(raw_reminder, str):
+                reminder_val = raw_reminder.strip().lower() in ('1', 'true', 'yes', 'on')
+            else:
+                reminder_val = bool(raw_reminder)
+        else:
+            reminder_val = None
+
         try:
             records = start_ironing_service(
                 model,
@@ -3939,6 +4050,11 @@ class ModelItemViewSet(BasePermViewSet):
                 workshop=resolve_workshop_link(
                     data, data.get('vendor_name') or data.get('vendorName') or ''
                 ),
+                pieces_count=raw_pieces_count,
+                routing_group_id=raw_rg,
+                routing_piece_id=raw_rp,
+                piece_label=raw_piece_label,
+                daily_log_reminder_enabled=reminder_val,
             )
         except ValueError as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
@@ -3963,6 +4079,78 @@ class ModelItemViewSet(BasePermViewSet):
             'partStages': part_stages_payload(refreshed_model),
             'packagingReadiness': packaging_readiness(refreshed_model),
         }, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'])
+    def skip_ironing(self, request, pk=None):
+        """Skips ironing for a single part / routing unit and advances it directly to packaging."""
+        model = self.get_object()
+        data = request.data or {}
+        raw_rg = data.get('routing_group_id') if 'routing_group_id' in data else data.get('routingGroupId')
+        raw_rp = data.get('routing_piece_id') if 'routing_piece_id' in data else data.get('routingPieceId')
+        rg_id = None
+        rp_id = None
+        try:
+            if raw_rg not in (None, ''):
+                rg_id = int(raw_rg)
+            if raw_rp not in (None, ''):
+                rp_id = int(raw_rp)
+        except (TypeError, ValueError):
+            return Response({'detail': 'معرف مجموعة/قطعة خط السير غير صالح'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            assert_model_not_blocked_for_stage(
+                model,
+                'packaging',
+                routing_piece_id=rp_id,
+                routing_group_id=rg_id,
+            )
+        except ModelStageBlockedError as exc:
+            return stage_blocked_response(exc)
+
+        actor = _safe_actor_user(request)
+        user_name = (
+            str(data.get('user_name') or data.get('user') or '').strip()
+            or safe_actor_name(actor, fallback='مسؤول المكواة')
+        )
+        reason = str(data.get('reason') or data.get('notes') or '').strip()
+
+        try:
+            result = skip_ironing_service(
+                model,
+                part_type=data.get('part_type') or data.get('partType'),
+                piece_label=data.get('piece_label') or data.get('pieceLabel'),
+                routing_group_id=rg_id,
+                routing_piece_id=rp_id,
+                reason=reason,
+                user_name=user_name,
+            )
+        except ValueError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        bump_cache_version('state', 'notifications', 'tasks')
+        piece_lbl = result.get('piece_label') or ''
+        next_lbl = result.get('next_stage_label') or 'التعبئة والتغليف'
+        log_action(
+            request,
+            section='الأسمبلي والأمبالاج',
+            action_type='status_change',
+            target_name=f'{model.model_code} - {piece_lbl}',
+            details=(
+                f"تخطي مرحلة المكواة للقطعة [{piece_lbl}] بالموديل {model.model_code} إلى {next_lbl}"
+                + (f" — السبب: {reason}" if reason else "")
+            ),
+            changes=[
+                {'field': 'stage', 'label': f'مرحلة القطعة ({piece_lbl})', 'old': 'المكواة', 'new': next_lbl},
+            ],
+            include_sudo=True,
+        )
+        request._audit_already_logged = True
+        refreshed_model = self.get_queryset().get(pk=model.pk)
+        return Response({
+            'model': ModelItemSerializer(refreshed_model, context={'request': request}).data,
+            'partStages': part_stages_payload(refreshed_model),
+            'packagingReadiness': packaging_readiness(refreshed_model),
+        })
 
     @action(detail=True, methods=['post'])
     def receive_ironing(self, request, pk=None):
@@ -4018,21 +4206,57 @@ class ModelItemViewSet(BasePermViewSet):
             request, profile, 'edit_assembly_prices', 'أسعار الأسمبلي والأمبالاج'
         )
         stage = str(data.get('stage') or '').strip()
+        if stage == 'packing':
+            stage = 'packaging'
         if stage not in ASSEMBLY_STAGE_KEYS:
             return Response(
                 {'detail': 'مرحلة الأسمبلي غير معروفة (المتاح: ironing / packaging / dest)'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        raw_rg = data.get('routing_group_id') if 'routing_group_id' in data else data.get('routingGroupId')
+        raw_rp = data.get('routing_piece_id') if 'routing_piece_id' in data else data.get('routingPieceId')
         try:
-            assert_model_not_blocked_for_stage(model, stage)
+            assert_model_not_blocked_for_stage(
+                model,
+                stage,
+                routing_piece_id=int(raw_rp) if raw_rp not in (None, '') else None,
+                routing_group_id=int(raw_rg) if raw_rg not in (None, '') else None,
+            )
         except ModelStageBlockedError as exc:
             return stage_blocked_response(exc)
+        except (TypeError, ValueError):
+            return Response({'detail': 'معرف مجموعة/قطعة خط السير غير صالح'}, status=status.HTTP_400_BAD_REQUEST)
         completed_pieces = data.get('completed_pieces')
         if completed_pieces is None:
             completed_pieces = data.get('completedPieces')
         expected_pieces = data.get('expected_pieces')
         if expected_pieces is None:
             expected_pieces = data.get('expectedPieces')
+        raw_pieces_count = (
+            data.get('pieces_count')
+            if 'pieces_count' in data
+            else data.get('piecesCount')
+        )
+        raw_piece_label = (
+            data.get('piece_label')
+            if 'piece_label' in data
+            else data.get('pieceLabel')
+        )
+        reminder_provided = (
+            'daily_log_reminder_enabled' in data or 'dailyLogReminderEnabled' in data
+        )
+        raw_reminder = (
+            data.get('daily_log_reminder_enabled')
+            if 'daily_log_reminder_enabled' in data
+            else data.get('dailyLogReminderEnabled')
+        )
+        if reminder_provided and raw_reminder is not None:
+            if isinstance(raw_reminder, str):
+                reminder_val = raw_reminder.strip().lower() in ('1', 'true', 'yes', 'on')
+            else:
+                reminder_val = bool(raw_reminder)
+        else:
+            reminder_val = None
         try:
             record = start_assembly_stage_service(
                 model,
@@ -4050,6 +4274,11 @@ class ModelItemViewSet(BasePermViewSet):
                 ),
                 completed_pieces=completed_pieces,
                 expected_pieces=expected_pieces,
+                pieces_count=raw_pieces_count,
+                routing_group_id=raw_rg,
+                routing_piece_id=raw_rp,
+                piece_label=raw_piece_label,
+                daily_log_reminder_enabled=reminder_val,
             )
         except PackagingStockShortageError as exc:
             return Response(

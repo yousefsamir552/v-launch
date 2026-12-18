@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { ZoomableImage } from './ZoomableImage';
 import { FinishingView } from './FinishingView';
+import { IroningView } from './IroningView';
+import { PackagingView } from './PackagingView';
 import {
   DesignModel,
   GarmentPart,
@@ -1750,6 +1752,24 @@ export const AssemblyPackagingView: React.FC<AssemblyPackagingViewProps> = ({
   if (fixedTab === 'finishing') {
     return (
       <FinishingView
+        initialModelId={initialModelId}
+        initialModelTrigger={initialModelTrigger}
+        onClearInitialModel={onClearInitialModel}
+      />
+    );
+  }
+  if (fixedTab === 'ironing') {
+    return (
+      <IroningView
+        initialModelId={initialModelId}
+        initialModelTrigger={initialModelTrigger}
+        onClearInitialModel={onClearInitialModel}
+      />
+    );
+  }
+  if (fixedTab === 'packaging') {
+    return (
+      <PackagingView
         initialModelId={initialModelId}
         initialModelTrigger={initialModelTrigger}
         onClearInitialModel={onClearInitialModel}

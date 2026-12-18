@@ -359,6 +359,8 @@ export interface CustomRole {
   name: string;
   description: string;
   permissions: RolePermissions;
+  /** صلاحيات الإشعارات التفصيلية (14 قناة في 4 فئات، منفصلة عن مصفوفة الصلاحيات 87/87). */
+  notification_permissions?: Partial<Record<import('../utils/notificationPermissionsCatalog').NotificationPermissionKey, boolean>>;
   /** الصلاحيات التي يحق لحاملي هذا الدور منحها/تفويضها للغير. */
   delegatable_permissions?: string[];
   users_count?: number;
@@ -459,6 +461,10 @@ export interface User {
   role_id?: string;
   is_sudo?: boolean;
   permissions: UserPermissions;
+  /** تخصيص قنوات الإشعارات للموظف (null = وراثة إشعارات الدور تلقائياً). */
+  custom_notification_permissions?: Partial<Record<import('../utils/notificationPermissionsCatalog').NotificationPermissionKey, boolean>> | null;
+  /** قنوات الإشعارات الفعلية المحسوبة للمستخدم من السيرفر. */
+  effective_notification_permissions?: Record<import('../utils/notificationPermissionsCatalog').NotificationPermissionKey, boolean>;
   /** الصلاحيات التي يحق لهذا المستخدم منحها/تفويضها لغيره. */
   delegatable_permissions?: string[];
   /** معرّف واسم المدير الذي أنشأ هذا الحساب. */
@@ -1565,19 +1571,32 @@ export interface FinishingWorkerOption {
   department_label: string;
 }
 
+export interface ColorSizeMatrix {
+  colors: string[];
+  sizes: string[];
+  cells: Record<string, Record<string, number>>;
+  color_totals: Record<string, number>;
+  size_totals: Record<string, number>;
+  batch_total: number;
+}
+
 export interface FinishingDailyLogEntry {
   id?: number;
   employee_id?: number | null;
   worker_name: string;
   color_name: string;
   size_name: string;
+  quantity?: number;
+  is_quantity_manual?: boolean;
   stage_task: string;
   notes: string;
   sort_order?: number;
 }
 
 export interface FinishingDailyLogsResponse {
-  finishing_record_id: string;
+  finishing_record_id?: string;
+  assembly_record_id?: string;
+  stage?: string;
   model_id: string;
   model_code: string;
   piece_label: string;
@@ -1586,6 +1605,7 @@ export interface FinishingDailyLogsResponse {
   daily_log_reminder_enabled: boolean;
   available_dates: string[];
   days: Record<string, FinishingDailyLogEntry[]>;
+  color_size_matrix?: ColorSizeMatrix;
 }
 
 export type AssemblyStageKey = 'ironing' | 'packaging' | 'dest';
@@ -1878,8 +1898,16 @@ export interface AssemblyStageRecord {
   model_code?: string;
   stage: AssemblyStageKey;
   stage_label?: string;
-  part_type?: GarmentPart | '';
+  part_type?: GarmentPart | string;
+  piece_label?: string;
   part_label?: string;
+  routing_group_id?: number | null;
+  routing_piece_id?: number | null;
+  pieces_count?: number;
+  daily_log_reminder_enabled?: boolean;
+  logged_days_count?: number;
+  total_logged_entries?: number;
+  previous_workshop_name?: string;
   vendor_name?: string;
   /** معرف الورشة المسجلة المرتبطة (اختياري — يظل الاسم النصي هو المصدر الأساسي). */
   workshop_id?: string;
@@ -1903,12 +1931,14 @@ export interface AssemblyStageRecord {
   updated_at?: string;
 }
 
-export type WorkshopEvaluationStage = 'printing' | 'sewing' | 'finishing';
+export type WorkshopEvaluationStage = 'printing' | 'sewing' | 'finishing' | 'ironing' | 'packing';
 
 export const WORKSHOP_EVALUATION_STAGE_LABELS: Record<WorkshopEvaluationStage, string> = {
   printing: 'مطابع وتطريز',
   sewing: 'مكن وخياطة',
-  finishing: 'تشطيب'
+  finishing: 'تشطيب',
+  ironing: 'مكواة',
+  packing: 'تعبئة وتغليف'
 };
 
 export interface WorkshopCriterionDef {
@@ -1933,6 +1963,16 @@ export const WORKSHOP_EVALUATION_CRITERIA: Record<WorkshopEvaluationStage, Works
     { key: 'finishing_quality', label: 'جودة التشطيب النهائي' },
     { key: 'work_quality', label: 'نظافة ودقة الشغل' },
     { key: 'delivery_timeliness', label: 'الالتزام بموعد التسليم' }
+  ],
+  ironing: [
+    { key: 'work_quality', label: 'جودة الكي والفرد' },
+    { key: 'finishing_quality', label: 'نظافة القطعة وسلامة القماش' },
+    { key: 'delivery_timeliness', label: 'الالتزام بموعد التسليم' }
+  ],
+  packing: [
+    { key: 'work_quality', label: 'جودة التطبيق والتعبئة' },
+    { key: 'finishing_quality', label: 'دقة الكروت والليبل والتغليف' },
+    { key: 'delivery_timeliness', label: 'الالتزام بموعد التسليم' }
   ]
 };
 
@@ -1947,6 +1987,7 @@ export interface WorkshopEvaluation {
   print_dispatch_id?: string;
   sewing_dispatch_id?: string;
   finishing_record_id?: string;
+  assembly_stage_record_id?: string;
   delivery_timeliness: number;
   work_quality: number;
   finishing_quality: number;
@@ -2065,11 +2106,13 @@ export interface AppNotification {
   is_read?: boolean;
   created_at: string;
   /** يميز تنبيهات خامات التشغيل وتنبيهات قائمة المهام ورقابة الخامات عن تنبيهات مواعيد الاستلام. */
-  kind?: 'delivery' | 'material' | 'task' | 'material_anomaly' | 'accessories_readiness';
+  kind?: 'delivery' | 'material' | 'task' | 'material_anomaly' | 'accessories_readiness' | 'daily_production_log';
   /** رابط داخلي للانتقال إلى شاشة خامات التشغيل أو رقابة الخامات عند الضغط على التنبيه. */
   link_tab?: string;
   /** مفتاح الصلاحية المطلوبة لرؤية هذا التنبيه (بدونها لا يظهر للمستخدم). */
   permission_key?: string;
+  /** قناة الإشعار التفصيلية (من أصل 14 قناة). */
+  notification_channel?: import('../utils/notificationPermissionsCatalog').NotificationPermissionKey | '';
   /** موعد انتهاء تأجيل (إخفاء) التنبيه — يبقى مخفياً حتى هذا التوقيت. */
   snoozed_until?: string | null;
 }
@@ -2110,6 +2153,44 @@ export interface MaterialAnomalyEventItem {
   corrected_value: number | null;
   is_revertible: boolean;
   is_correctable: boolean;
+  // Rich forensic context
+  actor_role_title?: string;
+  source_method_code?: string;
+  source_method_label?: string;
+  source_screen_label?: string;
+  is_linked_to_model?: boolean;
+  linked_model_badge?: string;
+  linked_model_ext_id?: string;
+  linked_model_type?: string;
+  linked_model_stage?: string;
+  recorded_reason?: string;
+  recorded_reason_display?: string;
+  supplier_name?: string;
+  estimated_financial_impact?: number | null;
+  accessory_pk?: number | null;
+  accessory_ext_id?: string;
+  accessory_is_general_consumable?: boolean;
+  can_promote_to_consumable?: boolean;
+}
+
+export interface MaterialAnomalyBulkApproveResponse {
+  approved_count: number;
+  approved_ids: number[];
+  open_count: number;
+  critical_count: number;
+  resolved_count: number;
+}
+
+export interface MaterialAnomalyPromoteConsumableResponse {
+  accessory_pk: number;
+  accessory_ext_id: string;
+  accessory_name: string;
+  is_general_consumable: boolean;
+  approved_count: number;
+  approved_ids: number[];
+  open_count: number;
+  critical_count: number;
+  resolved_count: number;
 }
 
 export interface MaterialAnomalyListResponse {
@@ -2246,6 +2327,8 @@ export interface AccessoryItem {
   target_quantity?: number;
   delivered_quantity?: number;
   withdrawn_for_model?: boolean;
+  /** صنف استهلاكي عام للمصنع (لا يشترط ربطه بموديل عند الصرف ولا يفتح بلاغ انحراف). */
+  is_general_consumable?: boolean;
 }
 
 export interface AccessoryTransaction {

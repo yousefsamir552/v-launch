@@ -70,6 +70,10 @@ import { exportCsv, exportZipCsv, datedFileName, CsvValue, CsvSheet } from '../u
  * التنبيهات لا تظهر إلا لمن يملك صلاحية القسم — حساب sudo يرى كل شيء.
  */
 import { NOTIFICATION_STAGE_PERMISSION, AppInternalContext } from './appContextTypes';
+import {
+  NotificationPermissionKey,
+  resolveNotificationChannelFromEvent
+} from '../utils/notificationPermissionsCatalog';
 
 export const buildAppNotifications = (
   ctx: Pick<
@@ -83,15 +87,21 @@ export const buildAppNotifications = (
     | 'readNotificationIds'
   > & {
     canViewStage?: (stage: AppNotification['stage']) => boolean;
+    canReceiveNotification?: (key: NotificationPermissionKey) => boolean;
   }
 ): AppNotification[] => {
   const {
     printDispatches, sewingDispatches, finishingRecords,
     assemblyStageRecords, packagingMaterialRules, models, readNotificationIds,
-    canViewStage
+    canViewStage, canReceiveNotification
   } = ctx;
-  const stageAllowed = (stage: AppNotification['stage']): boolean =>
-    typeof canViewStage === 'function' ? Boolean(canViewStage(stage)) : true;
+  const stageAllowed = (stage: AppNotification['stage']): boolean => {
+    if (typeof canReceiveNotification === 'function') {
+      const channel = resolveNotificationChannelFromEvent({ id: '', stage });
+      if (channel) return Boolean(canReceiveNotification(channel));
+    }
+    return typeof canViewStage === 'function' ? Boolean(canViewStage(stage)) : true;
+  };
     const list: AppNotification[] = [];
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -387,10 +397,11 @@ export const buildAppNotifications = (
       today: 1,
       tomorrow: 2
     };
-    // Attach the required permission key to every notification (stage-driven).
+    // Attach the required permission key and canonical 14-channel key to every notification.
     const withPermissions = list.map((notif) => ({
       ...notif,
-      permission_key: notif.permission_key || NOTIFICATION_STAGE_PERMISSION[notif.stage] || ''
+      permission_key: notif.permission_key || NOTIFICATION_STAGE_PERMISSION[notif.stage] || '',
+      notification_channel: notif.notification_channel || resolveNotificationChannelFromEvent(notif)
     }));
     return withPermissions.sort((a, b) => priorityOrder[a.urgency] - priorityOrder[b.urgency]);
 };

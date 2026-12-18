@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ClipboardList, Crop as CropIcon, Printer, RotateCcw, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
+  AssemblyStageRecord,
   FinishingRecord,
   GarmentPart,
   getPartLabel,
@@ -11,6 +12,7 @@ import {
 import { formatLatinDate, toLatinDigits } from '../utils/latinDigits';
 import {
   FinishingWorkOrderOptions,
+  StageWorkOrderKind,
   printFinishingWorkOrders
 } from '../utils/printFinishingWorkOrder';
 import { printFinishingProductionLogSheet } from '../utils/printFinishingProductionLogSheet';
@@ -20,8 +22,11 @@ import { CroppedImage, ImageCropperModal } from './ImageCropperModal';
 
 export interface FinishingPrintModalProps {
   model: Model;
+  stageKind?: StageWorkOrderKind;
   /** Optional pre-selected FinishingRecord to focus on initially. */
   initialRecord?: FinishingRecord | null;
+  /** Optional pre-selected AssemblyStageRecord (for ironing or packing). */
+  initialAssemblyRecord?: AssemblyStageRecord | null;
   /** Optional pre-selected part key ('shirt' | 'pants' | 'jacket' | 'single' | custom part_type). */
   initialPart?: string | null;
   onClose: () => void;
@@ -32,6 +37,7 @@ interface FinishingSheetUnit {
   pieceLabel: string;
   garmentPart?: GarmentPart;
   record: FinishingRecord | null;
+  assemblyRecord: AssemblyStageRecord | null;
 }
 
 interface BuiltFinishingSheet {
@@ -47,11 +53,51 @@ interface BuiltFinishingSheet {
   sizes: string[];
   sewingWorkshopName: string;
   colors: string[];
+  secondaryStatusItems: Array<{ label: string; statusLabel: string }>;
   imageUrl: string;
   crop: ImageCropRegion | null;
   siteName: string;
   logo: string;
 }
+
+const MODAL_STAGE_COPY: Record<
+  StageWorkOrderKind,
+  {
+    title: string;
+    deptSubtitle: string;
+    entityFieldLabel: string;
+    prevEntityFieldLabel: string;
+    signatures: [string, string, string];
+  }
+> = {
+  finishing: {
+    title: 'أمر تشغيل ورشة تشطيب',
+    deptSubtitle: 'قسم التشطيب',
+    entityFieldLabel: 'ورشة / جهة التشطيب',
+    prevEntityFieldLabel: 'اسم ورشة المكن / الخياطة',
+    signatures: ['مسؤول ورشة التشطيب', 'مسؤول الفرز والكنترول', 'مدير الإنتاج']
+  },
+  ironing: {
+    title: 'أمر تشغيل قسم المكواة',
+    deptSubtitle: 'قسم المكواة',
+    entityFieldLabel: 'جهة / ورشة المكواة',
+    prevEntityFieldLabel: 'جهة التشطيب / المكن السابقة',
+    signatures: ['مسؤول قسم المكواة', 'مسؤول الفرز والكنترول', 'مدير الإنتاج']
+  },
+  packing: {
+    title: 'أمر تشغيل التعبئة والتغليف',
+    deptSubtitle: 'قسم التعبئة والتغليف',
+    entityFieldLabel: 'جهة / ورشة التعبئة والتغليف',
+    prevEntityFieldLabel: 'جهة المكواة / التشطيب السابقة',
+    signatures: ['مسؤول التعبئة والتغليف', 'مسؤول الفرز والكنترول', 'مدير الإنتاج']
+  }
+};
+
+const SEC_STATUS_AR: Record<string, string> = {
+  not_started: 'لم يبدأ',
+  in_progress: 'قيد التنفيذ',
+  received: 'مكتمل / مستلم'
+};
 
 const normalizeToGarmentPart = (raw?: string | null): GarmentPart | undefined => {
   const s = String(raw || '').trim().toLowerCase();
@@ -76,33 +122,92 @@ const fmtInt = (value: number): string =>
 
 export const FinishingPrintModal: React.FC<FinishingPrintModalProps> = ({
   model,
+  stageKind = 'finishing',
   initialRecord = null,
+  initialAssemblyRecord = null,
   initialPart = null,
   onClose
 }) => {
   const {
     finishingRecords,
+    assemblyStageRecords,
     sewingDispatches,
     qcRecords,
     sizeDefs,
     globalSettings,
     getModelParts,
     getModelSizeList,
-    getModelColorList
+    getModelColorList,
+    getModelSecondaryRequirement
   } = useApp();
+
+  const stageCopy = MODAL_STAGE_COPY[stageKind] || MODAL_STAGE_COPY.finishing;
 
   const modelFinishingRecords = useMemo(
     () => finishingRecords.filter((r) => r.model_id === model.id),
     [finishingRecords, model.id]
   );
+  const modelIroningRecords = useMemo(
+    () => assemblyStageRecords.filter((r) => r.model_id === model.id && r.stage === 'ironing'),
+    [assemblyStageRecords, model.id]
+  );
+  const modelPackingRecord = useMemo(
+    () =>
+      assemblyStageRecords.find((r) => r.model_id === model.id && r.stage === 'packaging') || null,
+    [assemblyStageRecords, model.id]
+  );
 
   const units: FinishingSheetUnit[] = useMemo(() => {
+    if (stageKind === 'packing') {
+      const rec = initialAssemblyRecord || modelPackingRecord;
+      const parts = getModelParts(model.id);
+      const partsSummary =
+        parts.length > 1
+          ? `طقم كامل (${parts.map((p) => getPartLabel(p)).join(' + ')})`
+          : parts.length === 1
+            ? getPartLabel(parts[0])
+            : 'الموديل بالكامل';
+      return [
+        {
+          key: rec?.id || 'packing-full',
+          pieceLabel: rec?.piece_label || partsSummary,
+          garmentPart: undefined,
+          record: null,
+          assemblyRecord: rec
+        }
+      ];
+    }
+    if (stageKind === 'ironing') {
+      if (modelIroningRecords.length > 0) {
+        return modelIroningRecords.map((rec) => ({
+          key: rec.id || String(rec.part_type || 'ironing'),
+          pieceLabel:
+            rec.piece_label ||
+            rec.part_label ||
+            getPartLabel(normalizeToGarmentPart(rec.part_type) || 'shirt'),
+          garmentPart:
+            normalizeToGarmentPart(rec.part_type) || normalizeToGarmentPart(rec.piece_label),
+          record: null,
+          assemblyRecord: rec
+        }));
+      }
+      const parts = getModelParts(model.id);
+      const fallbackParts: GarmentPart[] = parts.length > 0 ? parts : ['shirt'];
+      return fallbackParts.map((part) => ({
+        key: part,
+        pieceLabel: getPartLabel(part),
+        garmentPart: part,
+        record: null,
+        assemblyRecord: null
+      }));
+    }
     if (modelFinishingRecords.length > 0) {
       return modelFinishingRecords.map((rec) => ({
         key: rec.id || rec.part_type,
         pieceLabel: rec.piece_label || getPartLabel(normalizeToGarmentPart(rec.part_type) || 'shirt'),
         garmentPart: normalizeToGarmentPart(rec.part_type) || normalizeToGarmentPart(rec.piece_label),
-        record: rec
+        record: rec,
+        assemblyRecord: null
       }));
     }
     const parts = getModelParts(model.id);
@@ -111,11 +216,26 @@ export const FinishingPrintModal: React.FC<FinishingPrintModalProps> = ({
       key: part,
       pieceLabel: getPartLabel(part),
       garmentPart: part,
-      record: null
+      record: null,
+      assemblyRecord: null
     }));
-  }, [modelFinishingRecords, getModelParts, model.id]);
+  }, [
+    stageKind,
+    initialAssemblyRecord,
+    modelPackingRecord,
+    modelIroningRecords,
+    modelFinishingRecords,
+    getModelParts,
+    model.id
+  ]);
 
   const initialTabKey = useMemo(() => {
+    if (initialAssemblyRecord) {
+      const match = units.find(
+        (u) => u.assemblyRecord?.id === initialAssemblyRecord.id || u.key === initialAssemblyRecord.part_type
+      );
+      if (match) return match.key;
+    }
     if (initialRecord) {
       const match = units.find(
         (u) => u.record?.id === initialRecord.id || u.key === initialRecord.part_type
@@ -127,12 +247,13 @@ export const FinishingPrintModal: React.FC<FinishingPrintModalProps> = ({
         (u) =>
           u.key === initialPart ||
           u.record?.part_type === initialPart ||
+          u.assemblyRecord?.part_type === initialPart ||
           u.garmentPart === initialPart
       );
       if (match) return match.key;
     }
     return units.length === 1 ? units[0].key : 'all';
-  }, [initialRecord, initialPart, units]);
+  }, [initialAssemblyRecord, initialRecord, initialPart, units]);
 
   const [tab, setTab] = useState<string>(initialTabKey);
   const [crops, setCrops] = useState<Record<string, ImageCropRegion>>({});
@@ -169,7 +290,7 @@ export const FinishingPrintModal: React.FC<FinishingPrintModalProps> = ({
       const n = Number(val);
       return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
     };
-    const fromRec = safePos(unit.record?.pieces_count);
+    const fromRec = safePos(unit.record?.pieces_count) || safePos(unit.assemblyRecord?.pieces_count);
     if (fromRec > 0) return fromRec;
 
     const part = unit.garmentPart;
@@ -187,6 +308,8 @@ export const FinishingPrintModal: React.FC<FinishingPrintModalProps> = ({
     }
 
     return (
+      safePos(model.finished_good_sets) ||
+      safePos(model.completed_sets) ||
       safePos(model.count_after_sewing) ||
       safePos(model.total_cut_pieces) ||
       safePos(model.target_cut_quantity)
@@ -195,22 +318,35 @@ export const FinishingPrintModal: React.FC<FinishingPrintModalProps> = ({
 
   const buildSheet = (unit: FinishingSheetUnit): BuiltFinishingSheet => {
     const rec = unit.record;
+    const asmRec = unit.assemblyRecord;
     const sizes = getModelSizeList(model.id);
-    const colorsByPart = getModelColorList(model.id, unit.garmentPart);
+    const colorsByPart = unit.garmentPart ? getModelColorList(model.id, unit.garmentPart) : [];
     const colors = colorsByPart.length > 0 ? colorsByPart : getModelColorList(model.id);
 
-    const sewingWorkshopName =
+    const prevWorkshopName =
+      String(asmRec?.previous_workshop_name || '').trim() ||
       String(rec?.sewing_workshop_name || '').trim() ||
       resolveSewingWorkshopsForPrint({
         model,
         sewingDispatches,
         part: unit.garmentPart,
-        routingGroupId: rec?.routing_group_id ?? null,
-        routingPieceId: rec?.routing_piece_id ?? null,
+        routingGroupId: rec?.routing_group_id ?? asmRec?.routing_group_id ?? null,
+        routingPieceId: rec?.routing_piece_id ?? asmRec?.routing_piece_id ?? null,
         pieceLabel: unit.pieceLabel
       }) ||
       '—';
 
+    const secReq = stageKind === 'packing' ? getModelSecondaryRequirement(model.id) : null;
+    const secondaryStatusItems: Array<{ label: string; statusLabel: string }> =
+      stageKind === 'packing'
+        ? [
+            { label: 'التصوير', statusLabel: SEC_STATUS_AR[secReq?.photo_status || 'not_started'] || 'لم يبدأ' },
+            { label: 'الباركود', statusLabel: SEC_STATUS_AR[secReq?.barcode_status || 'not_started'] || 'لم يبدأ' },
+            { label: 'الكروت', statusLabel: SEC_STATUS_AR[secReq?.cards_status || 'not_started'] || 'لم يبدأ' }
+          ]
+        : [];
+
+    const activeRec = rec || asmRec;
     return {
       unitKey: unit.key,
       modelCode: model.model_code,
@@ -219,12 +355,13 @@ export const FinishingPrintModal: React.FC<FinishingPrintModalProps> = ({
       sizeCategoryName:
         sizeDefs.find((d) => d.id === model.size_category_id)?.name || '—',
       piecesCount: resolveUnitPiecesCount(unit),
-      finishingWorkshopName: String(rec?.vendor_name || '').trim() || '—',
-      entryDate: rec?.entry_date ? toLatinDigits(rec.entry_date) : formatLatinDate(new Date()),
-      expectedExitDate: rec?.expected_exit_date ? toLatinDigits(rec.expected_exit_date) : '—',
+      finishingWorkshopName: String(activeRec?.vendor_name || '').trim() || '—',
+      entryDate: activeRec?.entry_date ? toLatinDigits(activeRec.entry_date) : formatLatinDate(new Date()),
+      expectedExitDate: activeRec?.expected_exit_date ? toLatinDigits(activeRec.expected_exit_date) : '—',
       sizes,
-      sewingWorkshopName,
+      sewingWorkshopName: prevWorkshopName,
       colors,
+      secondaryStatusItems,
       imageUrl: model.image || '',
       crop: crops[unit.key] || null,
       siteName:
@@ -250,6 +387,7 @@ export const FinishingPrintModal: React.FC<FinishingPrintModalProps> = ({
     const sheets: FinishingWorkOrderOptions[] = activeUnits.map((unit) => {
       const sheet = buildSheet(unit);
       return {
+        stageKind,
         siteName: sheet.siteName,
         logo: sheet.logo,
         subBrand,
@@ -265,6 +403,7 @@ export const FinishingPrintModal: React.FC<FinishingPrintModalProps> = ({
         sizes: sheet.sizes,
         sewingWorkshopName: sheet.sewingWorkshopName,
         colors: sheet.colors,
+        secondaryStatusItems: sheet.secondaryStatusItems,
         imageUrl: sheet.imageUrl,
         imageCrop: sheet.crop
       };
@@ -277,6 +416,7 @@ export const FinishingPrintModal: React.FC<FinishingPrintModalProps> = ({
     if (!firstUnit) return;
     const sheet = buildSheet(firstUnit);
     printFinishingProductionLogSheet({
+      stageKind,
       siteName: sheet.siteName,
       logo: sheet.logo,
       subBrand,
@@ -303,10 +443,10 @@ export const FinishingPrintModal: React.FC<FinishingPrintModalProps> = ({
               </div>
               <div>
                 <h3 className="font-black text-slate-900 dark:text-[#e3e3e3] text-lg">
-                  أمر تشغيل ورشة تشطيب — موديل {toLatinDigits(model.model_code)}
+                  {stageCopy.title} — موديل {toLatinDigits(model.model_code)}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
-                  معاينة وطباعة أمر تشغيل التشطيب على صفحة A4 واحدة بالأبيض والأسود الصريح مع إمكانية قص الصورة.
+                  معاينة وطباعة {stageCopy.title} على صفحة A4 واحدة بالأبيض والأسود الصريح مع إمكانية قص الصورة.
                 </p>
               </div>
             </div>
@@ -420,14 +560,14 @@ export const FinishingPrintModal: React.FC<FinishingPrintModalProps> = ({
                             {sheet.siteName}
                           </div>
                           <div className="text-[10px] font-bold" style={{ color: '#000000' }}>
-                            قسم التشطيب
+                            {stageCopy.deptSubtitle}
                           </div>
                         </div>
                       </div>
 
                       <div className="text-center flex-1 min-w-[200px]">
                         <h4 className="text-base sm:text-lg font-black leading-snug" style={{ color: '#000000' }}>
-                          أمر تشغيل ورشة تشطيب
+                          {stageCopy.title}
                         </h4>
                         <p className="text-[11px] font-bold" style={{ color: '#000000' }}>
                           ورقة {sheet.pieceLabel}
@@ -528,8 +668,8 @@ export const FinishingPrintModal: React.FC<FinishingPrintModalProps> = ({
                           { k: 'نوع الموديل', v: toLatinDigits(sheet.modelType) },
                           { k: 'القطعة', v: sheet.pieceLabel },
                           { k: 'فئة المقاسات', v: toLatinDigits(sheet.sizeCategoryName) },
-                          { k: 'العدد المسلم للورشة', v: `${fmtInt(sheet.piecesCount)} قطعة`, strong: true },
-                          { k: 'ورشة / جهة التشطيب', v: sheet.finishingWorkshopName },
+                          { k: 'العدد المسلم', v: `${fmtInt(sheet.piecesCount)} قطعة`, strong: true },
+                          { k: stageCopy.entityFieldLabel, v: sheet.finishingWorkshopName },
                           { k: 'تاريخ التسليم', v: sheet.entryDate },
                           { k: 'تاريخ الاستلام المتوقع', v: sheet.expectedExitDate }
                         ].map((row) => (
@@ -582,13 +722,25 @@ export const FinishingPrintModal: React.FC<FinishingPrintModalProps> = ({
 
                         <div className="sm:col-span-2 flex items-baseline justify-between gap-2 px-1 pt-1.5">
                           <span className="font-black whitespace-nowrap" style={{ color: '#000000' }}>
-                            اسم ورشة المكن / الخياطة
+                            {stageCopy.prevEntityFieldLabel}
                           </span>
                           <span className="font-black text-[13px]" style={{ color: '#000000' }}>
                             {sheet.sewingWorkshopName}
                           </span>
                         </div>
                       </div>
+                      {sheet.secondaryStatusItems.length > 0 && (
+                        <div
+                          className="mt-2 pt-2 flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                          style={{ borderTop: '1.2px solid #000000', color: '#000000' }}
+                        >
+                          {sheet.secondaryStatusItems.map((it) => (
+                            <span key={it.label} className="font-bold">
+                              {it.label}: <strong>{it.statusLabel}</strong>
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
                     {/* جدول التصاليح والهوالك والعواجز */}
@@ -720,7 +872,7 @@ export const FinishingPrintModal: React.FC<FinishingPrintModalProps> = ({
                     </div>
 
                     <div className="grid grid-cols-3 gap-3 text-center text-[11px] font-black">
-                      {['مسؤول ورشة التشطيب', 'مسؤول الفرز والكنترول', 'مدير الإنتاج'].map((sig) => (
+                      {stageCopy.signatures.map((sig) => (
                         <div
                           key={sig}
                           className="rounded-lg p-2 flex flex-col justify-between min-h-[58px]"

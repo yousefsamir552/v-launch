@@ -170,6 +170,79 @@ export const buildAssemblyActions = (ctx: AppInternalContext) => {
     );
   };
 
+  const patchAssemblyStageRecordLocal = (recordId: string, patch: Partial<AssemblyStageRecord>) => {
+    if (!recordId) return;
+    setAssemblyStageRecords((prev) =>
+      prev.map((rec) => (rec.id === recordId ? { ...rec, ...patch } : rec))
+    );
+  };
+
+  const skipFinishing = async (data: {
+    modelId: string;
+    partType?: GarmentPart | string;
+    pieceLabel?: string;
+    routingGroupId?: number | null;
+    routingPieceId?: number | null;
+    reason?: string;
+  }): Promise<boolean> => {
+    const targetModel = models.find((m) => m.id === data.modelId);
+    try {
+      const res = await api.skipFinishing(data.modelId, {
+        ...(data.partType ? { part_type: data.partType } : {}),
+        ...(data.pieceLabel ? { piece_label: data.pieceLabel } : {}),
+        ...(data.routingGroupId != null ? { routing_group_id: data.routingGroupId } : {}),
+        ...(data.routingPieceId != null ? { routing_piece_id: data.routingPieceId } : {}),
+        ...(data.reason?.trim() ? { reason: data.reason.trim() } : {}),
+        user_name: currentUser?.real_name || 'مسؤول التشطيب'
+      });
+      if (res?.model && res.model.id) {
+        setModels((prev) => prev.map((m) => (m.id === res.model.id ? { ...m, ...res.model } : m)));
+      }
+      logAction(
+        'قسم التشطيب',
+        `تخطي مرحلة التشطيب للقطعة (${data.pieceLabel || (data.partType ? getPartLabel(data.partType as GarmentPart) : 'قطعة')}) للموديل ${targetModel?.model_code} إلى المكواة`
+      );
+      addFlashMessage('تم تخطي التشطيب وتحويل القطعة مباشرة إلى قسم المكواة ✅');
+      return true;
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر تخطي مرحلة التشطيب', 'danger');
+      return false;
+    }
+  };
+
+  const skipIroning = async (data: {
+    modelId: string;
+    partType?: GarmentPart | string;
+    pieceLabel?: string;
+    routingGroupId?: number | null;
+    routingPieceId?: number | null;
+    reason?: string;
+  }): Promise<boolean> => {
+    const targetModel = models.find((m) => m.id === data.modelId);
+    try {
+      const res = await api.skipIroning(data.modelId, {
+        ...(data.partType ? { part_type: data.partType } : {}),
+        ...(data.pieceLabel ? { piece_label: data.pieceLabel } : {}),
+        ...(data.routingGroupId != null ? { routing_group_id: data.routingGroupId } : {}),
+        ...(data.routingPieceId != null ? { routing_piece_id: data.routingPieceId } : {}),
+        ...(data.reason?.trim() ? { reason: data.reason.trim() } : {}),
+        user_name: currentUser?.real_name || 'مسؤول المكواة'
+      });
+      if (res?.model && res.model.id) {
+        setModels((prev) => prev.map((m) => (m.id === res.model.id ? { ...m, ...res.model } : m)));
+      }
+      logAction(
+        'قسم المكواة',
+        `تخطي مرحلة المكواة للقطعة (${data.pieceLabel || (data.partType ? getPartLabel(data.partType as GarmentPart) : 'قطعة')}) للموديل ${targetModel?.model_code} إلى التعبئة والتغليف`
+      );
+      addFlashMessage('تم تخطي المكواة وتحويل القطعة مباشرة إلى التعبئة والتغليف ✅');
+      return true;
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر تخطي مرحلة المكواة', 'danger');
+      return false;
+    }
+  };
+
   const startFinishing = async (data: {
     modelId: string;
     parts?: GarmentPart[];
@@ -386,22 +459,30 @@ export const buildAssemblyActions = (ctx: AppInternalContext) => {
     }
   };
 
-  /** Starts (or updates) ironing for one or more parts (per-part tracking). */
-  const startIroning = (data: {
+  /** Starts (or updates) ironing for one or more parts / routing units (per-piece tracking). */
+  const startIroning = async (data: {
     modelId: string;
-    partType?: GarmentPart;
+    partType?: GarmentPart | string;
     parts?: GarmentPart[];
     entryDate?: string;
     expectedExitDate?: string;
     vendorName?: string;
     notes?: string;
+    piecesCount?: number;
+    pieceLabel?: string;
+    routingGroupId?: number | null;
+    routingPieceId?: number | null;
+    dailyLogReminderEnabled?: boolean;
     costPerPiece?: number;
     totalCost?: number;
-  }) => {
+  }): Promise<boolean> => {
     const targetModel = models.find((m) => m.id === data.modelId);
     const cleanNotes = data.notes?.trim() || '';
     const cleanVendor = data.vendorName?.trim() || '';
+    const cleanPieceLabel = data.pieceLabel?.trim() || '';
     const resolvedEntry = data.entryDate || new Date().toISOString().slice(0, 10);
+    const reminderEnabled =
+      data.dailyLogReminderEnabled === undefined ? true : Boolean(data.dailyLogReminderEnabled);
     // السعر يُرسل فقط لمن يملك صلاحية تعديل أسعار الأسمبلي/المكواة.
     const canSetPrice = canEditAssemblyPrices();
     const piecePrice = canSetPrice ? Math.max(0, Number(data.costPerPiece) || 0) : 0;
@@ -412,33 +493,56 @@ export const buildAssemblyActions = (ctx: AppInternalContext) => {
     const parts: GarmentPart[] =
       data.parts && data.parts.length
         ? data.parts
-        : data.partType
+        : data.partType && (data.partType === 'shirt' || data.partType === 'pants' || data.partType === 'jacket' || data.partType === 'single')
         ? [data.partType]
         : (Object.entries(getPartStages(data.modelId))
             .filter(([, stage]) => stage === 'ironing')
             .map(([part]) => part as GarmentPart));
 
-    if (!parts.length) {
+    const targetPartKeys: string[] =
+      data.routingGroupId != null
+        ? [`grp-${data.routingGroupId}`]
+        : data.routingPieceId != null
+          ? [`pc-${data.routingPieceId}`]
+          : parts;
+
+    if (!targetPartKeys.length) {
       addFlashMessage('لا توجد قطعة في مرحلة المكواة لتسجيل دخولها', 'warning');
-      return;
+      return false;
     }
 
+    const replacingKeys = new Set(targetPartKeys);
     setAssemblyStageRecords((prev) => {
       const others = prev.filter(
         (rec) =>
           !(
             rec.model_id === data.modelId &&
             rec.stage === 'ironing' &&
-            parts.includes((rec.part_type || '') as GarmentPart)
+            replacingKeys.has(String(rec.part_type || ''))
           )
       );
-      const optimistic: AssemblyStageRecord[] = parts.map((part, index) => ({
+      const optimistic: AssemblyStageRecord[] = targetPartKeys.map((partKey, index) => ({
         id: `asm-ironing-${Date.now()}-${index}`,
         model_id: data.modelId,
         model_code: targetModel?.model_code,
         stage: 'ironing',
-        part_type: part,
-        part_label: getPartLabel(part),
+        part_type: partKey as GarmentPart,
+        piece_label:
+          cleanPieceLabel ||
+          (partKey === 'shirt' || partKey === 'pants' || partKey === 'jacket' || partKey === 'single'
+            ? getPartLabel(partKey)
+            : partKey),
+        part_label:
+          cleanPieceLabel ||
+          (partKey === 'shirt' || partKey === 'pants' || partKey === 'jacket' || partKey === 'single'
+            ? getPartLabel(partKey)
+            : partKey),
+        routing_group_id: data.routingGroupId ?? null,
+        routing_piece_id: data.routingPieceId ?? null,
+        pieces_count: data.piecesCount !== undefined ? Math.max(0, Math.round(data.piecesCount)) : undefined,
+        daily_log_reminder_enabled: reminderEnabled,
+        logged_days_count: 0,
+        total_logged_entries: 0,
         vendor_name: cleanVendor,
         entry_date: resolvedEntry,
         expected_exit_date: data.expectedExitDate || null,
@@ -453,53 +557,67 @@ export const buildAssemblyActions = (ctx: AppInternalContext) => {
       return [...optimistic, ...others];
     });
 
-    api
-      .startIroning(data.modelId, {
-        parts,
+    try {
+      const res = await api.startIroning(data.modelId, {
+        parts: parts.length ? parts : undefined,
+        part_type: data.partType,
         entry_date: resolvedEntry,
         expected_exit_date: data.expectedExitDate,
         vendor_name: cleanVendor,
         notes: cleanNotes,
         user_name: currentUser?.real_name || 'مسؤول المكواة',
-        ...(canSetPrice
+        ...(data.piecesCount !== undefined ? { pieces_count: Math.max(0, Math.round(data.piecesCount)) } : {}),
+        ...(cleanPieceLabel ? { piece_label: cleanPieceLabel } : {}),
+        ...(data.routingGroupId != null ? { routing_group_id: data.routingGroupId } : {}),
+        ...(data.routingPieceId != null ? { routing_piece_id: data.routingPieceId } : {}),
+        daily_log_reminder_enabled: reminderEnabled,
+        ...(canSetPrice && (piecePrice > 0 || explicitTotal !== undefined)
           ? { cost_per_piece: piecePrice, ...(explicitTotal !== undefined ? { total_cost: explicitTotal } : {}) }
           : {})
-      })
-      .then((res) => {
-        const saved: AssemblyStageRecord[] = Array.isArray(res?.assemblyStageRecords)
-          ? res.assemblyStageRecords
-          : [];
-        if (saved.length) {
-          const savedParts = saved.map((rec) => (rec.part_type || '') as string);
-          setAssemblyStageRecords((prev) => [
-            ...saved,
-            ...prev.filter(
-              (rec) =>
-                !(
-                  rec.model_id === data.modelId &&
-                  rec.stage === 'ironing' &&
-                  savedParts.includes((rec.part_type || '') as string)
-                )
-            )
-          ]);
-        }
-        refreshState();
-        logAction(
-          'قسم المكواة',
-          `دخول قطع (${parts.map((part) => getPartLabel(part)).join(' / ')}) للموديل ${targetModel?.model_code} إلى المكواة`
-        );
-        addFlashMessage('تم تسجيل دخول المكواة بنجاح');
-      })
-      .catch((err) => {
-        refreshState();
-        addFlashMessage(err.message || 'فشل تسجيل دخول المكواة في الباك إند', 'danger');
       });
+      const saved: AssemblyStageRecord[] = Array.isArray(res?.assemblyStageRecords)
+        ? res.assemblyStageRecords
+        : [];
+      if (saved.length) {
+        const savedParts = new Set(saved.map((rec) => String(rec.part_type || '')));
+        const savedIds = new Set(saved.map((rec) => rec.id));
+        setAssemblyStageRecords((prev) => [
+          ...saved,
+          ...prev.filter(
+            (rec) =>
+              !savedIds.has(rec.id) &&
+              !(
+                rec.model_id === data.modelId &&
+                rec.stage === 'ironing' &&
+                savedParts.has(String(rec.part_type || ''))
+              )
+          )
+        ]);
+      }
+      if (res?.model && res.model.id) {
+        setModels((prev) => prev.map((m) => (m.id === res.model.id ? { ...m, ...res.model } : m)));
+      }
+      logAction(
+        'قسم المكواة',
+        `دخول قطع (${cleanPieceLabel || parts.map((part) => getPartLabel(part)).join(' / ')}) للموديل ${targetModel?.model_code} إلى المكواة`
+      );
+      addFlashMessage('تم تسجيل دخول المكواة بنجاح');
+      return true;
+    } catch (err: any) {
+      refreshState();
+      addFlashMessage(err?.message || 'فشل تسجيل دخول المكواة في الباك إند', 'danger');
+      return false;
+    }
   };
 
-  /** Receives one part from ironing; only that part moves to packaging. */
-  const receiveIroning = (recordId: string, actualExitDate?: string, notes?: string) => {
+  /** Receives one part / routing unit from ironing; only that unit moves to packaging. */
+  const receiveIroning = async (
+    recordId: string,
+    actualExitDate?: string,
+    notes?: string
+  ): Promise<boolean> => {
     const record = assemblyStageRecords.find((rec) => rec.id === recordId);
-    if (!record) return;
+    if (!record) return false;
     const targetModel = models.find((m) => m.id === record.model_id);
     const resolvedDate = actualExitDate || new Date().toISOString().slice(0, 10);
     const cleanNotes = notes?.trim() || '';
@@ -523,36 +641,48 @@ export const buildAssemblyActions = (ctx: AppInternalContext) => {
       prev.map((m) => {
         if (m.id !== record.model_id) return m;
         const stages = { ...(m.part_stages || {}) };
-        if (record.part_type) {
-          stages[record.part_type] = 'packaging';
+        if (record.part_type && !String(record.part_type).startsWith('grp-') && !String(record.part_type).startsWith('pc-')) {
+          stages[record.part_type as GarmentPart] = 'packaging';
         }
         return { ...m, part_stages: stages };
       })
     );
 
-    api
-      .receiveIroning(record.model_id, {
+    try {
+      const res = await api.receiveIroning(record.model_id, {
         record_id: recordId,
         actual_exit_date: resolvedDate,
         notes: cleanNotes,
         user_name: currentUser?.real_name || 'مسؤول المكواة'
-      })
-      .then((res) => {
-        const saved: AssemblyStageRecord | undefined = res?.assemblyStageRecord;
-        if (saved) {
-          setAssemblyStageRecords((prev) => prev.map((rec) => (rec.id === saved.id ? saved : rec)));
-        }
-        refreshState();
-        logAction(
-          'قسم المكواة',
-          `استلام قطعة ${record.part_label || getPartLabel(record.part_type)} من المكواة للموديل ${targetModel?.model_code}`
-        );
-        addFlashMessage('تم تسجيل استلام القطعة من المكواة بنجاح');
-      })
-      .catch((err) => {
-        refreshState();
-        addFlashMessage(err.message || 'فشل استلام المكواة في الباك إند', 'danger');
       });
+      const savedList: AssemblyStageRecord[] = Array.isArray(res?.assemblyStageRecords)
+        ? res.assemblyStageRecords
+        : res?.assemblyStageRecord
+          ? [res.assemblyStageRecord]
+          : [];
+      if (savedList.length) {
+        const savedById = new Map(savedList.map((r) => [r.id, r]));
+        setAssemblyStageRecords((prev) => {
+          const updated = prev.map((rec) => savedById.get(rec.id) || rec);
+          const existingIds = new Set(updated.map((r) => r.id));
+          const fresh = savedList.filter((r) => !existingIds.has(r.id));
+          return [...fresh, ...updated];
+        });
+      }
+      if (res?.model && res.model.id) {
+        setModels((prev) => prev.map((m) => (m.id === res.model.id ? { ...m, ...res.model } : m)));
+      }
+      logAction(
+        'قسم المكواة',
+        `استلام قطعة ${record.piece_label || record.part_label || getPartLabel(record.part_type as GarmentPart)} من المكواة للموديل ${targetModel?.model_code}`
+      );
+      addFlashMessage('تم تسجيل استلام القطعة من المكواة بنجاح');
+      return true;
+    } catch (err: any) {
+      refreshState();
+      addFlashMessage(err?.message || 'فشل استلام المكواة في الباك إند', 'danger');
+      return false;
+    }
   };
 
 
@@ -574,7 +704,12 @@ export const buildAssemblyActions = (ctx: AppInternalContext) => {
     entryDate?: string;
     expectedExitDate?: string;
     vendorName?: string;
-    partType?: GarmentPart;
+    partType?: GarmentPart | string;
+    pieceLabel?: string;
+    piecesCount?: number;
+    routingGroupId?: number | null;
+    routingPieceId?: number | null;
+    dailyLogReminderEnabled?: boolean;
     notes?: string;
     costPerPiece?: number;
     totalCost?: number;
@@ -583,8 +718,8 @@ export const buildAssemblyActions = (ctx: AppInternalContext) => {
   }): Promise<{ success: boolean; message?: string; shortages?: PackagingMaterialShortageItem[] }> => {
     // Ironing is per part, so it has its own dedicated flow.
     if (data.stage === 'ironing') {
-      startIroning(data);
-      return { success: true };
+      const ok = await startIroning(data);
+      return { success: ok };
     }
 
     const targetModel = models.find((m) => m.id === data.modelId);
@@ -654,9 +789,14 @@ export const buildAssemblyActions = (ctx: AppInternalContext) => {
         vendor_name: cleanVendor,
         notes: cleanNotes,
         user_name: currentUser?.real_name || 'مسؤول الأسمبلي',
+        ...(data.piecesCount !== undefined ? { pieces_count: Math.max(0, Math.round(data.piecesCount)) } : {}),
+        ...(data.pieceLabel?.trim() ? { piece_label: data.pieceLabel.trim() } : {}),
+        ...(data.dailyLogReminderEnabled !== undefined
+          ? { daily_log_reminder_enabled: Boolean(data.dailyLogReminderEnabled) }
+          : {}),
         ...(data.completedPieces !== undefined ? { completed_pieces: data.completedPieces } : {}),
         ...(data.expectedPieces !== undefined ? { expected_pieces: data.expectedPieces } : {}),
-        ...(canSetPrice
+        ...(canSetPrice && (piecePrice > 0 || explicitTotal !== undefined)
           ? { cost_per_piece: piecePrice, ...(explicitTotal !== undefined ? { total_cost: explicitTotal } : {}) }
           : {})
       });
@@ -665,9 +805,12 @@ export const buildAssemblyActions = (ctx: AppInternalContext) => {
         setAssemblyStageRecords((prev) => [
           saved,
           ...prev.filter(
-            (rec) => !(rec.model_id === data.modelId && rec.stage === data.stage)
+            (rec) => !(rec.model_id === data.modelId && rec.stage === data.stage && rec.id !== saved.id)
           )
         ]);
+      }
+      if (res?.model && res.model.id) {
+        setModels((prev) => prev.map((m) => (m.id === res.model.id ? { ...m, ...res.model } : m)));
       }
       refreshState();
       logAction(
@@ -692,14 +835,14 @@ export const buildAssemblyActions = (ctx: AppInternalContext) => {
     }
   };
 
-  const receiveAssemblyStage = (
+  const receiveAssemblyStage = async (
     recordId: string,
     actualExitDate?: string,
     notes?: string,
     completedPieces?: number
-  ) => {
+  ): Promise<boolean> => {
     const record = assemblyStageRecords.find((rec) => rec.id === recordId);
-    if (!record) return;
+    if (!record) return false;
     const targetModel = models.find((m) => m.id === record.model_id);
     const resolvedDate = actualExitDate || new Date().toISOString().slice(0, 10);
     const cleanNotes = notes?.trim() || '';
@@ -732,9 +875,9 @@ export const buildAssemblyActions = (ctx: AppInternalContext) => {
       prev.map((m) => {
         if (m.id !== record.model_id) return m;
         const stages = { ...(m.part_stages || {}) };
-        if (record.stage === 'ironing' && record.part_type) {
+        if (record.stage === 'ironing' && record.part_type && !String(record.part_type).startsWith('grp-') && !String(record.part_type).startsWith('pc-')) {
           // Only this part completed ironing and moves to packaging.
-          stages[record.part_type] = 'packaging';
+          stages[record.part_type as GarmentPart] = 'packaging';
         } else if (record.stage === 'packaging' || record.stage === 'dest') {
           const nextStage: PartStage = record.stage === 'packaging' ? 'dest' : 'completed';
           (Object.keys(stages) as GarmentPart[]).forEach((part) => {
@@ -752,30 +895,33 @@ export const buildAssemblyActions = (ctx: AppInternalContext) => {
       })
     );
 
-    api
-      .receiveAssemblyStage(record.model_id, {
+    try {
+      const res = await api.receiveAssemblyStage(record.model_id, {
         record_id: recordId,
         actual_exit_date: resolvedDate,
         notes: cleanNotes,
         user_name: currentUser?.real_name || 'مسؤول الأسمبلي',
         ...(completedPieces !== undefined ? { completed_pieces: completedPieces } : {})
-      })
-      .then((res) => {
-        const saved: AssemblyStageRecord | undefined = res?.assemblyStageRecord;
-        if (saved) {
-          setAssemblyStageRecords((prev) => prev.map((rec) => (rec.id === saved.id ? saved : rec)));
-        }
-        refreshState();
-        logAction(
-          'الأسمبلي والأمبالاج',
-          `استلام الموديل ${targetModel?.model_code} من مرحلة (${record.stage})`
-        );
-        addFlashMessage('تم تسجيل استلام المرحلة بنجاح');
-      })
-      .catch((err) => {
-        refreshState();
-        addFlashMessage(err.message || 'فشل استلام المرحلة في الباك إند', 'danger');
       });
+      const saved: AssemblyStageRecord | undefined = res?.assemblyStageRecord;
+      if (saved) {
+        setAssemblyStageRecords((prev) => prev.map((rec) => (rec.id === saved.id ? saved : rec)));
+      }
+      if (res?.model && res.model.id) {
+        setModels((prev) => prev.map((m) => (m.id === res.model.id ? { ...m, ...res.model } : m)));
+      }
+      refreshState();
+      logAction(
+        'الأسمبلي والأمبالاج',
+        `استلام الموديل ${targetModel?.model_code} من مرحلة (${record.stage})`
+      );
+      addFlashMessage('تم تسجيل استلام المرحلة بنجاح');
+      return true;
+    } catch (err: any) {
+      refreshState();
+      addFlashMessage(err?.message || 'فشل استلام المرحلة في الباك إند', 'danger');
+      return false;
+    }
   };
 
 
@@ -936,9 +1082,12 @@ export const buildAssemblyActions = (ctx: AppInternalContext) => {
     setPackagingStep,
     startFinishing,
     receiveFinishing,
+    skipFinishing,
     patchFinishingRecordLocal,
+    patchAssemblyStageRecordLocal,
     startIroning,
     receiveIroning,
+    skipIroning,
     ASSEMBLY_STAGE_STATUS_MAP,
     ASSEMBLY_STAGE_NEXT_STATUS_MAP,
     startAssemblyStage,

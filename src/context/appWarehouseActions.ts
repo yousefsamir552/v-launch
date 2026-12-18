@@ -413,6 +413,7 @@ export const buildWarehouseActions = (ctx: AppInternalContext) => {
     custom_model_code?: string;
     target_quantity?: number;
     delivered_quantity?: number;
+    is_general_consumable?: boolean;
     link_model?: {
       modelId: string;
       target_type?: 'shirt' | 'pants' | 'jacket' | 'single';
@@ -460,6 +461,7 @@ export const buildWarehouseActions = (ctx: AppInternalContext) => {
       target_quantity: targetQty,
       delivered_quantity: deliveredQty,
       withdrawn_for_model: false,
+      is_general_consumable: Boolean(data.is_general_consumable),
       created_at: new Date().toISOString().slice(0, 10)
     };
 

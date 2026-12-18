@@ -28,8 +28,9 @@ import { CuttingDetailsView } from './components/CuttingDetailsView';
 import { QCDetailsView } from './components/QCDetailsView';
 import { ProductionControlView } from './components/ProductionControlView';
 import { UnifiedModelCardsView } from './components/UnifiedModelCardsView';
-import { AssemblyPackagingView } from './components/AssemblyPackagingView';
 import { FinishingView } from './components/FinishingView';
+import { IroningView } from './components/IroningView';
+import { PackagingView } from './components/PackagingView';
 import { DozensView } from './components/DozensView';
 import { FinishedGoodsWarehouseView } from './components/FinishedGoodsWarehouseView';
 import { SettingsView } from './components/SettingsView';
@@ -906,16 +907,14 @@ export const App: React.FC = () => {
           />
         )}
         {currentTab === 'ironing' && (
-          <AssemblyPackagingView
-            fixedTab="ironing"
+          <IroningView
             initialModelId={selectedModelId}
             initialModelTrigger={modelOpenNonce}
             onClearInitialModel={() => setSelectedModelId('')}
           />
         )}
         {currentTab === 'packing' && (
-          <AssemblyPackagingView
-            fixedTab="packaging"
+          <PackagingView
             initialModelId={selectedModelId}
             initialModelTrigger={modelOpenNonce}
             onClearInitialModel={() => setSelectedModelId('')}
@@ -1033,6 +1032,7 @@ export const App: React.FC = () => {
                 ? (modelId) => handleNavigate('cutting_details', modelId)
                 : undefined
             }
+            onOpenModelDetails={(modelId) => handleNavigate('model_details', modelId)}
             effectiveMode={effectiveSettingsMode}
             activeTab={activeSettingsTab}
             onSelectTab={handleSelectSettingsTab}

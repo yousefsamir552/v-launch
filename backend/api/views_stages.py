@@ -2050,7 +2050,8 @@ class WorkshopEvaluationViewSet(BasePermViewSet):
     ويحدث التقييم تلقائياً إن كان مسجلاً لنفس الإرسالية.
     """
     queryset = WorkshopEvaluation.objects.select_related(
-        'workshop', 'model', 'print_dispatch', 'sewing_dispatch', 'finishing_record'
+        'workshop', 'model', 'print_dispatch', 'sewing_dispatch',
+        'finishing_record', 'assembly_stage_record'
     ).filter(model__is_deleted=False)
     serializer_class = WorkshopEvaluationSerializer
 
@@ -2180,6 +2181,10 @@ class WorkshopEvaluationViewSet(BasePermViewSet):
         finishing_record = resolve_by_id(
             FinishingRecord, data.get('finishing_record_id') or data.get('finishingRecordId')
         )
+        assembly_stage_record = resolve_by_id(
+            AssemblyStageRecord,
+            data.get('assembly_stage_record_id') or data.get('assemblyStageRecordId'),
+        )
 
         model = resolve_by_id(ModelItem, data.get('model_id') or data.get('modelId'))
         if not model:
@@ -2189,20 +2194,26 @@ class WorkshopEvaluationViewSet(BasePermViewSet):
                 model = sewing_dispatch.model
             elif finishing_record:
                 model = finishing_record.model
+            elif assembly_stage_record:
+                model = assembly_stage_record.model
         if not model:
             return Response({'detail': 'الموديل مطلوب لتسجيل التقييم'}, status=status.HTTP_400_BAD_REQUEST)
 
         stage = str(data.get('stage') or '').strip().lower()
+        if stage == 'packaging':
+            stage = 'packing'
         if not stage:
             if print_dispatch:
                 stage = 'printing'
             elif finishing_record:
                 stage = 'finishing'
+            elif assembly_stage_record:
+                stage = 'ironing' if assembly_stage_record.stage == 'ironing' else 'packing'
             else:
                 stage = 'sewing'
         if stage not in WORKSHOP_EVALUATION_STAGE_KEYS:
             return Response(
-                {'detail': 'فئة التقييم غير صحيحة (المتاح: printing / sewing / finishing)'},
+                {'detail': 'فئة التقييم غير صحيحة (المتاح: printing / sewing / finishing / ironing / packing)'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -2212,6 +2223,7 @@ class WorkshopEvaluationViewSet(BasePermViewSet):
             or (print_dispatch.print_house if print_dispatch else '')
             or (sewing_dispatch.workshop_name if sewing_dispatch else '')
             or (finishing_record.vendor_name if finishing_record else '')
+            or (assembly_stage_record.vendor_name if assembly_stage_record else '')
             or ''
         ).strip()
         workshop = resolve_workshop_link(data, workshop_name)
@@ -2222,6 +2234,8 @@ class WorkshopEvaluationViewSet(BasePermViewSet):
                 workshop = sewing_dispatch.workshop
             elif finishing_record and finishing_record.workshop_id:
                 workshop = finishing_record.workshop
+            elif assembly_stage_record and assembly_stage_record.workshop_id:
+                workshop = assembly_stage_record.workshop
         if not workshop_name and workshop:
             workshop_name = workshop.name
         if not workshop_name:
@@ -2252,6 +2266,8 @@ class WorkshopEvaluationViewSet(BasePermViewSet):
             existing = WorkshopEvaluation.objects.filter(sewing_dispatch=sewing_dispatch).first()
         elif finishing_record:
             existing = WorkshopEvaluation.objects.filter(finishing_record=finishing_record).first()
+        elif assembly_stage_record:
+            existing = WorkshopEvaluation.objects.filter(assembly_stage_record=assembly_stage_record).first()
 
         if existing:
             existing.workshop = workshop
@@ -2276,6 +2292,7 @@ class WorkshopEvaluationViewSet(BasePermViewSet):
                 print_dispatch=print_dispatch,
                 sewing_dispatch=sewing_dispatch,
                 finishing_record=finishing_record,
+                assembly_stage_record=assembly_stage_record,
                 delivery_timeliness=delivery_timeliness,
                 work_quality=work_quality,
                 finishing_quality=finishing_quality,
@@ -2819,10 +2836,29 @@ class FinishingRecordOpsViewSet(viewsets.ViewSet):
             'worker_name': entry.worker_name or '',
             'color_name': entry.color_name or '',
             'size_name': entry.size_name or '',
+            'quantity': int(getattr(entry, 'quantity', 0) or 0),
+            'is_quantity_manual': bool(getattr(entry, 'is_quantity_manual', False)),
             'stage_task': entry.stage_task or '',
             'notes': entry.notes or '',
             'sort_order': int(entry.sort_order or 0),
         }
+
+    @staticmethod
+    def _parse_entry_quantity(raw_val):
+        if raw_val in (None, ''):
+            return None
+        if isinstance(raw_val, bool):
+            return 0
+        try:
+            return max(0, int(float(raw_val)))
+        except (TypeError, ValueError):
+            return 0
+
+    @staticmethod
+    def _parse_bool_manual(raw_val) -> bool:
+        if isinstance(raw_val, str):
+            return raw_val.strip().lower() in ('1', 'true', 'yes', 'on')
+        return bool(raw_val)
 
     @staticmethod
     def _record_date_bounds(record: FinishingRecord):
@@ -2906,6 +2942,14 @@ class FinishingRecordOpsViewSet(viewsets.ViewSet):
         if not record:
             return Response({'detail': 'سجل التشطيب غير موجود'}, status=status.HTTP_404_NOT_FOUND)
 
+        matrix = build_model_piece_color_size_matrix(
+            record.model,
+            part_type=record.part_type or '',
+            routing_group_id=record.routing_group_id,
+            routing_piece_id=record.routing_piece_id,
+            batch_pieces_count=int(record.pieces_count or 0),
+        )
+
         if request.method == 'GET':
             start_date, end_date = self._record_date_bounds(record)
             available_dates = self._build_available_dates(start_date, end_date)
@@ -2927,6 +2971,7 @@ class FinishingRecordOpsViewSet(viewsets.ViewSet):
                 'daily_log_reminder_enabled': bool(record.daily_log_reminder_enabled),
                 'available_dates': available_dates,
                 'days': days_map,
+                'color_size_matrix': matrix,
             })
 
         # PUT: idempotent full-day replacement for a single work_date
@@ -2970,11 +3015,32 @@ class FinishingRecordOpsViewSet(viewsets.ViewSet):
                 continue
             raw_emp_id = item.get('employee_id') if 'employee_id' in item else item.get('employeeId')
             emp_obj = resolve_by_id(HREmployee, raw_emp_id) if raw_emp_id not in (None, '') else None
+            c_name = str(item.get('color_name') or item.get('colorName') or '').strip()[:120]
+            s_name = str(item.get('size_name') or item.get('sizeName') or '').strip()[:60]
+            raw_manual = (
+                item.get('is_quantity_manual')
+                if 'is_quantity_manual' in item
+                else item.get('isQuantityManual', False)
+            )
+            is_manual = self._parse_bool_manual(raw_manual)
+            raw_qty = self._parse_entry_quantity(item.get('quantity'))
+            auto_qty = resolve_auto_quantity(matrix, c_name, s_name)
+            if is_manual:
+                resolved_qty = raw_qty if raw_qty is not None else auto_qty
+            else:
+                if auto_qty > 0:
+                    resolved_qty = auto_qty
+                elif raw_qty is not None and raw_qty > 0:
+                    resolved_qty = raw_qty
+                else:
+                    resolved_qty = 0
             cleaned_rows.append({
                 'employee': emp_obj,
                 'worker_name': worker_name,
-                'color_name': str(item.get('color_name') or item.get('colorName') or '').strip()[:120],
-                'size_name': str(item.get('size_name') or item.get('sizeName') or '').strip()[:60],
+                'color_name': c_name,
+                'size_name': s_name,
+                'quantity': resolved_qty,
+                'is_quantity_manual': is_manual,
                 'stage_task': str(item.get('stage_task') or item.get('stageTask') or '').strip()[:160],
                 'notes': str(item.get('notes') or '').strip(),
                 'sort_order': len(cleaned_rows),
@@ -3000,6 +3066,8 @@ class FinishingRecordOpsViewSet(viewsets.ViewSet):
                         worker_name=row['worker_name'],
                         color_name=row['color_name'],
                         size_name=row['size_name'],
+                        quantity=row['quantity'],
+                        is_quantity_manual=row['is_quantity_manual'],
                         stage_task=row['stage_task'],
                         notes=row['notes'],
                         sort_order=row['sort_order'],
@@ -3084,6 +3152,364 @@ class FinishingRecordOpsViewSet(viewsets.ViewSet):
             target_name=locked_rec.model.model_code,
             details=(
                 f"{'تفعيل' if new_enabled else 'إيقاف'} تذكير تسجيل إنتاج التشطيب اليومي "
+                f"للموديل {locked_rec.model.model_code} [{piece_lbl}]"
+            ),
+            include_sudo=True,
+        )
+        return Response({
+            'id': get_ext_id(locked_rec),
+            'daily_log_reminder_enabled': bool(new_enabled),
+        })
+
+
+class AssemblyRecordOpsViewSet(viewsets.ViewSet):
+    """
+    نقاط نهاية عمليات المكواة والتعبئة والتغليف التفاعلية:
+      - GET  /api/assembly-records/workers/?stage=ironing|packing  قائمة عمال التشغيل الآمنة (بدون رواتب أو PII)
+      - GET  /api/assembly-records/<id>/daily-logs/                أيام وسطور الإنتاج اليومي + مصفوفة اللون × المقاس
+      - PUT  /api/assembly-records/<id>/daily-logs/                حفظ/استبدال يوم كامل (لا يمسح كاش /api/state/)
+      - POST /api/assembly-records/<id>/toggle-reminder/           تبديل تذكير الإنتاج اليومي (لا يمسح كاش /api/state/)
+    """
+    permission_classes = [HasDynamicSectionPermission]
+    required_section = 'assembly_packaging'
+    lookup_value_regex = r'[^/]+'
+
+    _SECONDARY_DEPARTMENTS = frozenset({
+        'crow', 'finishing', 'ironing', 'packaging', 'production', 'operations',
+        'sewing', 'cutting', 'sorting_control',
+    })
+
+    @staticmethod
+    def _serialize_entry(entry: AssemblyDailyProductionEntry) -> dict:
+        return {
+            'id': entry.pk,
+            'employee_id': entry.employee_id,
+            'worker_name': entry.worker_name or '',
+            'color_name': entry.color_name or '',
+            'size_name': entry.size_name or '',
+            'quantity': int(getattr(entry, 'quantity', 0) or 0),
+            'is_quantity_manual': bool(getattr(entry, 'is_quantity_manual', False)),
+            'stage_task': entry.stage_task or '',
+            'notes': entry.notes or '',
+            'sort_order': int(entry.sort_order or 0),
+        }
+
+    @staticmethod
+    def _record_date_bounds(record: AssemblyStageRecord):
+        today = timezone.localdate()
+        start_date = record.entry_date
+        if not start_date:
+            if record.created_at:
+                start_date = timezone.localtime(record.created_at).date()
+            else:
+                start_date = today
+        end_date = record.actual_exit_date or today
+        if end_date < start_date:
+            end_date = start_date
+        return start_date, end_date
+
+    @action(detail=False, methods=['get'], url_path='workers')
+    def workers(self, request):
+        """Returns active operational HR employees prioritized for ironing or packaging without salary/PII."""
+        stage_param = str(request.query_params.get('stage') or '').strip().lower()
+        if stage_param == 'packing':
+            stage_param = 'packaging'
+
+        if stage_param == 'ironing':
+            exact_depts = {'ironing'}
+            exact_keywords = ('مكوا', 'كي')
+        elif stage_param == 'packaging':
+            exact_depts = {'packaging'}
+            exact_keywords = ('تعبئ', 'تغليف', 'أمبالاج', 'امبالاج')
+        else:
+            exact_depts = {'ironing', 'packaging'}
+            exact_keywords = ('مكوا', 'تغليف', 'تعبئ')
+
+        crew_depts = {'crow'}
+        mid_depts = {'finishing', 'ironing', 'packaging', 'production', 'operations'}
+        sec_keywords = ('عمال', 'تشطيب', 'مكوا', 'تغليف', 'تعبئ', 'خياط', 'تشغيل')
+
+        qs = (
+            HREmployee.objects.filter(is_active=True)
+            .select_related('job')
+            .only('id', 'employee_code', 'name', 'job__title', 'job__department')
+        )
+        candidates = []
+        for emp in qs:
+            dept = (emp.job.department if emp.job_id and emp.job else '') or ''
+            dept_lower = dept.strip().lower()
+            dept_label = HR_DEPARTMENT_LABELS.get(dept, dept) if dept else ''
+            job_title = (emp.job.title if emp.job_id and emp.job else '') or ''
+            combined_text = f"{job_title} {dept_label}".strip()
+
+            if dept_lower in exact_depts or any(kw in combined_text for kw in exact_keywords):
+                priority = 0
+            elif dept_lower in crew_depts:
+                priority = 1
+            elif dept_lower in mid_depts:
+                priority = 2
+            elif dept_lower in self._SECONDARY_DEPARTMENTS or any(kw in combined_text for kw in sec_keywords):
+                priority = 3
+            else:
+                continue
+
+            candidates.append((
+                priority,
+                (emp.name or '').strip(),
+                emp.pk,
+                {
+                    'id': emp.pk,
+                    'employee_code': emp.employee_code or '',
+                    'name': emp.name or '',
+                    'job_title': job_title,
+                    'department': dept,
+                    'department_label': dept_label,
+                },
+            ))
+
+        candidates.sort(key=lambda item: (item[0], item[1], item[2]))
+        return Response([item[3] for item in candidates])
+
+    @action(detail=True, methods=['get', 'put'], url_path='daily-logs')
+    def daily_logs(self, request, pk=None):
+        record = resolve_by_id(AssemblyStageRecord, pk)
+        if not record:
+            return Response({'detail': 'سجل المرحلة غير موجود'}, status=status.HTTP_404_NOT_FOUND)
+        record = (
+            AssemblyStageRecord.objects.select_related('model')
+            .filter(pk=record.pk)
+            .first()
+        )
+        if not record:
+            return Response({'detail': 'سجل المرحلة غير موجود'}, status=status.HTTP_404_NOT_FOUND)
+
+        is_ironing = record.stage == 'ironing'
+        stage_title = 'المكواة' if is_ironing else 'التعبئة والتغليف'
+        batch_pcs = int(record.pieces_count or 0) or int(record.expected_pieces or 0)
+        matrix = build_model_piece_color_size_matrix(
+            record.model,
+            part_type=(record.part_type or '') if is_ironing else '',
+            routing_group_id=record.routing_group_id if is_ironing else None,
+            routing_piece_id=record.routing_piece_id if is_ironing else None,
+            batch_pieces_count=batch_pcs,
+        )
+        piece_lbl = (
+            (record.piece_label or record.get_part_type_display() or record.part_type or 'قطعة')
+            if is_ironing
+            else 'الموديل بالكامل'
+        )
+
+        if request.method == 'GET':
+            start_date, end_date = self._record_date_bounds(record)
+            available_dates = FinishingRecordOpsViewSet._build_available_dates(start_date, end_date)
+            entries_qs = (
+                AssemblyDailyProductionEntry.objects.filter(assembly_record=record)
+                .order_by('work_date', 'sort_order', 'id')
+            )
+            days_map = {}
+            for entry in entries_qs:
+                key = entry.work_date.isoformat()
+                days_map.setdefault(key, []).append(self._serialize_entry(entry))
+            return Response({
+                'assembly_record_id': get_ext_id(record),
+                'finishing_record_id': get_ext_id(record),
+                'stage': record.stage,
+                'model_id': get_ext_id(record.model),
+                'model_code': record.model.model_code,
+                'piece_label': piece_lbl,
+                'entry_date': start_date.isoformat(),
+                'end_date': end_date.isoformat(),
+                'daily_log_reminder_enabled': bool(record.daily_log_reminder_enabled),
+                'available_dates': available_dates,
+                'days': days_map,
+                'color_size_matrix': matrix,
+            })
+
+        # PUT: idempotent full-day replacement for a single work_date
+        from django.db.models import Count as _Count
+        from .cache_version import bump_cache_version
+
+        data = request.data if isinstance(request.data, dict) else {}
+        raw_work_date = data.get('work_date') or data.get('workDate') or ''
+        parsed_date = parse_date(str(raw_work_date).strip()[:10]) if raw_work_date else None
+        if parsed_date is None:
+            return Response({'detail': 'تاريخ اليوم (work_date) غير صالح'}, status=status.HTTP_400_BAD_REQUEST)
+
+        start_date, _end_date = self._record_date_bounds(record)
+        today = timezone.localdate()
+        if parsed_date < start_date:
+            return Response(
+                {'detail': f'لا يمكن تسجيل إنتاج بتاريخ ({parsed_date.isoformat()}) قبل تاريخ دخول {stage_title} ({start_date.isoformat()})'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if parsed_date > today:
+            return Response(
+                {'detail': f'لا يمكن تسجيل إنتاج لتاريخ مستقبلي ({parsed_date.isoformat()})'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        raw_entries = data.get('entries')
+        if raw_entries is None:
+            raw_entries = []
+        if not isinstance(raw_entries, list):
+            return Response({'detail': 'قائمة سطور الإنتاج (entries) غير صالحة'}, status=status.HTTP_400_BAD_REQUEST)
+
+        actor = _safe_actor_user(request)
+        actor_name = safe_actor_name(actor, fallback=f'مسؤول {stage_title}')
+
+        cleaned_rows = []
+        for item in raw_entries:
+            if not isinstance(item, dict):
+                continue
+            worker_name = str(item.get('worker_name') or item.get('workerName') or '').strip()[:150]
+            if not worker_name:
+                continue
+            raw_emp_id = item.get('employee_id') if 'employee_id' in item else item.get('employeeId')
+            emp_obj = resolve_by_id(HREmployee, raw_emp_id) if raw_emp_id not in (None, '') else None
+            c_name = str(item.get('color_name') or item.get('colorName') or '').strip()[:120]
+            s_name = str(item.get('size_name') or item.get('sizeName') or '').strip()[:60]
+            raw_manual = (
+                item.get('is_quantity_manual')
+                if 'is_quantity_manual' in item
+                else item.get('isQuantityManual', False)
+            )
+            is_manual = FinishingRecordOpsViewSet._parse_bool_manual(raw_manual)
+            raw_qty = FinishingRecordOpsViewSet._parse_entry_quantity(item.get('quantity'))
+            auto_qty = resolve_auto_quantity(matrix, c_name, s_name)
+            if is_manual:
+                resolved_qty = raw_qty if raw_qty is not None else auto_qty
+            else:
+                if auto_qty > 0:
+                    resolved_qty = auto_qty
+                elif raw_qty is not None and raw_qty > 0:
+                    resolved_qty = raw_qty
+                else:
+                    resolved_qty = 0
+
+            cleaned_rows.append({
+                'employee': emp_obj,
+                'worker_name': worker_name,
+                'color_name': c_name,
+                'size_name': s_name,
+                'quantity': resolved_qty,
+                'is_quantity_manual': is_manual,
+                'stage_task': str(item.get('stage_task') or item.get('stageTask') or '').strip()[:160],
+                'notes': str(item.get('notes') or '').strip(),
+                'sort_order': len(cleaned_rows),
+            })
+
+        with transaction.atomic():
+            locked_rec = (
+                AssemblyStageRecord.objects.select_for_update(of=('self',))
+                .select_related('model')
+                .get(pk=record.pk)
+            )
+            AssemblyDailyProductionEntry.objects.filter(
+                assembly_record=locked_rec,
+                work_date=parsed_date,
+            ).delete()
+            created_objs = [
+                AssemblyDailyProductionEntry(
+                    assembly_record=locked_rec,
+                    work_date=parsed_date,
+                    employee=row['employee'],
+                    worker_name=row['worker_name'],
+                    color_name=row['color_name'],
+                    size_name=row['size_name'],
+                    quantity=row['quantity'],
+                    is_quantity_manual=row['is_quantity_manual'],
+                    stage_task=row['stage_task'],
+                    notes=row['notes'],
+                    sort_order=row['sort_order'],
+                    updated_by=actor_name,
+                )
+                for row in cleaned_rows
+            ]
+            if created_objs:
+                AssemblyDailyProductionEntry.objects.bulk_create(created_objs)
+
+            saved_entries = list(
+                AssemblyDailyProductionEntry.objects.filter(
+                    assembly_record=locked_rec,
+                    work_date=parsed_date,
+                ).order_by('sort_order', 'id')
+            )
+            agg = AssemblyDailyProductionEntry.objects.filter(
+                assembly_record=locked_rec
+            ).aggregate(
+                days=_Count('work_date', distinct=True),
+                entries=_Count('id'),
+            )
+
+        bump_cache_version('notifications')
+        log_action(
+            request,
+            section='الأسمبلي والأمبالاج',
+            action_type='update',
+            target_name=locked_rec.model.model_code,
+            details=(
+                f"حفظ سجل إنتاج عمال {stage_title} يوم {parsed_date.isoformat()} للموديل "
+                f"{locked_rec.model.model_code} [{piece_lbl}] ({len(saved_entries)} صف)"
+            ),
+            include_sudo=True,
+        )
+        return Response({
+            'assembly_record_id': get_ext_id(locked_rec),
+            'finishing_record_id': get_ext_id(locked_rec),
+            'stage': locked_rec.stage,
+            'work_date': parsed_date.isoformat(),
+            'entries': [self._serialize_entry(e) for e in saved_entries],
+            'logged_days_count': int(agg.get('days') or 0),
+            'total_logged_entries': int(agg.get('entries') or 0),
+        })
+
+    @action(detail=True, methods=['post'], url_path='toggle-reminder')
+    def toggle_reminder(self, request, pk=None):
+        from .cache_version import bump_cache_version
+
+        record = resolve_by_id(AssemblyStageRecord, pk)
+        if not record:
+            return Response({'detail': 'سجل المرحلة غير موجود'}, status=status.HTTP_404_NOT_FOUND)
+
+        data = request.data if isinstance(request.data, dict) else {}
+        has_enabled = 'enabled' in data and data.get('enabled') is not None
+
+        with transaction.atomic():
+            locked_rec = (
+                AssemblyStageRecord.objects.select_for_update(of=('self',))
+                .select_related('model')
+                .get(pk=record.pk)
+            )
+            if has_enabled:
+                raw_en = data.get('enabled')
+                if isinstance(raw_en, str):
+                    new_enabled = raw_en.strip().lower() in ('1', 'true', 'yes', 'on')
+                else:
+                    new_enabled = bool(raw_en)
+            else:
+                new_enabled = not bool(locked_rec.daily_log_reminder_enabled)
+
+            # Use queryset .update(...) so AssemblyStageRecord post_save signal does NOT bust /api/state/.
+            AssemblyStageRecord.objects.filter(pk=locked_rec.pk).update(
+                daily_log_reminder_enabled=new_enabled,
+                updated_at=timezone.now(),
+            )
+
+        bump_cache_version('notifications')
+        is_ironing = locked_rec.stage == 'ironing'
+        stage_title = 'المكواة' if is_ironing else 'التعبئة والتغليف'
+        piece_lbl = (
+            (locked_rec.piece_label or locked_rec.get_part_type_display() or locked_rec.part_type or 'قطعة')
+            if is_ironing
+            else 'الموديل بالكامل'
+        )
+        log_action(
+            request,
+            section='الأسمبلي والأمبالاج',
+            action_type='update',
+            target_name=locked_rec.model.model_code,
+            details=(
+                f"{'تفعيل' if new_enabled else 'إيقاف'} تذكير تسجيل إنتاج {stage_title} اليومي "
                 f"للموديل {locked_rec.model.model_code} [{piece_lbl}]"
             ),
             include_sudo=True,

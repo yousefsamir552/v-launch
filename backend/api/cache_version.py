@@ -209,9 +209,17 @@ class CacheVersionMutationMiddleware:
                             bump_cache_version('chat')
                         elif path.startswith('/api/notifications/'):
                             bump_cache_version('notifications')
-                        elif path.startswith('/api/finishing-records/') and (
+                        elif (
+                            path.startswith('/api/finishing-records/')
+                            or path.startswith('/api/assembly-records/')
+                        ) and (
                             path.endswith('/daily-logs/') or path.endswith('/toggle-reminder/')
                         ):
+                            bump_cache_version('notifications')
+                        elif path.startswith('/api/material-anomalies/') and (
+                            path.endswith('/ignore/') or path.endswith('/bulk-approve/')
+                        ):
+                            # Approving anomalies does not mutate warehouse stock balances -> never bust /api/state/.
                             bump_cache_version('notifications')
                         elif path.startswith('/api/tasks/'):
                             # Blocking DelegatedTask mutations bump 'state' explicitly via views/signals only.
