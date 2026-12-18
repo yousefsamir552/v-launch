@@ -4,7 +4,7 @@ django-cors-headers
 dj-database-url
 psycopg2-binary
 python-dotenv
-gunicorn
+gunicorn>=21.2,<24.0
 whitenoise
 boto3>=1.28,<2.0
 Pillow>=9.5

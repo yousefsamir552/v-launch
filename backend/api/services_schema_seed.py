@@ -1,6 +1,8 @@
 import logging
 import math
 import os
+import sys
+import threading
 from datetime import date, timedelta
 
 logger = logging.getLogger(__name__)
@@ -68,109 +70,498 @@ FINISHED_STATUSES = {
 from .services_pipeline import *
 from .services_pipeline import _stage_index, _model_reached_finished_stage
 
+SCHEMA_SELF_HEAL_STAMP_KEY = 'schema_self_heal_stamp'
+SCHEMA_SELF_HEAL_VERSION = '0072_v2'
+
 _SCHEMA_ENSURED = False
+_SCHEMA_ENSURED_LOCK = threading.Lock()
+_BG_SELF_HEAL_STARTED = False
+_BG_SELF_HEAL_LOCK = threading.Lock()
+
+_SKIP_BG_SELF_HEAL_COMMANDS = frozenset({
+    'test',
+    'makemigrations',
+    'migrate',
+    'collectstatic',
+    'check',
+    'shell',
+    'dbshell',
+    'showmigrations',
+    'sqlmigrate',
+    'inspectdb',
+    'dumpdata',
+    'loaddata',
+    'createsuperuser',
+    'changepassword',
+    'flush',
+    'migrate_base64_to_r2',
+})
 
 
-def ensure_schema_columns():
+def reset_schema_ensured_cache():
+    """Resets in-process schema self-heal memoization (primarily for tests)."""
+    global _SCHEMA_ENSURED, _BG_SELF_HEAL_STARTED
+    with _SCHEMA_ENSURED_LOCK:
+        _SCHEMA_ENSURED = False
+    with _BG_SELF_HEAL_LOCK:
+        _BG_SELF_HEAL_STARTED = False
+
+
+def _should_skip_background_self_heal() -> bool:
+    if os.environ.get('DISABLE_STARTUP_SCHEMA_SELF_HEAL', '').strip().lower() in ('1', 'true', 'yes'):
+        return True
+    if os.environ.get('PYTEST_CURRENT_TEST'):
+        return True
+    argv_tokens = {os.path.basename(str(arg)).lower() for arg in sys.argv}
+    if argv_tokens & _SKIP_BG_SELF_HEAL_COMMANDS:
+        return True
+    return False
+
+
+def schedule_startup_schema_self_heal() -> bool:
     """
-    Self-healing schema check: ensures newly added columns and tables for Cutting Spreads
-    exist in the database even if a migration file was not uploaded or not yet applied on Render.
+    Launches ``ensure_schema_columns()`` in a single guarded background daemon
+    thread per worker process, strictly outside the WSGI / Gunicorn port-bind
+    critical path. Always closes DB connections in ``try/finally`` and skips
+    management commands (``test``, ``makemigrations``, ``collectstatic``, etc.).
+    """
+    global _BG_SELF_HEAL_STARTED
+    if _should_skip_background_self_heal():
+        return False
+    with _BG_SELF_HEAL_LOCK:
+        if _BG_SELF_HEAL_STARTED:
+            return False
+        _BG_SELF_HEAL_STARTED = True
 
-    Runs at most once per worker process (see ``_SCHEMA_ENSURED``) instead of on every
-    request, which was a significant per-request overhead.
+    def _run_bg():
+        from django.db import close_old_connections
+
+        close_old_connections()
+        try:
+            ensure_schema_columns()
+        except Exception:
+            logger.warning('Background schema self-heal failed', exc_info=True)
+        finally:
+            close_old_connections()
+
+    thread = threading.Thread(
+        target=_run_bg,
+        name='joneer-schema-self-heal',
+        daemon=True,
+    )
+    thread.start()
+    return True
+
+
+def _has_valid_schema_stamp(conn) -> bool:
+    """
+    Fast 1-query check against the unique-indexed ``SystemSetting`` table.
+    Returns True if the database already carries ``SCHEMA_SELF_HEAL_VERSION``.
+    """
+    try:
+        if conn.in_atomic_block and conn.vendor == 'postgresql':
+            with transaction.atomic(using=conn.alias):
+                val = (
+                    SystemSetting.objects.using(conn.alias)
+                    .filter(key=SCHEMA_SELF_HEAL_STAMP_KEY)
+                    .values_list('value', flat=True)
+                    .first()
+                )
+        else:
+            val = (
+                SystemSetting.objects.using(conn.alias)
+                .filter(key=SCHEMA_SELF_HEAL_STAMP_KEY)
+                .values_list('value', flat=True)
+                .first()
+            )
+        return isinstance(val, dict) and val.get('version') == SCHEMA_SELF_HEAL_VERSION
+    except Exception:
+        return False
+
+
+def _exec_ddl_guarded(conn, sql: str, label: str = '') -> bool:
+    """
+    Executes a single runtime DDL statement safely.
+
+    On PostgreSQL, wraps the statement in an atomic block/savepoint with
+    ``SET LOCAL lock_timeout = '3s'`` and ``SET LOCAL statement_timeout = '15s'``
+    so no ``ALTER TABLE`` / ``DROP CONSTRAINT`` / ``CREATE INDEX`` can ever hang
+    indefinitely waiting on an ``ACCESS EXCLUSIVE`` lock held by an active
+    rolling-deploy container.
+    """
+    from django.db import DatabaseError, OperationalError
+
+    try:
+        if conn.vendor == 'postgresql':
+            with transaction.atomic(using=conn.alias):
+                with conn.cursor() as ddl_cursor:
+                    ddl_cursor.execute("SET LOCAL lock_timeout = '3s';")
+                    ddl_cursor.execute("SET LOCAL statement_timeout = '15s';")
+                    ddl_cursor.execute(sql)
+        else:
+            with conn.cursor() as ddl_cursor:
+                ddl_cursor.execute(sql)
+        return True
+    except (OperationalError, DatabaseError) as exc:
+        logger.warning(
+            'Guarded schema DDL skipped (%s): %s',
+            label or sql.strip().splitlines()[0][:90],
+            exc,
+        )
+        return False
+
+
+def _load_schema_snapshot(conn):
+    """
+    Prefetches all existing ``api_%`` tables, columns (with ``max_len`` and
+    ``is_nullable``), indexes, and legacy ``api_assemblystagerecord`` unique
+    constraints in 1-2 bulk SQL queries instead of dozens of per-table
+    introspection round-trips.
+    """
+    tables = set()
+    columns = {}
+    indexes = set()
+    assembly_legacy_unique_constraints = []
+
+    with conn.cursor() as cursor:
+        if conn.vendor == 'postgresql':
+            # Bulk Query 1: all api_% tables, columns, character lengths, and nullability.
+            cursor.execute(
+                """
+                SELECT table_name, column_name, character_maximum_length, is_nullable
+                FROM information_schema.columns
+                WHERE table_schema = current_schema()
+                  AND table_name LIKE 'api\\_%' ESCAPE '\\'
+                """
+            )
+            for table_name, col_name, max_len, is_nullable in cursor.fetchall():
+                tables.add(table_name)
+                columns.setdefault(table_name, {})[col_name] = {
+                    'max_len': max_len,
+                    'is_nullable': (str(is_nullable).upper() == 'YES'),
+                }
+
+            # Bulk Query 2: all api_% indexes + any legacy (model_id, stage) UNIQUE constraint
+            # on api_assemblystagerecord.
+            cursor.execute(
+                """
+                SELECT 'index' AS kind, indexname AS obj_name
+                FROM pg_indexes
+                WHERE schemaname = current_schema()
+                  AND tablename LIKE 'api\\_%' ESCAPE '\\'
+                UNION ALL
+                SELECT 'asm_uniq' AS kind, con.conname AS obj_name
+                FROM pg_constraint con
+                JOIN pg_class rel ON rel.oid = con.conrelid
+                JOIN pg_namespace nsp ON nsp.oid = rel.relnamespace
+                WHERE nsp.nspname = current_schema()
+                  AND rel.relname = 'api_assemblystagerecord'
+                  AND con.contype = 'u'
+                  AND array_length(con.conkey, 1) = 2
+                  AND (
+                    SELECT array_agg(att.attname::text ORDER BY att.attname::text)
+                    FROM unnest(con.conkey) AS k(attnum)
+                    JOIN pg_attribute att ON att.attrelid = rel.oid AND att.attnum = k.attnum
+                  ) = ARRAY['model_id', 'stage']
+                """
+            )
+            for kind, obj_name in cursor.fetchall():
+                if kind == 'index':
+                    indexes.add(obj_name)
+                elif kind == 'asm_uniq' and obj_name:
+                    assembly_legacy_unique_constraints.append(obj_name)
+        else:
+            # SQLite Bulk Query 1: all api_% tables and indexes.
+            cursor.execute(
+                """
+                SELECT type, name
+                FROM sqlite_master
+                WHERE type IN ('table', 'index')
+                  AND name LIKE 'api_%'
+                """
+            )
+            for obj_type, name in cursor.fetchall():
+                if obj_type == 'table':
+                    tables.add(name)
+                elif obj_type == 'index':
+                    indexes.add(name)
+
+            # SQLite Bulk Query 2: all columns across all api_% tables in one shot.
+            try:
+                cursor.execute(
+                    """
+                    SELECT m.name, p.name, p."notnull"
+                    FROM sqlite_master m
+                    JOIN pragma_table_info(m.name) p
+                    WHERE m.type = 'table'
+                      AND m.name LIKE 'api_%'
+                    """
+                )
+                for table_name, col_name, not_null in cursor.fetchall():
+                    columns.setdefault(table_name, {})[col_name] = {
+                        'max_len': None,
+                        'is_nullable': not bool(not_null),
+                    }
+            except Exception:
+                # Fallback for very old SQLite builds without pragma table-valued functions.
+                for table_name in tables:
+                    desc = conn.introspection.get_table_description(cursor, table_name)
+                    columns[table_name] = {
+                        col.name: {'max_len': None, 'is_nullable': bool(getattr(col, 'null_ok', True))}
+                        for col in desc
+                    }
+
+    return tables, columns, indexes, assembly_legacy_unique_constraints
+
+
+def ensure_schema_columns(force: bool = False):
+    """
+    Self-healing schema check: ensures newly added columns, tables, and one-time
+    data backfills exist in the database even if a migration was not yet applied.
+
+    Performance & safety guarantees:
+    1. Memoized per worker process via ``_SCHEMA_ENSURED`` (0 queries on repeat calls).
+    2. Checks a single unique-indexed ``SystemSetting`` row
+       (``key='schema_self_heal_stamp'``, ``value={'version': '0072_v2'}``) at entry:
+       on an already-healed DB this returns in 1 fast query (< 5ms) with zero DDL.
+    3. When the stamp is missing/outdated, prefetches all ``api_%`` tables, columns,
+       max lengths, nullability, indexes, and constraints in 2 bulk SQL queries,
+       and only issues DDL for genuinely missing/narrow items.
+    4. Every PostgreSQL DDL runs inside an atomic savepoint with
+       ``SET LOCAL lock_timeout = '3s'`` and ``SET LOCAL statement_timeout = '15s'``.
+    5. Stamps ``0072_v2`` only when all DDL and backfills succeed cleanly.
     """
     global _SCHEMA_ENSURED
-    if _SCHEMA_ENSURED:
+    if not force and _SCHEMA_ENSURED:
         return
-    from django.db import connection
-    try:
-        with connection.cursor() as cursor:
-            table_names = connection.introspection.table_names(cursor)
-            if 'api_modelitem' in table_names:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_modelitem')]
-                if 'spreader_name' not in cols:
-                    cursor.execute('ALTER TABLE api_modelitem ADD COLUMN spreader_name varchar(150) NULL;')
-                if 'garment_parts' not in cols:
-                    if connection.vendor == 'postgresql':
-                        cursor.execute("ALTER TABLE api_modelitem ADD COLUMN garment_parts jsonb NOT NULL DEFAULT '[]'::jsonb;")
-                    else:
-                        cursor.execute("ALTER TABLE api_modelitem ADD COLUMN garment_parts text NOT NULL DEFAULT '[]';")
-                if 'garment_composition' not in cols:
-                    cursor.execute("ALTER TABLE api_modelitem ADD COLUMN garment_composition varchar(30) NOT NULL DEFAULT 'two_pieces';")
-                for part_col in ('cut_shirt_pieces', 'cut_pants_pieces', 'cut_jacket_pieces',
-                                 'qc_shirt_pieces', 'qc_pants_pieces', 'qc_jacket_pieces'):
-                    if part_col not in cols:
-                        cursor.execute(f'ALTER TABLE api_modelitem ADD COLUMN {part_col} integer NOT NULL DEFAULT 0;')
-                # ملاحظات تشغيل القطعة الثالثة (الجاكيت) — ترقية آمنة لقواعد البيانات القائمة.
-                if 'notes_jacket' not in cols:
-                    cursor.execute("ALTER TABLE api_modelitem ADD COLUMN notes_jacket text NOT NULL DEFAULT '';")
-                # نظام خط سير الموديل الديناميكي — الموديلات القائمة تبقى على 'legacy' دون أي تأثير.
-                if 'routing_mode' not in cols:
-                    cursor.execute("ALTER TABLE api_modelitem ADD COLUMN routing_mode varchar(20) NOT NULL DEFAULT 'legacy';")
-                # Manual Accessories Readiness Confirmation & Sewing Entry Soft-Gate (0066)
-                dt_col_type = 'timestamp with time zone' if connection.vendor == 'postgresql' else 'datetime'
-                if 'accessories_ready_for_sewing' not in cols:
-                    cursor.execute('ALTER TABLE api_modelitem ADD COLUMN accessories_ready_for_sewing boolean NOT NULL DEFAULT false;')
-                if 'accessories_ready_confirmed_by' not in cols:
-                    cursor.execute("ALTER TABLE api_modelitem ADD COLUMN accessories_ready_confirmed_by varchar(150) NOT NULL DEFAULT '';")
-                if 'accessories_ready_confirmed_at' not in cols:
-                    cursor.execute(f'ALTER TABLE api_modelitem ADD COLUMN accessories_ready_confirmed_at {dt_col_type} NULL;')
-                if 'entered_sewing_without_accessories_confirmation' not in cols:
-                    cursor.execute('ALTER TABLE api_modelitem ADD COLUMN entered_sewing_without_accessories_confirmation boolean NOT NULL DEFAULT false;')
-                if 'sewing_accessories_override_by' not in cols:
-                    cursor.execute("ALTER TABLE api_modelitem ADD COLUMN sewing_accessories_override_by varchar(150) NOT NULL DEFAULT '';")
-                if 'sewing_accessories_override_at' not in cols:
-                    cursor.execute(f'ALTER TABLE api_modelitem ADD COLUMN sewing_accessories_override_at {dt_col_type} NULL;')
-                if 'sewing_accessories_override_reason' not in cols:
-                    cursor.execute("ALTER TABLE api_modelitem ADD COLUMN sewing_accessories_override_reason text NOT NULL DEFAULT '';")
 
-            if 'api_cuttingrecord' in table_names:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_cuttingrecord')]
-                if 'spread_number' not in cols:
-                    cursor.execute('ALTER TABLE api_cuttingrecord ADD COLUMN spread_number integer NOT NULL DEFAULT 1;')
-                if 'spreader_name' not in cols:
-                    cursor.execute("ALTER TABLE api_cuttingrecord ADD COLUMN spreader_name varchar(150) NOT NULL DEFAULT '';")
-                if 'pieces_per_layer' not in cols:
-                    cursor.execute('ALTER TABLE api_cuttingrecord ADD COLUMN pieces_per_layer integer NOT NULL DEFAULT 0;')
-                if 'part_type' not in cols:
-                    cursor.execute("ALTER TABLE api_cuttingrecord ADD COLUMN part_type varchar(20) NOT NULL DEFAULT 'shirt';")
-                # فرشات "القصة / الجزء الفرعي" — ترقية آمنة لقواعد البيانات القائمة.
-                if 'is_sub_cut' not in cols:
-                    cursor.execute('ALTER TABLE api_cuttingrecord ADD COLUMN is_sub_cut boolean NOT NULL DEFAULT false;')
-                if 'sub_cut_label' not in cols:
-                    cursor.execute("ALTER TABLE api_cuttingrecord ADD COLUMN sub_cut_label varchar(150) NOT NULL DEFAULT '';")
+    with _SCHEMA_ENSURED_LOCK:
+        if not force and _SCHEMA_ENSURED:
+            return
+        from django.db import connection
 
-            if 'api_qcrecord' in table_names:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_qcrecord')]
-                if 'part_type' not in cols:
-                    cursor.execute("ALTER TABLE api_qcrecord ADD COLUMN part_type varchar(20) NOT NULL DEFAULT 'shirt';")
+        if not force and _has_valid_schema_stamp(connection):
+            _SCHEMA_ENSURED = True
+            return
 
-            # Photography sample quantities + dynamic packaging-material icon.
-            if 'api_packagingrequirement' in table_names:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_packagingrequirement')]
-                if 'photography_sent_qty' not in cols:
-                    cursor.execute('ALTER TABLE api_packagingrequirement ADD COLUMN photography_sent_qty integer NOT NULL DEFAULT 0;')
-                if 'photography_received_qty' not in cols:
-                    cursor.execute('ALTER TABLE api_packagingrequirement ADD COLUMN photography_received_qty integer NOT NULL DEFAULT 0;')
+        try:
+            tables, columns, indexes, asm_legacy_uniques = _load_schema_snapshot(connection)
+            is_pg = connection.vendor == 'postgresql'
+            pk_def = 'bigserial PRIMARY KEY' if is_pg else 'integer PRIMARY KEY AUTOINCREMENT'
+            fk_type = 'bigint' if is_pg else 'integer'
+            dt_type = 'timestamp with time zone' if is_pg else 'datetime'
+            bool_true = 'true' if is_pg else '1'
+            bool_false = 'false' if is_pg else '0'
+            json_col_type = 'jsonb' if is_pg else 'text'
+            json_list_default = "'[]'::jsonb" if is_pg else "'[]'"
+            json_dict_default = "'{}'::jsonb" if is_pg else "'{}'"
+            float_type = 'double precision' if is_pg else 'real'
 
-            if 'api_packagingmaterialrule' in table_names:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_packagingmaterialrule')]
-                if 'icon' not in cols:
-                    cursor.execute("ALTER TABLE api_packagingmaterialrule ADD COLUMN icon varchar(20) NOT NULL DEFAULT '';")
+            all_ddl_succeeded = True
+
+            def run_ddl(sql: str, label: str = '') -> bool:
+                nonlocal all_ddl_succeeded
+                ok = _exec_ddl_guarded(connection, sql, label=label)
+                if not ok:
+                    all_ddl_succeeded = False
+                return ok
+
+            def ensure_table(table_name: str, create_sql: str, initial_cols=()) -> bool:
+                if table_name in tables:
+                    return False
+                if run_ddl(create_sql, label=f'CREATE TABLE {table_name}'):
+                    tables.add(table_name)
+                    col_map = columns.setdefault(table_name, {})
+                    for col_name in initial_cols:
+                        col_map.setdefault(col_name, {'max_len': None, 'is_nullable': True})
+                    return True
+                return False
+
+            def ensure_col(
+                table_name: str,
+                col_name: str,
+                alter_sql: str,
+                *,
+                max_len=None,
+                is_nullable: bool = True,
+            ) -> bool:
+                if table_name not in tables:
+                    return False
+                table_cols = columns.setdefault(table_name, {})
+                if col_name in table_cols:
+                    return False
+                if run_ddl(alter_sql, label=f'ADD COLUMN {table_name}.{col_name}'):
+                    table_cols[col_name] = {'max_len': max_len, 'is_nullable': is_nullable}
+                    return True
+                return False
+
+            def ensure_index(index_name: str, create_index_sql: str) -> bool:
+                if index_name in indexes:
+                    return False
+                if run_ddl(create_index_sql, label=f'CREATE INDEX {index_name}'):
+                    indexes.add(index_name)
+                    return True
+                return False
+
+            def widen_varchar_pg(table_name: str, col_name: str, target_len: int = 100):
+                if not is_pg or table_name not in tables:
+                    return
+                col_meta = columns.get(table_name, {}).get(col_name)
+                if col_meta is None:
+                    return
+                cur_len = col_meta.get('max_len')
+                if cur_len is not None and cur_len < target_len:
+                    if run_ddl(
+                        f'ALTER TABLE {table_name} ALTER COLUMN {col_name} TYPE varchar({target_len});',
+                        label=f'WIDEN {table_name}.{col_name}->{target_len}',
+                    ):
+                        col_meta['max_len'] = target_len
+
+            def drop_not_null_pg(table_name: str, col_name: str):
+                if not is_pg or table_name not in tables:
+                    return
+                col_meta = columns.get(table_name, {}).get(col_name)
+                if col_meta is None or col_meta.get('is_nullable', True):
+                    return
+                if run_ddl(
+                    f'ALTER TABLE {table_name} ALTER COLUMN {col_name} DROP NOT NULL;',
+                    label=f'DROP NOT NULL {table_name}.{col_name}',
+                ):
+                    col_meta['is_nullable'] = True
 
             # ------------------------------------------------------------------
-            # Independent per-department prices/costs (ترحيل ذاتي آمن للإنتاج).
+            # 1. Core tables created before FKs referencing them
             # ------------------------------------------------------------------
-            if 'api_role' in table_names:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_role')]
-                # Rename the legacy printing-costs booleans to the canonical prices names.
+            ensure_table(
+                'api_factorybrand',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_factorybrand (
+                    id {pk_def},
+                    client_id varchar(100) NULL,
+                    name varchar(150) NOT NULL UNIQUE,
+                    logo_url text NOT NULL DEFAULT '',
+                    subtitle varchar(160) NOT NULL DEFAULT '',
+                    phone varchar(60) NOT NULL DEFAULT '',
+                    address varchar(240) NOT NULL DEFAULT '',
+                    invoice_note varchar(240) NOT NULL DEFAULT '',
+                    is_active boolean NOT NULL DEFAULT {bool_true},
+                    created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                ''',
+                initial_cols=(
+                    'id', 'client_id', 'name', 'logo_url', 'subtitle',
+                    'phone', 'address', 'invoice_note', 'is_active', 'created_at',
+                ),
+            )
+            ensure_col('api_factorybrand', 'subtitle', "ALTER TABLE api_factorybrand ADD COLUMN subtitle varchar(160) NOT NULL DEFAULT '';", max_len=160, is_nullable=False)
+            ensure_col('api_factorybrand', 'phone', "ALTER TABLE api_factorybrand ADD COLUMN phone varchar(60) NOT NULL DEFAULT '';", max_len=60, is_nullable=False)
+            ensure_col('api_factorybrand', 'address', "ALTER TABLE api_factorybrand ADD COLUMN address varchar(240) NOT NULL DEFAULT '';", max_len=240, is_nullable=False)
+            ensure_col('api_factorybrand', 'invoice_note', "ALTER TABLE api_factorybrand ADD COLUMN invoice_note varchar(240) NOT NULL DEFAULT '';", max_len=240, is_nullable=False)
+
+            ensure_table(
+                'api_modelroutinggroup',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_modelroutinggroup (
+                    id {pk_def},
+                    model_item_id {fk_type} NOT NULL REFERENCES api_modelitem(id) ON DELETE CASCADE,
+                    name varchar(100) NOT NULL,
+                    garment_type varchar(40) NOT NULL DEFAULT 'custom',
+                    sort_order integer NOT NULL DEFAULT 0
+                );
+                ''',
+                initial_cols=('id', 'model_item_id', 'name', 'garment_type', 'sort_order'),
+            )
+            ensure_table(
+                'api_modelroutingpiece',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_modelroutingpiece (
+                    id {pk_def},
+                    model_item_id {fk_type} NOT NULL REFERENCES api_modelitem(id) ON DELETE CASCADE,
+                    group_id {fk_type} NULL REFERENCES api_modelroutinggroup(id) ON DELETE SET NULL,
+                    name varchar(100) NOT NULL,
+                    sort_order integer NOT NULL DEFAULT 0,
+                    current_step_index integer NOT NULL DEFAULT 1,
+                    canvas_layout {json_col_type} NOT NULL DEFAULT {json_dict_default}
+                );
+                ''',
+                initial_cols=('id', 'model_item_id', 'group_id', 'name', 'sort_order', 'current_step_index', 'canvas_layout'),
+            )
+            ensure_table(
+                'api_modelroutingstep',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_modelroutingstep (
+                    id {pk_def},
+                    piece_id {fk_type} NOT NULL REFERENCES api_modelroutingpiece(id) ON DELETE CASCADE,
+                    step_index integer NOT NULL,
+                    stage_key varchar(40) NOT NULL,
+                    cycle_number integer NOT NULL DEFAULT 1,
+                    source_node_id varchar(64) NOT NULL DEFAULT '',
+                    label varchar(120) NOT NULL DEFAULT '',
+                    UNIQUE (piece_id, step_index)
+                );
+                ''',
+                initial_cols=('id', 'piece_id', 'step_index', 'stage_key', 'cycle_number', 'source_node_id', 'label'),
+            )
+
+            # ------------------------------------------------------------------
+            # 2. Existing-table column upgrades (zero DDL when already present)
+            # ------------------------------------------------------------------
+            if 'api_modelitem' in tables:
+                ensure_col('api_modelitem', 'spreader_name', 'ALTER TABLE api_modelitem ADD COLUMN spreader_name varchar(150) NULL;', max_len=150)
+                ensure_col('api_modelitem', 'garment_parts', f'ALTER TABLE api_modelitem ADD COLUMN garment_parts {json_col_type} NOT NULL DEFAULT {json_list_default};', is_nullable=False)
+                ensure_col('api_modelitem', 'garment_composition', "ALTER TABLE api_modelitem ADD COLUMN garment_composition varchar(30) NOT NULL DEFAULT 'two_pieces';", max_len=30, is_nullable=False)
+                for part_col in (
+                    'cut_shirt_pieces', 'cut_pants_pieces', 'cut_jacket_pieces',
+                    'qc_shirt_pieces', 'qc_pants_pieces', 'qc_jacket_pieces',
+                ):
+                    ensure_col('api_modelitem', part_col, f'ALTER TABLE api_modelitem ADD COLUMN {part_col} integer NOT NULL DEFAULT 0;', is_nullable=False)
+                ensure_col('api_modelitem', 'notes_jacket', "ALTER TABLE api_modelitem ADD COLUMN notes_jacket text NOT NULL DEFAULT '';", is_nullable=False)
+                ensure_col('api_modelitem', 'routing_mode', "ALTER TABLE api_modelitem ADD COLUMN routing_mode varchar(20) NOT NULL DEFAULT 'legacy';", max_len=20, is_nullable=False)
+                ensure_col('api_modelitem', 'accessories_ready_for_sewing', f'ALTER TABLE api_modelitem ADD COLUMN accessories_ready_for_sewing boolean NOT NULL DEFAULT {bool_false};', is_nullable=False)
+                ensure_col('api_modelitem', 'accessories_ready_confirmed_by', "ALTER TABLE api_modelitem ADD COLUMN accessories_ready_confirmed_by varchar(150) NOT NULL DEFAULT '';", max_len=150, is_nullable=False)
+                ensure_col('api_modelitem', 'accessories_ready_confirmed_at', f'ALTER TABLE api_modelitem ADD COLUMN accessories_ready_confirmed_at {dt_type} NULL;')
+                ensure_col('api_modelitem', 'entered_sewing_without_accessories_confirmation', f'ALTER TABLE api_modelitem ADD COLUMN entered_sewing_without_accessories_confirmation boolean NOT NULL DEFAULT {bool_false};', is_nullable=False)
+                ensure_col('api_modelitem', 'sewing_accessories_override_by', "ALTER TABLE api_modelitem ADD COLUMN sewing_accessories_override_by varchar(150) NOT NULL DEFAULT '';", max_len=150, is_nullable=False)
+                ensure_col('api_modelitem', 'sewing_accessories_override_at', f'ALTER TABLE api_modelitem ADD COLUMN sewing_accessories_override_at {dt_type} NULL;')
+                ensure_col('api_modelitem', 'sewing_accessories_override_reason', "ALTER TABLE api_modelitem ADD COLUMN sewing_accessories_override_reason text NOT NULL DEFAULT '';", is_nullable=False)
+                ensure_col('api_modelitem', 'factory_id', f'ALTER TABLE api_modelitem ADD COLUMN factory_id {fk_type} NULL REFERENCES api_factorybrand(id) ON DELETE SET NULL;')
+
+            if 'api_cuttingrecord' in tables:
+                ensure_col('api_cuttingrecord', 'spread_number', 'ALTER TABLE api_cuttingrecord ADD COLUMN spread_number integer NOT NULL DEFAULT 1;', is_nullable=False)
+                ensure_col('api_cuttingrecord', 'spreader_name', "ALTER TABLE api_cuttingrecord ADD COLUMN spreader_name varchar(150) NOT NULL DEFAULT '';", max_len=150, is_nullable=False)
+                ensure_col('api_cuttingrecord', 'pieces_per_layer', 'ALTER TABLE api_cuttingrecord ADD COLUMN pieces_per_layer integer NOT NULL DEFAULT 0;', is_nullable=False)
+                ensure_col('api_cuttingrecord', 'part_type', "ALTER TABLE api_cuttingrecord ADD COLUMN part_type varchar(100) NOT NULL DEFAULT 'shirt';", max_len=100, is_nullable=False)
+                ensure_col('api_cuttingrecord', 'is_sub_cut', f'ALTER TABLE api_cuttingrecord ADD COLUMN is_sub_cut boolean NOT NULL DEFAULT {bool_false};', is_nullable=False)
+                ensure_col('api_cuttingrecord', 'sub_cut_label', "ALTER TABLE api_cuttingrecord ADD COLUMN sub_cut_label varchar(150) NOT NULL DEFAULT '';", max_len=150, is_nullable=False)
+                ensure_col('api_cuttingrecord', 'routing_group_id', f'ALTER TABLE api_cuttingrecord ADD COLUMN routing_group_id {fk_type} NULL REFERENCES api_modelroutinggroup(id) ON DELETE SET NULL;')
+                ensure_col('api_cuttingrecord', 'routing_piece_id', f'ALTER TABLE api_cuttingrecord ADD COLUMN routing_piece_id {fk_type} NULL REFERENCES api_modelroutingpiece(id) ON DELETE SET NULL;')
+                widen_varchar_pg('api_cuttingrecord', 'part_type', 100)
+
+            if 'api_qcrecord' in tables:
+                ensure_col('api_qcrecord', 'part_type', "ALTER TABLE api_qcrecord ADD COLUMN part_type varchar(20) NOT NULL DEFAULT 'shirt';", max_len=20, is_nullable=False)
+                ensure_col('api_qcrecord', 'routing_piece_id', f'ALTER TABLE api_qcrecord ADD COLUMN routing_piece_id {fk_type} NULL REFERENCES api_modelroutingpiece(id) ON DELETE SET NULL;')
+                ensure_col('api_qcrecord', 'routing_step_index', 'ALTER TABLE api_qcrecord ADD COLUMN routing_step_index integer NULL;')
+                ensure_col('api_qcrecord', 'cycle_number', 'ALTER TABLE api_qcrecord ADD COLUMN cycle_number integer NOT NULL DEFAULT 1;', is_nullable=False)
+
+            if 'api_packagingrequirement' in tables:
+                ensure_col('api_packagingrequirement', 'photography_sent_qty', 'ALTER TABLE api_packagingrequirement ADD COLUMN photography_sent_qty integer NOT NULL DEFAULT 0;', is_nullable=False)
+                ensure_col('api_packagingrequirement', 'photography_received_qty', 'ALTER TABLE api_packagingrequirement ADD COLUMN photography_received_qty integer NOT NULL DEFAULT 0;', is_nullable=False)
+
+            if 'api_packagingmaterialrule' in tables:
+                ensure_col('api_packagingmaterialrule', 'icon', "ALTER TABLE api_packagingmaterialrule ADD COLUMN icon varchar(20) NOT NULL DEFAULT '';", max_len=20, is_nullable=False)
+
+            if 'api_role' in tables:
+                role_cols = columns.setdefault('api_role', {})
                 for legacy_col, new_col in (
                     ('can_view_printing_costs', 'can_view_printing_prices'),
                     ('can_edit_printing_costs', 'can_edit_printing_prices'),
                 ):
-                    if legacy_col in cols and new_col not in cols:
-                        cursor.execute(f'ALTER TABLE api_role RENAME COLUMN {legacy_col} TO {new_col};')
-                        cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_role')]
+                    if legacy_col in role_cols and new_col not in role_cols:
+                        if run_ddl(
+                            f'ALTER TABLE api_role RENAME COLUMN {legacy_col} TO {new_col};',
+                            label=f'RENAME api_role.{legacy_col}->{new_col}',
+                        ):
+                            role_cols[new_col] = role_cols.pop(legacy_col)
                 for price_col in (
                     'can_view_printing_prices', 'can_edit_printing_prices',
                     'can_view_sewing_prices', 'can_edit_sewing_prices',
@@ -179,1508 +570,1048 @@ def ensure_schema_columns():
                     'accessory_cycle_count',
                     'tasks_require_approval',
                 ):
-                    if price_col not in cols:
-                        cursor.execute(f'ALTER TABLE api_role ADD COLUMN {price_col} boolean NOT NULL DEFAULT false;')
+                    ensure_col('api_role', price_col, f'ALTER TABLE api_role ADD COLUMN {price_col} boolean NOT NULL DEFAULT {bool_false};', is_nullable=False)
+                ensure_col('api_role', 'rank_level', 'ALTER TABLE api_role ADD COLUMN rank_level integer NOT NULL DEFAULT 3;', is_nullable=False)
+                ensure_col('api_role', 'notification_permissions', f'ALTER TABLE api_role ADD COLUMN notification_permissions {json_col_type} NOT NULL DEFAULT {json_dict_default};', is_nullable=False)
 
             for partial_receipt_table in ('api_sewingdispatch', 'api_printdispatch'):
-                if partial_receipt_table not in table_names:
+                if partial_receipt_table not in tables:
                     continue
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, partial_receipt_table)]
-                if 'received_pieces' not in cols:
-                    cursor.execute(
-                        f'ALTER TABLE {partial_receipt_table} ADD COLUMN received_pieces integer NOT NULL DEFAULT 0;'
-                    )
-                if 'receive_history' not in cols:
-                    if connection.vendor == 'postgresql':
-                        cursor.execute(
-                            f"ALTER TABLE {partial_receipt_table} ADD COLUMN receive_history jsonb NOT NULL DEFAULT '[]'::jsonb;"
-                        )
-                    else:
-                        cursor.execute(
-                            f"ALTER TABLE {partial_receipt_table} ADD COLUMN receive_history text NOT NULL DEFAULT '[]';"
-                        )
+                ensure_col(partial_receipt_table, 'received_pieces', f'ALTER TABLE {partial_receipt_table} ADD COLUMN received_pieces integer NOT NULL DEFAULT 0;', is_nullable=False)
+                ensure_col(partial_receipt_table, 'receive_history', f'ALTER TABLE {partial_receipt_table} ADD COLUMN receive_history {json_col_type} NOT NULL DEFAULT {json_list_default};', is_nullable=False)
 
             for cost_table in ('api_sewingdispatch', 'api_finishingrecord', 'api_assemblystagerecord'):
-                if cost_table not in table_names:
+                if cost_table not in tables:
                     continue
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, cost_table)]
-                if 'cost_per_piece' not in cols:
-                    cursor.execute(f'ALTER TABLE {cost_table} ADD COLUMN cost_per_piece numeric(12,2) NOT NULL DEFAULT 0;')
-                if 'total_cost' not in cols:
-                    cursor.execute(f'ALTER TABLE {cost_table} ADD COLUMN total_cost numeric(14,2) NOT NULL DEFAULT 0;')
+                ensure_col(cost_table, 'cost_per_piece', f'ALTER TABLE {cost_table} ADD COLUMN cost_per_piece numeric(12,2) NOT NULL DEFAULT 0;', is_nullable=False)
+                ensure_col(cost_table, 'total_cost', f'ALTER TABLE {cost_table} ADD COLUMN total_cost numeric(14,2) NOT NULL DEFAULT 0;', is_nullable=False)
 
             for price_table in ('api_packagingmaterialsizerule', 'api_packagingmaterialtransaction'):
-                if price_table not in table_names:
+                if price_table not in tables:
                     continue
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, price_table)]
-                if 'price_per_unit' not in cols:
-                    cursor.execute(f'ALTER TABLE {price_table} ADD COLUMN price_per_unit numeric(12,2) NOT NULL DEFAULT 0;')
+                ensure_col(price_table, 'price_per_unit', f'ALTER TABLE {price_table} ADD COLUMN price_per_unit numeric(12,2) NOT NULL DEFAULT 0;', is_nullable=False)
 
-            # ------------------------------------------------------------------
-            # Historical unit-price snapshots + optional supplier/workshop links
-            # (foundation for the future accounting section / قسم الحسابات).
-            # ------------------------------------------------------------------
             for snapshot_table in (
                 'api_fabrictransaction', 'api_accessorytransaction',
                 'api_modelrequirement', 'api_modelaccessory',
             ):
-                if snapshot_table not in table_names:
+                if snapshot_table not in tables:
                     continue
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, snapshot_table)]
-                if 'unit_price_snapshot' not in cols:
-                    cursor.execute(
-                        f'ALTER TABLE {snapshot_table} ADD COLUMN unit_price_snapshot numeric(12,2) NOT NULL DEFAULT 0;'
+                ensure_col(snapshot_table, 'unit_price_snapshot', f'ALTER TABLE {snapshot_table} ADD COLUMN unit_price_snapshot numeric(12,2) NOT NULL DEFAULT 0;', is_nullable=False)
+
+            if 'api_supplier' in tables:
+                for supplier_table in ('api_fabrictransaction', 'api_accessorytransaction'):
+                    ensure_col(
+                        supplier_table,
+                        'supplier_id',
+                        f'ALTER TABLE {supplier_table} ADD COLUMN supplier_id {fk_type} NULL REFERENCES api_supplier(id) ON DELETE SET NULL;',
                     )
 
-            # معرف المورد FK اختياري على حركات المخزن (الموردون موجودون مسبقاً في api_supplier).
-            fk_id_type = 'bigint' if connection.vendor == 'postgresql' else 'integer'
-            if 'api_supplier' in table_names:
-                for supplier_table in ('api_fabrictransaction', 'api_accessorytransaction'):
-                    if supplier_table not in table_names:
-                        continue
-                    cols = [col.name for col in connection.introspection.get_table_description(cursor, supplier_table)]
-                    if 'supplier_id' not in cols:
-                        cursor.execute(
-                            f'ALTER TABLE {supplier_table} ADD COLUMN supplier_id {fk_id_type} NULL '
-                            'REFERENCES api_supplier(id) ON DELETE SET NULL;'
-                        )
-
-            # معرف الورشة FK اختياري على إرساليات المطابع/المكن وسجلات التشطيب والأسمبلي.
-            if 'api_workshop' in table_names:
+            if 'api_workshop' in tables:
                 for workshop_table in (
                     'api_printdispatch', 'api_sewingdispatch',
                     'api_finishingrecord', 'api_assemblystagerecord',
                 ):
-                    if workshop_table not in table_names:
-                        continue
-                    cols = [col.name for col in connection.introspection.get_table_description(cursor, workshop_table)]
-                    if 'workshop_id' not in cols:
-                        cursor.execute(
-                            f'ALTER TABLE {workshop_table} ADD COLUMN workshop_id {fk_id_type} NULL '
-                            'REFERENCES api_workshop(id) ON DELETE SET NULL;'
-                        )
+                    ensure_col(
+                        workshop_table,
+                        'workshop_id',
+                        f'ALTER TABLE {workshop_table} ADD COLUMN workshop_id {fk_type} NULL REFERENCES api_workshop(id) ON DELETE SET NULL;',
+                    )
 
+            if 'api_printdispatch' in tables:
+                ensure_col('api_printdispatch', 'routing_piece_id', f'ALTER TABLE api_printdispatch ADD COLUMN routing_piece_id {fk_type} NULL REFERENCES api_modelroutingpiece(id) ON DELETE SET NULL;')
+                ensure_col('api_printdispatch', 'routing_step_index', 'ALTER TABLE api_printdispatch ADD COLUMN routing_step_index integer NULL;')
+                ensure_col('api_printdispatch', 'cycle_number', 'ALTER TABLE api_printdispatch ADD COLUMN cycle_number integer NOT NULL DEFAULT 1;', is_nullable=False)
+                widen_varchar_pg('api_printdispatch', 'piece_label', 100)
 
-            # ------------------------------------------------------------------
-            # دورة صرف الإكسسوار: حقول تتبع الصرف الفعلي من مخزن الإكسسوارات
-            # (ترحيل ذاتي آمن لقواعد البيانات القائمة على Render).
-            # ------------------------------------------------------------------
-            if 'api_modelaccessory' in table_names:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_modelaccessory')]
-                if 'is_issued' not in cols:
-                    cursor.execute('ALTER TABLE api_modelaccessory ADD COLUMN is_issued boolean NOT NULL DEFAULT false;')
-                if 'issued_quantity' not in cols:
-                    if connection.vendor == 'postgresql':
-                        cursor.execute('ALTER TABLE api_modelaccessory ADD COLUMN issued_quantity double precision NOT NULL DEFAULT 0.0;')
-                    else:
-                        cursor.execute('ALTER TABLE api_modelaccessory ADD COLUMN issued_quantity real NOT NULL DEFAULT 0.0;')
-                if 'issued_to' not in cols:
-                    cursor.execute("ALTER TABLE api_modelaccessory ADD COLUMN issued_to varchar(150) NOT NULL DEFAULT '';")
-                if 'issued_at' not in cols:
-                    cursor.execute("ALTER TABLE api_modelaccessory ADD COLUMN issued_at varchar(100) NOT NULL DEFAULT '';")
-                if 'issued_by' not in cols:
-                    cursor.execute("ALTER TABLE api_modelaccessory ADD COLUMN issued_by varchar(150) NOT NULL DEFAULT '';")
-                if 'source_group_id' not in cols:
-                    cursor.execute("ALTER TABLE api_modelaccessory ADD COLUMN source_group_id varchar(120) NOT NULL DEFAULT '';")
-                if 'source_group_name' not in cols:
-                    cursor.execute("ALTER TABLE api_modelaccessory ADD COLUMN source_group_name varchar(200) NOT NULL DEFAULT '';")
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_modelaccessory_source_group_id_idx '
-                    'ON api_modelaccessory (source_group_id);'
+            if 'api_sewingdispatch' in tables:
+                ensure_col('api_sewingdispatch', 'routing_group_id', f'ALTER TABLE api_sewingdispatch ADD COLUMN routing_group_id {fk_type} NULL REFERENCES api_modelroutinggroup(id) ON DELETE SET NULL;')
+                ensure_col('api_sewingdispatch', 'routing_piece_id', f'ALTER TABLE api_sewingdispatch ADD COLUMN routing_piece_id {fk_type} NULL REFERENCES api_modelroutingpiece(id) ON DELETE SET NULL;')
+                widen_varchar_pg('api_sewingdispatch', 'piece_type', 100)
+                widen_varchar_pg('api_sewingdispatch', 'piece_label', 100)
+
+            if 'api_modelaccessory' in tables:
+                ensure_col('api_modelaccessory', 'is_issued', f'ALTER TABLE api_modelaccessory ADD COLUMN is_issued boolean NOT NULL DEFAULT {bool_false};', is_nullable=False)
+                ensure_col('api_modelaccessory', 'issued_quantity', f'ALTER TABLE api_modelaccessory ADD COLUMN issued_quantity {float_type} NOT NULL DEFAULT 0.0;', is_nullable=False)
+                ensure_col('api_modelaccessory', 'issued_to', "ALTER TABLE api_modelaccessory ADD COLUMN issued_to varchar(150) NOT NULL DEFAULT '';", max_len=150, is_nullable=False)
+                ensure_col('api_modelaccessory', 'issued_at', "ALTER TABLE api_modelaccessory ADD COLUMN issued_at varchar(100) NOT NULL DEFAULT '';", max_len=100, is_nullable=False)
+                ensure_col('api_modelaccessory', 'issued_by', "ALTER TABLE api_modelaccessory ADD COLUMN issued_by varchar(150) NOT NULL DEFAULT '';", max_len=150, is_nullable=False)
+                ensure_col('api_modelaccessory', 'source_group_id', "ALTER TABLE api_modelaccessory ADD COLUMN source_group_id varchar(120) NOT NULL DEFAULT '';", max_len=120, is_nullable=False)
+                ensure_col('api_modelaccessory', 'source_group_name', "ALTER TABLE api_modelaccessory ADD COLUMN source_group_name varchar(200) NOT NULL DEFAULT '';", max_len=200, is_nullable=False)
+                ensure_index(
+                    'api_modelaccessory_source_group_id_idx',
+                    'CREATE INDEX IF NOT EXISTS api_modelaccessory_source_group_id_idx ON api_modelaccessory (source_group_id);',
                 )
 
-            if 'api_appnotification' in table_names:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_appnotification')]
-                if 'is_dismissed' not in cols:
-                    cursor.execute('ALTER TABLE api_appnotification ADD COLUMN is_dismissed boolean NOT NULL DEFAULT false;')
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_appnotification_is_dismissed_idx '
-                    'ON api_appnotification (is_dismissed);'
+            if 'api_appnotification' in tables:
+                ensure_col('api_appnotification', 'is_dismissed', f'ALTER TABLE api_appnotification ADD COLUMN is_dismissed boolean NOT NULL DEFAULT {bool_false};', is_nullable=False)
+                ensure_index(
+                    'api_appnotification_is_dismissed_idx',
+                    'CREATE INDEX IF NOT EXISTS api_appnotification_is_dismissed_idx ON api_appnotification (is_dismissed);',
                 )
 
+            ensure_table(
+                'api_cuttingspreadlayer',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_cuttingspreadlayer (
+                    id {pk_def},
+                    client_id varchar(100) NULL,
+                    color_name varchar(150) NOT NULL,
+                    layers_count integer NOT NULL DEFAULT 0,
+                    layer_weight {float_type} NOT NULL DEFAULT 0.0,
+                    pieces_count integer NOT NULL DEFAULT 0,
+                    shade_degree varchar(100) NOT NULL DEFAULT '',
+                    notes text NOT NULL DEFAULT '',
+                    spread_id bigint NOT NULL REFERENCES api_cuttingrecord(id) ON DELETE CASCADE
+                );
+                ''',
+            )
 
-            if 'api_cuttingspreadlayer' not in table_names:
-                if connection.vendor == 'postgresql':
-                    cursor.execute('''
-                        CREATE TABLE IF NOT EXISTS api_cuttingspreadlayer (
-                            id bigserial PRIMARY KEY,
-                            client_id varchar(100) NULL,
-                            color_name varchar(150) NOT NULL,
-                            layers_count integer NOT NULL DEFAULT 0,
-                            layer_weight double precision NOT NULL DEFAULT 0.0,
-                            pieces_count integer NOT NULL DEFAULT 0,
-                            shade_degree varchar(100) NOT NULL DEFAULT '',
-                            notes text NOT NULL DEFAULT '',
-                            spread_id bigint NOT NULL REFERENCES api_cuttingrecord(id) ON DELETE CASCADE
-                        );
-                    ''')
-                else:
-                    cursor.execute('''
-                        CREATE TABLE IF NOT EXISTS api_cuttingspreadlayer (
-                            id integer PRIMARY KEY AUTOINCREMENT,
-                            client_id varchar(100) NULL,
-                            color_name varchar(150) NOT NULL,
-                            layers_count integer NOT NULL DEFAULT 0,
-                            layer_weight real NOT NULL DEFAULT 0.0,
-                            pieces_count integer NOT NULL DEFAULT 0,
-                            shade_degree varchar(100) NOT NULL DEFAULT '',
-                            notes text NOT NULL DEFAULT '',
-                            spread_id bigint NOT NULL REFERENCES api_cuttingrecord(id) ON DELETE CASCADE
-                        );
-                    ''')
-
-            # Strict hierarchical ranks: self-heal the rank_level columns.
-            for rank_table in ('api_role', 'api_userprofile', 'api_hremployee'):
-                if rank_table not in table_names:
-                    continue
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, rank_table)]
-                if 'rank_level' not in cols:
-                    cursor.execute(
-                        f'ALTER TABLE {rank_table} ADD COLUMN rank_level integer NOT NULL DEFAULT 3;'
+            if 'api_userprofile' in tables:
+                if ensure_col('api_userprofile', 'rank_level', 'ALTER TABLE api_userprofile ADD COLUMN rank_level integer NOT NULL DEFAULT 3;', is_nullable=False):
+                    run_ddl(
+                        "UPDATE api_userprofile SET rank_level = 0 WHERE is_sudo = true OR LOWER(username) = 'sudo';",
+                        label='BACKFILL api_userprofile.rank_level sudo',
                     )
-                    if rank_table == 'api_userprofile':
-                        cursor.execute(
-                            "UPDATE api_userprofile SET rank_level = 0 "
-                            "WHERE is_sudo = true OR LOWER(username) = 'sudo';"
-                        )
+                ensure_col('api_userprofile', 'avatar', "ALTER TABLE api_userprofile ADD COLUMN avatar TEXT DEFAULT '';")
+                ensure_col('api_userprofile', 'ui_preferences', f'ALTER TABLE api_userprofile ADD COLUMN ui_preferences {json_col_type} NOT NULL DEFAULT {json_dict_default};', is_nullable=False)
+                ensure_col('api_userprofile', 'custom_notification_permissions', f'ALTER TABLE api_userprofile ADD COLUMN custom_notification_permissions {json_col_type} NULL;')
 
-            # الصورة الشخصية وتفضيلات الواجهة والتنقل لحسابات المستخدمين — ترقية ذاتية آمنة لقواعد البيانات القائمة.
-            if 'api_userprofile' in table_names:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_userprofile')]
-                if 'avatar' not in cols:
-                    if connection.vendor == 'postgresql':
-                        cursor.execute("ALTER TABLE api_userprofile ADD COLUMN IF NOT EXISTS avatar TEXT DEFAULT '';")
-                    else:
-                        cursor.execute("ALTER TABLE api_userprofile ADD COLUMN avatar TEXT DEFAULT '';")
-                if 'ui_preferences' not in cols:
-                    if connection.vendor == 'postgresql':
-                        cursor.execute(
-                            "ALTER TABLE api_userprofile ADD COLUMN IF NOT EXISTS ui_preferences JSONB NOT NULL DEFAULT '{}'::jsonb;"
-                        )
-                    else:
-                        cursor.execute(
-                            "ALTER TABLE api_userprofile ADD COLUMN ui_preferences TEXT NOT NULL DEFAULT '{}';"
-                        )
+            if 'api_hremployee' in tables:
+                ensure_col('api_hremployee', 'rank_level', 'ALTER TABLE api_hremployee ADD COLUMN rank_level integer NOT NULL DEFAULT 3;', is_nullable=False)
+                ensure_col('api_hremployee', 'hire_date', 'ALTER TABLE api_hremployee ADD COLUMN hire_date date NULL;')
+                ensure_col('api_hremployee', 'termination_date', 'ALTER TABLE api_hremployee ADD COLUMN termination_date date NULL;')
+                ensure_col('api_hremployee', 'shift_start_time', 'ALTER TABLE api_hremployee ADD COLUMN shift_start_time time NULL;')
+                ensure_col('api_hremployee', 'shift_end_time', 'ALTER TABLE api_hremployee ADD COLUMN shift_end_time time NULL;')
+                ensure_col('api_hremployee', 'late_grace_minutes', 'ALTER TABLE api_hremployee ADD COLUMN late_grace_minutes integer NULL;')
+                ensure_col('api_hremployee', 'late_grace_period_months', 'ALTER TABLE api_hremployee ADD COLUMN late_grace_period_months integer NULL;')
+                ensure_col('api_hremployee', 'skip_incomplete_review', f'ALTER TABLE api_hremployee ADD COLUMN skip_incomplete_review boolean NOT NULL DEFAULT {bool_false};', is_nullable=False)
+                drop_not_null_pg('api_hremployee', 'job_id')
+                drop_not_null_pg('api_hremployee', 'employee_code')
 
-            # حقول الموارد البشرية الجديدة: تاريخ التعيين والترك، قرار الغياب الثلاثي، والخصم اليدوي،
-            # والوردية المخصصة، ورصيد السماح، وتقسيط السلف، والمكافآت الفورية والدورية.
-            if 'api_hremployee' in table_names:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_hremployee')]
-                if 'hire_date' not in cols:
-                    cursor.execute('ALTER TABLE api_hremployee ADD COLUMN hire_date date NULL;')
-                if 'termination_date' not in cols:
-                    cursor.execute('ALTER TABLE api_hremployee ADD COLUMN termination_date date NULL;')
-                if 'shift_start_time' not in cols:
-                    cursor.execute('ALTER TABLE api_hremployee ADD COLUMN shift_start_time time NULL;')
-                if 'shift_end_time' not in cols:
-                    cursor.execute('ALTER TABLE api_hremployee ADD COLUMN shift_end_time time NULL;')
-                if 'late_grace_minutes' not in cols:
-                    cursor.execute('ALTER TABLE api_hremployee ADD COLUMN late_grace_minutes integer NULL;')
-                if 'late_grace_period_months' not in cols:
-                    cursor.execute('ALTER TABLE api_hremployee ADD COLUMN late_grace_period_months integer NULL;')
-                if 'skip_incomplete_review' not in cols:
-                    cursor.execute(
-                        'ALTER TABLE api_hremployee ADD COLUMN skip_incomplete_review boolean NOT NULL DEFAULT false;'
-                    )
-                if connection.vendor == 'postgresql':
-                    try:
-                        cursor.execute('ALTER TABLE api_hremployee ALTER COLUMN job_id DROP NOT NULL;')
-                    except Exception:
-                        pass
-                    try:
-                        cursor.execute('ALTER TABLE api_hremployee ALTER COLUMN employee_code DROP NOT NULL;')
-                    except Exception:
-                        pass
-
-            if 'api_hrattendancesettings' in table_names:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_hrattendancesettings')]
+            if 'api_hrattendancesettings' in tables:
                 for dec_col, default_v in (
                     ('weekly_off_partial_hour_multiplier', '1.00'),
                     ('overtime_regular_multiplier', '1.00'),
                     ('overtime_night_multiplier', '1.00'),
                     ('overtime_holiday_multiplier', '2.00'),
                 ):
-                    if dec_col not in cols:
-                        cursor.execute(
-                            f'ALTER TABLE api_hrattendancesettings ADD COLUMN {dec_col} numeric(5,2) NOT NULL DEFAULT {default_v};'
-                        )
-                if 'monthly_late_grace_minutes' not in cols:
-                    cursor.execute(
-                        'ALTER TABLE api_hrattendancesettings ADD COLUMN monthly_late_grace_minutes integer NOT NULL DEFAULT 0;'
-                    )
-                if 'monthly_late_grace_period_months' not in cols:
-                    cursor.execute(
-                        'ALTER TABLE api_hrattendancesettings ADD COLUMN monthly_late_grace_period_months integer NOT NULL DEFAULT 1;'
-                    )
+                    ensure_col('api_hrattendancesettings', dec_col, f'ALTER TABLE api_hrattendancesettings ADD COLUMN {dec_col} numeric(5,2) NOT NULL DEFAULT {default_v};', is_nullable=False)
+                ensure_col('api_hrattendancesettings', 'monthly_late_grace_minutes', 'ALTER TABLE api_hrattendancesettings ADD COLUMN monthly_late_grace_minutes integer NOT NULL DEFAULT 0;', is_nullable=False)
+                ensure_col('api_hrattendancesettings', 'monthly_late_grace_period_months', 'ALTER TABLE api_hrattendancesettings ADD COLUMN monthly_late_grace_period_months integer NOT NULL DEFAULT 1;', is_nullable=False)
 
-            if 'api_hrattendancerecord' in table_names:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_hrattendancerecord')]
-                if 'absence_decision' not in cols:
-                    cursor.execute(
-                        "ALTER TABLE api_hrattendancerecord ADD COLUMN absence_decision varchar(20) NOT NULL DEFAULT '';"
-                    )
-                if 'manual_deduction' not in cols:
-                    cursor.execute(
-                        'ALTER TABLE api_hrattendancerecord ADD COLUMN manual_deduction boolean NOT NULL DEFAULT false;'
-                    )
-                if 'weekly_off_worked_hours' not in cols:
-                    float_type = 'double precision' if connection.vendor == 'postgresql' else 'real'
-                    cursor.execute(
-                        f'ALTER TABLE api_hrattendancerecord ADD COLUMN weekly_off_worked_hours {float_type} NULL;'
-                    )
-                if 'weekly_off_hour_multiplier_override' not in cols:
-                    cursor.execute(
-                        'ALTER TABLE api_hrattendancerecord ADD COLUMN weekly_off_hour_multiplier_override numeric(5,2) NULL;'
-                    )
+            if 'api_hrattendancerecord' in tables:
+                ensure_col('api_hrattendancerecord', 'absence_decision', "ALTER TABLE api_hrattendancerecord ADD COLUMN absence_decision varchar(20) NOT NULL DEFAULT '';", max_len=20, is_nullable=False)
+                ensure_col('api_hrattendancerecord', 'manual_deduction', f'ALTER TABLE api_hrattendancerecord ADD COLUMN manual_deduction boolean NOT NULL DEFAULT {bool_false};', is_nullable=False)
+                ensure_col('api_hrattendancerecord', 'weekly_off_worked_hours', f'ALTER TABLE api_hrattendancerecord ADD COLUMN weekly_off_worked_hours {float_type} NULL;')
+                ensure_col('api_hrattendancerecord', 'weekly_off_hour_multiplier_override', 'ALTER TABLE api_hrattendancerecord ADD COLUMN weekly_off_hour_multiplier_override numeric(5,2) NULL;')
 
-            if 'api_hrloan' in table_names:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_hrloan')]
-                if 'loan_kind' not in cols:
-                    cursor.execute(
-                        "ALTER TABLE api_hrloan ADD COLUMN loan_kind varchar(20) NOT NULL DEFAULT 'standard';"
-                    )
-                if 'parent_loan_id' not in cols:
-                    cursor.execute(
-                        f'ALTER TABLE api_hrloan ADD COLUMN parent_loan_id {fk_id_type} NULL REFERENCES api_hrloan(id) ON DELETE CASCADE;'
-                    )
-                if 'total_amount' not in cols:
-                    float_type = 'double precision' if connection.vendor == 'postgresql' else 'real'
-                    cursor.execute(
-                        f'ALTER TABLE api_hrloan ADD COLUMN total_amount {float_type} NULL;'
-                    )
-                if 'installments_count' not in cols:
-                    cursor.execute(
-                        'ALTER TABLE api_hrloan ADD COLUMN installments_count integer NOT NULL DEFAULT 1;'
-                    )
-                if 'installment_number' not in cols:
-                    cursor.execute(
-                        'ALTER TABLE api_hrloan ADD COLUMN installment_number integer NOT NULL DEFAULT 1;'
-                    )
-                if 'source_month' not in cols:
-                    cursor.execute(
-                        "ALTER TABLE api_hrloan ADD COLUMN source_month varchar(7) NOT NULL DEFAULT '';"
-                    )
+            if 'api_hrloan' in tables:
+                ensure_col('api_hrloan', 'loan_kind', "ALTER TABLE api_hrloan ADD COLUMN loan_kind varchar(20) NOT NULL DEFAULT 'standard';", max_len=20, is_nullable=False)
+                ensure_col('api_hrloan', 'parent_loan_id', f'ALTER TABLE api_hrloan ADD COLUMN parent_loan_id {fk_type} NULL REFERENCES api_hrloan(id) ON DELETE CASCADE;')
+                ensure_col('api_hrloan', 'total_amount', f'ALTER TABLE api_hrloan ADD COLUMN total_amount {float_type} NULL;')
+                ensure_col('api_hrloan', 'installments_count', 'ALTER TABLE api_hrloan ADD COLUMN installments_count integer NOT NULL DEFAULT 1;', is_nullable=False)
+                ensure_col('api_hrloan', 'installment_number', 'ALTER TABLE api_hrloan ADD COLUMN installment_number integer NOT NULL DEFAULT 1;', is_nullable=False)
+                ensure_col('api_hrloan', 'source_month', "ALTER TABLE api_hrloan ADD COLUMN source_month varchar(7) NOT NULL DEFAULT '';", max_len=7, is_nullable=False)
 
-            # المرحلة 1: المصانع/البراندات، تصنيع الدست، ومخزن الإنتاج التام
-            is_pg = connection.vendor == 'postgresql'
-            pk_def = 'bigserial PRIMARY KEY' if is_pg else 'integer PRIMARY KEY AUTOINCREMENT'
-            fk_type = 'bigint' if is_pg else 'integer'
-            dt_type = 'timestamp with time zone' if is_pg else 'datetime'
-            bool_true = 'true' if is_pg else '1'
-            bool_false = 'false' if is_pg else '0'
+            # ------------------------------------------------------------------
+            # 3. Feature tables (created only if absent from bulk snapshot)
+            # ------------------------------------------------------------------
+            ensure_table(
+                'api_dozenproductionrun',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_dozenproductionrun (
+                    id {pk_def},
+                    client_id varchar(100) NULL,
+                    model_id {fk_type} NOT NULL UNIQUE REFERENCES api_modelitem(id) ON DELETE CASCADE,
+                    started_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    started_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                    actual_pieces integer NOT NULL DEFAULT 0,
+                    is_temporarily_shelved boolean NOT NULL DEFAULT {bool_false},
+                    shelved_at {dt_type} NULL,
+                    shelved_note text NOT NULL DEFAULT '',
+                    completed_at {dt_type} NULL,
+                    updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                ''',
+            )
+            ensure_table(
+                'api_dozenproductionlog',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_dozenproductionlog (
+                    id {pk_def},
+                    client_id varchar(100) NULL,
+                    run_id {fk_type} NOT NULL REFERENCES api_dozenproductionrun(id) ON DELETE CASCADE,
+                    dozens_count integer NOT NULL DEFAULT 0,
+                    extra_pieces integer NOT NULL DEFAULT 0,
+                    total_pieces integer NOT NULL DEFAULT 0,
+                    recorded_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                    recorded_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    notes text NOT NULL DEFAULT ''
+                );
+                ''',
+            )
+            ensure_table(
+                'api_finishedgoodsstock',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_finishedgoodsstock (
+                    id {pk_def},
+                    client_id varchar(100) NULL,
+                    model_id {fk_type} NOT NULL UNIQUE REFERENCES api_modelitem(id) ON DELETE CASCADE,
+                    description varchar(255) NOT NULL DEFAULT '',
+                    total_received_pieces integer NOT NULL DEFAULT 0,
+                    total_sold_pieces integer NOT NULL DEFAULT 0,
+                    unit_price numeric(12,2) NOT NULL DEFAULT 0.00,
+                    farsha_number varchar(50) NOT NULL DEFAULT '',
+                    farsha_assigned_at {dt_type} NULL,
+                    updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                ''',
+            )
+            ensure_table(
+                'api_customer',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_customer (
+                    id {pk_def},
+                    client_id varchar(100) NULL,
+                    name varchar(255) NOT NULL,
+                    discount_percentage numeric(5,2) NOT NULL DEFAULT 0.00,
+                    phone varchar(50) NOT NULL DEFAULT '',
+                    address text NOT NULL DEFAULT '',
+                    is_active boolean NOT NULL DEFAULT {bool_true},
+                    created_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                    created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                ''',
+            )
+            ensure_table(
+                'api_invoice',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_invoice (
+                    id {pk_def},
+                    client_id varchar(100) NULL,
+                    invoice_number integer NOT NULL UNIQUE,
+                    customer_id {fk_type} NOT NULL REFERENCES api_customer(id) ON DELETE RESTRICT,
+                    factory_id {fk_type} NULL REFERENCES api_factorybrand(id) ON DELETE SET NULL,
+                    invoice_date date NOT NULL,
+                    subtotal numeric(14,2) NOT NULL DEFAULT 0.00,
+                    discount_percentage numeric(5,2) NOT NULL DEFAULT 0.00,
+                    discount_amount numeric(14,2) NOT NULL DEFAULT 0.00,
+                    total_amount numeric(14,2) NOT NULL DEFAULT 0.00,
+                    total_items_count integer NOT NULL DEFAULT 0,
+                    total_pieces_count integer NOT NULL DEFAULT 0,
+                    status varchar(20) NOT NULL DEFAULT 'active',
+                    cancelled_at {dt_type} NULL,
+                    cancelled_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                    cancel_reason text NOT NULL DEFAULT '',
+                    notes text NOT NULL DEFAULT '',
+                    created_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                    created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                ''',
+            )
+            ensure_table(
+                'api_invoiceitem',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_invoiceitem (
+                    id {pk_def},
+                    client_id varchar(100) NULL,
+                    invoice_id {fk_type} NOT NULL REFERENCES api_invoice(id) ON DELETE CASCADE,
+                    line_number integer NOT NULL DEFAULT 1,
+                    model_item_id {fk_type} NOT NULL REFERENCES api_modelitem(id) ON DELETE RESTRICT,
+                    model_code varchar(100) NOT NULL,
+                    description varchar(255) NOT NULL DEFAULT '',
+                    quantity_pieces integer NOT NULL DEFAULT 1,
+                    unit_price numeric(12,2) NOT NULL DEFAULT 0.00,
+                    line_total numeric(14,2) NOT NULL DEFAULT 0.00
+                );
+                ''',
+            )
+            ensure_table(
+                'api_customerpayment',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_customerpayment (
+                    id {pk_def},
+                    client_id varchar(100) NULL,
+                    payment_number integer NOT NULL UNIQUE,
+                    customer_id {fk_type} NOT NULL REFERENCES api_customer(id) ON DELETE RESTRICT,
+                    payment_date date NOT NULL,
+                    amount numeric(14,2) NOT NULL DEFAULT 0.00,
+                    payment_method varchar(30) NOT NULL DEFAULT 'cash',
+                    reference_number varchar(100) NOT NULL DEFAULT '',
+                    cheque_due_date date NULL,
+                    notes text NOT NULL DEFAULT '',
+                    status varchar(20) NOT NULL DEFAULT 'active',
+                    cancelled_at {dt_type} NULL,
+                    cancelled_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                    cancel_reason text NOT NULL DEFAULT '',
+                    created_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                    created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                ''',
+            )
+            ensure_table(
+                'api_salesreturninvoice',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_salesreturninvoice (
+                    id {pk_def},
+                    client_id varchar(100) NULL,
+                    return_number integer NOT NULL UNIQUE,
+                    customer_id {fk_type} NOT NULL REFERENCES api_customer(id) ON DELETE RESTRICT,
+                    factory_id {fk_type} NULL REFERENCES api_factorybrand(id) ON DELETE SET NULL,
+                    return_date date NOT NULL,
+                    subtotal numeric(14,2) NOT NULL DEFAULT 0.00,
+                    discount_percentage numeric(5,2) NOT NULL DEFAULT 0.00,
+                    discount_amount numeric(14,2) NOT NULL DEFAULT 0.00,
+                    total_amount numeric(14,2) NOT NULL DEFAULT 0.00,
+                    total_items_count integer NOT NULL DEFAULT 0,
+                    total_pieces_count integer NOT NULL DEFAULT 0,
+                    status varchar(20) NOT NULL DEFAULT 'active',
+                    reason text NOT NULL DEFAULT '',
+                    notes text NOT NULL DEFAULT '',
+                    cancelled_at {dt_type} NULL,
+                    cancelled_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                    cancel_reason text NOT NULL DEFAULT '',
+                    created_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                    created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                ''',
+            )
+            ensure_table(
+                'api_salesreturnitem',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_salesreturnitem (
+                    id {pk_def},
+                    client_id varchar(100) NULL,
+                    sales_return_id {fk_type} NOT NULL REFERENCES api_salesreturninvoice(id) ON DELETE CASCADE,
+                    line_number integer NOT NULL DEFAULT 1,
+                    model_item_id {fk_type} NOT NULL REFERENCES api_modelitem(id) ON DELETE RESTRICT,
+                    model_code varchar(100) NOT NULL,
+                    description varchar(255) NOT NULL DEFAULT '',
+                    quantity_pieces integer NOT NULL DEFAULT 1,
+                    unit_price numeric(12,2) NOT NULL DEFAULT 0.00,
+                    line_total numeric(14,2) NOT NULL DEFAULT 0.00
+                );
+                ''',
+            )
+            ensure_table(
+                'api_dashboardalertstate',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_dashboardalertstate (
+                    id {pk_def},
+                    alert_key varchar(180) NOT NULL UNIQUE,
+                    category varchar(40) NOT NULL DEFAULT 'shortage',
+                    status varchar(20) NOT NULL DEFAULT 'active',
+                    snooze_until {dt_type} NULL,
+                    action_note text NOT NULL DEFAULT '',
+                    updated_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                    updated_by_name varchar(150) NOT NULL DEFAULT '',
+                    created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                ''',
+            )
 
-            if 'api_factorybrand' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_factorybrand (
-                        id {pk_def},
-                        client_id varchar(100) NULL,
-                        name varchar(150) NOT NULL UNIQUE,
-                        logo_url text NOT NULL DEFAULT '',
-                        is_active boolean NOT NULL DEFAULT {bool_true},
-                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    );
-                ''')
-                table_names.append('api_factorybrand')
+            # Chat tables
+            if not ensure_table(
+                'api_chatconversation',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_chatconversation (
+                    id {pk_def},
+                    conversation_type varchar(16) NOT NULL DEFAULT 'direct',
+                    title varchar(150) NOT NULL DEFAULT '',
+                    direct_key varchar(180) NULL UNIQUE,
+                    created_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                    created_by_key varchar(120) NOT NULL DEFAULT '',
+                    created_by_name varchar(150) NOT NULL DEFAULT '',
+                    auto_alert_topics {json_col_type} NOT NULL DEFAULT {json_list_default},
+                    last_message_at {dt_type} NULL,
+                    created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                ''',
+                initial_cols=('id', 'auto_alert_topics'),
+            ):
+                ensure_col('api_chatconversation', 'auto_alert_topics', f'ALTER TABLE api_chatconversation ADD COLUMN auto_alert_topics {json_col_type} NOT NULL DEFAULT {json_list_default};', is_nullable=False)
 
-            if 'api_modelitem' in table_names:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_modelitem')]
-                if 'factory_id' not in cols:
-                    cursor.execute(
-                        f'ALTER TABLE api_modelitem ADD COLUMN factory_id {fk_type} NULL REFERENCES api_factorybrand(id) ON DELETE SET NULL;'
-                    )
+            if not ensure_table(
+                'api_chatmembership',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_chatmembership (
+                    id {pk_def},
+                    conversation_id {fk_type} NOT NULL REFERENCES api_chatconversation(id) ON DELETE CASCADE,
+                    user_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE CASCADE,
+                    user_key varchar(120) NOT NULL,
+                    user_name varchar(150) NOT NULL DEFAULT '',
+                    is_admin boolean NOT NULL DEFAULT {bool_false},
+                    is_muted boolean NOT NULL DEFAULT {bool_false},
+                    joined_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    last_read_at {dt_type} NULL,
+                    UNIQUE (conversation_id, user_key)
+                );
+                ''',
+                initial_cols=('id', 'is_muted'),
+            ):
+                ensure_col('api_chatmembership', 'is_muted', f'ALTER TABLE api_chatmembership ADD COLUMN is_muted boolean NOT NULL DEFAULT {bool_false};', is_nullable=False)
 
-            if 'api_dozenproductionrun' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_dozenproductionrun (
-                        id {pk_def},
-                        client_id varchar(100) NULL,
-                        model_id {fk_type} NOT NULL UNIQUE REFERENCES api_modelitem(id) ON DELETE CASCADE,
-                        started_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                        started_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
-                        actual_pieces integer NOT NULL DEFAULT 0,
-                        is_temporarily_shelved boolean NOT NULL DEFAULT {bool_false},
-                        shelved_at {dt_type} NULL,
-                        shelved_note text NOT NULL DEFAULT '',
-                        completed_at {dt_type} NULL,
-                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    );
-                ''')
-                table_names.append('api_dozenproductionrun')
+            if not ensure_table(
+                'api_chatmessage',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_chatmessage (
+                    id {pk_def},
+                    conversation_id {fk_type} NOT NULL REFERENCES api_chatconversation(id) ON DELETE CASCADE,
+                    sender_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                    sender_key varchar(120) NOT NULL,
+                    sender_name varchar(150) NOT NULL DEFAULT '',
+                    message_type varchar(16) NOT NULL DEFAULT 'text',
+                    content text NOT NULL DEFAULT '',
+                    media_url text NOT NULL DEFAULT '',
+                    media_storage_key varchar(255) NOT NULL DEFAULT '',
+                    audio_duration_seconds integer NULL,
+                    attached_model_id varchar(120) NOT NULL DEFAULT '',
+                    attached_model_snapshot {json_col_type} NULL,
+                    reply_to_id {fk_type} NULL REFERENCES api_chatmessage(id) ON DELETE SET NULL,
+                    is_forwarded boolean NOT NULL DEFAULT {bool_false},
+                    mentioned_user_keys {json_col_type} NOT NULL DEFAULT {json_list_default},
+                    mentions_all boolean NOT NULL DEFAULT {bool_false},
+                    is_pinned boolean NOT NULL DEFAULT {bool_false},
+                    pinned_at {dt_type} NULL,
+                    pinned_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                    pinned_by_key varchar(120) NOT NULL DEFAULT '',
+                    pinned_by_name varchar(150) NOT NULL DEFAULT '',
+                    require_ack boolean NOT NULL DEFAULT {bool_false},
+                    is_deleted boolean NOT NULL DEFAULT {bool_false},
+                    deleted_at {dt_type} NULL,
+                    deleted_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                    deleted_by_key varchar(120) NOT NULL DEFAULT '',
+                    deleted_by_name varchar(150) NOT NULL DEFAULT '',
+                    purge_after {dt_type} NULL,
+                    created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                ''',
+                initial_cols=(
+                    'id', 'attached_model_id', 'attached_model_snapshot', 'reply_to_id',
+                    'is_forwarded', 'mentioned_user_keys', 'mentions_all', 'is_pinned',
+                    'pinned_at', 'pinned_by_id', 'pinned_by_key', 'pinned_by_name', 'require_ack',
+                ),
+            ):
+                ensure_col('api_chatmessage', 'attached_model_id', "ALTER TABLE api_chatmessage ADD COLUMN attached_model_id varchar(120) NOT NULL DEFAULT '';", max_len=120, is_nullable=False)
+                ensure_col('api_chatmessage', 'attached_model_snapshot', f'ALTER TABLE api_chatmessage ADD COLUMN attached_model_snapshot {json_col_type} NULL;')
+                ensure_col('api_chatmessage', 'reply_to_id', f'ALTER TABLE api_chatmessage ADD COLUMN reply_to_id {fk_type} NULL REFERENCES api_chatmessage(id) ON DELETE SET NULL;')
+                ensure_col('api_chatmessage', 'is_forwarded', f'ALTER TABLE api_chatmessage ADD COLUMN is_forwarded boolean NOT NULL DEFAULT {bool_false};', is_nullable=False)
+                ensure_col('api_chatmessage', 'mentioned_user_keys', f'ALTER TABLE api_chatmessage ADD COLUMN mentioned_user_keys {json_col_type} NOT NULL DEFAULT {json_list_default};', is_nullable=False)
+                ensure_col('api_chatmessage', 'mentions_all', f'ALTER TABLE api_chatmessage ADD COLUMN mentions_all boolean NOT NULL DEFAULT {bool_false};', is_nullable=False)
+                ensure_col('api_chatmessage', 'is_pinned', f'ALTER TABLE api_chatmessage ADD COLUMN is_pinned boolean NOT NULL DEFAULT {bool_false};', is_nullable=False)
+                ensure_col('api_chatmessage', 'pinned_at', f'ALTER TABLE api_chatmessage ADD COLUMN pinned_at {dt_type} NULL;')
+                ensure_col('api_chatmessage', 'pinned_by_id', f'ALTER TABLE api_chatmessage ADD COLUMN pinned_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL;')
+                ensure_col('api_chatmessage', 'pinned_by_key', "ALTER TABLE api_chatmessage ADD COLUMN pinned_by_key varchar(120) NOT NULL DEFAULT '';", max_len=120, is_nullable=False)
+                ensure_col('api_chatmessage', 'pinned_by_name', "ALTER TABLE api_chatmessage ADD COLUMN pinned_by_name varchar(150) NOT NULL DEFAULT '';", max_len=150, is_nullable=False)
+                ensure_col('api_chatmessage', 'require_ack', f'ALTER TABLE api_chatmessage ADD COLUMN require_ack boolean NOT NULL DEFAULT {bool_false};', is_nullable=False)
 
-            if 'api_dozenproductionlog' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_dozenproductionlog (
-                        id {pk_def},
-                        client_id varchar(100) NULL,
-                        run_id {fk_type} NOT NULL REFERENCES api_dozenproductionrun(id) ON DELETE CASCADE,
-                        dozens_count integer NOT NULL DEFAULT 0,
-                        extra_pieces integer NOT NULL DEFAULT 0,
-                        total_pieces integer NOT NULL DEFAULT 0,
-                        recorded_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
-                        recorded_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                        notes text NOT NULL DEFAULT ''
-                    );
-                ''')
-                table_names.append('api_dozenproductionlog')
+            ensure_table(
+                'api_chatmessagereaction',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_chatmessagereaction (
+                    id {pk_def},
+                    message_id {fk_type} NOT NULL REFERENCES api_chatmessage(id) ON DELETE CASCADE,
+                    user_key varchar(120) NOT NULL,
+                    user_name varchar(150) NOT NULL DEFAULT '',
+                    emoji varchar(16) NOT NULL,
+                    created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE (message_id, user_key, emoji)
+                );
+                ''',
+            )
+            ensure_table(
+                'api_chatmessageack',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_chatmessageack (
+                    id {pk_def},
+                    message_id {fk_type} NOT NULL REFERENCES api_chatmessage(id) ON DELETE CASCADE,
+                    user_key varchar(120) NOT NULL,
+                    user_name varchar(150) NOT NULL DEFAULT '',
+                    acknowledged_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE (message_id, user_key)
+                );
+                ''',
+            )
+            ensure_table(
+                'api_chatsavedmessage',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_chatsavedmessage (
+                    id {pk_def},
+                    user_key varchar(120) NOT NULL,
+                    message_id {fk_type} NOT NULL REFERENCES api_chatmessage(id) ON DELETE CASCADE,
+                    saved_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE (user_key, message_id)
+                );
+                ''',
+            )
+            ensure_table(
+                'api_chatring',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_chatring (
+                    id {pk_def},
+                    conversation_id {fk_type} NULL REFERENCES api_chatconversation(id) ON DELETE CASCADE,
+                    sender_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                    sender_key varchar(120) NOT NULL,
+                    sender_name varchar(150) NOT NULL DEFAULT '',
+                    target_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                    target_key varchar(120) NOT NULL,
+                    target_name varchar(150) NOT NULL DEFAULT '',
+                    is_dismissed boolean NOT NULL DEFAULT {bool_false},
+                    dismissed_at {dt_type} NULL,
+                    expires_at {dt_type} NOT NULL,
+                    created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                ''',
+            )
+            ensure_table(
+                'api_userpresence',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_userpresence (
+                    id {pk_def},
+                    user_key varchar(120) NOT NULL UNIQUE,
+                    user_profile_id {fk_type} NULL UNIQUE REFERENCES api_userprofile(id) ON DELETE CASCADE,
+                    user_name varchar(150) NOT NULL DEFAULT '',
+                    last_seen_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    typing_conversation_id {fk_type} NULL,
+                    typing_mode varchar(16) NOT NULL DEFAULT '',
+                    typing_updated_at {dt_type} NULL
+                );
+                ''',
+            )
+            ensure_table(
+                'api_modelchatternote',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_modelchatternote (
+                    id {pk_def},
+                    client_id varchar(100) NULL,
+                    model_item_id {fk_type} NOT NULL REFERENCES api_modelitem(id) ON DELETE CASCADE,
+                    author_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                    author_name varchar(150) NOT NULL DEFAULT '',
+                    body text NOT NULL DEFAULT '',
+                    mentioned_user_keys {json_col_type} NOT NULL DEFAULT {json_list_default},
+                    attachment_url text NOT NULL DEFAULT '',
+                    created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                ''',
+            )
 
-            if 'api_finishedgoodsstock' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_finishedgoodsstock (
-                        id {pk_def},
-                        client_id varchar(100) NULL,
-                        model_id {fk_type} NOT NULL UNIQUE REFERENCES api_modelitem(id) ON DELETE CASCADE,
-                        description varchar(255) NOT NULL DEFAULT '',
-                        total_received_pieces integer NOT NULL DEFAULT 0,
-                        total_sold_pieces integer NOT NULL DEFAULT 0,
-                        unit_price numeric(12,2) NOT NULL DEFAULT 0.00,
-                        farsha_number varchar(50) NOT NULL DEFAULT '',
-                        farsha_assigned_at {dt_type} NULL,
-                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    );
-                ''')
-                table_names.append('api_finishedgoodsstock')
+            if ensure_table(
+                'api_reportvelocitymonitor',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_reportvelocitymonitor (
+                    id {pk_def},
+                    owner_key varchar(64) NOT NULL,
+                    title varchar(120) NOT NULL DEFAULT '',
+                    department varchar(24) NOT NULL DEFAULT 'cutting',
+                    unit varchar(20) NOT NULL DEFAULT 'pieces',
+                    period varchar(20) NOT NULL DEFAULT '30d',
+                    granularity varchar(16) NOT NULL DEFAULT 'daily',
+                    brand_id {fk_type} NULL REFERENCES api_factorybrand(id) ON DELETE SET NULL,
+                    custom_date_from date NULL,
+                    custom_date_to date NULL,
+                    sort_order integer NOT NULL DEFAULT 0,
+                    created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                ''',
+            ):
+                ensure_index(
+                    'api_reportvelocitymonitor_owner_key_idx',
+                    'CREATE INDEX IF NOT EXISTS api_reportvelocitymonitor_owner_key_idx ON api_reportvelocitymonitor (owner_key);',
+                )
 
-            # المرحلة 2: قسم الحسابات (العملاء + الفواتير + بنود الفواتير)
-            if 'api_customer' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_customer (
-                        id {pk_def},
-                        client_id varchar(100) NULL,
-                        name varchar(255) NOT NULL,
-                        discount_percentage numeric(5,2) NOT NULL DEFAULT 0.00,
-                        phone varchar(50) NOT NULL DEFAULT '',
-                        address text NOT NULL DEFAULT '',
-                        is_active boolean NOT NULL DEFAULT {bool_true},
-                        created_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
-                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    );
-                ''')
-                table_names.append('api_customer')
-
-            if 'api_invoice' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_invoice (
-                        id {pk_def},
-                        client_id varchar(100) NULL,
-                        invoice_number integer NOT NULL UNIQUE,
-                        customer_id {fk_type} NOT NULL REFERENCES api_customer(id) ON DELETE RESTRICT,
-                        factory_id {fk_type} NULL REFERENCES api_factorybrand(id) ON DELETE SET NULL,
-                        invoice_date date NOT NULL,
-                        subtotal numeric(14,2) NOT NULL DEFAULT 0.00,
-                        discount_percentage numeric(5,2) NOT NULL DEFAULT 0.00,
-                        discount_amount numeric(14,2) NOT NULL DEFAULT 0.00,
-                        total_amount numeric(14,2) NOT NULL DEFAULT 0.00,
-                        total_items_count integer NOT NULL DEFAULT 0,
-                        total_pieces_count integer NOT NULL DEFAULT 0,
-                        status varchar(20) NOT NULL DEFAULT 'active',
-                        cancelled_at {dt_type} NULL,
-                        cancelled_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
-                        cancel_reason text NOT NULL DEFAULT '',
-                        notes text NOT NULL DEFAULT '',
-                        created_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
-                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    );
-                ''')
-                table_names.append('api_invoice')
-
-            if 'api_invoiceitem' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_invoiceitem (
-                        id {pk_def},
-                        client_id varchar(100) NULL,
-                        invoice_id {fk_type} NOT NULL REFERENCES api_invoice(id) ON DELETE CASCADE,
-                        line_number integer NOT NULL DEFAULT 1,
-                        model_item_id {fk_type} NOT NULL REFERENCES api_modelitem(id) ON DELETE RESTRICT,
-                        model_code varchar(100) NOT NULL,
-                        description varchar(255) NOT NULL DEFAULT '',
-                        quantity_pieces integer NOT NULL DEFAULT 1,
-                        unit_price numeric(12,2) NOT NULL DEFAULT 0.00,
-                        line_total numeric(14,2) NOT NULL DEFAULT 0.00
-                    );
-                ''')
-                table_names.append('api_invoiceitem')
-
-            # المرحلة 3 (تطوير قسم الحسابات): دفعات العملاء + فواتير مرتجع المبيعات
-            if 'api_customerpayment' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_customerpayment (
-                        id {pk_def},
-                        client_id varchar(100) NULL,
-                        payment_number integer NOT NULL UNIQUE,
-                        customer_id {fk_type} NOT NULL REFERENCES api_customer(id) ON DELETE RESTRICT,
-                        payment_date date NOT NULL,
-                        amount numeric(14,2) NOT NULL DEFAULT 0.00,
-                        payment_method varchar(30) NOT NULL DEFAULT 'cash',
-                        reference_number varchar(100) NOT NULL DEFAULT '',
-                        cheque_due_date date NULL,
-                        notes text NOT NULL DEFAULT '',
-                        status varchar(20) NOT NULL DEFAULT 'active',
-                        cancelled_at {dt_type} NULL,
-                        cancelled_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
-                        cancel_reason text NOT NULL DEFAULT '',
-                        created_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
-                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    );
-                ''')
-                table_names.append('api_customerpayment')
-
-            if 'api_salesreturninvoice' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_salesreturninvoice (
-                        id {pk_def},
-                        client_id varchar(100) NULL,
-                        return_number integer NOT NULL UNIQUE,
-                        customer_id {fk_type} NOT NULL REFERENCES api_customer(id) ON DELETE RESTRICT,
-                        factory_id {fk_type} NULL REFERENCES api_factorybrand(id) ON DELETE SET NULL,
-                        return_date date NOT NULL,
-                        subtotal numeric(14,2) NOT NULL DEFAULT 0.00,
-                        discount_percentage numeric(5,2) NOT NULL DEFAULT 0.00,
-                        discount_amount numeric(14,2) NOT NULL DEFAULT 0.00,
-                        total_amount numeric(14,2) NOT NULL DEFAULT 0.00,
-                        total_items_count integer NOT NULL DEFAULT 0,
-                        total_pieces_count integer NOT NULL DEFAULT 0,
-                        status varchar(20) NOT NULL DEFAULT 'active',
-                        reason text NOT NULL DEFAULT '',
-                        notes text NOT NULL DEFAULT '',
-                        cancelled_at {dt_type} NULL,
-                        cancelled_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
-                        cancel_reason text NOT NULL DEFAULT '',
-                        created_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
-                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    );
-                ''')
-                table_names.append('api_salesreturninvoice')
-
-            if 'api_salesreturnitem' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_salesreturnitem (
-                        id {pk_def},
-                        client_id varchar(100) NULL,
-                        sales_return_id {fk_type} NOT NULL REFERENCES api_salesreturninvoice(id) ON DELETE CASCADE,
-                        line_number integer NOT NULL DEFAULT 1,
-                        model_item_id {fk_type} NOT NULL REFERENCES api_modelitem(id) ON DELETE RESTRICT,
-                        model_code varchar(100) NOT NULL,
-                        description varchar(255) NOT NULL DEFAULT '',
-                        quantity_pieces integer NOT NULL DEFAULT 1,
-                        unit_price numeric(12,2) NOT NULL DEFAULT 0.00,
-                        line_total numeric(14,2) NOT NULL DEFAULT 0.00
-                    );
-                ''')
-                table_names.append('api_salesreturnitem')
-
-            # لوحة المتابعة الصباحية للإدارة: جدول حالات التنبيهات (تجاهل / تذكير / استكمال)
-            if 'api_dashboardalertstate' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_dashboardalertstate (
-                        id {pk_def},
-                        alert_key varchar(180) NOT NULL UNIQUE,
-                        category varchar(40) NOT NULL DEFAULT 'shortage',
-                        status varchar(20) NOT NULL DEFAULT 'active',
-                        snooze_until {dt_type} NULL,
-                        action_note text NOT NULL DEFAULT '',
-                        updated_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
-                        updated_by_name varchar(150) NOT NULL DEFAULT '',
-                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    );
-                ''')
-                table_names.append('api_dashboardalertstate')
-
-            json_col_type = 'jsonb' if is_pg else 'text'
-            json_list_default = "'[]'::jsonb" if is_pg else "'[]'"
-            json_dict_default = "'{}'::jsonb" if is_pg else "'{}'"
-
-            # نظام الرسائل والشات الداخلي المتكامل للمصنع (جروبات + وسائط + رنة + حضور حي)
-            if 'api_chatconversation' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_chatconversation (
-                        id {pk_def},
-                        conversation_type varchar(16) NOT NULL DEFAULT 'direct',
-                        title varchar(150) NOT NULL DEFAULT '',
-                        direct_key varchar(180) NULL UNIQUE,
-                        created_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
-                        created_by_key varchar(120) NOT NULL DEFAULT '',
-                        created_by_name varchar(150) NOT NULL DEFAULT '',
-                        auto_alert_topics {json_col_type} NOT NULL DEFAULT {json_list_default},
-                        last_message_at {dt_type} NULL,
-                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    );
-                ''')
-                table_names.append('api_chatconversation')
+            if ensure_table(
+                'api_personaltask',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_personaltask (
+                    id {pk_def},
+                    owner_key varchar(120) NOT NULL,
+                    title varchar(255) NOT NULL,
+                    notes text NOT NULL DEFAULT '',
+                    due_at {dt_type} NULL,
+                    reminded_at {dt_type} NULL,
+                    is_completed boolean NOT NULL DEFAULT {bool_false},
+                    completed_at {dt_type} NULL,
+                    created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                ''',
+                initial_cols=('id', 'reminded_at'),
+            ):
+                ensure_index(
+                    'api_personaltask_owner_key_idx',
+                    'CREATE INDEX IF NOT EXISTS api_personaltask_owner_key_idx ON api_personaltask (owner_key);',
+                )
+                ensure_index(
+                    'api_personaltask_reminded_at_idx',
+                    'CREATE INDEX IF NOT EXISTS api_personaltask_reminded_at_idx ON api_personaltask (reminded_at);',
+                )
             else:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_chatconversation')]
-                if 'auto_alert_topics' not in cols:
-                    cursor.execute(
-                        f'ALTER TABLE api_chatconversation ADD COLUMN auto_alert_topics {json_col_type} NOT NULL DEFAULT {json_list_default};'
-                    )
+                ensure_col('api_personaltask', 'reminded_at', f'ALTER TABLE api_personaltask ADD COLUMN reminded_at {dt_type} NULL;')
+                ensure_index(
+                    'api_personaltask_reminded_at_idx',
+                    'CREATE INDEX IF NOT EXISTS api_personaltask_reminded_at_idx ON api_personaltask (reminded_at);',
+                )
 
-            if 'api_chatmembership' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_chatmembership (
-                        id {pk_def},
-                        conversation_id {fk_type} NOT NULL REFERENCES api_chatconversation(id) ON DELETE CASCADE,
-                        user_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE CASCADE,
-                        user_key varchar(120) NOT NULL,
-                        user_name varchar(150) NOT NULL DEFAULT '',
-                        is_admin boolean NOT NULL DEFAULT {bool_false},
-                        is_muted boolean NOT NULL DEFAULT {bool_false},
-                        joined_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                        last_read_at {dt_type} NULL,
-                        UNIQUE (conversation_id, user_key)
-                    );
-                ''')
-                table_names.append('api_chatmembership')
+            if ensure_table(
+                'api_delegatedtask',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_delegatedtask (
+                    id {pk_def},
+                    title varchar(255) NOT NULL,
+                    description text NOT NULL DEFAULT '',
+                    created_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                    created_by_key varchar(120) NOT NULL DEFAULT '',
+                    created_by_name varchar(150) NOT NULL DEFAULT '',
+                    assignee_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                    assignee_key varchar(120) NOT NULL DEFAULT '',
+                    assignee_name varchar(150) NOT NULL DEFAULT '',
+                    assignees_meta {json_col_type} NOT NULL DEFAULT {json_list_default},
+                    urgency_mode varchar(20) NOT NULL DEFAULT 'not_urgent',
+                    due_date date NULL,
+                    requires_ack boolean NOT NULL DEFAULT {bool_false},
+                    acknowledged_at {dt_type} NULL,
+                    status varchar(24) NOT NULL DEFAULT 'open',
+                    completion_note text NOT NULL DEFAULT '',
+                    completed_at {dt_type} NULL,
+                    requires_manager_approval boolean NOT NULL DEFAULT {bool_false},
+                    approved_by_name varchar(150) NOT NULL DEFAULT '',
+                    approved_at {dt_type} NULL,
+                    rejection_note text NOT NULL DEFAULT '',
+                    closed_by_key varchar(100) NOT NULL DEFAULT '',
+                    closed_by_name varchar(150) NOT NULL DEFAULT '',
+                    closed_mode varchar(30) NOT NULL DEFAULT '',
+                    linked_model_id {fk_type} NULL REFERENCES api_modelitem(id) ON DELETE SET NULL,
+                    blocks_model_progression boolean NOT NULL DEFAULT {bool_false},
+                    blocked_stage_code varchar(40) NOT NULL DEFAULT '',
+                    blocked_routing_step_id {fk_type} NULL REFERENCES api_modelroutingstep(id) ON DELETE SET NULL,
+                    gate_overridden_at {dt_type} NULL,
+                    gate_overridden_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                    gate_overridden_by_name varchar(150) NOT NULL DEFAULT '',
+                    gate_override_reason text NOT NULL DEFAULT '',
+                    image_url text NOT NULL DEFAULT '',
+                    image_key varchar(255) NOT NULL DEFAULT '',
+                    audio_url text NOT NULL DEFAULT '',
+                    audio_key varchar(255) NOT NULL DEFAULT '',
+                    audio_duration_sec integer NULL,
+                    escalated_at {dt_type} NULL,
+                    created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                ''',
+                initial_cols=('id', 'assignees_meta', 'closed_by_key', 'closed_by_name', 'closed_mode'),
+            ):
+                ensure_index('api_delegatedtask_assignee_key_idx', 'CREATE INDEX IF NOT EXISTS api_delegatedtask_assignee_key_idx ON api_delegatedtask (assignee_key);')
+                ensure_index('api_delegatedtask_created_by_key_idx', 'CREATE INDEX IF NOT EXISTS api_delegatedtask_created_by_key_idx ON api_delegatedtask (created_by_key);')
+                ensure_index('api_delegatedtask_gate_idx', 'CREATE INDEX IF NOT EXISTS api_delegatedtask_gate_idx ON api_delegatedtask (linked_model_id, blocks_model_progression, status);')
             else:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_chatmembership')]
-                if 'is_muted' not in cols:
-                    cursor.execute(
-                        f'ALTER TABLE api_chatmembership ADD COLUMN is_muted boolean NOT NULL DEFAULT {bool_false};'
-                    )
+                ensure_col('api_delegatedtask', 'assignees_meta', f'ALTER TABLE api_delegatedtask ADD COLUMN assignees_meta {json_col_type} NOT NULL DEFAULT {json_list_default};', is_nullable=False)
+                ensure_col('api_delegatedtask', 'closed_by_key', "ALTER TABLE api_delegatedtask ADD COLUMN closed_by_key varchar(100) NOT NULL DEFAULT '';", max_len=100, is_nullable=False)
+                ensure_col('api_delegatedtask', 'closed_by_name', "ALTER TABLE api_delegatedtask ADD COLUMN closed_by_name varchar(150) NOT NULL DEFAULT '';", max_len=150, is_nullable=False)
+                ensure_col('api_delegatedtask', 'closed_mode', "ALTER TABLE api_delegatedtask ADD COLUMN closed_mode varchar(30) NOT NULL DEFAULT '';", max_len=30, is_nullable=False)
 
-            if 'api_chatmessage' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_chatmessage (
-                        id {pk_def},
-                        conversation_id {fk_type} NOT NULL REFERENCES api_chatconversation(id) ON DELETE CASCADE,
-                        sender_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
-                        sender_key varchar(120) NOT NULL,
-                        sender_name varchar(150) NOT NULL DEFAULT '',
-                        message_type varchar(16) NOT NULL DEFAULT 'text',
-                        content text NOT NULL DEFAULT '',
-                        media_url text NOT NULL DEFAULT '',
-                        media_storage_key varchar(255) NOT NULL DEFAULT '',
-                        audio_duration_seconds integer NULL,
-                        attached_model_id varchar(120) NOT NULL DEFAULT '',
-                        attached_model_snapshot {json_col_type} NULL,
-                        reply_to_id {fk_type} NULL REFERENCES api_chatmessage(id) ON DELETE SET NULL,
-                        is_forwarded boolean NOT NULL DEFAULT {bool_false},
-                        mentioned_user_keys {json_col_type} NOT NULL DEFAULT {json_list_default},
-                        mentions_all boolean NOT NULL DEFAULT {bool_false},
-                        is_pinned boolean NOT NULL DEFAULT {bool_false},
-                        pinned_at {dt_type} NULL,
-                        pinned_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
-                        pinned_by_key varchar(120) NOT NULL DEFAULT '',
-                        pinned_by_name varchar(150) NOT NULL DEFAULT '',
-                        require_ack boolean NOT NULL DEFAULT {bool_false},
-                        is_deleted boolean NOT NULL DEFAULT {bool_false},
-                        deleted_at {dt_type} NULL,
-                        deleted_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
-                        deleted_by_key varchar(120) NOT NULL DEFAULT '',
-                        deleted_by_name varchar(150) NOT NULL DEFAULT '',
-                        purge_after {dt_type} NULL,
-                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    );
-                ''')
-                table_names.append('api_chatmessage')
-            else:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_chatmessage')]
-                if 'attached_model_id' not in cols:
-                    cursor.execute("ALTER TABLE api_chatmessage ADD COLUMN attached_model_id varchar(120) NOT NULL DEFAULT '';")
-                if 'attached_model_snapshot' not in cols:
-                    cursor.execute(f'ALTER TABLE api_chatmessage ADD COLUMN attached_model_snapshot {json_col_type} NULL;')
-                if 'reply_to_id' not in cols:
-                    cursor.execute(
-                        f'ALTER TABLE api_chatmessage ADD COLUMN reply_to_id {fk_type} NULL REFERENCES api_chatmessage(id) ON DELETE SET NULL;'
-                    )
-                if 'is_forwarded' not in cols:
-                    cursor.execute(f'ALTER TABLE api_chatmessage ADD COLUMN is_forwarded boolean NOT NULL DEFAULT {bool_false};')
-                if 'mentioned_user_keys' not in cols:
-                    cursor.execute(
-                        f'ALTER TABLE api_chatmessage ADD COLUMN mentioned_user_keys {json_col_type} NOT NULL DEFAULT {json_list_default};'
-                    )
-                if 'mentions_all' not in cols:
-                    cursor.execute(f'ALTER TABLE api_chatmessage ADD COLUMN mentions_all boolean NOT NULL DEFAULT {bool_false};')
-                if 'is_pinned' not in cols:
-                    cursor.execute(f'ALTER TABLE api_chatmessage ADD COLUMN is_pinned boolean NOT NULL DEFAULT {bool_false};')
-                if 'pinned_at' not in cols:
-                    cursor.execute(f'ALTER TABLE api_chatmessage ADD COLUMN pinned_at {dt_type} NULL;')
-                if 'pinned_by_id' not in cols:
-                    cursor.execute(
-                        f'ALTER TABLE api_chatmessage ADD COLUMN pinned_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL;'
-                    )
-                if 'pinned_by_key' not in cols:
-                    cursor.execute("ALTER TABLE api_chatmessage ADD COLUMN pinned_by_key varchar(120) NOT NULL DEFAULT '';")
-                if 'pinned_by_name' not in cols:
-                    cursor.execute("ALTER TABLE api_chatmessage ADD COLUMN pinned_by_name varchar(150) NOT NULL DEFAULT '';")
-                if 'require_ack' not in cols:
-                    cursor.execute(f'ALTER TABLE api_chatmessage ADD COLUMN require_ack boolean NOT NULL DEFAULT {bool_false};')
+            if ensure_table(
+                'api_delegatedtaskassignee',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_delegatedtaskassignee (
+                    id {pk_def},
+                    task_id {fk_type} NOT NULL REFERENCES api_delegatedtask(id) ON DELETE CASCADE,
+                    user_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                    user_key varchar(100) NOT NULL,
+                    user_name varchar(150) NOT NULL DEFAULT '',
+                    acknowledged_at {dt_type} NULL,
+                    UNIQUE (task_id, user_key)
+                );
+                ''',
+            ):
+                ensure_index('api_delegatedtaskassignee_user_key_idx', 'CREATE INDEX IF NOT EXISTS api_delegatedtaskassignee_user_key_idx ON api_delegatedtaskassignee (user_key);')
+                ensure_index('api_delegatedtaskassignee_task_id_idx', 'CREATE INDEX IF NOT EXISTS api_delegatedtaskassignee_task_id_idx ON api_delegatedtaskassignee (task_id);')
 
-            if 'api_chatmessagereaction' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_chatmessagereaction (
-                        id {pk_def},
-                        message_id {fk_type} NOT NULL REFERENCES api_chatmessage(id) ON DELETE CASCADE,
-                        user_key varchar(120) NOT NULL,
-                        user_name varchar(150) NOT NULL DEFAULT '',
-                        emoji varchar(16) NOT NULL,
-                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                        UNIQUE (message_id, user_key, emoji)
-                    );
-                ''')
-                table_names.append('api_chatmessagereaction')
+            if ensure_table(
+                'api_delegatedtaskmodellink',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_delegatedtaskmodellink (
+                    id {pk_def},
+                    task_id {fk_type} NOT NULL REFERENCES api_delegatedtask(id) ON DELETE CASCADE,
+                    model_item_id {fk_type} NOT NULL REFERENCES api_modelitem(id) ON DELETE CASCADE,
+                    sort_order integer NOT NULL DEFAULT 0,
+                    UNIQUE (task_id, model_item_id)
+                );
+                ''',
+            ):
+                ensure_index('api_delegatedtaskmodellink_task_id_idx', 'CREATE INDEX IF NOT EXISTS api_delegatedtaskmodellink_task_id_idx ON api_delegatedtaskmodellink (task_id);')
+                ensure_index('api_delegatedtaskmodellink_model_item_id_idx', 'CREATE INDEX IF NOT EXISTS api_delegatedtaskmodellink_model_item_id_idx ON api_delegatedtaskmodellink (model_item_id);')
 
-            if 'api_chatmessageack' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_chatmessageack (
-                        id {pk_def},
-                        message_id {fk_type} NOT NULL REFERENCES api_chatmessage(id) ON DELETE CASCADE,
-                        user_key varchar(120) NOT NULL,
-                        user_name varchar(150) NOT NULL DEFAULT '',
-                        acknowledged_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                        UNIQUE (message_id, user_key)
-                    );
-                ''')
-                table_names.append('api_chatmessageack')
+            ensure_table(
+                'api_webpushconfig',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_webpushconfig (
+                    id {pk_def},
+                    public_key text NOT NULL DEFAULT '',
+                    private_key text NOT NULL DEFAULT '',
+                    claims_email varchar(255) NOT NULL DEFAULT 'mailto:admin@joneer.app',
+                    created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                ''',
+            )
 
-            if 'api_chatsavedmessage' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_chatsavedmessage (
-                        id {pk_def},
-                        user_key varchar(120) NOT NULL,
-                        message_id {fk_type} NOT NULL REFERENCES api_chatmessage(id) ON DELETE CASCADE,
-                        saved_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                        UNIQUE (user_key, message_id)
-                    );
-                ''')
-                table_names.append('api_chatsavedmessage')
+            if ensure_table(
+                'api_webpushsubscription',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_webpushsubscription (
+                    id {pk_def},
+                    owner_key varchar(120) NOT NULL,
+                    user_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
+                    endpoint text NOT NULL UNIQUE,
+                    p256dh varchar(255) NOT NULL,
+                    auth varchar(255) NOT NULL,
+                    user_agent varchar(255) NOT NULL DEFAULT '',
+                    is_active boolean NOT NULL DEFAULT {bool_true},
+                    last_used_at {dt_type} NULL,
+                    created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                ''',
+            ):
+                ensure_index('api_webpushsubscription_owner_key_idx', 'CREATE INDEX IF NOT EXISTS api_webpushsubscription_owner_key_idx ON api_webpushsubscription (owner_key);')
+                ensure_index('api_webpushsubscription_is_active_idx', 'CREATE INDEX IF NOT EXISTS api_webpushsubscription_is_active_idx ON api_webpushsubscription (is_active);')
 
-            if 'api_chatring' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_chatring (
-                        id {pk_def},
-                        conversation_id {fk_type} NULL REFERENCES api_chatconversation(id) ON DELETE CASCADE,
-                        sender_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
-                        sender_key varchar(120) NOT NULL,
-                        sender_name varchar(150) NOT NULL DEFAULT '',
-                        target_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
-                        target_key varchar(120) NOT NULL,
-                        target_name varchar(150) NOT NULL DEFAULT '',
-                        is_dismissed boolean NOT NULL DEFAULT false,
-                        dismissed_at {dt_type} NULL,
-                        expires_at {dt_type} NOT NULL,
-                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    );
-                ''')
-                table_names.append('api_chatring')
-
-            if 'api_userpresence' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_userpresence (
-                        id {pk_def},
-                        user_key varchar(120) NOT NULL UNIQUE,
-                        user_profile_id {fk_type} NULL UNIQUE REFERENCES api_userprofile(id) ON DELETE CASCADE,
-                        user_name varchar(150) NOT NULL DEFAULT '',
-                        last_seen_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                        typing_conversation_id {fk_type} NULL,
-                        typing_mode varchar(16) NOT NULL DEFAULT '',
-                        typing_updated_at {dt_type} NULL
-                    );
-                ''')
-                table_names.append('api_userpresence')
-
-            # حزمة A: ملاحظات الموديل (Odoo Chatter) ومعايير تقييم الورش المخصصة
-            if 'api_modelchatternote' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_modelchatternote (
-                        id {pk_def},
-                        client_id varchar(100) NULL,
-                        model_item_id {fk_type} NOT NULL REFERENCES api_modelitem(id) ON DELETE CASCADE,
-                        author_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
-                        author_name varchar(150) NOT NULL DEFAULT '',
-                        body text NOT NULL DEFAULT '',
-                        mentioned_user_keys {json_col_type} NOT NULL DEFAULT {json_list_default},
-                        attachment_url text NOT NULL DEFAULT '',
-                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    );
-                ''')
-                table_names.append('api_modelchatternote')
-
-            if 'api_workshopevaluation' in table_names:
-                eval_cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_workshopevaluation')]
-                if 'criteria_scores' not in eval_cols:
-                    cursor.execute(
-                        f'ALTER TABLE api_workshopevaluation ADD COLUMN criteria_scores {json_col_type} NOT NULL DEFAULT {json_dict_default};'
-                    )
-
-            # نظام خط سير الموديل الديناميكي (الجزء 1): المجموعات، القطع، والخطوات المترجمة
-            if 'api_modelroutinggroup' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_modelroutinggroup (
-                        id {pk_def},
-                        model_item_id {fk_type} NOT NULL REFERENCES api_modelitem(id) ON DELETE CASCADE,
-                        name varchar(100) NOT NULL,
-                        garment_type varchar(40) NOT NULL DEFAULT 'custom',
-                        sort_order integer NOT NULL DEFAULT 0
-                    );
-                ''')
-                table_names.append('api_modelroutinggroup')
-
-            if 'api_modelroutingpiece' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_modelroutingpiece (
-                        id {pk_def},
-                        model_item_id {fk_type} NOT NULL REFERENCES api_modelitem(id) ON DELETE CASCADE,
-                        group_id {fk_type} NULL REFERENCES api_modelroutinggroup(id) ON DELETE SET NULL,
-                        name varchar(100) NOT NULL,
-                        sort_order integer NOT NULL DEFAULT 0,
-                        current_step_index integer NOT NULL DEFAULT 1,
-                        canvas_layout {json_col_type} NOT NULL DEFAULT {json_dict_default}
-                    );
-                ''')
-                table_names.append('api_modelroutingpiece')
-
-            if 'api_modelroutingstep' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_modelroutingstep (
-                        id {pk_def},
-                        piece_id {fk_type} NOT NULL REFERENCES api_modelroutingpiece(id) ON DELETE CASCADE,
-                        step_index integer NOT NULL,
-                        stage_key varchar(40) NOT NULL,
-                        cycle_number integer NOT NULL DEFAULT 1,
-                        source_node_id varchar(64) NOT NULL DEFAULT '',
-                        label varchar(120) NOT NULL DEFAULT '',
-                        UNIQUE (piece_id, step_index)
-                    );
-                ''')
-                table_names.append('api_modelroutingstep')
-
-            # نظام خط سير الموديل الديناميكي (الجزء 2): ربط القص والفرز والمطابع بخط السير
-            if 'api_cuttingrecord' in table_names:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_cuttingrecord')]
-                if 'routing_group_id' not in cols:
-                    cursor.execute(
-                        f'ALTER TABLE api_cuttingrecord ADD COLUMN routing_group_id {fk_type} NULL REFERENCES api_modelroutinggroup(id) ON DELETE SET NULL;'
-                    )
-                if 'routing_piece_id' not in cols:
-                    cursor.execute(
-                        f'ALTER TABLE api_cuttingrecord ADD COLUMN routing_piece_id {fk_type} NULL REFERENCES api_modelroutingpiece(id) ON DELETE SET NULL;'
-                    )
-                if connection.vendor == 'postgresql':
-                    cursor.execute('ALTER TABLE api_cuttingrecord ALTER COLUMN part_type TYPE varchar(100);')
-
-            if 'api_qcrecord' in table_names:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_qcrecord')]
-                if 'routing_piece_id' not in cols:
-                    cursor.execute(
-                        f'ALTER TABLE api_qcrecord ADD COLUMN routing_piece_id {fk_type} NULL REFERENCES api_modelroutingpiece(id) ON DELETE SET NULL;'
-                    )
-                if 'routing_step_index' not in cols:
-                    cursor.execute('ALTER TABLE api_qcrecord ADD COLUMN routing_step_index integer NULL;')
-                if 'cycle_number' not in cols:
-                    cursor.execute('ALTER TABLE api_qcrecord ADD COLUMN cycle_number integer NOT NULL DEFAULT 1;')
-
-            if 'api_printdispatch' in table_names:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_printdispatch')]
-                if 'routing_piece_id' not in cols:
-                    cursor.execute(
-                        f'ALTER TABLE api_printdispatch ADD COLUMN routing_piece_id {fk_type} NULL REFERENCES api_modelroutingpiece(id) ON DELETE SET NULL;'
-                    )
-                if 'routing_step_index' not in cols:
-                    cursor.execute('ALTER TABLE api_printdispatch ADD COLUMN routing_step_index integer NULL;')
-                if 'cycle_number' not in cols:
-                    cursor.execute('ALTER TABLE api_printdispatch ADD COLUMN cycle_number integer NOT NULL DEFAULT 1;')
-                if connection.vendor == 'postgresql':
-                    cursor.execute('ALTER TABLE api_printdispatch ALTER COLUMN piece_label TYPE varchar(100);')
-
-            # نظام خط سير الموديل الديناميكي (الجزء 3): ربط قسم المكن بالمجموعات والقطع المنفردة
-            if 'api_sewingdispatch' in table_names:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_sewingdispatch')]
-                if 'routing_group_id' not in cols:
-                    cursor.execute(
-                        f'ALTER TABLE api_sewingdispatch ADD COLUMN routing_group_id {fk_type} NULL REFERENCES api_modelroutinggroup(id) ON DELETE SET NULL;'
-                    )
-                if 'routing_piece_id' not in cols:
-                    cursor.execute(
-                        f'ALTER TABLE api_sewingdispatch ADD COLUMN routing_piece_id {fk_type} NULL REFERENCES api_modelroutingpiece(id) ON DELETE SET NULL;'
-                    )
-                if connection.vendor == 'postgresql':
-                    cursor.execute('ALTER TABLE api_sewingdispatch ALTER COLUMN piece_type TYPE varchar(100);')
-                    cursor.execute('ALTER TABLE api_sewingdispatch ALTER COLUMN piece_label TYPE varchar(100);')
-
-            # مراقبات الإنتاج والسرعة المثبّتة في التقارير (ReportVelocityMonitor)
-            if 'api_reportvelocitymonitor' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_reportvelocitymonitor (
-                        id {pk_def},
-                        owner_key varchar(64) NOT NULL,
-                        title varchar(120) NOT NULL DEFAULT '',
-                        department varchar(24) NOT NULL DEFAULT 'cutting',
-                        unit varchar(20) NOT NULL DEFAULT 'pieces',
-                        period varchar(20) NOT NULL DEFAULT '30d',
-                        granularity varchar(16) NOT NULL DEFAULT 'daily',
-                        brand_id {fk_type} NULL REFERENCES api_factorybrand(id) ON DELETE SET NULL,
-                        custom_date_from date NULL,
-                        custom_date_to date NULL,
-                        sort_order integer NOT NULL DEFAULT 0,
-                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    );
-                ''')
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_reportvelocitymonitor_owner_key_idx '
-                    'ON api_reportvelocitymonitor (owner_key);'
-                )
-                table_names.append('api_reportvelocitymonitor')
-
-            # قائمة المهام الموحدة (المهام الشخصية + المهام الموكلة + بوابة توقيف الموديل عند مرحلة)
-            if 'api_personaltask' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_personaltask (
-                        id {pk_def},
-                        owner_key varchar(120) NOT NULL,
-                        title varchar(255) NOT NULL,
-                        notes text NOT NULL DEFAULT '',
-                        due_at {dt_type} NULL,
-                        reminded_at {dt_type} NULL,
-                        is_completed boolean NOT NULL DEFAULT {bool_false},
-                        completed_at {dt_type} NULL,
-                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    );
-                ''')
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_personaltask_owner_key_idx '
-                    'ON api_personaltask (owner_key);'
-                )
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_personaltask_reminded_at_idx '
-                    'ON api_personaltask (reminded_at);'
-                )
-                table_names.append('api_personaltask')
-            else:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_personaltask')]
-                if 'reminded_at' not in cols:
-                    if is_pg:
-                        cursor.execute(
-                            f'ALTER TABLE api_personaltask ADD COLUMN IF NOT EXISTS reminded_at {dt_type} NULL;'
-                        )
-                    else:
-                        cursor.execute(
-                            f'ALTER TABLE api_personaltask ADD COLUMN reminded_at {dt_type} NULL;'
-                        )
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_personaltask_reminded_at_idx '
-                    'ON api_personaltask (reminded_at);'
-                )
-
-            if 'api_delegatedtask' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_delegatedtask (
-                        id {pk_def},
-                        title varchar(255) NOT NULL,
-                        description text NOT NULL DEFAULT '',
-                        created_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
-                        created_by_key varchar(120) NOT NULL DEFAULT '',
-                        created_by_name varchar(150) NOT NULL DEFAULT '',
-                        assignee_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
-                        assignee_key varchar(120) NOT NULL DEFAULT '',
-                        assignee_name varchar(150) NOT NULL DEFAULT '',
-                        assignees_meta {json_col_type} NOT NULL DEFAULT {json_list_default},
-                        urgency_mode varchar(20) NOT NULL DEFAULT 'not_urgent',
-                        due_date date NULL,
-                        requires_ack boolean NOT NULL DEFAULT {bool_false},
-                        acknowledged_at {dt_type} NULL,
-                        status varchar(24) NOT NULL DEFAULT 'open',
-                        completion_note text NOT NULL DEFAULT '',
-                        completed_at {dt_type} NULL,
-                        requires_manager_approval boolean NOT NULL DEFAULT {bool_false},
-                        approved_by_name varchar(150) NOT NULL DEFAULT '',
-                        approved_at {dt_type} NULL,
-                        rejection_note text NOT NULL DEFAULT '',
-                        closed_by_key varchar(100) NOT NULL DEFAULT '',
-                        closed_by_name varchar(150) NOT NULL DEFAULT '',
-                        closed_mode varchar(30) NOT NULL DEFAULT '',
-                        linked_model_id {fk_type} NULL REFERENCES api_modelitem(id) ON DELETE SET NULL,
-                        blocks_model_progression boolean NOT NULL DEFAULT {bool_false},
-                        blocked_stage_code varchar(40) NOT NULL DEFAULT '',
-                        blocked_routing_step_id {fk_type} NULL REFERENCES api_modelroutingstep(id) ON DELETE SET NULL,
-                        gate_overridden_at {dt_type} NULL,
-                        gate_overridden_by_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
-                        gate_overridden_by_name varchar(150) NOT NULL DEFAULT '',
-                        gate_override_reason text NOT NULL DEFAULT '',
-                        image_url text NOT NULL DEFAULT '',
-                        image_key varchar(255) NOT NULL DEFAULT '',
-                        audio_url text NOT NULL DEFAULT '',
-                        audio_key varchar(255) NOT NULL DEFAULT '',
-                        audio_duration_sec integer NULL,
-                        escalated_at {dt_type} NULL,
-                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    );
-                ''')
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_delegatedtask_assignee_key_idx '
-                    'ON api_delegatedtask (assignee_key);'
-                )
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_delegatedtask_created_by_key_idx '
-                    'ON api_delegatedtask (created_by_key);'
-                )
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_delegatedtask_gate_idx '
-                    'ON api_delegatedtask (linked_model_id, blocks_model_progression, status);'
-                )
-                table_names.append('api_delegatedtask')
-            else:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_delegatedtask')]
-                if 'assignees_meta' not in cols:
-                    cursor.execute(
-                        f'ALTER TABLE api_delegatedtask ADD COLUMN assignees_meta {json_col_type} NOT NULL DEFAULT {json_list_default};'
-                    )
-                if 'closed_by_key' not in cols:
-                    cursor.execute("ALTER TABLE api_delegatedtask ADD COLUMN closed_by_key varchar(100) NOT NULL DEFAULT '';")
-                if 'closed_by_name' not in cols:
-                    cursor.execute("ALTER TABLE api_delegatedtask ADD COLUMN closed_by_name varchar(150) NOT NULL DEFAULT '';")
-                if 'closed_mode' not in cols:
-                    cursor.execute("ALTER TABLE api_delegatedtask ADD COLUMN closed_mode varchar(30) NOT NULL DEFAULT '';")
-
-            # 0069: تعدد الموظفين الموكل إليهم وتعدد الموديلات المرتبطة بالمهمة الموكلة
-            if 'api_delegatedtaskassignee' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_delegatedtaskassignee (
-                        id {pk_def},
-                        task_id {fk_type} NOT NULL REFERENCES api_delegatedtask(id) ON DELETE CASCADE,
-                        user_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
-                        user_key varchar(100) NOT NULL,
-                        user_name varchar(150) NOT NULL DEFAULT '',
-                        acknowledged_at {dt_type} NULL,
-                        UNIQUE (task_id, user_key)
-                    );
-                ''')
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_delegatedtaskassignee_user_key_idx '
-                    'ON api_delegatedtaskassignee (user_key);'
-                )
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_delegatedtaskassignee_task_id_idx '
-                    'ON api_delegatedtaskassignee (task_id);'
-                )
-                table_names.append('api_delegatedtaskassignee')
-
-            if 'api_delegatedtaskmodellink' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_delegatedtaskmodellink (
-                        id {pk_def},
-                        task_id {fk_type} NOT NULL REFERENCES api_delegatedtask(id) ON DELETE CASCADE,
-                        model_item_id {fk_type} NOT NULL REFERENCES api_modelitem(id) ON DELETE CASCADE,
-                        sort_order integer NOT NULL DEFAULT 0,
-                        UNIQUE (task_id, model_item_id)
-                    );
-                ''')
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_delegatedtaskmodellink_task_id_idx '
-                    'ON api_delegatedtaskmodellink (task_id);'
-                )
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_delegatedtaskmodellink_model_item_id_idx '
-                    'ON api_delegatedtaskmodellink (model_item_id);'
-                )
-                table_names.append('api_delegatedtaskmodellink')
-
-            # إشعارات الدفع (Web Push VAPID) وتفضيلات الأصوات والإشعارات لكل مستخدم (بما في ذلك Sudo)
-            if 'api_webpushconfig' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_webpushconfig (
-                        id {pk_def},
-                        public_key text NOT NULL DEFAULT '',
-                        private_key text NOT NULL DEFAULT '',
-                        claims_email varchar(255) NOT NULL DEFAULT 'mailto:admin@joneer.app',
-                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    );
-                ''')
-                table_names.append('api_webpushconfig')
-
-            if 'api_webpushsubscription' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_webpushsubscription (
-                        id {pk_def},
-                        owner_key varchar(120) NOT NULL,
-                        user_id {fk_type} NULL REFERENCES api_userprofile(id) ON DELETE SET NULL,
-                        endpoint text NOT NULL UNIQUE,
-                        p256dh varchar(255) NOT NULL,
-                        auth varchar(255) NOT NULL,
-                        user_agent varchar(255) NOT NULL DEFAULT '',
-                        is_active boolean NOT NULL DEFAULT {bool_true},
-                        last_used_at {dt_type} NULL,
-                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    );
-                ''')
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_webpushsubscription_owner_key_idx '
-                    'ON api_webpushsubscription (owner_key);'
-                )
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_webpushsubscription_is_active_idx '
-                    'ON api_webpushsubscription (is_active);'
-                )
-                table_names.append('api_webpushsubscription')
-
-            if 'api_usernotificationpreference' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_usernotificationpreference (
-                        id {pk_def},
-                        owner_key varchar(120) NOT NULL UNIQUE,
-                        chat_sound varchar(40) NOT NULL DEFAULT 'double_ping',
-                        task_sound varchar(40) NOT NULL DEFAULT 'crystal_chime',
-                        buzz_sound varchar(40) NOT NULL DEFAULT 'classic_ring',
-                        volume smallint NOT NULL DEFAULT 85,
-                        show_in_app_toasts boolean NOT NULL DEFAULT {bool_true},
-                        push_enabled boolean NOT NULL DEFAULT {bool_true},
-                        include_automated_in_task_badge boolean NOT NULL DEFAULT {bool_false},
-                        custom_short_sound_key varchar(255) NOT NULL DEFAULT '',
-                        custom_short_sound_name varchar(120) NOT NULL DEFAULT '',
-                        custom_ring_sound_key varchar(255) NOT NULL DEFAULT '',
-                        custom_ring_sound_name varchar(120) NOT NULL DEFAULT '',
-                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    );
-                ''')
-                table_names.append('api_usernotificationpreference')
-            else:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_usernotificationpreference')]
-                if 'include_automated_in_task_badge' not in cols:
-                    cursor.execute(
-                        f'ALTER TABLE api_usernotificationpreference ADD COLUMN include_automated_in_task_badge boolean NOT NULL DEFAULT {bool_false};'
-                    )
+            if not ensure_table(
+                'api_usernotificationpreference',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_usernotificationpreference (
+                    id {pk_def},
+                    owner_key varchar(120) NOT NULL UNIQUE,
+                    chat_sound varchar(40) NOT NULL DEFAULT 'double_ping',
+                    task_sound varchar(40) NOT NULL DEFAULT 'crystal_chime',
+                    buzz_sound varchar(40) NOT NULL DEFAULT 'classic_ring',
+                    volume smallint NOT NULL DEFAULT 85,
+                    show_in_app_toasts boolean NOT NULL DEFAULT {bool_true},
+                    push_enabled boolean NOT NULL DEFAULT {bool_true},
+                    include_automated_in_task_badge boolean NOT NULL DEFAULT {bool_false},
+                    custom_short_sound_key varchar(255) NOT NULL DEFAULT '',
+                    custom_short_sound_name varchar(120) NOT NULL DEFAULT '',
+                    custom_ring_sound_key varchar(255) NOT NULL DEFAULT '',
+                    custom_ring_sound_name varchar(120) NOT NULL DEFAULT '',
+                    updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                ''',
+                initial_cols=(
+                    'id', 'include_automated_in_task_badge',
+                    'custom_short_sound_key', 'custom_short_sound_name',
+                    'custom_ring_sound_key', 'custom_ring_sound_name',
+                ),
+            ):
+                ensure_col('api_usernotificationpreference', 'include_automated_in_task_badge', f'ALTER TABLE api_usernotificationpreference ADD COLUMN include_automated_in_task_badge boolean NOT NULL DEFAULT {bool_false};', is_nullable=False)
                 for col_name, col_len in (
                     ('custom_short_sound_key', 255),
                     ('custom_short_sound_name', 120),
                     ('custom_ring_sound_key', 255),
                     ('custom_ring_sound_name', 120),
                 ):
-                    if col_name not in cols:
-                        cursor.execute(
-                            f"ALTER TABLE api_usernotificationpreference ADD COLUMN {col_name} varchar({col_len}) NOT NULL DEFAULT '';"
-                        )
+                    ensure_col('api_usernotificationpreference', col_name, f"ALTER TABLE api_usernotificationpreference ADD COLUMN {col_name} varchar({col_len}) NOT NULL DEFAULT '';", max_len=col_len, is_nullable=False)
 
-            if 'api_customuiicon' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_customuiicon (
-                        id {pk_def},
-                        icon_key varchar(80) NOT NULL UNIQUE,
-                        svg_content text NOT NULL DEFAULT '',
-                        use_current_color boolean NOT NULL DEFAULT {bool_true},
-                        updated_by_name varchar(150) NOT NULL DEFAULT '',
-                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    );
-                ''')
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_customuiicon_icon_key_idx '
-                    'ON api_customuiicon (icon_key);'
-                )
-                table_names.append('api_customuiicon')
+            if ensure_table(
+                'api_customuiicon',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_customuiicon (
+                    id {pk_def},
+                    icon_key varchar(80) NOT NULL UNIQUE,
+                    svg_content text NOT NULL DEFAULT '',
+                    use_current_color boolean NOT NULL DEFAULT {bool_true},
+                    updated_by_name varchar(150) NOT NULL DEFAULT '',
+                    updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                ''',
+            ):
+                ensure_index('api_customuiicon_icon_key_idx', 'CREATE INDEX IF NOT EXISTS api_customuiicon_icon_key_idx ON api_customuiicon (icon_key);')
 
-            if 'api_globalsettings' in table_names:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_globalsettings')]
-                if 'company_name' not in cols:
-                    cursor.execute("ALTER TABLE api_globalsettings ADD COLUMN company_name varchar(120) NOT NULL DEFAULT 'Joneer';")
-                if 'company_subtitle' not in cols:
-                    cursor.execute("ALTER TABLE api_globalsettings ADD COLUMN company_subtitle varchar(160) NOT NULL DEFAULT '';")
-                if 'company_logo' not in cols:
-                    cursor.execute("ALTER TABLE api_globalsettings ADD COLUMN company_logo text NOT NULL DEFAULT '';")
-                if 'company_logo_dark' not in cols:
-                    cursor.execute("ALTER TABLE api_globalsettings ADD COLUMN company_logo_dark text NOT NULL DEFAULT '';")
-                if 'company_phone' not in cols:
-                    cursor.execute("ALTER TABLE api_globalsettings ADD COLUMN company_phone varchar(60) NOT NULL DEFAULT '';")
-                if 'company_address' not in cols:
-                    cursor.execute("ALTER TABLE api_globalsettings ADD COLUMN company_address varchar(240) NOT NULL DEFAULT '';")
+            if 'api_globalsettings' in tables:
+                ensure_col('api_globalsettings', 'company_name', "ALTER TABLE api_globalsettings ADD COLUMN company_name varchar(120) NOT NULL DEFAULT 'Joneer';", max_len=120, is_nullable=False)
+                ensure_col('api_globalsettings', 'company_subtitle', "ALTER TABLE api_globalsettings ADD COLUMN company_subtitle varchar(160) NOT NULL DEFAULT '';", max_len=160, is_nullable=False)
+                ensure_col('api_globalsettings', 'company_logo', "ALTER TABLE api_globalsettings ADD COLUMN company_logo text NOT NULL DEFAULT '';", is_nullable=False)
+                ensure_col('api_globalsettings', 'company_logo_dark', "ALTER TABLE api_globalsettings ADD COLUMN company_logo_dark text NOT NULL DEFAULT '';", is_nullable=False)
+                ensure_col('api_globalsettings', 'company_phone', "ALTER TABLE api_globalsettings ADD COLUMN company_phone varchar(60) NOT NULL DEFAULT '';", max_len=60, is_nullable=False)
+                ensure_col('api_globalsettings', 'company_address', "ALTER TABLE api_globalsettings ADD COLUMN company_address varchar(240) NOT NULL DEFAULT '';", max_len=240, is_nullable=False)
 
-            if 'api_factorybrand' in table_names:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_factorybrand')]
-                if 'subtitle' not in cols:
-                    cursor.execute("ALTER TABLE api_factorybrand ADD COLUMN subtitle varchar(160) NOT NULL DEFAULT '';")
-                if 'phone' not in cols:
-                    cursor.execute("ALTER TABLE api_factorybrand ADD COLUMN phone varchar(60) NOT NULL DEFAULT '';")
-                if 'address' not in cols:
-                    cursor.execute("ALTER TABLE api_factorybrand ADD COLUMN address varchar(240) NOT NULL DEFAULT '';")
-                if 'invoice_note' not in cols:
-                    cursor.execute("ALTER TABLE api_factorybrand ADD COLUMN invoice_note varchar(240) NOT NULL DEFAULT '';")
+            if ensure_table(
+                'api_dismissednotificationkey',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_dismissednotificationkey (
+                    id {pk_def},
+                    owner_key varchar(120) NOT NULL,
+                    notification_key varchar(255) NOT NULL,
+                    dismissed_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE (owner_key, notification_key)
+                );
+                ''',
+            ):
+                ensure_index('api_dismissednotificationkey_owner_key_idx', 'CREATE INDEX IF NOT EXISTS api_dismissednotificationkey_owner_key_idx ON api_dismissednotificationkey (owner_key);')
+                ensure_index('api_dismissednotificationkey_notif_key_idx', 'CREATE INDEX IF NOT EXISTS api_dismissednotificationkey_notif_key_idx ON api_dismissednotificationkey (notification_key);')
 
-            if 'api_dismissednotificationkey' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_dismissednotificationkey (
-                        id {pk_def},
-                        owner_key varchar(120) NOT NULL,
-                        notification_key varchar(255) NOT NULL,
-                        dismissed_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                        UNIQUE (owner_key, notification_key)
-                    );
-                ''')
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_dismissednotificationkey_owner_key_idx '
-                    'ON api_dismissednotificationkey (owner_key);'
-                )
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_dismissednotificationkey_notif_key_idx '
-                    'ON api_dismissednotificationkey (notification_key);'
-                )
-                table_names.append('api_dismissednotificationkey')
+            if ensure_table(
+                'api_materialanomalyevent',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_materialanomalyevent (
+                    id {pk_def},
+                    anomaly_type varchar(50) NOT NULL,
+                    severity varchar(20) NOT NULL DEFAULT 'high',
+                    status varchar(20) NOT NULL DEFAULT 'open',
+                    model_item_id {fk_type} NULL REFERENCES api_modelitem(id) ON DELETE SET NULL,
+                    model_code_snapshot varchar(120) NOT NULL DEFAULT '',
+                    model_name_snapshot varchar(200) NOT NULL DEFAULT '',
+                    material_type varchar(20) NOT NULL DEFAULT 'fabric',
+                    material_id_snapshot varchar(120) NOT NULL DEFAULT '',
+                    material_name_snapshot varchar(255) NOT NULL DEFAULT '',
+                    before_payload {json_col_type} NOT NULL DEFAULT {json_dict_default},
+                    after_payload {json_col_type} NOT NULL DEFAULT {json_dict_default},
+                    stock_delta numeric(12,3) NOT NULL DEFAULT 0.000,
+                    actor_name varchar(200) NOT NULL DEFAULT '',
+                    actor_user_id integer NULL,
+                    occurred_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    resolved_by_name varchar(200) NOT NULL DEFAULT '',
+                    resolved_at {dt_type} NULL,
+                    resolution_note text NOT NULL DEFAULT '',
+                    corrected_value numeric(12,3) NULL
+                );
+                ''',
+            ):
+                ensure_index('api_materialanomalyevent_status_idx', 'CREATE INDEX IF NOT EXISTS api_materialanomalyevent_status_idx ON api_materialanomalyevent (status);')
+                ensure_index('api_materialanomalyevent_type_idx', 'CREATE INDEX IF NOT EXISTS api_materialanomalyevent_type_idx ON api_materialanomalyevent (anomaly_type);')
+                ensure_index('api_materialanomalyevent_occurred_idx', 'CREATE INDEX IF NOT EXISTS api_materialanomalyevent_occurred_idx ON api_materialanomalyevent (occurred_at);')
 
-            if 'api_materialanomalyevent' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_materialanomalyevent (
-                        id {pk_def},
-                        anomaly_type varchar(50) NOT NULL,
-                        severity varchar(20) NOT NULL DEFAULT 'high',
-                        status varchar(20) NOT NULL DEFAULT 'open',
-                        model_item_id {fk_type} NULL REFERENCES api_modelitem(id) ON DELETE SET NULL,
-                        model_code_snapshot varchar(120) NOT NULL DEFAULT '',
-                        model_name_snapshot varchar(200) NOT NULL DEFAULT '',
-                        material_type varchar(20) NOT NULL DEFAULT 'fabric',
-                        material_id_snapshot varchar(120) NOT NULL DEFAULT '',
-                        material_name_snapshot varchar(255) NOT NULL DEFAULT '',
-                        before_payload {json_col_type} NOT NULL DEFAULT {json_dict_default},
-                        after_payload {json_col_type} NOT NULL DEFAULT {json_dict_default},
-                        stock_delta numeric(12,3) NOT NULL DEFAULT 0.000,
-                        actor_name varchar(200) NOT NULL DEFAULT '',
-                        actor_user_id integer NULL,
-                        occurred_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                        resolved_by_name varchar(200) NOT NULL DEFAULT '',
-                        resolved_at {dt_type} NULL,
-                        resolution_note text NOT NULL DEFAULT '',
-                        corrected_value numeric(12,3) NULL
-                    );
-                ''')
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_materialanomalyevent_status_idx '
-                    'ON api_materialanomalyevent (status);'
-                )
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_materialanomalyevent_type_idx '
-                    'ON api_materialanomalyevent (anomaly_type);'
-                )
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_materialanomalyevent_occurred_idx '
-                    'ON api_materialanomalyevent (occurred_at);'
-                )
-                table_names.append('api_materialanomalyevent')
+            if ensure_table(
+                'api_cuttingfabricdisposition',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_cuttingfabricdisposition (
+                    id {pk_def},
+                    model_id {fk_type} NOT NULL REFERENCES api_modelitem(id) ON DELETE CASCADE,
+                    fabric_color_id {fk_type} NOT NULL REFERENCES api_fabriccolor(id) ON DELETE RESTRICT,
+                    disposition_type varchar(32) NOT NULL,
+                    weight_kg numeric(10,3) NOT NULL DEFAULT 0.000,
+                    note text NOT NULL DEFAULT '',
+                    created_by varchar(150) NOT NULL DEFAULT '',
+                    created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                ''',
+            ):
+                ensure_index('api_cuttingfabricdisposition_model_idx', 'CREATE INDEX IF NOT EXISTS api_cuttingfabricdisposition_model_idx ON api_cuttingfabricdisposition (model_id);')
+                ensure_index('api_cuttingfabricdisposition_color_idx', 'CREATE INDEX IF NOT EXISTS api_cuttingfabricdisposition_color_idx ON api_cuttingfabricdisposition (fabric_color_id);')
+                ensure_index('api_cuttingfabricdisposition_type_idx', 'CREATE INDEX IF NOT EXISTS api_cuttingfabricdisposition_type_idx ON api_cuttingfabricdisposition (disposition_type);')
 
-            # 0067: إقفال متبقي القص (CuttingFabricDisposition) والجرد الفعلي للميزان (FabricCycleCount)
-            if 'api_cuttingfabricdisposition' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_cuttingfabricdisposition (
-                        id {pk_def},
-                        model_id {fk_type} NOT NULL REFERENCES api_modelitem(id) ON DELETE CASCADE,
-                        fabric_color_id {fk_type} NOT NULL REFERENCES api_fabriccolor(id) ON DELETE RESTRICT,
-                        disposition_type varchar(32) NOT NULL,
-                        weight_kg numeric(10,3) NOT NULL DEFAULT 0.000,
-                        note text NOT NULL DEFAULT '',
-                        created_by varchar(150) NOT NULL DEFAULT '',
-                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    );
-                ''')
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_cuttingfabricdisposition_model_idx '
-                    'ON api_cuttingfabricdisposition (model_id);'
-                )
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_cuttingfabricdisposition_color_idx '
-                    'ON api_cuttingfabricdisposition (fabric_color_id);'
-                )
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_cuttingfabricdisposition_type_idx '
-                    'ON api_cuttingfabricdisposition (disposition_type);'
-                )
-                table_names.append('api_cuttingfabricdisposition')
-
-            if 'api_fabriccyclecountsession' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_fabriccyclecountsession (
-                        id {pk_def},
-                        title varchar(200) NOT NULL,
-                        note text NOT NULL DEFAULT '',
-                        total_items_counted integer NOT NULL DEFAULT 0,
-                        items_with_variance integer NOT NULL DEFAULT 0,
-                        total_shortage_kg numeric(12,3) NOT NULL DEFAULT 0.000,
-                        total_surplus_kg numeric(12,3) NOT NULL DEFAULT 0.000,
-                        created_by varchar(150) NOT NULL DEFAULT '',
-                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    );
-                ''')
-                table_names.append('api_fabriccyclecountsession')
-
-            if 'api_fabriccyclecountitem' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_fabriccyclecountitem (
-                        id {pk_def},
-                        session_id {fk_type} NOT NULL REFERENCES api_fabriccyclecountsession(id) ON DELETE CASCADE,
-                        fabric_color_id {fk_type} NOT NULL REFERENCES api_fabriccolor(id) ON DELETE RESTRICT,
-                        fabric_label varchar(200) NOT NULL,
-                        system_kg_before numeric(12,3) NOT NULL DEFAULT 0.000,
-                        actual_scale_kg numeric(12,3) NOT NULL DEFAULT 0.000,
-                        variance_kg numeric(12,3) NOT NULL DEFAULT 0.000,
-                        variance_pct numeric(8,2) NOT NULL DEFAULT 0.00,
-                        note text NOT NULL DEFAULT ''
-                    );
-                ''')
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_fabriccyclecountitem_session_idx '
-                    'ON api_fabriccyclecountitem (session_id);'
-                )
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_fabriccyclecountitem_color_idx '
-                    'ON api_fabriccyclecountitem (fabric_color_id);'
-                )
-                table_names.append('api_fabriccyclecountitem')
-
-            # 0068: الجرد الفعلي لمخزن الإكسسوارات (AccessoryCycleCount)
-            if 'api_accessorycyclecountsession' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_accessorycyclecountsession (
-                        id {pk_def},
-                        title varchar(200) NOT NULL,
-                        note text NOT NULL DEFAULT '',
-                        total_items_counted integer NOT NULL DEFAULT 0,
-                        items_with_variance integer NOT NULL DEFAULT 0,
-                        total_shortage_qty numeric(12,3) NOT NULL DEFAULT 0.000,
-                        total_surplus_qty numeric(12,3) NOT NULL DEFAULT 0.000,
-                        created_by varchar(150) NOT NULL DEFAULT '',
-                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    );
-                ''')
-                table_names.append('api_accessorycyclecountsession')
-
-            if 'api_accessorycyclecountitem' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_accessorycyclecountitem (
-                        id {pk_def},
-                        session_id {fk_type} NOT NULL REFERENCES api_accessorycyclecountsession(id) ON DELETE CASCADE,
-                        accessory_id {fk_type} NOT NULL REFERENCES api_accessory(id) ON DELETE RESTRICT,
-                        accessory_label varchar(200) NOT NULL DEFAULT '',
-                        unit varchar(50) NOT NULL DEFAULT 'قطعة',
-                        system_qty_before numeric(12,3) NOT NULL DEFAULT 0.000,
-                        actual_counted_qty numeric(12,3) NOT NULL DEFAULT 0.000,
-                        variance_qty numeric(12,3) NOT NULL DEFAULT 0.000,
-                        variance_pct numeric(8,2) NOT NULL DEFAULT 0.00,
-                        note text NOT NULL DEFAULT ''
-                    );
-                ''')
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_accessorycyclecountitem_session_idx '
-                    'ON api_accessorycyclecountitem (session_id);'
-                )
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_accessorycyclecountitem_accessory_idx '
-                    'ON api_accessorycyclecountitem (accessory_id);'
-                )
-                table_names.append('api_accessorycyclecountitem')
-
-            # 0070: ترقية قسم التشطيب (FinishingRecord) + سجل إنتاج العمال اليومي (FinishingDailyProductionEntry)
-            if 'api_finishingrecord' in table_names:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_finishingrecord')]
-                if 'routing_group_id' not in cols:
-                    cursor.execute(
-                        f'ALTER TABLE api_finishingrecord ADD COLUMN routing_group_id {fk_type} NULL REFERENCES api_modelroutinggroup(id) ON DELETE SET NULL;'
-                    )
-                if 'routing_piece_id' not in cols:
-                    cursor.execute(
-                        f'ALTER TABLE api_finishingrecord ADD COLUMN routing_piece_id {fk_type} NULL REFERENCES api_modelroutingpiece(id) ON DELETE SET NULL;'
-                    )
-                if 'pieces_count' not in cols:
-                    cursor.execute('ALTER TABLE api_finishingrecord ADD COLUMN pieces_count integer NOT NULL DEFAULT 0;')
-                if 'daily_log_reminder_enabled' not in cols:
-                    cursor.execute(
-                        f'ALTER TABLE api_finishingrecord ADD COLUMN daily_log_reminder_enabled boolean NOT NULL DEFAULT {bool_true};'
-                    )
-                if connection.vendor == 'postgresql':
-                    cursor.execute('ALTER TABLE api_finishingrecord ALTER COLUMN part_type TYPE varchar(100);')
-                    cursor.execute('ALTER TABLE api_finishingrecord ALTER COLUMN piece_label TYPE varchar(100);')
-
-            if 'api_finishingdailyproductionentry' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_finishingdailyproductionentry (
-                        id {pk_def},
-                        finishing_record_id {fk_type} NOT NULL REFERENCES api_finishingrecord(id) ON DELETE CASCADE,
-                        work_date date NOT NULL,
-                        employee_id {fk_type} NULL REFERENCES api_hremployee(id) ON DELETE SET NULL,
-                        worker_name varchar(150) NOT NULL,
-                        color_name varchar(120) NOT NULL DEFAULT '',
-                        size_name varchar(60) NOT NULL DEFAULT '',
-                        stage_task varchar(160) NOT NULL DEFAULT '',
-                        notes text NOT NULL DEFAULT '',
-                        sort_order integer NOT NULL DEFAULT 0,
-                        updated_by varchar(150) NOT NULL DEFAULT '',
-                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    );
-                ''')
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS fin_daily_rec_date_idx '
-                    'ON api_finishingdailyproductionentry (finishing_record_id, work_date);'
-                )
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_finishingdailyproductionentry_work_date_idx '
-                    'ON api_finishingdailyproductionentry (work_date);'
-                )
-                table_names.append('api_finishingdailyproductionentry')
-
-            # 0071: صلاحيات الإشعارات التفصيلية للأدوار والموظفين + الأصناف الاستهلاكية العامة للمخزن
-            if 'api_role' in table_names:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_role')]
-                if 'notification_permissions' not in cols:
-                    if connection.vendor == 'postgresql':
-                        cursor.execute(
-                            "ALTER TABLE api_role ADD COLUMN notification_permissions jsonb NOT NULL DEFAULT '{}'::jsonb;"
-                        )
-                    else:
-                        cursor.execute(
-                            "ALTER TABLE api_role ADD COLUMN notification_permissions text NOT NULL DEFAULT '{}';"
-                        )
-            if 'api_userprofile' in table_names:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_userprofile')]
-                if 'custom_notification_permissions' not in cols:
-                    if connection.vendor == 'postgresql':
-                        cursor.execute(
-                            'ALTER TABLE api_userprofile ADD COLUMN custom_notification_permissions jsonb NULL;'
-                        )
-                    else:
-                        cursor.execute(
-                            'ALTER TABLE api_userprofile ADD COLUMN custom_notification_permissions text NULL;'
-                        )
-            if 'api_accessory' in table_names:
-                cols = [col.name for col in connection.introspection.get_table_description(cursor, 'api_accessory')]
-                if 'is_general_consumable' not in cols:
-                    cursor.execute(
-                        f'ALTER TABLE api_accessory ADD COLUMN is_general_consumable boolean NOT NULL DEFAULT {bool_false};'
-                    )
-
-            # 0072: العدد التلقائي/اليدوي في الإنتاج اليومي + توحيد المكواة والتعبئة والتغليف + تقييم الورش
-            if 'api_finishingdailyproductionentry' in table_names:
-                cols = [
-                    col.name
-                    for col in connection.introspection.get_table_description(cursor, 'api_finishingdailyproductionentry')
-                ]
-                if 'quantity' not in cols:
-                    cursor.execute(
-                        'ALTER TABLE api_finishingdailyproductionentry ADD COLUMN quantity integer NOT NULL DEFAULT 0;'
-                    )
-                if 'is_quantity_manual' not in cols:
-                    cursor.execute(
-                        f'ALTER TABLE api_finishingdailyproductionentry ADD COLUMN is_quantity_manual boolean NOT NULL DEFAULT {bool_false};'
-                    )
-
-            if 'api_assemblystagerecord' in table_names:
-                cols = [
-                    col.name
-                    for col in connection.introspection.get_table_description(cursor, 'api_assemblystagerecord')
-                ]
-                if 'piece_label' not in cols:
-                    cursor.execute(
-                        "ALTER TABLE api_assemblystagerecord ADD COLUMN piece_label varchar(100) NOT NULL DEFAULT '';"
-                    )
-                if 'routing_group_id' not in cols:
-                    cursor.execute(
-                        f'ALTER TABLE api_assemblystagerecord ADD COLUMN routing_group_id {fk_type} NULL REFERENCES api_modelroutinggroup(id) ON DELETE SET NULL;'
-                    )
-                if 'routing_piece_id' not in cols:
-                    cursor.execute(
-                        f'ALTER TABLE api_assemblystagerecord ADD COLUMN routing_piece_id {fk_type} NULL REFERENCES api_modelroutingpiece(id) ON DELETE SET NULL;'
-                    )
-                if 'pieces_count' not in cols:
-                    cursor.execute(
-                        'ALTER TABLE api_assemblystagerecord ADD COLUMN pieces_count integer NOT NULL DEFAULT 0;'
-                    )
-                if 'daily_log_reminder_enabled' not in cols:
-                    cursor.execute(
-                        f'ALTER TABLE api_assemblystagerecord ADD COLUMN daily_log_reminder_enabled boolean NOT NULL DEFAULT {bool_true};'
-                    )
-                if connection.vendor == 'postgresql':
-                    cursor.execute('ALTER TABLE api_assemblystagerecord ALTER COLUMN part_type TYPE varchar(100);')
-                    # إزالة أي قيد فريد قديم على (model_id, stage) فقط ليسمح بسجلات متعددة لكل قطعة/مجموعة في المكواة
-                    cursor.execute(
-                        '''
-                        DO $$
-                        DECLARE
-                            con_rec RECORD;
-                        BEGIN
-                            FOR con_rec IN
-                                SELECT con.conname
-                                FROM pg_constraint con
-                                JOIN pg_class rel ON rel.oid = con.conrelid
-                                WHERE rel.relname = 'api_assemblystagerecord'
-                                  AND con.contype = 'u'
-                                  AND array_length(con.conkey, 1) = 2
-                                  AND (
-                                    SELECT array_agg(att.attname::text ORDER BY att.attname::text)
-                                    FROM unnest(con.conkey) AS k(attnum)
-                                    JOIN pg_attribute att ON att.attrelid = rel.oid AND att.attnum = k.attnum
-                                  ) = ARRAY['model_id', 'stage']
-                            LOOP
-                                EXECUTE format('ALTER TABLE api_assemblystagerecord DROP CONSTRAINT IF EXISTS %I', con_rec.conname);
-                            END LOOP;
-                        END $$;
-                        '''
-                    )
-
-            if 'api_assemblydailyproductionentry' not in table_names:
-                cursor.execute(f'''
-                    CREATE TABLE IF NOT EXISTS api_assemblydailyproductionentry (
-                        id {pk_def},
-                        assembly_record_id {fk_type} NOT NULL REFERENCES api_assemblystagerecord(id) ON DELETE CASCADE,
-                        work_date date NOT NULL,
-                        employee_id {fk_type} NULL REFERENCES api_hremployee(id) ON DELETE SET NULL,
-                        worker_name varchar(150) NOT NULL,
-                        color_name varchar(120) NOT NULL DEFAULT '',
-                        size_name varchar(60) NOT NULL DEFAULT '',
-                        quantity integer NOT NULL DEFAULT 0,
-                        is_quantity_manual boolean NOT NULL DEFAULT {bool_false},
-                        stage_task varchar(160) NOT NULL DEFAULT '',
-                        notes text NOT NULL DEFAULT '',
-                        sort_order integer NOT NULL DEFAULT 0,
-                        updated_by varchar(150) NOT NULL DEFAULT '',
-                        created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                        updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    );
-                ''')
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS asm_daily_rec_date_idx '
-                    'ON api_assemblydailyproductionentry (assembly_record_id, work_date);'
-                )
-                cursor.execute(
-                    'CREATE INDEX IF NOT EXISTS api_assemblydailyproductionentry_work_date_idx '
-                    'ON api_assemblydailyproductionentry (work_date);'
-                )
-                table_names.append('api_assemblydailyproductionentry')
-
-            if 'api_workshopevaluation' in table_names:
-                cols = [
-                    col.name
-                    for col in connection.introspection.get_table_description(cursor, 'api_workshopevaluation')
-                ]
-                if 'assembly_stage_record_id' not in cols:
-                    cursor.execute(
-                        f'ALTER TABLE api_workshopevaluation ADD COLUMN assembly_stage_record_id {fk_type} NULL REFERENCES api_assemblystagerecord(id) ON DELETE SET NULL;'
-                    )
-        # Safe one-time backfill for any legacy Role rows still having empty notification_permissions
-        try:
-            from .models_auth import (
-                NOTIFICATION_PERMISSION_KEY_SET,
-                Role,
-                derive_default_notifications_from_role_perms,
+            ensure_table(
+                'api_fabriccyclecountsession',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_fabriccyclecountsession (
+                    id {pk_def},
+                    title varchar(200) NOT NULL,
+                    note text NOT NULL DEFAULT '',
+                    total_items_counted integer NOT NULL DEFAULT 0,
+                    items_with_variance integer NOT NULL DEFAULT 0,
+                    total_shortage_kg numeric(12,3) NOT NULL DEFAULT 0.000,
+                    total_surplus_kg numeric(12,3) NOT NULL DEFAULT 0.000,
+                    created_by varchar(150) NOT NULL DEFAULT '',
+                    created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                ''',
             )
-            for role_row in Role.objects.all():
-                raw_notifs = role_row.notification_permissions
-                if not isinstance(raw_notifs, dict) or not any(
-                    k in NOTIFICATION_PERMISSION_KEY_SET for k in raw_notifs
-                ):
-                    role_row.notification_permissions = derive_default_notifications_from_role_perms(
-                        role_row.get_permissions_dict()
+
+            if ensure_table(
+                'api_fabriccyclecountitem',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_fabriccyclecountitem (
+                    id {pk_def},
+                    session_id {fk_type} NOT NULL REFERENCES api_fabriccyclecountsession(id) ON DELETE CASCADE,
+                    fabric_color_id {fk_type} NOT NULL REFERENCES api_fabriccolor(id) ON DELETE RESTRICT,
+                    fabric_label varchar(200) NOT NULL,
+                    system_kg_before numeric(12,3) NOT NULL DEFAULT 0.000,
+                    actual_scale_kg numeric(12,3) NOT NULL DEFAULT 0.000,
+                    variance_kg numeric(12,3) NOT NULL DEFAULT 0.000,
+                    variance_pct numeric(8,2) NOT NULL DEFAULT 0.00,
+                    note text NOT NULL DEFAULT ''
+                );
+                ''',
+            ):
+                ensure_index('api_fabriccyclecountitem_session_idx', 'CREATE INDEX IF NOT EXISTS api_fabriccyclecountitem_session_idx ON api_fabriccyclecountitem (session_id);')
+                ensure_index('api_fabriccyclecountitem_color_idx', 'CREATE INDEX IF NOT EXISTS api_fabriccyclecountitem_color_idx ON api_fabriccyclecountitem (fabric_color_id);')
+
+            ensure_table(
+                'api_accessorycyclecountsession',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_accessorycyclecountsession (
+                    id {pk_def},
+                    title varchar(200) NOT NULL,
+                    note text NOT NULL DEFAULT '',
+                    total_items_counted integer NOT NULL DEFAULT 0,
+                    items_with_variance integer NOT NULL DEFAULT 0,
+                    total_shortage_qty numeric(12,3) NOT NULL DEFAULT 0.000,
+                    total_surplus_qty numeric(12,3) NOT NULL DEFAULT 0.000,
+                    created_by varchar(150) NOT NULL DEFAULT '',
+                    created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                ''',
+            )
+
+            if ensure_table(
+                'api_accessorycyclecountitem',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_accessorycyclecountitem (
+                    id {pk_def},
+                    session_id {fk_type} NOT NULL REFERENCES api_accessorycyclecountsession(id) ON DELETE CASCADE,
+                    accessory_id {fk_type} NOT NULL REFERENCES api_accessory(id) ON DELETE RESTRICT,
+                    accessory_label varchar(200) NOT NULL DEFAULT '',
+                    unit varchar(50) NOT NULL DEFAULT 'قطعة',
+                    system_qty_before numeric(12,3) NOT NULL DEFAULT 0.000,
+                    actual_counted_qty numeric(12,3) NOT NULL DEFAULT 0.000,
+                    variance_qty numeric(12,3) NOT NULL DEFAULT 0.000,
+                    variance_pct numeric(8,2) NOT NULL DEFAULT 0.00,
+                    note text NOT NULL DEFAULT ''
+                );
+                ''',
+            ):
+                ensure_index('api_accessorycyclecountitem_session_idx', 'CREATE INDEX IF NOT EXISTS api_accessorycyclecountitem_session_idx ON api_accessorycyclecountitem (session_id);')
+                ensure_index('api_accessorycyclecountitem_accessory_idx', 'CREATE INDEX IF NOT EXISTS api_accessorycyclecountitem_accessory_idx ON api_accessorycyclecountitem (accessory_id);')
+
+            # 0070: FinishingRecord + FinishingDailyProductionEntry
+            if 'api_finishingrecord' in tables:
+                ensure_col('api_finishingrecord', 'routing_group_id', f'ALTER TABLE api_finishingrecord ADD COLUMN routing_group_id {fk_type} NULL REFERENCES api_modelroutinggroup(id) ON DELETE SET NULL;')
+                ensure_col('api_finishingrecord', 'routing_piece_id', f'ALTER TABLE api_finishingrecord ADD COLUMN routing_piece_id {fk_type} NULL REFERENCES api_modelroutingpiece(id) ON DELETE SET NULL;')
+                ensure_col('api_finishingrecord', 'pieces_count', 'ALTER TABLE api_finishingrecord ADD COLUMN pieces_count integer NOT NULL DEFAULT 0;', is_nullable=False)
+                ensure_col('api_finishingrecord', 'daily_log_reminder_enabled', f'ALTER TABLE api_finishingrecord ADD COLUMN daily_log_reminder_enabled boolean NOT NULL DEFAULT {bool_true};', is_nullable=False)
+                widen_varchar_pg('api_finishingrecord', 'part_type', 100)
+                widen_varchar_pg('api_finishingrecord', 'piece_label', 100)
+
+            if ensure_table(
+                'api_finishingdailyproductionentry',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_finishingdailyproductionentry (
+                    id {pk_def},
+                    finishing_record_id {fk_type} NOT NULL REFERENCES api_finishingrecord(id) ON DELETE CASCADE,
+                    work_date date NOT NULL,
+                    employee_id {fk_type} NULL REFERENCES api_hremployee(id) ON DELETE SET NULL,
+                    worker_name varchar(150) NOT NULL,
+                    color_name varchar(120) NOT NULL DEFAULT '',
+                    size_name varchar(60) NOT NULL DEFAULT '',
+                    quantity integer NOT NULL DEFAULT 0,
+                    is_quantity_manual boolean NOT NULL DEFAULT {bool_false},
+                    stage_task varchar(160) NOT NULL DEFAULT '',
+                    notes text NOT NULL DEFAULT '',
+                    sort_order integer NOT NULL DEFAULT 0,
+                    updated_by varchar(150) NOT NULL DEFAULT '',
+                    created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                ''',
+                initial_cols=('id', 'quantity', 'is_quantity_manual'),
+            ):
+                ensure_index('fin_daily_rec_date_idx', 'CREATE INDEX IF NOT EXISTS fin_daily_rec_date_idx ON api_finishingdailyproductionentry (finishing_record_id, work_date);')
+                ensure_index('api_finishingdailyproductionentry_work_date_idx', 'CREATE INDEX IF NOT EXISTS api_finishingdailyproductionentry_work_date_idx ON api_finishingdailyproductionentry (work_date);')
+            else:
+                ensure_col('api_finishingdailyproductionentry', 'quantity', 'ALTER TABLE api_finishingdailyproductionentry ADD COLUMN quantity integer NOT NULL DEFAULT 0;', is_nullable=False)
+                ensure_col('api_finishingdailyproductionentry', 'is_quantity_manual', f'ALTER TABLE api_finishingdailyproductionentry ADD COLUMN is_quantity_manual boolean NOT NULL DEFAULT {bool_false};', is_nullable=False)
+
+            if 'api_accessory' in tables:
+                ensure_col('api_accessory', 'is_general_consumable', f'ALTER TABLE api_accessory ADD COLUMN is_general_consumable boolean NOT NULL DEFAULT {bool_false};', is_nullable=False)
+
+            # 0072: AssemblyStageRecord + AssemblyDailyProductionEntry + WorkshopEvaluation
+            if 'api_assemblystagerecord' in tables:
+                ensure_col('api_assemblystagerecord', 'piece_label', "ALTER TABLE api_assemblystagerecord ADD COLUMN piece_label varchar(100) NOT NULL DEFAULT '';", max_len=100, is_nullable=False)
+                ensure_col('api_assemblystagerecord', 'routing_group_id', f'ALTER TABLE api_assemblystagerecord ADD COLUMN routing_group_id {fk_type} NULL REFERENCES api_modelroutinggroup(id) ON DELETE SET NULL;')
+                ensure_col('api_assemblystagerecord', 'routing_piece_id', f'ALTER TABLE api_assemblystagerecord ADD COLUMN routing_piece_id {fk_type} NULL REFERENCES api_modelroutingpiece(id) ON DELETE SET NULL;')
+                ensure_col('api_assemblystagerecord', 'pieces_count', 'ALTER TABLE api_assemblystagerecord ADD COLUMN pieces_count integer NOT NULL DEFAULT 0;', is_nullable=False)
+                ensure_col('api_assemblystagerecord', 'daily_log_reminder_enabled', f'ALTER TABLE api_assemblystagerecord ADD COLUMN daily_log_reminder_enabled boolean NOT NULL DEFAULT {bool_true};', is_nullable=False)
+                widen_varchar_pg('api_assemblystagerecord', 'part_type', 100)
+                if is_pg and asm_legacy_uniques:
+                    for conname in asm_legacy_uniques:
+                        quoted_con = connection.ops.quote_name(conname)
+                        run_ddl(
+                            f'ALTER TABLE api_assemblystagerecord DROP CONSTRAINT IF EXISTS {quoted_con};',
+                            label=f'DROP CONSTRAINT api_assemblystagerecord.{conname}',
+                        )
+
+            if ensure_table(
+                'api_assemblydailyproductionentry',
+                f'''
+                CREATE TABLE IF NOT EXISTS api_assemblydailyproductionentry (
+                    id {pk_def},
+                    assembly_record_id {fk_type} NOT NULL REFERENCES api_assemblystagerecord(id) ON DELETE CASCADE,
+                    work_date date NOT NULL,
+                    employee_id {fk_type} NULL REFERENCES api_hremployee(id) ON DELETE SET NULL,
+                    worker_name varchar(150) NOT NULL,
+                    color_name varchar(120) NOT NULL DEFAULT '',
+                    size_name varchar(60) NOT NULL DEFAULT '',
+                    quantity integer NOT NULL DEFAULT 0,
+                    is_quantity_manual boolean NOT NULL DEFAULT {bool_false},
+                    stage_task varchar(160) NOT NULL DEFAULT '',
+                    notes text NOT NULL DEFAULT '',
+                    sort_order integer NOT NULL DEFAULT 0,
+                    updated_by varchar(150) NOT NULL DEFAULT '',
+                    created_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at {dt_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                ''',
+            ):
+                ensure_index('asm_daily_rec_date_idx', 'CREATE INDEX IF NOT EXISTS asm_daily_rec_date_idx ON api_assemblydailyproductionentry (assembly_record_id, work_date);')
+                ensure_index('api_assemblydailyproductionentry_work_date_idx', 'CREATE INDEX IF NOT EXISTS api_assemblydailyproductionentry_work_date_idx ON api_assemblydailyproductionentry (work_date);')
+
+            if 'api_workshopevaluation' in tables:
+                ensure_col('api_workshopevaluation', 'criteria_scores', f'ALTER TABLE api_workshopevaluation ADD COLUMN criteria_scores {json_col_type} NOT NULL DEFAULT {json_dict_default};', is_nullable=False)
+                ensure_col('api_workshopevaluation', 'assembly_stage_record_id', f'ALTER TABLE api_workshopevaluation ADD COLUMN assembly_stage_record_id {fk_type} NULL REFERENCES api_assemblystagerecord(id) ON DELETE SET NULL;')
+
+            # ------------------------------------------------------------------
+            # 4. Batched one-time data backfills (zero N+1 loops)
+            # ------------------------------------------------------------------
+            backfills_ok = True
+            try:
+                from .models_auth import (
+                    NOTIFICATION_PERMISSION_KEY_SET,
+                    Role,
+                    derive_default_notifications_from_role_perms,
+                )
+
+                roles_to_update = []
+                for role_row in Role.objects.all():
+                    raw_notifs = role_row.notification_permissions
+                    if not isinstance(raw_notifs, dict) or not any(
+                        k in NOTIFICATION_PERMISSION_KEY_SET for k in raw_notifs
+                    ):
+                        role_row.notification_permissions = derive_default_notifications_from_role_perms(
+                            role_row.get_permissions_dict()
+                        )
+                        roles_to_update.append(role_row)
+                if roles_to_update:
+                    Role.objects.bulk_update(
+                        roles_to_update, ['notification_permissions'], batch_size=200
                     )
-                    role_row.save(update_fields=['notification_permissions'])
+            except Exception:
+                backfills_ok = False
+                logger.debug('Role notification_permissions backfill skipped safely', exc_info=True)
+
+            try:
+                backfill_finishing_daily_entry_quantities()
+            except Exception:
+                backfills_ok = False
+                logger.debug('FinishingDailyProductionEntry quantity backfill skipped safely', exc_info=True)
+
+            # ------------------------------------------------------------------
+            # 5. Write version stamp ONLY when all DDL & backfills succeeded
+            # ------------------------------------------------------------------
+            if all_ddl_succeeded and backfills_ok:
+                try:
+                    SystemSetting.objects.update_or_create(
+                        key=SCHEMA_SELF_HEAL_STAMP_KEY,
+                        defaults={'value': {'version': SCHEMA_SELF_HEAL_VERSION}},
+                    )
+                except Exception:
+                    logger.debug('Could not persist schema_self_heal_stamp yet', exc_info=True)
+                _SCHEMA_ENSURED = True
         except Exception:
-            logger.debug('Role notification_permissions backfill skipped safely', exc_info=True)
-        # Safe idempotent backfill for FinishingDailyProductionEntry.quantity == 0
-        try:
-            backfill_finishing_daily_entry_quantities()
-        except Exception:
-            logger.debug('FinishingDailyProductionEntry quantity backfill skipped safely', exc_info=True)
-        # Only mark as done after a fully successful pass so transient failures retry.
-        _SCHEMA_ENSURED = True
-    except Exception:
-        logger.warning('ensure_schema_columns failed; will retry on next seed call', exc_info=True)
+            logger.warning('ensure_schema_columns failed; will retry on next seed call', exc_info=True)
 
 
 # ---------------------------------------------------------------------------
@@ -1723,9 +1654,11 @@ def ensure_packaging_material_categories():
 
     # Backfill icons for rows created before the icon column existed (never re-creates
     # categories deleted from the UI, so deletions remain permanent).
-    for rule in PackagingMaterialRule.objects.filter(icon=''):
-        rule.icon = PACKAGING_MATERIAL_EMOJI.get(rule.material_key, '📦')
-        rule.save(update_fields=['icon'])
+    empty_icon_rules = list(PackagingMaterialRule.objects.filter(icon=''))
+    if empty_icon_rules:
+        for rule in empty_icon_rules:
+            rule.icon = PACKAGING_MATERIAL_EMOJI.get(rule.material_key, '📦')
+        PackagingMaterialRule.objects.bulk_update(empty_icon_rules, ['icon'], batch_size=200)
 
 
 def resolve_cost_values(cost_per_piece, total_cost=None, pieces_count=None):
@@ -1847,34 +1780,55 @@ def backfill_issued_accessories_once():
     if SystemSetting.objects.filter(key='accessory_issue_backfill_v1').exists():
         return
     try:
-        pending = (
+        pending = list(
             ModelAccessory.objects.select_related('model')
             .filter(is_issued=False, model__is_deleted=False)
             .exclude(model__status__in=('مرحلة التصميم', 'تصميم'))
             .exclude(accessory_id_ref__isnull=True)
             .exclude(accessory_id_ref='')
         )
-        for m_acc in pending:
-            model_code = (m_acc.model.model_code or '').strip()
-            if not model_code:
-                continue
-            acc_item = resolve_by_id(Accessory, m_acc.accessory_id_ref)
-            if not acc_item:
-                continue
-            already_deducted = AccessoryTransaction.objects.filter(
-                accessory=acc_item,
-                operation='deduct',
-                model_code_ref__iexact=model_code,
-            ).exists()
-            if not already_deducted:
-                continue
-            m_acc.is_issued = True
-            m_acc.issued_quantity = float(m_acc.planned_quantity or 0)
-            m_acc.save(update_fields=['is_issued', 'issued_quantity'])
+        if pending:
+            # Prefetch all Accessory ids/client_ids and deduct ledger pairs in 2 bulk queries (zero N+1).
+            acc_by_client = {}
+            acc_by_pk = {}
+            for acc_pk, acc_cid in Accessory.objects.values_list('id', 'client_id'):
+                acc_by_pk[str(acc_pk)] = acc_pk
+                if acc_cid:
+                    acc_by_client[str(acc_cid).strip()] = acc_pk
+
+            deducted_pairs = {
+                (acc_id, (mcode or '').strip().lower())
+                for acc_id, mcode in AccessoryTransaction.objects.filter(
+                    operation='deduct'
+                ).exclude(model_code_ref='').values_list('accessory_id', 'model_code_ref')
+                if mcode and mcode.strip()
+            }
+
+            to_update = []
+            for m_acc in pending:
+                model_code = (m_acc.model.model_code or '').strip().lower()
+                if not model_code:
+                    continue
+                ref = str(m_acc.accessory_id_ref or '').strip()
+                acc_pk = acc_by_client.get(ref) or acc_by_pk.get(ref)
+                if not acc_pk:
+                    continue
+                if (acc_pk, model_code) not in deducted_pairs:
+                    continue
+                m_acc.is_issued = True
+                m_acc.issued_quantity = float(m_acc.planned_quantity or 0)
+                to_update.append(m_acc)
+            if to_update:
+                ModelAccessory.objects.bulk_update(
+                    to_update, ['is_issued', 'issued_quantity'], batch_size=200
+                )
     except Exception:
         # فشل الترحيل لا يجب أن يمنع تشغيل النظام؛ يُعاد المحاولة في الإقلاع التالي.
         return
-    SystemSetting.objects.create(key='accessory_issue_backfill_v1', value={'seeded': True})
+    SystemSetting.objects.get_or_create(
+        key='accessory_issue_backfill_v1',
+        defaults={'value': {'seeded': True}},
+    )
 
 
 def backfill_delegated_task_relations_once():
@@ -1894,18 +1848,21 @@ def backfill_delegated_task_relations_once():
             DelegatedTask.objects.select_related('assignee', 'assignee__role', 'linked_model')
             .prefetch_related('task_assignees', 'model_links')
         )
+        assignees_to_create = []
+        links_to_create = []
+        tasks_to_update = []
         for task in tasks:
             existing_keys = {ta.user_key for ta in task.task_assignees.all()}
             key = (task.assignee_key or (task_user_key(task.assignee) if task.assignee_id else '')).strip()
             if key and key not in existing_keys:
-                DelegatedTaskAssignee.objects.get_or_create(
-                    task=task,
-                    user_key=key,
-                    defaults={
-                        'user': task.assignee,
-                        'user_name': task.assignee_name or (task.assignee.real_name if task.assignee else ''),
-                        'acknowledged_at': task.acknowledged_at,
-                    },
+                assignees_to_create.append(
+                    DelegatedTaskAssignee(
+                        task=task,
+                        user=task.assignee,
+                        user_key=key,
+                        user_name=task.assignee_name or (task.assignee.real_name if task.assignee else ''),
+                        acknowledged_at=task.acknowledged_at,
+                    )
                 )
             if key and not task.assignees_meta:
                 u = task.assignee
@@ -1917,16 +1874,31 @@ def backfill_delegated_task_relations_once():
                     'role': (u.role_title or (u.role.name if u.role else '')) if u is not None else '',
                     'avatar': (u.avatar or '') if u is not None else '',
                 }
-                DelegatedTask.objects.filter(pk=task.pk).update(assignees_meta=[meta_entry])
+                task.assignees_meta = [meta_entry]
+                tasks_to_update.append(task)
 
             if task.linked_model_id:
                 existing_model_ids = {ml.model_item_id for ml in task.model_links.all()}
                 if task.linked_model_id not in existing_model_ids:
-                    DelegatedTaskModelLink.objects.get_or_create(
-                        task=task,
-                        model_item_id=task.linked_model_id,
-                        defaults={'sort_order': 0},
+                    links_to_create.append(
+                        DelegatedTaskModelLink(
+                            task=task,
+                            model_item_id=task.linked_model_id,
+                            sort_order=0,
+                        )
                     )
+        if assignees_to_create:
+            DelegatedTaskAssignee.objects.bulk_create(
+                assignees_to_create, ignore_conflicts=True, batch_size=200
+            )
+        if links_to_create:
+            DelegatedTaskModelLink.objects.bulk_create(
+                links_to_create, ignore_conflicts=True, batch_size=200
+            )
+        if tasks_to_update:
+            DelegatedTask.objects.bulk_update(
+                tasks_to_update, ['assignees_meta'], batch_size=200
+            )
     except Exception:
         logger.warning('backfill_delegated_task_relations_once failed; will retry', exc_info=True)
         return
@@ -1973,8 +1945,12 @@ def rescue_stuck_model_435_task_once():
                 task.closed_mode = TASK_CLOSED_MODE_ADMIN
                 task.closed_by_key = 'user-sudo'
                 task.closed_by_name = 'الإدارة العليا'
-                task.save(
-                    update_fields=[
+                task.updated_at = now
+                rescued_ids.append(task.pk)
+            if stuck_tasks:
+                DelegatedTask.objects.bulk_update(
+                    stuck_tasks,
+                    [
                         'status',
                         'completed_at',
                         'approved_at',
@@ -1983,9 +1959,9 @@ def rescue_stuck_model_435_task_once():
                         'closed_by_key',
                         'closed_by_name',
                         'updated_at',
-                    ]
+                    ],
+                    batch_size=200,
                 )
-                rescued_ids.append(task.pk)
             if rescued_ids:
                 bump_cache_version('state', 'tasks', 'notifications')
     except Exception:
@@ -2007,12 +1983,24 @@ def ensure_initial_seed():
     ensure_schema_columns()
     # Ensure GlobalSettings singleton exists
     GlobalSettings.get_solo()
-    # ترحيل لمرة واحدة لإكسسوارات الموديلات القديمة التي صُرفت قبل إضافة حقل is_issued.
-    backfill_issued_accessories_once()
-    # ترحيل لمرة واحدة لمزامنة علاقات تعدد الموظفين وتعدد الموديلات بالمهام الموكلة.
-    backfill_delegated_task_relations_once()
-    # إنقاذ مستهدف لمرة واحدة للموديل 435 العالق على الإنتاج.
-    rescue_stuck_model_435_task_once()
+
+    # Check all one-time backfill/seed flags in a single indexed IN query.
+    existing_flags = set(
+        SystemSetting.objects.filter(
+            key__in=(
+                'accessory_issue_backfill_v1',
+                'delegated_task_relations_backfill_v1',
+                'rescue_stuck_model_435_task_v1',
+                'initial_seed_v1',
+            )
+        ).values_list('key', flat=True)
+    )
+    if 'accessory_issue_backfill_v1' not in existing_flags:
+        backfill_issued_accessories_once()
+    if 'delegated_task_relations_backfill_v1' not in existing_flags:
+        backfill_delegated_task_relations_once()
+    if 'rescue_stuck_model_435_task_v1' not in existing_flags:
+        rescue_stuck_model_435_task_once()
 
     # 1. Always ensure Sudo role & Sudo emergency account exist so admin is never locked out
     sudo_role = Role.objects.filter(client_id='role-1').first() or Role.objects.filter(name='مدير عام المصنع').first()
@@ -2060,8 +2048,8 @@ def ensure_initial_seed():
         if changed:
             sudo_user.save()
 
-    # Check if one-time seed has already run
-    if SystemSetting.objects.filter(key='initial_seed_v1').exists():
+    # Check if one-time seed has already run (reuses existing_flags fetched above)
+    if 'initial_seed_v1' in existing_flags:
         return
 
     # Seed default roles if missing
@@ -2662,7 +2650,7 @@ def backfill_finishing_daily_entry_quantities():
                 entry.quantity = qty
                 to_update.append(entry)
         if to_update:
-            FinishingDailyProductionEntry.objects.bulk_update(to_update, ['quantity'])
+            FinishingDailyProductionEntry.objects.bulk_update(to_update, ['quantity'], batch_size=200)
         return len(to_update)
     except Exception:
         return 0
