@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { useBranding } from '../context/BrandingContext';
 import { api } from '../api/client';
@@ -39,10 +39,15 @@ import {
   ImageOff,
   Sun,
   Moon,
-  ShieldAlert
+  ShieldAlert,
+  Settings,
+  ChevronLeft,
+  ArrowRight,
+  Wand2
 } from 'lucide-react';
 import {
   NavigationMode,
+  SettingsLayoutMode,
   User,
   WorkshopType,
   WORKSHOP_TYPE_KEYS,
@@ -55,31 +60,48 @@ import { FactoryBrandsSection } from './FactoryBrandsSection';
 import { NotificationSoundSettingsPanel } from './NotificationSoundSettingsPanel';
 import { CustomIconsManagerSection } from './CustomIconsManagerSection';
 import { MaterialAnomalyMonitorView } from './MaterialAnomalyMonitorView';
+import { AuditLogsView } from './AuditLogsView';
+import { SettingsSectionSwitcher } from './SettingsSectionSwitcher';
+import { ResetNavLayoutModal } from './ResetNavLayoutModal';
 import { toLatinDigits } from '../utils/latinDigits';
+import {
+  EffectiveSettingsMode,
+  flattenSettingsSections,
+  getAuthorizedSettingsGroups,
+  getDefaultSettingsTab,
+  isValidSettingsTabId,
+  SettingsTabId
+} from '../utils/settingsCatalog';
+import {
+  getQuickSearchSecondaryShortcutLabel,
+  getQuickSearchShortcutLabel,
+  isMacPlatform
+} from '../utils/keyboardShortcuts';
 
 interface SettingsViewProps {
   onOpenLogs: () => void;
   onOpenNavCards?: () => void;
   onOpenGlobalSearch?: () => void;
   onOpenModelCutting?: (modelId: string) => void;
+  effectiveMode: EffectiveSettingsMode;
+  activeTab: SettingsTabId;
+  onSelectTab: (tabId: SettingsTabId) => void;
+  hubView: 'hub' | 'section';
+  onChangeHubView: (view: 'hub' | 'section') => void;
+  onExitSettings: () => void;
 }
 
-type SettingsTab =
-  | 'notifications_sound'
-  | 'users'
-  | 'roles'
-  | 'material_anomalies'
-  | 'global_settings'
-  | 'accessory_groups'
-  | 'sizes_suppliers'
-  | 'nav_customization'
-  | 'search_shortcuts';
-
 export const SettingsView: React.FC<SettingsViewProps> = ({
-  onOpenLogs,
+  onOpenLogs: _onOpenLogs,
   onOpenNavCards,
   onOpenGlobalSearch,
-  onOpenModelCutting
+  onOpenModelCutting,
+  effectiveMode,
+  activeTab,
+  onSelectTab,
+  hubView,
+  onChangeHubView,
+  onExitSettings
 }) => {
   const {
     roles,
@@ -151,49 +173,94 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const hasNavCustomizePerm = canCustomizeNavigation();
   const hasMaterialAnomalyPerm = canViewMaterialAnomalies();
 
-  const [activeTab, setActiveTab] = useState<SettingsTab>(() => {
-    try {
-      const qs = new URLSearchParams(window.location.search);
-      const requestedTab = qs.get('settings_tab');
-      if (requestedTab === 'material_anomalies' && canViewMaterialAnomalies()) {
-        return 'material_anomalies';
-      }
-    } catch {
-      // ignore
+  const authorizedGroups = useMemo(
+    () =>
+      getAuthorizedSettingsGroups({
+        hasUsersPerm,
+        hasRolesPerm,
+        hasAuditLogsPerm,
+        hasMaterialAnomalyPerm,
+        hasSizesOrSuppliersPerm,
+        hasGlobalSettingsPerm,
+        hasNavCustomizePerm,
+        visibleUsersCount: visibleUsers.length,
+        materialAnomalyOpenCount,
+        accessoryGroupsCount: (globalSettings.accessory_groups || []).length
+      }),
+    [
+      hasUsersPerm,
+      hasRolesPerm,
+      hasAuditLogsPerm,
+      hasMaterialAnomalyPerm,
+      hasSizesOrSuppliersPerm,
+      hasGlobalSettingsPerm,
+      hasNavCustomizePerm,
+      visibleUsers.length,
+      materialAnomalyOpenCount,
+      globalSettings.accessory_groups
+    ]
+  );
+
+  const authorizedFlat = useMemo(
+    () => flattenSettingsSections(authorizedGroups),
+    [authorizedGroups]
+  );
+
+  // Ensure activeTab is always permitted (strict 100% permission gating)
+  const resolvedActiveTab: SettingsTabId = useMemo(() => {
+    if (authorizedFlat.some((item) => item.id === activeTab)) {
+      return activeTab;
     }
-    if (canManageUsers()) return 'users';
-    if (canManagePermissions()) return 'roles';
-    if (canViewMaterialAnomalies()) return 'material_anomalies';
-    if (canViewGlobalSettings()) return 'global_settings';
-    if (canManageSizes() || canManageSuppliers()) return 'sizes_suppliers';
-    if (canCustomizeNavigation()) return 'nav_customization';
-    return 'notifications_sound';
-  });
+    return getDefaultSettingsTab(authorizedGroups);
+  }, [activeTab, authorizedFlat, authorizedGroups]);
 
   useEffect(() => {
-    const handler = (event: Event) => {
-      const detail = (event as CustomEvent)?.detail;
-      if (detail?.tab === 'material_anomalies' && canViewMaterialAnomalies()) {
-        setActiveTab('material_anomalies');
-      }
-    };
-    window.addEventListener('joneer:open-settings-tab', handler as EventListener);
-    return () => {
-      window.removeEventListener('joneer:open-settings-tab', handler as EventListener);
-    };
-  }, [canViewMaterialAnomalies]);
+    if (resolvedActiveTab !== activeTab) {
+      onSelectTab(resolvedActiveTab);
+    }
+  }, [resolvedActiveTab, activeTab, onSelectTab]);
+
+  // Card Hub instant search state
+  const [hubSearchQuery, setHubSearchQuery] = useState('');
+  const filteredHubGroups = useMemo(() => {
+    const clean = toLatinDigits(hubSearchQuery).trim().toLowerCase();
+    if (!clean) return authorizedGroups;
+    return authorizedGroups
+      .map((group) => ({
+        ...group,
+        items: group.items.filter((item) => {
+          const haystack = `${item.label} ${item.description} ${group.title} ${item.keywords.join(' ')}`.toLowerCase();
+          return haystack.includes(clean);
+        })
+      }))
+      .filter((group) => group.items.length > 0);
+  }, [authorizedGroups, hubSearchQuery]);
 
   // Navigation & UI Customization Form State
   const [navModeDraft, setNavModeDraft] = useState<NavigationMode>(uiPreferences.nav_mode);
   const [accordionModeDraft, setAccordionModeDraft] = useState<boolean>(
     uiPreferences.accordion_mode
   );
+  const [settingsLayoutModeDraft, setSettingsLayoutModeDraft] = useState<SettingsLayoutMode>(
+    uiPreferences.settings_layout_mode
+  );
   const [savingNavPrefs, setSavingNavPrefs] = useState(false);
+  const [resetLayoutModalOpen, setResetLayoutModalOpen] = useState(false);
+  const [resettingLayout, setResettingLayout] = useState(false);
+
+  const quickSearchShortcut = useMemo(() => getQuickSearchShortcutLabel(), []);
+  const quickSearchSecondaryShortcut = useMemo(() => getQuickSearchSecondaryShortcutLabel(), []);
+  const isMac = useMemo(() => isMacPlatform(), []);
 
   useEffect(() => {
     setNavModeDraft(uiPreferences.nav_mode);
     setAccordionModeDraft(uiPreferences.accordion_mode);
-  }, [uiPreferences.nav_mode, uiPreferences.accordion_mode]);
+    setSettingsLayoutModeDraft(uiPreferences.settings_layout_mode);
+  }, [
+    uiPreferences.nav_mode,
+    uiPreferences.accordion_mode,
+    uiPreferences.settings_layout_mode
+  ]);
 
   const handleSaveNavigationPreferences = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -202,7 +269,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     try {
       const result = await updateUiPreferences({
         nav_mode: navModeDraft,
-        accordion_mode: accordionModeDraft
+        accordion_mode: accordionModeDraft,
+        settings_layout_mode: settingsLayoutModeDraft
       });
       if (result.success) {
         addFlashMessage('تم حفظ وتطبيق تفضيلات التنقل والواجهة بنجاح', 'success');
@@ -212,6 +280,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     } finally {
       setSavingNavPrefs(false);
     }
+  };
+
+  const handleConfirmResetNavLayout = async () => {
+    if (resettingLayout || !hasNavCustomizePerm) return;
+    setResettingLayout(true);
+    try {
+      const result = await updateUiPreferences({ cards_layout: null });
+      if (result.success) {
+        setResetLayoutModalOpen(false);
+        addFlashMessage('تمت إعادة ترتيب ومجموعات كروت التنقل إلى الشكل الأصلي بنجاح', 'success');
+      } else {
+        addFlashMessage(result.message || 'تعذر إعادة التخطيط إلى الشكل الأصلي', 'danger');
+      }
+    } finally {
+      setResettingLayout(false);
+    }
+  };
+
+  const handleOpenSettingsSection = (tabId: SettingsTabId) => {
+    if (!isValidSettingsTabId(tabId)) return;
+    onSelectTab(tabId);
+    onChangeHubView('section');
   };
 
   // Size Form & Edit State
@@ -728,201 +818,225 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   // -------------------------------------------------------------------------
-  // (انتقل فحص واسترداد خامات الموديلات المحذوفة إلى تبويب رقابة الخامات والانحرافات)
+  // Dual-Mode Settings Render:
+  // 1) card_hub + hubView === 'hub'  -> Settings Card Hub Overview Grid
+  // 2) card_hub + hubView === 'section' -> Compact Breadcrumb & Quick Switcher Bar + Sub-Section
+  // 3) sidebar_swap -> Clean 100% Content Area (with mobile single-line switcher on < lg)
   // -------------------------------------------------------------------------
+  const showCardHubGrid = effectiveMode === 'card_hub' && hubView === 'hub';
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
-      {/* Top Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-black text-slate-900 dark:text-[#e3e3e3] tracking-tight flex items-center gap-2">
-            <span>⚙️ إعدادات النظام والصلاحيات والإعدادات العامة</span>
-          </h2>
-          <p className="text-slate-500 dark:text-[#9aa0a6] text-sm mt-0.5">
-            إدارة الحسابات، الصلاحيات الديناميكية، إعدادات الموقع والأدوات العامة، فئات المقاسات، والموردين
-          </p>
-        </div>
+    <div className="space-y-5 animate-in fade-in duration-200 min-w-0">
+      {/* Mode A: Card Hub Overview Grid */}
+      {showCardHubGrid ? (
+        <div className="space-y-6">
+          {/* Hub Header + Instant Search Filter */}
+          <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] shadow-sm p-5 sm:p-6">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-12 h-12 rounded-2xl bg-indigo-600 dark:bg-[#28292c] border border-indigo-600 dark:border-[#3c4043] text-white dark:text-[#8ab4f8] flex items-center justify-center shadow-xs shrink-0">
+                  <Settings className="w-6 h-6" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-[#e3e3e3] tracking-tight truncate">
+                    إعدادات النظام والإدارة
+                  </h2>
+                  <p className="text-xs sm:text-sm text-slate-500 dark:text-[#9aa0a6] mt-0.5">
+                    اختر قسم الإعدادات المطلوب من الشبكة المنظمة أدناه ({toLatinDigits(authorizedFlat.length)} قسم متاح)
+                  </p>
+                </div>
+              </div>
 
-        {/* Top Settings Tabs */}
-        <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-[#28292c] p-1.5 rounded-2xl border border-slate-200/80 dark:border-[#3c4043] flex-wrap">
-          <button
-            type="button"
-            onClick={() => setActiveTab('notifications_sound')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              activeTab === 'notifications_sound'
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'text-indigo-700 dark:text-indigo-300 hover:text-indigo-900 dark:hover:text-indigo-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/50'
-            }`}
-          >
-            <Bell className="w-3.5 h-3.5" />
-            <span>الإشعارات والأصوات</span>
-          </button>
+              {/* Instant Settings Search Filter */}
+              <div className="relative w-full md:w-80 shrink-0">
+                <Search className="w-4 h-4 text-slate-400 dark:text-[#9aa0a6] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={hubSearchQuery}
+                  onChange={(e) => setHubSearchQuery(toLatinDigits(e.target.value))}
+                  placeholder="ابحث في الإعدادات... مثال: صلاحيات، خامات، ورش، إشعارات..."
+                  className="w-full ps-10 pe-9 py-2.5 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] focus:bg-white dark:focus:bg-[#28292c] text-xs font-bold text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#9aa0a6] focus:outline-hidden focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 dark:focus:border-[#8ab4f8] transition"
+                />
+                {hubSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setHubSearchQuery('')}
+                    aria-label="مسح البحث"
+                    className="absolute end-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:text-[#9aa0a6] dark:hover:text-[#e3e3e3] cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
 
-          {hasUsersPerm && (
-            <button
-              onClick={() => setActiveTab('users')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                activeTab === 'users'
-                  ? 'bg-white dark:bg-[#1e1f20] text-slate-900 dark:text-[#e3e3e3] shadow-xs'
-                  : 'text-slate-600 dark:text-[#c4c7c5] hover:text-slate-900 dark:hover:text-[#e3e3e3] hover:bg-slate-200/60 dark:hover:bg-[#323438]'
-              }`}
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>إدارة الموظفين</span>
-              <span className="px-1.5 py-0.2 bg-slate-200 dark:bg-[#323438] text-slate-800 dark:text-[#e3e3e3] text-[10px] rounded-full">
-                {visibleUsers.length}
-              </span>
-            </button>
-          )}
-
-          {hasRolesPerm && (
-            <button
-              onClick={() => setActiveTab('roles')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                activeTab === 'roles'
-                  ? 'bg-indigo-600 text-white shadow-xs'
-                  : 'text-indigo-700 dark:text-indigo-300 hover:text-indigo-900 dark:hover:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 font-bold'
-              }`}
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>إدارة الصلاحيات</span>
-            </button>
-          )}
-
-          {hasMaterialAnomalyPerm && (
-            <button
-              type="button"
-              onClick={() => setActiveTab('material_anomalies')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                activeTab === 'material_anomalies'
-                  ? 'bg-rose-600 text-white shadow-xs'
-                  : 'text-rose-700 dark:text-rose-300 hover:text-rose-900 dark:hover:text-rose-200 hover:bg-rose-50 dark:hover:bg-rose-950/50 font-bold'
-              }`}
-            >
-              <ShieldAlert className="w-3.5 h-3.5" />
-              <span>رقابة الخامات والانحرافات</span>
-              {materialAnomalyOpenCount > 0 && (
-                <span
-                  className={`px-1.5 py-0.2 text-[10px] rounded-full font-mono tabular-nums font-black ${
-                    activeTab === 'material_anomalies'
-                      ? 'bg-white/20 text-white'
-                      : 'bg-rose-600 text-white'
-                  }`}
-                >
-                  {toLatinDigits(materialAnomalyOpenCount)}
-                </span>
-              )}
-            </button>
-          )}
-
-          {hasGlobalSettingsPerm && (
-            <button
-              onClick={() => setActiveTab('global_settings')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                activeTab === 'global_settings'
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'text-emerald-700 dark:text-emerald-300 hover:text-emerald-900 dark:hover:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 font-bold'
-              }`}
-            >
-              <Globe className="w-3.5 h-3.5" />
-              <span>الإعدادات والأدوات العامة</span>
-            </button>
-          )}
-
-          {hasGlobalSettingsPerm && (
-            <button
-              onClick={() => setActiveTab('accessory_groups')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                activeTab === 'accessory_groups'
-                  ? 'bg-amber-600 text-white shadow-xs'
-                  : 'text-amber-700 dark:text-amber-300 hover:text-amber-900 dark:hover:text-amber-200 hover:bg-amber-50 dark:hover:bg-amber-950/50 font-bold'
-              }`}
-            >
-              <Layers className="w-3.5 h-3.5" />
-              <span>مجموعات الإكسسوارات</span>
-              <span
-                className={`px-1.5 py-0.2 text-[10px] rounded-full font-mono ${
-                  activeTab === 'accessory_groups'
-                    ? 'bg-white/20 text-white'
-                    : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200'
-                }`}
+          {/* 3 Categorized Card Grids */}
+          {filteredHubGroups.length === 0 ? (
+            <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] p-10 text-center space-y-2.5">
+              <Search className="w-9 h-9 text-slate-300 dark:text-[#9aa0a6] mx-auto" />
+              <p className="text-sm font-black text-slate-700 dark:text-[#e3e3e3]">
+                لا توجد أقسام إعدادات مطابقة لبحثك
+              </p>
+              <button
+                type="button"
+                onClick={() => setHubSearchQuery('')}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition cursor-pointer"
               >
-                {toLatinDigits((globalSettings.accessory_groups || []).length)}
-              </span>
-            </button>
-          )}
+                عرض جميع أقسام الإعدادات
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-6">
+              {filteredHubGroups.map((group) => (
+                <section key={group.id} className="space-y-3">
+                  <div className="flex items-center gap-2 px-1">
+                    <span className="w-1.5 h-5 rounded-full bg-indigo-600 dark:bg-[#8ab4f8] shrink-0" />
+                    <h3 className="text-sm sm:text-base font-black text-slate-800 dark:text-[#e3e3e3]">
+                      {group.title}
+                    </h3>
+                    <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#28292c] border border-slate-200/80 dark:border-[#3c4043] text-slate-600 dark:text-[#9aa0a6] text-[10px] font-mono font-bold tabular-nums">
+                      {toLatinDigits(group.items.length)}
+                    </span>
+                  </div>
 
-          {hasSizesOrSuppliersPerm && (
-            <button
-              onClick={() => setActiveTab('sizes_suppliers')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                activeTab === 'sizes_suppliers'
-                  ? 'bg-white dark:bg-[#1e1f20] text-slate-900 dark:text-[#e3e3e3] shadow-xs'
-                  : 'text-slate-600 dark:text-[#c4c7c5] hover:text-slate-900 dark:hover:text-[#e3e3e3] hover:bg-slate-200/60 dark:hover:bg-[#323438]'
-              }`}
-            >
-              <Sliders className="w-3.5 h-3.5" />
-              <span>المقاسات والموردين والورش</span>
-            </button>
-          )}
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                    {group.items.map((item) => {
+                      const Icon = item.icon;
+                      const showBadge =
+                        typeof item.badgeCount === 'number' &&
+                        (item.badgeCount > 0 || item.id === 'accessory_groups');
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => handleOpenSettingsSection(item.id)}
+                          className="group text-start bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] hover:border-indigo-400 dark:hover:border-[#8ab4f8] rounded-2xl p-4 shadow-sm hover:shadow-md transition flex items-start gap-3.5 cursor-pointer"
+                        >
+                          <div
+                            className={`w-11 h-11 rounded-xl ${item.iconBg} border border-slate-200/60 dark:border-[#3c4043] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform`}
+                          >
+                            <Icon className={`w-5 h-5 ${item.iconColor}`} />
+                          </div>
 
-          {hasNavCustomizePerm && (
-            <button
-              onClick={() => setActiveTab('nav_customization')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                activeTab === 'nav_customization'
-                  ? 'bg-violet-600 text-white shadow-xs'
-                  : 'text-violet-700 dark:text-violet-300 hover:text-violet-900 dark:hover:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-950/50 font-bold'
-              }`}
-            >
-              <Palette className="w-3.5 h-3.5" />
-              <span>🎨 تخصيص التنقل والواجهة</span>
-            </button>
-          )}
-
-          <button
-            onClick={() => setActiveTab('search_shortcuts')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              activeTab === 'search_shortcuts'
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'text-indigo-700 dark:text-indigo-300 hover:text-indigo-900 dark:hover:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 font-bold'
-            }`}
-          >
-            <Keyboard className="w-3.5 h-3.5" />
-            <span>دليل البحث السريع والاختصارات</span>
-          </button>
-
-          {hasAuditLogsPerm && (
-            <button
-              onClick={onOpenLogs}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-[#c4c7c5] hover:text-slate-900 dark:hover:text-[#e3e3e3] hover:bg-slate-200/60 dark:hover:bg-[#323438] transition cursor-pointer"
-            >
-              <History className="w-3.5 h-3.5" />
-              <span>سجل التدقيق</span>
-            </button>
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sm font-black text-slate-900 dark:text-[#e3e3e3] group-hover:text-indigo-600 dark:group-hover:text-[#8ab4f8] truncate transition-colors">
+                                {item.label}
+                              </span>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {showBadge && (
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums font-black ${
+                                      item.badgeTone === 'danger'
+                                        ? 'bg-rose-600 text-white shadow-2xs'
+                                        : item.badgeTone === 'amber'
+                                        ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60'
+                                        : 'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043]'
+                                    }`}
+                                  >
+                                    {item.badgeLabel
+                                      ? `${toLatinDigits(item.badgeCount!)} ${item.badgeLabel}`
+                                      : toLatinDigits(item.badgeCount!)}
+                                  </span>
+                                )}
+                                <ChevronLeft className="w-4 h-4 text-slate-400 dark:text-[#9aa0a6] group-hover:text-indigo-600 dark:group-hover:text-[#8ab4f8] group-hover:-translate-x-0.5 transition-all" />
+                              </div>
+                            </div>
+                            <p className="text-xs font-medium text-slate-500 dark:text-[#9aa0a6] line-clamp-1">
+                              {item.description}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              ))}
+            </div>
           )}
         </div>
-      </div>
+      ) : (
+        <>
+          {/* Mode B: Focused Sub-Section Navigation Chrome */}
+          {effectiveMode === 'card_hub' ? (
+            /* Card Hub Focused Sub-Section Sticky Breadcrumb & Quick Switcher Bar */
+            <div className="sticky top-2 z-20 bg-white/95 dark:bg-[#1e1f20]/95 backdrop-blur-xs border border-slate-200 dark:border-[#3c4043] rounded-2xl px-3.5 py-2.5 shadow-sm flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => onChangeHubView('hub')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-indigo-50 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] hover:text-indigo-700 dark:hover:text-[#8ab4f8] border border-slate-200/80 dark:border-[#3c4043] text-xs font-black transition cursor-pointer shrink-0"
+                >
+                  <Settings className="w-3.5 h-3.5 text-indigo-600 dark:text-[#8ab4f8]" />
+                  <span>لوحة الإعدادات</span>
+                </button>
+                <span className="text-slate-300 dark:text-[#3c4043] font-black select-none">/</span>
+                <SettingsSectionSwitcher
+                  groups={authorizedGroups}
+                  activeTab={resolvedActiveTab}
+                  onSelect={(tabId) => handleOpenSettingsSection(tabId)}
+                />
+              </div>
 
-      {/* Personal Notifications & Sound Center (Visible to all logged-in users & Sudo) */}
-      {activeTab === 'notifications_sound' && <NotificationSoundSettingsPanel />}
+              <button
+                type="button"
+                onClick={() => onChangeHubView('hub')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold text-slate-500 dark:text-[#c4c7c5] hover:text-indigo-600 dark:hover:text-[#8ab4f8] hover:bg-slate-100 dark:hover:bg-[#28292c] transition cursor-pointer shrink-0"
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span>كل الإعدادات</span>
+              </button>
+            </div>
+          ) : (
+            /* Contextual Sidebar Swap Mobile-Only (< lg) Compact Single-Line Switcher */
+            <div className="lg:hidden sticky top-[58px] z-20 bg-white/95 dark:bg-[#1e1f20]/95 backdrop-blur-xs border border-slate-200 dark:border-[#3c4043] rounded-2xl px-3 py-2 shadow-sm flex items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <SettingsSectionSwitcher
+                  groups={authorizedGroups}
+                  activeTab={resolvedActiveTab}
+                  onSelect={(tabId) => onSelectTab(tabId)}
+                  compact
+                />
+              </div>
+              <button
+                type="button"
+                onClick={onExitSettings}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] text-xs font-black transition cursor-pointer shrink-0"
+              >
+                <ArrowRight className="w-3.5 h-3.5" />
+                <span>رجوع</span>
+              </button>
+            </div>
+          )}
 
-      {/* Tab: Accessory Groups & Quick Favorites (Dedicated Tab) */}
-      {activeTab === 'accessory_groups' && hasGlobalSettingsPerm && (
-        <AccessoryGroupsManager open mode="inline" onClose={() => {}} />
-      )}
+          {/* Personal Notifications & Sound Center (Visible to all logged-in users & Sudo) */}
+          {resolvedActiveTab === 'notifications_sound' && <NotificationSoundSettingsPanel />}
 
-      {/* Tab 1: Roles Management */}
-      {activeTab === 'roles' && hasRolesPerm && <RoleManagementSection />}
+          {/* Tab: Accessory Groups & Quick Favorites (Dedicated Tab) */}
+          {resolvedActiveTab === 'accessory_groups' && hasGlobalSettingsPerm && (
+            <AccessoryGroupsManager open mode="inline" onClose={() => {}} />
+          )}
 
-      {/* Tab: Material Anomaly & Tampering Monitor (رقابة الخامات والانحرافات) */}
-      {activeTab === 'material_anomalies' && hasMaterialAnomalyPerm && (
+          {/* Tab 1: Roles Management */}
+          {resolvedActiveTab === 'roles' && hasRolesPerm && <RoleManagementSection />}
+
+          {/* Tab: Audit Logs (سجل التدقيق) */}
+          {resolvedActiveTab === 'logs' && hasAuditLogsPerm && (
+            <AuditLogsView
+              onBack={() =>
+                effectiveMode === 'card_hub' ? onChangeHubView('hub') : onExitSettings()
+              }
+            />
+          )}
+
+          {/* Tab: Material Anomaly & Tampering Monitor (رقابة الخامات والانحرافات) */}
+          {resolvedActiveTab === 'material_anomalies' && hasMaterialAnomalyPerm && (
         <MaterialAnomalyMonitorView onOpenModelCutting={onOpenModelCutting} />
       )}
 
       {/* Tab 2: Global Site Settings & General Tools */}
-      {activeTab === 'global_settings' && hasGlobalSettingsPerm && (
+      {resolvedActiveTab === 'global_settings' && hasGlobalSettingsPerm && (
         <div className="space-y-6">
           {/* Section 0: Unified White-Label Factory Branding (Main Factory + Dual Light/Dark Logo + Nested Sub-Brands) */}
           <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/80 dark:border-[#3c4043] shadow-xs p-4 sm:p-6 space-y-6">
@@ -1578,7 +1692,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       )}
 
       {/* Tab 3: Users Management */}
-      {activeTab === 'users' && hasUsersPerm && (
+      {resolvedActiveTab === 'users' && hasUsersPerm && (
         <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-6 border border-slate-200/80 dark:border-[#3c4043] shadow-xs space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -1593,7 +1707,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             {hasRolesPerm && (
               <button
-                onClick={() => setActiveTab('roles')}
+                onClick={() => handleOpenSettingsSection('roles')}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 font-bold text-xs border border-indigo-200 dark:border-indigo-800/60 transition cursor-pointer"
               >
                 <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
@@ -1810,7 +1924,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       )}
 
       {/* Tab 4: Sizes & Suppliers (With Edit & Delete buttons connected to Backend) */}
-      {activeTab === 'sizes_suppliers' && hasSizesOrSuppliersPerm && (
+      {resolvedActiveTab === 'sizes_suppliers' && hasSizesOrSuppliersPerm && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* 1. Size Categories Definition */}
           <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-6 border border-slate-200/80 dark:border-[#3c4043] shadow-xs flex flex-col justify-between">
@@ -2388,7 +2502,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       )}
 
       {/* Navigation & UI Customization Tab (تخصيص التنقل والواجهة) */}
-      {activeTab === 'nav_customization' && hasNavCustomizePerm && (
+      {resolvedActiveTab === 'nav_customization' && hasNavCustomizePerm && (
         <form
           onSubmit={handleSaveNavigationPreferences}
           className="space-y-6 animate-in fade-in duration-150"
@@ -2550,11 +2664,145 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
             </div>
 
-            {/* 2. Accordion Mode Switch */}
+            {/* 2. Settings Display & Navigation Mode Picker (نمط عرض وتصفح الإعدادات) */}
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs sm:text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
+                  2. نمط عرض وتصفح الإعدادات:
+                </label>
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-[#9aa0a6] mt-0.5">
+                  اختر طريقة تصفح أقسام الإعدادات بدون تكدس أزرار علوية
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                {/* Option 1: Auto */}
+                <button
+                  type="button"
+                  onClick={() => setSettingsLayoutModeDraft('auto')}
+                  className={`relative text-start p-4 rounded-2xl border-2 transition-all cursor-pointer flex flex-col gap-3 ${
+                    settingsLayoutModeDraft === 'auto'
+                      ? 'border-indigo-600 dark:border-[#8ab4f8] bg-indigo-50/40 dark:bg-[#8ab4f8]/10 shadow-sm'
+                      : 'border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] hover:border-slate-300 dark:hover:border-[#5f6368]'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                        settingsLayoutModeDraft === 'auto'
+                          ? 'bg-indigo-600 text-white dark:bg-[#8ab4f8] dark:text-[#131314]'
+                          : 'bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5]'
+                      }`}
+                    >
+                      <Wand2 className="w-4 h-4" />
+                    </div>
+                    <span
+                      className={`w-5 h-5 rounded-full flex items-center justify-center border shrink-0 ${
+                        settingsLayoutModeDraft === 'auto'
+                          ? 'bg-indigo-600 border-indigo-600 text-white dark:bg-[#8ab4f8] dark:border-[#8ab4f8] dark:text-[#131314]'
+                          : 'bg-white dark:bg-[#1e1f20] border-slate-300 dark:border-[#3c4043] text-transparent'
+                      }`}
+                    >
+                      <Check className="w-3 h-3" />
+                    </span>
+                  </div>
+                  <div className="space-y-1">
+                    <span className="block text-xs sm:text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
+                      تلقائي حسب وضع التنقل
+                    </span>
+                    <span className="block text-[11px] font-medium text-slate-500 dark:text-[#9aa0a6] leading-relaxed">
+                      يبدّل القائمة الجانبية في الوضع الكلاسيكي، ويعرض لوحة كروت الإعدادات في وضع كروت التنقل
+                    </span>
+                  </div>
+                </button>
+
+                {/* Option 2: Sidebar Swap */}
+                <button
+                  type="button"
+                  onClick={() => setSettingsLayoutModeDraft('sidebar_swap')}
+                  className={`relative text-start p-4 rounded-2xl border-2 transition-all cursor-pointer flex flex-col gap-3 ${
+                    settingsLayoutModeDraft === 'sidebar_swap'
+                      ? 'border-indigo-600 dark:border-[#8ab4f8] bg-indigo-50/40 dark:bg-[#8ab4f8]/10 shadow-sm'
+                      : 'border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] hover:border-slate-300 dark:hover:border-[#5f6368]'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                        settingsLayoutModeDraft === 'sidebar_swap'
+                          ? 'bg-indigo-600 text-white dark:bg-[#8ab4f8] dark:text-[#131314]'
+                          : 'bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5]'
+                      }`}
+                    >
+                      <PanelLeft className="w-4 h-4" />
+                    </div>
+                    <span
+                      className={`w-5 h-5 rounded-full flex items-center justify-center border shrink-0 ${
+                        settingsLayoutModeDraft === 'sidebar_swap'
+                          ? 'bg-indigo-600 border-indigo-600 text-white dark:bg-[#8ab4f8] dark:border-[#8ab4f8] dark:text-[#131314]'
+                          : 'bg-white dark:bg-[#1e1f20] border-slate-300 dark:border-[#3c4043] text-transparent'
+                      }`}
+                    >
+                      <Check className="w-3 h-3" />
+                    </span>
+                  </div>
+                  <div className="space-y-1">
+                    <span className="block text-xs sm:text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
+                      تبديل القائمة الجانبية (قائمة إعدادات جانبية)
+                    </span>
+                    <span className="block text-[11px] font-medium text-slate-500 dark:text-[#9aa0a6] leading-relaxed">
+                      تتحول القائمة الجانبية مؤقتاً لأقسام الإعدادات بدون تكدس أزرار علوية
+                    </span>
+                  </div>
+                </button>
+
+                {/* Option 3: Card Hub */}
+                <button
+                  type="button"
+                  onClick={() => setSettingsLayoutModeDraft('card_hub')}
+                  className={`relative text-start p-4 rounded-2xl border-2 transition-all cursor-pointer flex flex-col gap-3 ${
+                    settingsLayoutModeDraft === 'card_hub'
+                      ? 'border-indigo-600 dark:border-[#8ab4f8] bg-indigo-50/40 dark:bg-[#8ab4f8]/10 shadow-sm'
+                      : 'border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] hover:border-slate-300 dark:hover:border-[#5f6368]'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                        settingsLayoutModeDraft === 'card_hub'
+                          ? 'bg-indigo-600 text-white dark:bg-[#8ab4f8] dark:text-[#131314]'
+                          : 'bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5]'
+                      }`}
+                    >
+                      <LayoutGrid className="w-4 h-4" />
+                    </div>
+                    <span
+                      className={`w-5 h-5 rounded-full flex items-center justify-center border shrink-0 ${
+                        settingsLayoutModeDraft === 'card_hub'
+                          ? 'bg-indigo-600 border-indigo-600 text-white dark:bg-[#8ab4f8] dark:border-[#8ab4f8] dark:text-[#131314]'
+                          : 'bg-white dark:bg-[#1e1f20] border-slate-300 dark:border-[#3c4043] text-transparent'
+                      }`}
+                    >
+                      <Check className="w-3 h-3" />
+                    </span>
+                  </div>
+                  <div className="space-y-1">
+                    <span className="block text-xs sm:text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
+                      لوحة كروت الإعدادات (Card Hub)
+                    </span>
+                    <span className="block text-[11px] font-medium text-slate-500 dark:text-[#9aa0a6] leading-relaxed">
+                      شبكة كروت منظمة للإعدادات مع شريط تنقل علوي مختصر — متاحة حتى أثناء استخدام القائمة الجانبية
+                    </span>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            {/* 3. Accordion Mode Switch */}
             <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-[#28292c]/80 border border-slate-200/80 dark:border-[#3c4043] flex items-center justify-between gap-4">
               <div className="space-y-1">
                 <p className="text-xs sm:text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
-                  2. فتح مجموعة واحدة فقط في المرة داخل القائمة الجانبية (Accordion Mode)
+                  3. فتح مجموعة واحدة فقط في المرة داخل القائمة الجانبية (Accordion Mode)
                 </p>
                 <p className="text-[11px] font-semibold text-slate-500 dark:text-[#9aa0a6] leading-relaxed">
                   عند التفعيل (الافتراضي)، فتح أي مجموعة مثل المخازن أو متابعة الإنتاج أو الموارد البشرية يغلق تلقائياً المجموعات الأخرى لمنع طول القائمة. عند التعطيل يمكنك فتح أكثر من مجموعة معاً.
@@ -2577,8 +2825,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </button>
             </div>
 
-            {/* 3. Save Button */}
-            <div className="pt-2 flex flex-wrap items-center justify-end gap-3">
+            {/* 4. Reset Layout & Save Actions */}
+            <div className="pt-2 border-t border-slate-100 dark:border-[#3c4043] flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setResetLayoutModalOpen(true)}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-xs font-black transition cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>↺ إعادة إلى الشكل الأصلي</span>
+              </button>
+
               <button
                 type="submit"
                 disabled={savingNavPrefs}
@@ -2595,20 +2852,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       )}
 
       {/* TAB: Quick Search & Shortcuts Guide (دليل البحث السريع والاختصارات) */}
-      {activeTab === 'search_shortcuts' && (
+      {resolvedActiveTab === 'search_shortcuts' && (
         <div className="space-y-5">
           <div className="bg-gradient-to-l from-indigo-600 to-indigo-700 dark:from-indigo-700 dark:to-indigo-900 text-white rounded-3xl p-6 shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <div className="space-y-2 max-w-2xl">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-[11px] font-black">
                 <Search className="w-3.5 h-3.5" />
-                <span>البحث الشامل السريع (Command Palette)</span>
+                <span>البحث الشامل السريع ({quickSearchShortcut})</span>
               </div>
               <h3 className="text-lg sm:text-xl font-black">
                 دليل البحث السريع والاختصارات في النظام
               </h3>
               <p className="text-xs text-indigo-100 leading-relaxed">
                 تنقّل بين جميع صفحات المصنع وافتح أي موديل أو فاتورة أو موظف أو خامة في أقل من ثانية واحدة
-                باستخدام لوحة المفاتيح فقط — مع احترام كامل لصلاحيات كل مستخدم دون أي تسريب للبيانات.
+                باستخدام لوحة المفاتيح فقط (سواء كانت لغة الكيبورد عربية أو إنجليزية) — مع احترام كامل لصلاحيات كل مستخدم.
               </p>
             </div>
 
@@ -2616,9 +2873,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenGlobalSearch}
-                className="shrink-0 inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-white dark:bg-[#1e1f20] text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 font-black text-xs sm:text-sm shadow-md transition cursor-pointer"
+                className="shrink-0 inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-white dark:bg-[#1e1f20] text-indigo-700 dark:text-[#8ab4f8] hover:bg-indigo-50 dark:hover:bg-[#28292c] font-black text-xs sm:text-sm shadow-md transition cursor-pointer"
               >
                 <span>🚀 جرّب البحث السريع الآن</span>
+                <kbd className="font-mono text-[11px] px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-[#28292c] border border-indigo-200 dark:border-[#3c4043]" dir="ltr">
+                  {quickSearchShortcut}
+                </kbd>
               </button>
             )}
           </div>
@@ -2626,33 +2886,57 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {/* Keyboard Shortcuts Card */}
             <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200 dark:border-[#3c4043] p-5 shadow-xs space-y-4">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-                  <Keyboard className="w-5 h-5" />
+              <div className="flex items-center justify-between gap-2.5 flex-wrap">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-2xl bg-indigo-50 dark:bg-[#28292c] text-indigo-600 dark:text-[#8ab4f8] flex items-center justify-center">
+                    <Keyboard className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">اختصارات لوحة المفاتيح</h4>
+                    <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6]">تعمل من أي صفحة فوراً بالعربي والإنجليزي</p>
+                  </div>
                 </div>
-                <div>
-                  <h4 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3]">اختصارات لوحة المفاتيح</h4>
-                  <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6]">تعمل من أي صفحة داخل النظام فوراً</p>
-                </div>
+                <span className="px-2.5 py-1 rounded-full bg-indigo-50 dark:bg-[#28292c] border border-indigo-200/80 dark:border-[#3c4043] text-[10px] font-black text-indigo-700 dark:text-[#8ab4f8]">
+                  جهازك الحالي: {isMac ? 'macOS' : 'Windows / Linux'}
+                </span>
               </div>
 
               <div className="space-y-2.5 text-xs">
-                <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-[#28292c]/80 border border-slate-100 dark:border-[#3c4043]">
-                  <span className="font-bold text-slate-700 dark:text-[#e3e3e3]">فتح أو إغلاق نافذة البحث السريع (Mac)</span>
-                  <div className="flex items-center gap-1 font-mono" dir="ltr">
-                    <kbd className="px-2 py-1 rounded-lg bg-white dark:bg-[#1e1f20] border border-slate-300 dark:border-[#3c4043] font-black text-[11px] text-slate-800 dark:text-[#e3e3e3] shadow-2xs">Cmd</kbd>
-                    <span className="text-slate-400">+</span>
-                    <kbd className="px-2 py-1 rounded-lg bg-white dark:bg-[#1e1f20] border border-slate-300 dark:border-[#3c4043] font-black text-[11px] text-slate-800 dark:text-[#e3e3e3] shadow-2xs">K</kbd>
+                <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-indigo-50/60 dark:bg-[#28292c] border border-indigo-200/80 dark:border-[#8ab4f8]/40">
+                  <div className="min-w-0">
+                    <span className="block font-black text-slate-900 dark:text-[#e3e3e3]">
+                      الاختصار الرئيسي على جهازك (يدعم العربي «ن» والإنجليزي «K»)
+                    </span>
+                    <span className="block text-[10.5px] text-slate-500 dark:text-[#9aa0a6] mt-0.5">
+                      يعمل تلقائياً بدون تحويلك لشريط عنوان المتصفح
+                    </span>
                   </div>
+                  <kbd
+                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#1e1f20] border border-indigo-300 dark:border-[#8ab4f8]/50 font-mono font-black text-[11px] text-indigo-700 dark:text-[#8ab4f8] shadow-2xs shrink-0"
+                    dir="ltr"
+                  >
+                    {quickSearchShortcut}
+                  </kbd>
                 </div>
 
                 <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-[#28292c]/80 border border-slate-100 dark:border-[#3c4043]">
-                  <span className="font-bold text-slate-700 dark:text-[#e3e3e3]">فتح أو إغلاق نافذة البحث السريع (Windows / Linux)</span>
-                  <div className="flex items-center gap-1 font-mono" dir="ltr">
-                    <kbd className="px-2 py-1 rounded-lg bg-white dark:bg-[#1e1f20] border border-slate-300 dark:border-[#3c4043] font-black text-[11px] text-slate-800 dark:text-[#e3e3e3] shadow-2xs">Ctrl</kbd>
-                    <span className="text-slate-400">+</span>
-                    <kbd className="px-2 py-1 rounded-lg bg-white dark:bg-[#1e1f20] border border-slate-300 dark:border-[#3c4043] font-black text-[11px] text-slate-800 dark:text-[#e3e3e3] shadow-2xs">K</kbd>
-                  </div>
+                  <span className="font-bold text-slate-700 dark:text-[#e3e3e3]">اختصار بديل سريع من أي مكان</span>
+                  <kbd
+                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#1e1f20] border border-slate-300 dark:border-[#3c4043] font-mono font-black text-[11px] text-slate-800 dark:text-[#e3e3e3] shadow-2xs shrink-0"
+                    dir="ltr"
+                  >
+                    {quickSearchSecondaryShortcut}
+                  </kbd>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-[#28292c]/80 border border-slate-100 dark:border-[#3c4043]">
+                  <span className="font-bold text-slate-700 dark:text-[#e3e3e3]">فتح البحث السريع بضغطة واحدة (خارج حقول الكتابة)</span>
+                  <kbd
+                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#1e1f20] border border-slate-300 dark:border-[#3c4043] font-mono font-black text-[11px] text-slate-800 dark:text-[#e3e3e3] shadow-2xs shrink-0"
+                    dir="ltr"
+                  >
+                    /
+                  </kbd>
                 </div>
 
                 <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-[#28292c]/80 border border-slate-100 dark:border-[#3c4043]">
@@ -2726,6 +3010,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
       )}
+        </>
+      )}
+
+      {/* Confirm Reset Navigation Layout Modal */}
+      <ResetNavLayoutModal
+        isOpen={resetLayoutModalOpen}
+        isBusy={resettingLayout}
+        onCancel={() => setResetLayoutModalOpen(false)}
+        onConfirm={handleConfirmResetNavLayout}
+      />
 
       {/* Standalone Edit User Permissions & Password Modal */}
       {selectedUserForModal && (

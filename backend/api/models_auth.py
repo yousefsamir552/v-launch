@@ -125,10 +125,11 @@ ACCESSORY_CYCLE_COUNT_PERM_KEY = 'accessory_cycle_count'
 
 # القيم الافتراضية لتفضيلات الواجهة والتنقل المحفوظة على حساب كل مستخدم.
 DEFAULT_UI_PREFERENCES = {
-    'nav_mode': 'sidebar',        # 'sidebar' | 'cards'
-    'sidebar_collapsed': False,   # طي الشريط الجانبي لخط رفيع
-    'accordion_mode': True,       # الافتراضي: فتح مجموعة واحدة فقط في المرة
-    'cards_layout': None,         # None = الترتيب الافتراضي التلقائي للأقسام
+    'nav_mode': 'sidebar',            # 'sidebar' | 'cards'
+    'sidebar_collapsed': False,       # طي الشريط الجانبي لخط رفيع
+    'accordion_mode': True,           # الافتراضي: فتح مجموعة واحدة فقط في المرة
+    'cards_layout': None,             # None = الترتيب الافتراضي التلقائي للأقسام
+    'settings_layout_mode': 'auto',   # 'auto' | 'sidebar_swap' | 'card_hub'
 }
 
 
@@ -146,11 +147,15 @@ def normalize_ui_preferences(raw) -> dict:
     cards_layout = data.get('cards_layout')
     if not isinstance(cards_layout, dict):
         cards_layout = None
+    settings_layout_mode = data.get('settings_layout_mode')
+    if settings_layout_mode not in ('auto', 'sidebar_swap', 'card_hub'):
+        settings_layout_mode = DEFAULT_UI_PREFERENCES['settings_layout_mode']
     return {
         'nav_mode': nav_mode,
         'sidebar_collapsed': sidebar_collapsed,
         'accordion_mode': accordion_mode,
         'cards_layout': cards_layout,
+        'settings_layout_mode': settings_layout_mode,
     }
 
 # صلاحيات قراءة/تعديل المرتب الشهري — مطابقة لواجهة canAccessHRSection('payroll')

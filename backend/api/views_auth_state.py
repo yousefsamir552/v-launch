@@ -340,6 +340,32 @@ class AuthViewSet(viewsets.ViewSet):
                     })
                 updated_prefs['cards_layout'] = new_layout
 
+            if 'settings_layout_mode' in incoming_prefs:
+                new_settings_mode = incoming_prefs.get('settings_layout_mode')
+                if new_settings_mode not in ('auto', 'sidebar_swap', 'card_hub'):
+                    return Response(
+                        {
+                            'detail': (
+                                'نمط عرض الإعدادات غير صالح '
+                                '(القيم المسموحة: auto أو sidebar_swap أو card_hub)'
+                            )
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                settings_mode_labels = {
+                    'auto': 'تلقائي حسب وضع التنقل',
+                    'sidebar_swap': 'تبديل القائمة الجانبية',
+                    'card_hub': 'لوحة كروت الإعدادات',
+                }
+                if new_settings_mode != current_prefs['settings_layout_mode']:
+                    changes.append({
+                        'field': 'settings_layout_mode',
+                        'label': 'نمط عرض الإعدادات',
+                        'old': settings_mode_labels.get(current_prefs['settings_layout_mode'], 'تلقائي'),
+                        'new': settings_mode_labels.get(new_settings_mode, new_settings_mode),
+                    })
+                updated_prefs['settings_layout_mode'] = new_settings_mode
+
             profile.ui_preferences = normalize_ui_preferences(updated_prefs)
 
         new_password = data.get('new_password')

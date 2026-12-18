@@ -414,6 +414,7 @@ export const api = {
       sidebar_collapsed?: boolean;
       accordion_mode?: boolean;
       cards_layout?: any;
+      settings_layout_mode?: 'auto' | 'sidebar_swap' | 'card_hub';
     };
   }) => {
     const res = await request<{ user: any; token?: string }>('/auth/update_profile/', {

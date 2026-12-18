@@ -235,3 +235,39 @@ class NavigationPreferencesAndPermissionTests(TestCase):
         self.assertEqual(res.status_code, 201)
         self.assertTrue(res.data['permissions']['customize_navigation'])
         self.assertIn('customize_navigation', res.data['delegatable_permissions'])
+
+    def test_settings_layout_mode_persistence_for_regular_user_and_sudo(self):
+        # Regular user can persist settings_layout_mode across /api/auth/me/
+        basic_client = self._client_for(self.basic_user.auth_token)
+        res = basic_client.post(
+            '/api/auth/update_profile/',
+            {'ui_preferences': {'settings_layout_mode': 'card_hub'}},
+            format='json',
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data['user']['ui_preferences']['settings_layout_mode'], 'card_hub')
+
+        me_res = basic_client.get('/api/auth/me/')
+        self.assertEqual(me_res.status_code, 200)
+        self.assertEqual(me_res.data['user']['ui_preferences']['settings_layout_mode'], 'card_hub')
+
+        # Sudo can update settings_layout_mode to sidebar_swap and auto
+        sudo_client = self._client_for(self.sudo_user.auth_token)
+        res_sudo = sudo_client.post(
+            '/api/auth/update_profile/',
+            {'ui_preferences': {'settings_layout_mode': 'sidebar_swap'}},
+            format='json',
+        )
+        self.assertEqual(res_sudo.status_code, 200)
+        self.assertEqual(
+            res_sudo.data['user']['ui_preferences']['settings_layout_mode'],
+            'sidebar_swap',
+        )
+
+        # Invalid settings_layout_mode returns 400
+        res_bad = sudo_client.post(
+            '/api/auth/update_profile/',
+            {'ui_preferences': {'settings_layout_mode': 'tabs_wall'}},
+            format='json',
+        )
+        self.assertEqual(res_bad.status_code, 400)

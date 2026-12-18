@@ -74,6 +74,7 @@ import {
   SnoozeHours,
   SNOOZED_NOTIFICATIONS_STORAGE_KEY,
   UIPreferences,
+  SettingsLayoutMode,
   DEFAULT_UI_PREFERENCES,
   DelegatedTaskItem,
   ModelStageHoldSummary
@@ -338,6 +339,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [removeFlashMessage]
   );
 
+  const isValidSettingsLayoutMode = (value: unknown): value is SettingsLayoutMode =>
+    value === 'auto' || value === 'sidebar_swap' || value === 'card_hub';
+
   const setCurrentUser = useCallback((user: User | null) => {
     setCurrentUserState(user);
     try {
@@ -351,6 +355,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           localStorage.setItem(
             'factory_erp_sidebar_collapsed',
             String(user.ui_preferences.sidebar_collapsed)
+          );
+        }
+        if (isValidSettingsLayoutMode(user.ui_preferences?.settings_layout_mode)) {
+          localStorage.setItem(
+            `factory_erp_settings_layout_mode_${user.id}`,
+            user.ui_preferences.settings_layout_mode
+          );
+          localStorage.setItem(
+            'factory_erp_settings_layout_mode',
+            user.ui_preferences.settings_layout_mode
           );
         }
       } else {
@@ -382,21 +396,56 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   });
 
+  const [settingsLayoutModeLocal, setSettingsLayoutModeLocal] = useState<SettingsLayoutMode>(() => {
+    try {
+      const storedUser = localStorage.getItem('factory_erp_current_user');
+      if (storedUser) {
+        const parsed = JSON.parse(storedUser);
+        if (isValidSettingsLayoutMode(parsed?.ui_preferences?.settings_layout_mode)) {
+          return parsed.ui_preferences.settings_layout_mode;
+        }
+        const perUser = localStorage.getItem(`factory_erp_settings_layout_mode_${parsed?.id}`);
+        if (isValidSettingsLayoutMode(perUser)) return perUser;
+      }
+      const generic = localStorage.getItem('factory_erp_settings_layout_mode');
+      if (isValidSettingsLayoutMode(generic)) return generic;
+      return DEFAULT_UI_PREFERENCES.settings_layout_mode;
+    } catch {
+      return DEFAULT_UI_PREFERENCES.settings_layout_mode;
+    }
+  });
+
   useEffect(() => {
     if (!currentUser) return;
     if (typeof currentUser.ui_preferences?.sidebar_collapsed === 'boolean') {
       setSidebarCollapsedLocal(currentUser.ui_preferences.sidebar_collapsed);
-      return;
-    }
-    try {
-      const perUser = localStorage.getItem(`factory_erp_sidebar_collapsed_${currentUser.id}`);
-      if (perUser === 'true' || perUser === 'false') {
-        setSidebarCollapsedLocal(perUser === 'true');
+    } else {
+      try {
+        const perUser = localStorage.getItem(`factory_erp_sidebar_collapsed_${currentUser.id}`);
+        if (perUser === 'true' || perUser === 'false') {
+          setSidebarCollapsedLocal(perUser === 'true');
+        }
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
     }
-  }, [currentUser?.id, currentUser?.ui_preferences?.sidebar_collapsed]);
+    if (isValidSettingsLayoutMode(currentUser.ui_preferences?.settings_layout_mode)) {
+      setSettingsLayoutModeLocal(currentUser.ui_preferences.settings_layout_mode);
+    } else {
+      try {
+        const perUser = localStorage.getItem(`factory_erp_settings_layout_mode_${currentUser.id}`);
+        if (isValidSettingsLayoutMode(perUser)) {
+          setSettingsLayoutModeLocal(perUser);
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }, [
+    currentUser?.id,
+    currentUser?.ui_preferences?.sidebar_collapsed,
+    currentUser?.ui_preferences?.settings_layout_mode
+  ]);
 
   const uiPreferences = useMemo<UIPreferences>(() => {
     const raw = currentUser?.ui_preferences;
@@ -411,9 +460,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ? raw.accordion_mode
           : DEFAULT_UI_PREFERENCES.accordion_mode,
       cards_layout:
-        raw?.cards_layout && typeof raw.cards_layout === 'object' ? raw.cards_layout : null
+        raw?.cards_layout && typeof raw.cards_layout === 'object' ? raw.cards_layout : null,
+      settings_layout_mode: isValidSettingsLayoutMode(raw?.settings_layout_mode)
+        ? raw.settings_layout_mode
+        : settingsLayoutModeLocal
     };
-  }, [currentUser?.ui_preferences, sidebarCollapsedLocal]);
+  }, [currentUser?.ui_preferences, sidebarCollapsedLocal, settingsLayoutModeLocal]);
 
   const setSidebarCollapsed = useCallback(
     (collapsed: boolean) => {
@@ -457,14 +509,44 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!currentUser) {
         return { success: false, message: 'يرجى تسجيل الدخول أولاً' };
       }
+      if (isValidSettingsLayoutMode(patch.settings_layout_mode)) {
+        setSettingsLayoutModeLocal(patch.settings_layout_mode);
+        try {
+          localStorage.setItem('factory_erp_settings_layout_mode', patch.settings_layout_mode);
+          localStorage.setItem(
+            `factory_erp_settings_layout_mode_${currentUser.id}`,
+            patch.settings_layout_mode
+          );
+        } catch {
+          // ignore
+        }
+      }
       try {
         const res = await api.updateMyProfile({ ui_preferences: patch });
         if (res?.user) {
-          setCurrentUser(res.user);
-          if (typeof res.user.ui_preferences?.sidebar_collapsed === 'boolean') {
-            setSidebarCollapsedLocal(res.user.ui_preferences.sidebar_collapsed);
+          const mergedPrefs: Partial<UIPreferences> = {
+            ...uiPreferences,
+            ...patch,
+            ...(res.user.ui_preferences || {})
+          };
+          if (
+            isValidSettingsLayoutMode(patch.settings_layout_mode) &&
+            !isValidSettingsLayoutMode(res.user.ui_preferences?.settings_layout_mode)
+          ) {
+            mergedPrefs.settings_layout_mode = patch.settings_layout_mode;
           }
-          return { success: true, user: res.user };
+          const hydratedUser: User = {
+            ...res.user,
+            ui_preferences: mergedPrefs
+          };
+          setCurrentUser(hydratedUser);
+          if (typeof hydratedUser.ui_preferences?.sidebar_collapsed === 'boolean') {
+            setSidebarCollapsedLocal(hydratedUser.ui_preferences.sidebar_collapsed);
+          }
+          if (isValidSettingsLayoutMode(hydratedUser.ui_preferences?.settings_layout_mode)) {
+            setSettingsLayoutModeLocal(hydratedUser.ui_preferences.settings_layout_mode);
+          }
+          return { success: true, user: hydratedUser };
         }
         return { success: false, message: 'لم يتم استلام بيانات الحساب المحدثة' };
       } catch (err: any) {
@@ -474,7 +556,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
       }
     },
-    [currentUser, setCurrentUser]
+    [currentUser, uiPreferences, setCurrentUser]
   );
 
   const lastStateObjRef = useRef<any>(null);

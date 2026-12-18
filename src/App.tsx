@@ -51,6 +51,12 @@ import { NotificationSoundSettingsModal } from './components/NotificationSoundSe
 import { ScrollToTopButton } from './components/ScrollToTopButton';
 import { AppUpdateBanner } from './components/AppUpdateBanner';
 import { Factory, Loader2 } from 'lucide-react';
+import {
+  isValidSettingsTabId,
+  resolveEffectiveSettingsMode,
+  SettingsTabId
+} from './utils/settingsCatalog';
+import { matchQuickSearchShortcut } from './utils/keyboardShortcuts';
 
 const PENDING_DEEP_LINK_KEY = 'joneer_pending_deep_link';
 
@@ -157,6 +163,33 @@ export const App: React.FC = () => {
   const [currentTab, setCurrentTab] = useState<string>(() =>
     uiPreferences.nav_mode === 'cards' ? 'nav_cards' : 'dashboard'
   );
+  const [previousFactoryView, setPreviousFactoryView] = useState<string>(() =>
+    uiPreferences.nav_mode === 'cards' ? 'nav_cards' : 'dashboard'
+  );
+  const [activeSettingsTab, setActiveSettingsTab] = useState<SettingsTabId>(() => {
+    try {
+      const qs = new URLSearchParams(window.location.search);
+      const requestedTab = qs.get('settings_tab');
+      if (isValidSettingsTabId(requestedTab)) {
+        return requestedTab;
+      }
+    } catch {
+      // ignore
+    }
+    return 'users';
+  });
+  const [settingsHubView, setSettingsHubView] = useState<'hub' | 'section'>(() => {
+    try {
+      const qs = new URLSearchParams(window.location.search);
+      const requestedTab = qs.get('settings_tab');
+      if (isValidSettingsTabId(requestedTab)) {
+        return 'section';
+      }
+    } catch {
+      // ignore
+    }
+    return 'hub';
+  });
   const [selectedModelId, setSelectedModelId] = useState<string>('');
   const [modelOpenNonce, setModelOpenNonce] = useState<number>(0);
   const [tasksSubTab, setTasksSubTab] = useState<'delegated' | 'automated' | 'personal' | undefined>(
@@ -165,17 +198,55 @@ export const App: React.FC = () => {
   const [tasksSubTabNonce, setTasksSubTabNonce] = useState<number>(0);
   const [globalSearchOpen, setGlobalSearchOpen] = useState<boolean>(false);
 
-  // اختصار لوحة المفاتيح الشامل Cmd+K (Mac) / Ctrl+K (Windows) لفتح البحث السريع من أي صفحة
+  const effectiveSettingsMode = resolveEffectiveSettingsMode(
+    uiPreferences.nav_mode,
+    uiPreferences.settings_layout_mode
+  );
+
+  // Track last non-settings factory view so "← رجوع لأقسام المصنع" returns immediately to it
+  useEffect(() => {
+    if (currentTab !== 'settings' && currentTab !== 'logs') {
+      setPreviousFactoryView(currentTab);
+    }
+  }, [currentTab]);
+
+  // Listen globally for deep-link custom events into any specific Settings sub-tab
+  useEffect(() => {
+    if (!currentUser) return;
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent)?.detail;
+      if (isValidSettingsTabId(detail?.tab)) {
+        setActiveSettingsTab(detail.tab);
+        setSettingsHubView('section');
+        if (currentTabRef.current !== 'settings' && canAccessTabRef.current('settings')) {
+          setCurrentTab('settings');
+          pushNavHistory('settings', '');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      }
+    };
+    window.addEventListener('joneer:open-settings-tab', handler as EventListener);
+    return () => {
+      window.removeEventListener('joneer:open-settings-tab', handler as EventListener);
+    };
+  }, [currentUser]);
+
+  // اختصار لوحة المفاتيح الشامل (capture phase) لدعم Windows/Arabic (KeyK / 'ن') و Ctrl+/ و /
   useEffect(() => {
     if (!currentUser) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
+      const trigger = matchQuickSearchShortcut(e);
+      if (!trigger) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (trigger === 'toggle') {
         setGlobalSearchOpen((prev) => !prev);
+      } else {
+        setGlobalSearchOpen(true);
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
   }, [currentUser]);
 
   const isSudo =
@@ -418,6 +489,7 @@ export const App: React.FC = () => {
         const chatParam = parsed.searchParams.get('chat');
         const tabParam = parsed.searchParams.get('tab');
         const subParam = parsed.searchParams.get('sub');
+        const settingsTabParam = parsed.searchParams.get('settings_tab');
         if (chatParam) {
           const convId = Number(chatParam);
           openChatModal(Number.isFinite(convId) && convId > 0 ? convId : undefined);
@@ -430,6 +502,14 @@ export const App: React.FC = () => {
           ) {
             setTasksSubTab(subParam);
             setTasksSubTabNonce((n) => n + 1);
+          }
+          if (tabParam === 'settings') {
+            if (isValidSettingsTabId(settingsTabParam)) {
+              setActiveSettingsTab(settingsTabParam);
+              setSettingsHubView('section');
+            } else {
+              setSettingsHubView('hub');
+            }
           }
           setCurrentTab(tabParam);
           pushNavHistory(tabParam, '');
@@ -559,6 +639,13 @@ export const App: React.FC = () => {
       );
       return;
     }
+    if (tab === 'settings') {
+      if (effectiveSettingsMode === 'card_hub') {
+        setSettingsHubView('hub');
+      } else {
+        setSettingsHubView('section');
+      }
+    }
     const nextModelId = modelId !== undefined ? modelId : '';
     pushNavHistory(tab, nextModelId);
     if (modelId !== undefined) {
@@ -569,6 +656,47 @@ export const App: React.FC = () => {
     }
     setCurrentTab(tab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenSettingsRoot = () => {
+    if (!canAccessTab('settings')) {
+      addFlashMessage('عفواً، ليس لديك صلاحية للوصول لهذا القسم', 'warning');
+      return;
+    }
+    if (effectiveSettingsMode === 'card_hub') {
+      setSettingsHubView('hub');
+    } else {
+      setSettingsHubView('section');
+    }
+    if (currentTab !== 'settings') {
+      pushNavHistory('settings', '');
+      setSelectedModelId('');
+      setCurrentTab('settings');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSelectSettingsTab = (tabId: SettingsTabId) => {
+    setActiveSettingsTab(tabId);
+    setSettingsHubView('section');
+    if (currentTab !== 'settings') {
+      pushNavHistory('settings', '');
+      setSelectedModelId('');
+      setCurrentTab('settings');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleExitSettings = () => {
+    const fallback = uiPreferences.nav_mode === 'cards' ? 'nav_cards' : 'dashboard';
+    const target =
+      previousFactoryView &&
+      previousFactoryView !== 'settings' &&
+      previousFactoryView !== 'logs' &&
+      canAccessTab(previousFactoryView)
+        ? previousFactoryView
+        : fallback;
+    handleNavigate(target);
   };
 
   const handleNavigateToStage = (tab: string, subTab?: string, modelId?: string) => {
@@ -651,7 +779,11 @@ export const App: React.FC = () => {
     siteLogo.startsWith('data:image/') ||
     siteLogo.startsWith('/');
 
-  const isSlimRail = uiPreferences.nav_mode === 'cards' || uiPreferences.sidebar_collapsed;
+  const isSettingsSidebarSwap =
+    currentTab === 'settings' && effectiveSettingsMode === 'sidebar_swap';
+  const isSlimRail =
+    !isSettingsSidebarSwap &&
+    (uiPreferences.nav_mode === 'cards' || uiPreferences.sidebar_collapsed);
 
   return (
     <div
@@ -665,6 +797,11 @@ export const App: React.FC = () => {
         onOpenModel={handleOpenModelFromChat}
         onOpenGlobalSearch={() => setGlobalSearchOpen(true)}
         onLogout={handleLogout}
+        isSettingsSidebarSwap={isSettingsSidebarSwap}
+        activeSettingsTab={activeSettingsTab}
+        onSelectSettingsTab={handleSelectSettingsTab}
+        onExitSettings={handleExitSettings}
+        onOpenSettingsRoot={handleOpenSettingsRoot}
       />
 
       <AppUpdateBanner />
@@ -888,7 +1025,7 @@ export const App: React.FC = () => {
         {/* Settings & Audit Logs */}
         {currentTab === 'settings' && (
           <SettingsView
-            onOpenLogs={() => handleNavigate('logs')}
+            onOpenLogs={() => handleSelectSettingsTab('logs')}
             onOpenNavCards={() => handleNavigate('nav_cards')}
             onOpenGlobalSearch={() => setGlobalSearchOpen(true)}
             onOpenModelCutting={
@@ -896,6 +1033,12 @@ export const App: React.FC = () => {
                 ? (modelId) => handleNavigate('cutting_details', modelId)
                 : undefined
             }
+            effectiveMode={effectiveSettingsMode}
+            activeTab={activeSettingsTab}
+            onSelectTab={handleSelectSettingsTab}
+            hubView={settingsHubView}
+            onChangeHubView={setSettingsHubView}
+            onExitSettings={handleExitSettings}
           />
         )}
 

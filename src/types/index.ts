@@ -220,6 +220,8 @@ export interface RolePermissions {
 
 export type NavigationMode = 'sidebar' | 'cards';
 
+export type SettingsLayoutMode = 'auto' | 'sidebar_swap' | 'card_hub';
+
 export type CardsLayoutItem =
   | { kind: 'card'; id: string; tabId: string }
   | { kind: 'spacer'; id: string }
@@ -241,13 +243,15 @@ export interface UIPreferences {
   sidebar_collapsed: boolean;
   accordion_mode: boolean;
   cards_layout: CardsLayoutConfig | null;
+  settings_layout_mode: SettingsLayoutMode;
 }
 
 export const DEFAULT_UI_PREFERENCES: UIPreferences = {
   nav_mode: 'sidebar',
   sidebar_collapsed: false,
   accordion_mode: true,
-  cards_layout: null
+  cards_layout: null,
+  settings_layout_mode: 'auto'
 };
 
 /**

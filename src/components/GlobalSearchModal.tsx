@@ -22,6 +22,10 @@ import { getAuthorizedNavSections } from '../utils/navCatalog';
 import { toLatinDigits } from '../utils/latinDigits';
 import { useModalBackHandler } from '../utils/mobileBackNav';
 import { ThumbImage } from './ZoomableImage';
+import {
+  getQuickSearchSecondaryShortcutLabel,
+  getQuickSearchShortcutLabel
+} from '../utils/keyboardShortcuts';
 
 interface GlobalSearchModalProps {
   isOpen: boolean;
@@ -431,7 +435,8 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     grouped[gIdx].entries.push({ item, index });
   });
 
-  const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform || '');
+  const quickSearchShortcut = getQuickSearchShortcutLabel();
+  const quickSearchSecondary = getQuickSearchSecondaryShortcutLabel();
 
   return (
     <div
@@ -487,8 +492,11 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                 <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
                 البحث السريع يحترم صلاحياتك بالكامل — اكتب كود موديل، رقم فاتورة، كود بصمة، أو اسم قسم
               </span>
-              <span className="hidden sm:inline-block font-mono text-[10px] font-black bg-white dark:bg-[#1e1f20] px-2 py-0.5 rounded-md border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 shrink-0">
-                {isMac ? '⌘K' : 'Ctrl+K'}
+              <span
+                className="hidden sm:inline-block font-mono text-[10px] font-black bg-white dark:bg-[#1e1f20] px-2 py-0.5 rounded-md border border-indigo-200 dark:border-[#3c4043] text-indigo-700 dark:text-[#8ab4f8] shrink-0"
+                dir="ltr"
+              >
+                {quickSearchShortcut}
               </span>
             </div>
           )}
@@ -612,7 +620,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
             <span className="font-semibold">Esc للإغلاق</span>
           </div>
           <span className="text-[10px] font-bold text-slate-400 dark:text-[#9aa0a6]">
-            البحث الشامل السريع ({isMac ? 'Cmd+K' : 'Ctrl+K'})
+            البحث الشامل السريع ({quickSearchShortcut} • {quickSearchSecondary} • /)
           </span>
         </div>
       </div>

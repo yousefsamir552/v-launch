@@ -24,12 +24,15 @@ import { CardsLayoutConfig, CardsLayoutGroup, CardsLayoutItem } from '../types';
 import {
   buildDefaultCardsLayout,
   getAuthorizedNavSections,
+  getCanonicalNavGroupMeta,
   NavSectionDef,
   reconcileCardsLayout
 } from '../utils/navCatalog';
 import { computeAccessoryShortages } from '../utils/accessoryShortages';
 import { AppIcon } from './AppIcon';
 import { navTabToIconKey } from '../utils/customIconCatalog';
+import { ResetNavLayoutModal } from './ResetNavLayoutModal';
+import { toLatinDigits } from '../utils/latinDigits';
 
 interface NavigationCardsViewProps {
   onNavigate: (tab: string) => void;
@@ -142,6 +145,8 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
   const [draftLayout, setDraftLayout] = useState<CardsLayoutConfig>(resolvedLayout);
   const [resetToNullPending, setResetToNullPending] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [resettingLayout, setResettingLayout] = useState(false);
 
   // Add group inline form state
   const [newGroupName, setNewGroupName] = useState('');
@@ -400,11 +405,28 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
   };
 
   const handleResetDefault = () => {
-    const def = buildDefaultCardsLayout(authorizedSections);
-    setDraftLayout(def);
-    setResetToNullPending(true);
-    setSelectedGroupForInsert(def.groups[0]?.id || '');
-    addFlashMessage('تمت استعادة الترتيب الافتراضي — اضغط «حفظ الترتيب» لتثبيته', 'info');
+    setResetModalOpen(true);
+  };
+
+  const handleConfirmResetLayout = async () => {
+    if (resettingLayout || !canEditLayout) return;
+    setResettingLayout(true);
+    try {
+      const def = buildDefaultCardsLayout(authorizedSections);
+      setDraftLayout(def);
+      setResetToNullPending(false);
+      setSelectedGroupForInsert(def.groups[0]?.id || '');
+      const result = await updateUiPreferences({ cards_layout: null });
+      if (result.success) {
+        setResetModalOpen(false);
+        setIsEditing(false);
+        addFlashMessage('تمت إعادة ترتيب ومجموعات كروت التنقل إلى الشكل الأصلي بنجاح', 'success');
+      } else {
+        addFlashMessage(result.message || 'تعذر إعادة التخطيط إلى الشكل الأصلي', 'danger');
+      }
+    } finally {
+      setResettingLayout(false);
+    }
   };
 
   const handleSaveLayout = async () => {
@@ -415,10 +437,10 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
       const payloadLayout: CardsLayoutConfig | null = resetToNullPending
         ? null
         : {
-            version: 1,
+            version: 2,
             groups: draftLayout.groups.map((g, idx) => ({
               id: g.id,
-              title: g.title.trim() || `مجموعة ${idx + 1}`,
+              title: g.title.trim() || `مجموعة ${toLatinDigits(idx + 1)}`,
               items: g.items
             }))
           };
@@ -540,28 +562,28 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                 أقسام {siteName}
               </h1>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-[#c4c7c5] mt-0.5">
-                مرحباً <strong className="text-slate-800 dark:text-[#e3e3e3]">{currentUser?.real_name || currentUser?.username}</strong> — اختر القسم المطلوب للدخول المباشر ({authorizedSections.length} قسم متاح لك)
+                مرحباً <strong className="text-slate-800 dark:text-[#e3e3e3]">{currentUser?.real_name || currentUser?.username}</strong> — اختر القسم المطلوب للدخول المباشر ({toLatinDigits(authorizedSections.length)} قسم متاح لك)
               </p>
             </div>
           </div>
 
-          {/* Left side (أعلى يسار الصفحة): Search + Edit Layout Pencil Button */}
-          <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap shrink-0">
+          {/* Left side (أعلى يسار الصفحة): Search + Reset + Edit Layout Button */}
+          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap shrink-0">
             {!isEditing && (
               <div className="relative flex-1 sm:w-56">
-                <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-4 h-4 text-slate-400 dark:text-[#9aa0a6] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="ابحث عن قسم..."
-                  className="w-full ps-9 pe-8 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] focus:bg-white dark:focus:bg-[#28292c] text-xs font-semibold text-slate-800 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#8e918f] focus:outline-hidden focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
+                  onChange={(e) => setSearchQuery(toLatinDigits(e.target.value))}
+                  placeholder="ابحث عن قسم أو مجموعة..."
+                  className="w-full ps-9 pe-8 py-2 rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] focus:bg-white dark:focus:bg-[#28292c] text-xs font-semibold text-slate-800 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#9aa0a6] focus:outline-hidden focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 dark:focus:border-[#8ab4f8] transition"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
-                    className="absolute end-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-[#e3e3e3] cursor-pointer"
+                    className="absolute end-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:text-[#9aa0a6] dark:hover:text-[#e3e3e3] cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -570,15 +592,26 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
             )}
 
             {canEditLayout && !isEditing && (
-              <button
-                type="button"
-                onClick={startEditing}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-sm transition cursor-pointer"
-                title="تعديل ترتيب الكروت والمجموعات والفراغات والفواصل"
-              >
-                <Pencil className="w-3.5 h-3.5" />
-                <span>تعديل التخطيط</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={handleResetDefault}
+                  className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-xs font-bold transition cursor-pointer shrink-0"
+                  title="إعادة ترتيب ومجموعات كروت التنقل إلى التوزيع الافتراضي الأصلي للمصنع"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>↺ إعادة إلى الشكل الأصلي</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={startEditing}
+                  className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-sm transition cursor-pointer shrink-0"
+                  title="تعديل ترتيب الكروت والمجموعات والفراغات والفواصل"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>تعديل التخطيط</span>
+                </button>
+              </>
             )}
 
             {isEditing && (
@@ -603,7 +636,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                   className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-xs font-bold transition cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>إعادة الترتيب الافتراضي</span>
+                  <span>↺ إعادة إلى الشكل الأصلي</span>
                 </button>
                 <button
                   type="button"
@@ -740,6 +773,8 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
               dragOverTarget?.groupId === group.id &&
               !dragOverTarget?.itemId;
             const groupCardCount = group.items.filter((it) => it.kind === 'card').length;
+            const groupMeta = getCanonicalNavGroupMeta(group.id, group.title);
+            const GroupIcon = groupMeta.icon;
 
             return (
               <section
@@ -748,22 +783,26 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                 onDrop={(e) => onItemDrop(e, group.id)}
                 className={`rounded-2xl transition-all ${
                   isEditing
-                    ? `bg-white/90 dark:bg-[#1e1f20]/90 border-2 p-4 sm:p-5 ${
+                    ? `bg-white/95 dark:bg-[#1e1f20] border-2 p-4 sm:p-5 ${
                         isGroupDropHighlight
-                          ? 'border-indigo-500 bg-indigo-50/40 dark:bg-indigo-950/30 ring-4 ring-indigo-200/60 dark:ring-indigo-900/60'
+                          ? 'border-indigo-500 dark:border-[#8ab4f8] bg-indigo-50/40 dark:bg-[#8ab4f8]/10 ring-4 ring-indigo-200/60 dark:ring-[#8ab4f8]/20'
                           : 'border-dashed border-slate-300 dark:border-[#3c4043]'
                       }`
-                    : 'space-y-3'
+                    : 'bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] shadow-xs p-4 sm:p-5 space-y-4'
                 }`}
               >
                 {/* Group Header */}
                 <div
-                  className={`flex flex-wrap items-center justify-between gap-2 ${
-                    isEditing ? 'pb-3 mb-3 border-b border-slate-200/80 dark:border-[#3c4043]' : 'px-1'
+                  className={`flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-[#3c4043] ${
+                    isEditing ? 'mb-3' : ''
                   }`}
                 >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="w-1.5 h-5 rounded-full bg-indigo-600 shrink-0" />
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className={`w-8 h-8 rounded-xl ${groupMeta.iconBg} border border-slate-200/60 dark:border-[#3c4043] flex items-center justify-center shrink-0`}
+                    >
+                      <GroupIcon className={`w-4 h-4 ${groupMeta.iconColor}`} />
+                    </div>
                     {isEditing && editingGroupTitleId === group.id ? (
                       <div className="flex items-center gap-1.5">
                         <input
@@ -786,12 +825,12 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                         </button>
                       </div>
                     ) : (
-                      <h2 className="text-sm sm:text-base font-black text-slate-800 dark:text-[#e3e3e3] truncate">
+                      <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-[#e3e3e3] truncate">
                         {group.title}
                       </h2>
                     )}
-                    <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6] text-[10px] font-bold">
-                      {groupCardCount}
+                    <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#28292c] border border-slate-200/80 dark:border-[#3c4043] text-slate-600 dark:text-[#9aa0a6] text-[10px] font-mono font-bold tabular-nums">
+                      {toLatinDigits(groupCardCount)}
                     </span>
                   </div>
 
@@ -1035,20 +1074,20 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                             key={item.id}
                             type="button"
                             onClick={() => onNavigate(sec.id)}
-                            className={`group relative flex flex-col items-start justify-between text-start p-4 sm:p-5 min-h-[138px] rounded-2xl bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] shadow-sm hover:shadow-md hover:-translate-y-0.5 ${sec.borderHover} transition-all duration-150 cursor-pointer`}
+                            className={`group relative flex flex-col items-start justify-between text-start p-4 sm:p-5 min-h-[136px] rounded-2xl bg-slate-50/70 dark:bg-[#28292c] hover:bg-white dark:hover:bg-[#323438] border border-slate-200/80 dark:border-[#3c4043] shadow-2xs hover:shadow-md hover:-translate-y-0.5 ${sec.borderHover} transition-all duration-150 cursor-pointer`}
                           >
                             {alerts > 0 && (
                               <span
-                                className="absolute top-3 end-3 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800 text-[10px] font-mono font-black"
-                                title={`يوجد ${alerts} تنبيه`}
+                                className="absolute top-3 end-3 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800 text-[10px] font-mono tabular-nums font-black"
+                                title={`يوجد ${toLatinDigits(alerts)} تنبيه`}
                               >
                                 <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                                {alerts}
+                                {toLatinDigits(alerts)}
                               </span>
                             )}
 
                             <div
-                              className={`w-11 h-11 rounded-2xl ${sec.iconBg} dark:bg-[#28292c] flex items-center justify-center shadow-2xs group-hover:scale-105 transition-transform`}
+                              className={`w-11 h-11 rounded-2xl ${sec.iconBg} dark:bg-[#1e1f20] border border-slate-200/60 dark:border-[#3c4043] flex items-center justify-center shadow-2xs group-hover:scale-105 transition-transform`}
                             >
                               <AppIcon
                                 iconKey={navTabToIconKey(sec.id)}
@@ -1058,7 +1097,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
                             </div>
 
                             <div className="mt-3.5 space-y-1 w-full">
-                              <h3 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3] leading-snug group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                              <h3 className="text-sm font-black text-slate-900 dark:text-[#e3e3e3] leading-snug group-hover:text-indigo-600 dark:group-hover:text-[#8ab4f8] transition-colors">
                                 {sec.label}
                               </h3>
                               <p className="text-[11px] font-medium text-slate-600 dark:text-[#9aa0a6] leading-relaxed line-clamp-2">
@@ -1160,6 +1199,14 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
           })}
         </div>
       )}
+
+      {/* Confirm Reset to Factory Default Modal */}
+      <ResetNavLayoutModal
+        isOpen={resetModalOpen}
+        isBusy={resettingLayout}
+        onCancel={() => setResetModalOpen(false)}
+        onConfirm={handleConfirmResetLayout}
+      />
     </div>
   );
 };

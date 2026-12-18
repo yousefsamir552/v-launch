@@ -45,7 +45,8 @@ import {
   ListTodo,
   TrendingUp,
   Moon,
-  Sun
+  Sun,
+  ArrowRight
 } from 'lucide-react';
 import { InternalMessagingModal } from './InternalMessagingModal';
 import { MyProfileModal } from './MyProfileModal';
@@ -61,6 +62,11 @@ import { getThemeLogoUrl } from '../utils/brandingCache';
 import { toLatinDigits } from '../utils/latinDigits';
 import { AppIcon } from './AppIcon';
 import { navTabToIconKey } from '../utils/customIconCatalog';
+import {
+  getAuthorizedSettingsGroups,
+  SettingsTabId
+} from '../utils/settingsCatalog';
+import { getQuickSearchShortcutLabel } from '../utils/keyboardShortcuts';
 
 interface NavbarProps {
   currentTab: string;
@@ -68,6 +74,11 @@ interface NavbarProps {
   onOpenModel?: (modelId: string) => boolean;
   onOpenGlobalSearch?: () => void;
   onLogout: () => void;
+  isSettingsSidebarSwap?: boolean;
+  activeSettingsTab?: SettingsTabId;
+  onSelectSettingsTab?: (tabId: SettingsTabId) => void;
+  onExitSettings?: () => void;
+  onOpenSettingsRoot?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -75,13 +86,28 @@ export const Navbar: React.FC<NavbarProps> = ({
   setCurrentTab,
   onOpenModel,
   onOpenGlobalSearch,
-  onLogout
+  onLogout,
+  isSettingsSidebarSwap = false,
+  activeSettingsTab = 'notifications_sound',
+  onSelectSettingsTab,
+  onExitSettings,
+  onOpenSettingsRoot
 }) => {
   const {
     currentUser,
+    users,
+    currentUserRank,
+    visibleRankLevels,
     hasPermission,
     hasAssemblyPackagingAccess,
     canAccessSettings,
+    canManageUsers,
+    canManagePermissions,
+    canManageSizes,
+    canManageSuppliers,
+    canViewAuditLogs,
+    canViewGlobalSettings,
+    canCustomizeNavigation,
     canRollbackModelStage,
     canAccessModelSecondaryRequirements,
     canAccessDozensPacking,
@@ -139,7 +165,49 @@ export const Navbar: React.FC<NavbarProps> = ({
   const navMode = uiPreferences.nav_mode;
   const isCardsMode = navMode === 'cards';
   const sidebarCollapsed = uiPreferences.sidebar_collapsed;
+  const effectiveSidebarCollapsed = isSettingsSidebarSwap ? false : sidebarCollapsed;
   const accordionMode = uiPreferences.accordion_mode;
+  const quickSearchShortcut = useMemo(() => getQuickSearchShortcutLabel(), []);
+
+  const visibleUsersCount = useMemo(() => {
+    const allowedRanks = visibleRankLevels();
+    return (users || []).filter((u) => {
+      if (u.username?.toLowerCase() === 'sudo' || u.is_sudo) return false;
+      if (currentUserRank === 0) return true;
+      const userRank = Number(u.rank_level ?? 3);
+      if (userRank === 0) return false;
+      return allowedRanks.includes(userRank as 0 | 1 | 2 | 3) || u.id === currentUser?.id;
+    }).length;
+  }, [users, currentUserRank, visibleRankLevels, currentUser?.id]);
+
+  const settingsSidebarGroups = useMemo(
+    () =>
+      getAuthorizedSettingsGroups({
+        hasUsersPerm: canManageUsers(),
+        hasRolesPerm: canManagePermissions(),
+        hasAuditLogsPerm: canViewAuditLogs(),
+        hasMaterialAnomalyPerm: canViewMaterialAnomalies(),
+        hasSizesOrSuppliersPerm: canManageSizes() || canManageSuppliers(),
+        hasGlobalSettingsPerm: canViewGlobalSettings(),
+        hasNavCustomizePerm: canCustomizeNavigation(),
+        visibleUsersCount,
+        materialAnomalyOpenCount,
+        accessoryGroupsCount: (globalSettings.accessory_groups || []).length
+      }),
+    [
+      canManageUsers,
+      canManagePermissions,
+      canViewAuditLogs,
+      canViewMaterialAnomalies,
+      canManageSizes,
+      canManageSuppliers,
+      canViewGlobalSettings,
+      canCustomizeNavigation,
+      visibleUsersCount,
+      materialAnomalyOpenCount,
+      globalSettings.accessory_groups
+    ]
+  );
 
   const [productionOpen, setProductionOpen] = useState(true);
   const [warehousesOpen, setWarehousesOpen] = useState(false);
@@ -699,6 +767,11 @@ export const Navbar: React.FC<NavbarProps> = ({
   ].filter((item) => item.isVisible);
 
   const handleNavClick = (tabId: string) => {
+    if (tabId === 'settings' && onOpenSettingsRoot) {
+      onOpenSettingsRoot();
+      setMobileMenuOpen(false);
+      return;
+    }
     setCurrentTab(tabId);
     setMobileMenuOpen(false);
   };
@@ -901,7 +974,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     .charAt(0)
     .toUpperCase();
 
-  const isDesktopSlimRail = isCardsMode || sidebarCollapsed;
+  const isDesktopSlimRail = isCardsMode || effectiveSidebarCollapsed;
 
   return (
     <>
@@ -989,10 +1062,31 @@ export const Navbar: React.FC<NavbarProps> = ({
                 type="button"
                 onClick={onOpenGlobalSearch}
                 className="p-2 rounded-full border bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition cursor-pointer"
-                title="بحث سريع (Cmd+K / Ctrl+K)"
+                title={`بحث سريع (${quickSearchShortcut})`}
                 aria-label="بحث سريع"
               >
                 <AppIcon iconKey="search" fallback={Search} className="w-4 h-4" />
+              </button>
+            )}
+
+            {canAccessSettings() && (
+              <button
+                type="button"
+                onClick={() => handleNavClick('settings')}
+                className={`relative p-2 rounded-xl border transition cursor-pointer ${
+                  isTabActive('settings')
+                    ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
+                    : 'bg-slate-100 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-200/80 dark:hover:bg-[#323438]'
+                }`}
+                title="الإعدادات"
+                aria-label="الإعدادات"
+              >
+                <AppIcon iconKey="settings" fallback={Settings} className="w-4 h-4" />
+                {canViewMaterialAnomalies() && materialAnomalyOpenCount > 0 && (
+                  <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-black tabular-nums flex items-center justify-center ring-2 ring-white dark:ring-[#1e1f20]">
+                    {toLatinDigits(materialAnomalyOpenCount > 99 ? '99+' : materialAnomalyOpenCount)}
+                  </span>
+                )}
               </button>
             )}
 
@@ -1236,14 +1330,14 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           <div className="w-7 h-px bg-slate-200/80 dark:bg-[#28292c]" />
 
-          {/* Quick Search (Cmd+K / Ctrl+K) */}
+          {/* Quick Search */}
           {onOpenGlobalSearch && (
             <button
               type="button"
               onClick={onOpenGlobalSearch}
-              onMouseEnter={(e) => showRailTooltip(e, 'بحث سريع (Cmd+K / Ctrl+K)')}
+              onMouseEnter={(e) => showRailTooltip(e, `بحث سريع (${quickSearchShortcut})`)}
               onMouseLeave={hideRailTooltip}
-              title="بحث سريع (Cmd+K / Ctrl+K)"
+              title={`بحث سريع (${quickSearchShortcut})`}
               className="w-10 h-10 rounded-2xl border bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 flex items-center justify-center transition cursor-pointer shrink-0"
             >
               <AppIcon iconKey="search" fallback={Search} className="w-4 h-4" />
@@ -1341,8 +1435,36 @@ export const Navbar: React.FC<NavbarProps> = ({
             <AppIcon iconKey="nav_cards" fallback={LayoutGrid} className="w-5 h-5" />
           </button>
 
-          {/* 6. Theme Toggle + Logout at Bottom */}
+          {/* 6. Settings + Theme Toggle + Logout at Bottom */}
           <div className="mt-auto pt-3 border-t border-slate-200/80 dark:border-[#3c4043] w-full flex flex-col items-center gap-2">
+            {canAccessSettings() && (
+              <button
+                type="button"
+                onClick={() => handleNavClick('settings')}
+                onMouseEnter={(e) =>
+                  showRailTooltip(
+                    e,
+                    canViewMaterialAnomalies() && materialAnomalyOpenCount > 0
+                      ? `الإعدادات (${toLatinDigits(materialAnomalyOpenCount)} تنبيه رقابة خامات)`
+                      : 'الإعدادات'
+                  )
+                }
+                onMouseLeave={hideRailTooltip}
+                aria-label="الإعدادات"
+                className={`relative w-10 h-10 rounded-2xl border flex items-center justify-center transition cursor-pointer ${
+                  isTabActive('settings')
+                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
+                    : 'bg-slate-100 dark:bg-[#28292c] border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-200 dark:hover:bg-[#323438]'
+                }`}
+              >
+                <AppIcon iconKey="settings" fallback={Settings} className="w-4 h-4" />
+                {canViewMaterialAnomalies() && materialAnomalyOpenCount > 0 && (
+                  <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 text-white text-[9px] font-black tabular-nums flex items-center justify-center ring-2 ring-white dark:ring-[#1e1f20]">
+                    {toLatinDigits(materialAnomalyOpenCount > 99 ? '99+' : materialAnomalyOpenCount)}
+                  </span>
+                )}
+              </button>
+            )}
             <button
               type="button"
               onClick={toggleTheme}
@@ -1372,7 +1494,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       {/* ===================================================================== */}
       {/* MODE 2A: SIDEBAR COLLAPSED SLIM RAIL (Desktop lg: only when collapsed) */}
       {/* ===================================================================== */}
-      {!isCardsMode && sidebarCollapsed && (
+      {!isCardsMode && effectiveSidebarCollapsed && (
         <aside className="no-print hidden lg:flex fixed top-0 left-0 bottom-0 z-40 w-[68px] bg-white dark:bg-[#1e1f20] border-r border-slate-200/80 dark:border-[#3c4043] shadow-xs flex-col items-center py-3 px-2 gap-2.5">
           {/* Logo Bubble */}
           <button
@@ -1465,9 +1587,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={onOpenGlobalSearch}
-              onMouseEnter={(e) => showRailTooltip(e, 'بحث سريع (Cmd+K / Ctrl+K)')}
+              onMouseEnter={(e) => showRailTooltip(e, `بحث سريع (${quickSearchShortcut})`)}
               onMouseLeave={hideRailTooltip}
-              title="بحث سريع (Cmd+K / Ctrl+K)"
+              title={`بحث سريع (${quickSearchShortcut})`}
               className="w-9 h-9 rounded-xl border bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 flex items-center justify-center transition cursor-pointer shrink-0"
             >
               <AppIcon iconKey="search" fallback={Search} className="w-4 h-4" />
@@ -1588,7 +1710,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       {!isCardsMode && (
         <aside
           className={`no-print fixed top-0 left-0 bottom-0 z-50 lg:z-40 w-[82vw] max-w-72 lg:w-72 bg-white dark:bg-[#1e1f20] border-r border-slate-200/80 dark:border-[#3c4043] shadow-xl lg:shadow-xs flex flex-col justify-between transition-transform duration-200 ${
-            sidebarCollapsed ? 'lg:hidden' : ''
+            effectiveSidebarCollapsed ? 'lg:hidden' : ''
           } ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
         >
         {/* 1. Top Section: Brand, Utility Icons, Compact Profile & Tasks Shortcut */}
@@ -1619,16 +1741,19 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
 
             <div className="flex items-center gap-1 shrink-0">
-              {/* Quick Search Button (Cmd+K / Ctrl+K) */}
+              {/* Quick Search Button (Platform-Aware Shortcut) */}
               {onOpenGlobalSearch && (
-                <Tooltip label="بحث سريع (Cmd+K)" placement="bottom">
+                <Tooltip label={`بحث سريع (${quickSearchShortcut})`} placement="bottom">
                   <button
                     type="button"
                     onClick={onOpenGlobalSearch}
                     aria-label="بحث سريع شامل"
-                    className="p-2 rounded-full border bg-indigo-50 dark:bg-[#28292c] border-indigo-200 dark:border-[#3c4043] text-indigo-700 dark:text-[#8ab4f8] hover:bg-indigo-100 dark:hover:bg-[#333539] transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border bg-indigo-50 dark:bg-[#28292c] border-indigo-200 dark:border-[#3c4043] text-indigo-700 dark:text-[#8ab4f8] hover:bg-indigo-100 dark:hover:bg-[#333539] transition cursor-pointer"
                   >
-                    <AppIcon iconKey="search" fallback={Search} className="w-4 h-4" />
+                    <AppIcon iconKey="search" fallback={Search} className="w-3.5 h-3.5 shrink-0" />
+                    <kbd className="hidden sm:inline-block font-mono text-[9.5px] font-black leading-none text-indigo-700/90 dark:text-[#8ab4f8]">
+                      {quickSearchShortcut}
+                    </kbd>
                   </button>
                 </Tooltip>
               )}
@@ -1768,7 +1893,96 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         </div>
 
-        {/* Middle Navigation Items */}
+        {/* Middle Navigation Items (Contextual Settings Sidebar Swap OR Factory Nav Groups) */}
+        {isSettingsSidebarSwap ? (
+          <div className="flex-1 overflow-y-auto p-3 space-y-3">
+            {/* Prominent Return to Factory Sections Button */}
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                if (onExitSettings) {
+                  onExitSettings();
+                } else {
+                  handleNavClick('dashboard');
+                }
+              }}
+              className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-indigo-50 dark:bg-[#28292c] hover:bg-indigo-100 dark:hover:bg-[#323438] text-indigo-700 dark:text-[#8ab4f8] border border-indigo-200/80 dark:border-[#3c4043] text-xs font-black transition cursor-pointer shadow-2xs"
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <ArrowRight className="w-4 h-4 shrink-0" />
+                <span className="truncate">رجوع لأقسام المصنع</span>
+              </span>
+              <span className="text-[10px] font-bold opacity-80 shrink-0">←</span>
+            </button>
+
+            <div className="px-1 pt-0.5 flex items-center gap-2 text-[11px] font-black text-slate-500 dark:text-[#9aa0a6]">
+              <Settings className="w-3.5 h-3.5 text-indigo-600 dark:text-[#8ab4f8] shrink-0" />
+              <span>أقسام الإعدادات والنظام</span>
+            </div>
+
+            {/* 3 Canonical Settings Categories */}
+            <div className="space-y-3.5">
+              {settingsSidebarGroups.map((group) => (
+                <div key={group.id} className="space-y-1">
+                  <div className="px-2.5 pb-0.5 text-[10.5px] font-black text-slate-400 dark:text-[#9aa0a6] tracking-wide">
+                    {group.title}
+                  </div>
+                  <div className="space-y-1">
+                    {group.items.map((item) => {
+                      const Icon = item.icon;
+                      const isActive = activeSettingsTab === item.id;
+                      const showBadge =
+                        typeof item.badgeCount === 'number' &&
+                        (item.badgeCount > 0 || item.id === 'accessory_groups');
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            if (onSelectSettingsTab) {
+                              onSelectSettingsTab(item.id);
+                            }
+                            setMobileMenuOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer text-start border ${
+                            isActive
+                              ? 'bg-indigo-600 text-white border-transparent shadow-xs dark:bg-[#8ab4f8]/15 dark:text-[#8ab4f8] dark:border-[#8ab4f8]/30 dark:shadow-none'
+                              : 'text-slate-700 dark:text-[#c4c7c5] border-transparent hover:bg-slate-100 dark:hover:bg-[#28292c] hover:text-slate-900 dark:hover:text-[#e3e3e3]'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <Icon
+                              className={`w-4 h-4 shrink-0 ${
+                                isActive ? 'text-white dark:text-[#8ab4f8]' : item.iconColor
+                              }`}
+                            />
+                            <span className="truncate">{item.label}</span>
+                          </span>
+                          {showBadge && (
+                            <span
+                              className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono tabular-nums font-black shrink-0 ${
+                                item.badgeTone === 'danger'
+                                  ? 'bg-rose-600 text-white shadow-2xs'
+                                  : isActive
+                                  ? 'bg-white/20 text-white dark:bg-[#8ab4f8]/25 dark:text-[#8ab4f8]'
+                                  : item.badgeTone === 'amber'
+                                  ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                                  : 'bg-slate-200 dark:bg-[#323438] text-slate-800 dark:text-[#e3e3e3]'
+                              }`}
+                            >
+                              {toLatinDigits(item.badgeCount!)}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
         <div className="flex-1 overflow-y-auto p-3 space-y-2">
           {/* 1. Production Button (Accordion / Dropdown) */}
           <div className="space-y-1">
@@ -2069,6 +2283,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
           )}
         </div>
+        )}
 
         {/* 5. Bottom Compact 3-Icon Utility Dock: Settings | Stage History & Rollback | Theme Toggle */}
         <div className="px-3 py-2.5 border-t border-slate-200/80 dark:border-[#3c4043] bg-slate-50/70 dark:bg-[#1e1f20] shrink-0">
@@ -2220,14 +2435,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                       onClick={() => {
                         dismissNotification(notif.id);
                         if (notif.kind === 'material_anomaly' || notif.stage === 'material_anomaly') {
-                          setCurrentTab('settings');
-                          window.setTimeout(() => {
-                            window.dispatchEvent(
-                              new CustomEvent('joneer:open-settings-tab', {
-                                detail: { tab: 'material_anomalies' }
-                              })
-                            );
-                          }, 50);
+                          if (onSelectSettingsTab) {
+                            onSelectSettingsTab('material_anomalies');
+                          } else {
+                            setCurrentTab('settings');
+                            window.setTimeout(() => {
+                              window.dispatchEvent(
+                                new CustomEvent('joneer:open-settings-tab', {
+                                  detail: { tab: 'material_anomalies' }
+                                })
+                              );
+                            }, 50);
+                          }
                         } else if (notif.kind === 'task' || notif.stage === 'tasks') {
                           setCurrentTab('tasks');
                         } else if (notif.kind === 'material' || notif.stage === 'materials') {
