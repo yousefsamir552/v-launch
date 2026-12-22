@@ -91,9 +91,9 @@ class SettingsBackupIconsAndCustomSoundsTests(APITestCase):
         return client
 
     # =========================================================================
-    # 1. Full Database Backup Download
+    # 1. Full Database Backup Download (Strictly Sudo-Only + Streaming)
     # =========================================================================
-    def test_database_backup_rejects_non_admin(self):
+    def test_database_backup_rejects_non_sudo(self):
         unauth_res = self._client_for('').get('/api/settings/database-backup/')
         self.assertIn(unauth_res.status_code, (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN))
 
@@ -103,37 +103,36 @@ class SettingsBackupIconsAndCustomSoundsTests(APITestCase):
         post_res = self._client_for(self.user_a.auth_token).post('/api/settings/database-backup/')
         self.assertEqual(post_res.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_database_backup_succeeds_for_sudo_and_admin_with_audit_log(self):
-        res_sudo = self._client_for(self.sudo_user.auth_token).get('/api/settings/database-backup/')
-        self.assertEqual(res_sudo.status_code, status.HTTP_200_OK)
-        self.assertIn('attachment; filename="joneer_db_backup_', res_sudo['Content-Disposition'])
-        self.assertTrue(len(res_sudo.content) > 50)
-        self.assertEqual(res_sudo['X-Backup-Format'], 'django-json-gz')
+        # Even a regular admin with manage_permissions=True MUST receive 403 (strict sudo-only)
+        admin_get = self._client_for(self.admin_user.auth_token).get('/api/settings/database-backup/')
+        self.assertEqual(admin_get.status_code, status.HTTP_403_FORBIDDEN)
 
-        # Decompress and verify valid JSON array snapshot containing factory models
-        decompressed = gzip.decompress(res_sudo.content).decode('utf-8')
-        records = json.loads(decompressed)
-        self.assertIsInstance(records, list)
-        self.assertGreater(len(records), 0)
+        admin_post = self._client_for(self.admin_user.auth_token).post('/api/settings/database-backup/')
+        self.assertEqual(admin_post.status_code, status.HTTP_403_FORBIDDEN)
 
-        # Verify AuditLog entry recorded for Sudo
-        self.assertTrue(
-            AuditLog.objects.filter(
-                action_type='database_backup_downloaded',
-                user_id_ref='user-sudo',
-            ).exists()
-        )
+    def test_database_backup_succeeds_for_sudo_streaming_with_audit_log(self):
+        tmp_backup_dir = tempfile.mkdtemp(prefix='joneer_test_backups_')
+        with override_settings(BACKUP_ROOT=tmp_backup_dir):
+            res_sudo = self._client_for(self.sudo_user.auth_token).get('/api/settings/database-backup/')
+            self.assertEqual(res_sudo.status_code, status.HTTP_200_OK)
+            self.assertIn('attachment; filename="joneer_db_backup_', res_sudo['Content-Disposition'])
+            self.assertEqual(res_sudo['X-Backup-Format'], 'django-json-gz')
+            raw_bytes = b''.join(res_sudo.streaming_content) if getattr(res_sudo, 'streaming', False) else res_sudo.content
+            self.assertTrue(len(raw_bytes) > 50)
 
-        # Full admin (manage_permissions) also allowed via POST
-        res_admin = self._client_for(self.admin_user.auth_token).post('/api/settings/database-backup/')
-        self.assertEqual(res_admin.status_code, status.HTTP_200_OK)
-        self.assertTrue(len(res_admin.content) > 50)
-        self.assertTrue(
-            AuditLog.objects.filter(
-                action_type='database_backup_downloaded',
-                user_name=self.admin_user.real_name,
-            ).exists()
-        )
+            # Decompress and verify valid JSON array snapshot containing factory models
+            decompressed = gzip.decompress(raw_bytes).decode('utf-8')
+            records = json.loads(decompressed)
+            self.assertIsInstance(records, list)
+            self.assertGreater(len(records), 0)
+
+            # Verify AuditLog entry recorded for Sudo
+            self.assertTrue(
+                AuditLog.objects.filter(
+                    action_type='database_backup_downloaded',
+                    user_id_ref='user-sudo',
+                ).exists()
+            )
 
     # =========================================================================
     # 2. Custom Illustrator SVG Icons & Strict XSS/XXE Sanitizer

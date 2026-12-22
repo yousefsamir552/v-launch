@@ -131,12 +131,18 @@ def track_delegated_task_stage_gate_change(sender, instance, **kwargs):
             instance._prev_blocks_model_progression = False
 
 
+def _is_ignored_system_setting(sender, instance) -> bool:
+    if sender.__name__ != 'SystemSetting':
+        return False
+    return str(getattr(instance, 'key', '') or '').startswith('backup_ticket:')
+
+
 @receiver(post_save)
 def invalidate_cache_on_api_save(sender, instance, **kwargs):
     meta = getattr(sender, '_meta', None)
     if meta is None or meta.app_label != 'api':
         return
-    if sender.__name__ in _IGNORED_CACHE_MODELS:
+    if sender.__name__ in _IGNORED_CACHE_MODELS or _is_ignored_system_setting(sender, instance):
         return
     # Avoid busting /api/state/ on lightweight last_seen-only updates.
     update_fields = kwargs.get('update_fields')
@@ -152,14 +158,14 @@ def invalidate_cache_on_api_delete(sender, instance, **kwargs):
     meta = getattr(sender, '_meta', None)
     if meta is None or meta.app_label != 'api':
         return
-    if sender.__name__ in _IGNORED_CACHE_MODELS:
+    if sender.__name__ in _IGNORED_CACHE_MODELS or _is_ignored_system_setting(sender, instance):
         return
     _bump_scoped_cache_for_model(sender, instance, is_delete=True)
 
 
 @receiver(pre_save, sender=ModelItem)
 def track_model_status_change(sender, instance, **kwargs):
-    if getattr(instance, '_skip_timeline_signal', False):
+    if kwargs.get('raw') or getattr(instance, '_skip_timeline_signal', False):
         return
     if instance.pk:
         try:
@@ -172,7 +178,7 @@ def track_model_status_change(sender, instance, **kwargs):
 
 @receiver(post_save, sender=ModelItem)
 def log_model_timeline(sender, instance, created, **kwargs):
-    if getattr(instance, '_skip_timeline_signal', False):
+    if kwargs.get('raw') or getattr(instance, '_skip_timeline_signal', False):
         return
     if created:
         ModelTimeline.objects.create(

@@ -44,6 +44,8 @@ _NO_BUST_PATH_PREFIXES = (
     '/api/reports/velocity-monitors/',
     '/api/upload-image/',
     '/api/tasks/upload-media/',
+    '/api/settings/backups/',
+    '/api/settings/database-backup/',
 )
 
 

@@ -180,6 +180,9 @@ export const Navbar: React.FC<NavbarProps> = ({
     }).length;
   }, [users, currentUserRank, visibleRankLevels, currentUser?.id]);
 
+  const isSudoAccount =
+    currentUser?.username?.toLowerCase() === 'sudo' || Boolean(currentUser?.is_sudo);
+
   const settingsSidebarGroups = useMemo(
     () =>
       getAuthorizedSettingsGroups({
@@ -190,6 +193,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         hasSizesOrSuppliersPerm: canManageSizes() || canManageSuppliers(),
         hasGlobalSettingsPerm: canViewGlobalSettings(),
         hasNavCustomizePerm: canCustomizeNavigation(),
+        isSudo: isSudoAccount,
         visibleUsersCount,
         materialAnomalyOpenCount,
         accessoryGroupsCount: (globalSettings.accessory_groups || []).length
@@ -203,6 +207,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       canManageSuppliers,
       canViewGlobalSettings,
       canCustomizeNavigation,
+      isSudoAccount,
       visibleUsersCount,
       materialAnomalyOpenCount,
       globalSettings.accessory_groups

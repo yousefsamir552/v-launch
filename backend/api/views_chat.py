@@ -2053,7 +2053,7 @@ class ChatLocalMediaServeView(BaseChatAPIView):
             if not msgs_qs.exists():
                 raise Http404
 
-        local_path = resolve_local_chat_media_path(clean_key)
+        local_path = resolve_local_chat_media_path(clean_key, for_read=True)
         if local_path is None or not local_path.is_file():
             raise Http404
         variant = str(request.query_params.get('variant') or 'original').strip().lower()

@@ -59,6 +59,7 @@ import { AccessoryGroupsManager } from './AccessoryGroupsManager';
 import { FactoryBrandsSection } from './FactoryBrandsSection';
 import { NotificationSoundSettingsPanel } from './NotificationSoundSettingsPanel';
 import { CustomIconsManagerSection } from './CustomIconsManagerSection';
+import { BackupRestoreCenterSection } from './BackupRestoreCenterSection';
 import { MaterialAnomalyMonitorView } from './MaterialAnomalyMonitorView';
 import { AuditLogsView } from './AuditLogsView';
 import { SettingsSectionSwitcher } from './SettingsSectionSwitcher';
@@ -175,6 +176,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const hasNavCustomizePerm = canCustomizeNavigation();
   const hasMaterialAnomalyPerm = canViewMaterialAnomalies();
 
+  const isSudo =
+    currentUser?.username?.toLowerCase() === 'sudo' || Boolean(currentUser?.is_sudo);
+
   const authorizedGroups = useMemo(
     () =>
       getAuthorizedSettingsGroups({
@@ -185,6 +189,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         hasSizesOrSuppliersPerm,
         hasGlobalSettingsPerm,
         hasNavCustomizePerm,
+        isSudo,
         visibleUsersCount: visibleUsers.length,
         materialAnomalyOpenCount,
         accessoryGroupsCount: (globalSettings.accessory_groups || []).length
@@ -197,6 +202,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       hasSizesOrSuppliersPerm,
       hasGlobalSettingsPerm,
       hasNavCustomizePerm,
+      isSudo,
       visibleUsers.length,
       materialAnomalyOpenCount,
       globalSettings.accessory_groups
@@ -679,10 +685,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   // -------------------------------------------------------------------------
-  // تصدير نسخة احتياطية كاملة (Excel / ZIP + Full Database Backup)
+  // تصدير نسخة احتياطية كاملة (Excel / ZIP)
   // -------------------------------------------------------------------------
   const [backupBusy, setBackupBusy] = useState(false);
-  const [dbBackupBusy, setDbBackupBusy] = useState(false);
 
   const handleExportFullBackup = async () => {
     setBackupBusy(true);
@@ -693,40 +698,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
-  const handleDownloadDatabaseBackup = async () => {
-    if (dbBackupBusy) return;
-    setDbBackupBusy(true);
-    try {
-      const { blob, filename, format } = await api.downloadDatabaseBackup();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
-      const sizeKb = Math.max(1, Math.round(blob.size / 1024));
-      const formatLabel = format === 'pg-custom-dump' ? 'PostgreSQL Dump' : 'Django JSON GZip';
-      addFlashMessage(
-        `تم تحميل النسخة الاحتياطية الكاملة لقاعدة البيانات بنجاح (${filename} • ${toLatinDigits(sizeKb)} KB • ${formatLabel})`,
-        'success'
-      );
-    } catch (err: any) {
-      addFlashMessage(
-        err?.message || 'تعذر تحميل النسخة الاحتياطية لقاعدة البيانات.',
-        'danger'
-      );
-    } finally {
-      setDbBackupBusy(false);
-    }
-  };
-
   // -------------------------------------------------------------------------
   // تصفير بيانات المصنع الانتقائي (sudo فقط)
   // -------------------------------------------------------------------------
-  const isSudo =
-    currentUser?.username?.toLowerCase() === 'sudo' || Boolean(currentUser?.is_sudo);
 
   const FACTORY_RESET_OPTIONS: { key: string; label: string; hint: string }[] = [
     {
@@ -1014,6 +988,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {/* Personal Notifications & Sound Center (Visible to all logged-in users & Sudo) */}
           {resolvedActiveTab === 'notifications_sound' && <NotificationSoundSettingsPanel />}
+
+          {/* Sudo-Only Backup & Restore Center */}
+          {resolvedActiveTab === 'backups' && isSudo && <BackupRestoreCenterSection />}
 
           {/* Tab: Accessory Groups & Quick Favorites (Dedicated Tab) */}
           {resolvedActiveTab === 'accessory_groups' && hasGlobalSettingsPerm && (
@@ -1365,7 +1342,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
             </div>
 
-            <div className={`grid gap-4 ${isSudo || canManagePermissions() ? 'md:grid-cols-2' : 'grid-cols-1'}`}>
+            <div className={`grid gap-4 ${isSudo ? 'md:grid-cols-2' : 'grid-cols-1'}`}>
               {/* Existing Excel / ZIP Backup */}
               <div className="rounded-2xl bg-slate-50 dark:bg-[#28292c] border border-emerald-200/80 dark:border-[#3c4043] p-4 flex flex-col justify-between gap-3">
                 <div className="flex items-start gap-2.5">
@@ -1396,8 +1373,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </button>
               </div>
 
-              {/* New Full Database Backup Download (Sudo / Full Admin only) */}
-              {(isSudo || canManagePermissions()) && (
+              {/* Sudo-Only Redirect Card to Dedicated Backup & Restore Center */}
+              {isSudo && (
                 <div className="rounded-2xl bg-slate-50 dark:bg-[#28292c] border border-indigo-200/90 dark:border-[#8ab4f8]/30 p-4 flex flex-col justify-between gap-3">
                   <div className="flex items-start gap-2.5">
                     <div className="p-2 rounded-xl bg-indigo-50 dark:bg-[#8ab4f8]/15 text-indigo-600 dark:text-[#8ab4f8] shrink-0">
@@ -1405,29 +1382,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </div>
                     <div>
                       <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-[#e3e3e3]">
-                        نسخة احتياطية كاملة لقاعدة البيانات (Database Backup)
+                        مركز النسخ الاحتياطي والاسترجاع (sudo فقط)
                       </h4>
                       <p className="text-[11px] font-semibold text-slate-500 dark:text-[#c4c7c5] leading-relaxed mt-1">
-                        تنزيل لقطة كاملة وقابلة للاسترجاع لـ 100% من جداول قاعدة البيانات (PostgreSQL Dump أو Django GZip Snapshot) وتسجيل العملية تلقائياً في سجل التدقيق.
+                        إدارة نقاط الحفظ المحلية، التحميل المباشر على الماك (.dump / .tar.gz)، ومتابعة مساحة القرص ومزامنة Google Drive من لوحة موحدة.
                       </p>
                     </div>
                   </div>
                   <button
                     type="button"
-                    onClick={handleDownloadDatabaseBackup}
-                    disabled={dbBackupBusy}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-sm transition disabled:opacity-60 cursor-pointer"
+                    onClick={() => handleOpenSettingsSection('backups')}
+                    className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-sm transition cursor-pointer"
                   >
-                    {dbBackupBusy ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Download className="w-4 h-4" />
-                    )}
-                    <span>
-                      {dbBackupBusy
-                        ? 'جارٍ إنشاء وتحميل نسخة الداتابيز...'
-                        : 'تحميل نسخة كاملة للداتابيز (Database Backup)'}
-                    </span>
+                    <Download className="w-4 h-4" />
+                    <span>فتح مركز النسخ الاحتياطي والاسترجاع</span>
                   </button>
                 </div>
               )}

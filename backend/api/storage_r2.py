@@ -28,8 +28,10 @@ import logging
 import os
 from pathlib import Path
 import re
+import shutil
 import tempfile
 import threading
+import time
 from urllib.parse import urlparse
 import uuid
 
@@ -68,7 +70,18 @@ PUBLIC_IMAGE_FOLDERS = (
     'hr',
     'model-accessories',
     'purchase-requests',
+    'purchase_requests',
+    'chatter',
     'general',
+)
+
+PRIVATE_MEDIA_PREFIXES = (
+    '_trash/',
+    'user_sounds/',
+    'chat_images/',
+    'chat_voice/',
+    'task_images/',
+    'task_voice/',
 )
 
 # Stock placeholder URLs (bearded man on models + flower on accessories) that
@@ -170,6 +183,95 @@ def max_dimension():
     return int(_setting('R2_IMAGE_MAX_DIMENSION', DEFAULT_MAX_DIMENSION))
 
 
+def resolve_active_storage_backend() -> str:
+    """Dynamically resolves the active storage backend (``'local'`` or ``'s3'``).
+
+    Honors Django ``@override_settings`` as well as environment configuration:
+    - ``STORAGE_BACKEND == 'local'`` -> ``'local'``
+    - ``STORAGE_BACKEND == 's3'``    -> ``'s3'``
+    - ``STORAGE_BACKEND == 'auto'``  -> ``'s3'`` when ``R2_BUCKET_NAME``,
+      ``R2_ACCESS_KEY_ID``, and ``R2_SECRET_ACCESS_KEY`` are all non-empty;
+      otherwise ``'local'``.
+    """
+    mode = str(_setting('STORAGE_BACKEND', 'auto') or 'auto').strip().lower()
+    if mode == 'local':
+        return 'local'
+    if mode == 's3':
+        return 's3'
+    has_creds = all(
+        bool((_setting(name, '') or '').strip())
+        for name in ('R2_BUCKET_NAME', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY')
+    )
+    return 's3' if has_creds else 'local'
+
+
+def is_local_storage() -> bool:
+    return resolve_active_storage_backend() == 'local'
+
+
+def is_s3_storage() -> bool:
+    return resolve_active_storage_backend() == 's3'
+
+
+def get_media_root() -> Path:
+    """Returns the persistent local media root directory (never ephemeral /tmp)."""
+    configured = _setting('MEDIA_ROOT', '')
+    if configured:
+        return Path(str(configured)).resolve()
+    base_dir = getattr(settings, 'BASE_DIR', Path(__file__).resolve().parent.parent)
+    return (Path(str(base_dir)) / 'media').resolve()
+
+
+def _legacy_tmp_chat_media_dir() -> Path:
+    return (Path(tempfile.gettempdir()) / 'vlaunch_chat_media').resolve()
+
+
+def _resolve_under_dir(base: Path, rel_key: str):
+    """Safely resolves ``rel_key`` under ``base``, forbidding traversal outside ``base``."""
+    clean_key = str(rel_key or '').strip().lstrip('/')
+    if not clean_key or '..' in clean_key or '\\' in clean_key:
+        return None
+    resolved_base = base.resolve()
+    candidate = (resolved_base / clean_key).resolve()
+    try:
+        candidate.relative_to(resolved_base)
+    except ValueError:
+        return None
+    return candidate
+
+
+def resolve_local_media_path(key: str):
+    """Safely resolves a media key inside persistent ``MEDIA_ROOT`` without path traversal."""
+    return _resolve_under_dir(get_media_root(), key)
+
+
+def archive_local_file_to_trash(local_path: Path, rel_key: str, *, base_dir: Path = None):
+    """Strict zero-deletion archiver: moves ``local_path`` into ``_trash/YYYY-MM-DD/<subfolder>/<ts>_<name>``.
+
+    NEVER calls ``unlink()`` or ``os.remove()``. Returns the destination ``Path`` or ``None``.
+    """
+    if local_path is None or not local_path.is_file():
+        return None
+    clean_rel = str(rel_key or '').strip().lstrip('/')
+    if not clean_rel or '..' in clean_rel or '\\' in clean_rel:
+        clean_rel = local_path.name
+    rel_p = Path(clean_rel)
+    filename = rel_p.name or local_path.name
+    subfolder = rel_p.parent
+    date_folder = timezone.localdate().isoformat()
+    root = (base_dir or get_media_root()).resolve()
+    trash_dir = root / '_trash' / date_folder
+    if str(subfolder) not in ('', '.'):
+        trash_dir = trash_dir / subfolder
+    ts_ms = int(time.time() * 1000)
+    dest = trash_dir / f'{ts_ms}_{filename}'
+    if dest.exists():
+        dest = trash_dir / f'{ts_ms}_{uuid.uuid4().hex[:6]}_{filename}'
+    trash_dir.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(local_path), str(dest))
+    return dest
+
+
 def r2_s3_is_configured():
     """True when S3 API credentials + bucket for Cloudflare R2 are present."""
     required = (
@@ -185,7 +287,9 @@ def r2_s3_is_configured():
 
 
 def r2_is_configured():
-    """True when every credential needed for an upload is present."""
+    """True when every credential needed for an S3/R2 upload is present AND S3 backend is active."""
+    if is_local_storage():
+        return False
     if not r2_s3_is_configured():
         return False
     return bool((_setting('R2_PUBLIC_BASE_URL', '') or '').strip())
@@ -451,7 +555,15 @@ def build_object_key(folder, extension):
 
 
 def public_url_for_key(key):
-    return '{}/{}'.format(public_base_url(), key.lstrip('/'))
+    clean = str(key or '').strip().lstrip('/')
+    if is_local_storage():
+        media_url = str(_setting('MEDIA_URL', '/media/') or '/media/').strip()
+        if not media_url.startswith('/'):
+            media_url = '/' + media_url
+        if not media_url.endswith('/'):
+            media_url += '/'
+        return f'{media_url}{clean}'
+    return '{}/{}'.format(public_base_url(), clean)
 
 
 def thumb_key_for_key(original_key: str) -> str:
@@ -477,10 +589,15 @@ def is_valid_public_image_key(key) -> bool:
 
 
 def extract_r2_key_from_url(url) -> str:
-    """Extracts the R2 object key from a public URL when it belongs to R2_PUBLIC_BASE_URL."""
+    """Extracts the storage object key from an R2_PUBLIC_BASE_URL or local ``/media/`` URL."""
     clean = clean_public_image_url(url)
     if not clean:
         return ''
+    if clean.startswith('/media/'):
+        key = clean[len('/media/'):].split('?', 1)[0].strip().lstrip('/')
+        if not key or '..' in key or '\\' in key:
+            return ''
+        return key
     base = (_setting('R2_PUBLIC_BASE_URL', '') or '').strip().rstrip('/')
     if not base or not clean.startswith(f'{base}/'):
         return ''
@@ -524,14 +641,21 @@ def build_direct_r2_public_url(key: str, request=None) -> str:
 
 
 def thumb_url_for_image_url(url) -> str:
-    """Returns the deterministic R2 thumbnail URL for an R2 image URL, or empty string."""
+    """Returns the deterministic thumbnail URL for a local ``/media/`` or R2 image URL, or empty string."""
     clean = clean_public_image_url(url)
     if not clean:
         return ''
+    if clean.startswith('/media/'):
+        key = clean[len('/media/'):].split('?', 1)[0].strip().lstrip('/')
+        if not key or '..' in key or '\\' in key or not is_valid_public_image_key(key):
+            return ''
+        return f'/media/{thumb_key_for_key(key)}'
     key = extract_r2_key_from_url(clean)
     if not key or not is_valid_public_image_key(key):
         return ''
     base = (_setting('R2_PUBLIC_BASE_URL', '') or '').strip().rstrip('/')
+    if not base:
+        return f'/media/{thumb_key_for_key(key)}' if is_local_storage() else ''
     return f'{base}/{thumb_key_for_key(key)}'
 
 
@@ -617,8 +741,29 @@ def generate_thumbnail(raw_bytes, max_edge: int = THUMB_MAX_EDGE, quality: int =
 
 
 def upload_bytes(raw_bytes, content_type, extension, folder='general'):
-    """Puts bytes into R2 and returns ``{url, key, size, content_type}``."""
+    """Stores bytes in the active storage backend (local disk or S3/R2) and returns ``{url, key, size, content_type}``."""
     key = build_object_key(folder, extension)
+
+    if is_local_storage():
+        local_path = resolve_local_media_path(key)
+        if local_path is None:
+            raise ValidationError('تعذر تحديد مسار التخزين المحلي الآمن للصورة.')
+        try:
+            local_path.parent.mkdir(parents=True, exist_ok=True)
+            local_path.write_bytes(raw_bytes)
+        except OSError as exc:
+            logger.exception('Failed to write image to local storage (key=%s)', key)
+            raise ValidationError(
+                'تعذر حفظ الصورة على القرص المحلي. يرجى المحاولة مرة أخرى.'
+            ) from exc
+        return {
+            'url': public_url_for_key(key),
+            'key': key,
+            'size': len(raw_bytes),
+            'content_type': content_type,
+            'storage': 'local',
+        }
+
     client = get_client()
     bucket = (_setting('R2_BUCKET_NAME', '') or '').strip()
     if not bucket:
@@ -643,14 +788,36 @@ def upload_bytes(raw_bytes, content_type, extension, folder='general'):
         'key': key,
         'size': len(raw_bytes),
         'content_type': content_type,
+        'storage': 's3',
     }
 
 
 def upload_dual_asset_bytes(raw_bytes, content_type, extension, folder='general'):
-    """Stores 100% original untouched in R2 AND stores a fast 420px WebP sibling thumbnail."""
+    """Stores 100% original untouched in local disk or S3/R2 AND stores a fast 420px WebP sibling thumbnail."""
     result = upload_bytes(raw_bytes, content_type, extension, folder=folder)
     orig_key = result['key']
     t_key = thumb_key_for_key(orig_key)
+
+    if is_local_storage():
+        try:
+            thumb_bytes, thumb_ct, _thumb_ext = generate_thumbnail(raw_bytes)
+            thumb_path = resolve_local_media_path(t_key)
+            if thumb_path is None:
+                raise ValidationError('Invalid thumbnail path')
+            thumb_path.parent.mkdir(parents=True, exist_ok=True)
+            thumb_path.write_bytes(thumb_bytes)
+            _remember_thumb_key(t_key)
+            result['thumb_url'] = public_url_for_key(t_key)
+            result['thumb_key'] = t_key
+            result['thumb_size'] = len(thumb_bytes)
+            result['thumb_content_type'] = thumb_ct
+        except Exception as exc:
+            logger.warning('Local thumbnail generation/write failed for %s: %s', orig_key, exc)
+            result['thumb_url'] = result['url']
+            result['thumb_key'] = ''
+            result['thumb_size'] = result['size']
+        return result
+
     bucket = (_setting('R2_BUCKET_NAME', '') or '').strip()
     client = get_client()
 
@@ -678,13 +845,16 @@ def upload_dual_asset_bytes(raw_bytes, content_type, extension, folder='general'
 
 
 def fetch_or_generate_image_variant(key: str, variant: str = 'original'):
-    """Fetches ``original`` or ``thumb`` from R2, generating + caching thumb on the fly if missing.
+    """Fetches ``original`` or ``thumb`` from local disk or R2, generating + caching thumb on the fly if missing.
 
     Returns ``(bytes, content_type)`` or raises ``FileNotFoundError``.
     """
     clean_key = str(key or '').strip().lstrip('/')
     if not is_valid_public_image_key(clean_key):
         raise FileNotFoundError('Invalid image key')
+
+    if is_local_storage():
+        return read_local_public_image_bytes(clean_key, variant=variant)
 
     client = get_client()
     bucket = (_setting('R2_BUCKET_NAME', '') or '').strip()
@@ -810,7 +980,7 @@ def normalize_image_field(value, folder='general', field_label='الصورة'):
         return ''
 
     if is_embedded_image(text):
-        if not r2_is_configured():
+        if is_s3_storage() and not r2_is_configured():
             raise ValidationError(
                 '{}: تخزين الصور السحابي (R2) غير مهيأ حالياً، ولا يمكن حفظ صورة بصيغة Base64. '
                 'يرجى ضبط بيانات R2 في متغيرات البيئة أولاً.'.format(field_label)
@@ -911,26 +1081,35 @@ CHAT_AUDIO_EXTENSIONS = {
 
 
 def get_local_chat_media_dir() -> Path:
+    """Returns the persistent directory for local chat/task/user_sound media (never ephemeral /tmp)."""
+    media_root = get_media_root()
     configured = _setting('CHAT_LOCAL_MEDIA_DIR', '')
-    if configured:
-        base = Path(str(configured))
-    else:
-        base = Path(tempfile.gettempdir()) / 'vlaunch_chat_media'
-    return base.resolve()
+    if not configured:
+        return media_root
+    chat_dir = Path(str(configured)).resolve()
+    default_media_root = getattr(settings, '_DEFAULT_MEDIA_ROOT', None)
+    if (
+        default_media_root is not None
+        and chat_dir == Path(str(default_media_root)).resolve()
+        and media_root != chat_dir
+    ):
+        return media_root
+    return chat_dir
 
 
-def resolve_local_chat_media_path(key: str):
-    """Safely resolves a local fallback chat media key without allowing path traversal."""
-    clean_key = str(key or '').strip().lstrip('/')
-    if not clean_key or '..' in clean_key or '\\' in clean_key:
-        return None
-    base = get_local_chat_media_dir()
-    candidate = (base / clean_key).resolve()
-    try:
-        candidate.relative_to(base)
-    except ValueError:
-        return None
-    return candidate
+def resolve_local_chat_media_path(key: str, *, for_read: bool = False):
+    """Safely resolves a local private media key inside persistent ``CHAT_LOCAL_MEDIA_DIR`` (``MEDIA_ROOT``).
+
+    When ``for_read=True`` and the file does not exist in persistent storage,
+    checks legacy ``/tmp/vlaunch_chat_media/<key>`` read-only so old dev files still load.
+    Writes never target ``/tmp``.
+    """
+    primary = _resolve_under_dir(get_local_chat_media_dir(), key)
+    if for_read and (primary is None or not primary.is_file()):
+        legacy = _resolve_under_dir(_legacy_tmp_chat_media_dir(), key)
+        if legacy is not None and legacy.is_file():
+            return legacy
+    return primary
 
 
 CHAT_ALLOWED_STORAGE_PREFIXES = ('chat_images/', 'chat_voice/')
@@ -953,7 +1132,10 @@ def is_valid_chat_media_url(url) -> bool:
     if not raw or len(raw) > 2048 or '\\' in raw or '..' in raw:
         return False
     if raw.startswith('/api/chat/local-media/'):
-        key_part = raw[len('/api/chat/local-media/'):]
+        key_part = raw[len('/api/chat/local-media/'):].split('?', 1)[0]
+        return is_valid_chat_storage_key(key_part)
+    if raw.startswith('/media/'):
+        key_part = raw[len('/media/'):].split('?', 1)[0]
         return is_valid_chat_storage_key(key_part)
     base_url = (_setting('R2_PUBLIC_BASE_URL', '') or '').strip().rstrip('/')
     if base_url and raw.startswith(f'{base_url}/'):
@@ -1071,10 +1253,12 @@ def upload_chat_media_file(uploaded_file, media_kind='image'):
 
 
 def delete_object_by_key(key, allowed_prefixes=CHAT_ALLOWED_STORAGE_PREFIXES):
-    """Deletes an object from Cloudflare R2 (and local fallback if present). Never raises.
+    """Deletes an object from Cloudflare R2 (when S3 is active) and archives any local disk copy
+    (plus its sibling thumbnail) safely into ``MEDIA_ROOT/_trash/YYYY-MM-DD/...``.
 
+    Strict zero-deletion policy for local storage: NEVER calls ``unlink()`` or ``os.remove()``.
     Enforces ``allowed_prefixes`` (default: ``chat_images/``, ``chat_voice/``) so chat
-    cleanup can NEVER delete model photos, avatars, factory logos, or site settings.
+    cleanup can NEVER touch model photos, avatars, factory logos, or site settings.
     """
     clean_key = str(key or '').strip().lstrip('/')
     if not clean_key or '..' in clean_key or '\\' in clean_key:
@@ -1084,27 +1268,47 @@ def delete_object_by_key(key, allowed_prefixes=CHAT_ALLOWED_STORAGE_PREFIXES):
             logger.warning('Refused to delete non-allowed storage key: %s', clean_key)
             return False
 
-    deleted = False
-    if r2_is_configured():
+    archived_or_deleted = False
+    if is_s3_storage() and r2_is_configured():
         bucket = (_setting('R2_BUCKET_NAME', '') or '').strip()
         if bucket:
             try:
                 client = get_client()
                 client.delete_object(Bucket=bucket, Key=clean_key)
                 _forget_thumb_key(clean_key)
-                deleted = True
+                archived_or_deleted = True
             except Exception as exc:
                 logger.warning('Failed to delete R2 object (key=%s): %s', clean_key, exc)
 
-    local_path = resolve_local_chat_media_path(clean_key)
-    if local_path is not None and local_path.is_file():
-        try:
-            local_path.unlink()
-            deleted = True
-        except OSError as exc:
-            logger.warning('Failed to delete local chat media file (key=%s): %s', clean_key, exc)
+    # Local disk strict zero-deletion policy: move file + sibling thumbnail into _trash/YYYY-MM-DD/...
+    candidate_roots = []
+    media_root = get_media_root()
+    candidate_roots.append(media_root)
+    chat_root = get_local_chat_media_dir()
+    if chat_root != media_root:
+        candidate_roots.append(chat_root)
+    legacy_root = _legacy_tmp_chat_media_dir()
+    if legacy_root not in candidate_roots:
+        candidate_roots.append(legacy_root)
 
-    return deleted
+    keys_to_archive = [clean_key]
+    if not clean_key.startswith(THUMB_PREFIX):
+        keys_to_archive.append(thumb_key_for_key(clean_key))
+
+    for root in candidate_roots:
+        # Archive legacy /tmp files into persistent MEDIA_ROOT/_trash so nothing stays in /tmp
+        trash_root = media_root if root == legacy_root else root
+        for rel_k in keys_to_archive:
+            local_path = _resolve_under_dir(root, rel_k)
+            if local_path is not None and local_path.is_file():
+                try:
+                    archive_local_file_to_trash(local_path, rel_k, base_dir=trash_root)
+                    _forget_thumb_key(rel_k)
+                    archived_or_deleted = True
+                except OSError as exc:
+                    logger.warning('Failed to archive local media file to _trash (key=%s): %s', rel_k, exc)
+
+    return archived_or_deleted
 
 
 def delete_chat_media_object(key):
@@ -1137,7 +1341,10 @@ def is_valid_task_media_url(url) -> bool:
     if not raw or len(raw) > 2048 or '\\' in raw or '..' in raw:
         return False
     if raw.startswith('/api/tasks/local-media/'):
-        key_part = raw[len('/api/tasks/local-media/'):]
+        key_part = raw[len('/api/tasks/local-media/'):].split('?', 1)[0]
+        return is_valid_task_storage_key(key_part)
+    if raw.startswith('/media/'):
+        key_part = raw[len('/media/'):].split('?', 1)[0]
         return is_valid_task_storage_key(key_part)
     base_url = (_setting('R2_PUBLIC_BASE_URL', '') or '').strip().rstrip('/')
     if base_url and raw.startswith(f'{base_url}/'):
@@ -1465,12 +1672,12 @@ def read_user_custom_sound_bytes(key: str):
                 return body, ct
             except Exception as exc:
                 # Try local fallback before failing
-                local_path = resolve_local_chat_media_path(clean_key)
+                local_path = resolve_local_chat_media_path(clean_key, for_read=True)
                 if local_path is not None and local_path.is_file():
                     return local_path.read_bytes(), fallback_ct
                 raise FileNotFoundError(clean_key) from exc
 
-    local_path = resolve_local_chat_media_path(clean_key)
+    local_path = resolve_local_chat_media_path(clean_key, for_read=True)
     if local_path is not None and local_path.is_file():
         return local_path.read_bytes(), fallback_ct
     raise FileNotFoundError(clean_key)
@@ -1489,47 +1696,39 @@ BRANDING_LOGO_MAX_BYTES = 5 * 1024 * 1024  # 5 MB
 
 
 def resolve_branding_logo_url(raw_value, legacy_logo='') -> str:
-    """Resolves a stored R2 key or public URL into a browser-safe logo URL.
+    """Resolves a stored storage key or public URL into a browser-safe logo URL.
 
+    In ``local`` mode returns ``/media/<key>``. In ``s3`` mode returns ``<R2_PUBLIC_BASE_URL>/<key>``.
     Never returns raw Base64 data or emojis. Returns empty string when unset.
     """
     from urllib.parse import quote
 
-    raw = str(raw_value or '').strip()
-    if raw and not is_embedded_image(raw):
-        lower = raw.lower()
+    def _resolve_single(val: str) -> str:
+        clean = str(val or '').strip()
+        if not clean or is_embedded_image(clean):
+            return ''
+        lower = clean.lower()
         if lower.startswith(('http://', 'https://')):
-            return clean_public_image_url(raw)
-        if raw.startswith('/') and not raw.startswith('//') and '..' not in raw and '\\' not in raw:
-            return raw
-        if is_valid_public_image_key(raw):
+            return clean_public_image_url(clean)
+        if clean.startswith('/') and not clean.startswith('//') and '..' not in clean and '\\' not in clean:
+            return clean
+        if is_valid_public_image_key(clean):
+            if is_local_storage():
+                return public_url_for_key(clean)
             base = (_setting('R2_PUBLIC_BASE_URL', '') or '').strip().rstrip('/')
             if base:
-                return f'{base}/{raw.lstrip("/")}'
-            return f'/api/media/image/?key={quote(raw)}'
+                return f'{base}/{clean.lstrip("/")}'
+            return f'/api/media/image/?key={quote(clean)}'
+        return ''
 
-    legacy = str(legacy_logo or '').strip()
-    if legacy and not is_embedded_image(legacy):
-        lower_leg = legacy.lower()
-        if lower_leg.startswith(('http://', 'https://')):
-            return clean_public_image_url(legacy)
-        if legacy.startswith('/') and not legacy.startswith('//') and '..' not in legacy and '\\' not in legacy:
-            return legacy
-        if is_valid_public_image_key(legacy):
-            base = (_setting('R2_PUBLIC_BASE_URL', '') or '').strip().rstrip('/')
-            if base:
-                return f'{base}/{legacy.lstrip("/")}'
-            return f'/api/media/image/?key={quote(legacy)}'
-    return ''
+    return _resolve_single(raw_value) or _resolve_single(legacy_logo)
 
 
 def upload_branding_logo_file(uploaded_file):
-    """Validates and uploads a factory branding logo to R2 under ``settings/`` (with local fallback).
+    """Validates and uploads a factory branding logo under ``settings/`` in active storage (local or S3/R2).
 
-    Returns ``{key, url, size, content_type, storage}``.
+    Returns ``{key, url, thumb_url, size, content_type, storage}``.
     """
-    from urllib.parse import quote
-
     if uploaded_file is None:
         raise ValidationError('لم يتم إرسال ملف الشعار.')
     reported_size = getattr(uploaded_file, 'size', None)
@@ -1544,36 +1743,32 @@ def upload_branding_logo_file(uploaded_file):
 
     orig_bytes, content_type, extension = validate_original_image(raw)
 
-    if r2_is_configured():
+    if is_s3_storage() and r2_is_configured():
         result = upload_dual_asset_bytes(orig_bytes, content_type, extension, folder='settings')
         result['storage'] = 'r2'
         return result
 
-    # Safe local fallback for automated tests and local development without R2 credentials.
-    key = build_object_key('settings', extension)
-    local_path = resolve_local_chat_media_path(key)
-    if local_path is None:
-        raise ValidationError('تعذر تحديد مسار التخزين المحلي للشعار.')
-    local_path.parent.mkdir(parents=True, exist_ok=True)
-    local_path.write_bytes(orig_bytes)
+    if is_local_storage():
+        result = upload_dual_asset_bytes(orig_bytes, content_type, extension, folder='settings')
+        result['storage'] = 'local'
+        return result
 
-    return {
-        'key': key,
-        'url': f'/api/media/image/?key={quote(key)}',
-        'size': len(orig_bytes),
-        'content_type': content_type,
-        'storage': 'local',
-    }
+    # Explicit STORAGE_BACKEND=s3 without R2 credentials: fail closed
+    raise ImproperlyConfigured(
+        'تخزين الصور السحابي (Cloudflare R2) غير مهيأ. '
+        'يرجى ضبط بيانات R2 أو تعيين STORAGE_BACKEND=local.'
+    )
 
 
 def delete_branding_logo_object(key) -> bool:
-    """Deletes a branding logo object (and its sibling thumbnail) strictly under ``settings/``."""
-    clean = str(key or '').strip().lstrip('/')
+    """Deletes (in S3) or archives to ``_trash/`` (on local disk) a branding logo and its sibling thumbnail."""
+    clean = str(key or '').strip()
     if not clean:
         return False
-    # If a full R2 URL was passed, extract its R2 key first.
-    if clean.lower().startswith(('http://', 'https://')):
+    # If a full R2 URL or /media/... URL was passed, extract its storage key first.
+    if clean.lower().startswith(('http://', 'https://')) or clean.startswith('/media/'):
         clean = extract_r2_key_from_url(clean)
+    clean = clean.lstrip('/')
     if not clean or not clean.startswith('settings/'):
         return False
     deleted_orig = delete_object_by_key(clean, allowed_prefixes=BRANDING_LOGO_ALLOWED_PREFIXES)
@@ -1584,15 +1779,8 @@ def delete_branding_logo_object(key) -> bool:
     return bool(deleted_orig or deleted_thumb)
 
 
-def read_local_public_image_bytes(key: str):
-    """Reads a local-fallback public image under ``settings/`` when R2 is unconfigured."""
-    clean = str(key or '').strip().lstrip('/')
-    if not clean.startswith('settings/') or '..' in clean or '\\' in clean:
-        raise FileNotFoundError(clean)
-    local_path = resolve_local_chat_media_path(clean)
-    if local_path is None or not local_path.is_file():
-        raise FileNotFoundError(clean)
-    ext = clean.rsplit('.', 1)[-1].lower() if '.' in clean else ''
+def _guess_public_image_content_type(rel_key: str) -> str:
+    ext = rel_key.rsplit('.', 1)[-1].lower() if '.' in rel_key else ''
     ct_map = {
         'png': 'image/png',
         'jpg': 'image/jpeg',
@@ -1600,4 +1788,54 @@ def read_local_public_image_bytes(key: str):
         'webp': 'image/webp',
         'gif': 'image/gif',
     }
-    return local_path.read_bytes(), ct_map.get(ext, 'application/octet-stream')
+    return ct_map.get(ext, 'application/octet-stream')
+
+
+def read_local_public_image_bytes(key: str, variant: str = 'original'):
+    """Reads a public image (or generates + caches its 420px WebP thumbnail on demand) from ``MEDIA_ROOT``.
+
+    Supports all ``PUBLIC_IMAGE_FOLDERS`` and strictly forbids private folders and traversal.
+    """
+    clean = str(key or '').strip().lstrip('/')
+    if not is_valid_public_image_key(clean):
+        raise FileNotFoundError(clean)
+
+    want_thumb = str(variant or 'original').strip().lower() == 'thumb'
+
+    def _find_file(rel_k: str):
+        p = resolve_local_media_path(rel_k)
+        if p is not None and p.is_file():
+            return p
+        alt = _resolve_under_dir(get_local_chat_media_dir(), rel_k)
+        if alt is not None and alt.is_file():
+            return alt
+        return None
+
+    if not want_thumb:
+        local_path = _find_file(clean)
+        if local_path is None:
+            raise FileNotFoundError(clean)
+        return local_path.read_bytes(), _guess_public_image_content_type(clean)
+
+    t_key = thumb_key_for_key(clean)
+    thumb_path = _find_file(t_key)
+    if thumb_path is not None:
+        _remember_thumb_key(t_key)
+        return thumb_path.read_bytes(), _guess_public_image_content_type(t_key)
+
+    orig_path = _find_file(clean)
+    if orig_path is None:
+        raise FileNotFoundError(clean)
+
+    orig_bytes = orig_path.read_bytes()
+    thumb_bytes, thumb_ct, _thumb_ext = generate_thumbnail(orig_bytes)
+    target_thumb_path = resolve_local_media_path(t_key)
+    if target_thumb_path is not None:
+        try:
+            target_thumb_path.parent.mkdir(parents=True, exist_ok=True)
+            target_thumb_path.write_bytes(thumb_bytes)
+            _remember_thumb_key(t_key)
+        except OSError as exc:
+            logger.warning('Failed writing on-demand local thumbnail %s: %s', t_key, exc)
+
+    return thumb_bytes, thumb_ct

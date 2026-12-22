@@ -1,0 +1,165 @@
+# =============================================================================
+# Joneer ERP — Production Self-Hosted Stack (Coolify / Docker Compose)
+# Target hardware: Factory Server (Core i5-4570, 16 GB RAM, 224 GB SSD)
+# Hybrid Access:
+#   - Coolify Reverse Proxy (Traefik) -> internal port 80 (https://erp.<domain>)
+#   - Direct Offline LAN Fallback     -> host port ${JONEER_LAN_HTTP_PORT:-8085}
+# =============================================================================
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      TZ: Africa/Cairo
+      POSTGRES_DB: ${POSTGRES_DB:-joneer_erp}
+      POSTGRES_USER: ${POSTGRES_USER:-joneer}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-joneer_change_me}
+    command:
+      - postgres
+      - -c
+      - shared_buffers=512MB
+      - -c
+      - effective_cache_size=2GB
+      - -c
+      - work_mem=16MB
+      - -c
+      - maintenance_work_mem=128MB
+    volumes:
+      - joneer_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-joneer} -d ${POSTGRES_DB:-joneer_erp}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TZ: Africa/Cairo
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      DEBUG: ${DEBUG:-False}
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set in environment}
+      ALLOWED_HOSTS: "127.0.0.1,localhost,backend,${ALLOWED_HOSTS:-erp.local}"
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+      SUDO_INITIAL_PASSWORD: ${SUDO_INITIAL_PASSWORD:-}
+      CRON_SECRET: ${CRON_SECRET:-}
+      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-joneer}:${POSTGRES_PASSWORD:-joneer_change_me}@db:5432/${POSTGRES_DB:-joneer_erp}}
+      DB_CONN_MAX_AGE: ${DB_CONN_MAX_AGE:-600}
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+      MEDIA_ROOT: /data/media
+      CHAT_LOCAL_MEDIA_DIR: /data/media
+      BACKUP_ROOT: /data/backups
+      SERVE_MEDIA_VIA_DJANGO: ${SERVE_MEDIA_VIA_DJANGO:-False}
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-4}
+      PORT: 8000
+      GUNICORN_TIMEOUT: ${GUNICORN_TIMEOUT:-300}
+      GUNICORN_GRACEFUL_TIMEOUT: ${GUNICORN_GRACEFUL_TIMEOUT:-30}
+      GUNICORN_KEEPALIVE: ${GUNICORN_KEEPALIVE:-5}
+      DRF_NUM_PROXIES: ${DRF_NUM_PROXIES:-2}
+      COOKIE_SECURE: ${COOKIE_SECURE:-True}
+      SECURE_SSL_REDIRECT: ${SECURE_SSL_REDIRECT:-False}
+      SECURE_HSTS_SECONDS: ${SECURE_HSTS_SECONDS:-31536000}
+      SECURE_HSTS_INCLUDE_SUBDOMAINS: ${SECURE_HSTS_INCLUDE_SUBDOMAINS:-False}
+      SECURE_HSTS_PRELOAD: ${SECURE_HSTS_PRELOAD:-False}
+      DATA_UPLOAD_MAX_MEMORY_SIZE: ${DATA_UPLOAD_MAX_MEMORY_SIZE:-10485760}
+      FILE_UPLOAD_MAX_MEMORY_SIZE: ${FILE_UPLOAD_MAX_MEMORY_SIZE:-10485760}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_CLAIMS_EMAIL: ${VAPID_CLAIMS_EMAIL:-mailto:admin@joneer.app}
+      # Optional Cloudflare R2 credentials (needed only during cloud migration or S3 mode)
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      R2_BUCKET_NAME: ${R2_BUCKET_NAME:-}
+      R2_PUBLIC_BASE_URL: ${R2_PUBLIC_BASE_URL:-}
+      R2_ENDPOINT_URL: ${R2_ENDPOINT_URL:-}
+      R2_REGION: ${R2_REGION:-auto}
+      NEON_DATABASE_URL: ${NEON_DATABASE_URL:-}
+    volumes:
+      - joneer_media:/data/media
+      - joneer_backups:/data/backups
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/branding/ >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 35s
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+      args:
+        SOURCE_COMMIT: ${SOURCE_COMMIT:-}
+        COOLIFY_GIT_COMMIT_SHA: ${COOLIFY_GIT_COMMIT_SHA:-}
+        VITE_GIT_COMMIT_SHA: ${VITE_GIT_COMMIT_SHA:-}
+        VITE_API_URL: ${VITE_API_URL:-/api}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      TZ: Africa/Cairo
+    volumes:
+      - joneer_media:/data/media:ro
+    expose:
+      - "80"
+    ports:
+      - "${JONEER_LAN_HTTP_PORT:-8085}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1/healthz >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  backup:
+    build:
+      context: .
+      dockerfile: deploy/backup/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    environment:
+      TZ: Africa/Cairo
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      DEBUG: ${DEBUG:-False}
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set in environment}
+      ALLOWED_HOSTS: "127.0.0.1,localhost,backup,${ALLOWED_HOSTS:-erp.local}"
+      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-joneer}:${POSTGRES_PASSWORD:-joneer_change_me}@db:5432/${POSTGRES_DB:-joneer_erp}}
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+      MEDIA_ROOT: /data/media
+      CHAT_LOCAL_MEDIA_DIR: /data/media
+      BACKUP_ROOT: /data/backups
+      RCLONE_REMOTE: ${RCLONE_REMOTE:-}
+      RCLONE_CONFIG: /config/rclone/rclone.conf
+      BACKUP_CATCHUP_INTERVAL_SECONDS: ${BACKUP_CATCHUP_INTERVAL_SECONDS:-600}
+    volumes:
+      - joneer_media:/data/media:ro
+      - joneer_backups:/data/backups
+      - joneer_rclone_config:/config/rclone
+    healthcheck:
+      test: ["CMD-SHELL", "python -c 'import os, pathlib; assert pathlib.Path(\"/data/backups\").is_dir()'"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  joneer_pgdata:
+  joneer_media:
+  joneer_backups:
+  joneer_rclone_config:

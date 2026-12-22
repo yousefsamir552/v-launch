@@ -1,0 +1,88 @@
+# =============================================================================
+# Joneer ERP — Factory Companion Stack (SFTPGo + AdGuard Home + Cloudflare DDNS)
+# Deploy independently on the factory Ubuntu Server (or as a Coolify Compose resource)
+#
+# Standard launch (SFTPGo + AdGuard Home):
+#   docker compose -f deploy/companion/docker-compose.companion.yml --env-file deploy/companion/.env.companion up -d
+#
+# Launch WITH Cloudflare DDNS auto-updater:
+#   docker compose -f deploy/companion/docker-compose.companion.yml --env-file deploy/companion/.env.companion --profile ddns up -d
+# =============================================================================
+
+services:
+  # ---------------------------------------------------------------------------
+  # 1. SFTPGo — Modern Web File Server Replacing HFS (Per-Folder/User/Group ACLs)
+  # Map Coolify Reverse Proxy domain `https://files.<domain>` -> internal port 8080
+  # Direct offline LAN fallback -> http://192.168.1.<SERVER_IP>:8086
+  # ---------------------------------------------------------------------------
+  sftpgo:
+    image: drakkan/sftpgo:v2.6
+    restart: unless-stopped
+    environment:
+      TZ: Africa/Cairo
+      SFTPGO_HTTPD__BINDINGS__0__PORT: 8080
+      SFTPGO_HTTPD__BINDINGS__0__ENABLE_WEB_ADMIN: "true"
+      SFTPGO_HTTPD__BINDINGS__0__ENABLE_WEB_CLIENT: "true"
+      SFTPGO_HTTPD__BINDINGS__0__PROXY_ALLOWED: "127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+      SFTPGO_WEBDAVD__BINDINGS__0__PORT: 8090
+      SFTPGO_DATA_PROVIDER__CREATE_DEFAULT_ADMIN: "true"
+      SFTPGO_DEFAULT_ADMIN_USERNAME: ${SFTPGO_ADMIN_USERNAME:-admin}
+      SFTPGO_DEFAULT_ADMIN_PASSWORD: ${SFTPGO_ADMIN_PASSWORD:-change_this_strong_password}
+    volumes:
+      - ${SFTPGO_FILES_HOST_DIR:-sftpgo_files}:/srv/sftpgo
+      - sftpgo_data:/var/lib/sftpgo
+    expose:
+      - "8080"
+    ports:
+      - "${SFTPGO_HTTP_PORT:-8086}:8080"
+      - "${SFTPGO_SFTP_PORT:-2022}:2022"
+      - "${SFTPGO_WEBDAV_PORT:-8090}:8090"
+
+  # ---------------------------------------------------------------------------
+  # 2. AdGuard Home — Factory LAN Split-DNS (Offline ERP + Files Resolution)
+  # Resolves `*.<domain>` -> `192.168.1.<SERVER_IP>` locally inside the factory
+  # even when the street WAN/DSL cable is completely unplugged.
+  # Note: Free port 53 from Ubuntu systemd-resolved before starting (see guide).
+  # ---------------------------------------------------------------------------
+  adguardhome:
+    image: adguard/adguardhome:latest
+    restart: unless-stopped
+    environment:
+      TZ: Africa/Cairo
+    ports:
+      - "53:53/tcp"
+      - "53:53/udp"
+      - "${ADGUARD_SETUP_PORT:-3000}:3000/tcp"
+      - "${ADGUARD_WEB_PORT:-8053}:80/tcp"
+    volumes:
+      - adguard_work:/opt/adguardhome/work
+      - adguard_conf:/opt/adguardhome/conf
+
+  # ---------------------------------------------------------------------------
+  # 3. Cloudflare DDNS (Optional Profile: `--profile ddns`)
+  # Automatically updates Cloudflare A-records every 5 minutes whenever the
+  # factory's dynamic public IP changes (eliminates No-IP 30-day renewals).
+  # ---------------------------------------------------------------------------
+  cloudflare-ddns:
+    image: favonia/cloudflare-ddns:latest
+    profiles:
+      - ddns
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      TZ: Africa/Cairo
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+      DOMAINS: ${DDNS_DOMAINS:-erp.example.com,files.example.com}
+      PROXIED: ${DDNS_PROXIED:-false}
+      IP6_PROVIDER: ${DDNS_IP6_PROVIDER:-none}
+      UPDATE_CRON: ${DDNS_UPDATE_CRON:-@every 5m}
+
+volumes:
+  sftpgo_files:
+  sftpgo_data:
+  adguard_work:
+  adguard_conf:

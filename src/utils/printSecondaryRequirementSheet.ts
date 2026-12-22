@@ -296,15 +296,18 @@ export const buildSecondaryRequirementSheetHtml = (
     })();
   </script>`;
 
+  const baseTag =
+    typeof window !== 'undefined' && window.location?.origin
+      ? `\n  <base href="${escapeHtml(window.location.origin)}/" />`
+      : '';
+
   return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="utf-8" />
+  <meta charset="utf-8" />${baseTag}
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(`${meta.docPrefix} - ${cleanCode}`)}</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/fonts/cairo.css" />
   <style>
     @page {
       size: A3 portrait;

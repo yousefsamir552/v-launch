@@ -213,7 +213,7 @@ class ImageUploadEndpointTests(TestCase):
 
     def test_unconfigured_storage_fails_closed(self):
         self.client.credentials(HTTP_AUTHORIZATION='Bearer token-uploader')
-        with override_settings(R2_ACCESS_KEY_ID=''):
+        with override_settings(STORAGE_BACKEND='s3', R2_ACCESS_KEY_ID=''):
             response = self.client.post(
                 '/api/upload-image/', {'file': self._uploaded_file()}, format='multipart'
             )

@@ -23,6 +23,7 @@ from .storage_r2 import (
     extract_r2_key_from_url,
     fetch_or_generate_image_variant,
     is_embedded_image,
+    is_local_storage,
     is_valid_public_image_key,
     r2_is_configured,
     r2_s3_is_configured,
@@ -1227,6 +1228,14 @@ class MediaImageServeView(APIView):
         if etag_matches(request, img_etag):
             return not_modified_response(img_etag, cache_control=R2_IMMUTABLE_CACHE_CONTROL)
 
+        if is_local_storage():
+            try:
+                data, content_type = read_local_public_image_bytes(key, variant=variant)
+            except FileNotFoundError:
+                raise Http404
+            resp = HttpResponse(data, content_type=content_type)
+            return attach_etag(resp, img_etag, cache_control=R2_IMMUTABLE_CACHE_CONTROL)
+
         if r2_is_configured():
             if variant == 'original':
                 direct_url = build_direct_r2_public_url(key, request=request)
@@ -1252,7 +1261,7 @@ class MediaImageServeView(APIView):
 
         if not r2_s3_is_configured():
             try:
-                data, content_type = read_local_public_image_bytes(key)
+                data, content_type = read_local_public_image_bytes(key, variant=variant)
                 resp = HttpResponse(data, content_type=content_type)
                 return attach_etag(resp, img_etag, cache_control=R2_IMMUTABLE_CACHE_CONTROL)
             except FileNotFoundError:

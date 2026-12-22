@@ -279,7 +279,7 @@ class WhiteLabelBrandingAndQrTests(APITestCase):
             res = admin_client.post('/api/branding/logo/', {'file': png_file}, format='multipart')
             self.assertEqual(res.status_code, status.HTTP_200_OK)
             logo_url = res.data['company_logo_url']
-            self.assertTrue(logo_url.startswith('/api/media/image/?key=settings'))
+            self.assertTrue(logo_url.startswith('/media/settings/'))
 
             # Serving the local fallback logo works publicly (for Login screen).
             img_res = self._client_for().get(logo_url)

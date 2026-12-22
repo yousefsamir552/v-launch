@@ -269,6 +269,7 @@ def _deliver_batch(sub_rows: list, payload_json: str, vapid_private_key: str, cl
                     vapid_private_key=vapid_private_key,
                     vapid_claims={'sub': claims_email},
                     ttl=86400,
+                    timeout=5,
                 )
                 sent += 1
                 used_ids.append(sub_id)

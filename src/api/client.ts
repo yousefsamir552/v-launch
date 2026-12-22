@@ -83,7 +83,11 @@ import type {
   WebPushTestResponse,
   AccessoryGroupUsageResponse,
   AccessoryGroupResolveDeleteResponse,
-  AccessoryGroupResolutionAction
+  AccessoryGroupResolutionAction,
+  BackupCenterStatusResponse,
+  BackupSnapshotCreateResponse,
+  BackupDownloadMode,
+  BackupDownloadTicketResponse
 } from '../types';
 
 /**
@@ -115,25 +119,40 @@ const sanitizeHeaders = (headers?: Record<string, string>): Record<string, strin
 };
 
 const getBaseUrl = (): string => {
-  const envUrl = (import.meta as any).env?.VITE_API_URL;
+  const envUrl = String((import.meta as any).env?.VITE_API_URL || '').trim();
   if (envUrl) {
     return envUrl.replace(/\/+$/, '');
   }
   if (typeof window !== 'undefined') {
-    const host = window.location.hostname;
-    if (
-      host === 'localhost' ||
-      host === '127.0.0.1' ||
-      host.startsWith('192.168.') ||
-      host.startsWith('10.')
-    ) {
-      return `http://${host}:8000/api`;
+    const { hostname, port } = window.location;
+    if (port === '5173' || port === '4173' || port === '3000') {
+      return `http://${hostname}:8000/api`;
     }
+    if (hostname.endsWith('.vercel.app')) {
+      return 'https://erb-v-4-new.onrender.com/api';
+    }
+    return '/api';
   }
-  return 'https://erb-v-4-new.onrender.com/api';
+  return '/api';
 };
 
 export const BASE_URL = getBaseUrl();
+
+/**
+ * Resolves a backend-relative streaming URL (e.g. `/api/settings/backups/stream/?ticket=...`)
+ * into a browser-navigable URL matching the active API origin (dev `:8000` or same-origin `/api`).
+ */
+export function resolveApiStreamUrl(pathOrUrl: string): string {
+  const raw = String(pathOrUrl || '').trim();
+  if (!raw) return '';
+  if (/^https?:\/\//i.test(raw)) return raw;
+  const clean = raw.startsWith('/') ? raw : `/${raw}`;
+  if (BASE_URL.startsWith('http://') || BASE_URL.startsWith('https://')) {
+    const origin = BASE_URL.replace(/\/api\/?$/, '');
+    return `${origin}${clean}`;
+  }
+  return clean;
+}
 
 /**
  * طابور تحديثات خطة الموديل (update_plan) لكل موديل.
@@ -179,7 +198,9 @@ function invalidateEtagCacheForMutation(endpoint: string): void {
     cleanPath.startsWith('/auth/heartbeat/') ||
     cleanPath.startsWith('/reports/velocity-monitors/') ||
     cleanPath.startsWith('/upload-image/') ||
-    cleanPath.startsWith('/tasks/upload-media/')
+    cleanPath.startsWith('/tasks/upload-media/') ||
+    cleanPath.startsWith('/settings/backups/') ||
+    cleanPath.startsWith('/settings/database-backup/')
   ) {
     return;
   }
@@ -2531,8 +2552,33 @@ export const api = {
     requestBlob(`/push/preferences/sound/${slot}/`),
 
   // -------------------------------------------------------------------------
-  // Full Database Backup Download + Custom Illustrator SVG UI Icons
+  // Sudo-Only Backup & Restore Center (Streaming Tickets) + Custom SVG Icons
   // -------------------------------------------------------------------------
+  getBackupCenterStatus: () =>
+    request<BackupCenterStatusResponse>('/settings/backups/status/', {
+      cache: 'no-store'
+    }),
+
+  createBackupSnapshot: (payload: {
+    include_media?: boolean;
+    include_trash?: boolean;
+    label?: string;
+  } = {}) =>
+    request<BackupSnapshotCreateResponse>('/settings/backups/snapshot/', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }),
+
+  createBackupDownloadTicket: (payload: {
+    mode: BackupDownloadMode;
+    filename?: string;
+    include_trash?: boolean;
+  }) =>
+    request<BackupDownloadTicketResponse>('/settings/backups/download-ticket/', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }),
+
   downloadDatabaseBackup: async (): Promise<{
     blob: Blob;
     filename: string;

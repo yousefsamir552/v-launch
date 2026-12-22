@@ -464,7 +464,7 @@ class NotificationPermissionsAndAnomaliesTests(TestCase):
         )
         self.assertEqual(single_res.status_code, status.HTTP_200_OK)
         self.assertEqual(get_cache_version('state', ttl_seconds=0), state_ver_before_single)
-        self.assertGreater(get_cache_version('notifications', ttl_seconds=0), notif_ver_before_single)
+        self.assertGreater(int(get_cache_version('notifications', ttl_seconds=0)), int(notif_ver_before_single))
 
         # Bulk approve with include_critical=False approves ONLY ev3 (leaves critical ev2 open)
         state_ver_before_bulk = get_cache_version('state', ttl_seconds=0)
@@ -482,7 +482,7 @@ class NotificationPermissionsAndAnomaliesTests(TestCase):
         self.assertEqual(bulk_non_crit.data['approved_ids'], [ev3.pk])
         self.assertEqual(bulk_non_crit.data['open_count'], 1)
         self.assertEqual(get_cache_version('state', ttl_seconds=0), state_ver_before_bulk)
-        self.assertGreater(get_cache_version('notifications', ttl_seconds=0), notif_ver_before_bulk)
+        self.assertGreater(int(get_cache_version('notifications', ttl_seconds=0)), int(notif_ver_before_bulk))
 
         # AuditLog recorded for regular admin
         self.assertTrue(

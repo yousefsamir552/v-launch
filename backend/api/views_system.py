@@ -551,7 +551,16 @@ class AuditLogViewSet(BasePermViewSet):
         sudo_filter = Q(user_id_ref='user-sudo') | Q(user_name__icontains='sudo')
         if is_sudo_account(profile):
             # M-05: إظهار العمليات الحرجة (تصفير / تراجع / مسح نهائي / فشل دخول / نسخة قاعدة البيانات) التي نفّذها أو استهدفت Sudo لـ Sudo نفسه.
-            critical_sudo_actions = Q(action_type__in=['reset', 'rollback', 'chat_hard_delete', 'login_failed', 'database_backup_downloaded'])
+            critical_sudo_actions = Q(
+                action_type__in=[
+                    'reset',
+                    'rollback',
+                    'chat_hard_delete',
+                    'login_failed',
+                    'database_backup_downloaded',
+                    'database_backup_snapshot',
+                ]
+            )
             return AuditLog.objects.filter(~sudo_filter | critical_sudo_actions)
         return AuditLog.objects.exclude(sudo_filter)
 
@@ -1794,14 +1803,17 @@ class GlobalSearchView(APIView):
 
 
 # ---------------------------------------------------------------------------
-# Full Database Backup Download (GET / POST /api/settings/database-backup/)
+# Sudo-Only Streaming Database Backup, Snapshots & Direct-to-Mac Tickets
 # ---------------------------------------------------------------------------
 def _can_download_database_backup(profile) -> bool:
+    """Strictly sudo-only governance for all backup & snapshot operations."""
     if profile is None:
         return False
-    if is_sudo_account(profile):
-        return True
-    return bool(profile.has_perm('manage_permissions'))
+    return bool(
+        is_sudo_account(profile)
+        or getattr(profile, 'is_sudo', False)
+        or str(getattr(profile, 'username', '') or '').strip().lower() == 'sudo'
+    )
 
 
 def _can_manage_custom_icons(profile) -> bool:
@@ -1812,15 +1824,37 @@ def _can_manage_custom_icons(profile) -> bool:
     return bool(profile.has_perm('edit_header_settings') or profile.has_perm('manage_permissions'))
 
 
+def _backup_content_type_and_header(fmt: str):
+    if fmt == 'pg_custom':
+        return 'application/octet-stream', 'pg-custom-dump'
+    if fmt == 'full_tar_gz':
+        return 'application/gzip', 'full-tar-gz'
+    return 'application/gzip', 'django-json-gz'
+
+
+def _stream_backup_file_response(file_path, *, download_filename: str, fmt: str):
+    from django.http import FileResponse
+
+    content_type, header_fmt = _backup_content_type_and_header(fmt)
+    resp = FileResponse(
+        open(file_path, 'rb'),
+        as_attachment=True,
+        filename=download_filename,
+        content_type=content_type,
+    )
+    resp['X-Backup-Format'] = header_fmt
+    resp['Cache-Control'] = 'no-store'
+    resp['X-Content-Type-Options'] = 'nosniff'
+    return resp
+
+
 class DatabaseBackupView(APIView):
     """
     GET / POST /api/settings/database-backup/
-    تحميل نسخة احتياطية كاملة وقابلة للاسترجاع لقاعدة البيانات.
-    - مقيّدة حصراً بـ Sudo أو من يملك صلاحية manage_permissions (ترجع 403 لغير ذلك).
-    - تحاول pg_dump (--format=custom --no-owner --no-acl) إن توفر على الخادم مع PostgreSQL ونجح بلا خطأ.
-    - وإلا (مثل اختلاف إصدار pg_dump عن Neon Postgres 18 على Render أو بيئة SQLite)
-      تنتقل بسلاسة إلى لقطة Django dumpdata مضغوطة بـ gzip (.json.gz) تشمل 100% من جداول المصنع.
-    - تُسجَّل دائماً في سجل التدقيق (database_backup_downloaded).
+    تحميل نسخة احتياطية كاملة وقابلة للاسترجاع لقاعدة البيانات بالبث المباشر (FileResponse).
+    - مقيّدة حصراً لحساب Sudo فقط (ترجع 403 لجميع الحسابات الأخرى حتى أصحاب manage_permissions).
+    - تحفظ اللقطة أولاً داخل BACKUP_ROOT/db/ ثم تبثها مباشرة من القرص بدون تحميلها في الرام.
+    - تُسجَّل دائماً في سجل التدقيق (database_backup_downloaded) بدون إبطال كاش /api/state/.
     """
 
     permission_classes = [IsAuthenticatedProfile]
@@ -1831,116 +1865,261 @@ class DatabaseBackupView(APIView):
     def post(self, request):
         return self._generate_backup(request)
 
-    def _try_pg_dump(self):
-        import os
-        import shutil
-        import subprocess
-        import tempfile
-        from django.db import connection
-
-        if connection.vendor != 'postgresql':
-            return None
-        pg_dump_bin = shutil.which('pg_dump')
-        if not pg_dump_bin:
-            return None
-        db_url = str(os.environ.get('DATABASE_URL') or '').strip()
-        if not db_url:
-            return None
-
-        tmp_path = None
-        try:
-            with tempfile.NamedTemporaryFile(prefix='joneer_pg_', suffix='.dump', delete=False) as tmp:
-                tmp_path = tmp.name
-            proc = subprocess.run(
-                [
-                    pg_dump_bin,
-                    '--format=custom',
-                    '--no-owner',
-                    '--no-acl',
-                    '--file',
-                    tmp_path,
-                    db_url,
-                ],
-                capture_output=True,
-                timeout=45,
-                check=False,
-            )
-            if proc.returncode == 0 and os.path.isfile(tmp_path) and os.path.getsize(tmp_path) > 0:
-                with open(tmp_path, 'rb') as fh:
-                    return fh.read()
-            return None
-        except Exception:
-            # Never leak DATABASE_URL or credentials in logs/responses.
-            return None
-        finally:
-            if tmp_path and os.path.exists(tmp_path):
-                try:
-                    os.unlink(tmp_path)
-                except OSError:
-                    pass
-
-    def _django_dumpdata_gz(self) -> bytes:
-        import gzip
-        import io
-        from django.core.management import call_command
-
-        buf = io.StringIO()
-        call_command(
-            'dumpdata',
-            natural_foreign=True,
-            natural_primary=True,
-            exclude=['contenttypes', 'auth.permission'],
-            stdout=buf,
-        )
-        raw_json = buf.getvalue().encode('utf-8')
-        return gzip.compress(raw_json, compresslevel=6)
-
     def _generate_backup(self, request):
+        from pathlib import Path
+        from .services_backup import create_db_backup
+
         ensure_initial_seed()
         profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
         if not _can_download_database_backup(profile):
             return Response(
-                {'detail': 'ليس لديك صلاحية تحميل نسخة قاعدة البيانات الكاملة (مخصصة لمدير النظام فقط).'},
+                {'detail': 'صلاحية النسخ الاحتياطي محصورة حصرياً في حساب مدير النظام الأعلى (sudo).'},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        stamp = timezone.localtime().strftime('%Y-%m-%d_%H%M')
-        pg_bytes = self._try_pg_dump()
-        if pg_bytes:
-            payload = pg_bytes
-            filename = f'joneer_db_backup_{stamp}.dump'
-            content_type = 'application/octet-stream'
-            backup_format = 'pg-custom-dump'
-        else:
-            try:
-                payload = self._django_dumpdata_gz()
-            except Exception:
-                return Response(
-                    {'detail': 'تعذر إنشاء نسخة احتياطية لقاعدة البيانات حالياً. يرجى المحاولة مرة أخرى.'},
-                    status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                )
-            filename = f'joneer_db_backup_{stamp}.json.gz'
-            content_type = 'application/gzip'
-            backup_format = 'django-json-gz'
+        try:
+            meta = create_db_backup(label='manual')
+        except Exception:
+            return Response(
+                {'detail': 'تعذر إنشاء نسخة احتياطية لقاعدة البيانات حالياً. يرجى المحاولة مرة أخرى.'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
 
-        size_kb = max(1, round(len(payload) / 1024))
+        file_path = Path(meta['path'])
+        fmt = meta.get('format') or 'django_json_gz'
+        ext = '.dump' if fmt == 'pg_custom' else '.json.gz'
+        stamp = timezone.localtime().strftime('%Y-%m-%d_%H%M')
+        download_filename = f'joneer_db_backup_{stamp}{ext}'
+        size_kb = max(1, round(int(meta.get('size_bytes', 0)) / 1024))
+        _ct, header_fmt = _backup_content_type_and_header(fmt)
+
         log_action(
             request,
             section='الإعدادات',
             action_type='database_backup_downloaded',
-            target_name=filename,
-            details=f'تحميل نسخة احتياطية كاملة لقاعدة البيانات ({backup_format} • {size_kb} KB)',
+            target_name=download_filename,
+            details=f'تحميل نسخة احتياطية كاملة لقاعدة البيانات ({header_fmt} • {size_kb} KB)',
             changes=[],
             user=profile,
             include_sudo=True,
         )
 
-        resp = HttpResponse(payload, content_type=content_type)
-        resp['Content-Disposition'] = f'attachment; filename="{filename}"'
-        resp['X-Backup-Format'] = backup_format
-        resp['Cache-Control'] = 'no-store'
-        resp['X-Content-Type-Options'] = 'nosniff'
-        return resp
+        return _stream_backup_file_response(
+            file_path,
+            download_filename=download_filename,
+            fmt=fmt,
+        )
+
+
+class BackupStatusView(APIView):
+    """GET /api/settings/backups/status/ — لوحة حالة النسخ الاحتياطي والمساحة واللقطات (sudo فقط)."""
+
+    permission_classes = [IsAuthenticatedProfile]
+
+    def get(self, request):
+        from .services_backup import get_backup_center_status
+
+        ensure_initial_seed()
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        if not _can_download_database_backup(profile):
+            return Response(
+                {'detail': 'صلاحية مركز النسخ الاحتياطي والاسترجاع محصورة في حساب sudo فقط.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return Response(get_backup_center_status())
+
+
+class BackupSnapshotCreateView(APIView):
+    """POST /api/settings/backups/snapshot/ — إنشاء نقطة حفظ فورية على السيرفر (sudo فقط)."""
+
+    permission_classes = [IsAuthenticatedProfile]
+
+    def post(self, request):
+        from .services_backup import create_factory_backup
+
+        ensure_initial_seed()
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        if not _can_download_database_backup(profile):
+            return Response(
+                {'detail': 'صلاحية إنشاء نقاط النسخ الاحتياطي محصورة في حساب sudo فقط.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        data = request.data if isinstance(request.data, dict) else {}
+        include_media = bool(data.get('include_media', False))
+        include_trash = bool(data.get('include_trash', False))
+        label = str(data.get('label') or 'manual_panel').strip() or 'manual_panel'
+
+        try:
+            result = create_factory_backup(
+                label=label,
+                include_media_tar=include_media,
+                include_trash=include_trash,
+            )
+        except Exception as exc:
+            return Response(
+                {'detail': f'تعذر حفظ نقطة النسخ الاحتياطي حالياً: {exc}'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+        primary = result['primary']
+        size_kb = max(1, round(int(primary.get('size_bytes', 0)) / 1024))
+        kind_label = 'حزمة شاملة (.tar.gz)' if include_media else 'لقطة قاعدة البيانات'
+        log_action(
+            request,
+            section='الإعدادات',
+            action_type='database_backup_snapshot',
+            target_name=primary.get('filename', ''),
+            details=f'حفظ نقطة نسخ فورية على السيرفر ({kind_label} • {size_kb} KB)',
+            changes=[],
+            user=profile,
+            include_sudo=True,
+        )
+
+        return Response(
+            {
+                'ok': True,
+                'snapshot': primary,
+                'db': result['db'],
+                'bundle': result['bundle'],
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class BackupDownloadTicketView(APIView):
+    """POST /api/settings/backups/download-ticket/ — إصدار تذكرة تحميل مباشرة أحادية الاستخدام (180 ثانية، sudo فقط)."""
+
+    permission_classes = [IsAuthenticatedProfile]
+
+    def post(self, request):
+        from .services_backup import issue_backup_download_ticket
+
+        ensure_initial_seed()
+        profile = getattr(request, 'user_profile', None) or resolve_request_user_profile(request)
+        if not _can_download_database_backup(profile):
+            return Response(
+                {'detail': 'صلاحية تحميل النسخ الاحتياطية محصورة في حساب sudo فقط.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        data = request.data if isinstance(request.data, dict) else {}
+        mode = str(data.get('mode') or '').strip()
+        filename = str(data.get('filename') or '').strip()
+        include_trash = bool(data.get('include_trash', False))
+
+        try:
+            issued = issue_backup_download_ticket(
+                mode=mode,
+                issued_by=getattr(profile, 'username', 'sudo') or 'sudo',
+                filename=filename,
+                include_trash=include_trash,
+            )
+        except ValueError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except FileNotFoundError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_404_NOT_FOUND)
+
+        target_label = filename if mode == 'existing_snapshot' else mode
+        log_action(
+            request,
+            section='الإعدادات',
+            action_type='database_backup_downloaded',
+            target_name=target_label,
+            details=f'إصدار تذكرة بث مباشر للنسخة الاحتياطية (mode={mode} • include_trash={include_trash})',
+            changes=[],
+            user=profile,
+            include_sudo=True,
+        )
+
+        return Response(
+            {
+                'download_url': issued['download_url'],
+                'expires_in_seconds': issued['expires_in_seconds'],
+                'mode': issued['mode'],
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class BackupStreamDownloadView(APIView):
+    """GET /api/settings/backups/stream/?ticket=<ticket> — بث مباشر للماك بدون تحميل في الرام (مصادق بالتذكرة فقط)."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        from pathlib import Path
+        from .services_backup import (
+            consume_backup_download_ticket,
+            create_db_backup,
+            create_full_bundle_backup,
+            resolve_snapshot_path,
+        )
+
+        ticket = str(request.query_params.get('ticket') or '').strip()
+        payload = consume_backup_download_ticket(ticket)
+        if payload is None:
+            return Response(
+                {'detail': 'تذكرة التحميل غير صالحة أو منتهية الصلاحية أو تم استخدامها مسبقاً.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        mode = payload.get('mode')
+        include_trash = bool(payload.get('include_trash', False))
+        stamp = timezone.localtime().strftime('%Y-%m-%d_%H%M')
+
+        if mode == 'existing_snapshot':
+            filename = str(payload.get('filename') or '').strip()
+            resolved_path, _cat = resolve_snapshot_path(filename)
+            if resolved_path is None:
+                return Response(
+                    {'detail': 'ملف النسخة الاحتياطية غير موجود على السيرفر.'},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+            lower = resolved_path.name.lower()
+            fmt = 'full_tar_gz' if lower.endswith('.tar.gz') else ('pg_custom' if lower.endswith('.dump') else 'django_json_gz')
+            return _stream_backup_file_response(
+                resolved_path,
+                download_filename=resolved_path.name,
+                fmt=fmt,
+            )
+
+        if mode == 'fresh_db':
+            try:
+                meta = create_db_backup(label='mac_direct')
+            except Exception:
+                return Response(
+                    {'detail': 'تعذر إنشاء نسخة قاعدة البيانات للبث المباشر.'},
+                    status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                )
+            file_path = Path(meta['path'])
+            fmt = meta.get('format') or 'django_json_gz'
+            ext = '.dump' if fmt == 'pg_custom' else '.json.gz'
+            return _stream_backup_file_response(
+                file_path,
+                download_filename=f'joneer_db_backup_{stamp}{ext}',
+                fmt=fmt,
+            )
+
+        if mode == 'fresh_full_bundle':
+            try:
+                bundle_meta = create_full_bundle_backup(
+                    label='mac_direct',
+                    include_trash=include_trash,
+                )
+            except Exception:
+                return Response(
+                    {'detail': 'تعذر إنشاء الحزمة الشاملة للبث المباشر.'},
+                    status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                )
+            bundle_path = Path(bundle_meta['path'])
+            return _stream_backup_file_response(
+                bundle_path,
+                download_filename=f'joneer_full_backup_{stamp}.tar.gz',
+                fmt='full_tar_gz',
+            )
+
+        return Response({'detail': 'وضع تحميل غير مدعوم.'}, status=status.HTTP_400_BAD_REQUEST)
 
 
 # ---------------------------------------------------------------------------

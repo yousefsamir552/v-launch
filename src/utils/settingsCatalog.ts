@@ -8,7 +8,8 @@ import {
   Globe,
   Bell,
   Palette,
-  Keyboard
+  Keyboard,
+  HardDrive
 } from 'lucide-react';
 import { NavigationMode, SettingsLayoutMode } from '../types';
 
@@ -20,6 +21,7 @@ export type SettingsTabId =
   | 'sizes_suppliers'
   | 'accessory_groups'
   | 'global_settings'
+  | 'backups'
   | 'notifications_sound'
   | 'nav_customization'
   | 'search_shortcuts';
@@ -54,6 +56,7 @@ export interface SettingsCatalogContext {
   hasSizesOrSuppliersPerm: boolean;
   hasGlobalSettingsPerm: boolean;
   hasNavCustomizePerm: boolean;
+  isSudo?: boolean;
   visibleUsersCount?: number;
   materialAnomalyOpenCount?: number;
   accessoryGroupsCount?: number;
@@ -87,6 +90,7 @@ export const SETTINGS_TAB_IDS: ReadonlySet<SettingsTabId> = new Set<SettingsTabI
   'sizes_suppliers',
   'accessory_groups',
   'global_settings',
+  'backups',
   'notifications_sound',
   'nav_customization',
   'search_shortcuts'
@@ -111,6 +115,7 @@ export function getAuthorizedSettingsGroups(
     hasSizesOrSuppliersPerm,
     hasGlobalSettingsPerm,
     hasNavCustomizePerm,
+    isSudo = false,
     visibleUsersCount = 0,
     materialAnomalyOpenCount = 0,
     accessoryGroupsCount = 0
@@ -205,11 +210,23 @@ export function getAuthorizedSettingsGroups(
       id: 'global_settings',
       categoryId: 'system_ui',
       label: 'الإعدادات والأدوات العامة',
-      description: 'هوية المصنع والشعارات، قوالب الرسائل، النسخ الاحتياطي، وأدوات النظام',
-      keywords: ['عامة', 'شعار', 'هوية', 'نسخة احتياطية', 'واتساب', 'مصانع', 'تصفير', 'branding'],
+      description: 'هوية المصنع والشعارات، قوالب الرسائل، تصدير Excel، وأدوات النظام',
+      keywords: ['عامة', 'شعار', 'هوية', 'واتساب', 'مصانع', 'تصفير', 'branding'],
       icon: Globe,
       iconColor: 'text-emerald-600 dark:text-emerald-400',
       iconBg: 'bg-emerald-50 dark:bg-emerald-950/40'
+    });
+  }
+  if (isSudo) {
+    systemUiItems.push({
+      id: 'backups',
+      categoryId: 'system_ui',
+      label: 'النسخ الاحتياطي والاسترجاع',
+      description: 'مركز النسخ الاحتياطي المباشر على الماك، نقاط الحفظ المحلية، ومزامنة Google Drive',
+      keywords: ['نسخ', 'احتياطي', 'استرجاع', 'داتابيز', 'ماك', 'درايف', 'backup', 'restore', 'snapshot', 'dump'],
+      icon: HardDrive,
+      iconColor: 'text-indigo-600 dark:text-[#8ab4f8]',
+      iconBg: 'bg-indigo-50 dark:bg-[#28292c]'
     });
   }
   systemUiItems.push({

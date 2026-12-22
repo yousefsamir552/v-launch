@@ -4687,3 +4687,90 @@ export interface InAppNotificationToast {
   tag?: string;
 }
 
+// --- Sudo-Only Backup & Restore Center ---
+export interface BackupMediaStats {
+  public_files_count: number;
+  private_files_count: number;
+  trash_files_count: number;
+  public_bytes?: number;
+  private_bytes?: number;
+  trash_bytes?: number;
+  active_media_bytes?: number;
+  total_media_bytes: number;
+}
+
+export interface BackupDiskUsage {
+  total_bytes: number;
+  used_bytes: number;
+  free_bytes: number;
+}
+
+export interface BackupRemoteSyncStatus {
+  status?: 'synced' | 'offline_pending_retry' | 'not_configured' | string;
+  pending_sync?: boolean;
+  synced_at?: string | null;
+  synced_at_cairo?: string | null;
+  last_attempt_at_cairo?: string | null;
+  last_local_backup_at_cairo?: string | null;
+  last_error?: string;
+  retry_count?: number;
+  slot?: string;
+  files_synced?: number;
+  remote_target?: string;
+  message?: string;
+  [key: string]: any;
+}
+
+export interface BackupSnapshotRowCounts {
+  models?: number;
+  fabrics?: number;
+  accessories?: number;
+  users?: number;
+  invoices?: number;
+  audit_logs?: number;
+  [key: string]: number | undefined;
+}
+
+export interface BackupSnapshotItem {
+  filename: string;
+  category: 'db' | 'bundles' | 'pre_restore_safety' | string;
+  relative_path: string;
+  full_path?: string;
+  created_at: string;
+  size_bytes: number;
+  sha256: string;
+  label: string;
+  format: 'pg_custom' | 'django_json_gz' | 'full_tar_gz' | string;
+  row_counts: BackupSnapshotRowCounts;
+  include_trash?: boolean;
+  media_files_count?: number;
+}
+
+export interface BackupCenterStatusResponse {
+  active_storage_backend: 'local' | 's3' | string;
+  backup_root: string;
+  media_root: string;
+  media_stats: BackupMediaStats;
+  disk_usage: BackupDiskUsage;
+  pg_dump_available: boolean;
+  last_remote_sync: BackupRemoteSyncStatus | null;
+  schedule_slots_cairo: string[];
+  snapshots: BackupSnapshotItem[];
+}
+
+export interface BackupSnapshotCreateResponse {
+  ok: boolean;
+  snapshot: BackupSnapshotItem;
+  db: BackupSnapshotItem;
+  bundle: BackupSnapshotItem | null;
+}
+
+export type BackupDownloadMode = 'fresh_db' | 'fresh_full_bundle' | 'existing_snapshot';
+
+export interface BackupDownloadTicketResponse {
+  download_url: string;
+  expires_in_seconds: number;
+  mode: BackupDownloadMode;
+}
+
+

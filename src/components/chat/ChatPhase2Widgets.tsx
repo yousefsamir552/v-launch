@@ -24,6 +24,7 @@ import type {
 } from '../../types';
 import { VoiceMessagePlayer } from '../VoiceMessagePlayer';
 import { resolveChatMediaUrl } from '../../utils/chatMedia';
+import { ChatAuthImage } from './ChatAuthImage';
 import { formatLatinDateTime, formatLatinTime, toLatinDigits } from '../../utils/latinDigits';
 
 // ---------------------------------------------------------------------------
@@ -624,8 +625,8 @@ export const ChatMediaDrawer: React.FC<ChatMediaDrawerProps> = ({
                   onClick={() => onOpenImage(resolveChatMediaUrl(m.media_url))}
                   className="aspect-square rounded-xl overflow-hidden border border-slate-200 dark:border-[#3c4043] bg-white dark:bg-[#1e1f20] hover:ring-2 hover:ring-indigo-500 transition cursor-pointer"
                 >
-                  <img
-                    src={resolveChatMediaUrl(m.media_url)}
+                  <ChatAuthImage
+                    src={m.media_url}
                     alt="صورة"
                     className="w-full h-full object-cover"
                   />

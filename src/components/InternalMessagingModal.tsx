@@ -61,6 +61,7 @@ import {
   ChatModelQuickPreviewModal,
   renderTextWithMentions
 } from './chat/ChatPhase2Widgets';
+import { ChatAuthImage } from './chat/ChatAuthImage';
 import {
   compressChatImage,
   formatDurationMMSS,
@@ -1705,8 +1706,8 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                               onClick={() => setFullscreenImageUrl(resolveChatMediaUrl(sm.media_url))}
                               className="inline-block rounded-xl overflow-hidden border border-slate-200 dark:border-[#3c4043] cursor-pointer"
                             >
-                              <img
-                                src={resolveChatMediaUrl(sm.media_url)}
+                              <ChatAuthImage
+                                src={sm.media_url}
                                 alt="صورة محفوظة"
                                 className="max-h-48 object-contain"
                               />
@@ -1824,8 +1825,8 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                             onClick={() => setFullscreenImageUrl(resolveChatMediaUrl(item.media_url))}
                             className="inline-block rounded-xl overflow-hidden border border-slate-200 dark:border-[#3c4043] cursor-pointer"
                           >
-                            <img
-                              src={resolveChatMediaUrl(item.media_url)}
+                            <ChatAuthImage
+                              src={item.media_url}
                               alt="صورة محذوفة للمراجعة"
                               className="max-h-48 object-contain"
                             />
@@ -2522,8 +2523,8 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                                     }
                                     className="block rounded-xl overflow-hidden cursor-pointer focus:outline-hidden"
                                   >
-                                    <img
-                                      src={resolveChatMediaUrl(msg.media_url)}
+                                    <ChatAuthImage
+                                      src={msg.media_url}
                                       alt="صورة مرسلة في الشات"
                                       className="max-h-64 w-auto rounded-xl object-contain bg-black/5"
                                     />
@@ -3144,11 +3145,12 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
           >
             <X className="w-6 h-6" />
           </button>
-          <img
+          <ChatAuthImage
             src={fullscreenImageUrl}
             alt="عرض الصورة بملء الشاشة"
             onClick={(e) => e.stopPropagation()}
             className="max-w-[95vw] max-h-[92vh] rounded-2xl object-contain shadow-2xl"
+            loading="eager"
           />
         </div>
       )}

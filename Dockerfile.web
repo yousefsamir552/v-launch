@@ -1,0 +1,51 @@
+# =============================================================================
+# Joneer ERP — Multi-Stage Production Frontend + Security-Hardened Nginx
+# Stage 1: React + TypeScript + Vite + Tailwind CSS v4 (with offline Cairo fonts)
+# Stage 2: nginx:1.27-alpine serving SPA, public /media/, and proxying /api/
+# =============================================================================
+
+# ---------------------------------------------------------------------------
+# Stage 1: Frontend Build
+# ---------------------------------------------------------------------------
+FROM node:20-alpine AS builder
+
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+RUN npm ci
+
+COPY index.html tsconfig.json vite.config.ts ./
+COPY public ./public
+COPY src ./src
+
+ARG SOURCE_COMMIT=""
+ARG COOLIFY_GIT_COMMIT_SHA=""
+ARG VITE_GIT_COMMIT_SHA=""
+ARG VITE_API_URL="/api"
+
+ENV SOURCE_COMMIT="${SOURCE_COMMIT}" \
+    COOLIFY_GIT_COMMIT_SHA="${COOLIFY_GIT_COMMIT_SHA}" \
+    VITE_GIT_COMMIT_SHA="${VITE_GIT_COMMIT_SHA}" \
+    VITE_API_URL="${VITE_API_URL}"
+
+RUN npm run build
+
+# ---------------------------------------------------------------------------
+# Stage 2: Hardened Nginx Runtime
+# ---------------------------------------------------------------------------
+FROM nginx:1.27-alpine
+
+ENV TZ=Africa/Cairo
+
+RUN apk add --no-cache tzdata curl \
+    && cp /usr/share/zoneinfo/Africa/Cairo /etc/localtime \
+    && echo "Africa/Cairo" > /etc/timezone \
+    && rm -f /etc/nginx/conf.d/default.conf \
+    && mkdir -p /data/media
+
+COPY deploy/nginx/joneer.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder /app/dist /usr/share/nginx/html
+
+EXPOSE 80
+
+CMD ["nginx", "-g", "daemon off;"]

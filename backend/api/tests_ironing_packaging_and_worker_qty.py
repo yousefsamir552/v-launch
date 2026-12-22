@@ -638,7 +638,10 @@ class IroningPackagingAndWorkerQtyTests(TestCase):
         )
         self.assertEqual(r_put.status_code, status.HTTP_200_OK)
         self.assertEqual(get_cache_version('state'), state_v_before)
-        self.assertGreater(get_cache_version('notifications'), notif_v_before)
+        self.assertGreater(
+            int(get_cache_version('notifications').split(':')[0]),
+            int(notif_v_before.split(':')[0]),
+        )
 
         notif_v_mid = get_cache_version('notifications')
         r_bell = c.post(
@@ -649,7 +652,10 @@ class IroningPackagingAndWorkerQtyTests(TestCase):
         self.assertEqual(r_bell.status_code, status.HTTP_200_OK)
         self.assertFalse(r_bell.data['daily_log_reminder_enabled'])
         self.assertEqual(get_cache_version('state'), state_v_before)
-        self.assertGreater(get_cache_version('notifications'), notif_v_mid)
+        self.assertGreater(
+            int(get_cache_version('notifications').split(':')[0]),
+            int(notif_v_mid.split(':')[0]),
+        )
 
         # Missing-yesterday reminder check:
         # - iron_rec has logs for yesterday -> NO reminder

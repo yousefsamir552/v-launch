@@ -67,6 +67,7 @@ ACTION_TYPE_LABELS = {
     'routing_converted_reset_refund': 'تحويل لخط السير الديناميكي (استرداد وإعادة البدء)',
     'routing_converted_preserve_place': 'تحويل لخط السير الديناميكي (الإبقاء وتحديد المراحل)',
     'database_backup_downloaded': 'تحميل نسخة قاعدة البيانات',
+    'database_backup_snapshot': 'حفظ نقطة نسخ احتياطي على السيرفر',
     'material_anomaly_ignore': 'اعتماد / تجاهل انحراف خامات',
     'material_anomaly_revert': 'تراجع عن تعديل خامات',
     'material_anomaly_correct': 'تصحيح يدوي لانحراف خامات',

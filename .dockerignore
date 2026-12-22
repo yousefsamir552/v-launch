@@ -1,0 +1,30 @@
+# Git & OS artifacts
+.git/
+.gitignore
+.DS_Store
+*.textClipping
+
+# Local secrets & databases (never bake into container images)
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+deploy/companion/.env*
+!deploy/companion/.env.companion.example
+*.sqlite3
+db.sqlite3
+
+# Frontend build caches
+node_modules/
+dist/
+
+# Python caches & virtualenvs
+__pycache__/
+*.py[cod]
+backend/.venv/
+backend/venv/
+backend/media/
+backend/backups/
+backend/staticfiles/

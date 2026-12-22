@@ -33,8 +33,14 @@ function createVersionManifestPlugin(buildId: string, builtAt: string): Plugin {
 // https://vitejs.dev/config/
 export default defineConfig(() => {
   const builtAt = new Date().toISOString();
-  const buildId =
-    (process.env.VERCEL_GIT_COMMIT_SHA || '').trim().slice(0, 12) || builtAt;
+  const rawCommitSha = (
+    process.env.SOURCE_COMMIT ||
+    process.env.COOLIFY_GIT_COMMIT_SHA ||
+    process.env.VITE_GIT_COMMIT_SHA ||
+    process.env.VERCEL_GIT_COMMIT_SHA ||
+    ''
+  ).trim();
+  const buildId = rawCommitSha.slice(0, 12) || builtAt;
 
   return {
     define: {
@@ -52,6 +58,10 @@ export default defineConfig(() => {
       allowedHosts: true,
       proxy: {
         '/api': {
+          target: 'http://127.0.0.1:8000',
+          changeOrigin: true,
+        },
+        '/media': {
           target: 'http://127.0.0.1:8000',
           changeOrigin: true,
         },

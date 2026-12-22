@@ -5,9 +5,10 @@
  * - Original uploaded images (100% untouched resolution) are ALWAYS used for
  *   Zoom / Lightbox, Download, Printshop sharing, and Print sheets.
  * - Card grids & list previews use fast 420px WebP thumbnails (~25-55 KB)
- *   stored alongside originals in Cloudflare R2 (`thumbs/<key>.webp`), with an
- *   automatic backend fallback (`/api/media/image/?key=<key>&variant=thumb`)
- *   that generates + writes back thumbnails on the fly for older R2 images.
+ *   stored alongside originals in local disk (`/media/thumbs/<key>.webp`) or
+ *   Cloudflare R2 (`<origin>/thumbs/<key>.webp`), with an automatic backend
+ *   fallback (`/api/media/image/?key=<key>&variant=thumb`) that generates +
+ *   writes back thumbnails on the fly for older images.
  * - Legacy stock placeholder URLs (bearded man on models, flower on accessories)
  *   are treated as empty so they are NEVER fetched or rendered.
  */
@@ -21,7 +22,7 @@ const STOCK_PLACEHOLDER_PATTERNS = [
 ];
 
 const PUBLIC_R2_KEY_RE =
-  /^\/((?:models|accessories|fabrics|factories|settings|avatars|hr|model-accessories|purchase-requests|general)\/\d{4}\/\d{2}\/[a-zA-Z0-9._-]+)$/;
+  /^\/((?:models|accessories|fabrics|factories|settings|avatars|hr|model-accessories|purchase-requests|purchase_requests|chatter|general)\/\d{4}\/\d{2}\/[a-zA-Z0-9._-]+)$/;
 
 /** True when `url` is one of the removed stock placeholder URLs. */
 export function isStockPlaceholderUrl(url?: string | null): boolean {
@@ -41,27 +42,70 @@ export function hasRealImageUrl(url?: string | null): boolean {
 export function getOriginalImageUrl(url?: string | null): string {
   const clean = String(url || '').trim();
   if (!clean || isStockPlaceholderUrl(clean)) return '';
-  try {
-    const parsed = new URL(clean);
-    if (parsed.pathname.startsWith('/thumbs/') && parsed.pathname.endsWith('.webp')) {
-      const restored = parsed.pathname.slice('/thumbs'.length, -'.webp'.length);
-      return `${parsed.origin}${restored}`;
+
+  // Handle relative paths safely without throwing in `new URL(...)`.
+  if (clean.startsWith('/') && !clean.startsWith('//')) {
+    const pathname = clean.split(/[?#]/, 1)[0];
+    if (pathname.startsWith('/media/thumbs/') && pathname.endsWith('.webp')) {
+      return `/media/${pathname.slice('/media/thumbs/'.length, -'.webp'.length)}`;
     }
-  } catch {
-    // relative or data URL
+    if (pathname.startsWith('/thumbs/') && pathname.endsWith('.webp')) {
+      return pathname.slice('/thumbs'.length, -'.webp'.length);
+    }
+    return clean;
   }
+
+  if (/^https?:\/\//i.test(clean)) {
+    try {
+      const parsed = new URL(clean);
+      if (parsed.pathname.startsWith('/media/thumbs/') && parsed.pathname.endsWith('.webp')) {
+        const restored = `/media/${parsed.pathname.slice('/media/thumbs/'.length, -'.webp'.length)}`;
+        return `${parsed.origin}${restored}`;
+      }
+      if (parsed.pathname.startsWith('/thumbs/') && parsed.pathname.endsWith('.webp')) {
+        const restored = parsed.pathname.slice('/thumbs'.length, -'.webp'.length);
+        return `${parsed.origin}${restored}`;
+      }
+    } catch {
+      // keep clean
+    }
+  }
+
   return clean;
 }
 
-/** Extracts the R2 object key from a public R2 image URL when it matches known public folders. */
-export function extractPublicR2Key(url?: string | null): { origin: string; key: string } | null {
+/**
+ * Extracts the storage object key from either:
+ * - an absolute public R2/S3 or `/media/` URL (`https://.../<folder>/YYYY/MM/<file>`), or
+ * - a relative local storage URL (`/media/<folder>/YYYY/MM/<file>`).
+ */
+export function extractPublicR2Key(
+  url?: string | null
+): { origin: string; key: string; mediaPrefix?: string } | null {
   const orig = getOriginalImageUrl(url);
-  if (!orig || !/^https?:\/\//i.test(orig)) return null;
+  if (!orig) return null;
+
+  if (orig.startsWith('/media/')) {
+    const pathname = orig.split(/[?#]/, 1)[0];
+    const keyPath = pathname.slice('/media'.length);
+    const match = PUBLIC_R2_KEY_RE.exec(keyPath);
+    if (!match) return null;
+    return { origin: '', key: match[1], mediaPrefix: '/media' };
+  }
+
+  if (!/^https?:\/\//i.test(orig)) return null;
   try {
     const parsed = new URL(orig);
+    if (parsed.pathname.startsWith('/media/')) {
+      const keyPath = parsed.pathname.slice('/media'.length);
+      const localMatch = PUBLIC_R2_KEY_RE.exec(keyPath);
+      if (localMatch) {
+        return { origin: parsed.origin, key: localMatch[1], mediaPrefix: '/media' };
+      }
+    }
     const match = PUBLIC_R2_KEY_RE.exec(parsed.pathname);
     if (!match) return null;
-    return { origin: parsed.origin, key: match[1] };
+    return { origin: parsed.origin, key: match[1], mediaPrefix: '' };
   } catch {
     return null;
   }
@@ -71,6 +115,7 @@ export function extractPublicR2Key(url?: string | null): { origin: string; key: 
  * Resolves the fast 420px WebP thumbnail URL for card/grid previews while keeping
  * `data:`, `blob:`, and non-matching external URLs intact:
  * - If `explicitThumbUrl` is provided and valid, returns it.
+ * - If `originalUrl` is a local `/media/<key>` URL, derives `/media/thumbs/<key>.webp`.
  * - If `originalUrl` is a public R2 image URL, derives `<origin>/thumbs/<key>.webp`
  *   (matching backend `thumb_url_for_image_url`).
  * - If `originalUrl` is a `/api/media/image/?key=...` URL, ensures `variant=thumb`.
@@ -91,7 +136,8 @@ export function resolveThumbUrl(
   const orig = getOriginalImageUrl(raw);
   const r2 = extractPublicR2Key(orig);
   if (r2) {
-    return `${r2.origin}/thumbs/${r2.key}.webp`;
+    const prefix = r2.mediaPrefix || '';
+    return `${r2.origin}${prefix}/thumbs/${r2.key}.webp`;
   }
   // Handle relative or absolute backend proxy URLs: /api/media/image/?key=<public_key>
   if (orig.includes('/api/media/image')) {
@@ -115,17 +161,22 @@ export function resolveThumbUrl(
 }
 
 /**
- * Returns the fast R2 thumbnail URL (`<origin>/thumbs/<key>.webp`) for card previews,
- * falling back to `explicitThumbUrl` or the original URL for non-R2 images.
+ * Returns the fast thumbnail URL (`/media/thumbs/<key>.webp` or `<origin>/thumbs/<key>.webp`)
+ * for card previews, falling back to `explicitThumbUrl` or the original URL.
  */
+export function getThumbImageUrl(url?: string | null, explicitThumbUrl?: string | null): string {
+  return resolveThumbUrl(url, explicitThumbUrl);
+}
+
+/** Alias of `getThumbImageUrl` preserved for backward compatibility. */
 export function getThumbnailUrl(url?: string | null, explicitThumbUrl?: string | null): string {
   return resolveThumbUrl(url, explicitThumbUrl);
 }
 
 /**
- * Backend fallback thumbnail URL for existing R2 images that don't have a sibling
+ * Backend fallback thumbnail URL for existing images that don't have a sibling
  * thumbnail stored yet. Hitting this endpoint generates the 420px WebP thumbnail
- * on the fly AND writes it back to R2 so future requests hit R2 CDN directly.
+ * on the fly AND writes it back to storage (local disk or R2).
  */
 export function getThumbnailFallbackUrl(url?: string | null): string {
   const r2 = extractPublicR2Key(url);

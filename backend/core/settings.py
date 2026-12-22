@@ -3,15 +3,19 @@ Django settings for core project.
 """
 
 from pathlib import Path
+import importlib.util
 import os
 import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
-# قراءة المتغيرات البيئية من .env
-load_dotenv()
-
 BASE_DIR = Path(__file__).resolve().parent.parent
+REPO_ROOT = BASE_DIR.parent
+
+# قراءة المتغيرات البيئية من backend/.env ثم جذر المستودع دون الكتابة فوق المتغيرات المضبوطة مسبقاً
+load_dotenv(BASE_DIR / '.env', override=False)
+if (REPO_ROOT / '.env').is_file():
+    load_dotenv(REPO_ROOT / '.env', override=False)
 
 # ---------------------------------------------------------------------------
 # Security-critical settings — provided via environment variables in production.
@@ -71,6 +75,11 @@ MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.gzip.GZipMiddleware',
     'django.middleware.security.SecurityMiddleware',
+    *(
+        ['whitenoise.middleware.WhiteNoiseMiddleware']
+        if importlib.util.find_spec('whitenoise') is not None
+        else []
+    ),
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -141,7 +150,8 @@ TIME_ZONE = 'Africa/Cairo'
 USE_I18N = True
 USE_TZ = True
 
-STATIC_URL = 'static/'
+STATIC_URL = '/static/'
+STATIC_ROOT = Path(os.environ.get('STATIC_ROOT', str(BASE_DIR / 'staticfiles'))).resolve()
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # 3. إعدادات السماح للفرونت إند بالتواصل مع الباك إند
@@ -198,11 +208,20 @@ SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 SECURE_SSL_REDIRECT = os.environ.get(
     'SECURE_SSL_REDIRECT', 'False'
 ).strip().lower() in ('1', 'true', 'yes', 'on')
-SESSION_COOKIE_SECURE = not DEBUG
-CSRF_COOKIE_SECURE = not DEBUG
+_cookie_secure_env = os.environ.get('COOKIE_SECURE')
+if _cookie_secure_env is None:
+    COOKIE_SECURE = not DEBUG
+else:
+    COOKIE_SECURE = _cookie_secure_env.strip().lower() in ('1', 'true', 'yes', 'on')
+SESSION_COOKIE_SECURE = COOKIE_SECURE
+CSRF_COOKIE_SECURE = COOKIE_SECURE
 SECURE_HSTS_SECONDS = 0 if DEBUG else int(os.environ.get('SECURE_HSTS_SECONDS', '31536000'))
-SECURE_HSTS_INCLUDE_SUBDOMAINS = not DEBUG
-SECURE_HSTS_PRELOAD = not DEBUG
+SECURE_HSTS_INCLUDE_SUBDOMAINS = os.environ.get(
+    'SECURE_HSTS_INCLUDE_SUBDOMAINS', 'False'
+).strip().lower() in ('1', 'true', 'yes', 'on')
+SECURE_HSTS_PRELOAD = os.environ.get(
+    'SECURE_HSTS_PRELOAD', 'False'
+).strip().lower() in ('1', 'true', 'yes', 'on')
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_BROWSER_XSS_FILTER = True
 X_FRAME_OPTIONS = 'DENY'
@@ -232,6 +251,39 @@ R2_IMAGE_TARGET_BYTES = int(
     os.environ.get('R2_IMAGE_TARGET_BYTES', str(3 * 1024 * 1024))
 )
 R2_IMAGE_MAX_DIMENSION = int(os.environ.get('R2_IMAGE_MAX_DIMENSION', '4096'))
+
+# ---------------------------------------------------------------------------
+# Dual Storage Engine (auto | local | s3) & Persistent Media / Backup Roots
+# ---------------------------------------------------------------------------
+# - 'local': store all media persistently on local disk under MEDIA_ROOT
+# - 's3':    store all media on Cloudflare R2 / S3-compatible object storage
+# - 'auto':  use 's3' when R2_BUCKET_NAME + R2_ACCESS_KEY_ID + R2_SECRET_ACCESS_KEY
+#            are all non-empty; otherwise fall back cleanly to 'local'.
+STORAGE_BACKEND = (os.environ.get('STORAGE_BACKEND', 'auto') or 'auto').strip().lower()
+if STORAGE_BACKEND not in ('auto', 'local', 's3'):
+    STORAGE_BACKEND = 'auto'
+
+if STORAGE_BACKEND == 'local':
+    ACTIVE_STORAGE_BACKEND = 'local'
+elif STORAGE_BACKEND == 's3':
+    ACTIVE_STORAGE_BACKEND = 's3'
+else:
+    ACTIVE_STORAGE_BACKEND = (
+        's3'
+        if (R2_BUCKET_NAME and R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY)
+        else 'local'
+    )
+
+MEDIA_URL = '/media/'
+_DEFAULT_MEDIA_ROOT = Path(os.environ.get('MEDIA_ROOT', str(BASE_DIR / 'media'))).resolve()
+MEDIA_ROOT = _DEFAULT_MEDIA_ROOT
+CHAT_LOCAL_MEDIA_DIR = Path(
+    os.environ.get('CHAT_LOCAL_MEDIA_DIR', str(MEDIA_ROOT))
+).resolve()
+BACKUP_ROOT = Path(os.environ.get('BACKUP_ROOT', str(BASE_DIR / 'backups'))).resolve()
+SERVE_MEDIA_VIA_DJANGO = os.environ.get(
+    'SERVE_MEDIA_VIA_DJANGO', 'False'
+).strip().lower() in ('1', 'true', 'yes', 'on')
 
 # ---------------------------------------------------------------------------
 # Web Push (VAPID) Configuration — env override with zero-config DB fallback.
