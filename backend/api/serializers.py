@@ -1508,6 +1508,10 @@ class FinishingRecordSerializer(serializers.ModelSerializer):
             'is_received': instance.is_received,
             'is_overdue': instance.is_overdue,
             'notes': instance.notes or '',
+            'defects_matrix': instance.defects_matrix if isinstance(instance.defects_matrix, dict) else {},
+            'total_repairs': int(instance.total_repairs or 0),
+            'total_scrap': int(instance.total_scrap or 0),
+            'total_shortages': int(instance.total_shortages or 0),
             # أسعار التشطيب تُخفى (None) لمن لا يملك صلاحية عرض أسعار الأسمبلي.
             'cost_per_piece': float(instance.cost_per_piece or 0) if can_view_prices else None,
             'total_cost': float(instance.total_cost or 0) if can_view_prices else None,
@@ -1696,6 +1700,14 @@ class AssemblyStageRecordSerializer(serializers.ModelSerializer):
                 else None
             ),
             'shortage_pieces': int(instance.shortage_pieces or 0),
+            'packaging_variance_matrix': (
+                instance.packaging_variance_matrix
+                if isinstance(instance.packaging_variance_matrix, dict)
+                else {}
+            ),
+            'total_packed_sets': int(instance.total_packed_sets or 0),
+            'total_actual_leftover': int(instance.total_actual_leftover or 0),
+            'total_variance_diff': int(instance.total_variance_diff or 0),
             'updated_at': instance.updated_at.isoformat() if instance.updated_at else '',
         }
 

@@ -378,7 +378,8 @@ export const buildAssemblyActions = (ctx: AppInternalContext) => {
   const receiveFinishing = async (
     recordId: string,
     actualExitDate?: string,
-    notes?: string
+    notes?: string,
+    defectsMatrix?: import('../types').FinishingDefectsMatrix
   ): Promise<boolean> => {
     const record = finishingRecords.find((rec) => rec.id === recordId);
     if (!record) return false;
@@ -432,6 +433,7 @@ export const buildAssemblyActions = (ctx: AppInternalContext) => {
         record_id: recordId,
         actual_exit_date: resolvedDate,
         notes: cleanNotes,
+        ...(defectsMatrix ? { defects_matrix: defectsMatrix } : {}),
         user_name: currentUser?.real_name || 'مسؤول التشطيب'
       });
       const saved: FinishingRecord[] = Array.isArray(res?.finishingRecords)
@@ -839,7 +841,8 @@ export const buildAssemblyActions = (ctx: AppInternalContext) => {
     recordId: string,
     actualExitDate?: string,
     notes?: string,
-    completedPieces?: number
+    completedPieces?: number,
+    packagingVarianceMatrix?: import('../types').PackagingVarianceMatrix
   ): Promise<boolean> => {
     const record = assemblyStageRecords.find((rec) => rec.id === recordId);
     if (!record) return false;
@@ -901,7 +904,8 @@ export const buildAssemblyActions = (ctx: AppInternalContext) => {
         actual_exit_date: resolvedDate,
         notes: cleanNotes,
         user_name: currentUser?.real_name || 'مسؤول الأسمبلي',
-        ...(completedPieces !== undefined ? { completed_pieces: completedPieces } : {})
+        ...(completedPieces !== undefined ? { completed_pieces: completedPieces } : {}),
+        ...(packagingVarianceMatrix ? { packaging_variance_matrix: packagingVarianceMatrix } : {})
       });
       const saved: AssemblyStageRecord | undefined = res?.assemblyStageRecord;
       if (saved) {

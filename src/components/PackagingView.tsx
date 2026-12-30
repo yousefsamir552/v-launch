@@ -23,6 +23,7 @@ import {
   Package,
   PenLine,
   Printer,
+  Scale,
   Search,
   Send,
   Tag,
@@ -38,6 +39,8 @@ import {
   PART_STAGE_LABELS,
   PART_STAGE_ORDER,
   PackagingMaterialShortageItem,
+  PackagingExpectedBreakdown,
+  PackagingVarianceMatrix,
   PartStage,
   SECONDARY_REQ_STATUS_LABELS,
   SecondaryReqStatus,
@@ -61,6 +64,7 @@ import {
 import { CompletedModelsToggle, EndedModelBadge } from './CompletedModelsToggle';
 import { FinishingDailyProductionModal } from './FinishingDailyProductionModal';
 import { FinishingPrintModal } from './FinishingPrintModal';
+import { PackagingVarianceMatrixTable } from './PackagingVarianceMatrixTable';
 import {
   EMPTY_OPERATIONS_LOG_FILTER,
   OperationsLogFilterBar,
@@ -384,6 +388,7 @@ export const PackagingView: React.FC<PackagingViewProps> = ({
     getModelParts,
     getPartStages,
     getModelSizeList,
+    getModelColorList,
     getPackagingRequirement,
     getModelSecondaryRequirement,
     startAssemblyStage,
@@ -435,7 +440,19 @@ export const PackagingView: React.FC<PackagingViewProps> = ({
   const [receivingRecord, setReceivingRecord] = useState<AssemblyStageRecord | null>(null);
   const [receiveDate, setReceiveDate] = useState<string>(getTodayIso());
   const [receiveNotes, setReceiveNotes] = useState('');
+  const [receiveExpectedBreakdown, setReceiveExpectedBreakdown] =
+    useState<PackagingExpectedBreakdown | null>(null);
+  const [receiveVarianceMatrix, setReceiveVarianceMatrix] = useState<PackagingVarianceMatrix>({});
+  const [loadingReceiveVariance, setLoadingReceiveVariance] = useState(false);
   const [isSubmittingReceive, setIsSubmittingReceive] = useState(false);
+
+  // Standalone Packaging Variance Modal State (before or after receipt)
+  const [varianceModalRecord, setVarianceModalRecord] = useState<AssemblyStageRecord | null>(null);
+  const [varianceExpectedBreakdown, setVarianceExpectedBreakdown] =
+    useState<PackagingExpectedBreakdown | null>(null);
+  const [varianceDraftMatrix, setVarianceDraftMatrix] = useState<PackagingVarianceMatrix>({});
+  const [loadingVarianceModal, setLoadingVarianceModal] = useState(false);
+  const [isSavingVariance, setIsSavingVariance] = useState(false);
 
   // Evaluation Modal State (auto-opened immediately after receipt)
   const [evalTarget, setEvalTarget] = useState<WorkshopEvaluationTarget | null>(null);
@@ -457,6 +474,7 @@ export const PackagingView: React.FC<PackagingViewProps> = ({
 
   useModalBackHandler(Boolean(dispatchCard), () => setDispatchCard(null));
   useModalBackHandler(Boolean(receivingRecord), () => setReceivingRecord(null));
+  useModalBackHandler(Boolean(varianceModalRecord), () => !isSavingVariance && setVarianceModalRecord(null));
   useModalBackHandler(Boolean(printTarget), () => setPrintTarget(null));
 
   const packagingRecords = useMemo(
@@ -1122,12 +1140,72 @@ export const PackagingView: React.FC<PackagingViewProps> = ({
     }
   };
 
-  // Open Receive Modal
+  // Open Receive Modal (loads expected breakdown & saved variance from backend)
   const openReceiveModal = (rec: AssemblyStageRecord) => {
     if (!canEdit || rec.is_completed) return;
     setReceivingRecord(rec);
     setReceiveDate(getTodayIso());
     setReceiveNotes('');
+    setReceiveExpectedBreakdown(null);
+    setReceiveVarianceMatrix(rec.packaging_variance_matrix || {});
+    setLoadingReceiveVariance(true);
+    api
+      .getPackagingVariance(rec.id)
+      .then((res) => {
+        setReceiveExpectedBreakdown(res?.expected_breakdown || null);
+        if (res?.packaging_variance_matrix) {
+          setReceiveVarianceMatrix(res.packaging_variance_matrix);
+        }
+      })
+      .catch(() => {
+        // Fallback smoothly to local model colors & sizes
+      })
+      .finally(() => {
+        setLoadingReceiveVariance(false);
+      });
+  };
+
+  // Open Standalone Packaging Variance Modal (available before or after receipt)
+  const openVarianceModal = (rec: AssemblyStageRecord) => {
+    setVarianceModalRecord(rec);
+    setVarianceExpectedBreakdown(null);
+    setVarianceDraftMatrix(rec.packaging_variance_matrix || {});
+    setLoadingVarianceModal(true);
+    api
+      .getPackagingVariance(rec.id)
+      .then((res) => {
+        setVarianceExpectedBreakdown(res?.expected_breakdown || null);
+        if (res?.packaging_variance_matrix) {
+          setVarianceDraftMatrix(res.packaging_variance_matrix);
+        }
+      })
+      .catch((err: any) => {
+        addFlashMessage(err?.message || 'تعذر جلب حسابات المتوقع من الخادم', 'warning');
+      })
+      .finally(() => {
+        setLoadingVarianceModal(false);
+      });
+  };
+
+  const handleSaveStandaloneVariance = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!varianceModalRecord || !canEdit || isSavingVariance) return;
+    setIsSavingVariance(true);
+    try {
+      const res = await api.updatePackagingVariance(varianceModalRecord.id, varianceDraftMatrix);
+      patchAssemblyStageRecordLocal(varianceModalRecord.id, {
+        packaging_variance_matrix: res.packaging_variance_matrix,
+        total_packed_sets: res.total_packed_sets,
+        total_actual_leftover: res.total_actual_leftover,
+        total_variance_diff: res.total_variance_diff
+      });
+      addFlashMessage('تم حفظ جدول فروق وبواقي التعبئة والتغليف بنجاح ✅');
+      setVarianceModalRecord(null);
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر حفظ فروق وبواقي التعبئة والتغليف', 'danger');
+    } finally {
+      setIsSavingVariance(false);
+    }
   };
 
   // Confirm Receive -> Auto-open WorkshopEvaluationModal(stage="packing")
@@ -1139,10 +1217,18 @@ export const PackagingView: React.FC<PackagingViewProps> = ({
     const targetModel = models.find((m) => m.id === rec.model_id);
     const resolvedActualDate = receiveDate || getTodayIso();
     try {
-      const ok = await receiveAssemblyStage(rec.id, resolvedActualDate, receiveNotes.trim());
+      const ok = await receiveAssemblyStage(
+        rec.id,
+        resolvedActualDate,
+        receiveNotes.trim(),
+        undefined,
+        receiveVarianceMatrix
+      );
       if (ok) {
         setReceivingRecord(null);
         setReceiveNotes('');
+        setReceiveVarianceMatrix({});
+        setReceiveExpectedBreakdown(null);
 
         const workshopName = (rec.vendor_name || '').trim() || INTERNAL_PACKAGING_LABEL;
         const matchedWorkshop = workshops.find(
@@ -1744,7 +1830,14 @@ export const PackagingView: React.FC<PackagingViewProps> = ({
 
           {filteredEndedCards.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-              {filteredEndedCards.map((card) => (
+              {filteredEndedCards.map((card) => {
+                const endedRec = packagingRecords.find((r) => r.model_id === card.model.id) || null;
+                const hasVarData =
+                  Boolean(endedRec) &&
+                  ((endedRec?.total_packed_sets || 0) > 0 ||
+                    (endedRec?.total_actual_leftover || 0) > 0 ||
+                    (endedRec?.total_variance_diff || 0) !== 0);
+                return (
                 <div
                   key={card.id}
                   className="bg-white dark:bg-[#1e1f20] rounded-2xl border-2 border-dashed border-slate-300 dark:border-[#3c4043] p-4 flex flex-col gap-3 shadow-xs"
@@ -1753,14 +1846,26 @@ export const PackagingView: React.FC<PackagingViewProps> = ({
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-600 dark:bg-[#323438] text-white truncate max-w-[180px]">
                       📦 {card.partsSummary}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => setPrintTarget({ model: card.model, record: null })}
-                      className="p-1.5 rounded-lg bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] transition cursor-pointer"
-                      title="طباعة أمر تشغيل التعبئة والتغليف"
-                    >
-                      <Printer className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                      {endedRec && (
+                        <button
+                          type="button"
+                          onClick={() => openVarianceModal(endedRec)}
+                          className="p-1.5 rounded-lg bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] transition cursor-pointer"
+                          title="تسجيل / تعديل فروق وبواقي التعبئة"
+                        >
+                          <Scale className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setPrintTarget({ model: card.model, record: endedRec })}
+                        className="p-1.5 rounded-lg bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] transition cursor-pointer"
+                        title="طباعة أمر تشغيل التعبئة والتغليف"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
 
                   <div className="flex items-center gap-3">
@@ -1780,6 +1885,27 @@ export const PackagingView: React.FC<PackagingViewProps> = ({
                         المرحلة الحالية:{' '}
                         <strong className="text-slate-700 dark:text-[#e3e3e3]">{card.stageLabel}</strong>
                       </p>
+                      {hasVarData && endedRec && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          <span className="px-1.5 py-0.5 rounded-full text-[9.5px] font-black tabular-nums bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
+                            معبأ {toLatinDigits(endedRec.total_packed_sets || 0)}
+                          </span>
+                          {(endedRec.total_variance_diff || 0) !== 0 && (
+                            <span
+                              dir="ltr"
+                              className={`px-1.5 py-0.5 rounded-full text-[9.5px] font-black tabular-nums border ${
+                                (endedRec.total_variance_diff || 0) < 0
+                                  ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
+                                  : 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
+                              }`}
+                            >
+                              {(endedRec.total_variance_diff || 0) > 0
+                                ? `+${toLatinDigits(endedRec.total_variance_diff || 0)}`
+                                : `-${toLatinDigits(Math.abs(endedRec.total_variance_diff || 0))}`}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -1790,7 +1916,8 @@ export const PackagingView: React.FC<PackagingViewProps> = ({
                     <Lock className="w-3.5 h-3.5 inline ms-1" />
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           ) : (
             <p className="text-center text-slate-500 dark:text-[#9aa0a6] text-xs py-4">
@@ -1943,7 +2070,7 @@ export const PackagingView: React.FC<PackagingViewProps> = ({
                         )}
                       </td>
 
-                      {/* العدد المسلم */}
+                      {/* العدد المسلم + شارة ملخص فروق وبواقي التعبئة */}
                       <td className="px-4 py-3.5 text-center">
                         <span className="font-black text-sm text-slate-900 dark:text-[#e3e3e3] tabular-nums">
                           {toLatinDigits(piecesCount.toLocaleString('en-US'))}
@@ -1951,6 +2078,41 @@ export const PackagingView: React.FC<PackagingViewProps> = ({
                         <span className="block text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">
                           {parts.length > 1 ? 'طقم' : 'قطعة'}
                         </span>
+                        {((rec.total_packed_sets || 0) > 0 ||
+                          (rec.total_actual_leftover || 0) > 0 ||
+                          (rec.total_variance_diff || 0) !== 0) && (
+                          <div className="mt-1.5 flex flex-wrap items-center justify-center gap-1">
+                            {(rec.total_packed_sets || 0) > 0 && (
+                              <span className="px-1.5 py-0.5 rounded-full text-[9.5px] font-black tabular-nums bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
+                                معبأ {toLatinDigits(rec.total_packed_sets || 0)}
+                              </span>
+                            )}
+                            {(rec.total_actual_leftover || 0) > 0 && (
+                              <span className="px-1.5 py-0.5 rounded-full text-[9.5px] font-black tabular-nums bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
+                                بواقي {toLatinDigits(rec.total_actual_leftover || 0)}
+                              </span>
+                            )}
+                            {(rec.total_variance_diff || 0) !== 0 ? (
+                              <span
+                                dir="ltr"
+                                className={`px-1.5 py-0.5 rounded-full text-[9.5px] font-black tabular-nums border ${
+                                  (rec.total_variance_diff || 0) < 0
+                                    ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
+                                    : 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
+                                }`}
+                              >
+                                فرق{' '}
+                                {(rec.total_variance_diff || 0) > 0
+                                  ? `+${toLatinDigits(rec.total_variance_diff || 0)}`
+                                  : `-${toLatinDigits(Math.abs(rec.total_variance_diff || 0))}`}
+                              </span>
+                            ) : (rec.total_packed_sets || 0) > 0 ? (
+                              <span className="px-1.5 py-0.5 rounded-full text-[9.5px] font-black bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
+                                مطابق ✓
+                              </span>
+                            ) : null}
+                          </div>
+                        )}
                       </td>
 
                       {/* تاريخ الدخول & الاستلام المتوقع */}
@@ -2049,6 +2211,23 @@ export const PackagingView: React.FC<PackagingViewProps> = ({
                               <span>تسجيل الإنتاج</span>
                             </button>
                           )}
+
+                          {/* 2b. تسجيل / تعديل فروق وبواقي التعبئة */}
+                          <button
+                            type="button"
+                            onClick={() => openVarianceModal(rec)}
+                            className={`px-2.5 py-1.5 rounded-xl font-bold text-xs transition inline-flex items-center gap-1 cursor-pointer border ${
+                              (rec.total_packed_sets || 0) > 0 ||
+                              (rec.total_actual_leftover || 0) > 0 ||
+                              (rec.total_variance_diff || 0) !== 0
+                                ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50'
+                                : 'bg-white dark:bg-[#28292c] border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438]'
+                            }`}
+                            title="إدخال أو تعديل مصفوفة فروق وبواقي التعبئة والتغليف (المتوقع مقابل الفعلي)"
+                          >
+                            <Scale className="w-3.5 h-3.5" />
+                            <span>تسجيل / تعديل فروق التعبئة</span>
+                          </button>
 
                           {/* 3. أمر التشغيل */}
                           {m && (
@@ -2340,121 +2519,215 @@ export const PackagingView: React.FC<PackagingViewProps> = ({
         </div>
       )}
 
-      {/* RECEIVE CONFIRMATION MODAL -> Auto-opens WorkshopEvaluationModal(stage="packing") */}
-      {receivingRecord && (
-        <div
-          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
-          onClick={() => setReceivingRecord(null)}
-        >
+      {/* RECEIVE CONFIRMATION MODAL (max-w-4xl with PackagingVarianceMatrixTable) */}
+      {receivingRecord && (() => {
+        const recModel = models.find((m) => m.id === receivingRecord.model_id);
+        const recPieces = resolveRecordPieces(receivingRecord, recModel);
+        const fallbackColors = recModel ? getModelColorList(recModel.id) : [];
+        const fallbackSizes = recModel ? getModelSizeList(recModel.id) : [];
+        return (
           <div
-            className="bg-white dark:bg-[#1e1f20] rounded-2xl w-[95vw] sm:w-full max-w-md p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-[#3c4043] animate-in fade-in zoom-in-95"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+            onClick={() => setReceivingRecord(null)}
           >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-[#3c4043]">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                  <CheckCircle className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-black text-slate-900 dark:text-[#e3e3e3] text-base">
-                    تأكيد استلام من التعبئة والتغليف
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
-                    موديل{' '}
-                    {toLatinDigits(
-                      models.find((m) => m.id === receivingRecord.model_id)?.model_code ||
-                        receivingRecord.model_code ||
-                        '—'
-                    )}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setReceivingRecord(null)}
-                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6] hover:bg-slate-200 dark:hover:bg-[#323438] flex items-center justify-center cursor-pointer transition"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleConfirmReceive} className="space-y-4 mt-4">
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] p-3">
-                  <div className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">
-                    جهة التغليف
+            <div
+              className="bg-white dark:bg-[#1e1f20] rounded-2xl w-[95vw] sm:w-full max-w-4xl max-h-[92vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-[#3c4043] animate-in fade-in zoom-in-95"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-[#3c4043]">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                    <CheckCircle className="w-5 h-5" />
                   </div>
-                  <div className="text-xs font-black text-slate-900 dark:text-[#e3e3e3] truncate mt-0.5">
-                    {receivingRecord.vendor_name || INTERNAL_PACKAGING_LABEL}
+                  <div>
+                    <h3 className="font-black text-slate-900 dark:text-[#e3e3e3] text-base">
+                      تأكيد استلام من التعبئة والتغليف
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
+                      موديل {toLatinDigits(recModel?.model_code || receivingRecord.model_code || '—')}
+                    </p>
                   </div>
                 </div>
-                <div className="rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] p-3">
-                  <div className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">
-                    العدد المسلم
-                  </div>
-                  <div className="text-xs font-black text-slate-900 dark:text-[#e3e3e3] tabular-nums mt-0.5">
-                    {toLatinDigits(
-                      resolveRecordPieces(
-                        receivingRecord,
-                        models.find((m) => m.id === receivingRecord.model_id)
-                      ).toLocaleString('en-US')
-                    )}{' '}
-                    قطعة / طقم
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
-                  تاريخ الاستلام الفعلي
-                </label>
-                <input
-                  type="date"
-                  required
-                  value={receiveDate}
-                  onChange={(e) => setReceiveDate(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] text-xs font-mono font-bold outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
-                  ملاحظات الاستلام (اختياري)
-                </label>
-                <textarea
-                  rows={2}
-                  value={receiveNotes}
-                  onChange={(e) => setReceiveNotes(e.target.value)}
-                  placeholder="أي ملاحظات سريعة عند الاستلام من التعبئة والتغليف..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#9aa0a6] text-xs font-semibold outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
-                />
-              </div>
-
-              <div className="rounded-xl bg-indigo-50/70 dark:bg-[#28292c] border border-indigo-200 dark:border-[#3c4043] px-3 py-2 text-[11px] font-semibold text-indigo-900 dark:text-[#c4c7c5]">
-                سيتم تحويل الموديل مباشرة إلى <strong>قسم الدَست</strong> وفتح نافذة تقييم جهة التعبئة والتغليف تلقائياً.
-              </div>
-
-              <div className="pt-3 border-t border-slate-200 dark:border-[#3c4043] flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setReceivingRecord(null)}
-                  className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] transition cursor-pointer"
+                  className="w-8 h-8 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6] hover:bg-slate-200 dark:hover:bg-[#323438] flex items-center justify-center cursor-pointer transition"
                 >
-                  إلغاء
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmittingReceive}
-                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-black text-xs shadow-sm transition cursor-pointer inline-flex items-center gap-1.5"
-                >
-                  {isSubmittingReceive && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>{isSubmittingReceive ? 'جارٍ الاستلام...' : 'تأكيد الاستلام'}</span>
+                  <X className="w-4 h-4" />
                 </button>
               </div>
-            </form>
+
+              <form onSubmit={handleConfirmReceive} className="space-y-4 mt-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className="rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] p-3">
+                    <div className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">
+                      جهة التغليف
+                    </div>
+                    <div className="text-xs font-black text-slate-900 dark:text-[#e3e3e3] truncate mt-0.5">
+                      {receivingRecord.vendor_name || INTERNAL_PACKAGING_LABEL}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] p-3">
+                    <div className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">
+                      العدد المسلم
+                    </div>
+                    <div className="text-xs font-black text-slate-900 dark:text-[#e3e3e3] tabular-nums mt-0.5">
+                      {toLatinDigits(recPieces.toLocaleString('en-US'))} قطعة / طقم
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
+                      تاريخ الاستلام الفعلي
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={receiveDate}
+                      onChange={(e) => setReceiveDate(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] text-xs font-mono font-bold outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+                    />
+                  </div>
+                </div>
+
+                {/* مصفوفة فروق وبواقي التعبئة والتغليف (المتوقع مقابل الفعلي) */}
+                {loadingReceiveVariance ? (
+                  <div className="rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] py-8 flex items-center justify-center gap-2 text-xs font-bold text-slate-600 dark:text-[#9aa0a6]">
+                    <Loader2 className="w-4 h-4 animate-spin text-indigo-600 dark:text-[#8ab4f8]" />
+                    <span>جارٍ حساب الأطقم والبواقي المتوقعة للموديل...</span>
+                  </div>
+                ) : (
+                  <PackagingVarianceMatrixTable
+                    expected={receiveExpectedBreakdown}
+                    fallbackColors={fallbackColors}
+                    fallbackSizes={fallbackSizes}
+                    value={receiveVarianceMatrix}
+                    onChange={setReceiveVarianceMatrix}
+                  />
+                )}
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
+                    ملاحظات الاستلام (اختياري)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={receiveNotes}
+                    onChange={(e) => setReceiveNotes(e.target.value)}
+                    placeholder="أي ملاحظات سريعة عند الاستلام من التعبئة والتغليف..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#9aa0a6] text-xs font-semibold outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+                  />
+                </div>
+
+                <div className="rounded-xl bg-indigo-50/70 dark:bg-[#28292c] border border-indigo-200 dark:border-[#3c4043] px-3 py-2 text-[11px] font-semibold text-indigo-900 dark:text-[#c4c7c5]">
+                  سيتم حفظ فروق وبواقي التعبئة وتحويل الموديل مباشرة إلى <strong>قسم الدَست</strong> وفتح نافذة تقييم جهة التعبئة والتغليف تلقائياً.
+                </div>
+
+                <div className="pt-3 border-t border-slate-200 dark:border-[#3c4043] flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setReceivingRecord(null)}
+                    className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] transition cursor-pointer"
+                  >
+                    إلغاء
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSubmittingReceive || loadingReceiveVariance}
+                    className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-black text-xs shadow-sm transition cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    {isSubmittingReceive && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>{isSubmittingReceive ? 'جارٍ الاستلام...' : 'تأكيد الاستلام'}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
+
+      {/* STANDALONE PACKAGING VARIANCE MATRIX MODAL (before or after receipt) */}
+      {varianceModalRecord && (() => {
+        const varModel = models.find((m) => m.id === varianceModalRecord.model_id);
+        const varPieces = resolveRecordPieces(varianceModalRecord, varModel);
+        const fallbackColors = varModel ? getModelColorList(varModel.id) : [];
+        const fallbackSizes = varModel ? getModelSizeList(varModel.id) : [];
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+            onClick={() => !isSavingVariance && setVarianceModalRecord(null)}
+          >
+            <div
+              className="bg-white dark:bg-[#1e1f20] rounded-2xl w-[95vw] sm:w-full max-w-4xl max-h-[92vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-[#3c4043] animate-in fade-in zoom-in-95"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-[#3c4043]">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-2xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+                    <Scale className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-black text-slate-900 dark:text-[#e3e3e3] text-base">
+                      تسجيل / تعديل فروق وبواقي التعبئة والتغليف
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
+                      موديل {toLatinDigits(varModel?.model_code || varianceModalRecord.model_code || '—')} •{' '}
+                      {varianceModalRecord.vendor_name || INTERNAL_PACKAGING_LABEL} • المسلم:{' '}
+                      {toLatinDigits(varPieces.toLocaleString('en-US'))}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={isSavingVariance}
+                  onClick={() => setVarianceModalRecord(null)}
+                  className="w-8 h-8 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6] hover:bg-slate-200 dark:hover:bg-[#323438] flex items-center justify-center cursor-pointer transition"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveStandaloneVariance} className="space-y-4 mt-4">
+                {loadingVarianceModal ? (
+                  <div className="rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] py-10 flex items-center justify-center gap-2 text-xs font-bold text-slate-600 dark:text-[#9aa0a6]">
+                    <Loader2 className="w-4 h-4 animate-spin text-indigo-600 dark:text-[#8ab4f8]" />
+                    <span>جارٍ تحميل مصفوفة المتوقع والفعلي...</span>
+                  </div>
+                ) : (
+                  <PackagingVarianceMatrixTable
+                    expected={varianceExpectedBreakdown}
+                    fallbackColors={fallbackColors}
+                    fallbackSizes={fallbackSizes}
+                    value={varianceDraftMatrix}
+                    onChange={setVarianceDraftMatrix}
+                    readOnly={!canEdit}
+                  />
+                )}
+
+                <div className="pt-3 border-t border-slate-200 dark:border-[#3c4043] flex justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={isSavingVariance}
+                    onClick={() => setVarianceModalRecord(null)}
+                    className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] transition cursor-pointer"
+                  >
+                    إغلاق
+                  </button>
+                  {canEdit && (
+                    <button
+                      type="submit"
+                      disabled={isSavingVariance || loadingVarianceModal}
+                      className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-black text-xs shadow-sm transition cursor-pointer inline-flex items-center gap-1.5"
+                    >
+                      {isSavingVariance && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>{isSavingVariance ? 'جارٍ الحفظ...' : 'حفظ فروق وبواقي التعبئة'}</span>
+                    </button>
+                  )}
+                </div>
+              </form>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* DAILY WORKER PRODUCTION MODAL */}
       {activeDailyProdRecord && activeDailyProdModel && (

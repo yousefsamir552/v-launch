@@ -919,7 +919,12 @@ export interface AppContextType {
     costPerPiece?: number;
     totalCost?: number;
   }) => Promise<boolean>;
-  receiveFinishing: (recordId: string, actualExitDate?: string, notes?: string) => Promise<boolean>;
+  receiveFinishing: (
+    recordId: string,
+    actualExitDate?: string,
+    notes?: string,
+    defectsMatrix?: import('../types').FinishingDefectsMatrix
+  ) => Promise<boolean>;
   skipFinishing: (data: {
     modelId: string;
     partType?: GarmentPart | string;
@@ -953,7 +958,8 @@ export interface AppContextType {
     recordId: string,
     actualExitDate?: string,
     notes?: string,
-    completedPieces?: number
+    completedPieces?: number,
+    packagingVarianceMatrix?: import('../types').PackagingVarianceMatrix
   ) => Promise<boolean>;
   startIroning: (data: {
     modelId: string;

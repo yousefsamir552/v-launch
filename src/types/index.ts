@@ -1548,6 +1548,18 @@ export interface ModelSecondaryRequirement {
   packagingRequirement?: PackagingRequirement | null;
 }
 
+export interface FinishingDefectsCell {
+  repairs: number;
+  scrap: number;
+}
+
+export interface FinishingDefectsMatrix {
+  colors?: string[];
+  sizes?: string[];
+  cells?: Record<string, Record<string, FinishingDefectsCell>>;
+  shortages?: Record<string, number>;
+}
+
 export interface FinishingRecord {
   id: string;
   model_id: string;
@@ -1571,6 +1583,11 @@ export interface FinishingRecord {
   is_received: boolean;
   is_overdue?: boolean;
   notes?: string;
+  /** مصفوفة جدول التصاليح والهوالك والعواجز لكل (لون × مقاس). */
+  defects_matrix?: FinishingDefectsMatrix | null;
+  total_repairs?: number;
+  total_scrap?: number;
+  total_shortages?: number;
   /** تُعاد null لمن لا يملك صلاحية عرض أسعار الأسمبلي/التشطيب. */
   cost_per_piece?: number | null;
   total_cost?: number | null;
@@ -1907,6 +1924,77 @@ export interface PackagingMaterialShortageItem {
   shortage: number;
 }
 
+export interface PackagingExpectedPartInfo {
+  key: string;
+  label: string;
+}
+
+export interface PackagingExpectedCell {
+  expected_sets: number;
+  expected_leftovers: Record<string, number>;
+  total_expected_leftover: number;
+  part_net: Record<string, number>;
+  part_gross: Record<string, number>;
+  part_deductions: Record<string, { scrap: number; shortages: number }>;
+}
+
+export interface PackagingExpectedBreakdown {
+  is_multi_part: boolean;
+  parts: PackagingExpectedPartInfo[];
+  colors: string[];
+  sizes: string[];
+  cells: Record<string, Record<string, PackagingExpectedCell>>;
+  color_totals: Record<
+    string,
+    {
+      expected_sets: number;
+      expected_leftovers: Record<string, number>;
+      total_expected_leftover: number;
+    }
+  >;
+  size_totals: Record<
+    string,
+    {
+      expected_sets: number;
+      expected_leftovers: Record<string, number>;
+      total_expected_leftover: number;
+    }
+  >;
+  expected_leftovers_by_part: Record<string, number>;
+  total_expected_sets: number;
+  total_expected_leftovers: number;
+  total_finishing_scrap: number;
+  total_finishing_shortages: number;
+}
+
+export interface PackagingVarianceCell {
+  packed_sets?: number;
+  leftovers?: Record<string, number>;
+  actual_leftover?: number;
+  expected_sets?: number;
+}
+
+export interface PackagingVarianceMatrix {
+  colors?: string[];
+  sizes?: string[];
+  parts?: PackagingExpectedPartInfo[];
+  cells?: Record<string, Record<string, PackagingVarianceCell>>;
+}
+
+export interface PackagingVarianceResponse {
+  assembly_record_id?: string | null;
+  model_id: string;
+  model_code: string;
+  stage?: string;
+  pieces_count?: number;
+  expected_breakdown: PackagingExpectedBreakdown;
+  packaging_variance_matrix: PackagingVarianceMatrix;
+  total_packed_sets: number;
+  total_actual_leftover: number;
+  total_variance_diff: number;
+  assemblyStageRecord?: AssemblyStageRecord;
+}
+
 export interface AssemblyStageRecord {
   id: string;
   model_id: string;
@@ -1943,6 +2031,11 @@ export interface AssemblyStageRecord {
   expected_pieces?: number;
   completed_pieces?: number | null;
   shortage_pieces?: number;
+  /** مرحلة التعبئة والتغليف: مصفوفة فروق وبواقي التعبئة لكل (لون × مقاس) + الإجماليات المحسوبة. */
+  packaging_variance_matrix?: PackagingVarianceMatrix | null;
+  total_packed_sets?: number;
+  total_actual_leftover?: number;
+  total_variance_diff?: number;
   updated_at?: string;
 }
 
@@ -1970,13 +2063,10 @@ export const WORKSHOP_EVALUATION_CRITERIA: Record<WorkshopEvaluationStage, Works
   ],
   sewing: [
     { key: 'sewing_quality', label: 'جودة الخياطة والتشطيب' },
-    { key: 'overlock_cleanliness', label: 'نظافة المكن والأوفر' },
-    { key: 'size_compliance', label: 'الالتزام بالمقاسات' },
     { key: 'delivery_timeliness', label: 'الالتزام بموعد التسليم' }
   ],
   finishing: [
     { key: 'finishing_quality', label: 'جودة التشطيب النهائي' },
-    { key: 'work_quality', label: 'نظافة ودقة الشغل' },
     { key: 'delivery_timeliness', label: 'الالتزام بموعد التسليم' }
   ],
   ironing: [
@@ -2054,6 +2144,17 @@ export interface WorkshopEvaluationReportRow {
   total_checked_pieces: number;
   defect_percent: number;
   shortage_defect_percent?: number;
+  /** الحقول التلقائية لتقييم الورش (الالتزام بالمواعيد + التصاليح والهالك من التشطيب). */
+  auto_timeliness_score?: number | null;
+  repairs_pieces?: number;
+  scrap_pieces?: number;
+  finishing_shortages_pieces?: number;
+  finishing_delivered_pieces?: number;
+  repairs_rate_pct?: number | null;
+  repairs_score?: number | null;
+  scrap_rate_pct?: number | null;
+  scrap_score?: number | null;
+  is_auto_rated?: boolean;
   recent_evaluations: WorkshopEvaluationRecentItem[];
 }
 

@@ -3879,12 +3879,18 @@ class ModelItemViewSet(BasePermViewSet):
         target_rec = resolve_by_id(FinishingRecord, record_id)
         if not target_rec or target_rec.model_id != model.id:
             return Response({'detail': 'سجل التشطيب غير موجود ضمن هذا الموديل'}, status=status.HTTP_404_NOT_FOUND)
+        raw_defects = (
+            data.get('defects_matrix')
+            if 'defects_matrix' in data
+            else data.get('defectsMatrix')
+        )
         try:
             record = receive_finishing_service(
                 record_id,
                 actual_exit_date=data.get('actual_exit_date') or data.get('actualExitDate'),
                 notes=data.get('notes') or '',
                 user_name=data.get('user_name') or data.get('user') or 'مسؤول التشطيب',
+                defects_matrix=raw_defects,
             )
         except ValueError as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
@@ -4379,6 +4385,16 @@ class ModelItemViewSet(BasePermViewSet):
         completed_pieces = data.get('completed_pieces')
         if completed_pieces is None:
             completed_pieces = data.get('completedPieces')
+        raw_variance = (
+            data.get('packaging_variance_matrix')
+            if 'packaging_variance_matrix' in data
+            else data.get('packagingVarianceMatrix')
+        )
+        if raw_variance is not None and not isinstance(raw_variance, dict):
+            return Response(
+                {'detail': 'بيانات مصفوفة فروق وبواقي التعبئة والتغليف غير صالحة'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         try:
             record = receive_assembly_stage_service(
                 record_id,
@@ -4386,6 +4402,7 @@ class ModelItemViewSet(BasePermViewSet):
                 notes=data.get('notes') or '',
                 user_name=data.get('user_name') or data.get('user') or 'مسؤول الأسمبلي',
                 completed_pieces=completed_pieces,
+                packaging_variance_matrix=raw_variance,
             )
         except ValueError as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
@@ -4448,6 +4465,27 @@ class ModelItemViewSet(BasePermViewSet):
             'model_status': model.status,
             'partStages': part_stages_payload(model),
             'packagingReadiness': packaging_readiness(model),
+        })
+
+    @action(detail=True, methods=['get'], url_path='packaging-expected')
+    def packaging_expected(self, request, pk=None):
+        """Returns the expected sets and expected leftovers breakdown per (color × size) for packaging."""
+        model = self.get_object()
+        expected_breakdown = compute_packaging_expected_breakdown(model)
+        pack_rec = AssemblyStageRecord.objects.filter(model=model, stage='packaging').first()
+        return Response({
+            'model_id': get_ext_id(model),
+            'model_code': model.model_code,
+            'assembly_record_id': get_ext_id(pack_rec) if pack_rec else None,
+            'expected_breakdown': expected_breakdown,
+            'packaging_variance_matrix': (
+                pack_rec.packaging_variance_matrix
+                if pack_rec and isinstance(pack_rec.packaging_variance_matrix, dict)
+                else {}
+            ),
+            'total_packed_sets': int(pack_rec.total_packed_sets or 0) if pack_rec else 0,
+            'total_actual_leftover': int(pack_rec.total_actual_leftover or 0) if pack_rec else 0,
+            'total_variance_diff': int(pack_rec.total_variance_diff or 0) if pack_rec else 0,
         })
 
     @action(detail=True, methods=['get'], url_path='rollback-preview')

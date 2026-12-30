@@ -29,13 +29,13 @@ import { useBranding } from '../context/BrandingContext';
 import { ThumbImage, ZoomableImage } from './ZoomableImage';
 import { ModelQrCodeBadge } from './ModelQrCodeBadge';
 import { ModelChatterPanel } from './ModelChatterPanel';
+import { ModelReconciliationMatrix } from './ModelReconciliationMatrix';
 import { AccessoriesReadinessBanner } from './AccessoriesReadinessBanner';
 import {
   ModelRoutingCardGroupsBreakdown,
   ModelRoutingLiveTrackerPanel
 } from './ModelRoutingLiveTrackerSection';
 import {
-  DesignModel,
   GarmentPart,
   PART_EMOJI,
   SECONDARY_REQ_STATUS_LABELS,
@@ -1069,6 +1069,7 @@ export const UnifiedModelCardsView: React.FC<{
             mCuts,
             mPrint,
             mSewing,
+            mQc,
             truthfulQcRows,
             mFin,
             mAsm,
@@ -1076,6 +1077,17 @@ export const UnifiedModelCardsView: React.FC<{
             mSecReq
           } = selectedSummary;
           const sizeDef = sizeDefs.find((s) => s.id === model.size_category_id);
+          const matchedFactory = factories.find((f) => f.id === model.factory_id);
+          const printSubBrand =
+            model.factory_name || matchedFactory
+              ? {
+                  name: model.factory_name || matchedFactory?.name,
+                  logoUrl: model.factory_logo_url || matchedFactory?.logo_url,
+                  subtitle: model.factory_subtitle || matchedFactory?.subtitle,
+                  phone: model.factory_phone || matchedFactory?.phone,
+                  address: model.factory_address || matchedFactory?.address
+                }
+              : null;
           const sizes = getModelSizeList(model.id);
           const colors = getModelColorList(model.id);
           const modelReqs = requirements.filter((r) => r.model_id === model.id);
@@ -1409,6 +1421,25 @@ export const UnifiedModelCardsView: React.FC<{
                       </div>
                     )}
                   </section>
+
+                  {/* مصفوفة المطابقة الشاملة القابلة للطي (لون × مقاس × مرحلة) */}
+                  <ModelReconciliationMatrix
+                    key={`recon-${model.id}`}
+                    model={model}
+                    cuttingRecords={mCuts}
+                    qcRecords={mQc}
+                    finishingRecords={mFin}
+                    assemblyStageRecords={mAsm}
+                    sizes={sizes}
+                    colors={colors}
+                    siteName={branding.company_name || globalSettings.site_name}
+                    logo={
+                      branding.company_logo_light_url ||
+                      branding.company_logo_url ||
+                      globalSettings.logo
+                    }
+                    subBrand={printSubBrand}
+                  />
 
                   {/* Section 2: القماش، الفرشات، القص، وإقفال متبقي القماش */}
                   <section className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] p-4 shadow-sm space-y-3">

@@ -111,6 +111,8 @@ from .services import (
     skip_ironing_service,
     build_model_piece_color_size_matrix,
     resolve_auto_quantity,
+    compute_packaging_expected_breakdown,
+    compute_packaging_expected_sets_map,
     packaging_readiness,
     part_stages_payload,
     normalize_part_key,

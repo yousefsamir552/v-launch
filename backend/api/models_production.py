@@ -1064,6 +1064,212 @@ class ModelSecondaryRequirement(models.Model):
         return f"المتطلبات الثانوية للموديل {self.model.model_code}"
 
 
+def _safe_nonneg_int(value) -> int:
+    if isinstance(value, bool) or value in (None, ''):
+        return 0
+    try:
+        n = int(round(float(value)))
+    except (TypeError, ValueError):
+        return 0
+    return max(0, n)
+
+
+def normalize_finishing_defects_matrix(raw):
+    """
+    ينظّف ويحقق من صحة مصفوفة جدول التصاليح والهوالك والعواجز (لون × مقاس)
+    ويعيد (cleaned_matrix, total_repairs, total_scrap, total_shortages).
+    """
+    if not isinstance(raw, dict):
+        return {}, 0, 0, 0
+
+    cleaned_cells = {}
+    total_repairs = 0
+    total_scrap = 0
+    raw_cells = raw.get('cells')
+    if isinstance(raw_cells, dict):
+        for color_key, size_map in raw_cells.items():
+            clean_color = str(color_key or '').strip()[:120]
+            if not clean_color or not isinstance(size_map, dict):
+                continue
+            cleaned_sizes = {}
+            for size_key, entry in size_map.items():
+                clean_size = str(size_key or '').strip()[:60]
+                if not clean_size or not isinstance(entry, dict):
+                    continue
+                repairs = _safe_nonneg_int(entry.get('repairs'))
+                scrap = _safe_nonneg_int(entry.get('scrap'))
+                if repairs > 0 or scrap > 0:
+                    cleaned_sizes[clean_size] = {'repairs': repairs, 'scrap': scrap}
+                    total_repairs += repairs
+                    total_scrap += scrap
+            if cleaned_sizes:
+                cleaned_cells[clean_color] = cleaned_sizes
+
+    cleaned_shortages = {}
+    total_shortages = 0
+    raw_shortages = raw.get('shortages')
+    if isinstance(raw_shortages, dict):
+        for size_key, val in raw_shortages.items():
+            clean_size = str(size_key or '').strip()[:60]
+            if not clean_size:
+                continue
+            cnt = _safe_nonneg_int(val)
+            if cnt > 0:
+                cleaned_shortages[clean_size] = cnt
+                total_shortages += cnt
+
+    cleaned = {}
+    raw_colors = raw.get('colors')
+    if isinstance(raw_colors, list):
+        colors_list = [str(c or '').strip()[:120] for c in raw_colors if str(c or '').strip()]
+        if colors_list:
+            cleaned['colors'] = colors_list
+    raw_sizes = raw.get('sizes')
+    if isinstance(raw_sizes, list):
+        sizes_list = [str(s or '').strip()[:60] for s in raw_sizes if str(s or '').strip()]
+        if sizes_list:
+            cleaned['sizes'] = sizes_list
+    if cleaned_cells:
+        cleaned['cells'] = cleaned_cells
+    if cleaned_shortages:
+        cleaned['shortages'] = cleaned_shortages
+
+    return cleaned, total_repairs, total_scrap, total_shortages
+
+
+_VAR_DIGIT_TRANS = str.maketrans('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789')
+
+
+def _clean_latin_key(value, max_len=120):
+    return str(value or '').translate(_VAR_DIGIT_TRANS).strip()[:max_len]
+
+
+def _safe_optional_nonneg_int(value):
+    if value is None or isinstance(value, bool):
+        return None
+    raw = str(value).translate(_VAR_DIGIT_TRANS).strip()
+    if raw == '':
+        return None
+    try:
+        n = int(round(float(raw)))
+    except (TypeError, ValueError):
+        return None
+    return max(0, n)
+
+
+def normalize_packaging_variance_matrix(raw, expected_sets_map=None):
+    """
+    ينظّف ويحقق من صحة مصفوفة فروق وبواقي التعبئة والتغليف (لون × مقاس)
+    ويعيد (cleaned_matrix, total_packed_sets, total_actual_leftover, total_variance_diff).
+    """
+    if not isinstance(raw, dict):
+        return {}, 0, 0, 0
+
+    norm_exp_map = {}
+    if isinstance(expected_sets_map, dict):
+        for k, v in expected_sets_map.items():
+            if isinstance(k, tuple) and len(k) == 2:
+                ck = _clean_latin_key(k[0], 120).lower()
+                sk = _clean_latin_key(k[1], 60).lower()
+                if ck and sk:
+                    norm_exp_map[(ck, sk)] = _safe_nonneg_int(v)
+
+    cleaned_cells = {}
+    total_packed_sets = 0
+    total_actual_leftover = 0
+    total_variance_diff = 0
+
+    raw_cells = raw.get('cells')
+    if isinstance(raw_cells, dict):
+        for color_key, size_map in raw_cells.items():
+            clean_color = _clean_latin_key(color_key, 120)
+            if not clean_color or not isinstance(size_map, dict):
+                continue
+            cleaned_sizes = {}
+            for size_key, entry in size_map.items():
+                clean_size = _clean_latin_key(size_key, 60)
+                if not clean_size or not isinstance(entry, dict):
+                    continue
+
+                raw_packed = entry.get('packed_sets') if 'packed_sets' in entry else entry.get('packedSets')
+                packed_sets = _safe_optional_nonneg_int(raw_packed)
+
+                cleaned_leftovers = {}
+                raw_leftovers = entry.get('leftovers')
+                if isinstance(raw_leftovers, dict):
+                    for part_k, l_val in raw_leftovers.items():
+                        clean_pk = _clean_latin_key(part_k, 60)
+                        if not clean_pk:
+                            continue
+                        cnt = _safe_nonneg_int(l_val)
+                        if cnt > 0:
+                            cleaned_leftovers[clean_pk] = cnt
+
+                cell_leftover_sum = sum(cleaned_leftovers.values())
+                raw_actual_leftover = (
+                    entry.get('actual_leftover')
+                    if 'actual_leftover' in entry
+                    else entry.get('actualLeftover')
+                )
+                fallback_leftover = _safe_nonneg_int(raw_actual_leftover) if cell_leftover_sum == 0 else 0
+                if fallback_leftover > 0:
+                    cell_leftover_sum = fallback_leftover
+
+                if packed_sets is None and cell_leftover_sum == 0:
+                    continue
+
+                lookup_key = (clean_color.lower(), clean_size.lower())
+                if lookup_key in norm_exp_map:
+                    cell_expected = norm_exp_map[lookup_key]
+                else:
+                    raw_exp = entry.get('expected_sets') if 'expected_sets' in entry else entry.get('expectedSets')
+                    cell_expected = _safe_nonneg_int(raw_exp)
+
+                cell_out = {}
+                if packed_sets is not None:
+                    cell_out['packed_sets'] = packed_sets
+                    total_packed_sets += packed_sets
+                    total_variance_diff += (packed_sets - cell_expected)
+                if cleaned_leftovers:
+                    cell_out['leftovers'] = cleaned_leftovers
+                elif fallback_leftover > 0:
+                    cell_out['actual_leftover'] = fallback_leftover
+                total_actual_leftover += cell_leftover_sum
+                if cell_expected > 0 or packed_sets is not None:
+                    cell_out['expected_sets'] = cell_expected
+
+                cleaned_sizes[clean_size] = cell_out
+            if cleaned_sizes:
+                cleaned_cells[clean_color] = cleaned_sizes
+
+    cleaned = {}
+    raw_colors = raw.get('colors')
+    if isinstance(raw_colors, list):
+        colors_list = [_clean_latin_key(c, 120) for c in raw_colors if _clean_latin_key(c, 120)]
+        if colors_list:
+            cleaned['colors'] = colors_list
+    raw_sizes = raw.get('sizes')
+    if isinstance(raw_sizes, list):
+        sizes_list = [_clean_latin_key(s, 60) for s in raw_sizes if _clean_latin_key(s, 60)]
+        if sizes_list:
+            cleaned['sizes'] = sizes_list
+    raw_parts = raw.get('parts')
+    if isinstance(raw_parts, list):
+        parts_list = []
+        for p in raw_parts:
+            if isinstance(p, dict):
+                pk = _clean_latin_key(p.get('key'), 60)
+                pl = _clean_latin_key(p.get('label'), 100)
+                if pk:
+                    parts_list.append({'key': pk, 'label': pl or pk})
+        if parts_list:
+            cleaned['parts'] = parts_list
+    if cleaned_cells:
+        cleaned['cells'] = cleaned_cells
+
+    return cleaned, total_packed_sets, total_actual_leftover, total_variance_diff
+
+
 class FinishingRecord(models.Model):
     """
     قسم التشطيب (Finishing) — يسجل دخول وخروج كل قطعة/مجموعة من الموديل
@@ -1105,6 +1311,13 @@ class FinishingRecord(models.Model):
     expected_exit_date = models.DateField(blank=True, null=True, verbose_name="تاريخ الخروج المتوقع")
     actual_exit_date = models.DateField(blank=True, null=True, verbose_name="تاريخ الاستلام الفعلي")
     notes = models.TextField(blank=True, null=True, verbose_name="ملاحظات التشطيب")
+    # مصفوفة جدول التصاليح والهوالك والعواجز لكل (لون × مقاس) + الإجماليات المحسوبة تلقائياً
+    defects_matrix = models.JSONField(
+        default=dict, blank=True, verbose_name="مصفوفة التصاليح والهوالك والعواجز"
+    )
+    total_repairs = models.PositiveIntegerField(default=0, verbose_name="إجمالي التصاليح")
+    total_scrap = models.PositiveIntegerField(default=0, verbose_name="إجمالي الهوالك")
+    total_shortages = models.PositiveIntegerField(default=0, verbose_name="إجمالي العواجز")
     # سعر تشطيب القطعة (بيانات مالية محمية بصلاحية مستقلة).
     cost_per_piece = models.DecimalField(
         max_digits=12, decimal_places=2, default=0.0, verbose_name="سعر تشطيب القطعة"
@@ -1137,6 +1350,13 @@ class FinishingRecord(models.Model):
             self.client_id = generate_client_id('finish')
         if not self.piece_label:
             self.piece_label = dict(PART_TYPE_CHOICES).get(self.part_type, self.part_type or '')[:100]
+        cleaned_matrix, t_repairs, t_scrap, t_shortages = normalize_finishing_defects_matrix(
+            self.defects_matrix
+        )
+        self.defects_matrix = cleaned_matrix
+        self.total_repairs = t_repairs
+        self.total_scrap = t_scrap
+        self.total_shortages = t_shortages
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -1255,6 +1475,19 @@ class AssemblyStageRecord(models.Model):
     shortage_pieces = models.IntegerField(
         default=0, verbose_name="العجز"
     )
+    # مرحلة التعبئة والتغليف: مصفوفة فروق وبواقي التعبئة لكل (لون × مقاس) + الإجماليات المحسوبة تلقائياً.
+    packaging_variance_matrix = models.JSONField(
+        default=dict, blank=True, verbose_name="مصفوفة فروق وبواقي التعبئة والتغليف"
+    )
+    total_packed_sets = models.PositiveIntegerField(
+        default=0, verbose_name="إجمالي الأطقم/القطع المعبأة فعلياً"
+    )
+    total_actual_leftover = models.PositiveIntegerField(
+        default=0, verbose_name="إجمالي البواقي/الفرداني الفعلي"
+    )
+    total_variance_diff = models.IntegerField(
+        default=0, verbose_name="إجمالي الفرق بين الفعلي والمتوقع"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -1292,6 +1525,33 @@ class AssemblyStageRecord(models.Model):
             self.shortage_pieces = max(0, int(self.expected_pieces or 0) - int(self.completed_pieces))
         elif self.stage != 'dest':
             self.shortage_pieces = 0
+        if self.stage == 'packaging':
+            raw_mat = self.packaging_variance_matrix if isinstance(self.packaging_variance_matrix, dict) else {}
+            expected_sets_map = getattr(self, '_expected_sets_map_override', None)
+            if (
+                expected_sets_map is None
+                and self.model_id
+                and isinstance(raw_mat.get('cells'), dict)
+                and raw_mat.get('cells')
+            ):
+                try:
+                    from .services_stages import compute_packaging_expected_sets_map
+                    expected_sets_map = compute_packaging_expected_sets_map(self.model)
+                except Exception:
+                    expected_sets_map = None
+            cleaned_mat, t_packed, t_leftover, t_diff = normalize_packaging_variance_matrix(
+                raw_mat, expected_sets_map=expected_sets_map
+            )
+            self.packaging_variance_matrix = cleaned_mat
+            self.total_packed_sets = t_packed
+            self.total_actual_leftover = t_leftover
+            self.total_variance_diff = t_diff
+        else:
+            if not isinstance(self.packaging_variance_matrix, dict):
+                self.packaging_variance_matrix = {}
+            self.total_packed_sets = 0
+            self.total_actual_leftover = 0
+            self.total_variance_diff = 0
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -1520,8 +1780,9 @@ WORKSHOP_EVALUATION_STAGE_LABELS = dict(WORKSHOP_EVALUATION_STAGE_CHOICES)
 
 # معايير التقييم المخصصة لكل نوع جهة:
 # - المطابع والتطريز: 4 معايير (بدون «جودة التشطيب» نهائياً!)
-# - ورش المكن والخياطة: 4 معايير مخصصة للخياطة والأوفر والمقاسات
-# - ورش التشطيب / المكواة / التعبئة والتغليف: 3 معايير
+# - ورش المكن والخياطة: تقييم تلقائي من بيانات التشطيب (الهالك + التصاليح) والالتزام بالمواعيد + جودة الخياطة
+# - ورش التشطيب: جودة التشطيب النهائي (يدوي 1–5) + الالتزام بموعد التسليم (تلقائي من التواريخ)
+# - المكواة / التعبئة والتغليف: 3 معايير
 WORKSHOP_EVALUATION_CRITERIA = {
     'printing': [
         ('print_quality', 'جودة الطباعة / التطريز'),
@@ -1531,13 +1792,10 @@ WORKSHOP_EVALUATION_CRITERIA = {
     ],
     'sewing': [
         ('sewing_quality', 'جودة الخياطة والتشطيب'),
-        ('overlock_cleanliness', 'نظافة المكن والأوفر'),
-        ('size_compliance', 'الالتزام بالمقاسات'),
         ('delivery_timeliness', 'الالتزام بموعد التسليم'),
     ],
     'finishing': [
         ('finishing_quality', 'جودة التشطيب النهائي'),
-        ('work_quality', 'نظافة ودقة الشغل'),
         ('delivery_timeliness', 'الالتزام بموعد التسليم'),
     ],
     'ironing': [
@@ -1551,6 +1809,83 @@ WORKSHOP_EVALUATION_CRITERIA = {
         ('delivery_timeliness', 'الالتزام بموعد التسليم'),
     ],
 }
+
+
+def compute_timeliness_score(expected_date, actual_date):
+    """
+    حساب نجوم الالتزام بموعد التسليم تلقائياً من الفرق بين المتوقع والفعلي:
+    <= 0 يوم = 5★، 1–2 يوم = 4★، 3–4 أيام = 3★، 5–6 أيام = 2★، >= 7 أيام = 1★.
+    """
+    if not expected_date or not actual_date:
+        return None
+    if hasattr(expected_date, 'date') and not isinstance(expected_date, date):
+        expected_date = expected_date.date()
+    if hasattr(actual_date, 'date') and not isinstance(actual_date, date):
+        actual_date = actual_date.date()
+    late_days = (actual_date - expected_date).days
+    if late_days <= 0:
+        return 5.0
+    if late_days <= 2:
+        return 4.0
+    if late_days <= 4:
+        return 3.0
+    if late_days <= 6:
+        return 2.0
+    return 1.0
+
+
+def compute_repairs_score(repairs_rate_pct):
+    """
+    تحويل نسبة التصاليح % إلى تقييم من 1 إلى 5 نجوم:
+    < 2% = 5.0★، > 10% = 1.0★، وتدرج خطي دقيق بين 2% و10%.
+    """
+    if repairs_rate_pct is None:
+        return None
+    rate = max(0.0, float(repairs_rate_pct))
+    if rate <= 2.0:
+        return 5.0
+    if rate >= 10.0:
+        return 1.0
+    score = 5.0 - ((rate - 2.0) / 8.0) * 4.0
+    return round(max(1.0, min(5.0, score)), 2)
+
+
+def compute_scrap_score(scrap_rate_pct):
+    """
+    تحويل نسبة الهالك % إلى تقييم من 1 إلى 5 نجوم:
+    < 0.5% = 5.0★، > 3% = 1.0★، وتدرج خطي دقيق بين 0.5% و3%.
+    """
+    if scrap_rate_pct is None:
+        return None
+    rate = max(0.0, float(scrap_rate_pct))
+    if rate <= 0.5:
+        return 5.0
+    if rate >= 3.0:
+        return 1.0
+    score = 5.0 - ((rate - 0.5) / 2.5) * 4.0
+    return round(max(1.0, min(5.0, score)), 2)
+
+
+def compute_sewing_weighted_score(scrap_score=None, repairs_score=None, timeliness_score=None):
+    """
+    التقييم العام الموزون لورشة المكن:
+    وزن الهالك 45% + وزن التصاليح 30% + وزن الالتزام بالمواعيد 25%،
+    مع إعادة توزيع الأوزان على المعايير المتاحة فقط عند غياب أحدها.
+    """
+    components = []
+    if scrap_score is not None:
+        components.append((float(scrap_score), 0.45))
+    if repairs_score is not None:
+        components.append((float(repairs_score), 0.30))
+    if timeliness_score is not None:
+        components.append((float(timeliness_score), 0.25))
+    if not components:
+        return None
+    total_weight = sum(w for _, w in components)
+    if total_weight <= 0:
+        return None
+    weighted = sum(s * w for s, w in components) / total_weight
+    return round(max(1.0, min(5.0, weighted)), 2)
 
 
 def get_workshop_criteria_defs(stage: str):
@@ -1629,10 +1964,8 @@ class WorkshopEvaluation(models.Model):
                     val = self.work_quality
                 elif key in ('color_accuracy', 'placement_accuracy'):
                     val = self.work_quality
-                elif key in ('overlock_cleanliness', 'finishing_quality'):
+                elif key == 'finishing_quality':
                     val = self.finishing_quality
-                elif key == 'size_compliance':
-                    val = self.work_quality
                 else:
                     val = 5
             try:

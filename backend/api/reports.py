@@ -33,6 +33,10 @@ from .models import (
     WORKSHOP_EVALUATION_STAGE_LABELS,
     WORKSHOP_EVALUATION_CRITERIA,
     get_workshop_criteria_defs,
+    compute_timeliness_score,
+    compute_repairs_score,
+    compute_scrap_score,
+    compute_sewing_weighted_score,
     ReportVelocityMonitor,
     VELOCITY_MONITOR_DEPARTMENT_LABELS,
     VELOCITY_MONITOR_UNIT_LABELS,
@@ -2760,6 +2764,7 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
                 'work_scores': [],
                 'finishing_scores': [],
                 'overall_scores': [],
+                'auto_timeliness_scores': [],
                 'criteria_scores_map': {ckey: [] for ckey, _clabel in stage_defs},
                 'total_dispatches': 0,
                 'completed_dispatches': 0,
@@ -2772,6 +2777,12 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
                 'routing_print_keys': set(),   # (model_id, routing_piece_id, cycle_number)
                 'routing_sewing_groups': set(),  # (model_id, routing_group_id)
                 'routing_sewing_pieces': set(),  # (model_id, routing_piece_id)
+                'sewing_dispatch_pieces': {},
+                'matched_finishing_ids': set(),
+                'finishing_delivered_pieces': 0,
+                'finishing_repairs_pieces': 0,
+                'finishing_scrap_pieces': 0,
+                'finishing_shortages_pieces': 0,
                 'recent_evaluations': [],
             }
         return rows_map[key]
@@ -2802,6 +2813,9 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
                     row['dispatch_shortage_pieces'] += (sent_pcs - rec_pcs)
                 if disp.expected_delivery_date and disp.received_date:
                     row['timed_dispatches'] += 1
+                    t_score = compute_timeliness_score(disp.expected_delivery_date, disp.received_date)
+                    if t_score is not None:
+                        row['auto_timeliness_scores'].append(t_score)
                     if disp.received_date <= disp.expected_delivery_date:
                         row['on_time_count'] += 1
                     else:
@@ -2819,13 +2833,21 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
                 continue
             row['total_dispatches'] += 1
             sent_pcs = int(disp.pieces_count or 0)
+            rec_pcs_est = int(disp.received_pieces or 0) or sent_pcs
             row['dispatched_pieces'] += sent_pcs
             if disp.routing_group_id:
                 row['routing_sewing_groups'].add((disp.model_id, disp.routing_group_id))
+                gk = ('group', disp.model_id, disp.routing_group_id)
+                row['sewing_dispatch_pieces'][gk] = row['sewing_dispatch_pieces'].get(gk, 0) + rec_pcs_est
             elif disp.routing_piece_id:
                 row['routing_sewing_pieces'].add((disp.model_id, disp.routing_piece_id))
+                pk_key = ('piece', disp.model_id, disp.routing_piece_id)
+                row['sewing_dispatch_pieces'][pk_key] = row['sewing_dispatch_pieces'].get(pk_key, 0) + rec_pcs_est
             else:
-                row['model_part_pairs'].add((disp.model_id, _part_key(disp.piece_type)))
+                part_k = _part_key(disp.piece_type)
+                row['model_part_pairs'].add((disp.model_id, part_k))
+                lk = ('part', disp.model_id, part_k)
+                row['sewing_dispatch_pieces'][lk] = row['sewing_dispatch_pieces'].get(lk, 0) + rec_pcs_est
             is_done = disp.status in RECEIVED_DISPATCH_STATUSES
             if is_done:
                 row['completed_dispatches'] += 1
@@ -2834,6 +2856,9 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
                     row['dispatch_shortage_pieces'] += (sent_pcs - rec_pcs)
                 if disp.expected_delivery_date and disp.received_date:
                     row['timed_dispatches'] += 1
+                    t_score = compute_timeliness_score(disp.expected_delivery_date, disp.received_date)
+                    if t_score is not None:
+                        row['auto_timeliness_scores'].append(t_score)
                     if disp.received_date <= disp.expected_delivery_date:
                         row['on_time_count'] += 1
                     else:
@@ -2857,6 +2882,9 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
                 row['completed_dispatches'] += 1
                 if rec.expected_exit_date:
                     row['timed_dispatches'] += 1
+                    t_score = compute_timeliness_score(rec.expected_exit_date, rec.actual_exit_date)
+                    if t_score is not None:
+                        row['auto_timeliness_scores'].append(t_score)
                     if rec.actual_exit_date <= rec.expected_exit_date:
                         row['on_time_count'] += 1
                     else:
@@ -2937,6 +2965,75 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
                 qc_legacy_totals[lk][0] += g
                 qc_legacy_totals[lk][1] += d
 
+    # 3b) ربط سجلات التشطيب (FinishingRecord) بورش المكن (sewing) لحساب نسب ونجوم التصاليح والهالك تلقائياً.
+    sewing_rows = [r for r in rows_map.values() if r['category'] == 'sewing']
+    if sewing_rows:
+        sewing_model_ids = sorted(
+            {mid for r in sewing_rows for (mid, _p) in r['model_part_pairs']}
+            | {mid for r in sewing_rows for (mid, _rg) in r['routing_sewing_groups']}
+            | {mid for r in sewing_rows for (mid, _rp) in r['routing_sewing_pieces']}
+        )
+        finishing_by_model = defaultdict(list)
+        for chunk in _chunked(sewing_model_ids):
+            for frec in FinishingRecord.objects.filter(
+                model_id__in=chunk, model__is_deleted=False
+            ).select_related('model'):
+                finishing_by_model[frec.model_id].append(frec)
+
+        for row in sewing_rows:
+            group_piece_pairs = set()
+            for (mid, rg_id) in row['routing_sewing_groups']:
+                for rp_id in group_to_piece_ids.get(rg_id, set()):
+                    group_piece_pairs.add((mid, rp_id))
+            target_models = (
+                {mid for (mid, _p) in row['model_part_pairs']}
+                | {mid for (mid, _rg) in row['routing_sewing_groups']}
+                | {mid for (mid, _rp) in row['routing_sewing_pieces']}
+            )
+            for mid in target_models:
+                for frec in finishing_by_model.get(mid, []):
+                    if frec.pk in row['matched_finishing_ids']:
+                        continue
+                    matched_fallback_pcs = 0
+                    is_match = False
+                    if frec.routing_group_id and (mid, frec.routing_group_id) in row['routing_sewing_groups']:
+                        is_match = True
+                        matched_fallback_pcs = row['sewing_dispatch_pieces'].get(('group', mid, frec.routing_group_id), 0)
+                    elif frec.routing_piece_id and (mid, frec.routing_piece_id) in row['routing_sewing_pieces']:
+                        is_match = True
+                        matched_fallback_pcs = row['sewing_dispatch_pieces'].get(('piece', mid, frec.routing_piece_id), 0)
+                    elif frec.routing_piece_id and (mid, frec.routing_piece_id) in group_piece_pairs:
+                        is_match = True
+                        for (gmid, rg_id) in row['routing_sewing_groups']:
+                            if gmid == mid and frec.routing_piece_id in group_to_piece_ids.get(rg_id, set()):
+                                matched_fallback_pcs = row['sewing_dispatch_pieces'].get(('group', mid, rg_id), 0)
+                                break
+                    elif (mid, _part_key(frec.part_type)) in row['model_part_pairs']:
+                        is_match = True
+                        matched_fallback_pcs = row['sewing_dispatch_pieces'].get(('part', mid, _part_key(frec.part_type)), 0)
+
+                    if not is_match:
+                        continue
+                    has_fin_data = (
+                        bool(frec.actual_exit_date)
+                        or int(frec.total_repairs or 0) > 0
+                        or int(frec.total_scrap or 0) > 0
+                        or int(frec.total_shortages or 0) > 0
+                        or bool(frec.defects_matrix)
+                    )
+                    if not has_fin_data:
+                        continue
+                    delivered = int(frec.pieces_count or 0) or int(matched_fallback_pcs or 0)
+                    if delivered <= 0:
+                        delivered = int(getattr(frec.model, 'total_cut_pieces', 0) or 0)
+                    if delivered <= 0:
+                        continue
+                    row['matched_finishing_ids'].add(frec.pk)
+                    row['finishing_delivered_pieces'] += delivered
+                    row['finishing_repairs_pieces'] += int(frec.total_repairs or 0)
+                    row['finishing_scrap_pieces'] += int(frec.total_scrap or 0)
+                    row['finishing_shortages_pieces'] += int(frec.total_shortages or 0)
+
     items = []
     for row in rows_map.values():
         if clean_search and clean_search not in _normalize_arabic(row['workshop_name']):
@@ -2954,6 +3051,68 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
         for ckey, _clabel in get_workshop_criteria_defs(row['category']):
             vals = row['criteria_scores_map'].get(ckey) or []
             criteria_averages[ckey] = round(sum(vals) / len(vals), 2) if vals else 0.0
+
+        auto_timeliness_scores = row['auto_timeliness_scores']
+        auto_timeliness_score = (
+            round(sum(auto_timeliness_scores) / len(auto_timeliness_scores), 2)
+            if auto_timeliness_scores else None
+        )
+
+        fin_delivered = int(row['finishing_delivered_pieces'] or 0)
+        fin_repairs = int(row['finishing_repairs_pieces'] or 0)
+        fin_scrap = int(row['finishing_scrap_pieces'] or 0)
+        fin_shortages = int(row['finishing_shortages_pieces'] or 0)
+
+        repairs_rate_pct = None
+        repairs_score = None
+        scrap_rate_pct = None
+        scrap_score = None
+        is_auto_rated = False
+
+        if row['category'] == 'sewing':
+            if fin_delivered > 0:
+                repairs_rate_pct = round((fin_repairs / fin_delivered) * 100.0, 2)
+                scrap_rate_pct = round((fin_scrap / fin_delivered) * 100.0, 2)
+                repairs_score = compute_repairs_score(repairs_rate_pct)
+                scrap_score = compute_scrap_score(scrap_rate_pct)
+
+            effective_timeliness = (
+                auto_timeliness_score
+                if auto_timeliness_score is not None
+                else (avg_delivery if eval_count > 0 else None)
+            )
+            if effective_timeliness is not None:
+                criteria_averages['delivery_timeliness'] = effective_timeliness
+                avg_delivery = effective_timeliness
+            if repairs_score is not None:
+                criteria_averages['repairs_score'] = repairs_score
+            if scrap_score is not None:
+                criteria_averages['scrap_score'] = scrap_score
+
+            weighted_overall = compute_sewing_weighted_score(
+                scrap_score=scrap_score,
+                repairs_score=repairs_score,
+                timeliness_score=effective_timeliness,
+            )
+            if weighted_overall is not None:
+                overall_avg = weighted_overall
+                is_auto_rated = True
+        elif row['category'] == 'finishing':
+            effective_timeliness = (
+                auto_timeliness_score
+                if auto_timeliness_score is not None
+                else (avg_delivery if eval_count > 0 else None)
+            )
+            fin_q_vals = row['criteria_scores_map'].get('finishing_quality') or []
+            avg_fin_q = round(sum(fin_q_vals) / len(fin_q_vals), 2) if fin_q_vals else None
+            if effective_timeliness is not None:
+                criteria_averages['delivery_timeliness'] = effective_timeliness
+                avg_delivery = effective_timeliness
+            fin_components = [v for v in (avg_fin_q, effective_timeliness) if v is not None]
+            if fin_components:
+                overall_avg = round(sum(fin_components) / len(fin_components), 2)
+                if auto_timeliness_score is not None:
+                    is_auto_rated = True
 
         timed = row['timed_dispatches']
         on_time_pct = round((row['on_time_count'] / timed) * 100.0, 1) if timed > 0 else None
@@ -3022,6 +3181,16 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
             'total_checked_pieces': checked_total,
             'defect_percent': defect_pct,
             'shortage_defect_percent': shortage_defect_pct,
+            'auto_timeliness_score': auto_timeliness_score,
+            'repairs_pieces': fin_repairs,
+            'scrap_pieces': fin_scrap,
+            'finishing_shortages_pieces': fin_shortages,
+            'finishing_delivered_pieces': fin_delivered,
+            'repairs_rate_pct': repairs_rate_pct,
+            'repairs_score': repairs_score,
+            'scrap_rate_pct': scrap_rate_pct,
+            'scrap_score': scrap_score,
+            'is_auto_rated': is_auto_rated,
             'recent_evaluations': row['recent_evaluations'],
         })
 
@@ -3046,7 +3215,7 @@ def get_workshop_evaluations_report(category='all', search=None, date_from=None,
         items.sort(key=lambda x: (-x['overall_avg'], -x['evaluations_count'], -x['total_dispatches'], x['workshop_name']))
 
     rated_items = sorted(
-        [item for item in items if item['evaluations_count'] > 0],
+        [item for item in items if item['evaluations_count'] > 0 or item['is_auto_rated']],
         key=lambda x: (-x['overall_avg'], -x['evaluations_count'], -x['total_dispatches'], x['workshop_name']),
     )
     avg_overall = (

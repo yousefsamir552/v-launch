@@ -236,5 +236,15 @@ urlpatterns = [
     path('settings/custom-icons/<str:icon_key>/', CustomIconDetailView.as_view(), name='settings-custom-icons-detail'),
     # تحليلات الإنتاج والسرعة ومقارنة العمال والأقسام (Read-Only, Zero-N+1)
     path('reports/production-speed/', ProductionSpeedAnalyticsView.as_view(), name='reports-production-speed'),
+    # فروق وبواقي التعبئة والتغليف (المتوقع مقابل الفعلي لكل لون × مقاس)
+    path(
+        'assembly-stages/<str:pk>/packaging-variance/',
+        AssemblyRecordOpsViewSet.as_view({
+            'get': 'packaging_variance',
+            'put': 'packaging_variance',
+            'patch': 'packaging_variance',
+        }),
+        name='assembly-stage-packaging-variance',
+    ),
     path('', include(router.urls)),
 ]

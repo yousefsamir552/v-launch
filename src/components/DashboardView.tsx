@@ -1,795 +1,1406 @@
-import React, { useMemo } from 'react';
-import { useApp } from '../context/AppContext';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  GarmentPart,
-  PartStage,
-  PART_EMOJI,
-  PART_STAGE_LABELS,
-  SNOOZE_OPTIONS,
-  getPartLabel
+  AlertCircle,
+  ArrowUpLeft,
+  Bell,
+  BellOff,
+  Calendar,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ClipboardList,
+  Clock,
+  ListTodo,
+  Loader2,
+  Plus,
+  Send,
+  Trash2,
+  UserPlus,
+  Users,
+  X
+} from 'lucide-react';
+import { api } from '../api/client';
+import { useApp } from '../context/AppContext';
+import type {
+  AppNotification,
+  DelegatedTaskItem,
+  DelegatedTaskStatus,
+  PersonalTaskItem,
+  TaskAssigneeOption
 } from '../types';
 import {
-  Layers,
-  Palette,
-  Users,
-  Scissors,
-  CheckCircle2,
-  Clock,
-  ArrowUpRight,
-  TrendingUp,
-  Package,
-  PlusCircle,
-  FileSpreadsheet,
-  Search,
-  Printer,
-  Activity,
-  Sparkles,
-  Shirt,
-  PackageCheck,
-  GitCommit,
-  AlertCircle,
-  Bell,
-  Truck
-} from 'lucide-react';
-import { ZoomableImage } from './ZoomableImage';
+  formatLatinDate,
+  formatLatinDateTime,
+  formatLatinTime,
+  toLatinDigits
+} from '../utils/latinDigits';
+import { useModalBackHandler } from '../utils/mobileBackNav';
+import {
+  fetchWithCache,
+  getCached,
+  invalidateCache,
+  isCacheStale,
+  setCached
+} from '../utils/viewDataCache';
+import { DelegatedTaskModal } from './DelegatedTaskModal';
 import { UserAvatar } from './UserAvatar';
-import { finishedSetsOf } from '../utils/completedModels';
 
 interface DashboardViewProps {
   onNavigate: (tab: string, modelId?: string) => void;
 }
 
+type DelegatedMiniTab = 'assigned_to_me' | 'delegated_by_me';
+
+const DASHBOARD_SWR_TTL_MS = 30_000;
+const DELEGATED_ALL_CACHE_KEY = 'tasks:delegated:all';
+const PERSONAL_ACTIVE_CACHE_KEY = 'tasks:personal:active';
+const ASSIGNEES_CACHE_KEY = 'tasks:assignees';
+const MAX_VISIBLE_NOTIFICATIONS = 4;
+const MAX_VISIBLE_DELEGATED = 6;
+const MAX_VISIBLE_PERSONAL = 8;
+
+function shortDisplayName(raw?: string | null): string {
+  const clean = String(raw || '').trim();
+  if (!clean) return 'مستخدم';
+  const parts = clean.split(/\s+/);
+  if (parts.length <= 2) return clean;
+  return `${parts[0]} ${parts[1]}`;
+}
+
+function parseTimestamp(value?: string | null): number {
+  if (!value) return 0;
+  const t = new Date(value).getTime();
+  return Number.isFinite(t) ? t : 0;
+}
+
+function formatNotificationTime(notif: AppNotification): string {
+  const raw = notif.created_at || notif.expected_date;
+  if (!raw) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw.trim())) {
+    return toLatinDigits(
+      formatLatinDate(`${raw.trim()}T00:00:00`, { day: 'numeric', month: 'short' })
+    );
+  }
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return toLatinDigits(raw);
+  const now = new Date();
+  const isSameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  if (isSameDay) {
+    return toLatinDigits(formatLatinTime(d, { hour: '2-digit', minute: '2-digit' }));
+  }
+  return toLatinDigits(formatLatinDate(d, { day: 'numeric', month: 'short' }));
+}
+
+function formatTaskDue(raw?: string | null): string {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return toLatinDigits(formatLatinDate(`${trimmed}T00:00:00`, { day: 'numeric', month: 'short' }));
+  }
+  const d = new Date(trimmed);
+  if (Number.isNaN(d.getTime())) return toLatinDigits(trimmed);
+  return toLatinDigits(
+    formatLatinDateTime(d, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  );
+}
+
+function getDelegatedStatusMeta(status: DelegatedTaskStatus, fallbackLabel?: string): {
+  label: string;
+  className: string;
+} {
+  switch (status) {
+    case 'in_progress':
+      return {
+        label: fallbackLabel || 'قيد التنفيذ',
+        className:
+          'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-200/80 dark:border-indigo-800/60'
+      };
+    case 'pending_approval':
+      return {
+        label: fallbackLabel || 'بانتظار الاعتماد',
+        className:
+          'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-800/60'
+      };
+    case 'open':
+    default:
+      return {
+        label: fallbackLabel || 'مفتوحة',
+        className:
+          'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#c4c7c5] border-slate-200/80 dark:border-[#3c4043]'
+      };
+  }
+}
+
+function getNotificationAccent(urgency: AppNotification['urgency']): {
+  dot: string;
+  iconColor: string;
+} {
+  switch (urgency) {
+    case 'critical':
+      return { dot: 'bg-purple-600 dark:bg-purple-400', iconColor: 'text-purple-600 dark:text-purple-400' };
+    case 'overdue':
+      return { dot: 'bg-rose-500 dark:bg-rose-400', iconColor: 'text-rose-600 dark:text-rose-400' };
+    case 'today':
+      return { dot: 'bg-amber-500 dark:bg-amber-400', iconColor: 'text-amber-600 dark:text-amber-400' };
+    default:
+      return { dot: 'bg-indigo-500 dark:bg-indigo-400', iconColor: 'text-indigo-600 dark:text-indigo-400' };
+  }
+}
+
 export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   const {
-    models,
-    fabricColors,
+    currentUser,
+    users,
     onlineUsers,
-    cuttingRecords,
-    qcRecords,
-    printDispatches,
     appNotifications,
-    snoozeNotification,
-    getPartStages,
-    getModelParts,
-    exportWarehouseInventoryCsv,
-    hasPermission
+    markNotificationRead,
+    dismissNotification,
+    dismissAllNotifications,
+    addFlashMessage,
+    isCurrentUserSudo,
+    canManagePermissions,
+    canAccessTasksHub,
+    canAccessTasksPersonal,
+    canAccessTasksDelegated,
+    canDelegateTasks,
+    refreshTasksSummary,
+    syncDelegatedTaskHoldInModels,
+    updateLocalTasksBadgeCounts
   } = useApp();
 
-  const activeModels = models.filter((m) => !m.is_deleted);
-  const activeModelIds = useMemo(() => new Set(activeModels.map((m) => m.id)), [activeModels]);
-  const totalModels = activeModels.length;
-  const totalFabrics = fabricColors.length;
+  const allowPersonal = canAccessTasksPersonal();
+  const allowDelegate = canDelegateTasks();
+  const allowDelegated = canAccessTasksDelegated() || allowDelegate;
+  const allowTasksHub = canAccessTasksHub();
+  const isSudo = isCurrentUserSudo();
+  const hasManagePerms = canManagePermissions();
 
-  const inDesignModels = activeModels.filter((m) => m.status === 'تصميم' || m.status === 'مرحلة التصميم');
-  const inDesignCount = inDesignModels.length;
-  // توحيد وحدة قياس شريط التقدم (القطع/الأجزاء) حتى تجمع النسب 100% بالضبط بدون خلط موديلات مع قطع.
-  const inDesignPartItems = inDesignModels.reduce(
-    (sum, m) => sum + Math.max(1, getModelParts(m.id).length),
-    0
+  const myUserId = currentUser?.id ? String(currentUser.id) : '';
+  const myUserKey = isSudo ? 'user-sudo' : myUserId;
+
+  // Quick Task Action Menu (Header)
+  const [newTaskMenuOpen, setNewTaskMenuOpen] = useState(false);
+  const newTaskMenuRef = useRef<HTMLDivElement | null>(null);
+
+  // Quick Personal Task Modal (triggered from Header button)
+  const [personalModalOpen, setPersonalModalOpen] = useState(false);
+  const [modalPersonalTitle, setModalPersonalTitle] = useState('');
+  const [modalPersonalDue, setModalPersonalDue] = useState('');
+  const [modalPersonalNotes, setModalPersonalNotes] = useState('');
+  const [savingModalPersonal, setSavingModalPersonal] = useState(false);
+
+  // Delegated Task Modal (triggered from Header button when user can delegate)
+  const [delegatedModalOpen, setDelegatedModalOpen] = useState(false);
+  const [assignees, setAssignees] = useState<TaskAssigneeOption[]>(
+    () => getCached<TaskAssigneeOption[]>(ASSIGNEES_CACHE_KEY)?.data ?? []
   );
 
-  /**
-   * إحصائيات المراحل مبنية على **المرحلة الحالية لكل قطعة** لا على الحالة الكلية للموديل.
-   * الموديل ذو الثلاث قطع يُحتسب ثلاث مرات (مرة لكل قطعة) في المرحلة التي تمر بها فعلياً.
-   */
-  const stageStats = useMemo(() => {
-    const counts: Record<PartStage, number> = {
-      cutting: 0,
-      qc_before_print: 0,
-      printing: 0,
-      qc_after_print: 0,
-      sewing: 0,
-      qc_after_sewing: 0,
-      finishing: 0,
-      ironing: 0,
-      packaging: 0,
-      dest: 0,
-      completed: 0
-    };
-    let totalPartItems = 0;
-    activeModels.forEach((model) => {
-      // استبعاد الموديلات التي لا تزال في مرحلة التصميم من عدّاد قطع القص.
-      if (model.status === 'تصميم' || model.status === 'مرحلة التصميم') return;
-      Object.values(getPartStages(model.id)).forEach((stage) => {
-        const key = (stage || 'cutting') as PartStage;
-        counts[key] = (counts[key] || 0) + 1;
-        totalPartItems += 1;
-      });
-    });
-    return { counts, totalPartItems };
-  }, [activeModels, getPartStages]);
+  // All Notifications Modal (when > 4 notifications)
+  const [allNotifsModalOpen, setAllNotifsModalOpen] = useState(false);
 
-  /** عدد الأطقم المكتملة للموديل = أقل عدد قطع بين الأجزاء مطروحاً منها قطع التصوير. */
-  const modelSets = (model: (typeof activeModels)[number]): number => finishedSetsOf(model);
-  const totalSets = activeModels.reduce((sum, model) => sum + modelSets(model), 0);
-
-  const inCuttingCount = stageStats.counts.cutting;
-  const inPrintingCount = stageStats.counts.printing;
-  const inQcCount =
-    stageStats.counts.qc_before_print +
-    stageStats.counts.qc_after_print +
-    stageStats.counts.qc_after_sewing;
-  const inSewingCount = stageStats.counts.sewing;
-  const inAssemblyCount =
-    stageStats.counts.finishing +
-    stageStats.counts.ironing +
-    stageStats.counts.packaging +
-    stageStats.counts.dest;
-  const finishedCount = stageStats.counts.completed;
-
-  const totalCutPieces = cuttingRecords.reduce(
-    (sum, c) =>
-      sum +
-      (!activeModelIds.has(c.model_id) || (c.is_sub_cut ?? c.isSubCut ?? false) ? 0 : c.pieces_count),
-    0
+  // Delegated Tasks State
+  const [delegatedTab, setDelegatedTab] = useState<DelegatedMiniTab>('assigned_to_me');
+  const initialDelegatedCache = getCached<DelegatedTaskItem[]>(DELEGATED_ALL_CACHE_KEY)?.data;
+  const [delegatedTasks, setDelegatedTasks] = useState<DelegatedTaskItem[]>(
+    () => initialDelegatedCache ?? []
   );
-  // نأخذ أحدث مرحلة فرز فقط لكل (موديل + قطعة) لتجنب جمع المراحل الثلاث وتضخيم السليم 3 أضعاف.
-  const totalQcGoodPieces = useMemo(() => {
-    const stageRank: Record<string, number> = { before_print: 1, after_print: 2, after_sewing: 3 };
-    const latestByModelPart = new Map<string, { rank: number; good: number }>();
-    qcRecords.forEach((q) => {
-      if (!activeModelIds.has(q.model_id)) return;
-      const key = `${q.model_id}::${q.part_type || 'shirt'}`;
-      const rank = stageRank[q.stage] || 1;
-      const good = Number(q.good_qty ?? q.counted_pieces ?? 0);
-      const prev = latestByModelPart.get(key);
-      if (!prev || rank > prev.rank) {
-        latestByModelPart.set(key, { rank, good });
-      } else if (rank === prev.rank) {
-        prev.good += good;
+  const [loadingDelegated, setLoadingDelegated] = useState<boolean>(
+    () => allowDelegated && !initialDelegatedCache
+  );
+
+  // Personal Tasks State (active only)
+  const initialPersonalActive = getCached<PersonalTaskItem[]>(PERSONAL_ACTIVE_CACHE_KEY)?.data;
+  const [personalTasks, setPersonalTasks] = useState<PersonalTaskItem[]>(
+    () => initialPersonalActive ?? []
+  );
+  const personalTasksRef = useRef<PersonalTaskItem[]>(personalTasks);
+  personalTasksRef.current = personalTasks;
+  const [loadingPersonal, setLoadingPersonal] = useState<boolean>(
+    () => allowPersonal && !initialPersonalActive
+  );
+  const [quickPersonalTitle, setQuickPersonalTitle] = useState('');
+  const [addingQuickPersonal, setAddingQuickPersonal] = useState(false);
+  const [togglingPersonalId, setTogglingPersonalId] = useState<number | null>(null);
+
+  useModalBackHandler(personalModalOpen, () => setPersonalModalOpen(false));
+  useModalBackHandler(allNotifsModalOpen, () => setAllNotifsModalOpen(false));
+
+  // Close "+ مهمة جديدة" dropdown on outside click or Escape
+  useEffect(() => {
+    if (!newTaskMenuOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (newTaskMenuRef.current && !newTaskMenuRef.current.contains(e.target as Node)) {
+        setNewTaskMenuOpen(false);
       }
-    });
-    let total = 0;
-    latestByModelPart.forEach((entry) => {
-      total += entry.good;
-    });
-    return total;
-  }, [qcRecords, activeModelIds]);
-  const totalDispatchedPieces = printDispatches.reduce(
-    (sum, d) => sum + (activeModelIds.has(d.model_id) ? d.pieces_count : 0),
-    0
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setNewTaskMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [newTaskMenuOpen]);
+
+  // Users lookup map for avatars
+  const usersById = useMemo(() => {
+    const map = new Map<string, (typeof users)[number]>();
+    for (const u of users) {
+      if (u?.id) map.set(String(u.id), u);
+    }
+    return map;
+  }, [users]);
+
+  const usersByName = useMemo(() => {
+    const map = new Map<string, (typeof users)[number]>();
+    for (const u of users) {
+      const name = String(u?.real_name || '').trim();
+      if (name) map.set(name, u);
+    }
+    return map;
+  }, [users]);
+
+  const isTaskAssignedToMe = useCallback(
+    (task: DelegatedTaskItem): boolean => {
+      const isMultiAssignee =
+        (Array.isArray(task.assignees) &&
+          task.assignees.some(
+            (a) =>
+              (a.key && a.key === myUserKey) ||
+              (a.id && Boolean(myUserId) && String(a.id) === myUserId)
+          )) ||
+        (Array.isArray(task.assignee_ids) &&
+          Boolean(myUserId) &&
+          task.assignee_ids.includes(myUserId));
+      return (
+        isMultiAssignee ||
+        (Boolean(task.assignee_key) && task.assignee_key === myUserKey) ||
+        (Boolean(task.assignee_id) && Boolean(myUserId) && String(task.assignee_id) === myUserId)
+      );
+    },
+    [myUserId, myUserKey]
   );
 
-  const totalPartItems = stageStats.totalPartItems;
-  const progressDenominator = totalPartItems + inDesignPartItems;
-  const designPct = progressDenominator > 0 ? (inDesignPartItems / progressDenominator) * 100 : 0;
-  const cuttingPct = progressDenominator > 0 ? (inCuttingCount / progressDenominator) * 100 : 0;
-  const printingPct = progressDenominator > 0 ? (inPrintingCount / progressDenominator) * 100 : 0;
-  const qcPct = progressDenominator > 0 ? (inQcCount / progressDenominator) * 100 : 0;
-  const sewingPct = progressDenominator > 0 ? (inSewingCount / progressDenominator) * 100 : 0;
-  const assemblyPct = progressDenominator > 0 ? (inAssemblyCount / progressDenominator) * 100 : 0;
-  const finishedPct = progressDenominator > 0 ? (finishedCount / progressDenominator) * 100 : 0;
+  const isTaskDelegatedByMe = useCallback(
+    (task: DelegatedTaskItem): boolean => {
+      const delegatorKey = task.created_by_key || '';
+      const delegatorId = task.created_by_id || '';
+      return (
+        (Boolean(delegatorKey) && delegatorKey === myUserKey) ||
+        (Boolean(delegatorId) && Boolean(myUserId) && String(delegatorId) === myUserId)
+      );
+    },
+    [myUserId, myUserKey]
+  );
 
-  const recentModels = [...activeModels]
-    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-    .slice(0, 6);
+  // Fetch delegated tasks (when permitted)
+  const loadDelegatedTasks = useCallback(
+    async (opts?: { force?: boolean }) => {
+      if (!allowDelegated) {
+        setDelegatedTasks([]);
+        setLoadingDelegated(false);
+        return;
+      }
+      const cached = getCached<DelegatedTaskItem[]>(DELEGATED_ALL_CACHE_KEY);
+      if (cached) {
+        setDelegatedTasks(cached.data);
+        setLoadingDelegated(false);
+        if (!opts?.force && !isCacheStale(DELEGATED_ALL_CACHE_KEY, DASHBOARD_SWR_TTL_MS)) {
+          return;
+        }
+      } else {
+        setLoadingDelegated(true);
+      }
 
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'تصميم':
-      case 'مرحلة التصميم':
-        return 'bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800/60';
-      case 'في القص':
-      case 'جاري القص':
-        return 'bg-rose-100 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800/60';
-      case 'جاهز للمطبعة':
-      case 'في المطبعة':
-      case 'جاهز للطباعة / التجميع':
-        return 'bg-indigo-100 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-300 border-indigo-300 dark:border-indigo-800/60';
-      case 'فرز وكنترول':
-      case 'فرز قبل الطباعة':
-      case 'العد بعد الطباعة':
-      case 'العد بعد المكن':
-        return 'bg-purple-100 dark:bg-purple-950/50 text-purple-800 dark:text-purple-300 border-purple-300 dark:border-purple-800/60';
-      case 'في قسم المكن':
-        return 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/60';
-      case 'مكتمل الإنتاج':
-        return 'bg-teal-100 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300 border-teal-300 dark:border-teal-800/60';
-      default:
-        return 'bg-slate-100 dark:bg-[#28292c] text-slate-800 dark:text-[#e3e3e3] border-slate-300 dark:border-[#3c4043]';
+      try {
+        const list = await fetchWithCache<DelegatedTaskItem[]>(
+          DELEGATED_ALL_CACHE_KEY,
+          async () => {
+            const res = await api.getDelegatedTasks({ scope: 'all' });
+            return Array.isArray(res?.results) ? res.results : [];
+          },
+          { force: Boolean(opts?.force) }
+        );
+        setDelegatedTasks(list);
+      } catch {
+        // Silent graceful fallback on dashboard
+      } finally {
+        setLoadingDelegated(false);
+      }
+    },
+    [allowDelegated]
+  );
+
+  // Fetch personal active tasks (when permitted)
+  const loadPersonalTasks = useCallback(
+    async (opts?: { force?: boolean }) => {
+      if (!allowPersonal) {
+        setPersonalTasks([]);
+        setLoadingPersonal(false);
+        return;
+      }
+      const cached = getCached<PersonalTaskItem[]>(PERSONAL_ACTIVE_CACHE_KEY);
+      if (cached) {
+        setPersonalTasks(cached.data);
+        setLoadingPersonal(false);
+        if (!opts?.force && !isCacheStale(PERSONAL_ACTIVE_CACHE_KEY, DASHBOARD_SWR_TTL_MS)) {
+          return;
+        }
+      } else {
+        setLoadingPersonal(true);
+      }
+
+      try {
+        const list = await fetchWithCache<PersonalTaskItem[]>(
+          PERSONAL_ACTIVE_CACHE_KEY,
+          async () => {
+            const res = await api.getPersonalTasks('active');
+            const items = Array.isArray(res?.results) ? res.results : [];
+            return items.filter((t) => !t.is_completed);
+          },
+          { force: Boolean(opts?.force) }
+        );
+        setPersonalTasks(list);
+      } catch {
+        // Silent graceful fallback on dashboard
+      } finally {
+        setLoadingPersonal(false);
+      }
+    },
+    [allowPersonal]
+  );
+
+  const ensureAssigneesLoaded = useCallback(async () => {
+    if (!allowDelegate) return;
+    const cached = getCached<TaskAssigneeOption[]>(ASSIGNEES_CACHE_KEY);
+    if (cached && !isCacheStale(ASSIGNEES_CACHE_KEY, 120_000)) {
+      setAssignees(cached.data);
+      return;
+    }
+    try {
+      const list = await fetchWithCache<TaskAssigneeOption[]>(
+        ASSIGNEES_CACHE_KEY,
+        async () => (await api.getTaskAssignees()).assignees || []
+      );
+      setAssignees(list);
+    } catch {
+      // ignore
+    }
+  }, [allowDelegate]);
+
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    if (allowDelegated) {
+      loadDelegatedTasks();
+    } else {
+      setDelegatedTasks([]);
+      setLoadingDelegated(false);
+    }
+    if (allowPersonal) {
+      loadPersonalTasks();
+    } else {
+      setPersonalTasks([]);
+      setLoadingPersonal(false);
+    }
+  }, [currentUser?.id, allowDelegated, allowPersonal, loadDelegatedTasks, loadPersonalTasks]);
+
+  // Formatted today's date in Arabic with English digits
+  const todayLabel = useMemo(
+    () =>
+      toLatinDigits(
+        formatLatinDate(new Date(), {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric'
+        })
+      ),
+    []
+  );
+
+  // Notifications sorted newest -> oldest, capped at 4 on the dashboard
+  const sortedNotifications = useMemo(() => {
+    return [...appNotifications].sort((a, b) => {
+      const timeB = parseTimestamp(b.created_at) || parseTimestamp(b.expected_date);
+      const timeA = parseTimestamp(a.created_at) || parseTimestamp(a.expected_date);
+      return timeB - timeA;
+    });
+  }, [appNotifications]);
+
+  const topNotifications = useMemo(
+    () => sortedNotifications.slice(0, MAX_VISIBLE_NOTIFICATIONS),
+    [sortedNotifications]
+  );
+
+  // Active delegated tasks partitioned into "مطلوبة مني" and "موكّلة مني"
+  const { assignedToMeTasks, delegatedByMeTasks } = useMemo(() => {
+    const isAdminScope = isSudo || hasManagePerms;
+    const assigned: DelegatedTaskItem[] = [];
+    const byMe: DelegatedTaskItem[] = [];
+
+    for (const task of delegatedTasks) {
+      if (task.status === 'completed' || task.status === 'cancelled') continue;
+      if (isTaskAssignedToMe(task)) {
+        assigned.push(task);
+      }
+      if (allowDelegate && (isAdminScope || isTaskDelegatedByMe(task))) {
+        byMe.push(task);
+      } else if (!allowDelegate && isTaskDelegatedByMe(task)) {
+        byMe.push(task);
+      }
+    }
+
+    const sortTasks = (list: DelegatedTaskItem[]) =>
+      list.sort((a, b) => {
+        if (a.is_overdue !== b.is_overdue) return a.is_overdue ? -1 : 1;
+        if ((a.urgency_mode === 'urgent') !== (b.urgency_mode === 'urgent')) {
+          return a.urgency_mode === 'urgent' ? -1 : 1;
+        }
+        return parseTimestamp(b.created_at) - parseTimestamp(a.created_at);
+      });
+
+    return {
+      assignedToMeTasks: sortTasks(assigned),
+      delegatedByMeTasks: sortTasks(byMe)
+    };
+  }, [delegatedTasks, allowDelegate, isSudo, hasManagePerms, isTaskAssignedToMe, isTaskDelegatedByMe]);
+
+  const activeDelegatedList =
+    delegatedTab === 'assigned_to_me' ? assignedToMeTasks : delegatedByMeTasks;
+  const visibleDelegatedList = activeDelegatedList.slice(0, MAX_VISIBLE_DELEGATED);
+
+  const visiblePersonalList = personalTasks.slice(0, MAX_VISIBLE_PERSONAL);
+
+  // Navigate when clicking a notification row
+  const handleNotificationClick = useCallback(
+    (notif: AppNotification) => {
+      markNotificationRead(notif.id);
+      if (notif.kind === 'material_anomaly' || notif.stage === 'material_anomaly') {
+        onNavigate('settings');
+        window.setTimeout(() => {
+          window.dispatchEvent(
+            new CustomEvent('joneer:open-settings-tab', {
+              detail: { tab: 'material_anomalies' }
+            })
+          );
+        }, 50);
+      } else if (notif.kind === 'task' || notif.stage === 'tasks') {
+        onNavigate('tasks');
+      } else if (notif.kind === 'material' || notif.stage === 'materials') {
+        onNavigate('packaging_materials');
+      } else if (notif.stage === 'finishing') {
+        onNavigate('finishing');
+      } else if (notif.stage === 'ironing') {
+        onNavigate('ironing');
+      } else if (notif.stage === 'packaging') {
+        onNavigate('packing');
+      } else if (notif.stage === 'dest') {
+        onNavigate('dozens');
+      } else if (notif.stage === 'sewing') {
+        onNavigate('sewing');
+      } else if (notif.stage === 'printing') {
+        onNavigate('printing');
+      } else if (notif.link_tab) {
+        onNavigate(notif.link_tab);
+      } else {
+        onNavigate('qc');
+      }
+      setAllNotifsModalOpen(false);
+    },
+    [markNotificationRead, onNavigate]
+  );
+
+  // Create personal task (shared helper for both inline quick-add and modal)
+  const createPersonalTaskItem = useCallback(
+    async (payload: { title: string; notes?: string; due_at?: string | null }) => {
+      const created = await api.createPersonalTask(payload);
+      const next = [created, ...personalTasksRef.current.filter((item) => item.id !== created.id)];
+      invalidateCache('tasks:personal');
+      setCached(PERSONAL_ACTIVE_CACHE_KEY, next);
+      setPersonalTasks(next);
+      updateLocalTasksBadgeCounts({ personalOpenCount: next.length });
+      return created;
+    },
+    [updateLocalTasksBadgeCounts]
+  );
+
+  const handleQuickAddPersonal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = quickPersonalTitle.trim();
+    if (!clean || addingQuickPersonal || !allowPersonal) return;
+    setAddingQuickPersonal(true);
+    try {
+      await createPersonalTaskItem({ title: clean });
+      setQuickPersonalTitle('');
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر إضافة المهمة الشخصية.', 'danger');
+    } finally {
+      setAddingQuickPersonal(false);
     }
   };
 
-  return (
-    <div className="space-y-8 animate-in fade-in duration-200">
-      {/* Top Welcome & Quick Actions */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] text-slate-900 dark:text-[#e3e3e3] p-6 sm:p-8 rounded-2xl shadow-sm">
-        <div>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 text-indigo-700 dark:text-indigo-300 mb-3">
-            <TrendingUp className="w-3.5 h-3.5" />
-              (ERP v4.0)
-          </span>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-[#e3e3e3]">
-            Wellcome
-          </h1>
-          <p className="text-slate-600 dark:text-[#c4c7c5] text-sm mt-1 max-w-xl">
-            متابعة فورية متكاملة للمخازن، التصميم، القص، المطابع، الفرز، المكن، وحركة الموديلات الشاملة.
+  const handleModalAddPersonal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = modalPersonalTitle.trim();
+    if (!clean || savingModalPersonal || !allowPersonal) return;
+    setSavingModalPersonal(true);
+    try {
+      await createPersonalTaskItem({
+        title: clean,
+        notes: modalPersonalNotes.trim() || undefined,
+        due_at: modalPersonalDue ? new Date(modalPersonalDue).toISOString() : null
+      });
+      setModalPersonalTitle('');
+      setModalPersonalDue('');
+      setModalPersonalNotes('');
+      setPersonalModalOpen(false);
+      addFlashMessage('تمت إضافة المهمة الشخصية بنجاح.', 'success');
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر إضافة المهمة الشخصية.', 'danger');
+    } finally {
+      setSavingModalPersonal(false);
+    }
+  };
+
+  const handleTogglePersonal = async (task: PersonalTaskItem) => {
+    if (!allowPersonal || togglingPersonalId === task.id) return;
+    setTogglingPersonalId(task.id);
+    try {
+      const updated = await api.togglePersonalTask(task.id);
+      const next = updated.is_completed
+        ? personalTasksRef.current.filter((item) => item.id !== task.id)
+        : personalTasksRef.current.map((item) => (item.id === task.id ? updated : item));
+      invalidateCache('tasks:personal');
+      setCached(PERSONAL_ACTIVE_CACHE_KEY, next);
+      setPersonalTasks(next);
+      updateLocalTasksBadgeCounts({ personalOpenCount: next.length });
+      if (updated.is_completed) {
+        addFlashMessage('تم إنجاز المهمة الشخصية.', 'success');
+      }
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر تحديث حالة المهمة.', 'danger');
+    } finally {
+      setTogglingPersonalId(null);
+    }
+  };
+
+  const handleOpenDelegatedModal = () => {
+    setNewTaskMenuOpen(false);
+    if (allowDelegate) {
+      ensureAssigneesLoaded();
+      setDelegatedModalOpen(true);
+    } else if (allowTasksHub) {
+      onNavigate('tasks');
+    }
+  };
+
+  const handleDelegatedSaved = (saved: DelegatedTaskItem) => {
+    setDelegatedTasks((prev) => {
+      const exists = prev.some((item) => item.id === saved.id);
+      const next = exists
+        ? prev.map((item) => (item.id === saved.id ? saved : item))
+        : [saved, ...prev];
+      setCached(DELEGATED_ALL_CACHE_KEY, next);
+      return next;
+    });
+    syncDelegatedTaskHoldInModels(saved);
+    refreshTasksSummary().catch(() => {});
+    setDelegatedTab('delegated_by_me');
+  };
+
+  const canShowNewTaskButton = allowPersonal || allowDelegate || allowTasksHub;
+  const greetingName = currentUser?.real_name?.trim() || currentUser?.username || 'بك';
+
+  const renderNotificationRow = (notif: AppNotification) => {
+    const accent = getNotificationAccent(notif.urgency);
+    const timeLabel = formatNotificationTime(notif);
+    return (
+      <div
+        key={notif.id}
+        onClick={() => handleNotificationClick(notif)}
+        className="px-4 py-2.5 flex items-center gap-3 hover:bg-slate-50/90 dark:hover:bg-[#28292c]/70 transition cursor-pointer group"
+      >
+        <span
+          className={`w-2 h-2 rounded-full shrink-0 ${accent.dot}`}
+          aria-hidden="true"
+        />
+        <div className="min-w-0 flex-1">
+          <p className="text-xs text-slate-600 dark:text-[#c4c7c5] line-clamp-1 leading-relaxed">
+            <span className="font-bold text-slate-900 dark:text-[#e3e3e3]">
+              {toLatinDigits(notif.title)}
+            </span>
+            {notif.message && (
+              <>
+                <span className="mx-1.5 text-slate-300 dark:text-[#5f6368]">·</span>
+                <span>{toLatinDigits(notif.message)}</span>
+              </>
+            )}
           </p>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          {hasPermission('design', true) && (
-            <button
-              onClick={() => onNavigate('design')}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition shadow-xs cursor-pointer"
-            >
-              <PlusCircle className="w-4 h-4" />
-              <span>موديل جديد</span>
-            </button>
-          )}
-
-          {hasPermission('fabric_warehouse', true) && (
-            <button
-              onClick={() => onNavigate('warehouse')}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] font-bold text-xs transition shadow-xs cursor-pointer"
-            >
-              <Package className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-              <span>قسم المخازن</span>
-            </button>
-          )}
-
-          {(hasPermission('models_tracking') || hasPermission('reports')) && (
-            <button
-              onClick={() => onNavigate('unified_model_cards')}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] font-bold text-xs transition shadow-xs cursor-pointer"
-            >
-              <GitCommit className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-              <span>بطاقة الموديل الشاملة</span>
-            </button>
-          )}
-        </div>
+        {timeLabel && (
+          <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-[#9aa0a6] shrink-0 whitespace-nowrap">
+            {timeLabel}
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            dismissNotification(notif.id);
+          }}
+          title="تجاهل / مسح الإشعار"
+          aria-label="تجاهل الإشعار"
+          className="p-1 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition cursor-pointer shrink-0"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
       </div>
+    );
+  };
 
-      {/* Smart In-App Delivery Notifications Banner */}
-      {appNotifications.length > 0 && (
-        <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/90 dark:border-[#3c4043] p-4 sm:p-5 shadow-xs overflow-hidden">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-[#3c4043] mb-4">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 rounded-xl">
-                <Bell className="w-5 h-5 animate-bounce" />
-              </div>
-              <div>
-                <h3 className="font-extrabold text-sm text-slate-900 dark:text-[#e3e3e3]">
-                  تنبيهات مواعيد الاستلام الذكية (المطابع وورش المكن والأسمبلي والأمبالاج)
-                </h3>
-                <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6]">
-                  متابعة المواعيد المستهدفة للمطابع وورش المكن والتشطيب والمكواة والتعبئة والتغليف،
-                  التنبيه المسبق قبل الموعد بيوم، وتنبيهات المتأخرات حتى تسجيل الاستلام الفعلي
-                </p>
-              </div>
-            </div>
+  return (
+    <div dir="rtl" className="max-w-7xl mx-auto space-y-5 animate-in fade-in duration-200">
+      {/* 1. Simple Welcome Header + Single Primary Task Action */}
+      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-[26px] font-extrabold tracking-tight text-slate-900 dark:text-[#e3e3e3] truncate">
+            أهلاً، {greetingName}
+          </h1>
+          <div className="mt-1 flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
+            <Calendar className="w-3.5 h-3.5 shrink-0 text-slate-400 dark:text-[#9aa0a6]" />
+            <span>{todayLabel}</span>
+          </div>
+        </div>
+
+        {canShowNewTaskButton && (
+          <div ref={newTaskMenuRef} className="relative self-start sm:self-auto shrink-0">
             <button
-              onClick={() => onNavigate('qc')}
-              className="text-xs font-bold text-indigo-700 dark:text-indigo-300 hover:text-indigo-800 dark:hover:text-indigo-300 flex items-center gap-1 cursor-pointer"
+              type="button"
+              onClick={() => setNewTaskMenuOpen((prev) => !prev)}
+              aria-expanded={newTaskMenuOpen}
+              aria-haspopup="menu"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs font-bold shadow-xs transition cursor-pointer"
             >
-              <span>فتح سجل التشغيلات &larr;</span>
+              <Plus className="w-4 h-4" />
+              <span>مهمة جديدة</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 opacity-80 transition-transform ${
+                  newTaskMenuOpen ? 'rotate-180' : ''
+                }`}
+              />
             </button>
+
+            {newTaskMenuOpen && (
+              <div
+                role="menu"
+                className="absolute end-0 mt-2 w-64 rounded-2xl bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] shadow-xl p-1.5 z-40 animate-in fade-in zoom-in-95 duration-150"
+              >
+                {allowPersonal && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setNewTaskMenuOpen(false);
+                      setPersonalModalOpen(true);
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-start hover:bg-slate-50 dark:hover:bg-[#28292c] transition cursor-pointer"
+                  >
+                    <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                      <ListTodo className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-slate-900 dark:text-[#e3e3e3]">
+                        إضافة مهمة شخصية
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6] truncate">
+                        قائمة مهامك الخاصة وتذكير سريع
+                      </p>
+                    </div>
+                  </button>
+                )}
+
+                {(allowDelegate || allowTasksHub) && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleOpenDelegatedModal}
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-start hover:bg-slate-50 dark:hover:bg-[#28292c] transition cursor-pointer"
+                  >
+                    <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                      <UserPlus className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-slate-900 dark:text-[#e3e3e3]">
+                        {allowDelegate ? 'توكيل مهمة لموظف' : 'فتح مركز المهام'}
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6] truncate">
+                        {allowDelegate
+                          ? 'توجيه مهمة ومتابعة حالة التنفيذ'
+                          : 'الانتقال المباشر لإدارة المهام'}
+                      </p>
+                    </div>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </header>
+
+      {/* 2. Compact Online Strip */}
+      <section
+        aria-label="المتصلون الآن"
+        className="bg-white dark:bg-[#1e1f20] border border-slate-200/80 dark:border-[#3c4043] rounded-2xl px-4 py-2.5 shadow-2xs"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-2 shrink-0 pe-3 sm:border-e border-slate-200/80 dark:border-[#3c4043]">
+            <Users className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+            <span className="text-xs font-bold text-slate-700 dark:text-[#e3e3e3]">
+              المتصلون الآن
+            </span>
+            <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-mono font-bold tabular-nums bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60">
+              {toLatinDigits(onlineUsers.length)}
+            </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-            {appNotifications.map((notif) => {
-              const isOverdue = notif.urgency === 'overdue';
-              const isToday = notif.urgency === 'today';
+          <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-0">
+            {onlineUsers.length > 0 ? (
+              onlineUsers.map((u) => {
+                const fullName = u.real_name?.trim() || u.username;
+                const roleLabel = u.role?.trim() || 'موظف تشغيل';
+                return (
+                  <div
+                    key={u.id}
+                    title={`${fullName} — ${roleLabel}`}
+                    className="inline-flex items-center gap-1.5 ps-1 pe-2.5 py-0.5 rounded-full bg-slate-50 dark:bg-[#28292c] border border-slate-200/80 dark:border-[#3c4043] hover:border-emerald-300 dark:hover:border-emerald-700/70 transition max-w-[165px]"
+                  >
+                    <div className="relative shrink-0">
+                      <UserAvatar
+                        src={u.avatar}
+                        name={u.real_name}
+                        username={u.username}
+                        sizeClass="w-5 h-5 text-[10px]"
+                        fallbackClassName="bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200 font-bold"
+                      />
+                      <span
+                        className="absolute -bottom-0.5 -end-0.5 w-2 h-2 rounded-full bg-emerald-500 ring-1 ring-white dark:ring-[#28292c]"
+                        aria-hidden="true"
+                      />
+                    </div>
+                    <span className="text-[11px] font-semibold text-slate-700 dark:text-[#e3e3e3] truncate">
+                      {shortDisplayName(fullName)}
+                    </span>
+                  </div>
+                );
+              })
+            ) : (
+              <span className="text-xs text-slate-400 dark:text-[#9aa0a6]">
+                لا يوجد متصلون حالياً
+              </span>
+            )}
+          </div>
+        </div>
+      </section>
 
-              return (
-                <div
-                  key={notif.id}
-                  onClick={() => {
-                    const assemblyStages = ['finishing', 'ironing', 'packaging', 'dest'];
-                    if (notif.kind === 'material' || notif.stage === 'materials') {
-                      onNavigate('packaging_materials');
-                    } else if (assemblyStages.includes(notif.stage)) {
-                      onNavigate('assembly_packaging');
-                    } else if (notif.stage === 'sewing') {
-                      onNavigate('sewing');
-                    } else if (notif.stage === 'printing') {
-                      onNavigate('printing');
-                    } else {
-                      onNavigate('qc');
-                    }
-                  }}
-                  className={`p-3.5 rounded-2xl border transition cursor-pointer flex flex-col justify-between gap-2 ${
-                    isOverdue
-                      ? 'bg-rose-50/70 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800/60 text-rose-950 dark:text-rose-200 hover:bg-rose-100/70 dark:hover:bg-rose-950/70'
-                      : isToday
-                      ? 'bg-amber-50/70 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800/60 text-amber-950 dark:text-amber-200 hover:bg-amber-100/70 dark:hover:bg-amber-950/70'
-                      : 'bg-blue-50/50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800/60 text-blue-950 dark:text-blue-200 hover:bg-blue-100/60 dark:hover:bg-blue-950/70'
+      {/* 3. Real Compact Notifications Section (Max 4 Slim Rows) */}
+      <section
+        aria-label="التنبيهات والإشعارات"
+        className="bg-white dark:bg-[#1e1f20] border border-slate-200/80 dark:border-[#3c4043] rounded-2xl shadow-2xs overflow-hidden"
+      >
+        <div className="px-4 py-3 border-b border-slate-100 dark:border-[#3c4043]/80 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Bell className="w-4 h-4 text-slate-600 dark:text-[#c4c7c5] shrink-0" />
+            <h2 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-[#e3e3e3]">
+              التنبيهات والإشعارات
+            </h2>
+            <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-mono font-bold tabular-nums bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] border border-slate-200/80 dark:border-[#3c4043]">
+              {toLatinDigits(sortedNotifications.length)}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {sortedNotifications.length > MAX_VISIBLE_NOTIFICATIONS && (
+              <button
+                type="button"
+                onClick={() => setAllNotifsModalOpen(true)}
+                className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition cursor-pointer"
+              >
+                عرض الكل ({toLatinDigits(sortedNotifications.length)})
+              </button>
+            )}
+            {sortedNotifications.length > 0 && (
+              <button
+                type="button"
+                onClick={dismissAllNotifications}
+                title="مسح جميع الإشعارات"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-rose-600 dark:text-rose-400 bg-rose-50/70 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-950/60 border border-rose-200/70 dark:border-rose-800/50 transition cursor-pointer"
+              >
+                <Trash2 className="w-3 h-3" />
+                <span>مسح الكل</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {topNotifications.length > 0 ? (
+          <div className="divide-y divide-slate-100 dark:divide-[#3c4043]/60">
+            {topNotifications.map((notif) => renderNotificationRow(notif))}
+          </div>
+        ) : (
+          <div className="px-4 py-5 flex items-center justify-center gap-2 text-xs text-slate-400 dark:text-[#9aa0a6]">
+            <BellOff className="w-4 h-4 opacity-70" />
+            <span>لا توجد تنبيهات جديدة حالياً</span>
+          </div>
+        )}
+      </section>
+
+      {/* 4. Balanced 2-Column Tasks Grid (Delegated + Personal) */}
+      <section
+        aria-label="المهام اليومية"
+        className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start"
+      >
+        {/* Card 1: Delegated Tasks (مطلوبة مني / موكّلة مني) */}
+        <div className="bg-white dark:bg-[#1e1f20] border border-slate-200/80 dark:border-[#3c4043] rounded-2xl shadow-2xs overflow-hidden flex flex-col">
+          <div className="px-4 py-3 border-b border-slate-100 dark:border-[#3c4043]/80 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ClipboardList className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+              <h2 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-[#e3e3e3]">
+                المهام المطلوبة والموكّلة
+              </h2>
+            </div>
+
+            {allowTasksHub && (
+              <button
+                type="button"
+                onClick={() => onNavigate('tasks')}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 transition cursor-pointer"
+              >
+                <span>فتح مركز المهام</span>
+                <ArrowUpLeft className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {allowDelegated ? (
+            <>
+              {/* Lightweight scope toggle */}
+              <div className="px-4 pt-3 pb-2 flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setDelegatedTab('assigned_to_me')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                    delegatedTab === 'assigned_to_me'
+                      ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/60'
+                      : 'text-slate-600 dark:text-[#9aa0a6] hover:bg-slate-100 dark:hover:bg-[#28292c] border border-transparent'
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span
-                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-black text-[10px] ${
-                        isOverdue
-                          ? 'bg-rose-600 text-white animate-pulse'
-                          : isToday
-                          ? 'bg-amber-500 text-white'
-                          : 'bg-blue-600 text-white'
-                      }`}
-                    >
-                      {isOverdue && <AlertCircle className="w-3 h-3" />}
-                      {isToday && <Clock className="w-3 h-3" />}
-                      <span>{notif.title}</span>
-                    </span>
-                    <span className="font-mono text-xs font-black text-slate-900 dark:text-[#e3e3e3]">
-                      موديل {notif.model_code}
-                    </span>
-                  </div>
+                  <span>مطلوبة مني</span>
+                  <span className="font-mono text-[11px] tabular-nums opacity-80">
+                    {toLatinDigits(assignedToMeTasks.length)}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDelegatedTab('delegated_by_me')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                    delegatedTab === 'delegated_by_me'
+                      ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/60'
+                      : 'text-slate-600 dark:text-[#9aa0a6] hover:bg-slate-100 dark:hover:bg-[#28292c] border border-transparent'
+                  }`}
+                >
+                  <span>موكّلة مني</span>
+                  <span className="font-mono text-[11px] tabular-nums opacity-80">
+                    {toLatinDigits(delegatedByMeTasks.length)}
+                  </span>
+                </button>
+              </div>
 
-                  <p className="text-xs font-bold text-slate-800 dark:text-[#e3e3e3] leading-snug">
-                    {notif.message}
-                  </p>
-
-                  <div className="pt-2 border-t border-black/5 dark:border-white/10 flex items-center justify-between text-[11px] text-slate-500 dark:text-[#9aa0a6] font-medium">
-                    <span>{notif.source_name}</span>
-                    <span className="font-mono font-bold text-slate-700 dark:text-[#e3e3e3]">تاريخ: {notif.expected_date}</span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1 pt-1">
-                    <span className="text-[9px] font-black text-slate-500 dark:text-[#9aa0a6]">تأجيل مؤقت:</span>
-                    {SNOOZE_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.hours}
-                        type="button"
-                        title={`إخفاء التنبيه لمدة ${opt.label}`}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          snoozeNotification(notif.id, opt.hours);
-                        }}
-                        className="px-1.5 py-0.5 rounded-md bg-white/90 dark:bg-[#28292c]/90 border border-slate-200 dark:border-[#3c4043] text-[9px] font-bold text-slate-700 dark:text-[#e3e3e3] hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition cursor-pointer"
-                      >
-                        ⏰ {opt.label}
-                      </button>
-                    ))}
-                  </div>
+              {loadingDelegated ? (
+                <div className="p-4 space-y-2.5">
+                  {[0, 1, 2].map((idx) => (
+                    <div
+                      key={idx}
+                      className="h-12 rounded-xl bg-slate-100/80 dark:bg-[#28292c] animate-pulse"
+                    />
+                  ))}
                 </div>
-              );
-            })}
+              ) : visibleDelegatedList.length === 0 ? (
+                <div className="px-4 py-10 text-center space-y-2">
+                  <CheckCircle2 className="w-7 h-7 mx-auto text-slate-300 dark:text-[#5f6368]" />
+                  <p className="text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
+                    {delegatedTab === 'assigned_to_me'
+                      ? 'لا توجد مهام نشطة مطلوبة منك حالياً'
+                      : 'لا توجد مهام نشطة موكّلة منك حالياً'}
+                  </p>
+                  {delegatedTab === 'delegated_by_me' && allowDelegate && (
+                    <button
+                      type="button"
+                      onClick={handleOpenDelegatedModal}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>توكيل مهمة جديدة</span>
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100 dark:divide-[#3c4043]/60">
+                  {visibleDelegatedList.map((task) => {
+                    const statusMeta = getDelegatedStatusMeta(task.status, task.status_label);
+                    const isAssignedTab = delegatedTab === 'assigned_to_me';
+
+                    // Resolve counterpart (sender for assigned_to_me, assignee for delegated_by_me)
+                    const firstAssignee =
+                      Array.isArray(task.assignees) && task.assignees.length > 0
+                        ? task.assignees[0]
+                        : null;
+                    const extraAssigneesCount =
+                      Array.isArray(task.assignees) && task.assignees.length > 1
+                        ? task.assignees.length - 1
+                        : 0;
+
+                    const senderUser =
+                      (task.created_by_id ? usersById.get(String(task.created_by_id)) : undefined) ||
+                      (task.created_by_name ? usersByName.get(task.created_by_name.trim()) : undefined);
+                    const assigneeUser =
+                      (firstAssignee?.id ? usersById.get(String(firstAssignee.id)) : undefined) ||
+                      (task.assignee_id ? usersById.get(String(task.assignee_id)) : undefined) ||
+                      (task.assignee_name ? usersByName.get(task.assignee_name.trim()) : undefined);
+
+                    const personName = isAssignedTab
+                      ? task.created_by_name || senderUser?.real_name || 'إدارة النظام'
+                      : firstAssignee?.real_name ||
+                        task.assignee_name ||
+                        assigneeUser?.real_name ||
+                        'موظف';
+                    const personAvatar = isAssignedTab
+                      ? senderUser?.avatar
+                      : firstAssignee?.avatar || assigneeUser?.avatar;
+                    const personUsername = isAssignedTab
+                      ? senderUser?.username
+                      : firstAssignee?.username || assigneeUser?.username;
+
+                    const dueLabel = formatTaskDue(task.due_date);
+
+                    return (
+                      <div
+                        key={task.id}
+                        onClick={() => {
+                          if (allowTasksHub) onNavigate('tasks');
+                        }}
+                        className={`px-4 py-3 flex items-center gap-3 transition ${
+                          allowTasksHub
+                            ? 'hover:bg-slate-50/90 dark:hover:bg-[#28292c]/70 cursor-pointer'
+                            : ''
+                        }`}
+                      >
+                        <UserAvatar
+                          src={personAvatar}
+                          name={personName}
+                          username={personUsername}
+                          sizeClass="w-8 h-8 text-xs"
+                          fallbackClassName="bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold"
+                        />
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <p className="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-[#e3e3e3] truncate">
+                              {toLatinDigits(task.title)}
+                            </p>
+                            {task.urgency_mode === 'urgent' && (
+                              <span className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-800/60">
+                                عاجل
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-[#9aa0a6]">
+                            <span className="truncate max-w-[170px]">
+                              {isAssignedTab ? 'من: ' : 'إلى: '}
+                              <span className="font-medium text-slate-700 dark:text-[#c4c7c5]">
+                                {shortDisplayName(personName)}
+                              </span>
+                              {!isAssignedTab && extraAssigneesCount > 0 && (
+                                <span className="ms-1 font-mono text-[10px] text-indigo-600 dark:text-indigo-400">
+                                  +{toLatinDigits(extraAssigneesCount)}
+                                </span>
+                              )}
+                            </span>
+                            {task.linked_model_code && (
+                              <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5]">
+                                {toLatinDigits(task.linked_model_code)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col items-end gap-1 shrink-0">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusMeta.className}`}
+                          >
+                            {statusMeta.label}
+                          </span>
+                          {dueLabel && (
+                            <span
+                              className={`inline-flex items-center gap-1 text-[10px] font-mono tabular-nums ${
+                                task.is_overdue
+                                  ? 'text-rose-600 dark:text-rose-400 font-bold'
+                                  : 'text-slate-400 dark:text-[#9aa0a6]'
+                              }`}
+                            >
+                              {task.is_overdue ? (
+                                <AlertCircle className="w-3 h-3" />
+                              ) : (
+                                <Clock className="w-3 h-3" />
+                              )}
+                              <span>{dueLabel}</span>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {activeDelegatedList.length > MAX_VISIBLE_DELEGATED && allowTasksHub && (
+                <div className="px-4 py-2.5 border-t border-slate-100 dark:border-[#3c4043]/70 bg-slate-50/50 dark:bg-[#28292c]/30 text-center">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('tasks')}
+                    className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                  >
+                    عرض باقي المهام (+{toLatinDigits(activeDelegatedList.length - MAX_VISIBLE_DELEGATED)})
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="px-4 py-10 text-center text-xs text-slate-400 dark:text-[#9aa0a6]">
+              لا تتوفر صلاحية عرض المهام الموكّلة حالياً
+            </div>
+          )}
+        </div>
+
+        {/* Card 2: Personal Tasks (مهامك الشخصية) */}
+        <div className="bg-white dark:bg-[#1e1f20] border border-slate-200/80 dark:border-[#3c4043] rounded-2xl shadow-2xs overflow-hidden flex flex-col">
+          <div className="px-4 py-3 border-b border-slate-100 dark:border-[#3c4043]/80 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ListTodo className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <h2 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-[#e3e3e3]">
+                مهامك الشخصية
+              </h2>
+              {allowPersonal && (
+                <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-mono font-bold tabular-nums bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] border border-slate-200/80 dark:border-[#3c4043]">
+                  {toLatinDigits(personalTasks.length)}
+                </span>
+              )}
+            </div>
+
+            {allowTasksHub && (
+              <button
+                type="button"
+                onClick={() => onNavigate('tasks')}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 transition cursor-pointer"
+              >
+                <span>مركز المهام</span>
+                <ArrowUpLeft className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {allowPersonal ? (
+            <>
+              {/* Quick inline add bar */}
+              <form
+                onSubmit={handleQuickAddPersonal}
+                className="px-4 py-2.5 border-b border-slate-100 dark:border-[#3c4043]/70 bg-slate-50/50 dark:bg-[#28292c]/30 flex items-center gap-2"
+              >
+                <input
+                  type="text"
+                  value={quickPersonalTitle}
+                  onChange={(e) => setQuickPersonalTitle(e.target.value)}
+                  placeholder="أضف مهمة شخصية سريعة واضغط Enter..."
+                  disabled={addingQuickPersonal}
+                  className="flex-1 min-w-0 bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#9aa0a6] focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition"
+                />
+                <button
+                  type="submit"
+                  disabled={!quickPersonalTitle.trim() || addingQuickPersonal}
+                  title="إضافة سريعة"
+                  aria-label="إضافة مهمة شخصية سريعة"
+                  className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed text-white transition cursor-pointer shrink-0"
+                >
+                  {addingQuickPersonal ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Plus className="w-4 h-4" />
+                  )}
+                </button>
+              </form>
+
+              {loadingPersonal ? (
+                <div className="p-4 space-y-2.5">
+                  {[0, 1, 2].map((idx) => (
+                    <div
+                      key={idx}
+                      className="h-11 rounded-xl bg-slate-100/80 dark:bg-[#28292c] animate-pulse"
+                    />
+                  ))}
+                </div>
+              ) : visiblePersonalList.length === 0 ? (
+                <div className="px-4 py-10 text-center space-y-1.5">
+                  <CheckCircle2 className="w-7 h-7 mx-auto text-emerald-500/60" />
+                  <p className="text-xs font-medium text-slate-500 dark:text-[#9aa0a6]">
+                    لا توجد مهام شخصية معلّقة — يومك منظّم!
+                  </p>
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100 dark:divide-[#3c4043]/60">
+                  {visiblePersonalList.map((task) => {
+                    const isBusy = togglingPersonalId === task.id;
+                    const dueLabel = formatTaskDue(task.due_at);
+                    const isDuePast = Boolean(task.due_at && parseTimestamp(task.due_at) < Date.now());
+
+                    return (
+                      <div
+                        key={task.id}
+                        className="px-4 py-2.5 flex items-center gap-3 hover:bg-slate-50/80 dark:hover:bg-[#28292c]/60 transition group"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleTogglePersonal(task)}
+                          disabled={isBusy}
+                          title="تعليم كمكتملة"
+                          aria-label={`تعليم المهمة "${task.title}" كمكتملة`}
+                          className="w-5 h-5 rounded-full border-2 border-slate-300 dark:border-[#5f6368] hover:border-emerald-500 dark:hover:border-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 flex items-center justify-center transition cursor-pointer shrink-0 disabled:opacity-50"
+                        >
+                          {isBusy ? (
+                            <Loader2 className="w-3 h-3 animate-spin text-emerald-600 dark:text-emerald-400" />
+                          ) : (
+                            <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                          )}
+                        </button>
+
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs sm:text-[13px] font-semibold text-slate-800 dark:text-[#e3e3e3] truncate">
+                            {toLatinDigits(task.title)}
+                          </p>
+                          {task.notes && (
+                            <p className="text-[11px] text-slate-500 dark:text-[#9aa0a6] line-clamp-1">
+                              {toLatinDigits(task.notes)}
+                            </p>
+                          )}
+                        </div>
+
+                        {dueLabel && (
+                          <span
+                            className={`inline-flex items-center gap-1 text-[10px] font-mono tabular-nums shrink-0 whitespace-nowrap ${
+                              isDuePast
+                                ? 'text-rose-600 dark:text-rose-400 font-bold'
+                                : 'text-slate-400 dark:text-[#9aa0a6]'
+                            }`}
+                          >
+                            <Clock className="w-3 h-3" />
+                            <span>{dueLabel}</span>
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {personalTasks.length > MAX_VISIBLE_PERSONAL && allowTasksHub && (
+                <div className="px-4 py-2.5 border-t border-slate-100 dark:border-[#3c4043]/70 bg-slate-50/50 dark:bg-[#28292c]/30 text-center">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('tasks')}
+                    className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                  >
+                    عرض باقي المهام الشخصية (+{toLatinDigits(personalTasks.length - MAX_VISIBLE_PERSONAL)})
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="px-4 py-10 text-center text-xs text-slate-400 dark:text-[#9aa0a6]">
+              لا تتوفر صلاحية المهام الشخصية حالياً
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Lightweight Modal: Add Personal Task (from Header "+ مهمة جديدة") */}
+      {personalModalOpen && allowPersonal && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setPersonalModalOpen(false)}
+        >
+          <div
+            dir="rtl"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+          >
+            <div className="px-5 py-3.5 border-b border-slate-100 dark:border-[#3c4043] flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <ListTodo className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <h3 className="text-sm font-bold text-slate-900 dark:text-[#e3e3e3]">
+                  إضافة مهمة شخصية
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPersonalModalOpen(false)}
+                aria-label="إغلاق"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-[#e3e3e3] hover:bg-slate-100 dark:hover:bg-[#28292c] transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleModalAddPersonal} className="p-5 space-y-3.5">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-[#c4c7c5] mb-1">
+                  عنوان المهمة *
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  value={modalPersonalTitle}
+                  onChange={(e) => setModalPersonalTitle(e.target.value)}
+                  placeholder="مثال: مراجعة تسليمات المطبعة اليوم"
+                  className="w-full rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] px-3 py-2 text-xs text-slate-900 dark:text-[#e3e3e3] focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-[#c4c7c5] mb-1">
+                  موعد التذكير (اختياري)
+                </label>
+                <input
+                  type="datetime-local"
+                  value={modalPersonalDue}
+                  onChange={(e) => setModalPersonalDue(e.target.value)}
+                  className="w-full rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] px-3 py-2 text-xs font-mono text-slate-900 dark:text-[#e3e3e3] focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-[#c4c7c5] mb-1">
+                  ملاحظات (اختياري)
+                </label>
+                <textarea
+                  rows={2}
+                  value={modalPersonalNotes}
+                  onChange={(e) => setModalPersonalNotes(e.target.value)}
+                  placeholder="تفاصيل إضافية مختصرة..."
+                  className="w-full rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] px-3 py-2 text-xs text-slate-900 dark:text-[#e3e3e3] focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 resize-none"
+                />
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPersonalModalOpen(false)}
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-[#c4c7c5] hover:bg-slate-100 dark:hover:bg-[#28292c] transition cursor-pointer"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="submit"
+                  disabled={!modalPersonalTitle.trim() || savingModalPersonal}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold transition cursor-pointer"
+                >
+                  {savingModalPersonal ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Send className="w-3.5 h-3.5" />
+                  )}
+                  <span>حفظ المهمة</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
 
-      {/* Primary 3 Metric Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:items-start">
-        <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-6 border border-slate-200/80 dark:border-[#3c4043] shadow-xs hover:shadow-md transition text-center group">
-          <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-[#28292c] text-slate-800 dark:text-[#e3e3e3] flex items-center justify-center mx-auto mb-3 group-hover:scale-105 transition-transform">
-            <Layers className="w-6 h-6" />
-          </div>
-          <h3 className="text-slate-500 dark:text-[#9aa0a6] text-sm font-semibold mb-1">إجمالي الموديلات</h3>
-          <p className="text-4xl font-extrabold text-slate-900 dark:text-[#e3e3e3] tracking-tight">{totalModels}</p>
-          <span className="text-xs text-slate-400 mt-2 block">موديل مسجل بالنظام</span>
-        </div>
+      {/* Delegated Task Creation Modal (mounted only when open) */}
+      {delegatedModalOpen && allowDelegate && (
+        <DelegatedTaskModal
+          isOpen={delegatedModalOpen}
+          editingTask={null}
+          assignees={assignees}
+          onClose={() => setDelegatedModalOpen(false)}
+          onSaved={handleDelegatedSaved}
+        />
+      )}
 
-        <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-6 border border-slate-200/80 dark:border-[#3c4043] shadow-xs hover:shadow-md transition text-center group">
-          <div className="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto mb-3 group-hover:scale-105 transition-transform">
-            <Palette className="w-6 h-6" />
-          </div>
-          <h3 className="text-slate-500 dark:text-[#9aa0a6] text-sm font-semibold mb-1">ألوان الخامات</h3>
-          <p className="text-4xl font-extrabold text-blue-600 dark:text-blue-400 tracking-tight">{totalFabrics}</p>
-          <span className="text-xs text-slate-400 mt-2 block">ألوان متوفرة في المخزن</span>
-        </div>
+      {/* All Notifications Compact Modal */}
+      {allNotifsModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setAllNotifsModalOpen(false)}
+        >
+          <div
+            dir="rtl"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl max-h-[80vh] bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl shadow-2xl overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-150"
+          >
+            <div className="px-4 py-3 border-b border-slate-100 dark:border-[#3c4043] flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2">
+                <Bell className="w-4 h-4 text-slate-600 dark:text-[#c4c7c5]" />
+                <h3 className="text-sm font-bold text-slate-900 dark:text-[#e3e3e3]">
+                  جميع التنبيهات والإشعارات
+                </h3>
+                <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-mono font-bold tabular-nums bg-slate-100 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5]">
+                  {toLatinDigits(sortedNotifications.length)}
+                </span>
+              </div>
 
-        <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-6 border border-slate-200/80 dark:border-[#3c4043] shadow-xs hover:shadow-md transition text-center group">
-          <div className="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto mb-3 group-hover:scale-105 transition-transform">
-            <Users className="w-6 h-6" />
-          </div>
-          <h3 className="text-slate-500 dark:text-[#9aa0a6] text-sm font-semibold mb-1">المتصلون الآن بالموقع</h3>
-          <p className="text-4xl font-extrabold text-emerald-600 dark:text-emerald-400 tracking-tight">{onlineUsers.length}</p>
-          <span className="text-xs text-slate-400 mt-2 block">حسابات فاتحة للموقع خلال آخر 5 دقائق</span>
-
-          <div className="mt-4 pt-4 border-t border-slate-100 dark:border-[#3c4043] text-right space-y-2 max-h-44 overflow-y-auto">
-            {onlineUsers.length > 0 ? (
-              onlineUsers.map((u) => (
-                <div
-                  key={u.id}
-                  className="flex items-center gap-2 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-800/60 px-2.5 py-1.5"
+              <div className="flex items-center gap-1.5">
+                {sortedNotifications.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      dismissAllNotifications();
+                      setAllNotifsModalOpen(false);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-rose-600 dark:text-rose-400 bg-rose-50/70 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-950/60 border border-rose-200/70 dark:border-rose-800/50 transition cursor-pointer"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>مسح الكل</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setAllNotifsModalOpen(false)}
+                  aria-label="إغلاق"
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-[#e3e3e3] hover:bg-slate-100 dark:hover:bg-[#28292c] transition cursor-pointer"
                 >
-                  <div className="relative shrink-0">
-                    <UserAvatar
-                      src={u.avatar}
-                      name={u.real_name}
-                      username={u.username}
-                      sizeClass="w-7 h-7 text-[11px]"
-                      fallbackClassName="bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200 font-black"
-                    />
-                    <span className="absolute -bottom-0.5 -end-0.5 flex h-2.5 w-2.5">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500 border border-white dark:border-[#1e1f20]" />
-                    </span>
-                  </div>
-                  <div className="min-w-0 flex-1 text-right">
-                    <p className="text-xs font-bold text-slate-800 dark:text-[#e3e3e3] truncate">
-                      {u.real_name || u.username}
-                    </p>
-                    <p className="text-[10px] text-slate-500 dark:text-[#9aa0a6] truncate">{u.role || 'موظف تشغيل'}</p>
-                  </div>
-                </div>
-              ))
-            ) : (
-              <p className="text-xs text-slate-400 text-center py-1">لا يوجد متصلون حالياً</p>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Visual Factory Production Line Progress Bar */}
-      <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-6 sm:p-7 border border-slate-200/80 dark:border-[#3c4043] shadow-xs space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200/60 dark:border-indigo-800/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
-              <Activity className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-[#e3e3e3]">مؤشر تدفق خط الإنتاج الحي للمصنع</h3>
-              <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">توزيع الموديلات الحية على دورة التصنيع ونسب الإنجاز اللحظية</p>
-            </div>
-          </div>
-
-          {/* Quick Throughput Chips */}
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-800 dark:text-rose-300 text-xs font-bold">
-              <Scissors className="w-3.5 h-3.5" />
-              <span>مقصوص:</span>
-              <span className="font-mono">{totalCutPieces.toLocaleString('en-US')}</span>
-              <span>ق</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800/60 text-purple-800 dark:text-purple-300 text-xs font-bold">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>جودة:</span>
-              <span className="font-mono">{totalQcGoodPieces.toLocaleString('en-US')}</span>
-              <span>ق</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 text-indigo-800 dark:text-indigo-300 text-xs font-bold">
-              <Printer className="w-3.5 h-3.5" />
-              <span>مطابع:</span>
-              <span className="font-mono">{totalDispatchedPieces.toLocaleString('en-US')}</span>
-              <span>ق</span>
-            </span>
-          </div>
-        </div>
-
-        {/* Visual Segmented Progress Bar */}
-        <div className="space-y-2">
-          <div className="w-full h-5 bg-slate-100 dark:bg-[#28292c] rounded-full overflow-hidden p-0.5 flex border border-slate-200 dark:border-[#3c4043] shadow-inner">
-            {inDesignPartItems > 0 && (
-              <div
-                style={{ width: `${designPct}%` }}
-                title={`مرحلة التصميم: ${inDesignCount} موديل (${inDesignPartItems} قطعة)`}
-                className="bg-amber-500 hover:bg-amber-600 transition-all first:rounded-r-full last:rounded-l-full flex items-center justify-center text-[10px] font-black text-white px-1 truncate cursor-pointer min-w-[2.5rem]"
-                onClick={() => onNavigate('design')}
-              >
-                تصميم ({inDesignPartItems})
-              </div>
-            )}
-            {inCuttingCount > 0 && (
-              <div
-                style={{ width: `${cuttingPct}%` }}
-                title={`القص: ${inCuttingCount} قطعة`}
-                className="bg-rose-500 hover:bg-rose-600 transition-all first:rounded-r-full last:rounded-l-full flex items-center justify-center text-[10px] font-black text-white px-1 truncate cursor-pointer min-w-[2.5rem]"
-                onClick={() => onNavigate('cutting')}
-              >
-                قص ({inCuttingCount})
-              </div>
-            )}
-            {inPrintingCount > 0 && (
-              <div
-                style={{ width: `${printingPct}%` }}
-                title={`المطابع والتطريز: ${inPrintingCount} قطعة`}
-                className="bg-indigo-500 hover:bg-indigo-600 transition-all first:rounded-r-full last:rounded-l-full flex items-center justify-center text-[10px] font-black text-white px-1 truncate cursor-pointer min-w-[2.5rem]"
-                onClick={() => onNavigate('printing')}
-              >
-                مطابع ({inPrintingCount})
-              </div>
-            )}
-            {inQcCount > 0 && (
-              <div
-                style={{ width: `${qcPct}%` }}
-                title={`الفرز والكنترول: ${inQcCount} قطعة`}
-                className="bg-purple-500 hover:bg-purple-600 transition-all first:rounded-r-full last:rounded-l-full flex items-center justify-center text-[10px] font-black text-white px-1 truncate cursor-pointer min-w-[2.5rem]"
-                onClick={() => onNavigate('qc')}
-              >
-                فرز ({inQcCount})
-              </div>
-            )}
-            {inSewingCount > 0 && (
-              <div
-                style={{ width: `${sewingPct}%` }}
-                title={`قسم المكن: ${inSewingCount} قطعة`}
-                className="bg-emerald-500 hover:bg-emerald-600 transition-all first:rounded-r-full last:rounded-l-full flex items-center justify-center text-[10px] font-black text-white px-1 truncate cursor-pointer min-w-[2.5rem]"
-                onClick={() => onNavigate('sewing')}
-              >
-                مكن ({inSewingCount})
-              </div>
-            )}
-            {inAssemblyCount > 0 && (
-              <div
-                style={{ width: `${assemblyPct}%` }}
-                title={`التشطيب والتجهيز والتعبئة: ${inAssemblyCount} قطعة`}
-                className="bg-sky-500 hover:bg-sky-600 transition-all first:rounded-r-full last:rounded-l-full flex items-center justify-center text-[10px] font-black text-white px-1 truncate cursor-pointer min-w-[2.5rem]"
-                onClick={() => onNavigate('assembly_packaging')}
-              >
-                تجهيز ({inAssemblyCount})
-              </div>
-            )}
-            {finishedCount > 0 && (
-              <div
-                style={{ width: `${finishedPct}%` }}
-                title={`مكتمل الإنتاج: ${finishedCount} قطعة`}
-                className="bg-teal-500 hover:bg-teal-600 transition-all first:rounded-r-full last:rounded-l-full flex items-center justify-center text-[10px] font-black text-white px-1 truncate cursor-pointer min-w-[2.5rem]"
-                onClick={() => onNavigate('production_warehouse')}
-              >
-                إنتاج ({finishedCount})
-              </div>
-            )}
-            {totalModels === 0 && (
-              <div className="w-full text-center text-[10px] text-slate-400 font-bold self-center">
-                لا توجد موديلات نشطة بخط الإنتاج حالياً
-              </div>
-            )}
-          </div>
-
-          {/* Quick interactive Stage Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pt-3">
-            <div
-              onClick={() => onNavigate('design')}
-              className="cursor-pointer bg-amber-50/70 dark:bg-amber-950/40 hover:bg-amber-100/70 dark:hover:bg-amber-950/70 transition p-3.5 rounded-2xl border border-amber-200 dark:border-amber-800/60 flex flex-col justify-between"
-            >
-              <div className="flex items-center justify-between text-amber-800 dark:text-amber-300">
-                <span className="text-[11px] font-bold">1. التصميم</span>
-                <Palette className="w-3.5 h-3.5" />
-              </div>
-              <div className="mt-2">
-                <span className="text-2xl font-black text-amber-900 dark:text-amber-200">{inDesignCount}</span>
-                <span className="text-[10px] text-amber-700 dark:text-amber-300 block">موديل</span>
+                  <X className="w-4 h-4" />
+                </button>
               </div>
             </div>
 
-            <div
-              onClick={() => onNavigate('cutting')}
-              className="cursor-pointer bg-rose-50/70 dark:bg-rose-950/40 hover:bg-rose-100/70 dark:hover:bg-rose-950/70 transition p-3.5 rounded-2xl border border-rose-200 dark:border-rose-800/60 flex flex-col justify-between"
-            >
-              <div className="flex items-center justify-between text-rose-800 dark:text-rose-300">
-                <span className="text-[11px] font-bold">2. القص</span>
-                <Scissors className="w-3.5 h-3.5" />
-              </div>
-              <div className="mt-2">
-                <span className="text-2xl font-black text-rose-900 dark:text-rose-200">{inCuttingCount}</span>
-                <span className="text-[10px] text-rose-700 dark:text-rose-300 block">قطعة</span>
-              </div>
-            </div>
-
-            <div
-              onClick={() => onNavigate('printing')}
-              className="cursor-pointer bg-indigo-50/70 dark:bg-indigo-950/40 hover:bg-indigo-100/70 dark:hover:bg-indigo-950/70 transition p-3.5 rounded-2xl border border-indigo-200 dark:border-indigo-800/60 flex flex-col justify-between"
-            >
-              <div className="flex items-center justify-between text-indigo-800 dark:text-indigo-300">
-                <span className="text-[11px] font-bold">3. المطابع</span>
-                <Printer className="w-3.5 h-3.5" />
-              </div>
-              <div className="mt-2">
-                <span className="text-2xl font-black text-indigo-900 dark:text-indigo-200">{inPrintingCount}</span>
-                <span className="text-[10px] text-indigo-700 dark:text-indigo-300 block">قطعة</span>
-              </div>
-            </div>
-
-            <div
-              onClick={() => onNavigate('qc')}
-              className="cursor-pointer bg-purple-50/70 dark:bg-purple-950/40 hover:bg-purple-100/70 dark:hover:bg-purple-950/70 transition p-3.5 rounded-2xl border border-purple-200 dark:border-purple-800/60 flex flex-col justify-between"
-            >
-              <div className="flex items-center justify-between text-purple-800 dark:text-purple-300">
-                <span className="text-[11px] font-bold">4. الفرز</span>
-                <Search className="w-3.5 h-3.5" />
-              </div>
-              <div className="mt-2">
-                <span className="text-2xl font-black text-purple-900 dark:text-purple-200">{inQcCount}</span>
-                <span className="text-[10px] text-purple-700 dark:text-purple-300 block">قطعة</span>
-              </div>
-            </div>
-
-            <div
-              onClick={() => onNavigate('sewing')}
-              className="cursor-pointer bg-emerald-50/70 dark:bg-emerald-950/40 hover:bg-emerald-100/70 dark:hover:bg-emerald-950/70 transition p-3.5 rounded-2xl border border-emerald-200 dark:border-emerald-800/60 flex flex-col justify-between"
-            >
-              <div className="flex items-center justify-between text-emerald-800 dark:text-emerald-300">
-                <span className="text-[11px] font-bold">5. المكن</span>
-                <Shirt className="w-3.5 h-3.5" />
-              </div>
-              <div className="mt-2">
-                <span className="text-2xl font-black text-emerald-900 dark:text-emerald-200">{inSewingCount}</span>
-                <span className="text-[10px] text-emerald-700 dark:text-emerald-300 block">قطعة</span>
-              </div>
-            </div>
-
-            <div
-              onClick={() => onNavigate('production_warehouse')}
-              className="cursor-pointer bg-teal-50/70 dark:bg-teal-950/40 hover:bg-teal-100/70 dark:hover:bg-teal-950/70 transition p-3.5 rounded-2xl border border-teal-200 dark:border-teal-800/60 flex flex-col justify-between"
-            >
-              <div className="flex items-center justify-between text-teal-800 dark:text-teal-300">
-                <span className="text-[11px] font-bold">6. الإنتاج</span>
-                <PackageCheck className="w-3.5 h-3.5" />
-              </div>
-              <div className="mt-2">
-                <span className="text-2xl font-black text-teal-900 dark:text-teal-200">{finishedCount}</span>
-                <span className="text-[10px] text-teal-700 dark:text-teal-300 block">مكتمل</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Per-part current stages + completed sets */}
-      <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-6 sm:p-7 border border-slate-200/80 dark:border-[#3c4043] shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-orange-50 dark:bg-orange-950/40 border border-orange-200/60 dark:border-orange-800/60 flex items-center justify-center text-orange-600 dark:text-orange-400">
-              <GitCommit className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-[#e3e3e3]">
-                المرحلة الحالية لكل قطعة • الأطقم المكتملة
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
-                كل قطعة (تيشرت / بنطلون / جاكيت) تتحرك مستقلة؛ الأطقم المكتملة للموديل = أقل عدد قطع
-                بين القطع.
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-[11px] font-black">
-            <span className="px-3 py-1 rounded-full bg-indigo-600 text-white">
-              إجمالي الأطقم: {totalSets.toLocaleString('en-US')}
-            </span>
-            <span className="px-3 py-1 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043]">
-              قطع قيد التشغيل: {totalPartItems.toLocaleString('en-US')}
-            </span>
-            <span className="px-3 py-1 rounded-full bg-orange-50 dark:bg-orange-950/40 text-orange-800 dark:text-orange-300 border border-orange-200 dark:border-orange-800/60">
-              في الأسمبلي والأمبالاج: {inAssemblyCount.toLocaleString('en-US')}
-            </span>
-          </div>
-        </div>
-
-        {activeModels.length === 0 ? (
-          <p className="text-xs text-slate-400 text-center py-3">لا توجد موديلات مسجلة بعد.</p>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-            {activeModels.slice(0, 10).map((model) => {
-              const stages = getPartStages(model.id);
-              const parts = Object.keys(stages) as GarmentPart[];
-              return (
-                <div
-                  key={model.id}
-                  className="rounded-2xl border border-slate-200 dark:border-[#3c4043] bg-slate-50/60 dark:bg-[#28292c] p-3"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onNavigate('model_details', model.id)}
-                      className="text-xs font-black text-slate-900 dark:text-[#e3e3e3] hover:text-indigo-700 dark:hover:text-indigo-300 transition cursor-pointer"
-                    >
-                      {model.model_code}
-                    </button>
-                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3]">
-                      أطقم: {modelSets(model).toLocaleString('en-US')}
-                    </span>
-                  </div>
-                  <div className="mt-2 flex flex-wrap gap-1">
-                    {parts.map((part) => {
-                      const stage = (stages[part] || 'cutting') as PartStage;
-                      return (
-                        <span
-                          key={part}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] text-[10px] font-bold text-slate-700 dark:text-[#e3e3e3]"
-                        >
-                          <span>{PART_EMOJI[part]}</span>
-                          <span>{getPartLabel(part)}</span>
-                          <span className="text-slate-300 dark:text-[#8e918f]">•</span>
-                          <span className="text-indigo-700 dark:text-indigo-300">{PART_STAGE_LABELS[stage]}</span>
-                        </span>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Recent Models Table */}
-      <div className="bg-white dark:bg-[#1e1f20] rounded-3xl border border-slate-200/80 dark:border-[#3c4043] shadow-xs overflow-hidden">
-        <div className="p-4 sm:p-6 border-b border-slate-100 dark:border-[#3c4043] flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Clock className="w-5 h-5 text-slate-700 dark:text-[#e3e3e3]" />
-            <h3 className="font-extrabold text-lg text-slate-900 dark:text-[#e3e3e3]">🆕 أحدث الموديلات المسجلة</h3>
-          </div>
-          {(hasPermission('models_tracking') || hasPermission('reports')) && (
-            <button
-              onClick={() => onNavigate('unified_model_cards')}
-              className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 flex items-center gap-1"
-            >
-              <span>بطاقات الموديلات الشاملة ({totalModels})</span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-start text-sm">
-            <thead className="bg-slate-50 dark:bg-[#28292c] text-slate-600 dark:text-[#c4c7c5] text-xs font-bold border-b border-slate-200/80 dark:border-[#3c4043]">
-              <tr>
-                <th className="px-6 py-3.5 text-start">الكود والصورة</th>
-                <th className="px-6 py-3.5 text-start">النوع</th>
-                <th className="px-6 py-3.5 text-start">المرحلة الحالية</th>
-                <th className="px-6 py-3.5 text-center">المستهدف للقص</th>
-                <th className="px-6 py-3.5 text-center">الإجراء المباشر</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
-              {recentModels.length > 0 ? (
-                recentModels.map((m) => (
-                  <tr key={m.id} className="hover:bg-slate-50/80 dark:hover:bg-[#28292c]/80 transition">
-                    <td className="px-6 py-4 font-bold text-slate-900 dark:text-[#e3e3e3] flex items-center gap-3">
-                      <ZoomableImage
-                        src={m.image}
-                        alt={m.model_code}
-                        downloadName={`${m.model_code}.jpg`}
-                        className="w-10 h-10 rounded-xl object-contain bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] p-0.5"
-                      />
-                      <span>{m.model_code}</span>
-                    </td>
-                    <td className="px-6 py-4 text-slate-600 dark:text-[#c4c7c5] font-medium">{m.model_type || 'غير محدد'}</td>
-                    <td className="px-6 py-4">
-                      <span
-                        className={`inline-block px-3 py-1 rounded-full text-xs font-bold border ${getStatusBadge(
-                          m.status
-                        )}`}
-                      >
-                        {m.status}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 text-center font-bold text-slate-800 dark:text-[#e3e3e3]">
-                      {(m.target_cut_quantity || 0).toLocaleString('en-US')} ق
-                    </td>
-                    <td className="px-6 py-4 text-center">
-                      <button
-                        onClick={() => {
-                          if (m.status === 'جاري القص' || m.status === 'في القص') {
-                            onNavigate('cutting_details', m.id);
-                          } else if (m.status === 'فرز وكنترول' || m.status === 'فرز قبل الطباعة' || m.status === 'العد قبل الطباعة' || m.status === 'العد بعد الطباعة' || m.status === 'العد بعد المكن') {
-                            onNavigate('qc');
-                          } else if (m.status === 'في المطبعة' || m.status === 'جاهز للمطبعة' || m.status === 'مرسل للمطبعة' || m.status === 'جاهز للطباعة / التجميع') {
-                            onNavigate('printing');
-                          } else if (m.status === 'في قسم المكن') {
-                            onNavigate('sewing');
-                          } else if (
-                            m.status === 'في التشطيب' ||
-                            m.status === 'في المكواة' ||
-                            m.status === 'في التعبئة والتغليف' ||
-                            m.status === 'جاهز للدَست'
-                          ) {
-                            onNavigate('assembly_packaging');
-                          } else if (m.status === 'مكتمل الإنتاج' || m.status === 'مخزن الإنتاج التام') {
-                            onNavigate('production_warehouse');
-                          } else {
-                            onNavigate('model_details', m.id);
-                          }
-                        }}
-                        className="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3] hover:bg-indigo-600 hover:text-white hover:border-indigo-600 font-bold text-xs transition shadow-xs cursor-pointer"
-                      >
-                        متابعة الموديل
-                      </button>
-                    </td>
-                  </tr>
-                ))
+            <div className="overflow-y-auto divide-y divide-slate-100 dark:divide-[#3c4043]/60">
+              {sortedNotifications.length > 0 ? (
+                sortedNotifications.map((notif) => renderNotificationRow(notif))
               ) : (
-                <tr>
-                  <td colSpan={5} className="text-center py-8 text-slate-400">
-                    لا توجد موديلات مسجلة حتى الآن.
-                  </td>
-                </tr>
+                <div className="px-4 py-8 flex items-center justify-center gap-2 text-xs text-slate-400 dark:text-[#9aa0a6]">
+                  <BellOff className="w-4 h-4 opacity-70" />
+                  <span>لا توجد تنبيهات جديدة حالياً</span>
+                </div>
               )}
-            </tbody>
-          </table>
+            </div>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };

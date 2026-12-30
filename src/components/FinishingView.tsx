@@ -23,11 +23,13 @@ import {
   SkipForward,
   Sparkles,
   Truck,
+  Wrench,
   X
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useApp } from '../context/AppContext';
 import {
+  FinishingDefectsMatrix,
   FinishingRecord,
   GarmentPart,
   Model,
@@ -52,6 +54,7 @@ import {
 } from './AdvancedFilterFunnel';
 import { CompletedModelsToggle, EndedModelBadge } from './CompletedModelsToggle';
 import { FinishingDailyProductionModal } from './FinishingDailyProductionModal';
+import { FinishingDefectsMatrixTable } from './FinishingDefectsMatrixTable';
 import { FinishingPrintModal } from './FinishingPrintModal';
 import {
   EMPTY_OPERATIONS_LOG_FILTER,
@@ -367,6 +370,7 @@ export const FinishingView: React.FC<FinishingViewProps> = ({
     getModelParts,
     getPartStages,
     getModelSizeList,
+    getModelColorList,
     startFinishing,
     receiveFinishing,
     skipFinishing,
@@ -407,7 +411,13 @@ export const FinishingView: React.FC<FinishingViewProps> = ({
   const [receivingRecord, setReceivingRecord] = useState<FinishingRecord | null>(null);
   const [receiveDate, setReceiveDate] = useState<string>(getTodayIso());
   const [receiveNotes, setReceiveNotes] = useState('');
+  const [receiveDefectsMatrix, setReceiveDefectsMatrix] = useState<FinishingDefectsMatrix>({});
   const [isSubmittingReceive, setIsSubmittingReceive] = useState(false);
+
+  // Standalone Defects Matrix Edit Modal State (usable before or after receipt)
+  const [defectsModalRecord, setDefectsModalRecord] = useState<FinishingRecord | null>(null);
+  const [defectsDraftMatrix, setDefectsDraftMatrix] = useState<FinishingDefectsMatrix>({});
+  const [isSavingDefects, setIsSavingDefects] = useState(false);
 
   // Skip to Ironing Confirmation Modal State
   const [skipTargetCard, setSkipTargetCard] = useState<ReadyFinishingCard | null>(null);
@@ -435,8 +445,20 @@ export const FinishingView: React.FC<FinishingViewProps> = ({
 
   useModalBackHandler(Boolean(dispatchCard), () => setDispatchCard(null));
   useModalBackHandler(Boolean(receivingRecord), () => setReceivingRecord(null));
+  useModalBackHandler(Boolean(defectsModalRecord), () => setDefectsModalRecord(null));
   useModalBackHandler(Boolean(skipTargetCard), () => setSkipTargetCard(null));
   useModalBackHandler(Boolean(printTarget), () => setPrintTarget(null));
+
+  const resolveRecordColorsAndSizes = useCallback(
+    (rec: FinishingRecord): { colors: string[]; sizes: string[] } => {
+      const part = normalizeGarmentPart(rec.part_type || rec.piece_label);
+      const colorsByPart = getModelColorList(rec.model_id, part);
+      const colors = colorsByPart.length > 0 ? colorsByPart : getModelColorList(rec.model_id);
+      const sizes = getModelSizeList(rec.model_id);
+      return { colors, sizes };
+    },
+    [getModelColorList, getModelSizeList]
+  );
 
   // Helper: Resolve ready quantity for a Legacy part from Post-Sewing QC -> Sewing Received -> Fallback
   const resolveLegacyReadyQuantity = useCallback(
@@ -1267,6 +1289,42 @@ export const FinishingView: React.FC<FinishingViewProps> = ({
     setReceivingRecord(rec);
     setReceiveDate(getTodayIso());
     setReceiveNotes('');
+    setReceiveDefectsMatrix(
+      rec.defects_matrix && typeof rec.defects_matrix === 'object' ? rec.defects_matrix : {}
+    );
+  };
+
+  // Open Standalone Defects Matrix Modal (available before or after receipt)
+  const openDefectsModal = (rec: FinishingRecord) => {
+    setDefectsModalRecord(rec);
+    setDefectsDraftMatrix(
+      rec.defects_matrix && typeof rec.defects_matrix === 'object' ? rec.defects_matrix : {}
+    );
+  };
+
+  const handleSaveStandaloneDefects = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!defectsModalRecord || !canEdit || isSavingDefects) return;
+    setIsSavingDefects(true);
+    try {
+      const res = await api.updateFinishingDefects(defectsModalRecord.id, defectsDraftMatrix);
+      if (res?.finishingRecord) {
+        patchFinishingRecordLocal(defectsModalRecord.id, res.finishingRecord);
+      } else {
+        patchFinishingRecordLocal(defectsModalRecord.id, {
+          defects_matrix: res?.defects_matrix ?? defectsDraftMatrix,
+          total_repairs: res?.total_repairs ?? 0,
+          total_scrap: res?.total_scrap ?? 0,
+          total_shortages: res?.total_shortages ?? 0
+        });
+      }
+      addFlashMessage('تم حفظ بيانات التصاليح والهوالك والعواجز بنجاح');
+      setDefectsModalRecord(null);
+    } catch (err: any) {
+      addFlashMessage(err?.message || 'تعذر حفظ جدول التصاليح والهوالك', 'danger');
+    } finally {
+      setIsSavingDefects(false);
+    }
   };
 
   // Confirm Receive -> Immediately open WorkshopEvaluationModal on success
@@ -1278,10 +1336,16 @@ export const FinishingView: React.FC<FinishingViewProps> = ({
     const targetModel = models.find((m) => m.id === rec.model_id);
     const resolvedActualDate = receiveDate || getTodayIso();
     try {
-      const ok = await receiveFinishing(rec.id, resolvedActualDate, receiveNotes.trim());
+      const ok = await receiveFinishing(
+        rec.id,
+        resolvedActualDate,
+        receiveNotes.trim(),
+        receiveDefectsMatrix
+      );
       if (ok) {
         setReceivingRecord(null);
         setReceiveNotes('');
+        setReceiveDefectsMatrix({});
 
         const workshopName = (rec.vendor_name || '').trim() || INTERNAL_FINISHING_LABEL;
         const matchedWorkshop = workshops.find(
@@ -2007,7 +2071,7 @@ export const FinishingView: React.FC<FinishingViewProps> = ({
                         )}
                       </td>
 
-                      {/* العدد المسلم */}
+                      {/* العدد المسلم + شارة التصاليح والهوالك والعواجز إن وُجدت */}
                       <td className="px-4 py-3.5 text-center">
                         <span className="font-black text-sm text-slate-900 dark:text-[#e3e3e3] tabular-nums">
                           {toLatinDigits(piecesCount.toLocaleString('en-US'))}
@@ -2015,6 +2079,27 @@ export const FinishingView: React.FC<FinishingViewProps> = ({
                         <span className="block text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">
                           قطعة
                         </span>
+                        {((rec.total_repairs || 0) > 0 ||
+                          (rec.total_scrap || 0) > 0 ||
+                          (rec.total_shortages || 0) > 0) && (
+                          <div className="mt-1.5 flex flex-wrap items-center justify-center gap-1">
+                            {(rec.total_repairs || 0) > 0 && (
+                              <span className="px-1.5 py-0.5 rounded-full text-[9.5px] font-black tabular-nums bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
+                                تصاليح {toLatinDigits(rec.total_repairs)}
+                              </span>
+                            )}
+                            {(rec.total_scrap || 0) > 0 && (
+                              <span className="px-1.5 py-0.5 rounded-full text-[9.5px] font-black tabular-nums bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60">
+                                هالك {toLatinDigits(rec.total_scrap)}
+                              </span>
+                            )}
+                            {(rec.total_shortages || 0) > 0 && (
+                              <span className="px-1.5 py-0.5 rounded-full text-[9.5px] font-black tabular-nums bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800/60">
+                                عواجز {toLatinDigits(rec.total_shortages)}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </td>
 
                       {/* تاريخ الدخول & الاستلام المتوقع (+ Overdue Badge) */}
@@ -2113,6 +2198,31 @@ export const FinishingView: React.FC<FinishingViewProps> = ({
                               <span>تسجيل الإنتاج</span>
                             </button>
                           )}
+
+                          {/* 2b. تسجيل / تعديل التصاليح والهوالك والعواجز */}
+                          <button
+                            type="button"
+                            onClick={() => openDefectsModal(rec)}
+                            className={`px-2.5 py-1.5 rounded-xl font-bold text-xs transition inline-flex items-center gap-1 cursor-pointer border ${
+                              (rec.total_repairs || 0) +
+                                (rec.total_scrap || 0) +
+                                (rec.total_shortages || 0) >
+                              0
+                                ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50'
+                                : 'bg-white dark:bg-[#28292c] border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438]'
+                            }`}
+                            title="إدخال أو تعديل جدول التصاليح والهوالك والعواجز"
+                          >
+                            <Wrench className="w-3.5 h-3.5" />
+                            <span>
+                              {(rec.total_repairs || 0) +
+                                (rec.total_scrap || 0) +
+                                (rec.total_shortages || 0) >
+                              0
+                                ? 'تعديل التصاليح والهوالك'
+                                : 'تسجيل التصاليح والهوالك'}
+                            </span>
+                          </button>
 
                           {/* 3. طباعة أمر التشغيل */}
                           {m && (
@@ -2354,123 +2464,204 @@ export const FinishingView: React.FC<FinishingViewProps> = ({
       )}
 
       {/* RECEIVE CONFIRMATION MODAL -> Auto-opens WorkshopEvaluationModal upon success */}
-      {receivingRecord && (
-        <div
-          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
-          onClick={() => setReceivingRecord(null)}
-        >
+      {receivingRecord && (() => {
+        const recModel = models.find((m) => m.id === receivingRecord.model_id);
+        const recPieces = resolveRecordPieces(receivingRecord, recModel);
+        const { colors: recColors, sizes: recSizes } =
+          resolveRecordColorsAndSizes(receivingRecord);
+        return (
           <div
-            className="bg-white dark:bg-[#1e1f20] rounded-2xl w-[95vw] sm:w-full max-w-md p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-[#3c4043] animate-in fade-in zoom-in-95"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+            onClick={() => setReceivingRecord(null)}
           >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-[#3c4043]">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                  <CheckCircle className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-black text-slate-900 dark:text-[#e3e3e3] text-base">
-                    تأكيد استلام من التشطيب
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
-                    موديل{' '}
-                    {toLatinDigits(
-                      models.find((m) => m.id === receivingRecord.model_id)?.model_code ||
-                        receivingRecord.model_code ||
-                        '—'
-                    )}{' '}
-                    •{' '}
-                    {receivingRecord.piece_label ||
-                      getPartLabel(normalizeGarmentPart(receivingRecord.part_type))}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setReceivingRecord(null)}
-                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6] hover:bg-slate-200 dark:hover:bg-[#323438] flex items-center justify-center cursor-pointer transition"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleConfirmReceive} className="space-y-4 mt-4">
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] p-3">
-                  <div className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">
-                    جهة التشطيب
+            <div
+              className="bg-white dark:bg-[#1e1f20] rounded-2xl w-[95vw] sm:w-full max-w-3xl max-h-[92vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-[#3c4043] animate-in fade-in zoom-in-95"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-[#3c4043]">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                    <CheckCircle className="w-5 h-5" />
                   </div>
-                  <div className="text-xs font-black text-slate-900 dark:text-[#e3e3e3] truncate mt-0.5">
-                    {receivingRecord.vendor_name || INTERNAL_FINISHING_LABEL}
+                  <div>
+                    <h3 className="font-black text-slate-900 dark:text-[#e3e3e3] text-base">
+                      تأكيد استلام من التشطيب
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
+                      موديل{' '}
+                      {toLatinDigits(recModel?.model_code || receivingRecord.model_code || '—')} •{' '}
+                      {receivingRecord.piece_label ||
+                        getPartLabel(normalizeGarmentPart(receivingRecord.part_type))}
+                    </p>
                   </div>
                 </div>
-                <div className="rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] p-3">
-                  <div className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">
-                    العدد المسلم
-                  </div>
-                  <div className="text-xs font-black text-slate-900 dark:text-[#e3e3e3] tabular-nums mt-0.5">
-                    {toLatinDigits(
-                      resolveRecordPieces(
-                        receivingRecord,
-                        models.find((m) => m.id === receivingRecord.model_id)
-                      ).toLocaleString('en-US')
-                    )}{' '}
-                    قطعة
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
-                  تاريخ الاستلام الفعلي
-                </label>
-                <input
-                  type="date"
-                  required
-                  value={receiveDate}
-                  onChange={(e) => setReceiveDate(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] text-xs font-mono font-bold outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
-                  ملاحظات الاستلام (اختياري)
-                </label>
-                <textarea
-                  rows={2}
-                  value={receiveNotes}
-                  onChange={(e) => setReceiveNotes(e.target.value)}
-                  placeholder="أي ملاحظات سريعة عند الاستلام من التشطيب..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#9aa0a6] text-xs font-semibold outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
-                />
-              </div>
-
-              <div className="rounded-xl bg-indigo-50/70 dark:bg-[#28292c] border border-indigo-200 dark:border-[#3c4043] px-3 py-2 text-[11px] font-semibold text-indigo-900 dark:text-[#c4c7c5]">
-                سيتم تحويل القطعة مباشرة إلى <strong>قسم المكواة</strong> وفتح نافذة تقييم ورشة التشطيب تلقائياً.
-              </div>
-
-              <div className="pt-3 border-t border-slate-200 dark:border-[#3c4043] flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setReceivingRecord(null)}
-                  className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] transition cursor-pointer"
+                  className="w-8 h-8 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6] hover:bg-slate-200 dark:hover:bg-[#323438] flex items-center justify-center cursor-pointer transition"
                 >
-                  إلغاء
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmittingReceive}
-                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-black text-xs shadow-sm transition cursor-pointer inline-flex items-center gap-1.5"
-                >
-                  {isSubmittingReceive && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>{isSubmittingReceive ? 'جارٍ الاستلام...' : 'تأكيد الاستلام'}</span>
+                  <X className="w-4 h-4" />
                 </button>
               </div>
-            </form>
+
+              <form onSubmit={handleConfirmReceive} className="space-y-4 mt-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className="rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] p-3">
+                    <div className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">
+                      جهة التشطيب
+                    </div>
+                    <div className="text-xs font-black text-slate-900 dark:text-[#e3e3e3] truncate mt-0.5">
+                      {receivingRecord.vendor_name || INTERNAL_FINISHING_LABEL}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] p-3">
+                    <div className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6]">
+                      العدد المسلم
+                    </div>
+                    <div className="text-xs font-black text-slate-900 dark:text-[#e3e3e3] tabular-nums mt-0.5">
+                      {toLatinDigits(recPieces.toLocaleString('en-US'))} قطعة
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
+                      تاريخ الاستلام الفعلي
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={receiveDate}
+                      onChange={(e) => setReceiveDate(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] text-xs font-mono font-bold outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+                    />
+                  </div>
+                </div>
+
+                {/* جدول التصاليح والهوالك والعواجز الرقمي */}
+                <FinishingDefectsMatrixTable
+                  colors={recColors}
+                  sizes={recSizes}
+                  piecesCount={recPieces}
+                  value={receiveDefectsMatrix}
+                  onChange={setReceiveDefectsMatrix}
+                />
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
+                    ملاحظات الاستلام (اختياري)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={receiveNotes}
+                    onChange={(e) => setReceiveNotes(e.target.value)}
+                    placeholder="أي ملاحظات سريعة عند الاستلام من التشطيب..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] placeholder-slate-400 dark:placeholder-[#9aa0a6] text-xs font-semibold outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+                  />
+                </div>
+
+                <div className="rounded-xl bg-indigo-50/70 dark:bg-[#28292c] border border-indigo-200 dark:border-[#3c4043] px-3 py-2 text-[11px] font-semibold text-indigo-900 dark:text-[#c4c7c5]">
+                  سيتم حفظ جدول التصاليح والهوالك وتحويل القطعة مباشرة إلى <strong>قسم المكواة</strong> وفتح نافذة تقييم ورشة التشطيب تلقائياً.
+                </div>
+
+                <div className="pt-3 border-t border-slate-200 dark:border-[#3c4043] flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setReceivingRecord(null)}
+                    className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] transition cursor-pointer"
+                  >
+                    إلغاء
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSubmittingReceive}
+                    className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-black text-xs shadow-sm transition cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    {isSubmittingReceive && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>{isSubmittingReceive ? 'جارٍ الاستلام...' : 'تأكيد الاستلام'}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
+
+      {/* STANDALONE DEFECTS MATRIX MODAL (before or after receipt) */}
+      {defectsModalRecord && (() => {
+        const defModel = models.find((m) => m.id === defectsModalRecord.model_id);
+        const defPieces = resolveRecordPieces(defectsModalRecord, defModel);
+        const { colors: defColors, sizes: defSizes } =
+          resolveRecordColorsAndSizes(defectsModalRecord);
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+            onClick={() => !isSavingDefects && setDefectsModalRecord(null)}
+          >
+            <div
+              className="bg-white dark:bg-[#1e1f20] rounded-2xl w-[95vw] sm:w-full max-w-3xl max-h-[92vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-[#3c4043] animate-in fade-in zoom-in-95"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-[#3c4043]">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-2xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+                    <Wrench className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-black text-slate-900 dark:text-[#e3e3e3] text-base">
+                      تسجيل / تعديل التصاليح والهوالك والعواجز
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
+                      موديل {toLatinDigits(defModel?.model_code || defectsModalRecord.model_code || '—')} •{' '}
+                      {defectsModalRecord.piece_label ||
+                        getPartLabel(normalizeGarmentPart(defectsModalRecord.part_type))}{' '}
+                      • المسلم: {toLatinDigits(defPieces.toLocaleString('en-US'))} قطعة
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={isSavingDefects}
+                  onClick={() => setDefectsModalRecord(null)}
+                  className="w-8 h-8 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6] hover:bg-slate-200 dark:hover:bg-[#323438] flex items-center justify-center cursor-pointer transition"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveStandaloneDefects} className="space-y-4 mt-4">
+                <FinishingDefectsMatrixTable
+                  colors={defColors}
+                  sizes={defSizes}
+                  piecesCount={defPieces}
+                  value={defectsDraftMatrix}
+                  onChange={setDefectsDraftMatrix}
+                  readOnly={!canEdit}
+                />
+
+                <div className="pt-3 border-t border-slate-200 dark:border-[#3c4043] flex justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={isSavingDefects}
+                    onClick={() => setDefectsModalRecord(null)}
+                    className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-[#28292c] hover:bg-slate-200 dark:hover:bg-[#323438] text-slate-700 dark:text-[#e3e3e3] transition cursor-pointer"
+                  >
+                    إغلاق
+                  </button>
+                  {canEdit && (
+                    <button
+                      type="submit"
+                      disabled={isSavingDefects}
+                      className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-black text-xs shadow-sm transition cursor-pointer inline-flex items-center gap-1.5"
+                    >
+                      {isSavingDefects && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>{isSavingDefects ? 'جارٍ الحفظ...' : 'حفظ الجدول'}</span>
+                    </button>
+                  )}
+                </div>
+              </form>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* SKIP TO IRONING CONFIRMATION MODAL */}
       {skipTargetCard && (

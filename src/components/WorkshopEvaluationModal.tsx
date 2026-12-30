@@ -40,7 +40,7 @@ export const suggestTimelinessRating = (
   if (lateDays <= 4) {
     return { score: 3, hint: toLatinDigits(`تأخير ${lateDays} أيام — مقترح 3/5`) };
   }
-  if (lateDays <= 7) {
+  if (lateDays <= 6) {
     return { score: 2, hint: toLatinDigits(`تأخير ${lateDays} أيام — مقترح 2/5`) };
   }
   return { score: 1, hint: toLatinDigits(`تأخير ${lateDays} يوماً — مقترح 1/5`) };
@@ -62,7 +62,7 @@ export const buildInitialCriteriaScores = (
       scores[key] = fromExisting;
     } else if (existing) {
       if (key === 'delivery_timeliness') scores[key] = existing.delivery_timeliness || 5;
-      else if (key === 'overlock_cleanliness' || key === 'finishing_quality') {
+      else if (key === 'finishing_quality') {
         scores[key] = existing.finishing_quality || 5;
       } else {
         scores[key] = existing.work_quality || 5;
@@ -90,7 +90,15 @@ export const mapCriteriaToLegacyFields = (
     return {
       deliveryTimeliness,
       workQuality: scores.sewing_quality || 5,
-      finishingQuality: scores.overlock_cleanliness || 5
+      finishingQuality: scores.sewing_quality || 5
+    };
+  }
+  if (stage === 'finishing') {
+    const fq = scores.finishing_quality || 5;
+    return {
+      deliveryTimeliness,
+      workQuality: fq,
+      finishingQuality: fq
     };
   }
   return {
@@ -223,7 +231,7 @@ export const InlineWorkshopEvaluationBox: React.FC<{
       draft.criteriaScores?.[key] ??
       (key === 'delivery_timeliness'
         ? draft.deliveryTimeliness
-        : key === 'overlock_cleanliness' || key === 'finishing_quality'
+        : key === 'finishing_quality'
         ? draft.finishingQuality
         : draft.workQuality) ??
       5;
@@ -470,7 +478,9 @@ export const WorkshopEvaluationModal: React.FC<{
               placeholder={
                 target.stage === 'printing'
                   ? 'اكتب أي ملاحظات عن دقة الطباعة أو ثبات الألوان أو موعد التسليم...'
-                  : 'اكتب أي ملاحظات عن جودة الخياطة والأوفر أو الالتزام بالمقاسات والمواعيد...'
+                  : target.stage === 'finishing'
+                  ? 'اكتب أي ملاحظات عن جودة التشطيب النهائي أو الالتزام بموعد التسليم...'
+                  : 'اكتب أي ملاحظات عن جودة الشغل أو الالتزام بموعد التسليم...'
               }
               className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-[#3c4043] text-xs focus:ring-2 focus:ring-amber-400 focus:outline-none text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
             />

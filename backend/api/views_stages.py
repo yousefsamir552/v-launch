@@ -3161,6 +3161,84 @@ class FinishingRecordOpsViewSet(viewsets.ViewSet):
             'daily_log_reminder_enabled': bool(new_enabled),
         })
 
+    @action(detail=True, methods=['get', 'put', 'patch'], url_path='defects')
+    def defects(self, request, pk=None):
+        """
+        GET  /api/finishing-records/<id>/defects/  جلب مصفوفة التصاليح والهوالك والعواجز الحالية + الألوان والمقاسات
+        PUT/PATCH /api/finishing-records/<id>/defects/  حفظ/تحديث المصفوفة وحساب الإجماليات تلقائياً في أي وقت
+        """
+        record = resolve_by_id(FinishingRecord, pk)
+        if not record:
+            return Response({'detail': 'سجل التشطيب غير موجود'}, status=status.HTTP_404_NOT_FOUND)
+        record = (
+            FinishingRecord.objects.select_related('model')
+            .filter(pk=record.pk)
+            .first()
+        )
+        if not record:
+            return Response({'detail': 'سجل التشطيب غير موجود'}, status=status.HTTP_404_NOT_FOUND)
+
+        if request.method == 'GET':
+            matrix = build_model_piece_color_size_matrix(
+                record.model,
+                part_type=record.part_type or '',
+                routing_group_id=record.routing_group_id,
+                routing_piece_id=record.routing_piece_id,
+                batch_pieces_count=int(record.pieces_count or 0),
+            )
+            return Response({
+                'finishing_record_id': get_ext_id(record),
+                'model_id': get_ext_id(record.model),
+                'model_code': record.model.model_code,
+                'piece_label': record.piece_label or record.get_part_type_display(),
+                'pieces_count': int(record.pieces_count or 0),
+                'defects_matrix': record.defects_matrix if isinstance(record.defects_matrix, dict) else {},
+                'total_repairs': int(record.total_repairs or 0),
+                'total_scrap': int(record.total_scrap or 0),
+                'total_shortages': int(record.total_shortages or 0),
+                'color_size_matrix': matrix,
+            })
+
+        data = request.data if isinstance(request.data, dict) else {}
+        raw_matrix = (
+            data.get('defects_matrix')
+            if 'defects_matrix' in data
+            else data.get('defectsMatrix', data if ('cells' in data or 'shortages' in data) else {})
+        )
+        if raw_matrix is None:
+            raw_matrix = {}
+        if not isinstance(raw_matrix, dict):
+            return Response({'detail': 'بيانات مصفوفة التصاليح والهوالك غير صالحة'}, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            locked_rec = (
+                FinishingRecord.objects.select_for_update(of=('self',))
+                .select_related('model')
+                .get(pk=record.pk)
+            )
+            locked_rec.defects_matrix = raw_matrix
+            locked_rec.save()
+
+        piece_lbl = locked_rec.piece_label or locked_rec.get_part_type_display() or locked_rec.part_type
+        log_action(
+            request,
+            section='الأسمبلي والأمبالاج',
+            action_type='update',
+            target_name=locked_rec.model.model_code,
+            details=(
+                f"تحديث جدول التصاليح والهوالك والعواجز للموديل {locked_rec.model.model_code} [{piece_lbl}] — "
+                f"تصاليح: {locked_rec.total_repairs} | هالك: {locked_rec.total_scrap} | عواجز: {locked_rec.total_shortages}"
+            ),
+            include_sudo=True,
+        )
+        return Response({
+            'finishingRecord': FinishingRecordSerializer(locked_rec, context={'request': request}).data,
+            'defects_matrix': locked_rec.defects_matrix or {},
+            'total_repairs': int(locked_rec.total_repairs or 0),
+            'total_scrap': int(locked_rec.total_scrap or 0),
+            'total_shortages': int(locked_rec.total_shortages or 0),
+        })
+
 
 class AssemblyRecordOpsViewSet(viewsets.ViewSet):
     """
@@ -3517,6 +3595,107 @@ class AssemblyRecordOpsViewSet(viewsets.ViewSet):
         return Response({
             'id': get_ext_id(locked_rec),
             'daily_log_reminder_enabled': bool(new_enabled),
+        })
+
+    @action(detail=True, methods=['get', 'put', 'patch'], url_path='packaging-variance')
+    def packaging_variance(self, request, pk=None):
+        """
+        GET  /api/assembly-stages/<id>/packaging-variance/
+             يرجع الحسابات المتوقعة (expected_breakdown) لكل (لون × مقاس) مع القيم الفعلية المحفوظة.
+        PUT / PATCH /api/assembly-stages/<id>/packaging-variance/
+             يحفظ/يحدّث مصفوفة فروق وبواقي التعبئة والتغليف ويعيد حساب الإجماليات تلقائياً.
+        """
+        record = resolve_by_id(AssemblyStageRecord, pk)
+        if not record:
+            return Response({'detail': 'سجل المرحلة غير موجود'}, status=status.HTTP_404_NOT_FOUND)
+        record = (
+            AssemblyStageRecord.objects.select_related('model')
+            .filter(pk=record.pk)
+            .first()
+        )
+        if not record:
+            return Response({'detail': 'سجل المرحلة غير موجود'}, status=status.HTTP_404_NOT_FOUND)
+        if record.stage != 'packaging':
+            return Response(
+                {'detail': 'مصفوفة فروق وبواقي التعبئة متاحة لسجلات مرحلة التعبئة والتغليف فقط'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if request.method == 'GET':
+            expected_breakdown = compute_packaging_expected_breakdown(record.model)
+            return Response({
+                'assembly_record_id': get_ext_id(record),
+                'model_id': get_ext_id(record.model),
+                'model_code': record.model.model_code,
+                'stage': record.stage,
+                'pieces_count': int(record.pieces_count or 0) or int(expected_breakdown.get('total_expected_sets') or 0),
+                'expected_breakdown': expected_breakdown,
+                'packaging_variance_matrix': (
+                    record.packaging_variance_matrix
+                    if isinstance(record.packaging_variance_matrix, dict)
+                    else {}
+                ),
+                'total_packed_sets': int(record.total_packed_sets or 0),
+                'total_actual_leftover': int(record.total_actual_leftover or 0),
+                'total_variance_diff': int(record.total_variance_diff or 0),
+            })
+
+        data = request.data if isinstance(request.data, dict) else {}
+        raw_matrix = (
+            data.get('packaging_variance_matrix')
+            if 'packaging_variance_matrix' in data
+            else data.get(
+                'packagingVarianceMatrix',
+                data if ('cells' in data) else {},
+            )
+        )
+        if raw_matrix is None:
+            raw_matrix = {}
+        if not isinstance(raw_matrix, dict):
+            return Response(
+                {'detail': 'بيانات مصفوفة فروق وبواقي التعبئة والتغليف غير صالحة'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        with transaction.atomic():
+            locked_rec = (
+                AssemblyStageRecord.objects.select_for_update(of=('self',))
+                .select_related('model')
+                .get(pk=record.pk)
+            )
+            expected_breakdown = compute_packaging_expected_breakdown(locked_rec.model)
+            exp_map = {
+                (color.lower(), size.lower()): int(cell.get('expected_sets') or 0)
+                for color, size_map in (expected_breakdown.get('cells') or {}).items()
+                for size, cell in (size_map or {}).items()
+            }
+            locked_rec._expected_sets_map_override = exp_map
+            locked_rec.packaging_variance_matrix = raw_matrix
+            locked_rec.save()
+            if hasattr(locked_rec, '_expected_sets_map_override'):
+                delattr(locked_rec, '_expected_sets_map_override')
+
+        diff_val = int(locked_rec.total_variance_diff or 0)
+        diff_str = f'+{diff_val}' if diff_val > 0 else str(diff_val)
+        log_action(
+            request,
+            section='الأسمبلي والأمبالاج',
+            action_type='update',
+            target_name=locked_rec.model.model_code,
+            details=(
+                f"تحديث فروق وبواقي التعبئة والتغليف للموديل {locked_rec.model.model_code} — "
+                f"المعبّأ فعلياً: {locked_rec.total_packed_sets} | البواقي الفعلية: {locked_rec.total_actual_leftover} | "
+                f"صافي الفرق: {diff_str}"
+            ),
+            include_sudo=True,
+        )
+        return Response({
+            'assemblyStageRecord': AssemblyStageRecordSerializer(locked_rec, context={'request': request}).data,
+            'expected_breakdown': expected_breakdown,
+            'packaging_variance_matrix': locked_rec.packaging_variance_matrix or {},
+            'total_packed_sets': int(locked_rec.total_packed_sets or 0),
+            'total_actual_leftover': int(locked_rec.total_actual_leftover or 0),
+            'total_variance_diff': int(locked_rec.total_variance_diff or 0),
         })
 
 

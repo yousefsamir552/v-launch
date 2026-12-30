@@ -3,8 +3,8 @@
  *  - خلفية بيضاء صريحة (#ffffff) وحبر وحدود سوداء صريحة (#000000) معزولة تماماً عن الوضع الداكن.
  *  - أرقام إنجليزية لاتينية (0123456789) و QR Code محلي SVG بدون أي اتصال خارجي.
  *  - شريط علوي مضغوط: صورة مصغرة للموديل (64×64) + QR Code + كود الموديل + القطعة + النوع + المقاسات + العدد المسلم للتشطيب.
- *  - جدول فارغ كامل الصفحة بـ 22 صفاً مرقّماً (1..22) بارتفاع مريح للكتابة اليدوية (بدون عمود كمية بتصميم المصنع).
- *  - تذييل سفلي أسفل الجدول: التاريخ + «توقيع المشرف» و «توقيع مدير الإنتاج».
+ *  - جدول فارغ كامل الصفحة بـ 12 صفاً بارتفاع مضاعف مريح للكتابة اليدوية (يبدأ بعمود «التاريخ» للكتابة اليدوية).
+ *  - تذييل سفلي أسفل الجدول: «توقيع المشرف» و «توقيع مدير الإنتاج» فقط.
  */
 
 import { toLatinDigits } from './latinDigits';
@@ -69,7 +69,7 @@ export const printFinishingProductionLogSheet = (
     : [];
   const sizesText = sizesList.length > 0 ? sizesList.join(' - ') : '—';
   const workshopText = toLatinDigits(String(options.finishingWorkshopName || '').trim());
-  const rowsCount = Math.max(12, Math.min(26, Number(options.rowsCount) || 22));
+  const rowsCount = Math.max(8, Math.min(20, Number(options.rowsCount) || 12));
 
   logClientPrintAction(
     'الأسمبلي والأمبالاج',
@@ -91,10 +91,9 @@ export const printFinishingProductionLogSheet = (
     ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(modelCode)}" onerror="this.style.display='none'" />`
     : '<span class="fpl-no-thumb">بدون صورة</span>';
 
-  const rowsHtml = Array.from({ length: rowsCount }, (_, idx) => {
-    const num = idx + 1;
+  const rowsHtml = Array.from({ length: rowsCount }, () => {
     return `<tr>
-      <td class="fpl-c-num num">${num}</td>
+      <td class="fpl-c-date"></td>
       <td class="fpl-c-worker"></td>
       <td class="fpl-c-color"></td>
       <td class="fpl-c-size"></td>
@@ -139,17 +138,17 @@ export const printFinishingProductionLogSheet = (
 
     <table class="fpl-table">
       <colgroup>
-        <col style="width:5%;" />
-        <col style="width:24%;" />
+        <col style="width:11%;" />
+        <col style="width:23%;" />
         <col style="width:13%;" />
-        <col style="width:9%;" />
-        <col style="width:9%;" />
-        <col style="width:18%;" />
+        <col style="width:8%;" />
+        <col style="width:8%;" />
+        <col style="width:15%;" />
         <col style="width:22%;" />
       </colgroup>
       <thead>
         <tr>
-          <th>م</th>
+          <th>التاريخ</th>
           <th>اسم الموظف / العامل</th>
           <th>اللون</th>
           <th>المقاس</th>
@@ -164,10 +163,6 @@ export const printFinishingProductionLogSheet = (
     </table>
 
     <div class="fpl-footer">
-      <div class="fpl-date-line">
-        <span class="fpl-foot-k">التاريخ:</span>
-        <span class="fpl-date-blank num" dir="ltr">____ / ____ / 202__</span>
-      </div>
       <div class="fpl-sigs">
         <div class="fpl-sig-box">
           <div class="fpl-sig-title">توقيع المشرف</div>
@@ -349,35 +344,20 @@ export const printFinishingProductionLogSheet = (
         border-bottom: 2px solid #000000 !important;
       }
       table.fpl-table td {
-        height: 33px;
+        height: 64px;
         font-size: 10.5px;
       }
-      table.fpl-table td.fpl-c-num {
-        font-weight: 900;
-        font-size: 10.5px;
+      table.fpl-table td.fpl-c-date {
+        font-weight: 700;
+        font-size: 10px;
       }
 
       .fpl-footer {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: 6px;
         break-inside: avoid;
         page-break-inside: avoid;
-      }
-      .fpl-date-line {
-        display: flex;
-        align-items: center;
-        justify-content: flex-start;
-        gap: 8px;
-        font-size: 11px;
-        font-weight: 900;
-        color: #000000;
-      }
-      .fpl-date-blank {
-        font-size: 11.5px;
-        font-weight: 800;
-        letter-spacing: 0.5px;
-        color: #000000;
       }
       .fpl-sigs {
         display: grid;
@@ -405,7 +385,6 @@ export const printFinishingProductionLogSheet = (
         margin-top: 26px;
       }
     `,
-    popupBlockedMessage:
-      'يرجى السماح بالنوافذ المنبثقة (Pop-ups) لطباعة استمارة تسجيل إنتاج عمال التشطيب.'
+    popupBlockedMessage: `يرجى السماح بالنوافذ المنبثقة (Pop-ups) لطباعة ${stageTitles.title}.`
   });
 };

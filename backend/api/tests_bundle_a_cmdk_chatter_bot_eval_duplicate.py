@@ -460,7 +460,8 @@ class BundleABackendTests(TestCase):
         self.assertNotIn('finishing_quality', p_res.data['criteria_scores'])
         self.assertEqual(p_res.data['overall_score'], 4.0)  # (5+4+5+2)/4 = 4.0
 
-        # Sewing evaluation: 4 sewing criteria
+        # Sewing evaluation: cleaned criteria (no overlock_cleanliness / size_compliance)
+        # Passing legacy extra keys in payload must still succeed without error.
         s_res = qc_client.post(
             '/api/workshop-evaluations/',
             {
@@ -482,9 +483,11 @@ class BundleABackendTests(TestCase):
         self.assertEqual(s_res.status_code, status.HTTP_201_CREATED, s_res.data)
         self.assertEqual(
             set(s_res.data['criteria_scores'].keys()),
-            {'sewing_quality', 'overlock_cleanliness', 'size_compliance', 'delivery_timeliness'},
+            {'sewing_quality', 'delivery_timeliness'},
         )
-        self.assertEqual(s_res.data['overall_score'], 4.75)  # (5+4+5+5)/4 = 4.75
+        self.assertNotIn('overlock_cleanliness', s_res.data['criteria_scores'])
+        self.assertNotIn('size_compliance', s_res.data['criteria_scores'])
+        self.assertEqual(s_res.data['overall_score'], 5.0)  # (5+5)/2 = 5.0
 
         # Report verification: criteria_averages + delay_percent + shortage_defect_percent
         report = get_workshop_evaluations_report(category='all')
@@ -492,6 +495,9 @@ class BundleABackendTests(TestCase):
         self.assertIn('sewing', report['criteria_definitions'])
         printing_keys = [c['key'] for c in report['criteria_definitions']['printing']]
         self.assertNotIn('finishing_quality', printing_keys)
+        sewing_keys = [c['key'] for c in report['criteria_definitions']['sewing']]
+        self.assertNotIn('overlock_cleanliness', sewing_keys)
+        self.assertNotIn('size_compliance', sewing_keys)
 
         by_name = {w['workshop_name']: w for w in report['workshops']}
         p_row = by_name['مطبعة الألوان']
@@ -505,8 +511,8 @@ class BundleABackendTests(TestCase):
         self.assertEqual(p_row['shortage_defect_percent'], 10.0)  # (5+5)/100 = 10%
 
         s_row = by_name['ورشة النصر للمكن']
-        self.assertEqual(s_row['criteria_averages']['overlock_cleanliness'], 4.0)
-        self.assertEqual(s_row['criteria_averages']['size_compliance'], 5.0)
+        self.assertEqual(s_row['criteria_averages']['sewing_quality'], 5.0)
+        self.assertEqual(s_row['criteria_averages']['delivery_timeliness'], 5.0)
         self.assertEqual(s_row['delay_percent'], 0.0)
 
     # -----------------------------------------------------------------------

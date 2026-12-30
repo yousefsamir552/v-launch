@@ -1088,6 +1088,20 @@ export const api = {
         body: JSON.stringify(enabled === undefined ? {} : { enabled })
       }
     ),
+  updateFinishingDefects: (
+    recordId: string,
+    defectsMatrix: import('../types').FinishingDefectsMatrix
+  ) =>
+    request<{
+      finishingRecord: import('../types').FinishingRecord;
+      defects_matrix: import('../types').FinishingDefectsMatrix;
+      total_repairs: number;
+      total_scrap: number;
+      total_shortages: number;
+    }>(`/finishing-records/${encodeURIComponent(recordId)}/defects/`, {
+      method: 'PUT',
+      body: JSON.stringify({ defects_matrix: defectsMatrix })
+    }),
   getAssemblyWorkers: (stage?: 'ironing' | 'packing' | 'packaging') =>
     request<import('../types').FinishingWorkerOption[]>(
       `/assembly-records/workers/${stage ? `?stage=${encodeURIComponent(stage)}` : ''}`
@@ -1127,6 +1141,25 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(enabled === undefined ? {} : { enabled })
       }
+    ),
+  getPackagingVariance: (recordId: string) =>
+    request<import('../types').PackagingVarianceResponse>(
+      `/assembly-stages/${encodeURIComponent(recordId)}/packaging-variance/`
+    ),
+  updatePackagingVariance: (
+    recordId: string,
+    packagingVarianceMatrix: import('../types').PackagingVarianceMatrix
+  ) =>
+    request<import('../types').PackagingVarianceResponse>(
+      `/assembly-stages/${encodeURIComponent(recordId)}/packaging-variance/`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ packaging_variance_matrix: packagingVarianceMatrix })
+      }
+    ),
+  getModelPackagingExpected: (modelId: string) =>
+    request<import('../types').PackagingVarianceResponse>(
+      `/models/${encodeURIComponent(modelId)}/packaging-expected/`
     ),
   startIroning: (modelId: string, data: any) =>
     request<any>(`/models/${encodeURIComponent(modelId)}/start_ironing/`, {

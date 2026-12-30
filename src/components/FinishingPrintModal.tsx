@@ -1,13 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ClipboardList, Crop as CropIcon, Printer, RotateCcw, X } from 'lucide-react';
+import { ClipboardList, Crop as CropIcon, Loader2, Printer, RotateCcw, X } from 'lucide-react';
+import { api } from '../api/client';
 import { useApp } from '../context/AppContext';
 import {
   AssemblyStageRecord,
+  FinishingDefectsMatrix,
   FinishingRecord,
   GarmentPart,
   getPartLabel,
   ImageCropRegion,
-  Model
+  Model,
+  PackagingExpectedBreakdown,
+  PackagingVarianceMatrix
 } from '../types';
 import { formatLatinDate, toLatinDigits } from '../utils/latinDigits';
 import {
@@ -54,6 +58,9 @@ interface BuiltFinishingSheet {
   sewingWorkshopName: string;
   colors: string[];
   secondaryStatusItems: Array<{ label: string; statusLabel: string }>;
+  defectsMatrix: FinishingDefectsMatrix | null;
+  packagingExpected: PackagingExpectedBreakdown | null;
+  packagingVarianceMatrix: PackagingVarianceMatrix | null;
   imageUrl: string;
   crop: ImageCropRegion | null;
   siteName: string;
@@ -67,6 +74,7 @@ const MODAL_STAGE_COPY: Record<
     deptSubtitle: string;
     entityFieldLabel: string;
     prevEntityFieldLabel: string;
+    logSheetTitle: string;
     signatures: [string, string, string];
   }
 > = {
@@ -75,6 +83,7 @@ const MODAL_STAGE_COPY: Record<
     deptSubtitle: 'قسم التشطيب',
     entityFieldLabel: 'ورشة / جهة التشطيب',
     prevEntityFieldLabel: 'اسم ورشة المكن / الخياطة',
+    logSheetTitle: 'استمارة تسجيل إنتاج عمال التشطيب',
     signatures: ['مسؤول ورشة التشطيب', 'مسؤول الفرز والكنترول', 'مدير الإنتاج']
   },
   ironing: {
@@ -82,6 +91,7 @@ const MODAL_STAGE_COPY: Record<
     deptSubtitle: 'قسم المكواة',
     entityFieldLabel: 'جهة / ورشة المكواة',
     prevEntityFieldLabel: 'جهة التشطيب / المكن السابقة',
+    logSheetTitle: 'استمارة تسجيل إنتاج عمال المكواة',
     signatures: ['مسؤول قسم المكواة', 'مسؤول الفرز والكنترول', 'مدير الإنتاج']
   },
   packing: {
@@ -89,6 +99,7 @@ const MODAL_STAGE_COPY: Record<
     deptSubtitle: 'قسم التعبئة والتغليف',
     entityFieldLabel: 'جهة / ورشة التعبئة والتغليف',
     prevEntityFieldLabel: 'جهة المكواة / التشطيب السابقة',
+    logSheetTitle: 'استمارة تسجيل إنتاج عمال التعبئة والتغليف',
     signatures: ['مسؤول التعبئة والتغليف', 'مسؤول الفرز والكنترول', 'مدير الإنتاج']
   }
 };
@@ -258,12 +269,54 @@ export const FinishingPrintModal: React.FC<FinishingPrintModalProps> = ({
   const [tab, setTab] = useState<string>(initialTabKey);
   const [crops, setCrops] = useState<Record<string, ImageCropRegion>>({});
   const [cropTarget, setCropTarget] = useState<FinishingSheetUnit | null>(null);
+  const [packingExpected, setPackingExpected] = useState<PackagingExpectedBreakdown | null>(null);
+  const [packingVariance, setPackingVariance] = useState<PackagingVarianceMatrix | null>(
+    (initialAssemblyRecord || modelPackingRecord)?.packaging_variance_matrix || null
+  );
+  const [loadingPackingData, setLoadingPackingData] = useState<boolean>(false);
 
   useEffect(() => {
     setCrops({});
     setCropTarget(null);
     setTab(initialTabKey);
   }, [model.id, initialTabKey]);
+
+  // جلب بيانات المتوقع والفعلي لورقة أمر تشغيل التعبئة والتغليف تلقائياً عند فتح المعاينة
+  const activePackingRecordId = (initialAssemblyRecord || modelPackingRecord)?.id || '';
+  useEffect(() => {
+    if (stageKind !== 'packing') {
+      setPackingExpected(null);
+      setPackingVariance(null);
+      return;
+    }
+    let cancelled = false;
+    setLoadingPackingData(true);
+    const req = activePackingRecordId
+      ? api.getPackagingVariance(activePackingRecordId)
+      : api.getModelPackagingExpected(model.id);
+    req
+      .then((res) => {
+        if (cancelled) return;
+        setPackingExpected(res?.expected_breakdown || null);
+        setPackingVariance(
+          res?.packaging_variance_matrix ||
+            (initialAssemblyRecord || modelPackingRecord)?.packaging_variance_matrix ||
+            null
+        );
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setPackingVariance(
+          (initialAssemblyRecord || modelPackingRecord)?.packaging_variance_matrix || null
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingPackingData(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [stageKind, activePackingRecordId, model.id, initialAssemblyRecord, modelPackingRecord]);
 
   const subBrand = useMemo(
     () =>
@@ -362,6 +415,12 @@ export const FinishingPrintModal: React.FC<FinishingPrintModalProps> = ({
       sewingWorkshopName: prevWorkshopName,
       colors,
       secondaryStatusItems,
+      defectsMatrix: rec?.defects_matrix || null,
+      packagingExpected: stageKind === 'packing' ? packingExpected : null,
+      packagingVarianceMatrix:
+        stageKind === 'packing'
+          ? packingVariance || asmRec?.packaging_variance_matrix || null
+          : null,
       imageUrl: model.image || '',
       crop: crops[unit.key] || null,
       siteName:
@@ -404,6 +463,9 @@ export const FinishingPrintModal: React.FC<FinishingPrintModalProps> = ({
         sewingWorkshopName: sheet.sewingWorkshopName,
         colors: sheet.colors,
         secondaryStatusItems: sheet.secondaryStatusItems,
+        defectsMatrix: sheet.defectsMatrix,
+        packagingExpected: sheet.packagingExpected,
+        packagingVarianceMatrix: sheet.packagingVarianceMatrix,
         imageUrl: sheet.imageUrl,
         imageCrop: sheet.crop
       };
@@ -486,7 +548,7 @@ export const FinishingPrintModal: React.FC<FinishingPrintModalProps> = ({
                 type="button"
                 onClick={handlePrintProductionLog}
                 className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-200 dark:hover:bg-[#333538] font-bold text-xs transition flex items-center gap-1.5 cursor-pointer"
-                title="طباعة استمارة تسجيل إنتاج عمال التشطيب الفارغة (A4)"
+                title={`طباعة ${stageCopy.logSheetTitle} الفارغة (A4)`}
               >
                 <ClipboardList className="w-4 h-4" />
                 <span>استمارة العمال</span>
@@ -524,6 +586,57 @@ export const FinishingPrintModal: React.FC<FinishingPrintModalProps> = ({
                 sheet.colors.length > 0
                   ? sheet.colors.map(toLatinDigits)
                   : ['', '', '', ''];
+              const previewRowHeight =
+                previewColors.length <= 3
+                  ? 36
+                  : previewColors.length <= 5
+                    ? 30
+                    : previewColors.length <= 7
+                      ? 24
+                      : 20;
+              const rawDefCells = sheet.defectsMatrix?.cells || {};
+              const rawDefShortages = sheet.defectsMatrix?.shortages || {};
+              const readDefVal = (col: string, sz: string, kind: 'repairs' | 'scrap'): number => {
+                if (!col) return 0;
+                const byCol =
+                  rawDefCells[col] ||
+                  Object.entries(rawDefCells).find(([k]) => toLatinDigits(k).trim() === col)?.[1];
+                if (!byCol) return 0;
+                const cell =
+                  byCol[sz] ||
+                  Object.entries(byCol).find(([k]) => toLatinDigits(k).trim() === sz)?.[1];
+                const n = Number(cell?.[kind] || 0);
+                return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+              };
+              const readShortage = (sz: string): number => {
+                const match =
+                  sz in rawDefShortages
+                    ? rawDefShortages[sz]
+                    : Object.entries(rawDefShortages).find(
+                        ([k]) => toLatinDigits(k).trim() === sz
+                      )?.[1];
+                const n = Number(match || 0);
+                return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+              };
+              const sizeRepairsSum: Record<string, number> = {};
+              const sizeScrapSum: Record<string, number> = {};
+              const sizeShortageSum: Record<string, number> = {};
+              previewSizes.forEach((sz) => {
+                sizeRepairsSum[sz] = previewColors.reduce(
+                  (s, col) => s + readDefVal(col, sz, 'repairs'),
+                  0
+                );
+                sizeScrapSum[sz] = previewColors.reduce(
+                  (s, col) => s + readDefVal(col, sz, 'scrap'),
+                  0
+                );
+                sizeShortageSum[sz] = readShortage(sz);
+              });
+              const grandRepairsSum = Object.values(sizeRepairsSum).reduce((a, b) => a + b, 0);
+              const grandScrapSum = Object.values(sizeScrapSum).reduce((a, b) => a + b, 0);
+              const grandShortagesSum = Object.values(sizeShortageSum).reduce((a, b) => a + b, 0);
+              const hasPreviewDefects =
+                grandRepairsSum > 0 || grandScrapSum > 0 || grandShortagesSum > 0;
 
               return (
                 <React.Fragment key={unit.key}>
@@ -581,10 +694,10 @@ export const FinishingPrintModal: React.FC<FinishingPrintModalProps> = ({
                       </div>
                     </div>
 
-                    {/* صورة الموديل الكبيرة + أدوات القص */}
+                    {/* صورة الموديل + أدوات القص */}
                     <div className="mb-3">
                       <div
-                        className="relative w-full h-[320px] sm:h-[380px] rounded-lg p-2 flex items-center justify-center overflow-hidden"
+                        className="relative w-full h-[220px] sm:h-[250px] rounded-lg p-2 flex items-center justify-center overflow-hidden"
                         style={{
                           containerType: 'size',
                           backgroundColor: '#ffffff',
@@ -743,7 +856,468 @@ export const FinishingPrintModal: React.FC<FinishingPrintModalProps> = ({
                       )}
                     </div>
 
-                    {/* جدول التصاليح والهوالك والعواجز */}
+                    {/* جدول الفروق والبواقي (للتعبئة والتغليف) أو جدول التصاليح والهوالك (للتشطيب والمكواة) */}
+                    {stageKind === 'packing' ? (() => {
+                      const exp = sheet.packagingExpected;
+                      const varMat = sheet.packagingVarianceMatrix;
+                      const isMulti = exp ? Boolean(exp.is_multi_part) : true;
+                      const uWord = isMulti ? 'طقم' : 'قطعة';
+                      const pLabelMap: Record<string, string> = {};
+                      (exp?.parts || []).forEach((p) => {
+                        if (p?.key) pLabelMap[p.key] = toLatinDigits(p.label || p.key);
+                      });
+                      (varMat?.parts || []).forEach((p) => {
+                        if (p?.key && !pLabelMap[p.key]) pLabelMap[p.key] = toLatinDigits(p.label || p.key);
+                      });
+                      const packSizes =
+                        exp?.sizes && exp.sizes.length > 0
+                          ? exp.sizes.map(toLatinDigits)
+                          : previewSizes;
+                      const packColors =
+                        exp?.colors && exp.colors.length > 0
+                          ? exp.colors.map(toLatinDigits)
+                          : previewColors;
+                      const packWriteH =
+                        packColors.length <= 2
+                          ? 34
+                          : packColors.length <= 3
+                            ? 28
+                            : packColors.length <= 5
+                              ? 24
+                              : 20;
+
+                      const readExp = (col: string, sz: string) => {
+                        if (!col || !exp?.cells) return null;
+                        const byC =
+                          exp.cells[col] ||
+                          Object.entries(exp.cells).find(
+                            ([k]) => toLatinDigits(k).trim().toLowerCase() === col.toLowerCase()
+                          )?.[1];
+                        if (!byC) return null;
+                        return (
+                          byC[sz] ||
+                          Object.entries(byC).find(
+                            ([k]) => toLatinDigits(k).trim().toLowerCase() === sz.toLowerCase()
+                          )?.[1] ||
+                          null
+                        );
+                      };
+                      const readVar = (col: string, sz: string) => {
+                        if (!col || !varMat?.cells) return null;
+                        const byC =
+                          varMat.cells[col] ||
+                          Object.entries(varMat.cells).find(
+                            ([k]) => toLatinDigits(k).trim().toLowerCase() === col.toLowerCase()
+                          )?.[1];
+                        if (!byC) return null;
+                        return (
+                          byC[sz] ||
+                          Object.entries(byC).find(
+                            ([k]) => toLatinDigits(k).trim().toLowerCase() === sz.toLowerCase()
+                          )?.[1] ||
+                          null
+                        );
+                      };
+                      const fmtLeftStr = (
+                        leftMap?: Record<string, number>,
+                        fallbackLeft = 0
+                      ): string => {
+                        const out: string[] = [];
+                        if (leftMap) {
+                          Object.entries(leftMap).forEach(([pk, val]) => {
+                            const n = Math.max(0, Math.round(Number(val) || 0));
+                            if (n > 0) out.push(`+${fmtInt(n)} ${pLabelMap[pk] || pk}`);
+                          });
+                        }
+                        if (out.length === 0 && fallbackLeft > 0) {
+                          out.push(`+${fmtInt(fallbackLeft)} باقي`);
+                        }
+                        return out.join('، ');
+                      };
+
+                      let hasAnyExp = false;
+                      let hasAnyAct = false;
+                      const sizeExpS: Record<string, number> = {};
+                      const sizeExpL: Record<string, number> = {};
+                      const sizeActS: Record<string, number> = {};
+                      const sizeActL: Record<string, number> = {};
+                      const sizeActD: Record<string, number> = {};
+                      packSizes.forEach((sz) => {
+                        sizeExpS[sz] = 0;
+                        sizeExpL[sz] = 0;
+                        sizeActS[sz] = 0;
+                        sizeActL[sz] = 0;
+                        sizeActD[sz] = 0;
+                      });
+
+                      const rowCalcs = packColors.map((col) => {
+                        let cExpS = 0;
+                        const cExpLMap: Record<string, number> = {};
+                        let cActS = 0;
+                        const cActLMap: Record<string, number> = {};
+                        let cActLFallback = 0;
+                        let cActD = 0;
+                        let cHasAct = false;
+
+                        const cellData = packSizes.map((sz) => {
+                          const ec = readExp(col, sz);
+                          const vc = readVar(col, sz);
+                          const eSets = Math.max(0, Math.round(Number(ec?.expected_sets) || 0));
+                          const eLeftMap = ec?.expected_leftovers || {};
+                          const eLeftSum = Math.max(
+                            0,
+                            Math.round(Number(ec?.total_expected_leftover) || 0)
+                          );
+                          if (eSets > 0 || eLeftSum > 0) hasAnyExp = true;
+                          cExpS += eSets;
+                          sizeExpS[sz] += eSets;
+                          sizeExpL[sz] += eLeftSum;
+                          Object.entries(eLeftMap).forEach(([pk, v]) => {
+                            const n = Math.max(0, Math.round(Number(v) || 0));
+                            if (n > 0) cExpLMap[pk] = (cExpLMap[pk] || 0) + n;
+                          });
+
+                          const hasP = vc !== null && vc.packed_sets !== undefined && vc.packed_sets !== null;
+                          const aSets = hasP ? Math.max(0, Math.round(Number(vc?.packed_sets) || 0)) : null;
+                          const aLeftMap = vc?.leftovers || {};
+                          let aLeftSum = Object.values(aLeftMap).reduce(
+                            (acc, v) => acc + Math.max(0, Math.round(Number(v) || 0)),
+                            0
+                          );
+                          const aFallback =
+                            aLeftSum === 0 ? Math.max(0, Math.round(Number(vc?.actual_leftover) || 0)) : 0;
+                          if (aFallback > 0) {
+                            aLeftSum = aFallback;
+                            cActLFallback += aFallback;
+                          }
+                          Object.entries(aLeftMap).forEach(([pk, v]) => {
+                            const n = Math.max(0, Math.round(Number(v) || 0));
+                            if (n > 0) cActLMap[pk] = (cActLMap[pk] || 0) + n;
+                          });
+                          const diff = aSets !== null ? aSets - eSets : null;
+                          if (aSets !== null || aLeftSum > 0) {
+                            hasAnyAct = true;
+                            cHasAct = true;
+                          }
+                          if (aSets !== null) {
+                            cActS += aSets;
+                            sizeActS[sz] += aSets;
+                          }
+                          if (aLeftSum > 0) sizeActL[sz] += aLeftSum;
+                          if (diff !== null) {
+                            cActD += diff;
+                            sizeActD[sz] += diff;
+                          }
+                          return { eSets, eLeftMap, aSets, aLeftMap, aFallback, aLeftSum, diff };
+                        });
+
+                        return {
+                          col,
+                          cellData,
+                          cExpS,
+                          cExpLMap,
+                          cActS,
+                          cActLMap,
+                          cActLFallback,
+                          cActD,
+                          cHasAct
+                        };
+                      });
+
+                      const grandExpS = Object.values(sizeExpS).reduce((a, b) => a + b, 0);
+                      const grandExpL = Object.values(sizeExpL).reduce((a, b) => a + b, 0);
+                      const grandActS = Object.values(sizeActS).reduce((a, b) => a + b, 0);
+                      const grandActL = Object.values(sizeActL).reduce((a, b) => a + b, 0);
+                      const grandActD = Object.values(sizeActD).reduce((a, b) => a + b, 0);
+
+                      const fmtExpCell = (sets: number, lMap: Record<string, number>) => {
+                        const lTxt = fmtLeftStr(lMap);
+                        if (!hasAnyExp && sets === 0 && !lTxt) return '';
+                        if (sets === 0 && !lTxt) return '—';
+                        return lTxt ? `${fmtInt(sets)} ${uWord} | ${lTxt}` : `${fmtInt(sets)} ${uWord}`;
+                      };
+                      const fmtActLeftDiff = (
+                        lMap: Record<string, number>,
+                        fb: number,
+                        d: number | null
+                      ) => {
+                        const parts: string[] = [];
+                        const lTxt = fmtLeftStr(lMap, fb);
+                        if (lTxt) parts.push(lTxt);
+                        if (d !== null && d !== 0) {
+                          parts.push(`فرق ${d > 0 ? `+${fmtInt(d)}` : `-${fmtInt(Math.abs(d))}`}`);
+                        }
+                        return parts.join(' | ');
+                      };
+
+                      return (
+                        <div className="mb-3 overflow-x-auto">
+                          <div
+                            className="flex items-center justify-between px-2.5 py-1.5 text-xs font-black"
+                            style={{
+                              border: '1.5px solid #000000',
+                              borderBottom: 'none',
+                              backgroundColor: '#ffffff',
+                              color: '#000000'
+                            }}
+                          >
+                            <span className="inline-flex items-center gap-2">
+                              <span>جدول الفروق والبواقي (المتوقع مقابل الفعلي)</span>
+                              {loadingPackingData && (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin inline" />
+                              )}
+                            </span>
+                            <span className="tabular-nums">
+                              {toLatinDigits(packColors.length)} ألوان ×{' '}
+                              {toLatinDigits(packSizes.length)} مقاسات
+                            </span>
+                          </div>
+                          <table
+                            className="w-full text-[11px] text-center"
+                            style={{
+                              borderCollapse: 'collapse',
+                              backgroundColor: '#ffffff',
+                              color: '#000000'
+                            }}
+                          >
+                            <thead>
+                              <tr>
+                                <th style={{ border: '1.3px solid #000000', padding: '4px', width: '14%' }}>
+                                  اللون
+                                </th>
+                                <th style={{ border: '1.3px solid #000000', padding: '4px', width: '13%' }}>
+                                  البيان
+                                </th>
+                                {packSizes.map((sz) => (
+                                  <th
+                                    key={sz}
+                                    className="tabular-nums"
+                                    style={{ border: '1.3px solid #000000', padding: '4px' }}
+                                  >
+                                    {sz.includes('مقاس') ? sz : `مقاس ${sz}`}
+                                  </th>
+                                ))}
+                                <th style={{ border: '1.3px solid #000000', padding: '4px', width: '16%' }}>
+                                  إجمالي اللون
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {rowCalcs.map((rc, cIdx) => (
+                                <React.Fragment key={`${rc.col}-${cIdx}`}>
+                                  <tr>
+                                    <td
+                                      rowSpan={3}
+                                      className="font-black"
+                                      style={{
+                                        border: '1.3px solid #000000',
+                                        borderTop: cIdx > 0 ? '2px solid #000000' : '1.3px solid #000000',
+                                        padding: '4px'
+                                      }}
+                                    >
+                                      {rc.col || '\u00A0'}
+                                    </td>
+                                    <td
+                                      className="font-black text-[10px]"
+                                      style={{
+                                        border: '1.3px solid #000000',
+                                        borderTop: cIdx > 0 ? '2px solid #000000' : '1.3px solid #000000',
+                                        padding: '3px'
+                                      }}
+                                    >
+                                      المتوقع
+                                    </td>
+                                    {rc.cellData.map((cd, sIdx) => (
+                                      <td
+                                        key={`exp-${packSizes[sIdx]}`}
+                                        className="font-black tabular-nums text-[10px]"
+                                        style={{
+                                          border: '1.3px solid #000000',
+                                          borderTop: cIdx > 0 ? '2px solid #000000' : '1.3px solid #000000',
+                                          padding: '3px',
+                                          height: '24px'
+                                        }}
+                                      >
+                                        {rc.col ? fmtExpCell(cd.eSets, cd.eLeftMap) : ''}
+                                      </td>
+                                    ))}
+                                    <td
+                                      className="font-black tabular-nums text-[10px]"
+                                      style={{
+                                        border: '1.3px solid #000000',
+                                        borderTop: cIdx > 0 ? '2px solid #000000' : '1.3px solid #000000',
+                                        padding: '3px',
+                                        height: '24px'
+                                      }}
+                                    >
+                                      {rc.col ? fmtExpCell(rc.cExpS, rc.cExpLMap) : ''}
+                                    </td>
+                                  </tr>
+                                  <tr>
+                                    <td
+                                      className="font-bold text-[10px]"
+                                      style={{ border: '1.3px solid #000000', padding: '3px' }}
+                                    >
+                                      المعبّأ الفعلي
+                                    </td>
+                                    {rc.cellData.map((cd, sIdx) => (
+                                      <td
+                                        key={`act-${packSizes[sIdx]}`}
+                                        className="font-bold tabular-nums"
+                                        style={{
+                                          border: '1.3px solid #000000',
+                                          height: `${packWriteH}px`
+                                        }}
+                                      >
+                                        {hasAnyAct && cd.aSets !== null ? fmtInt(cd.aSets) : ''}
+                                      </td>
+                                    ))}
+                                    <td
+                                      className="font-black tabular-nums"
+                                      style={{
+                                        border: '1.3px solid #000000',
+                                        height: `${packWriteH}px`
+                                      }}
+                                    >
+                                      {rc.cHasAct ? fmtInt(rc.cActS) : ''}
+                                    </td>
+                                  </tr>
+                                  <tr>
+                                    <td
+                                      className="font-bold text-[10px]"
+                                      style={{ border: '1.3px solid #000000', padding: '3px' }}
+                                    >
+                                      البواقي / الفروق
+                                    </td>
+                                    {rc.cellData.map((cd, sIdx) => (
+                                      <td
+                                        key={`left-${packSizes[sIdx]}`}
+                                        className="font-bold tabular-nums text-[10px]"
+                                        style={{
+                                          border: '1.3px solid #000000',
+                                          height: `${packWriteH}px`
+                                        }}
+                                      >
+                                        {hasAnyAct && (cd.aLeftSum > 0 || (cd.diff !== null && cd.diff !== 0))
+                                          ? fmtActLeftDiff(cd.aLeftMap, cd.aFallback, cd.diff)
+                                          : ''}
+                                      </td>
+                                    ))}
+                                    <td
+                                      className="font-black tabular-nums text-[10px]"
+                                      style={{
+                                        border: '1.3px solid #000000',
+                                        height: `${packWriteH}px`
+                                      }}
+                                    >
+                                      {rc.cHasAct
+                                        ? fmtActLeftDiff(rc.cActLMap, rc.cActLFallback, rc.cActD)
+                                        : ''}
+                                    </td>
+                                  </tr>
+                                </React.Fragment>
+                              ))}
+                            </tbody>
+                            <tfoot>
+                              <tr>
+                                <td
+                                  colSpan={2}
+                                  className="font-black text-right px-2"
+                                  style={{ border: '1.5px solid #000000', height: '26px' }}
+                                >
+                                  إجمالي الأطقم المتوقعة
+                                </td>
+                                {packSizes.map((sz) => (
+                                  <td
+                                    key={`f-exp-${sz}`}
+                                    className="font-black tabular-nums text-[10px]"
+                                    style={{ border: '1.5px solid #000000', height: '26px' }}
+                                  >
+                                    {hasAnyExp
+                                      ? `${fmtInt(sizeExpS[sz])}${sizeExpL[sz] > 0 ? ` (+${fmtInt(sizeExpL[sz])})` : ''}`
+                                      : ''}
+                                  </td>
+                                ))}
+                                <td
+                                  className="font-black tabular-nums text-[10px]"
+                                  style={{ border: '1.5px solid #000000', height: '26px' }}
+                                >
+                                  {hasAnyExp
+                                    ? `${fmtInt(grandExpS)} ${uWord}${grandExpL > 0 ? ` | +${fmtInt(grandExpL)} باقي` : ''}`
+                                    : ''}
+                                </td>
+                              </tr>
+                              <tr>
+                                <td
+                                  colSpan={2}
+                                  className="font-black text-right px-2"
+                                  style={{ border: '1.5px solid #000000', height: '26px' }}
+                                >
+                                  إجمالي الأطقم المعبأة فعلياً
+                                </td>
+                                {packSizes.map((sz) => (
+                                  <td
+                                    key={`f-act-${sz}`}
+                                    className="font-black tabular-nums"
+                                    style={{ border: '1.5px solid #000000', height: '26px' }}
+                                  >
+                                    {hasAnyAct ? fmtInt(sizeActS[sz]) : ''}
+                                  </td>
+                                ))}
+                                <td
+                                  className="font-black tabular-nums"
+                                  style={{ border: '1.5px solid #000000', height: '26px' }}
+                                >
+                                  {hasAnyAct ? `${fmtInt(grandActS)} ${uWord}` : ''}
+                                </td>
+                              </tr>
+                              <tr>
+                                <td
+                                  colSpan={2}
+                                  className="font-black text-right px-2"
+                                  style={{ border: '1.8px solid #000000', height: '26px' }}
+                                >
+                                  إجمالي البواقي / الفروق
+                                </td>
+                                {packSizes.map((sz) => {
+                                  const parts: string[] = [];
+                                  if (sizeActL[sz] > 0) parts.push(`+${fmtInt(sizeActL[sz])}`);
+                                  if (sizeActD[sz] !== 0) {
+                                    parts.push(
+                                      `فرق ${sizeActD[sz] > 0 ? `+${fmtInt(sizeActD[sz])}` : `-${fmtInt(Math.abs(sizeActD[sz]))}`}`
+                                    );
+                                  }
+                                  return (
+                                    <td
+                                      key={`f-left-${sz}`}
+                                      className="font-black tabular-nums text-[10px]"
+                                      style={{ border: '1.8px solid #000000', height: '26px' }}
+                                    >
+                                      {hasAnyAct ? parts.join(' | ') || '0' : ''}
+                                    </td>
+                                  );
+                                })}
+                                <td
+                                  className="font-black tabular-nums text-[10px]"
+                                  style={{ border: '1.8px solid #000000', height: '26px' }}
+                                >
+                                  {hasAnyAct
+                                    ? [
+                                        grandActL > 0 ? `+${fmtInt(grandActL)} باقي` : '',
+                                        grandActD !== 0
+                                          ? `فرق ${grandActD > 0 ? `+${fmtInt(grandActD)}` : `-${fmtInt(Math.abs(grandActD))}`}`
+                                          : 'فرق 0'
+                                      ]
+                                        .filter(Boolean)
+                                        .join(' | ')
+                                    : ''}
+                                </td>
+                              </tr>
+                            </tfoot>
+                          </table>
+                        </div>
+                      );
+                    })() : (
                     <div className="mb-3 overflow-x-auto">
                       <div
                         className="flex items-center justify-between px-2.5 py-1.5 text-xs font-black"
@@ -790,74 +1364,139 @@ export const FinishingPrintModal: React.FC<FinishingPrintModalProps> = ({
                           </tr>
                         </thead>
                         <tbody>
-                          {previewColors.map((col, cIdx) => (
-                            <React.Fragment key={`${col}-${cIdx}`}>
-                              <tr>
-                                <td
-                                  rowSpan={2}
-                                  className="font-black"
-                                  style={{ border: '1.3px solid #000000', padding: '4px' }}
-                                >
-                                  {col || '\u00A0'}
-                                </td>
-                                <td
-                                  className="font-bold"
-                                  style={{ border: '1.3px solid #000000', padding: '3px' }}
-                                >
-                                  تصاليح
-                                </td>
-                                {previewSizes.map((sz) => (
+                          {previewColors.map((col, cIdx) => {
+                            const colRepairsTotal = previewSizes.reduce(
+                              (sum, sz) => sum + readDefVal(col, sz, 'repairs'),
+                              0
+                            );
+                            const colScrapTotal = previewSizes.reduce(
+                              (sum, sz) => sum + readDefVal(col, sz, 'scrap'),
+                              0
+                            );
+                            return (
+                              <React.Fragment key={`${col}-${cIdx}`}>
+                                <tr>
                                   <td
-                                    key={`rep-${sz}`}
-                                    style={{ border: '1.3px solid #000000', height: '22px' }}
-                                  />
-                                ))}
-                                <td style={{ border: '1.3px solid #000000', height: '22px' }} />
-                              </tr>
-                              <tr>
-                                <td
-                                  className="font-bold"
-                                  style={{ border: '1.3px solid #000000', padding: '3px' }}
-                                >
-                                  هالك
-                                </td>
-                                {previewSizes.map((sz) => (
+                                    rowSpan={2}
+                                    className="font-black"
+                                    style={{ border: '1.3px solid #000000', padding: '4px' }}
+                                  >
+                                    {col || '\u00A0'}
+                                  </td>
                                   <td
-                                    key={`def-${sz}`}
-                                    style={{ border: '1.3px solid #000000', height: '22px' }}
-                                  />
-                                ))}
-                                <td style={{ border: '1.3px solid #000000', height: '22px' }} />
-                              </tr>
-                            </React.Fragment>
-                          ))}
+                                    className="font-bold"
+                                    style={{ border: '1.3px solid #000000', padding: '3px' }}
+                                  >
+                                    تصاليح
+                                  </td>
+                                  {previewSizes.map((sz) => {
+                                    const v = readDefVal(col, sz, 'repairs');
+                                    return (
+                                      <td
+                                        key={`rep-${sz}`}
+                                        className="font-bold tabular-nums"
+                                        style={{
+                                          border: '1.3px solid #000000',
+                                          height: `${previewRowHeight}px`
+                                        }}
+                                      >
+                                        {hasPreviewDefects && v > 0 ? fmtInt(v) : ''}
+                                      </td>
+                                    );
+                                  })}
+                                  <td
+                                    className="font-black tabular-nums"
+                                    style={{
+                                      border: '1.3px solid #000000',
+                                      height: `${previewRowHeight}px`
+                                    }}
+                                  >
+                                    {hasPreviewDefects ? fmtInt(colRepairsTotal) : ''}
+                                  </td>
+                                </tr>
+                                <tr>
+                                  <td
+                                    className="font-bold"
+                                    style={{ border: '1.3px solid #000000', padding: '3px' }}
+                                  >
+                                    هالك
+                                  </td>
+                                  {previewSizes.map((sz) => {
+                                    const v = readDefVal(col, sz, 'scrap');
+                                    return (
+                                      <td
+                                        key={`def-${sz}`}
+                                        className="font-bold tabular-nums"
+                                        style={{
+                                          border: '1.3px solid #000000',
+                                          height: `${previewRowHeight}px`
+                                        }}
+                                      >
+                                        {hasPreviewDefects && v > 0 ? fmtInt(v) : ''}
+                                      </td>
+                                    );
+                                  })}
+                                  <td
+                                    className="font-black tabular-nums"
+                                    style={{
+                                      border: '1.3px solid #000000',
+                                      height: `${previewRowHeight}px`
+                                    }}
+                                  >
+                                    {hasPreviewDefects ? fmtInt(colScrapTotal) : ''}
+                                  </td>
+                                </tr>
+                              </React.Fragment>
+                            );
+                          })}
                         </tbody>
                         <tfoot>
                           {[
-                            'إجمالي المقاس — تصاليح',
-                            'إجمالي المقاس — هالك',
-                            'إجمالي العواجز'
-                          ].map((footLabel) => (
-                            <tr key={footLabel}>
+                            {
+                              label: 'إجمالي المقاس — تصاليح',
+                              perSize: sizeRepairsSum,
+                              grand: grandRepairsSum
+                            },
+                            {
+                              label: 'إجمالي المقاس — هالك',
+                              perSize: sizeScrapSum,
+                              grand: grandScrapSum
+                            },
+                            {
+                              label: 'إجمالي العواجز',
+                              perSize: sizeShortageSum,
+                              grand: grandShortagesSum
+                            }
+                          ].map((footRow) => (
+                            <tr key={footRow.label}>
                               <td
                                 colSpan={2}
                                 className="font-black text-right px-2"
-                                style={{ border: '1.5px solid #000000', height: '24px' }}
+                                style={{ border: '1.5px solid #000000', height: '26px' }}
                               >
-                                {footLabel}
+                                {footRow.label}
                               </td>
                               {previewSizes.map((sz) => (
                                 <td
-                                  key={`${footLabel}-${sz}`}
-                                  style={{ border: '1.5px solid #000000', height: '24px' }}
-                                />
+                                  key={`${footRow.label}-${sz}`}
+                                  className="font-black tabular-nums"
+                                  style={{ border: '1.5px solid #000000', height: '26px' }}
+                                >
+                                  {hasPreviewDefects ? fmtInt(footRow.perSize[sz] || 0) : ''}
+                                </td>
                               ))}
-                              <td style={{ border: '1.5px solid #000000', height: '24px' }} />
+                              <td
+                                className="font-black tabular-nums"
+                                style={{ border: '1.5px solid #000000', height: '26px' }}
+                              >
+                                {hasPreviewDefects ? fmtInt(footRow.grand) : ''}
+                              </td>
                             </tr>
                           ))}
                         </tfoot>
                       </table>
                     </div>
+                    )}
 
                     {/* ملاحظات + توقيعات */}
                     <div

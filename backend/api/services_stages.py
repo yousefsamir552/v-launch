@@ -1329,7 +1329,7 @@ def start_finishing_service(model, parts=None, entry_date=None, expected_exit_da
 
 
 def receive_finishing_service(record_id, actual_exit_date=None, notes=None,
-                              user_name='مسؤول التشطيب'):
+                              user_name='مسؤول التشطيب', defects_matrix=None):
     """
     Receives one garment part from finishing. When all parts of the model are
     received the model is promoted to «في المكواة».
@@ -1343,11 +1343,16 @@ def receive_finishing_service(record_id, actual_exit_date=None, notes=None,
     with transaction.atomic():
         record = FinishingRecord.objects.select_for_update(of=('self',)).select_related('model').get(pk=target.pk)
         if record.actual_exit_date is not None:
+            if defects_matrix is not None:
+                record.defects_matrix = defects_matrix
+                record.save()
             return record
         model = ModelItem.objects.select_for_update(of=('self',)).get(pk=record.model_id)
         record.actual_exit_date = actual
         if clean_notes:
             record.notes = _append_receive_note(record.notes, clean_notes)
+        if defects_matrix is not None:
+            record.defects_matrix = defects_matrix
         record.save()
 
         # Move only this part to ironing; the model status follows the least advanced part.
@@ -2262,7 +2267,8 @@ def start_assembly_stage_service(model, stage, entry_date=None, expected_exit_da
 
 
 def receive_assembly_stage_service(record_id, actual_exit_date=None, notes=None,
-                                   user_name='مسؤول الأسمبلي', completed_pieces=None):
+                                   user_name='مسؤول الأسمبلي', completed_pieces=None,
+                                   packaging_variance_matrix=None):
     """
     Completes an assembly stage record and promotes the model to the next stage
     (dest → مخزن الإنتاج التام).
@@ -2288,15 +2294,29 @@ def receive_assembly_stage_service(record_id, actual_exit_date=None, notes=None,
         except (TypeError, ValueError):
             raise ValueError('العدد المنفذ فعلياً يجب أن يكون رقماً صحيحاً غير سالب')
 
+    if packaging_variance_matrix is not None and not isinstance(packaging_variance_matrix, dict):
+        raise ValueError('بيانات مصفوفة فروق وبواقي التعبئة والتغليف غير صالحة')
+
     with transaction.atomic():
         record = AssemblyStageRecord.objects.select_for_update(of=('self',)).select_related('model').get(pk=target.pk)
         if record.actual_exit_date is not None:
+            if record.stage == 'packaging' and packaging_variance_matrix is not None:
+                model = ModelItem.objects.select_for_update(of=('self',)).get(pk=record.model_id)
+                record._expected_sets_map_override = compute_packaging_expected_sets_map(model)
+                record.packaging_variance_matrix = packaging_variance_matrix
+                record.save()
+                if hasattr(record, '_expected_sets_map_override'):
+                    delattr(record, '_expected_sets_map_override')
             return record
         model = ModelItem.objects.select_for_update(of=('self',)).get(pk=record.model_id)
 
         record.actual_exit_date = actual
         if clean_notes:
             record.notes = _append_receive_note(record.notes, clean_notes)
+
+        if record.stage == 'packaging' and packaging_variance_matrix is not None:
+            record._expected_sets_map_override = compute_packaging_expected_sets_map(model)
+            record.packaging_variance_matrix = packaging_variance_matrix
 
         if record.stage == 'dest':
             if not record.expected_pieces:
@@ -2311,6 +2331,8 @@ def receive_assembly_stage_service(record_id, actual_exit_date=None, notes=None,
                     cost_dec * Decimal(int(record.completed_pieces))
                 ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         record.save()
+        if hasattr(record, '_expected_sets_map_override'):
+            delattr(record, '_expected_sets_map_override')
 
         # Advance the per-part stages: ironing → that part to packaging,
         # packaging → all parts to dest, dest → all parts completed.
@@ -2342,6 +2364,18 @@ def receive_assembly_stage_service(record_id, actual_exit_date=None, notes=None,
                 f" | المتوقع: {record.expected_pieces} — المنفذ فعلياً: {record.completed_pieces}"
                 f" — العجز: {record.shortage_pieces}"
             )
+        elif record.stage == 'packaging' and (
+            int(record.total_packed_sets or 0) > 0
+            or int(record.total_actual_leftover or 0) > 0
+            or int(record.total_variance_diff or 0) != 0
+        ):
+            diff_val = int(record.total_variance_diff or 0)
+            diff_str = f"+{diff_val}" if diff_val > 0 else str(diff_val)
+            tl_notes += (
+                f" | المعبّأ فعلياً: {int(record.total_packed_sets or 0)}"
+                f" — البواقي الفعلية: {int(record.total_actual_leftover or 0)}"
+                f" — صافي الفرق: {diff_str}"
+            )
         if next_status:
             tl_notes += f" - الحالة الجديدة: {next_status}"
         if clean_notes:
@@ -2365,6 +2399,9 @@ def receive_assembly_stage_service(record_id, actual_exit_date=None, notes=None,
                 'expected_pieces': int(record.expected_pieces or 0),
                 'completed_pieces': record.completed_pieces,
                 'shortage_pieces': int(record.shortage_pieces or 0),
+                'total_packed_sets': int(record.total_packed_sets or 0),
+                'total_actual_leftover': int(record.total_actual_leftover or 0),
+                'total_variance_diff': int(record.total_variance_diff or 0),
                 'next_status': next_status or '',
                 'worker_notes': clean_notes,
                 'operator_name': user_name,
@@ -2810,6 +2847,358 @@ def resolve_auto_quantity(matrix: dict, color_name: str, size_name: str) -> int:
         if _norm_matrix_key(sk) == norm_s:
             return max(0, int(sv or 0))
     return 0
+
+
+# ---------------------------------------------------------------------------
+# Packaging Expected Breakdown (Expected Sets & Expected Leftovers per Color × Size)
+# ---------------------------------------------------------------------------
+
+def _distribute_size_shortage_across_colors(remaining_by_color: dict, colors_order: list, shortage_qty: int) -> dict:
+    """
+    يوزّع عجز مقاس محدد (مسجل على مستوى المقاس في FinishingRecord.defects_matrix.shortages)
+    بشكل تناسبي دقيق (أكبر بواقي) على الألوان ذات الرصيد الموجب لهذا المقاس دون كسور أو تجاوز.
+    """
+    deductions = {c: 0 for c in colors_order}
+    short = max(0, int(shortage_qty or 0))
+    if short <= 0:
+        return deductions
+    positive_colors = [c for c in colors_order if int(remaining_by_color.get(c, 0) or 0) > 0]
+    total_rem = sum(int(remaining_by_color.get(c, 0) or 0) for c in positive_colors)
+    if total_rem <= 0:
+        return deductions
+    if short >= total_rem:
+        for c in positive_colors:
+            deductions[c] = int(remaining_by_color.get(c, 0) or 0)
+        return deductions
+
+    remainders = []
+    allocated = 0
+    for idx, c in enumerate(positive_colors):
+        rem_c = int(remaining_by_color.get(c, 0) or 0)
+        exact = (short * rem_c) / total_rem
+        base = min(rem_c, int(exact))
+        deductions[c] = base
+        allocated += base
+        remainders.append((exact - base, rem_c, -idx, c))
+
+    leftover = short - allocated
+    if leftover > 0:
+        remainders.sort(reverse=True)
+        for _frac, rem_c, _neg_idx, c in remainders:
+            if leftover <= 0:
+                break
+            if deductions[c] < rem_c:
+                deductions[c] += 1
+                leftover -= 1
+    return deductions
+
+
+def _resolve_model_packaging_units(model) -> list:
+    """
+    يحدد قائمة القطع/الوحدات المكوّنة للموديل عند مرحلة التعبئة والتغليف:
+    - في خط السير الديناميكي (custom): مجموعات خط السير (ModelRoutingGroup) + القطع المنفردة (ModelRoutingPiece).
+    - في النظام التقليدي (legacy): قطع الموديل (shirt / pants / jacket / single).
+    """
+    is_custom = (getattr(model, 'routing_mode', None) or 'legacy') == 'custom'
+    units = []
+    if is_custom:
+        from .models_production import ModelRoutingGroup, ModelRoutingPiece
+        groups = list(ModelRoutingGroup.objects.filter(model_item=model).order_by('sort_order', 'id'))
+        standalone = list(
+            ModelRoutingPiece.objects.filter(model_item=model, group__isnull=True).order_by('sort_order', 'id')
+        )
+        for grp in groups:
+            units.append({
+                'key': f'grp-{grp.pk}',
+                'label': _to_latin_clean(grp.name) or f'مجموعة {grp.pk}',
+                'part_type': f'grp-{grp.pk}',
+                'routing_group_id': grp.pk,
+                'routing_piece_id': None,
+            })
+        for pc in standalone:
+            units.append({
+                'key': f'pc-{pc.pk}',
+                'label': _to_latin_clean(pc.name) or f'قطعة {pc.pk}',
+                'part_type': f'pc-{pc.pk}',
+                'routing_group_id': None,
+                'routing_piece_id': pc.pk,
+            })
+
+    if not units:
+        parts = get_model_parts(model) or ['single']
+        for part in parts:
+            norm_p = normalize_part_key(part)
+            units.append({
+                'key': norm_p,
+                'label': PART_LABELS.get(norm_p, norm_p),
+                'part_type': norm_p,
+                'routing_group_id': None,
+                'routing_piece_id': None,
+            })
+    return units
+
+
+def compute_packaging_expected_breakdown(model) -> dict:
+    """
+    يحسب للموديل عند مرحلة التعبئة والتغليف صافي القطع المتاحة لكل قطعة/وحدة ولكل (لون × مقاس):
+      - يبدأ الصافي من أحدث عدّ معتمد متوفر للقطعة (after_sewing -> after_print -> before_print -> CuttingRecord)
+      - مطروحاً منه أي scrap و shortages مسجّلة في FinishingRecord.defects_matrix لنفس القطعة واللون والمقاس.
+      - للموديل متعدد القطع (طقم):
+          * expected_sets = min(صافي القطع المتاحة لتلك الخانة)
+          * expected_leftovers[part] = صافي القطعة - expected_sets
+      - للموديل قطعة واحدة:
+          * expected_sets = صافي القطعة، expected_leftovers = 0.
+    """
+    units = _resolve_model_packaging_units(model)
+    part_keys = [u['key'] for u in units]
+    is_multi_part = len(units) > 1
+    ordered_sizes = _get_ordered_model_sizes(model)
+
+    unit_gross_matrices = {}
+    colors_order = []
+    seen_colors = set()
+    sizes_order = []
+    seen_sizes = set()
+
+    def _register_color(raw_c: str):
+        cc = _to_latin_clean(raw_c)
+        if not cc:
+            return
+        lk = cc.lower()
+        if lk not in seen_colors:
+            seen_colors.add(lk)
+            colors_order.append(cc)
+
+    def _register_size(raw_s: str):
+        ss = _to_latin_clean(raw_s)
+        if not ss:
+            return
+        lk = ss.lower()
+        if lk not in seen_sizes:
+            seen_sizes.add(lk)
+            sizes_order.append(ss)
+
+    for s in ordered_sizes:
+        _register_size(s)
+
+    for u in units:
+        mat = build_model_piece_color_size_matrix(
+            model,
+            part_type=u['part_type'],
+            routing_group_id=u['routing_group_id'],
+            routing_piece_id=u['routing_piece_id'],
+            batch_pieces_count=0,
+        )
+        unit_gross_matrices[u['key']] = mat
+        for c in (mat.get('colors') or []):
+            _register_color(c)
+        for s in (mat.get('sizes') or []):
+            _register_size(s)
+
+    finishing_recs = list(FinishingRecord.objects.filter(model=model).order_by('id'))
+
+    def _match_finishing_records_for_unit(unit: dict) -> list:
+        rg_id = unit['routing_group_id']
+        rp_id = unit['routing_piece_id']
+        uk = unit['key']
+        matched = []
+        for frec in finishing_recs:
+            if rg_id is not None:
+                if frec.routing_group_id == rg_id or str(frec.part_type or '').strip() == f'grp-{rg_id}':
+                    matched.append(frec)
+            elif rp_id is not None:
+                if frec.routing_piece_id == rp_id or str(frec.part_type or '').strip() == f'pc-{rp_id}':
+                    matched.append(frec)
+            else:
+                if frec.routing_group_id or frec.routing_piece_id:
+                    continue
+                if normalize_part_key(frec.part_type or 'shirt') == uk:
+                    matched.append(frec)
+        return matched
+
+    unit_finishing_map = {}
+    for u in units:
+        matched_recs = _match_finishing_records_for_unit(u)
+        unit_finishing_map[u['key']] = matched_recs
+        for frec in matched_recs:
+            dm = frec.defects_matrix if isinstance(frec.defects_matrix, dict) else {}
+            for c in (dm.get('colors') or []):
+                _register_color(c)
+            for s in (dm.get('sizes') or []):
+                _register_size(s)
+            if isinstance(dm.get('cells'), dict):
+                for ck, smap in dm['cells'].items():
+                    _register_color(ck)
+                    if isinstance(smap, dict):
+                        for sk in smap.keys():
+                            _register_size(sk)
+            if isinstance(dm.get('shortages'), dict):
+                for sk in dm['shortages'].keys():
+                    _register_size(sk)
+
+    canon_color = {c.lower(): c for c in colors_order}
+    canon_size = {s.lower(): s for s in sizes_order}
+
+    unit_gross = {uk: {c: {s: 0 for s in sizes_order} for c in colors_order} for uk in part_keys}
+    unit_scrap = {uk: {c: {s: 0 for s in sizes_order} for c in colors_order} for uk in part_keys}
+    unit_shortage = {uk: {c: {s: 0 for s in sizes_order} for c in colors_order} for uk in part_keys}
+    unit_net = {uk: {c: {s: 0 for s in sizes_order} for c in colors_order} for uk in part_keys}
+
+    total_finishing_scrap = 0
+    total_finishing_shortages = 0
+
+    for u in units:
+        uk = u['key']
+        raw_cells = (unit_gross_matrices[uk].get('cells') or {})
+        for raw_c, s_map in raw_cells.items():
+            cc = canon_color.get(_norm_matrix_key(raw_c))
+            if not cc or not isinstance(s_map, dict):
+                continue
+            for raw_s, qty in s_map.items():
+                ss = canon_size.get(_norm_matrix_key(raw_s))
+                if not ss:
+                    continue
+                unit_gross[uk][cc][ss] += max(0, int(qty or 0))
+
+        size_level_shortages = {s: 0 for s in sizes_order}
+        for frec in unit_finishing_map[uk]:
+            dm = frec.defects_matrix if isinstance(frec.defects_matrix, dict) else {}
+            dm_cells = dm.get('cells') if isinstance(dm.get('cells'), dict) else {}
+            for raw_c, s_map in dm_cells.items():
+                cc = canon_color.get(_norm_matrix_key(raw_c))
+                if not cc or not isinstance(s_map, dict):
+                    continue
+                for raw_s, entry in s_map.items():
+                    ss = canon_size.get(_norm_matrix_key(raw_s))
+                    if not ss or not isinstance(entry, dict):
+                        continue
+                    scr = max(0, int(entry.get('scrap') or 0))
+                    if scr > 0:
+                        unit_scrap[uk][cc][ss] += scr
+                    cell_sh = max(0, int(entry.get('shortage') or entry.get('shortages') or 0))
+                    if cell_sh > 0:
+                        unit_shortage[uk][cc][ss] += cell_sh
+
+            dm_shortages = dm.get('shortages') if isinstance(dm.get('shortages'), dict) else {}
+            for raw_s, sh_val in dm_shortages.items():
+                ss = canon_size.get(_norm_matrix_key(raw_s))
+                if not ss:
+                    continue
+                sh_int = max(0, int(sh_val or 0))
+                if sh_int > 0:
+                    size_level_shortages[ss] += sh_int
+
+        for ss in sizes_order:
+            rem_after_scrap = {}
+            for cc in colors_order:
+                gross_val = unit_gross[uk][cc][ss]
+                scr_val = unit_scrap[uk][cc][ss]
+                direct_sh = unit_shortage[uk][cc][ss]
+                total_finishing_scrap += scr_val
+                rem_after_scrap[cc] = max(0, gross_val - scr_val - direct_sh)
+
+            dist_sh = _distribute_size_shortage_across_colors(
+                rem_after_scrap, colors_order, size_level_shortages[ss]
+            )
+            for cc in colors_order:
+                unit_shortage[uk][cc][ss] += dist_sh[cc]
+                total_finishing_shortages += unit_shortage[uk][cc][ss]
+                unit_net[uk][cc][ss] = max(0, rem_after_scrap[cc] - dist_sh[cc])
+
+    cells = {}
+    color_totals = {}
+    size_totals = {
+        s: {
+            'expected_sets': 0,
+            'expected_leftovers': {uk: 0 for uk in part_keys},
+            'total_expected_leftover': 0,
+        }
+        for s in sizes_order
+    }
+    expected_leftovers_by_part = {uk: 0 for uk in part_keys}
+    total_expected_sets = 0
+    total_expected_leftovers = 0
+
+    for cc in colors_order:
+        cells[cc] = {}
+        c_sets = 0
+        c_left_by_part = {uk: 0 for uk in part_keys}
+        c_left_total = 0
+
+        for ss in sizes_order:
+            part_net = {uk: unit_net[uk][cc][ss] for uk in part_keys}
+            part_gross = {uk: unit_gross[uk][cc][ss] for uk in part_keys}
+            part_deductions = {
+                uk: {
+                    'scrap': unit_scrap[uk][cc][ss],
+                    'shortages': unit_shortage[uk][cc][ss],
+                }
+                for uk in part_keys
+            }
+
+            if is_multi_part:
+                exp_sets = min(part_net.values()) if part_net else 0
+                exp_leftovers = {uk: max(0, part_net[uk] - exp_sets) for uk in part_keys}
+            else:
+                only_k = part_keys[0]
+                exp_sets = part_net[only_k]
+                exp_leftovers = {only_k: 0}
+
+            cell_left_sum = sum(exp_leftovers.values())
+            cells[cc][ss] = {
+                'expected_sets': exp_sets,
+                'expected_leftovers': exp_leftovers,
+                'total_expected_leftover': cell_left_sum,
+                'part_net': part_net,
+                'part_gross': part_gross,
+                'part_deductions': part_deductions,
+            }
+
+            c_sets += exp_sets
+            c_left_total += cell_left_sum
+            size_totals[ss]['expected_sets'] += exp_sets
+            size_totals[ss]['total_expected_leftover'] += cell_left_sum
+            total_expected_sets += exp_sets
+            total_expected_leftovers += cell_left_sum
+            for uk in part_keys:
+                lv = exp_leftovers[uk]
+                c_left_by_part[uk] += lv
+                size_totals[ss]['expected_leftovers'][uk] += lv
+                expected_leftovers_by_part[uk] += lv
+
+        color_totals[cc] = {
+            'expected_sets': c_sets,
+            'expected_leftovers': c_left_by_part,
+            'total_expected_leftover': c_left_total,
+        }
+
+    return {
+        'is_multi_part': is_multi_part,
+        'parts': [{'key': u['key'], 'label': u['label']} for u in units],
+        'colors': colors_order,
+        'sizes': sizes_order,
+        'cells': cells,
+        'color_totals': color_totals,
+        'size_totals': size_totals,
+        'expected_leftovers_by_part': expected_leftovers_by_part,
+        'total_expected_sets': total_expected_sets,
+        'total_expected_leftovers': total_expected_leftovers,
+        'total_finishing_scrap': total_finishing_scrap,
+        'total_finishing_shortages': total_finishing_shortages,
+    }
+
+
+def compute_packaging_expected_sets_map(model) -> dict:
+    """يرجع خريطة مبسطة {(norm_color, norm_size): expected_sets} لاستخدامها في حساب الفروق عند الحفظ."""
+    breakdown = compute_packaging_expected_breakdown(model)
+    out = {}
+    for color, size_map in (breakdown.get('cells') or {}).items():
+        ck = _norm_matrix_key(color)
+        for size, cell in (size_map or {}).items():
+            sk = _norm_matrix_key(size)
+            if ck and sk:
+                out[(ck, sk)] = int(cell.get('expected_sets') or 0)
+    return out
 
 
 # ---------------------------------------------------------------------------

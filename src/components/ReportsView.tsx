@@ -57,6 +57,7 @@ import type {
   WorkshopEvaluationsReportResponse
 } from '../types';
 import { WORKSHOP_EVALUATION_CRITERIA } from '../types';
+import { toLatinDigits } from '../utils/latinDigits';
 import {
   fetchWithCache,
   getCached,
@@ -586,15 +587,60 @@ export const ReportsView: React.FC<{
       list: WorkshopEvaluationReportRow[]
     ) => {
       if (!list.length) return '';
+      if (stageKey === 'sewing') {
+        const bodyRows = list
+          .map((row) => {
+            const hasRating = row.evaluations_count > 0 || Boolean(row.is_auto_rated);
+            const scrapCell =
+              row.scrap_score != null
+                ? `${toLatinDigits(row.scrap_score.toFixed(1))} / 5 (${toLatinDigits((row.scrap_rate_pct ?? 0).toFixed(2))}%)`
+                : '—';
+            const repairsCell =
+              row.repairs_score != null
+                ? `${toLatinDigits(row.repairs_score.toFixed(1))} / 5 (${toLatinDigits((row.repairs_rate_pct ?? 0).toFixed(2))}%)`
+                : '—';
+            const timeScore = row.auto_timeliness_score ?? (row.evaluations_count > 0 ? row.avg_delivery : null);
+            const timeCell =
+              timeScore != null
+                ? `${toLatinDigits(timeScore.toFixed(1))} / 5${
+                    row.on_time_percent != null
+                      ? ` (${toLatinDigits(row.on_time_percent.toFixed(1))}%)`
+                      : ''
+                  }`
+                : '—';
+            return `<tr>
+              <td>${escapeHtml(row.workshop_name)}</td>
+              <td class="num">${scrapCell}</td>
+              <td class="num">${repairsCell}</td>
+              <td class="num">${timeCell}</td>
+              <td class="num"><strong>${hasRating ? `${toLatinDigits(row.overall_avg.toFixed(2))} / 5` : 'غير مُقيّم'}</strong></td>
+              <td class="num">${fmt(row.total_dispatches)}</td>
+              <td class="num">${fmt((row.finishing_shortages_pieces ?? 0) + (row.shortage_pieces ?? 0))}</td>
+            </tr>`;
+          })
+          .join('');
+        return `<h3 style="margin:14px 0 6px;">${escapeHtml(title)}</h3>
+        <table>
+          <thead><tr>
+            <th>الورشة</th><th>نسبة الهالك (45%)</th><th>نسبة التصاليح (30%)</th>
+            <th>الالتزام بالمواعيد (25%)</th><th>التقييم العام الموزون</th>
+            <th>التشغيلات</th><th>العواجز / العجز</th>
+          </tr></thead>
+          <tbody>${bodyRows}</tbody>
+        </table>`;
+      }
       const defs =
         evalReport.criteria_definitions?.[stageKey] || WORKSHOP_EVALUATION_CRITERIA[stageKey] || [];
       const headerCols = defs.map((d) => `<th>${escapeHtml(d.label)}</th>`).join('');
       const bodyRows = list
         .map((row) => {
+          const hasRating = row.evaluations_count > 0 || Boolean(row.is_auto_rated);
           const scoreCols = defs
             .map((d) => {
               const val = row.criteria_averages?.[d.key];
-              return `<td class="num">${row.evaluations_count > 0 && val != null ? val.toFixed(2) : '—'}</td>`;
+              const isAutoTime = d.key === 'delivery_timeliness' && row.auto_timeliness_score != null;
+              const eff = isAutoTime ? row.auto_timeliness_score : val;
+              return `<td class="num">${(row.evaluations_count > 0 || isAutoTime) && eff != null && eff > 0 ? toLatinDigits(eff.toFixed(2)) : '—'}</td>`;
             })
             .join('');
           const delayPct =
@@ -607,11 +653,11 @@ export const ReportsView: React.FC<{
           return `<tr>
             <td>${escapeHtml(row.workshop_name)}</td>
             ${scoreCols}
-            <td class="num"><strong>${row.evaluations_count > 0 ? `${row.overall_avg.toFixed(2)} / 5` : 'غير مُقيّم'}</strong></td>
+            <td class="num"><strong>${hasRating ? `${toLatinDigits(row.overall_avg.toFixed(2))} / 5` : 'غير مُقيّم'}</strong></td>
             <td class="num">${fmt(row.evaluations_count)}</td>
             <td class="num">${fmt(row.total_dispatches)}</td>
-            <td class="num">${delayPct != null ? `${delayPct.toFixed(1)}%` : '—'}</td>
-            <td class="num">${lossPct != null ? `${lossPct.toFixed(1)}%` : '—'}</td>
+            <td class="num">${delayPct != null ? `${toLatinDigits(delayPct.toFixed(1))}%` : '—'}</td>
+            <td class="num">${lossPct != null ? `${toLatinDigits(lossPct.toFixed(1))}%` : '—'}</td>
           </tr>`;
         })
         .join('');
@@ -651,6 +697,10 @@ export const ReportsView: React.FC<{
       'إجمالي التشغيلات',
       'نسبة الالتزام بالمواعيد %',
       'نسبة التأخير في التسليم %',
+      'نسبة التصاليح %',
+      'نجوم التصاليح (من 5)',
+      'نسبة الهالك %',
+      'نجوم الهالك (من 5)',
       'نسبة العجز والهالك %',
       'قطع العجز',
       'قطع الهالك'
@@ -660,11 +710,14 @@ export const ReportsView: React.FC<{
         evalReport?.criteria_definitions?.[w.category] ||
         WORKSHOP_EVALUATION_CRITERIA[w.category] ||
         [];
+      const hasRating = w.evaluations_count > 0 || Boolean(w.is_auto_rated);
       const criteriaSummary =
         w.evaluations_count > 0
           ? defs
-              .map((d) => `${d.label}: ${(w.criteria_averages?.[d.key] ?? 0).toFixed(2)}`)
+              .map((d) => `${d.label}: ${toLatinDigits((w.criteria_averages?.[d.key] ?? 0).toFixed(2))}`)
               .join(' | ')
+          : w.is_auto_rated
+          ? 'تقييم تلقائي'
           : '—';
       const delayPct =
         w.delay_percent != null
@@ -678,11 +731,15 @@ export const ReportsView: React.FC<{
         w.category_label || '—',
         w.evaluations_count,
         criteriaSummary,
-        w.evaluations_count > 0 ? w.overall_avg.toFixed(2) : '—',
+        hasRating ? toLatinDigits(w.overall_avg.toFixed(2)) : '—',
         w.total_dispatches,
-        w.on_time_percent != null ? `${w.on_time_percent.toFixed(1)}%` : '—',
-        delayPct != null ? `${delayPct.toFixed(1)}%` : '—',
-        lossPct != null ? `${lossPct.toFixed(1)}%` : '—',
+        w.on_time_percent != null ? `${toLatinDigits(w.on_time_percent.toFixed(1))}%` : '—',
+        delayPct != null ? `${toLatinDigits(delayPct.toFixed(1))}%` : '—',
+        w.repairs_rate_pct != null ? `${toLatinDigits(w.repairs_rate_pct.toFixed(2))}%` : '—',
+        w.repairs_score != null ? toLatinDigits(w.repairs_score.toFixed(2)) : '—',
+        w.scrap_rate_pct != null ? `${toLatinDigits(w.scrap_rate_pct.toFixed(2))}%` : '—',
+        w.scrap_score != null ? toLatinDigits(w.scrap_score.toFixed(2)) : '—',
+        lossPct != null ? `${toLatinDigits(lossPct.toFixed(1))}%` : '—',
         w.shortage_pieces ?? 0,
         w.defect_pieces ?? 0
       ];
@@ -1585,11 +1642,12 @@ export const ReportsView: React.FC<{
                     ).map((group) => {
                       const groupRows = evalWorkshops.filter((w) => w.category === group.stage);
                       if (!groupRows.length) return null;
+                      const isSewingGroup = group.stage === 'sewing';
                       const criteriaDefs =
                         evalReport?.criteria_definitions?.[group.stage] ||
                         WORKSHOP_EVALUATION_CRITERIA[group.stage] ||
                         [];
-                      const totalCols = criteriaDefs.length + 6;
+                      const totalCols = isSewingGroup ? 8 : criteriaDefs.length + 6;
 
                       return (
                         <div
@@ -1608,7 +1666,11 @@ export const ReportsView: React.FC<{
                               </span>
                             </div>
                             <span className="text-[11px] text-slate-500 dark:text-[#9aa0a6] font-semibold">
-                              المعايير: {criteriaDefs.map((d) => d.label).join(' • ')}
+                              {isSewingGroup
+                                ? toLatinDigits(
+                                    'تقييم تلقائي موزون: الهالك (45%) • التصاليح (30%) • الالتزام بالمواعيد (25%)'
+                                  )
+                                : `المعايير: ${criteriaDefs.map((d) => d.label).join(' • ')}`}
                             </span>
                           </div>
 
@@ -1620,22 +1682,49 @@ export const ReportsView: React.FC<{
                                   <th className="py-2.5 text-right font-semibold">
                                     {group.stage === 'printing' ? 'المطبعة' : 'الورشة'}
                                   </th>
-                                  {criteriaDefs.map((def) => (
-                                    <th
-                                      key={def.key}
-                                      className="py-2.5 text-center font-semibold"
-                                    >
-                                      {def.label}
-                                    </th>
-                                  ))}
-                                  <th className="py-2.5 text-center font-semibold">المتوسط العام</th>
-                                  <th className="py-2.5 text-center font-semibold">التشغيلات</th>
-                                  <th className="py-2.5 text-center font-semibold">
-                                    نسبة التأخير %
-                                  </th>
-                                  <th className="py-2.5 text-center font-semibold">
-                                    العجز والهالك %
-                                  </th>
+                                  {isSewingGroup ? (
+                                    <>
+                                      <th className="py-2.5 text-center font-semibold">
+                                        {toLatinDigits('نسبة الهالك % (45%)')}
+                                      </th>
+                                      <th className="py-2.5 text-center font-semibold">
+                                        {toLatinDigits('نسبة التصاليح % (30%)')}
+                                      </th>
+                                      <th className="py-2.5 text-center font-semibold">
+                                        {toLatinDigits('الالتزام بالمواعيد % (25%)')}
+                                      </th>
+                                      <th className="py-2.5 text-center font-semibold">
+                                        التقييم العام
+                                      </th>
+                                      <th className="py-2.5 text-center font-semibold">
+                                        التشغيلات
+                                      </th>
+                                      <th className="py-2.5 text-center font-semibold">
+                                        العجز والعواجز
+                                      </th>
+                                    </>
+                                  ) : (
+                                    <>
+                                      {criteriaDefs.map((def) => (
+                                        <th
+                                          key={def.key}
+                                          className="py-2.5 text-center font-semibold"
+                                        >
+                                          {def.label}
+                                        </th>
+                                      ))}
+                                      <th className="py-2.5 text-center font-semibold">
+                                        المتوسط العام
+                                      </th>
+                                      <th className="py-2.5 text-center font-semibold">التشغيلات</th>
+                                      <th className="py-2.5 text-center font-semibold">
+                                        نسبة التأخير %
+                                      </th>
+                                      <th className="py-2.5 text-center font-semibold">
+                                        العجز والهالك %
+                                      </th>
+                                    </>
+                                  )}
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
@@ -1643,6 +1732,7 @@ export const ReportsView: React.FC<{
                                   const rowKey = `${group.stage}-${row.workshop_id || row.workshop_name}`;
                                   const isExpanded = expandedWorkshopKey === rowKey;
                                   const hasEval = row.evaluations_count > 0;
+                                  const hasRating = hasEval || Boolean(row.is_auto_rated);
                                   const delayPct =
                                     row.delay_percent != null
                                       ? row.delay_percent
@@ -1654,12 +1744,29 @@ export const ReportsView: React.FC<{
                                   const shortageCount = row.shortage_pieces ?? 0;
                                   const defectCount = row.defect_pieces ?? 0;
 
-                                  const renderScoreCell = (score?: number) =>
-                                    hasEval && score != null ? (
+                                  const renderStarsBlock = (
+                                    score?: number | null,
+                                    pctLabel?: string | null,
+                                    subDetail?: string | null,
+                                    pctToneClass?: string
+                                  ) =>
+                                    score != null ? (
                                       <div className="inline-flex flex-col items-center gap-0.5">
-                                        <span className="font-bold tabular-nums text-slate-800 dark:text-[#e3e3e3]">
-                                          {score.toFixed(1)}
-                                        </span>
+                                        <div className="flex items-center gap-1.5 tabular-nums">
+                                          <span className="font-black text-slate-800 dark:text-[#e3e3e3]">
+                                            {toLatinDigits(`${score.toFixed(1)}/5`)}
+                                          </span>
+                                          {pctLabel && (
+                                            <span
+                                              className={`px-1.5 py-0.5 rounded-full text-[10px] font-black font-mono ${
+                                                pctToneClass ||
+                                                'bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#c4c7c5]'
+                                              }`}
+                                            >
+                                              {pctLabel}
+                                            </span>
+                                          )}
+                                        </div>
                                         <span className="flex items-center gap-0.5">
                                           {[1, 2, 3, 4, 5].map((s) => (
                                             <Star
@@ -1672,10 +1779,30 @@ export const ReportsView: React.FC<{
                                             />
                                           ))}
                                         </span>
+                                        {subDetail && (
+                                          <span className="text-[10px] text-slate-400 tabular-nums">
+                                            {subDetail}
+                                          </span>
+                                        )}
                                       </div>
                                     ) : (
                                       <span className="text-xs text-slate-400">—</span>
                                     );
+
+                                  const renderScoreCell = (
+                                    score?: number,
+                                    forceShow = false,
+                                    pctBadge?: string | null
+                                  ) =>
+                                    (hasEval || forceShow) && score != null && score > 0
+                                      ? renderStarsBlock(score, pctBadge)
+                                      : <span className="text-xs text-slate-400">—</span>;
+
+                                  const sewingTimelinessScore =
+                                    row.auto_timeliness_score ??
+                                    (hasEval && (row.criteria_averages?.delivery_timeliness ?? 0) > 0
+                                      ? row.criteria_averages?.delivery_timeliness
+                                      : null);
 
                                   return (
                                     <React.Fragment key={rowKey}>
@@ -1700,87 +1827,219 @@ export const ReportsView: React.FC<{
                                           <p className="font-bold text-slate-900 dark:text-[#e3e3e3]">
                                             {row.workshop_name}
                                           </p>
-                                          <span className="text-[10px] text-slate-400 tabular-nums">
-                                            ({fmt(row.evaluations_count)} تقييم)
-                                          </span>
-                                        </td>
-                                        {criteriaDefs.map((def) => (
-                                          <td key={def.key} className="py-3 text-center">
-                                            {renderScoreCell(row.criteria_averages?.[def.key])}
-                                          </td>
-                                        ))}
-                                        <td className="py-3 text-center">
-                                          {hasEval ? (
-                                            <span
-                                              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-black tabular-nums ${
-                                                row.overall_avg >= 4
-                                                  ? 'border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
-                                                  : row.overall_avg >= 3
-                                                  ? 'border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300'
-                                                  : 'border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300'
-                                              }`}
-                                            >
-                                              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
-                                              {row.overall_avg.toFixed(2)} / 5
-                                            </span>
-                                          ) : (
-                                            <span className="rounded-full bg-slate-100 dark:bg-[#28292c] px-2.5 py-1 text-[11px] font-semibold text-slate-400">
-                                              لم تُقيّم بعد
-                                            </span>
-                                          )}
-                                        </td>
-                                        <td className="py-3 text-center font-semibold tabular-nums text-slate-700 dark:text-[#e3e3e3]">
-                                          {fmt(row.total_dispatches)}
-                                        </td>
-                                        <td className="py-3 text-center tabular-nums">
-                                          {delayPct != null ? (
-                                            <div className="inline-flex flex-col items-center">
-                                              <span
-                                                className={`font-black ${
-                                                  delayPct <= 10
-                                                    ? 'text-emerald-600 dark:text-emerald-400'
-                                                    : delayPct <= 30
-                                                    ? 'text-amber-600 dark:text-amber-400'
-                                                    : 'text-rose-600 dark:text-rose-400'
-                                                }`}
-                                              >
-                                                {delayPct.toFixed(1)}%
+                                          <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                                            {row.is_auto_rated && (
+                                              <span className="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/60">
+                                                تقييم تلقائي
                                               </span>
-                                              {row.timed_dispatches > 0 && (
-                                                <span className="text-[10px] text-slate-400">
-                                                  متأخر {fmt(row.delayed_count ?? 0)}/
-                                                  {fmt(row.timed_dispatches)}
+                                            )}
+                                            <span className="text-[10px] text-slate-400 tabular-nums">
+                                              ({fmt(row.evaluations_count)} تقييم)
+                                            </span>
+                                          </div>
+                                        </td>
+
+                                        {isSewingGroup ? (
+                                          <>
+                                            {/* نسبة الهالك % + نجوم */}
+                                            <td className="py-3 text-center">
+                                              {renderStarsBlock(
+                                                row.scrap_score,
+                                                row.scrap_rate_pct != null
+                                                  ? `${toLatinDigits(row.scrap_rate_pct.toFixed(2))}%`
+                                                  : null,
+                                                (row.finishing_delivered_pieces ?? 0) > 0
+                                                  ? toLatinDigits(
+                                                      `${fmt(row.scrap_pieces ?? 0)} من ${fmt(row.finishing_delivered_pieces ?? 0)}`
+                                                    )
+                                                  : null,
+                                                (row.scrap_rate_pct ?? 0) <= 0.5
+                                                  ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
+                                                  : (row.scrap_rate_pct ?? 0) <= 3
+                                                  ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300'
+                                                  : 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300'
+                                              )}
+                                            </td>
+                                            {/* نسبة التصاليح % + نجوم */}
+                                            <td className="py-3 text-center">
+                                              {renderStarsBlock(
+                                                row.repairs_score,
+                                                row.repairs_rate_pct != null
+                                                  ? `${toLatinDigits(row.repairs_rate_pct.toFixed(2))}%`
+                                                  : null,
+                                                (row.finishing_delivered_pieces ?? 0) > 0
+                                                  ? toLatinDigits(
+                                                      `${fmt(row.repairs_pieces ?? 0)} من ${fmt(row.finishing_delivered_pieces ?? 0)}`
+                                                    )
+                                                  : null,
+                                                (row.repairs_rate_pct ?? 0) <= 2
+                                                  ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
+                                                  : (row.repairs_rate_pct ?? 0) <= 10
+                                                  ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300'
+                                                  : 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300'
+                                              )}
+                                            </td>
+                                            {/* الالتزام بالمواعيد % + نجوم */}
+                                            <td className="py-3 text-center">
+                                              {renderStarsBlock(
+                                                sewingTimelinessScore,
+                                                row.on_time_percent != null
+                                                  ? `${toLatinDigits(row.on_time_percent.toFixed(1))}%`
+                                                  : null,
+                                                row.timed_dispatches > 0
+                                                  ? toLatinDigits(
+                                                      `في الموعد ${fmt(row.on_time_count)}/${fmt(row.timed_dispatches)}`
+                                                    )
+                                                  : null,
+                                                (row.on_time_percent ?? 0) >= 85
+                                                  ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
+                                                  : (row.on_time_percent ?? 0) >= 60
+                                                  ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300'
+                                                  : 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300'
+                                              )}
+                                            </td>
+                                            {/* التقييم العام الموزون */}
+                                            <td className="py-3 text-center">
+                                              {hasRating ? (
+                                                <span
+                                                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-black tabular-nums ${
+                                                    row.overall_avg >= 4
+                                                      ? 'border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
+                                                      : row.overall_avg >= 3
+                                                      ? 'border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300'
+                                                      : 'border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300'
+                                                  }`}
+                                                >
+                                                  <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
+                                                  {toLatinDigits(`${row.overall_avg.toFixed(2)} / 5`)}
+                                                </span>
+                                              ) : (
+                                                <span className="rounded-full bg-slate-100 dark:bg-[#28292c] px-2.5 py-1 text-[11px] font-semibold text-slate-400">
+                                                  بانتظار البيانات
                                                 </span>
                                               )}
-                                            </div>
-                                          ) : (
-                                            <span className="text-slate-400">—</span>
-                                          )}
-                                        </td>
-                                        <td className="py-3 text-center tabular-nums">
-                                          {lossPct != null ? (
-                                            <div className="inline-flex flex-col items-center">
-                                              <span
-                                                className={`font-black ${
-                                                  lossPct <= 3
-                                                    ? 'text-emerald-600 dark:text-emerald-400'
-                                                    : lossPct <= 8
-                                                    ? 'text-amber-600 dark:text-amber-400'
-                                                    : 'text-rose-600 dark:text-rose-400'
-                                                }`}
-                                              >
-                                                {lossPct.toFixed(1)}%
-                                              </span>
-                                              {(shortageCount > 0 || defectCount > 0) && (
-                                                <span className="text-[10px] text-slate-400">
-                                                  عجز {fmt(shortageCount)} • هالك {fmt(defectCount)}
+                                            </td>
+                                            <td className="py-3 text-center font-semibold tabular-nums text-slate-700 dark:text-[#e3e3e3]">
+                                              {fmt(row.total_dispatches)}
+                                            </td>
+                                            <td className="py-3 text-center tabular-nums text-xs">
+                                              {(row.finishing_shortages_pieces ?? 0) > 0 ||
+                                              shortageCount > 0 ? (
+                                                <div className="inline-flex flex-col items-center">
+                                                  <span className="font-black text-purple-700 dark:text-purple-300">
+                                                    {fmt(
+                                                      (row.finishing_shortages_pieces ?? 0) +
+                                                        shortageCount
+                                                    )}{' '}
+                                                    قطعة
+                                                  </span>
+                                                  <span className="text-[10px] text-slate-400">
+                                                    عواجز {fmt(row.finishing_shortages_pieces ?? 0)} •
+                                                    عجز {fmt(shortageCount)}
+                                                  </span>
+                                                </div>
+                                              ) : (
+                                                <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                                                  0
                                                 </span>
                                               )}
-                                            </div>
-                                          ) : (
-                                            <span className="text-slate-400">—</span>
-                                          )}
-                                        </td>
+                                            </td>
+                                          </>
+                                        ) : (
+                                          <>
+                                            {criteriaDefs.map((def) => {
+                                              const isAutoTime =
+                                                def.key === 'delivery_timeliness' &&
+                                                row.auto_timeliness_score != null;
+                                              const cellScore = isAutoTime
+                                                ? (row.auto_timeliness_score ?? undefined)
+                                                : row.criteria_averages?.[def.key];
+                                              const pctBadge =
+                                                def.key === 'delivery_timeliness' &&
+                                                row.on_time_percent != null
+                                                  ? `${toLatinDigits(row.on_time_percent.toFixed(1))}%`
+                                                  : null;
+                                              return (
+                                                <td key={def.key} className="py-3 text-center">
+                                                  {renderScoreCell(cellScore, isAutoTime, pctBadge)}
+                                                </td>
+                                              );
+                                            })}
+                                            <td className="py-3 text-center">
+                                              {hasRating ? (
+                                                <span
+                                                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-black tabular-nums ${
+                                                    row.overall_avg >= 4
+                                                      ? 'border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
+                                                      : row.overall_avg >= 3
+                                                      ? 'border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300'
+                                                      : 'border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300'
+                                                  }`}
+                                                >
+                                                  <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
+                                                  {toLatinDigits(`${row.overall_avg.toFixed(2)} / 5`)}
+                                                </span>
+                                              ) : (
+                                                <span className="rounded-full bg-slate-100 dark:bg-[#28292c] px-2.5 py-1 text-[11px] font-semibold text-slate-400">
+                                                  لم تُقيّم بعد
+                                                </span>
+                                              )}
+                                            </td>
+                                            <td className="py-3 text-center font-semibold tabular-nums text-slate-700 dark:text-[#e3e3e3]">
+                                              {fmt(row.total_dispatches)}
+                                            </td>
+                                            <td className="py-3 text-center tabular-nums">
+                                              {delayPct != null ? (
+                                                <div className="inline-flex flex-col items-center">
+                                                  <span
+                                                    className={`font-black ${
+                                                      delayPct <= 10
+                                                        ? 'text-emerald-600 dark:text-emerald-400'
+                                                        : delayPct <= 30
+                                                        ? 'text-amber-600 dark:text-amber-400'
+                                                        : 'text-rose-600 dark:text-rose-400'
+                                                    }`}
+                                                  >
+                                                    {toLatinDigits(`${delayPct.toFixed(1)}%`)}
+                                                  </span>
+                                                  {row.timed_dispatches > 0 && (
+                                                    <span className="text-[10px] text-slate-400">
+                                                      متأخر {fmt(row.delayed_count ?? 0)}/
+                                                      {fmt(row.timed_dispatches)}
+                                                    </span>
+                                                  )}
+                                                </div>
+                                              ) : (
+                                                <span className="text-slate-400">—</span>
+                                              )}
+                                            </td>
+                                            <td className="py-3 text-center tabular-nums">
+                                              {lossPct != null ? (
+                                                <div className="inline-flex flex-col items-center">
+                                                  <span
+                                                    className={`font-black ${
+                                                      lossPct <= 3
+                                                        ? 'text-emerald-600 dark:text-emerald-400'
+                                                        : lossPct <= 8
+                                                        ? 'text-amber-600 dark:text-amber-400'
+                                                        : 'text-rose-600 dark:text-rose-400'
+                                                    }`}
+                                                  >
+                                                    {toLatinDigits(`${lossPct.toFixed(1)}%`)}
+                                                  </span>
+                                                  {(shortageCount > 0 || defectCount > 0) && (
+                                                    <span className="text-[10px] text-slate-400">
+                                                      عجز {fmt(shortageCount)} • هالك{' '}
+                                                      {fmt(defectCount)}
+                                                    </span>
+                                                  )}
+                                                </div>
+                                              ) : (
+                                                <span className="text-slate-400">—</span>
+                                              )}
+                                            </td>
+                                          </>
+                                        )}
                                       </tr>
                                       {isExpanded && row.recent_evaluations.length > 0 && (
                                         <tr>
@@ -1812,8 +2071,7 @@ export const ReportsView: React.FC<{
                                                         ev.criteria_scores?.[def.key] ??
                                                         (def.key === 'delivery_timeliness'
                                                           ? ev.delivery_timeliness
-                                                          : def.key === 'overlock_cleanliness' ||
-                                                            def.key === 'finishing_quality'
+                                                          : def.key === 'finishing_quality'
                                                           ? ev.finishing_quality
                                                           : ev.work_quality);
                                                       return (
@@ -1821,7 +2079,7 @@ export const ReportsView: React.FC<{
                                                           key={def.key}
                                                           className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#28292c] font-bold tabular-nums"
                                                         >
-                                                          {def.label}: {sc}/5
+                                                          {def.label}: {toLatinDigits(`${sc}/5`)}
                                                         </span>
                                                       );
                                                     })}
