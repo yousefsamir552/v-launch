@@ -21,8 +21,16 @@ if (REPO_ROOT / '.env').is_file():
 # Security-critical settings — provided via environment variables in production.
 # ---------------------------------------------------------------------------
 DATABASE_URL = os.environ.get('DATABASE_URL', '').strip()
+POSTGRES_DB = os.environ.get('POSTGRES_DB', '').strip()
+POSTGRES_USER = os.environ.get('POSTGRES_USER', '').strip()
+POSTGRES_PASSWORD = os.environ.get('POSTGRES_PASSWORD', '')
+POSTGRES_HOST = os.environ.get('POSTGRES_HOST', '').strip() or 'db'
+POSTGRES_PORT = os.environ.get('POSTGRES_PORT', '').strip() or '5432'
+_HAS_POSTGRES_ENV = bool(POSTGRES_DB and POSTGRES_USER and POSTGRES_PASSWORD)
+
 IS_PRODUCTION = (
     bool(DATABASE_URL)
+    or _HAS_POSTGRES_ENV
     or bool(os.environ.get('RENDER'))
     or bool(os.environ.get('VERCEL'))
     or os.environ.get('ENVIRONMENT', '').strip().lower() in ('production', 'prod')
@@ -110,12 +118,47 @@ TEMPLATES = [
 WSGI_APPLICATION = 'core.wsgi.application'
 
 # Database Setup
-DATABASES = {
-    'default': dj_database_url.config(
-        default=DATABASE_URL or f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
-        conn_max_age=int(os.environ.get('DB_CONN_MAX_AGE', '600')),
+def build_default_database_config(env=None, base_dir=BASE_DIR):
+    """Build DATABASES['default'] cleanly without URL-parsing special chars in POSTGRES_PASSWORD."""
+    source = os.environ if env is None else env
+    db_url = str(source.get('DATABASE_URL') or '').strip()
+    conn_max_age = int((str(source.get('DB_CONN_MAX_AGE') or '').strip()) or '600')
+
+    if db_url:
+        return dj_database_url.parse(
+            db_url,
+            conn_max_age=conn_max_age,
+            conn_health_checks=True,
+        )
+
+    pg_db = str(source.get('POSTGRES_DB') or '').strip()
+    pg_user = str(source.get('POSTGRES_USER') or '').strip()
+    pg_password = source.get('POSTGRES_PASSWORD')
+    if pg_password is None:
+        pg_password = ''
+    if pg_db and pg_user and pg_password:
+        pg_host = str(source.get('POSTGRES_HOST') or '').strip() or 'db'
+        pg_port = str(source.get('POSTGRES_PORT') or '').strip() or '5432'
+        return {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': pg_db,
+            'USER': pg_user,
+            'PASSWORD': pg_password,
+            'HOST': pg_host,
+            'PORT': pg_port,
+            'CONN_MAX_AGE': conn_max_age,
+            'CONN_HEALTH_CHECKS': True,
+        }
+
+    return dj_database_url.parse(
+        f"sqlite:///{Path(base_dir) / 'db.sqlite3'}",
+        conn_max_age=conn_max_age,
         conn_health_checks=True,
     )
+
+
+DATABASES = {
+    'default': build_default_database_config(),
 }
 
 REST_FRAMEWORK = {
@@ -160,14 +203,32 @@ _debug_cors = (
     'http://localhost:3000,http://127.0.0.1:3000,'
     'http://localhost:5173,http://127.0.0.1:5173'
 )
-CORS_ALLOWED_ORIGINS = [
-    o.strip()
-    for o in os.environ.get('CORS_ALLOWED_ORIGINS', _debug_cors if DEBUG else '').split(',')
-    if o.strip()
-]
+
+
+def build_origin_settings(env=None, *, debug=False):
+    """Parse CORS_ALLOWED_ORIGINS and build CSRF_TRUSTED_ORIGINS including ports and HTTPS domains."""
+    source = os.environ if env is None else env
+    raw_cors = source.get('CORS_ALLOWED_ORIGINS')
+    if raw_cors is None:
+        raw_cors = _debug_cors if debug else ''
+    cors_origins = []
+    for item in str(raw_cors).split(','):
+        cleaned = item.strip().rstrip('/')
+        if cleaned and cleaned not in cors_origins:
+            cors_origins.append(cleaned)
+
+    csrf_origins = list(cors_origins)
+    raw_csrf = str(source.get('CSRF_TRUSTED_ORIGINS') or '')
+    for item in raw_csrf.split(','):
+        cleaned = item.strip().rstrip('/')
+        if cleaned and cleaned not in csrf_origins:
+            csrf_origins.append(cleaned)
+    return cors_origins, csrf_origins
+
+
+CORS_ALLOWED_ORIGINS, CSRF_TRUSTED_ORIGINS = build_origin_settings(debug=DEBUG)
 CORS_ALLOW_ALL_ORIGINS = False
 CORS_ALLOW_CREDENTIALS = True
-CSRF_TRUSTED_ORIGINS = list(CORS_ALLOWED_ORIGINS)
 CORS_ALLOW_HEADERS = [
     'accept',
     'accept-encoding',
@@ -209,13 +270,17 @@ SECURE_SSL_REDIRECT = os.environ.get(
     'SECURE_SSL_REDIRECT', 'False'
 ).strip().lower() in ('1', 'true', 'yes', 'on')
 _cookie_secure_env = os.environ.get('COOKIE_SECURE')
-if _cookie_secure_env is None:
+if _cookie_secure_env is None or not _cookie_secure_env.strip():
     COOKIE_SECURE = not DEBUG
 else:
     COOKIE_SECURE = _cookie_secure_env.strip().lower() in ('1', 'true', 'yes', 'on')
 SESSION_COOKIE_SECURE = COOKIE_SECURE
 CSRF_COOKIE_SECURE = COOKIE_SECURE
-SECURE_HSTS_SECONDS = 0 if DEBUG else int(os.environ.get('SECURE_HSTS_SECONDS', '31536000'))
+SECURE_HSTS_SECONDS = (
+    0
+    if DEBUG
+    else int((os.environ.get('SECURE_HSTS_SECONDS') or '').strip() or '31536000')
+)
 SECURE_HSTS_INCLUDE_SUBDOMAINS = os.environ.get(
     'SECURE_HSTS_INCLUDE_SUBDOMAINS', 'False'
 ).strip().lower() in ('1', 'true', 'yes', 'on')

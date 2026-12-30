@@ -3,7 +3,7 @@
 # Target hardware: Factory Server (Core i5-4570, 16 GB RAM, 224 GB SSD)
 # Hybrid Access:
 #   - Coolify Reverse Proxy (Traefik) -> internal port 80 (https://erp.<domain>)
-#   - Direct Offline LAN Fallback     -> host port ${JONEER_LAN_HTTP_PORT:-8085}
+#   - Direct Offline LAN Fallback     -> host port ${JONEER_LAN_HTTP_PORT:-8088}
 # =============================================================================
 
 services:
@@ -49,9 +49,15 @@ services:
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set in environment}
       ALLOWED_HOSTS: "127.0.0.1,localhost,backend,${ALLOWED_HOSTS:-erp.local}"
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+      CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-}
       SUDO_INITIAL_PASSWORD: ${SUDO_INITIAL_PASSWORD:-}
       CRON_SECRET: ${CRON_SECRET:-}
-      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-joneer}:${POSTGRES_PASSWORD:-joneer_change_me}@db:5432/${POSTGRES_DB:-joneer_erp}}
+      DATABASE_URL: ${DATABASE_URL:-}
+      POSTGRES_HOST: ${POSTGRES_HOST:-db}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_DB: ${POSTGRES_DB:-joneer_erp}
+      POSTGRES_USER: ${POSTGRES_USER:-joneer}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-joneer_change_me}
       DB_CONN_MAX_AGE: ${DB_CONN_MAX_AGE:-600}
       STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
       MEDIA_ROOT: /data/media
@@ -64,9 +70,9 @@ services:
       GUNICORN_GRACEFUL_TIMEOUT: ${GUNICORN_GRACEFUL_TIMEOUT:-30}
       GUNICORN_KEEPALIVE: ${GUNICORN_KEEPALIVE:-5}
       DRF_NUM_PROXIES: ${DRF_NUM_PROXIES:-2}
-      COOKIE_SECURE: ${COOKIE_SECURE:-True}
+      COOKIE_SECURE: ${COOKIE_SECURE:-False}
       SECURE_SSL_REDIRECT: ${SECURE_SSL_REDIRECT:-False}
-      SECURE_HSTS_SECONDS: ${SECURE_HSTS_SECONDS:-31536000}
+      SECURE_HSTS_SECONDS: ${SECURE_HSTS_SECONDS:-0}
       SECURE_HSTS_INCLUDE_SUBDOMAINS: ${SECURE_HSTS_INCLUDE_SUBDOMAINS:-False}
       SECURE_HSTS_PRELOAD: ${SECURE_HSTS_PRELOAD:-False}
       DATA_UPLOAD_MAX_MEMORY_SIZE: ${DATA_UPLOAD_MAX_MEMORY_SIZE:-10485760}
@@ -115,7 +121,7 @@ services:
     expose:
       - "80"
     ports:
-      - "${JONEER_LAN_HTTP_PORT:-8085}:80"
+      - "${JONEER_LAN_HTTP_PORT:-8088}:80"
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1/healthz >/dev/null || exit 1"]
       interval: 15s
@@ -139,7 +145,12 @@ services:
       DEBUG: ${DEBUG:-False}
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set in environment}
       ALLOWED_HOSTS: "127.0.0.1,localhost,backup,${ALLOWED_HOSTS:-erp.local}"
-      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-joneer}:${POSTGRES_PASSWORD:-joneer_change_me}@db:5432/${POSTGRES_DB:-joneer_erp}}
+      DATABASE_URL: ${DATABASE_URL:-}
+      POSTGRES_HOST: ${POSTGRES_HOST:-db}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_DB: ${POSTGRES_DB:-joneer_erp}
+      POSTGRES_USER: ${POSTGRES_USER:-joneer}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-joneer_change_me}
       STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
       MEDIA_ROOT: /data/media
       CHAT_LOCAL_MEDIA_DIR: /data/media

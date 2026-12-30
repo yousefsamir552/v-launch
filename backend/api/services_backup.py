@@ -158,7 +158,7 @@ def is_pg_restore_available() -> bool:
 
 
 def _build_pg_cli_args_and_env():
-    """Reads PostgreSQL connection settings cleanly from DATABASES['default'] or DATABASE_URL.
+    """Reads PostgreSQL connection settings cleanly from DATABASES['default'], DATABASE_URL, or POSTGRES_*/PG* env.
 
     Passwords are passed strictly via subprocess env (`PGPASSWORD`) and NEVER logged.
     Returns ``(args_list, env_dict)``.
@@ -167,6 +167,7 @@ def _build_pg_cli_args_and_env():
     env = os.environ.copy()
     args = []
 
+    engine = str(db_cfg.get('ENGINE') or '').lower()
     name = str(db_cfg.get('NAME') or '').strip()
     user = str(db_cfg.get('USER') or '').strip()
     password = str(db_cfg.get('PASSWORD') or '')
@@ -175,17 +176,21 @@ def _build_pg_cli_args_and_env():
     options = db_cfg.get('OPTIONS') or {}
     sslmode = str(options.get('sslmode') or '').strip()
 
-    if name:
+    if name and 'sqlite' not in engine:
         if host:
             args.extend(['-h', host])
+            env['PGHOST'] = host
         if port:
             args.extend(['-p', port])
+            env['PGPORT'] = port
         if user:
             args.extend(['-U', user])
+            env['PGUSER'] = user
         if password:
             env['PGPASSWORD'] = password
         if sslmode:
             env['PGSSLMODE'] = sslmode
+        env['PGDATABASE'] = name
         args.extend(['-d', name])
         return args, env
 
@@ -194,7 +199,32 @@ def _build_pg_cli_args_and_env():
         args.extend(['--dbname', db_url])
         return args, env
 
-    raise RuntimeError('تعذر العثور على إعدادات اتصال PostgreSQL في DATABASES أو DATABASE_URL.')
+    pg_db = str(os.environ.get('POSTGRES_DB') or os.environ.get('PGDATABASE') or '').strip()
+    pg_user = str(os.environ.get('POSTGRES_USER') or os.environ.get('PGUSER') or '').strip()
+    pg_password = os.environ.get('POSTGRES_PASSWORD')
+    if pg_password is None:
+        pg_password = os.environ.get('PGPASSWORD', '')
+    pg_host = str(os.environ.get('POSTGRES_HOST') or os.environ.get('PGHOST') or 'db').strip()
+    pg_port = str(os.environ.get('POSTGRES_PORT') or os.environ.get('PGPORT') or '5432').strip()
+
+    if pg_db and pg_user:
+        if pg_host:
+            args.extend(['-h', pg_host])
+            env['PGHOST'] = pg_host
+        if pg_port:
+            args.extend(['-p', pg_port])
+            env['PGPORT'] = pg_port
+        args.extend(['-U', pg_user])
+        env['PGUSER'] = pg_user
+        if pg_password:
+            env['PGPASSWORD'] = pg_password
+        env['PGDATABASE'] = pg_db
+        args.extend(['-d', pg_db])
+        return args, env
+
+    raise RuntimeError(
+        'تعذر العثور على إعدادات اتصال PostgreSQL في DATABASES أو DATABASE_URL أو متغيرات POSTGRES_*/PG*.'
+    )
 
 
 def _resolve_under_dir(base: Path, rel: str):

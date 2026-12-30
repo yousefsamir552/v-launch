@@ -2,7 +2,7 @@
 # =============================================================================
 # Joneer ERP — Backend Container Entrypoint
 # 1. Ensures persistent media & backup directory structure exists.
-# 2. Waits up to 30s for PostgreSQL readiness (when DATABASE_URL is postgres).
+# 2. Waits up to 30s for PostgreSQL readiness (via DATABASE_URL or POSTGRES_*/PG* env).
 # 3. Applies pending Django migrations and collects static assets (WhiteNoise).
 # 4. Execs Gunicorn (or any explicit override command).
 # =============================================================================
@@ -19,8 +19,8 @@ mkdir -p \
   "${BACKUP_DIR}/bundles" \
   "${BACKUP_DIR}/pre_restore_safety"
 
-# Wait for PostgreSQL readiness (up to 30s) when DATABASE_URL points to Postgres
-if [[ -n "${DATABASE_URL:-}" && "${DATABASE_URL}" == postgres* ]]; then
+# Wait for PostgreSQL readiness (up to 30s) when PostgreSQL is configured via DATABASE_URL or POSTGRES_*/PG*
+if [[ ( -n "${DATABASE_URL:-}" && "${DATABASE_URL}" == postgres* ) || ( -n "${POSTGRES_DB:-}" && -n "${POSTGRES_USER:-}" && -n "${POSTGRES_PASSWORD:-}" ) || ( -n "${PGDATABASE:-}" && -n "${PGUSER:-}" ) ]]; then
   echo "[entrypoint] Waiting for PostgreSQL readiness (max 30s)..."
   python - <<'PY'
 import os
@@ -32,9 +32,28 @@ db_url = os.environ.get("DATABASE_URL", "").strip()
 deadline = time.monotonic() + 30.0
 last_err = None
 
+if db_url.startswith("postgres"):
+    connect_kwargs = {"dsn": db_url, "connect_timeout": 3}
+else:
+    host = os.environ.get("POSTGRES_HOST", "").strip() or os.environ.get("PGHOST", "").strip() or "db"
+    port = os.environ.get("POSTGRES_PORT", "").strip() or os.environ.get("PGPORT", "").strip() or "5432"
+    dbname = os.environ.get("POSTGRES_DB", "").strip() or os.environ.get("PGDATABASE", "").strip()
+    user = os.environ.get("POSTGRES_USER", "").strip() or os.environ.get("PGUSER", "").strip()
+    password = os.environ.get("POSTGRES_PASSWORD")
+    if password is None:
+        password = os.environ.get("PGPASSWORD", "")
+    connect_kwargs = {
+        "host": host,
+        "port": port,
+        "dbname": dbname,
+        "user": user,
+        "password": password,
+        "connect_timeout": 3,
+    }
+
 while time.monotonic() < deadline:
     try:
-        conn = psycopg2.connect(db_url, connect_timeout=3)
+        conn = psycopg2.connect(**connect_kwargs)
         conn.close()
         print("[entrypoint] PostgreSQL is ready.", flush=True)
         sys.exit(0)

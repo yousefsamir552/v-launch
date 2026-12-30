@@ -5,7 +5,9 @@
 #
 # Required environment variables:
 #   NEON_DATABASE_URL      - Source Neon PostgreSQL connection string
-#   DATABASE_URL           - Target local PostgreSQL connection string
+#   Target local Postgres  - Either DATABASE_URL, OR POSTGRES_DB + POSTGRES_USER +
+#                            POSTGRES_PASSWORD (with optional POSTGRES_HOST/POSTGRES_PORT)
+#                            or standard PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE
 #   R2_ACCOUNT_ID          - Cloudflare R2 Account ID (or R2_ENDPOINT_URL)
 #   R2_ACCESS_KEY_ID       - Cloudflare R2 Access Key ID
 #   R2_SECRET_ACCESS_KEY   - Cloudflare R2 Secret Access Key
@@ -55,12 +57,37 @@ for cmd in pg_dump pg_restore psql; do
   fi
 done
 
-for var_name in NEON_DATABASE_URL DATABASE_URL R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET_NAME; do
+for var_name in NEON_DATABASE_URL R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET_NAME; do
   if [[ -z "${!var_name:-}" ]]; then
     echo "[ERROR] Required environment variable is missing: ${var_name}" >&2
     exit 1
   fi
 done
+
+TARGET_PGHOST=""
+TARGET_PGPORT=""
+TARGET_PGDATABASE=""
+TARGET_PGUSER=""
+TARGET_PGPASSWORD=""
+if [[ -z "${DATABASE_URL:-}" ]]; then
+  TARGET_PGHOST="${POSTGRES_HOST:-${PGHOST:-db}}"
+  TARGET_PGPORT="${POSTGRES_PORT:-${PGPORT:-5432}}"
+  TARGET_PGDATABASE="${POSTGRES_DB:-${PGDATABASE:-}}"
+  TARGET_PGUSER="${POSTGRES_USER:-${PGUSER:-}}"
+  TARGET_PGPASSWORD="${POSTGRES_PASSWORD:-${PGPASSWORD:-}}"
+
+  if [[ -z "${TARGET_PGDATABASE}" || -z "${TARGET_PGUSER}" ]]; then
+    echo "[ERROR] Either DATABASE_URL or local PostgreSQL variables (POSTGRES_DB/POSTGRES_USER/POSTGRES_PASSWORD or PGDATABASE/PGUSER/PGPASSWORD) must be set." >&2
+    exit 1
+  fi
+
+  # Ensure Django management commands use the exact same target Postgres credentials
+  export POSTGRES_HOST="${TARGET_PGHOST}"
+  export POSTGRES_PORT="${TARGET_PGPORT}"
+  export POSTGRES_DB="${TARGET_PGDATABASE}"
+  export POSTGRES_USER="${TARGET_PGUSER}"
+  export POSTGRES_PASSWORD="${TARGET_PGPASSWORD}"
+fi
 
 if [[ -z "${R2_ACCOUNT_ID:-}" && -z "${R2_ENDPOINT_URL:-}" ]]; then
   echo "[ERROR] Either R2_ACCOUNT_ID or R2_ENDPOINT_URL must be set." >&2
@@ -92,7 +119,18 @@ echo "      Verified dump size: $(wc -c < "${DUMP_FILE}") bytes"
 
 # Step 2: Check if local PostgreSQL DB is non-empty -> take mandatory safety backup first!
 echo "[2/5] Checking local PostgreSQL database state before restore..."
-LOCAL_TABLE_COUNT="$(psql "${DATABASE_URL}" -tAc "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public';" 2>/dev/null || echo "0")"
+if [[ -n "${DATABASE_URL:-}" ]]; then
+  LOCAL_TABLE_COUNT="$(psql "${DATABASE_URL}" -tAc "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public';" 2>/dev/null || echo "0")"
+else
+  LOCAL_TABLE_COUNT="$(
+    PGHOST="${TARGET_PGHOST}" \
+    PGPORT="${TARGET_PGPORT}" \
+    PGUSER="${TARGET_PGUSER}" \
+    PGPASSWORD="${TARGET_PGPASSWORD}" \
+    PGDATABASE="${TARGET_PGDATABASE}" \
+    psql -tAc "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public';" 2>/dev/null || echo "0"
+  )"
+fi
 LOCAL_TABLE_COUNT="${LOCAL_TABLE_COUNT// /}"
 
 if [[ "${LOCAL_TABLE_COUNT}" =~ ^[0-9]+$ ]] && (( LOCAL_TABLE_COUNT > 0 )); then
@@ -104,13 +142,28 @@ fi
 
 # Step 3: Restore Neon dump into local PostgreSQL
 echo "[3/5] Restoring Neon dump into local PostgreSQL..."
-pg_restore \
-  --clean \
-  --if-exists \
-  --no-owner \
-  --no-acl \
-  --dbname "${DATABASE_URL}" \
-  "${DUMP_FILE}"
+if [[ -n "${DATABASE_URL:-}" ]]; then
+  pg_restore \
+    --clean \
+    --if-exists \
+    --no-owner \
+    --no-acl \
+    --dbname "${DATABASE_URL}" \
+    "${DUMP_FILE}"
+else
+  PGHOST="${TARGET_PGHOST}" \
+  PGPORT="${TARGET_PGPORT}" \
+  PGUSER="${TARGET_PGUSER}" \
+  PGPASSWORD="${TARGET_PGPASSWORD}" \
+  PGDATABASE="${TARGET_PGDATABASE}" \
+  pg_restore \
+    --clean \
+    --if-exists \
+    --no-owner \
+    --no-acl \
+    --dbname "${TARGET_PGDATABASE}" \
+    "${DUMP_FILE}"
+fi
 
 # Step 4: Run Django migrations
 echo "[4/5] Applying Django migrations..."
