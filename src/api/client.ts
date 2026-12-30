@@ -623,9 +623,29 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify({ price_per_unit: price })
     }),
+  updateFabric: (
+    fabricId: string,
+    data: {
+      name?: string;
+      description?: string;
+      unit?: string;
+      supplier_id?: string;
+      intended_part?: 'all' | 'shirt' | 'pants' | 'jacket';
+    }
+  ) =>
+    request<any>(`/fabrics/${encodeURIComponent(fabricId)}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(data)
+    }),
   updateFabricColor: (
     colorId: string,
-    data: { color_code?: string; color_name?: string; hex_code?: string; price_per_unit?: number }
+    data: {
+      color_code?: string;
+      color_name?: string;
+      hex_code?: string;
+      price_per_unit?: number;
+      supplier_id?: string;
+    }
   ) =>
     request<any>(`/fabric-colors/${encodeURIComponent(colorId)}/`, {
       method: 'PATCH',

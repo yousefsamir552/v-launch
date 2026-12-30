@@ -502,6 +502,7 @@ export interface AppContextType {
     hexCode?: string;
     quantity: number;
     supplierId?: string;
+    intendedPart?: 'all' | 'shirt' | 'pants' | 'jacket';
   }) => { success: boolean; message: string; fabricId: string; promise?: Promise<boolean> };
   recordTransaction: (data: {
     colorId: string;
@@ -513,11 +514,28 @@ export interface AppContextType {
   }) => { success: boolean; message: string; promise?: Promise<boolean> };
   exportWarehouseInventoryCsv: () => void;
   updateColorPrice: (colorId: string, price: number) => void;
-  /** تعديل بيانات لون القماش الأساسية (الكود، الاسم، الدرجة، والسعر حسب الصلاحية). */
+  /** تعديل بيانات لون القماش الأساسية (الكود، الاسم، الدرجة، المورد، والسعر حسب الصلاحية). */
   updateFabricColorDetails: (
     colorId: string,
-    updates: { color_code?: string; color_name?: string; hex_code?: string; price_per_unit?: number }
+    updates: {
+      color_code?: string;
+      color_name?: string;
+      hex_code?: string;
+      price_per_unit?: number;
+      supplier_id?: string;
+    }
   ) => { success: boolean; message: string };
+  /** تعديل بيانات خامة القماش (الاستخدام الغالب للخامة، المورد الافتراضي، الاسم/الوصف). */
+  updateFabricDetails: (
+    fabricId: string,
+    updates: {
+      name?: string;
+      description?: string;
+      unit?: 'توب' | 'كيلو' | 'متر';
+      supplier_id?: string;
+      intended_part?: 'all' | 'shirt' | 'pants' | 'jacket';
+    }
+  ) => Promise<{ success: boolean; message: string }>;
 
   // Accessories Warehouse Actions
   accessoryTypes: AccessoryType[];

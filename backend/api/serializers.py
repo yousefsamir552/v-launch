@@ -385,6 +385,7 @@ class FabricSerializer(serializers.ModelSerializer):
             'description': instance.description or '',
             'unit': instance.unit or 'كيلو',
             'supplier_id': instance.supplier_id_ref or '',
+            'intended_part': getattr(instance, 'intended_part', None) or 'all',
             'image': clean_img,
             'image_thumb': thumb_url_for_image_url(clean_img),
             'is_deleted': bool(instance.is_deleted),
@@ -396,14 +397,43 @@ class FabricColorSerializer(serializers.ModelSerializer):
         model = FabricColor
         fields = '__all__'
 
+    def _get_supplier_name_map(self):
+        ctx = self.context if isinstance(self.context, dict) else {}
+        cached = ctx.get('_supplier_name_map')
+        if cached is not None:
+            return cached
+        mapping = {}
+        for row in Supplier.objects.values('id', 'client_id', 'name'):
+            name = (row.get('name') or '').strip()
+            if not name:
+                continue
+            mapping[str(row['id'])] = name
+            if row.get('client_id'):
+                mapping[str(row['client_id']).strip()] = name
+        ctx['_supplier_name_map'] = mapping
+        return mapping
+
     def to_representation(self, instance):
         price = float(instance.price_per_unit or 0)
+        own_supplier_id = (getattr(instance, 'supplier_id_ref', None) or '').strip()
+        parent_supplier_id = (
+            (getattr(instance.fabric, 'supplier_id_ref', None) or '').strip()
+            if instance.fabric_id
+            else ''
+        )
+        effective_supplier_id = own_supplier_id or parent_supplier_id
+        supplier_name = ''
+        if effective_supplier_id:
+            supplier_name = self._get_supplier_name_map().get(effective_supplier_id, '')
         return {
             'id': get_ext_id(instance),
             'fabric_id': get_ext_id(instance.fabric),
             'color_code': instance.color_code,
             'color_name': instance.color_name or '',
             'hex_code': instance.hex_code or '#64748b',
+            'supplier_id': effective_supplier_id,
+            'own_supplier_id': own_supplier_id,
+            'supplier_name': supplier_name,
             # السعر يُخفى (None) لمن لا يملك صلاحية عرض أسعار الأقمشة.
             'price_per_unit': price if viewer_can_view(self.context, 'view_fabric_prices') else None,
             'quantity': round(float(instance.quantity or 0), 3),

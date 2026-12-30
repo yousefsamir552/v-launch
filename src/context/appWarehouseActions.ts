@@ -9,6 +9,8 @@ import {
   WorkshopType,
   Fabric,
   FabricColor,
+  FabricIntendedPart,
+  FABRIC_INTENDED_PART_LABELS,
   FabricTransaction,
   DesignModel,
   ModelRequirement,
@@ -87,6 +89,7 @@ export const buildWarehouseActions = (ctx: AppInternalContext) => {
     hexCode?: string;
     quantity: number;
     supplierId?: string;
+    intendedPart?: FabricIntendedPart;
   }) => {
     let targetFabricId = data.fabricId;
     const newFabricClientId = 'fab-' + Date.now();
@@ -98,7 +101,8 @@ export const buildWarehouseActions = (ctx: AppInternalContext) => {
         name: data.newFabricName.trim(),
         description: '',
         unit: data.unit || 'كيلو',
-        supplier_id: data.supplierId
+        supplier_id: data.supplierId,
+        intended_part: data.intendedPart || 'all'
       };
       setFabrics((prev) => [...prev, newFab]);
       targetFabricId = newFab.id;
@@ -138,6 +142,7 @@ export const buildWarehouseActions = (ctx: AppInternalContext) => {
     const promise = api
       .addFabricOrColor({
         ...data,
+        intended_part: data.intendedPart || 'all',
         newFabricClientId,
         colorClientId
       })
@@ -293,12 +298,18 @@ export const buildWarehouseActions = (ctx: AppInternalContext) => {
   };
 
   /**
-   * تعديل بيانات لون القماش الأساسية (كود اللون، اسم اللون، درجة اللون، وسعر الوحدة).
+   * تعديل بيانات لون القماش الأساسية (كود اللون، اسم اللون، درجة اللون، المورد، وسعر الوحدة).
    * يتم التحديث محلياً فوراً (Optimistic) ثم يُثبّت في الباك إند، مع الرجوع للحالة السابقة عند الفشل.
    */
   const updateFabricColorDetails = (
     colorId: string,
-    updates: { color_code?: string; color_name?: string; hex_code?: string; price_per_unit?: number }
+    updates: {
+      color_code?: string;
+      color_name?: string;
+      hex_code?: string;
+      price_per_unit?: number;
+      supplier_id?: string;
+    }
   ) => {
     const current = fabricColors.find((c) => c.id === colorId);
     if (!current) return { success: false, message: 'اللون غير موجود' };
@@ -308,6 +319,7 @@ export const buildWarehouseActions = (ctx: AppInternalContext) => {
       color_name?: string;
       hex_code?: string;
       price_per_unit?: number;
+      supplier_id?: string;
     } = {};
 
     if (updates.color_code !== undefined) {
@@ -329,12 +341,34 @@ export const buildWarehouseActions = (ctx: AppInternalContext) => {
     if (updates.price_per_unit !== undefined) {
       payload.price_per_unit = Math.max(0, Number(updates.price_per_unit) || 0);
     }
+    if (updates.supplier_id !== undefined) {
+      payload.supplier_id = updates.supplier_id.trim();
+    }
 
     if (Object.keys(payload).length === 0) {
       return { success: false, message: 'لا توجد بيانات جديدة لتحديثها' };
     }
 
-    setFabricColors((prev) => prev.map((c) => (c.id === colorId ? { ...c, ...payload } : c)));
+    const parentFab = fabrics.find((f) => f.id === current.fabric_id);
+    const optimisticOwnSup =
+      payload.supplier_id !== undefined ? payload.supplier_id : current.own_supplier_id || '';
+    const optimisticEffSup = optimisticOwnSup || parentFab?.supplier_id || '';
+    const optimisticSupName =
+      suppliers.find((s) => s.id === optimisticEffSup)?.name || '';
+
+    setFabricColors((prev) =>
+      prev.map((c) =>
+        c.id === colorId
+          ? {
+              ...c,
+              ...payload,
+              own_supplier_id: optimisticOwnSup,
+              supplier_id: optimisticEffSup,
+              supplier_name: optimisticSupName
+            }
+          : c
+      )
+    );
 
     api
       .updateFabricColor(colorId, payload)
@@ -347,7 +381,10 @@ export const buildWarehouseActions = (ctx: AppInternalContext) => {
                   color_code: saved?.color_code ?? payload.color_code ?? c.color_code,
                   color_name: saved?.color_name ?? payload.color_name ?? c.color_name,
                   hex_code: saved?.hex_code ?? payload.hex_code ?? c.hex_code,
-                  price_per_unit: saved?.price_per_unit ?? payload.price_per_unit ?? c.price_per_unit
+                  price_per_unit: saved?.price_per_unit ?? payload.price_per_unit ?? c.price_per_unit,
+                  supplier_id: saved?.supplier_id ?? optimisticEffSup,
+                  own_supplier_id: saved?.own_supplier_id ?? optimisticOwnSup,
+                  supplier_name: saved?.supplier_name ?? optimisticSupName
                 }
               : c
           )
@@ -358,6 +395,9 @@ export const buildWarehouseActions = (ctx: AppInternalContext) => {
         if (payload.color_name !== undefined) changedParts.push(`الاسم: ${payload.color_name || 'بدون'}`);
         if (payload.hex_code !== undefined) changedParts.push(`الدرجة: ${payload.hex_code}`);
         if (payload.price_per_unit !== undefined) changedParts.push(`السعر: ${payload.price_per_unit}`);
+        if (payload.supplier_id !== undefined) {
+          changedParts.push(`المورد: ${saved?.supplier_name || optimisticSupName || 'افتراضي الخامة'}`);
+        }
         logAction(
           'مخزن الأقمشة',
           `تعديل بيانات اللون ${label}${changedParts.length ? ` (${changedParts.join(' • ')})` : ''}`
@@ -370,6 +410,53 @@ export const buildWarehouseActions = (ctx: AppInternalContext) => {
       });
 
     return { success: true, message: 'تم تحديث بيانات اللون بنجاح' };
+  };
+
+  const updateFabricDetails = async (
+    fabricId: string,
+    updates: {
+      name?: string;
+      description?: string;
+      unit?: 'توب' | 'كيلو' | 'متر';
+      supplier_id?: string;
+      intended_part?: FabricIntendedPart;
+    }
+  ): Promise<{ success: boolean; message: string }> => {
+    const current = fabrics.find((f) => f.id === fabricId);
+    if (!current) return { success: false, message: 'الخامة غير موجودة' };
+
+    setFabrics((prev) =>
+      prev.map((f) => (f.id === fabricId ? { ...f, ...updates } : f))
+    );
+
+    try {
+      const saved = await api.updateFabric(fabricId, updates);
+      setFabrics((prev) =>
+        prev.map((f) =>
+          f.id === fabricId
+            ? {
+                ...f,
+                name: saved?.name ?? updates.name ?? f.name,
+                description: saved?.description ?? updates.description ?? f.description,
+                unit: saved?.unit ?? updates.unit ?? f.unit,
+                supplier_id: saved?.supplier_id ?? updates.supplier_id ?? f.supplier_id,
+                intended_part: saved?.intended_part ?? updates.intended_part ?? f.intended_part
+              }
+            : f
+        )
+      );
+      const label = saved?.name || current.name;
+      const partText = updates.intended_part
+        ? ` (${FABRIC_INTENDED_PART_LABELS[updates.intended_part]})`
+        : '';
+      addFlashMessage(`تم تحديث بيانات الخامة «${label}»${partText} بنجاح`);
+      return { success: true, message: 'تم تحديث بيانات الخامة بنجاح' };
+    } catch (err: any) {
+      refreshState();
+      const msg = err?.message || 'فشل تحديث بيانات الخامة في الباك إند';
+      addFlashMessage(msg, 'danger');
+      return { success: false, message: msg };
+    }
   };
 
   // Accessories Actions
@@ -944,6 +1031,7 @@ export const buildWarehouseActions = (ctx: AppInternalContext) => {
     exportWarehouseInventoryCsv,
     updateColorPrice,
     updateFabricColorDetails,
+    updateFabricDetails,
     addAccessoryType,
     addAccessoryItem,
     updateAccessoryItem,

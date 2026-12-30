@@ -258,6 +258,33 @@ class WorkshopViewSet(BasePermViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+from .models_warehouse import FABRIC_INTENDED_PART_KEYS, FABRIC_INTENDED_PART_LABELS
+
+
+def _normalize_intended_part(raw_val, *, strict: bool = False) -> str:
+    clean = str(raw_val or '').strip().lower()
+    if not clean:
+        return 'all'
+    if clean in FABRIC_INTENDED_PART_KEYS:
+        return clean
+    if strict:
+        raise ValueError(
+            f"قيمة الاستخدام الغالب للخامة غير صالحة ({raw_val}). القيم المسموحة: {', '.join(FABRIC_INTENDED_PART_KEYS)}"
+        )
+    return 'all'
+
+
+def _resolve_supplier_ref_and_label(raw_val):
+    """يرجع (supplier_ref_str, supplier_name_str) بعد تطبيع معرف المورد إن وُجد."""
+    clean = str(raw_val or '').strip()
+    if not clean:
+        return '', ''
+    sup_obj = resolve_by_id(Supplier, clean)
+    if sup_obj is not None:
+        return get_ext_id(sup_obj), sup_obj.name
+    return clean, clean
+
+
 class FabricViewSet(BasePermViewSet):
     permission_classes = [HasDynamicSectionPermission]
     required_section = 'fabric'
@@ -269,15 +296,96 @@ class FabricViewSet(BasePermViewSet):
         name = (data.get('name') or '').strip()
         if not name:
             return Response({'detail': 'اسم الخامة مطلوب'}, status=status.HTTP_400_BAD_REQUEST)
+        raw_intended = data.get('intended_part') if 'intended_part' in data else data.get('intendedPart')
+        try:
+            intended_part = _normalize_intended_part(raw_intended, strict=raw_intended not in (None, ''))
+        except ValueError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        raw_sup = data.get('supplier_id') if 'supplier_id' in data else data.get('supplierId')
+        sup_ref, _ = _resolve_supplier_ref_and_label(raw_sup)
         fab = Fabric.objects.create(
             client_id=data.get('id') or data.get('client_id'),
             name=name,
             description=data.get('description') or '',
             unit=data.get('unit') or 'كيلو',
-            supplier_id_ref=data.get('supplier_id') or '',
+            supplier_id_ref=sup_ref,
+            intended_part=intended_part,
             image=clean_image_value(data.get('image') or '', 'fabrics', 'صورة الخامة'),
         )
         return Response(FabricSerializer(fab, context={'request': request}).data, status=status.HTTP_201_CREATED)
+
+    def update(self, request, *args, **kwargs):
+        fab = self.get_object()
+        data = request.data
+        changes = []
+
+        if 'name' in data:
+            new_name = str(data.get('name') or '').strip()
+            if not new_name:
+                return Response({'detail': 'اسم الخامة مطلوب'}, status=status.HTTP_400_BAD_REQUEST)
+            if new_name != fab.name:
+                changes.append({'field': 'name', 'label': 'اسم الخامة', 'old': fab.name, 'new': new_name})
+                fab.name = new_name
+
+        if 'description' in data:
+            new_desc = str(data.get('description') or '')
+            if new_desc != (fab.description or ''):
+                changes.append({'field': 'description', 'label': 'الوصف', 'old': fab.description or '—', 'new': new_desc or '—'})
+                fab.description = new_desc
+
+        if 'unit' in data and str(data.get('unit') or '').strip():
+            new_unit = str(data.get('unit')).strip()
+            if new_unit != fab.unit:
+                changes.append({'field': 'unit', 'label': 'الوحدة', 'old': fab.unit, 'new': new_unit})
+                fab.unit = new_unit
+
+        if 'intended_part' in data or 'intendedPart' in data:
+            raw_intended = data.get('intended_part') if 'intended_part' in data else data.get('intendedPart')
+            try:
+                new_intended = _normalize_intended_part(raw_intended, strict=raw_intended not in (None, ''))
+            except ValueError as exc:
+                return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            old_intended = fab.intended_part or 'all'
+            if new_intended != old_intended:
+                changes.append({
+                    'field': 'intended_part',
+                    'label': 'الاستخدام الغالب للخامة',
+                    'old': FABRIC_INTENDED_PART_LABELS.get(old_intended, old_intended),
+                    'new': FABRIC_INTENDED_PART_LABELS.get(new_intended, new_intended),
+                })
+                fab.intended_part = new_intended
+
+        if 'supplier_id' in data or 'supplierId' in data or 'supplier_id_ref' in data:
+            raw_sup = (
+                data.get('supplier_id')
+                if 'supplier_id' in data
+                else (data.get('supplierId') if 'supplierId' in data else data.get('supplier_id_ref'))
+            )
+            new_sup_ref, new_sup_label = _resolve_supplier_ref_and_label(raw_sup)
+            old_sup_ref, old_sup_label = _resolve_supplier_ref_and_label(fab.supplier_id_ref)
+            if new_sup_ref != old_sup_ref:
+                changes.append({
+                    'field': 'supplier_id_ref',
+                    'label': 'المورد الافتراضي للخامة',
+                    'old': old_sup_label or 'بدون مورد',
+                    'new': new_sup_label or 'بدون مورد',
+                })
+                fab.supplier_id_ref = new_sup_ref
+
+        if 'image' in data:
+            fab.image = clean_image_value(data.get('image') or '', 'fabrics', 'صورة الخامة')
+
+        fab.save()
+        if changes:
+            set_audit_meta(
+                request,
+                section='مخزن القماش',
+                action_type='update',
+                target_name=fab.name,
+                details=f"تحديث بيانات خامة القماش: {fab.name}",
+                changes=changes,
+            )
+        return Response(FabricSerializer(fab, context={'request': request}).data)
 
     def destroy(self, request, *args, **kwargs):
         fab = self.get_object()
@@ -319,12 +427,19 @@ class FabricViewSet(BasePermViewSet):
         fab = resolve_by_id(Fabric, fabric_id) if fabric_id else None
 
         if not fab and new_fabric_name:
+            raw_intended = data.get('intended_part') if 'intended_part' in data else data.get('intendedPart')
+            try:
+                intended_part = _normalize_intended_part(raw_intended, strict=raw_intended not in (None, ''))
+            except ValueError as exc:
+                return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            fab_sup_ref, _ = _resolve_supplier_ref_and_label(data.get('supplierId') or data.get('supplier_id'))
             fab = Fabric.objects.create(
                 client_id=data.get('newFabricClientId'),
                 name=new_fabric_name,
                 description='',
                 unit=data.get('unit') or 'كيلو',
-                supplier_id_ref=data.get('supplierId') or '',
+                supplier_id_ref=fab_sup_ref,
+                intended_part=intended_part,
             )
 
         if not fab:
@@ -368,12 +483,18 @@ class FabricViewSet(BasePermViewSet):
                 color_obj = existing_color
                 txn_notes = 'إضافة رصيد وارد للون موجود بالمخزن'
             else:
+                incoming_sup_ref, _ = _resolve_supplier_ref_and_label(
+                    data.get('supplierId') if 'supplierId' in data else data.get('supplier_id')
+                )
+                parent_sup_ref = (fab.supplier_id_ref or '').strip()
+                color_sup_ref = incoming_sup_ref if (incoming_sup_ref and incoming_sup_ref != parent_sup_ref) else ''
                 color_obj = FabricColor.objects.create(
                     client_id=data.get('colorClientId'),
                     fabric=fab,
                     color_code=clean_code,
                     color_name=data.get('colorName') or '',
                     hex_code=data.get('hexCode') or '#64748b',
+                    supplier_id_ref=color_sup_ref,
                     price_per_unit=price_per_unit,
                     quantity=float(max(Decimal('0'), qty_dec)),
                     reserved_quantity=0.0,
@@ -453,11 +574,20 @@ class FabricColorViewSet(BasePermViewSet):
             col = FabricColor.objects.select_for_update(of=('self',)).select_related('fabric').get(pk=target.pk)
             old_qty_dec = to_dec(col.quantity, Decimal('0'), places=3)
             old_qty = float(old_qty_dec)
+            audit_changes = []
             if 'price_per_unit' in data and can_edit_price and data['price_per_unit'] not in (None, ''):
                 try:
-                    col.price_per_unit = parse_finite_float(data['price_per_unit'], 'سعر الوحدة', default=0.0, minimum=0.0)
+                    new_price = parse_finite_float(data['price_per_unit'], 'سعر الوحدة', default=0.0, minimum=0.0)
                 except ValueError as exc:
                     return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+                if new_price != float(col.price_per_unit or 0):
+                    audit_changes.append({
+                        'field': 'price_per_unit',
+                        'label': 'سعر الوحدة',
+                        'old': f'{float(col.price_per_unit or 0):g}',
+                        'new': f'{new_price:g}',
+                    })
+                col.price_per_unit = new_price
             if 'quantity' in data:
                 try:
                     new_qty_raw = parse_finite_float(data['quantity'], 'الكمية', default=0.0, minimum=0.0)
@@ -479,14 +609,76 @@ class FabricColorViewSet(BasePermViewSet):
                         {'detail': f'لا يمكن تعديل الرصيد الفعلي ({fmt_dec(new_qty_dec)}) لأقل من الكمية المحجوزة ({fmt_dec(reserved_dec)}) لموديلات في مرحلة التصميم'},
                         status=status.HTTP_400_BAD_REQUEST,
                     )
+                if float(new_qty_dec) != old_qty:
+                    audit_changes.append({
+                        'field': 'quantity',
+                        'label': 'الكمية الفعلية',
+                        'old': f'{old_qty:g}',
+                        'new': f'{float(new_qty_dec):g}',
+                    })
                 col.quantity = float(new_qty_dec)
             if 'color_code' in data and str(data['color_code']).strip():
-                col.color_code = str(data['color_code']).strip()
+                new_code = str(data['color_code']).strip()
+                if new_code != col.color_code:
+                    audit_changes.append({
+                        'field': 'color_code',
+                        'label': 'كود اللون',
+                        'old': col.color_code,
+                        'new': new_code,
+                    })
+                col.color_code = new_code
             if 'color_name' in data:
-                col.color_name = data['color_name']
+                new_cname = str(data['color_name'] or '')
+                if new_cname != (col.color_name or ''):
+                    audit_changes.append({
+                        'field': 'color_name',
+                        'label': 'اسم اللون',
+                        'old': col.color_name or '—',
+                        'new': new_cname or '—',
+                    })
+                col.color_name = new_cname
             if 'hex_code' in data:
-                col.hex_code = data['hex_code']
+                new_hex = str(data['hex_code'] or '#64748b')
+                if new_hex != (col.hex_code or ''):
+                    audit_changes.append({
+                        'field': 'hex_code',
+                        'label': 'درجة اللون',
+                        'old': col.hex_code or '—',
+                        'new': new_hex,
+                    })
+                col.hex_code = new_hex
+            if 'supplier_id' in data or 'supplierId' in data or 'supplier_id_ref' in data:
+                raw_sup = (
+                    data.get('supplier_id')
+                    if 'supplier_id' in data
+                    else (data.get('supplierId') if 'supplierId' in data else data.get('supplier_id_ref'))
+                )
+                new_sup_ref, new_sup_label = _resolve_supplier_ref_and_label(raw_sup)
+                old_eff_ref = (col.supplier_id_ref or '').strip() or (getattr(col.fabric, 'supplier_id_ref', '') or '').strip()
+                _, old_eff_label = _resolve_supplier_ref_and_label(old_eff_ref)
+                if (col.supplier_id_ref or '').strip() != new_sup_ref:
+                    parent_ref = (getattr(col.fabric, 'supplier_id_ref', '') or '').strip()
+                    _, parent_label = _resolve_supplier_ref_and_label(parent_ref)
+                    effective_new_label = new_sup_label or (f'{parent_label} (افتراضي الخامة)' if parent_label else 'بدون مورد')
+                    audit_changes.append({
+                        'field': 'supplier_id_ref',
+                        'label': 'مورد اللون',
+                        'old': old_eff_label or 'بدون مورد',
+                        'new': effective_new_label,
+                    })
+                    col.supplier_id_ref = new_sup_ref
             col.save()
+            if audit_changes:
+                fab_name_lbl = getattr(col.fabric, 'name', '') or ''
+                color_target = f"{fab_name_lbl} - {col.color_code}" if fab_name_lbl else col.color_code
+                set_audit_meta(
+                    request,
+                    section='مخزن القماش',
+                    action_type='update',
+                    target_name=color_target,
+                    details=f"تحديث بيانات لون القماش: {color_target}",
+                    changes=audit_changes,
+                )
             updated_qty_dec = to_dec(col.quantity, Decimal('0'), places=3)
             diff_dec = to_dec(updated_qty_dec - old_qty_dec, Decimal('0'), places=3)
             anomaly_payload = None
@@ -502,7 +694,7 @@ class FabricColorViewSet(BasePermViewSet):
                     unit_price_snapshot=col.price_per_unit or 0,
                     supplier=resolve_supplier_link(
                         data,
-                        getattr(col.fabric, 'supplier_id_ref', None),
+                        getattr(col, 'supplier_id_ref', None) or getattr(col.fabric, 'supplier_id_ref', None),
                         getattr(col.fabric, 'supplier', None),
                     ),
                 )

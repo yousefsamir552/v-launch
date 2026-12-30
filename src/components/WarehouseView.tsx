@@ -39,7 +39,17 @@ import {
   RefreshCw,
   ScrollText
 } from 'lucide-react';
-import { DesignModel, Fabric, FabricColor, FabricTransaction, ModelRequirement, Supplier } from '../types';
+import {
+  DesignModel,
+  Fabric,
+  FabricColor,
+  FabricIntendedPart,
+  FABRIC_INTENDED_PART_LABELS,
+  FabricTransaction,
+  ModelRequirement,
+  Supplier
+} from '../types';
+import { INTENDED_PART_BADGE_SHORT } from '../utils/fabricMismatch';
 import { api } from '../api/client';
 import { FabricCycleCountModal } from './FabricCycleCountModal';
 import {
@@ -245,6 +255,7 @@ export const WarehouseView: React.FC = () => {
     exportFabricTransactionsCsv,
     updateColorPrice,
     updateFabricColorDetails,
+    updateFabricDetails,
     hasPermission,
     canViewFabricPrices,
     canEditFabricPrices,
@@ -326,11 +337,26 @@ export const WarehouseView: React.FC = () => {
 
   /**
    * تحديد المورد المرتبط بلون القماش بترتيب الأولوية:
-   * 1) مورد الخامة المسجل (fabric.supplier_id)
-   * 2) الاسم النصي القديم للخامة (fabric.supplier)
-   * 3) أحدث حركة توريد (add) مسجلة على هذا اللون (supplier_id / supplier_name)
+   * 1) مورد اللون المسجل مباشرة (color.own_supplier_id / color.supplier_id)
+   * 2) مورد الخامة المسجل (fabric.supplier_id)
+   * 3) الاسم النصي القديم للخامة (fabric.supplier)
+   * 4) أحدث حركة توريد (add) مسجلة على هذا اللون (supplier_id / supplier_name)
    */
   const resolveColorSupplier = (color: FabricColor): { id: string; name: string } | null => {
+    const colorSupplierId = String(color.own_supplier_id || color.supplier_id || '').trim();
+    if (colorSupplierId) {
+      const registered = suppliers.find((s) => s.id === colorSupplierId);
+      if (registered) return { id: registered.id, name: registered.name };
+      if (color.supplier_name?.trim()) {
+        return { id: colorSupplierId, name: color.supplier_name.trim() };
+      }
+    } else if (color.supplier_name?.trim()) {
+      const registered = suppliers.find(
+        (s) => s.name.trim().toLowerCase() === color.supplier_name!.trim().toLowerCase()
+      );
+      return { id: registered?.id || '', name: registered?.name || color.supplier_name.trim() };
+    }
+
     const fabric = fabrics.find((f) => f.id === color.fabric_id);
     const fabricSupplierId = String(fabric?.supplier_id || '').trim();
     if (fabricSupplierId) {
@@ -497,6 +523,7 @@ export const WarehouseView: React.FC = () => {
     fabricId: '',
     newFabricName: '',
     unit: 'كيلو' as 'توب' | 'كيلو' | 'متر',
+    intendedPart: 'all' as FabricIntendedPart,
     colorCode: '',
     colorName: '',
     hexCode: '#3b82f6',
@@ -513,13 +540,14 @@ export const WarehouseView: React.FC = () => {
     notes: ''
   });
 
-  // Edit Color Details Modal State (تعديل كود/اسم/درجة/سعر اللون)
+  // Edit Color Details Modal State (تعديل كود/اسم/درجة/مورد/سعر اللون)
   const [editingColor, setEditingColor] = useState<FabricColor | null>(null);
   const [editColorForm, setEditColorForm] = useState({
     color_code: '',
     color_name: '',
     hex_code: '#64748b',
-    price_per_unit: '0'
+    price_per_unit: '0',
+    supplier_id: ''
   });
 
   useModalBackHandler(showAddModal, () => setShowAddModal(false));
@@ -532,7 +560,10 @@ export const WarehouseView: React.FC = () => {
   const lowStockColors = fabricColors
     .map((c) => {
       const f = fabrics.find((fab) => fab.id === c.fabric_id);
-      const sup = suppliers.find((s) => s.id === f?.supplier_id);
+      const resolvedSup = resolveColorSupplier(c);
+      const sup =
+        suppliers.find((s) => Boolean(resolvedSup?.id) && s.id === resolvedSup?.id) ||
+        suppliers.find((s) => s.id === f?.supplier_id);
       const available = Number((c.quantity - c.reserved_quantity).toFixed(3));
       return {
         ...c,
@@ -638,6 +669,7 @@ export const WarehouseView: React.FC = () => {
         fabricId: addForm.fabricId || undefined,
         newFabricName: addForm.newFabricName || undefined,
         unit: addForm.unit,
+        intendedPart: addForm.intendedPart,
         colorCode: addForm.colorCode,
         colorName: addForm.colorName,
         hexCode: addForm.hexCode,
@@ -656,6 +688,7 @@ export const WarehouseView: React.FC = () => {
             fabricId: '',
             newFabricName: '',
             unit: 'كيلو',
+            intendedPart: 'all',
             colorCode: '',
             colorName: '',
             hexCode: '#3b82f6',
@@ -718,7 +751,8 @@ export const WarehouseView: React.FC = () => {
       price_per_unit:
         color.price_per_unit !== null && color.price_per_unit !== undefined
           ? String(color.price_per_unit)
-          : ''
+          : '',
+      supplier_id: color.own_supplier_id || ''
     });
   };
 
@@ -731,10 +765,12 @@ export const WarehouseView: React.FC = () => {
       color_name?: string;
       hex_code?: string;
       price_per_unit?: number;
+      supplier_id?: string;
     } = {
       color_code: editColorForm.color_code,
       color_name: editColorForm.color_name,
-      hex_code: editColorForm.hex_code
+      hex_code: editColorForm.hex_code,
+      supplier_id: editColorForm.supplier_id
     };
 
     // السعر يُعدّل فقط لمن يملك صلاحية تعديل أسعار الأقمشة وفقط عند إدخال قيمة فعلية (لا نُصفّر السعر المخفي).
@@ -2914,15 +2950,41 @@ export const WarehouseView: React.FC = () => {
                     </div>
                   ) : selectedFabric ? (
                     <div className="bg-white dark:bg-[#1e1f20] rounded-3xl p-6 border border-slate-200/80 dark:border-[#3c4043] shadow-xs flex flex-wrap items-center justify-between gap-4">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-3">
+                      <div className="min-w-0 space-y-2">
+                        <div className="flex flex-wrap items-center gap-2.5">
                           <h2 className="text-xl font-black text-slate-900 dark:text-[#e3e3e3] tracking-tight">{selectedFabric.name}</h2>
                           <span className="px-3 py-1 rounded-full text-xs font-bold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60">
                             الوحدة: {selectedFabric.unit}
                           </span>
+                          {canEdit ? (
+                            <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-50/80 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-800/60">
+                              <span className="text-[11px] font-black shrink-0">الاستخدام الغالب:</span>
+                              <select
+                                value={selectedFabric.intended_part || 'all'}
+                                onChange={(e) =>
+                                  void updateFabricDetails(selectedFabric.id, {
+                                    intended_part: e.target.value as FabricIntendedPart
+                                  })
+                                }
+                                aria-label="الاستخدام الغالب للخامة"
+                                className="bg-transparent text-xs font-black text-indigo-900 dark:text-indigo-200 focus:outline-hidden cursor-pointer"
+                              >
+                                {(Object.keys(FABRIC_INTENDED_PART_LABELS) as FabricIntendedPart[]).map((key) => (
+                                  <option key={key} value={key} className="bg-white dark:bg-[#1e1f20] text-slate-900 dark:text-[#e3e3e3]">
+                                    {INTENDED_PART_BADGE_SHORT[key].emoji} {FABRIC_INTENDED_PART_LABELS[key]}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          ) : (
+                            <span className="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043]">
+                              {INTENDED_PART_BADGE_SHORT[(selectedFabric.intended_part || 'all') as FabricIntendedPart].emoji}{' '}
+                              {FABRIC_INTENDED_PART_LABELS[(selectedFabric.intended_part || 'all') as FabricIntendedPart]}
+                            </span>
+                          )}
                         </div>
                         {selectedFabric.description && (
-                          <p className="text-slate-500 dark:text-[#9aa0a6] text-sm mt-1">{selectedFabric.description}</p>
+                          <p className="text-slate-500 dark:text-[#9aa0a6] text-sm">{selectedFabric.description}</p>
                         )}
                       </div>
 
@@ -3061,9 +3123,38 @@ export const WarehouseView: React.FC = () => {
                                               </button>
                                             )}
                                           </div>
-                                          <span className="block text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6] truncate">
-                                            {resolvedSupplier?.name || 'مورد غير محدد'}
-                                          </span>
+                                          <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                                            <span className="text-[10px] font-bold text-slate-500 dark:text-[#9aa0a6] truncate">
+                                              {resolvedSupplier?.name || 'مورد غير محدد'}
+                                            </span>
+                                            {canEdit ? (
+                                              <select
+                                                value={colorFabric.intended_part || 'all'}
+                                                onChange={(e) =>
+                                                  void updateFabricDetails(colorFabric.id, {
+                                                    intended_part: e.target.value as FabricIntendedPart
+                                                  })
+                                                }
+                                                title="تصنيف الاستخدام الغالب للخامة"
+                                                aria-label={`تصنيف خامة ${colorFabric.name}`}
+                                                className="px-1.5 py-0.5 rounded-md text-[9.5px] font-black border border-slate-200 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] text-slate-700 dark:text-[#c4c7c5] hover:border-indigo-400 cursor-pointer focus:outline-hidden"
+                                              >
+                                                {(Object.keys(FABRIC_INTENDED_PART_LABELS) as FabricIntendedPart[]).map((partKey) => (
+                                                  <option key={partKey} value={partKey}>
+                                                    {INTENDED_PART_BADGE_SHORT[partKey].emoji} {INTENDED_PART_BADGE_SHORT[partKey].label}
+                                                  </option>
+                                                ))}
+                                              </select>
+                                            ) : (
+                                              colorFabric.intended_part &&
+                                              colorFabric.intended_part !== 'all' && (
+                                                <span className="px-1.5 py-0.5 rounded-md text-[9.5px] font-black bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60">
+                                                  {INTENDED_PART_BADGE_SHORT[colorFabric.intended_part].emoji}{' '}
+                                                  {INTENDED_PART_BADGE_SHORT[colorFabric.intended_part].label}
+                                                </span>
+                                              )
+                                            )}
+                                          </div>
                                         </div>
                                       </div>
                                     </td>
@@ -3610,6 +3701,30 @@ export const WarehouseView: React.FC = () => {
                     </div>
                   </div>
 
+                  {!addForm.fabricId && (
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
+                        الاستخدام الغالب للخامة (للخامات الجديدة)
+                      </label>
+                      <select
+                        value={addForm.intendedPart}
+                        onChange={(e) =>
+                          setAddForm({ ...addForm, intendedPart: e.target.value as FabricIntendedPart })
+                        }
+                        className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-sm font-bold focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
+                      >
+                        {(Object.keys(FABRIC_INTENDED_PART_LABELS) as FabricIntendedPart[]).map((key) => (
+                          <option key={key} value={key}>
+                            {INTENDED_PART_BADGE_SHORT[key].emoji} {FABRIC_INTENDED_PART_LABELS[key]}
+                          </option>
+                        ))}
+                      </select>
+                      <p className="text-[10.5px] font-semibold text-slate-500 dark:text-[#9aa0a6] mt-1">
+                        يساعد في ترتيب الخامات وتنبيه التصميم عند اختيار خامة لقطعة مختلفة (مع السماح بالتطعيمات دائماً).
+                      </p>
+                    </div>
+                  )}
+
                   <hr className="border-slate-100 dark:border-[#3c4043]" />
 
                   <div className="grid grid-cols-12 gap-3">
@@ -3873,6 +3988,38 @@ export const WarehouseView: React.FC = () => {
                           : '#N/A'}
                       </span>
                     </div>
+                  </div>
+
+                  {/* مورد هذا اللون (اختياري — يتجاوز مورد الخامة الأب أو يعود للافتراضي) */}
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 dark:text-[#c4c7c5] mb-1">
+                      مورد اللون
+                    </label>
+                    {(() => {
+                      const parentFab = fabrics.find((f) => f.id === editingColor.fabric_id);
+                      const parentSupName =
+                        suppliers.find((s) => s.id === parentFab?.supplier_id)?.name || '';
+                      return (
+                        <select
+                          value={editColorForm.supplier_id}
+                          onChange={(e) =>
+                            setEditColorForm({ ...editColorForm, supplier_id: e.target.value })
+                          }
+                          className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] text-sm font-bold focus:ring-2 focus:ring-blue-500 focus:outline-hidden text-slate-900 dark:text-[#e3e3e3] bg-white dark:bg-[#28292c]"
+                        >
+                          <option value="">
+                            {parentSupName
+                              ? `مورد الخامة الافتراضي (${parentSupName})`
+                              : 'مورد الخامة الافتراضي / بدون مورد'}
+                          </option>
+                          {suppliers.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name}
+                            </option>
+                          ))}
+                        </select>
+                      );
+                    })()}
                   </div>
 
                   {/* السعر متاح فقط لمن يملك صلاحية تعديل أسعار الأقمشة */}

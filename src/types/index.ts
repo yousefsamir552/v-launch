@@ -587,12 +587,22 @@ export interface Workshop {
 
 export type FabricUnit = 'توب' | 'كيلو' | 'متر';
 
+export type FabricIntendedPart = 'all' | 'shirt' | 'pants' | 'jacket';
+
+export const FABRIC_INTENDED_PART_LABELS: Record<FabricIntendedPart, string> = {
+  all: 'عام / مشترك',
+  shirt: 'تيشيرت / قطعة علوية',
+  pants: 'بنطلون / قطعة سفلية',
+  jacket: 'جاكيت / سويتشيرت'
+};
+
 export interface Fabric {
   id: string;
   name: string;
   description: string;
   unit: FabricUnit;
   supplier_id?: string;
+  intended_part?: FabricIntendedPart;
   image?: string;
   image_thumb?: string;
   is_deleted?: boolean;
@@ -604,6 +614,9 @@ export interface FabricColor {
   color_code: string;
   color_name: string;
   hex_code: string;
+  supplier_id?: string;
+  own_supplier_id?: string;
+  supplier_name?: string;
   // يُعاد null لمن لا يملك صلاحية عرض أسعار الأقمشة.
   price_per_unit: number | null;
   quantity: number;

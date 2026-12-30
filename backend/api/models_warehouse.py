@@ -91,12 +91,28 @@ class Workshop(models.Model):
         return self.name
 
 
+FABRIC_INTENDED_PART_CHOICES = [
+    ('all', 'عام / مشترك'),
+    ('shirt', 'تيشيرت / قطعة علوية'),
+    ('pants', 'بنطلون / قطعة سفلية'),
+    ('jacket', 'جاكيت / سويتشيرت'),
+]
+FABRIC_INTENDED_PART_KEYS = tuple(key for key, _label in FABRIC_INTENDED_PART_CHOICES)
+FABRIC_INTENDED_PART_LABELS = dict(FABRIC_INTENDED_PART_CHOICES)
+
+
 class Fabric(models.Model):
     client_id = models.CharField(max_length=100, blank=True, null=True, db_index=True, verbose_name="المعرف")
     name = models.CharField(max_length=200, verbose_name="اسم القماش / الخامة")
     description = models.TextField(blank=True, null=True, default='', verbose_name="الوصف")
     unit = models.CharField(max_length=30, default='كيلو', verbose_name="الوحدة")
     supplier_id_ref = models.CharField(max_length=100, blank=True, null=True, verbose_name="معرف المورد")
+    intended_part = models.CharField(
+        max_length=20,
+        choices=FABRIC_INTENDED_PART_CHOICES,
+        default='all',
+        verbose_name="الاستخدام الغالب للخامة",
+    )
     image = models.TextField(blank=True, null=True, verbose_name="صورة الخامة")
     is_deleted = models.BooleanField(default=False, db_index=True)
 
@@ -125,6 +141,7 @@ class FabricColor(models.Model):
     color_code = models.CharField(max_length=100, verbose_name="كود اللون")
     color_name = models.CharField(max_length=150, blank=True, default='', verbose_name="اسم اللون")
     hex_code = models.CharField(max_length=30, default='#64748b', verbose_name="درجة اللون")
+    supplier_id_ref = models.CharField(max_length=100, blank=True, null=True, verbose_name="معرف المورد")
     price_per_unit = models.FloatField(default=0.0, verbose_name="سعر الوحدة")
     quantity = models.FloatField(default=0.0, verbose_name="الكمية الفعلية")
     reserved_quantity = models.FloatField(default=0.0, verbose_name="الكمية المحجوزة")
