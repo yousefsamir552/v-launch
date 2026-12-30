@@ -17,6 +17,7 @@ import { useApp } from '../context/AppContext';
 import { ModelChatterItem, ModelChatterResponse } from '../types';
 import { compressChatImage, resolveChatMediaUrl } from '../utils/chatMedia';
 import { toLatinDigits } from '../utils/latinDigits';
+import { UserAvatar } from './UserAvatar';
 
 interface ModelChatterPanelProps {
   modelId: string;
@@ -303,8 +304,17 @@ export const ModelChatterPanel: React.FC<ModelChatterPanelProps> = ({
                 onClick={() => insertMention(u)}
                 className="w-full text-right px-2.5 py-1.5 rounded-xl hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-xs font-bold text-slate-800 dark:text-[#e3e3e3] flex items-center justify-between gap-2 cursor-pointer"
               >
-                <span className="truncate">{u.real_name || u.username}</span>
-                <span className="text-[10px] text-slate-400 dark:text-[#9aa0a6] font-mono">
+                <span className="flex items-center gap-2 min-w-0">
+                  <UserAvatar
+                    src={u.avatar}
+                    name={u.real_name}
+                    username={u.username}
+                    sizeClass="w-5 h-5 text-[10px]"
+                    fallbackClassName="bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-black"
+                  />
+                  <span className="truncate">{u.real_name || u.username}</span>
+                </span>
+                <span className="text-[10px] text-slate-400 dark:text-[#9aa0a6] font-mono shrink-0">
                   @{u.username}
                 </span>
               </button>

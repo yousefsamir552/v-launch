@@ -407,3 +407,167 @@ class DynamicRoutingCreationAndConversionTests(TestCase):
             action_type='routing_converted_preserve_place',
         ).first()
         self.assertIsNotNone(audit)
+
+    def test_preserve_and_place_auto_relinks_legacy_cutting_records_and_preserves_totals(self):
+        from .services_routing import build_model_routing_summary, get_model_cutting_units
+
+        model = ModelItem.objects.create(
+            model_code='LEG-CUT-RELINK-431',
+            status='في القص',
+            routing_mode='legacy',
+            garment_composition='two_pieces',
+            garment_parts=['shirt', 'pants'],
+            target_cut_quantity=200,
+            total_cut_pieces=150,
+            cut_shirt_pieces=200,
+            cut_pants_pieces=150,
+        )
+        shirt_cut = CuttingRecord.objects.create(
+            model=model,
+            spread_number=1,
+            part_type='shirt',
+            spreader_name='فراش 1',
+            cutter_name='مقصدار 1',
+            layers_count=50,
+            pieces_per_layer=4,
+            pieces_count=200,
+            layer_weight=1.2,
+        )
+        pants_cut = CuttingRecord.objects.create(
+            model=model,
+            spread_number=2,
+            part_type='pants',
+            spreader_name='فراش 2',
+            cutter_name='مقصدار 2',
+            layers_count=50,
+            pieces_per_layer=3,
+            pieces_count=150,
+            layer_weight=1.5,
+        )
+        self.assertIsNone(shirt_cut.routing_group_id)
+        self.assertIsNone(pants_cut.routing_group_id)
+
+        arabic_routing_payload = {
+            'groups': [
+                {'temp_id': 'g_shirt', 'name': 'تيشيرت', 'garment_type': 'custom', 'sort_order': 0},
+                {'temp_id': 'g_pants', 'name': 'بنطلون', 'garment_type': 'custom', 'sort_order': 1},
+            ],
+            'pieces': [
+                {
+                    'name': 'صدر',
+                    'group_id': 'g_shirt',
+                    'sort_order': 0,
+                    'canvas_layout': _linear_canvas(['design', 'cutting', 'qc_before_print', 'printing', 'sewing']),
+                },
+                {
+                    'name': 'كم',
+                    'group_id': 'g_shirt',
+                    'sort_order': 1,
+                    'canvas_layout': _linear_canvas(['design', 'cutting', 'sewing']),
+                },
+                {
+                    'name': 'بنطلون',
+                    'group_id': 'g_pants',
+                    'sort_order': 2,
+                    'canvas_layout': _linear_canvas(['design', 'cutting', 'sewing']),
+                },
+            ],
+        }
+
+        res = self.sudo_client.post(
+            f'/api/models/{model.client_id}/convert-to-dynamic-routing/',
+            {
+                'mode': 'preserve_and_place',
+                'routing_payload': arabic_routing_payload,
+                'piece_placements': [
+                    {'piece_index': 0, 'piece_name': 'صدر', 'target_step_index': 2},
+                    {'piece_index': 1, 'piece_name': 'كم', 'target_step_index': 2},
+                    {'piece_index': 2, 'piece_name': 'بنطلون', 'target_step_index': 2},
+                ],
+            },
+            format='json',
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+
+        shirt_group = ModelRoutingGroup.objects.get(model_item=model, name='تيشيرت')
+        pants_group = ModelRoutingGroup.objects.get(model_item=model, name='بنطلون')
+
+        shirt_cut.refresh_from_db()
+        pants_cut.refresh_from_db()
+        self.assertEqual(shirt_cut.routing_group_id, shirt_group.pk)
+        self.assertIsNone(shirt_cut.routing_piece_id)
+        self.assertEqual(pants_cut.routing_group_id, pants_group.pk)
+        self.assertIsNone(pants_cut.routing_piece_id)
+
+        model.refresh_from_db()
+        self.assertEqual(model.cut_shirt_pieces, 200)
+        self.assertEqual(model.cut_pants_pieces, 150)
+        self.assertEqual(model.total_cut_pieces, 150)
+
+        units = get_model_cutting_units(model)
+        by_name = {u['name']: u for u in units}
+        self.assertEqual(by_name['تيشيرت']['cut_pieces'], 200)
+        self.assertEqual(by_name['تيشيرت']['spreads_count'], 1)
+        self.assertEqual(by_name['بنطلون']['cut_pieces'], 150)
+        self.assertEqual(by_name['بنطلون']['spreads_count'], 1)
+
+        # محاكاة موديل محوَّل سابقاً (قبل هذا الإصلاح) حيث بقيت سجلات CuttingRecord بدون routing_group/routing_piece
+        CuttingRecord.objects.filter(model=model).update(routing_group=None, routing_piece=None)
+        fallback_units = get_model_cutting_units(model)
+        fb_by_name = {u['name']: u for u in fallback_units}
+        self.assertEqual(fb_by_name['تيشيرت']['cut_pieces'], 200)
+        self.assertEqual(fb_by_name['بنطلون']['cut_pieces'], 150)
+
+        runtime = build_model_routing_summary(model)
+        rt_by_name = {g['name']: g for g in runtime['routing_groups']}
+        self.assertEqual(rt_by_name['تيشيرت']['cut_pieces'], 200)
+        self.assertEqual(rt_by_name['بنطلون']['cut_pieces'], 150)
+
+        # حالة وحدة قص واحدة فقط باسم مخصص: يُربط السجل القديم بها تلقائياً عند preserve_and_place
+        single_model = ModelItem.objects.create(
+            model_code='LEG-SINGLE-UNIT-1',
+            status='في القص',
+            routing_mode='legacy',
+            target_cut_quantity=100,
+        )
+        single_cut = CuttingRecord.objects.create(
+            model=single_model,
+            spread_number=1,
+            part_type='single',
+            spreader_name='فراش',
+            cutter_name='مقصدار',
+            layers_count=25,
+            pieces_per_layer=4,
+            pieces_count=100,
+            layer_weight=1.0,
+        )
+        single_payload = {
+            'groups': [],
+            'pieces': [
+                {
+                    'name': 'فستان سهرة',
+                    'sort_order': 0,
+                    'canvas_layout': _linear_canvas(['design', 'cutting', 'sewing']),
+                }
+            ],
+        }
+        single_res = self.sudo_client.post(
+            f'/api/models/{single_model.client_id}/convert-to-dynamic-routing/',
+            {
+                'mode': 'preserve_and_place',
+                'routing_payload': single_payload,
+                'piece_placements': [
+                    {'piece_index': 0, 'piece_name': 'فستان سهرة', 'target_step_index': 2},
+                ],
+            },
+            format='json',
+        )
+        self.assertEqual(single_res.status_code, status.HTTP_200_OK, single_res.data)
+        dress_piece = ModelRoutingPiece.objects.get(model_item=single_model, name='فستان سهرة')
+        single_cut.refresh_from_db()
+        self.assertIsNone(single_cut.routing_group_id)
+        self.assertEqual(single_cut.routing_piece_id, dress_piece.pk)
+        single_model.refresh_from_db()
+        single_units = get_model_cutting_units(single_model)
+        self.assertEqual(len(single_units), 1)
+        self.assertEqual(single_units[0]['cut_pieces'], 100)

@@ -477,6 +477,7 @@ def save_model_routing(model_item: ModelItem, payload: dict):
             created_groups.append(grp)
 
         total_steps = 0
+        created_pieces = []
         for pspec in compiled['pieces']:
             grp_obj = created_groups[pspec['group_idx']] if pspec['group_idx'] is not None else None
             steps_list = pspec['steps']
@@ -491,6 +492,7 @@ def save_model_routing(model_item: ModelItem, payload: dict):
                 current_step_index=clamped_step,
                 canvas_layout=pspec['canvas_layout'],
             )
+            created_pieces.append(piece_obj)
             ModelRoutingStep.objects.bulk_create([
                 ModelRoutingStep(
                     piece=piece_obj,
@@ -503,6 +505,8 @@ def save_model_routing(model_item: ModelItem, payload: dict):
                 for st in steps_list
             ])
             total_steps += len(steps_list)
+
+        _relink_legacy_cutting_records_to_routing(model_item, created_groups, created_pieces)
 
         if model_item.routing_mode != 'custom':
             model_item.routing_mode = 'custom'
@@ -635,44 +639,269 @@ def _load_model_sewings(model_item: ModelItem, prefetched_sewings=None):
     return list(SewingDispatch.objects.filter(model_id=model_item.pk))
 
 
-def _cutting_total_for_group(cuts, group_id: int, group_name: str = ''):
+LEGACY_PART_JACKET_TOKENS = (
+    'jacket', 'coat', 'sweatshirt', 'hoodie', 'cardigan', 'vest',
+    'جاكيت', 'جاكت', 'سويتشيرت', 'سويتشرت', 'سويت شيرت', 'هودي', 'معطف', 'بليزر', 'فيست',
+)
+LEGACY_PART_PANTS_TOKENS = (
+    'pants', 'pant', 'trouser', 'trousers', 'shorts', 'short', 'bermuda', 'legging',
+    'بنطلون', 'بنطال', 'شورت', 'برمودا', 'سروال',
+)
+LEGACY_PART_SHIRT_TOKENS = (
+    't-shirt', 'tshirt', 'shirt', 'tee', 'top', 'polo', 'body',
+    'تيشيرت', 'تيشرت', 'تي شيرت', 'توب', 'قميص', 'بلوزة', 'بلوزه', 'بودي', 'بولو',
+    'صدر', 'كم', 'ضهر', 'ظهر', 'كابيشو',
+)
+
+
+def _normalize_legacy_part_type(value) -> str:
+    """يطبع مسمى نوع القطعة (عربي/إنجليزي) إلى shirt | pants | jacket أو '' عند عدم التطابق."""
+    raw = str(value or '').strip().lower()
+    if not raw or raw in ('custom', 'single'):
+        return ''
+    if raw in LEGACY_PART_JACKET_TOKENS:
+        return 'jacket'
+    if raw in LEGACY_PART_PANTS_TOKENS:
+        return 'pants'
+    if raw in LEGACY_PART_SHIRT_TOKENS:
+        return 'shirt'
+    # فحص الجزئيات: jacket قبل shirt حتى لا تتطابق «سويتشيرت» مع «شيرت»
+    if any(tok in raw for tok in LEGACY_PART_JACKET_TOKENS):
+        return 'jacket'
+    if any(tok in raw for tok in LEGACY_PART_PANTS_TOKENS):
+        return 'pants'
+    if any(tok in raw for tok in LEGACY_PART_SHIRT_TOKENS):
+        return 'shirt'
+    return ''
+
+
+def _resolve_unit_part_type(unit_name: str = '', garment_type: str = '', piece_names=None) -> str:
+    """يستنتج التصنيف القياسي (shirt/pants/jacket) لوحدة قص من garment_type أو اسم الوحدة أو أسماء قطعها."""
+    clean_gt = str(garment_type or '').strip().lower()
+    if clean_gt and clean_gt != 'custom':
+        norm = _normalize_legacy_part_type(clean_gt)
+        if norm:
+            return norm
+    norm = _normalize_legacy_part_type(unit_name)
+    if norm:
+        return norm
+    if piece_names:
+        for pname in piece_names:
+            norm = _normalize_legacy_part_type(pname)
+            if norm:
+                return norm
+    return ''
+
+
+def _cutting_record_matches_unit_fallback(
+    rec,
+    unit_name: str = '',
+    garment_type: str = '',
+    piece_names=None,
+    *,
+    allow_single_unit_fallback: bool = False,
+) -> bool:
+    """يطابق سجل قص قديم غير مرتبط (routing_group=None & routing_piece=None) مع وحدة قص في خط السير."""
+    if rec.routing_group_id is not None or rec.routing_piece_id is not None:
+        return False
+    raw_part = (rec.part_type or '').strip().lower()
+    norm_name = (unit_name or '').strip().lower()
+    if raw_part and norm_name and raw_part == norm_name:
+        return True
+    rec_norm = _normalize_legacy_part_type(rec.part_type)
+    unit_norm = _resolve_unit_part_type(unit_name, garment_type, piece_names=piece_names)
+    if rec_norm and unit_norm and rec_norm == unit_norm:
+        return True
+    if allow_single_unit_fallback:
+        return True
+    return False
+
+
+def _match_unlinked_cutting_record_to_unit(rec, unit_specs):
+    """يجد أفضل وحدة قص مطابقة لسجل CuttingRecord قديم (غير مرتبط بـ group أو piece)."""
+    if not unit_specs:
+        return None
+    raw_part = (rec.part_type or '').strip().lower()
+    if raw_part:
+        for spec in unit_specs:
+            if (spec.get('name') or '').strip().lower() == raw_part:
+                return spec
+
+    rec_norm = _normalize_legacy_part_type(rec.part_type)
+    if rec_norm:
+        # 1) أولوية لمطابقة garment_type الصريح في المجموعة
+        for spec in unit_specs:
+            gt = str(spec.get('garment_type') or '').strip().lower()
+            if gt and gt != 'custom' and _normalize_legacy_part_type(gt) == rec_norm:
+                return spec
+        # 2) مطابقة اسم المجموعة / القطعة
+        for spec in unit_specs:
+            if _normalize_legacy_part_type(spec.get('name') or '') == rec_norm:
+                return spec
+        # 3) مطابقة أسماء القطع الفرعية داخل المجموعة
+        for spec in unit_specs:
+            for pname in spec.get('piece_names') or ():
+                if _normalize_legacy_part_type(pname) == rec_norm:
+                    return spec
+
+    # 4) إن لم توجد مطابقة نوعية وكانت هناك وحدة قص واحدة فقط في خط السير الجديد
+    if len(unit_specs) == 1:
+        return unit_specs[0]
+
+    return None
+
+
+def _build_routing_unit_specs(groups, pieces):
+    pieces_by_group = {}
+    standalone_pieces = []
+    for piece in pieces:
+        if piece.group_id:
+            pieces_by_group.setdefault(piece.group_id, []).append(piece)
+        else:
+            standalone_pieces.append(piece)
+
+    specs = []
+    for grp in groups:
+        grp_pieces = pieces_by_group.get(grp.pk, [])
+        specs.append({
+            'unit_type': 'group',
+            'unit_key': f'group:{grp.pk}',
+            'id': grp.pk,
+            'obj': grp,
+            'name': grp.name,
+            'garment_type': grp.garment_type or 'custom',
+            'piece_names': [p.name for p in grp_pieces],
+            'pieces': grp_pieces,
+        })
+    for piece in standalone_pieces:
+        specs.append({
+            'unit_type': 'piece',
+            'unit_key': f'piece:{piece.pk}',
+            'id': piece.pk,
+            'obj': piece,
+            'name': piece.name,
+            'garment_type': 'custom',
+            'piece_names': [piece.name],
+            'pieces': [piece],
+        })
+    return specs, pieces_by_group, standalone_pieces
+
+
+def _compute_custom_unit_cutting_totals(cuts, unit_specs):
+    """يحسب (cut_pieces, spreads_count) لكل وحدة قص مع توزيع أي سجل قديم غير مرتبط على وحدة واحدة على الأكثر."""
+    totals = {spec['unit_key']: [0, 0] for spec in unit_specs}
+    group_key_by_id = {
+        spec['id']: spec['unit_key'] for spec in unit_specs if spec['unit_type'] == 'group'
+    }
+    piece_key_by_id = {
+        spec['id']: spec['unit_key'] for spec in unit_specs if spec['unit_type'] == 'piece'
+    }
+
+    for rec in cuts:
+        if getattr(rec, 'is_sub_cut', False):
+            continue
+        target_key = None
+        if rec.routing_group_id is not None:
+            target_key = group_key_by_id.get(rec.routing_group_id)
+        elif rec.routing_piece_id is not None:
+            target_key = piece_key_by_id.get(rec.routing_piece_id)
+        else:
+            matched = _match_unlinked_cutting_record_to_unit(rec, unit_specs)
+            if matched is not None:
+                target_key = matched['unit_key']
+
+        if target_key and target_key in totals:
+            totals[target_key][0] += int(rec.pieces_count or 0)
+            totals[target_key][1] += 1
+
+    return {k: (v[0], v[1]) for k, v in totals.items()}
+
+
+def _relink_legacy_cutting_records_to_routing(model_item: ModelItem, created_groups, created_pieces) -> int:
+    """يربط تلقائياً سجلات CuttingRecord القديمة (غير المرتبطة بمجموعة/قطعة) بوحدة القص المطابقة في خط السير الجديد."""
+    unlinked_cuts = list(
+        CuttingRecord.objects.filter(
+            model=model_item,
+            routing_group__isnull=True,
+            routing_piece__isnull=True,
+        )
+    )
+    if not unlinked_cuts:
+        return 0
+
+    unit_specs, _, _ = _build_routing_unit_specs(created_groups, created_pieces)
+    if not unit_specs:
+        return 0
+
+    to_update = []
+    for rec in unlinked_cuts:
+        matched = _match_unlinked_cutting_record_to_unit(rec, unit_specs)
+        if matched is None:
+            continue
+        if matched['unit_type'] == 'group':
+            rec.routing_group = matched['obj']
+            rec.routing_piece = None
+        else:
+            rec.routing_group = None
+            rec.routing_piece = matched['obj']
+        to_update.append(rec)
+
+    if to_update:
+        CuttingRecord.objects.bulk_update(to_update, ['routing_group', 'routing_piece'])
+    return len(to_update)
+
+
+def _cutting_total_for_group(
+    cuts,
+    group_id: int,
+    group_name: str = '',
+    garment_type: str = '',
+    *,
+    piece_names=None,
+    allow_single_unit_fallback: bool = False,
+):
     """يحسب إجمالي القص الفعلي لمجموعة قص معينة مرة واحدة فقط مع استبعاد القصات الفرعية."""
     total = 0
     spreads = 0
-    norm_name = (group_name or '').strip().lower()
     for rec in cuts:
         if getattr(rec, 'is_sub_cut', False):
             continue
         if rec.routing_group_id == group_id:
             total += int(rec.pieces_count or 0)
             spreads += 1
-        elif (
-            rec.routing_group_id is None
-            and rec.routing_piece_id is None
-            and norm_name
-            and (rec.part_type or '').strip().lower() == norm_name
+        elif _cutting_record_matches_unit_fallback(
+            rec,
+            unit_name=group_name,
+            garment_type=garment_type,
+            piece_names=piece_names,
+            allow_single_unit_fallback=allow_single_unit_fallback,
         ):
             total += int(rec.pieces_count or 0)
             spreads += 1
     return total, spreads
 
 
-def _cutting_total_for_piece(cuts, piece_id: int, piece_name: str = ''):
+def _cutting_total_for_piece(
+    cuts,
+    piece_id: int,
+    piece_name: str = '',
+    *,
+    allow_single_unit_fallback: bool = False,
+):
     """يحسب إجمالي القص الفعلي لقطعة منفردة غير تابعة لمجموعة مع استبعاد القصات الفرعية."""
     total = 0
     spreads = 0
-    norm_name = (piece_name or '').strip().lower()
     for rec in cuts:
         if getattr(rec, 'is_sub_cut', False):
             continue
         if rec.routing_piece_id == piece_id:
             total += int(rec.pieces_count or 0)
             spreads += 1
-        elif (
-            rec.routing_group_id is None
-            and rec.routing_piece_id is None
-            and norm_name
-            and (rec.part_type or '').strip().lower() == norm_name
+        elif _cutting_record_matches_unit_fallback(
+            rec,
+            unit_name=piece_name,
+            garment_type='custom',
+            allow_single_unit_fallback=allow_single_unit_fallback,
         ):
             total += int(rec.pieces_count or 0)
             spreads += 1
@@ -693,18 +922,13 @@ def get_model_cutting_units(model: ModelItem, *, prefetched_cuts=None):
     pieces = sorted(list(model.routing_pieces.all()), key=lambda p: (int(p.sort_order or 0), p.pk))
     cuts = _load_model_cuts(model, prefetched_cuts=prefetched_cuts)
 
-    pieces_by_group = {}
-    standalone_pieces = []
-    for piece in pieces:
-        if piece.group_id:
-            pieces_by_group.setdefault(piece.group_id, []).append(piece)
-        else:
-            standalone_pieces.append(piece)
+    unit_specs, pieces_by_group, standalone_pieces = _build_routing_unit_specs(groups, pieces)
+    totals_by_unit = _compute_custom_unit_cutting_totals(cuts, unit_specs)
 
     units = []
     for grp in groups:
         grp_pieces = pieces_by_group.get(grp.pk, [])
-        cut_total, spreads_count = _cutting_total_for_group(cuts, grp.pk, grp.name)
+        cut_total, spreads_count = totals_by_unit.get(f'group:{grp.pk}', (0, 0))
         is_completed = bool(grp_pieces) and all(
             not _piece_is_in_design_or_cutting(p) for p in grp_pieces
         )
@@ -725,7 +949,7 @@ def get_model_cutting_units(model: ModelItem, *, prefetched_cuts=None):
         })
 
     for piece in standalone_pieces:
-        cut_total, spreads_count = _cutting_total_for_piece(cuts, piece.pk, piece.name)
+        cut_total, spreads_count = totals_by_unit.get(f'piece:{piece.pk}', (0, 0))
         is_completed = not _piece_is_in_design_or_cutting(piece)
         units.append({
             'unit_type': 'piece',
@@ -754,6 +978,8 @@ def get_routing_piece_expected_quantity(
     prefetched_prints=None,
     prefetched_cuts=None,
     group_name: str = '',
+    group_garment_type: str = '',
+    single_unit_fallback: bool = False,
 ):
     """
     يحسب الكمية المتاحة/المتوقعة بدقة لقطعة خط سير عند خطوة معينة:
@@ -832,13 +1058,28 @@ def get_routing_piece_expected_quantity(
 
     if piece.group_id:
         resolved_group_name = group_name
-        if not resolved_group_name:
-            grp_obj = ModelRoutingGroup.objects.filter(pk=piece.group_id).only('name').first()
-            resolved_group_name = grp_obj.name if grp_obj else ''
-        cut_total, _ = _cutting_total_for_group(cuts, piece.group_id, resolved_group_name)
+        resolved_group_garment_type = group_garment_type
+        if not resolved_group_name or not resolved_group_garment_type:
+            grp_obj = ModelRoutingGroup.objects.filter(pk=piece.group_id).only('name', 'garment_type').first()
+            if grp_obj:
+                resolved_group_name = resolved_group_name or grp_obj.name
+                resolved_group_garment_type = resolved_group_garment_type or (grp_obj.garment_type or 'custom')
+        cut_total, _ = _cutting_total_for_group(
+            cuts,
+            piece.group_id,
+            resolved_group_name,
+            resolved_group_garment_type,
+            piece_names=[piece.name],
+            allow_single_unit_fallback=single_unit_fallback,
+        )
         return int(cut_total)
 
-    cut_total, _ = _cutting_total_for_piece(cuts, piece.pk, piece.name)
+    cut_total, _ = _cutting_total_for_piece(
+        cuts,
+        piece.pk,
+        piece.name,
+        allow_single_unit_fallback=single_unit_fallback,
+    )
     return int(cut_total)
 
 
@@ -1072,7 +1313,12 @@ def get_routing_group_expected_quantity(
 
     if not grp_pieces:
         cuts = _load_model_cuts(model_item, prefetched_cuts=prefetched_cuts)
-        cut_total, _ = _cutting_total_for_group(cuts, group.pk, group.name)
+        cut_total, _ = _cutting_total_for_group(
+            cuts,
+            group.pk,
+            group.name,
+            group.garment_type or 'custom',
+        )
         return int(cut_total)
 
     cuts = _load_model_cuts(model_item, prefetched_cuts=prefetched_cuts)
@@ -1088,6 +1334,7 @@ def get_routing_group_expected_quantity(
             prefetched_prints=prints,
             prefetched_cuts=cuts,
             group_name=group.name,
+            group_garment_type=group.garment_type or 'custom',
         )
         piece_qtys.append(max(0, int(qty)))
 
@@ -1662,15 +1909,14 @@ def build_model_routing_summary(
     prints = _load_model_prints(model_item, prefetched_prints=prefetched_prints)
     sewings = _load_model_sewings(model_item, prefetched_sewings=prefetched_sewings)
 
-    pieces_by_group = {}
-    for p in pieces:
-        if p.group_id:
-            pieces_by_group.setdefault(p.group_id, []).append(p)
+    unit_specs, pieces_by_group, _standalone = _build_routing_unit_specs(groups, pieces)
+    totals_by_unit = _compute_custom_unit_cutting_totals(cuts, unit_specs)
+    is_single_unit = len(unit_specs) == 1
 
     groups_out = []
     for g in groups:
         grp_pieces = pieces_by_group.get(g.pk, [])
-        cut_total, spreads_count = _cutting_total_for_group(cuts, g.pk, g.name)
+        cut_total, spreads_count = totals_by_unit.get(f'group:{g.pk}', (0, 0))
         is_cut_done = bool(grp_pieces) and all(
             not _piece_is_in_design_or_cutting(p) for p in grp_pieces
         )
@@ -1692,6 +1938,7 @@ def build_model_routing_summary(
         cur_idx = int(p.current_step_index or 1)
         cur_step = get_piece_current_step(p, steps=steps)
         grp_name = group_name_by_id.get(p.group_id, '') if p.group_id else ''
+        grp_gt = group_garment_by_id.get(p.group_id, 'custom') if p.group_id else 'custom'
         expected_qty = get_routing_piece_expected_quantity(
             p,
             cur_idx,
@@ -1699,6 +1946,8 @@ def build_model_routing_summary(
             prefetched_prints=prints,
             prefetched_cuts=cuts,
             group_name=grp_name,
+            group_garment_type=grp_gt,
+            single_unit_fallback=is_single_unit,
         )
         # عند مرحلة العد بعد المكن، نعتمد كمية المكن المستلمة للمجموعة/القطعة إن وُجدت
         if cur_step is not None and cur_step.stage_key == 'qc_after_sewing':
@@ -2243,6 +2492,7 @@ def convert_legacy_model_to_dynamic_routing(
             created_groups.append(grp)
 
         placement_summary = []
+        created_pieces = []
         total_steps = 0
         for idx, pspec in enumerate(compiled['pieces']):
             grp_obj = created_groups[pspec['group_idx']] if pspec['group_idx'] is not None else None
@@ -2257,6 +2507,7 @@ def convert_legacy_model_to_dynamic_routing(
                 current_step_index=step_idx,
                 canvas_layout=pspec['canvas_layout'],
             )
+            created_pieces.append(piece_obj)
             ModelRoutingStep.objects.bulk_create([
                 ModelRoutingStep(
                     piece=piece_obj,
@@ -2278,6 +2529,14 @@ def convert_legacy_model_to_dynamic_routing(
                 'step_label': chosen_step['label'],
             })
 
+        relinked_cuts_count = 0
+        if clean_mode == 'preserve_and_place':
+            relinked_cuts_count = _relink_legacy_cutting_records_to_routing(
+                locked_model,
+                created_groups,
+                created_pieces,
+            )
+
         locked_model.routing_mode = 'custom'
         locked_model.garment_composition = derived_comp
         locked_model.garment_parts = derived_parts
@@ -2287,6 +2546,10 @@ def convert_legacy_model_to_dynamic_routing(
 
         locked_model._skip_timeline_signal = True
         locked_model.save()
+
+        if clean_mode == 'preserve_and_place':
+            from .services_pipeline import recompute_model_part_totals
+            recompute_model_part_totals(locked_model)
 
         now_str = timezone.localtime(timezone.now()).strftime('%Y-%m-%d %H:%M')
         if clean_mode == 'reset_and_refund':
@@ -2331,6 +2594,7 @@ def convert_legacy_model_to_dynamic_routing(
                 'conversion_mode': clean_mode,
                 'placements': placement_summary,
                 'refund_summary': refund_summary,
+                'relinked_cutting_records': relinked_cuts_count,
             },
         )
 

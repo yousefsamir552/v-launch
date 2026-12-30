@@ -42,6 +42,10 @@ import { EndedModelBadge } from './CompletedModelsToggle';
 import { ZoomableImage } from './ZoomableImage';
 import { currentStageLabel, stageBeyond } from '../utils/completedModels';
 import { toLatinDigits } from '../utils/latinDigits';
+import {
+  findUnmatchedLegacyCuttingRecords,
+  recordMatchesCustomUnit as matchRecordToCustomUnit
+} from '../utils/cuttingUnitMatching';
 
 interface CuttingDetailsViewProps {
   modelId: string;
@@ -193,21 +197,13 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
   const recordMatchesCustomUnit = (
     rec: (typeof modelCuttingRecords)[number],
     unit: ModelRoutingCuttingUnit
-  ): boolean => {
-    const recGroupId = rec.routing_group_id ?? rec.routingGroupId ?? null;
-    const recPieceId = rec.routing_piece_id ?? rec.routingPieceId ?? null;
-    if (unit.routing_group_id && recGroupId) {
-      return Number(recGroupId) === Number(unit.routing_group_id);
-    }
-    if (unit.routing_piece_id && recPieceId) {
-      return Number(recPieceId) === Number(unit.routing_piece_id);
-    }
-    if (!recGroupId && !recPieceId) {
-      const recPart = String(rec.part_type || rec.partType || '').trim().toLowerCase();
-      return recPart === unit.name.trim().toLowerCase();
-    }
-    return false;
-  };
+  ): boolean => matchRecordToCustomUnit(rec, unit, customCuttingUnits);
+
+  // حماية إضافية (Safety Fallback): أي فرشة قديمة للموديل لم تتطابق مع أي وحدة في خط السير الجديد
+  const unmatchedLegacyRecords = React.useMemo(() => {
+    if (!isCustomRouting || customCuttingUnits.length === 0) return [];
+    return findUnmatchedLegacyCuttingRecords(modelCuttingRecords, customCuttingUnits);
+  }, [isCustomRouting, modelCuttingRecords, customCuttingUnits]);
 
   // Garment parts for this model — each part is cut & counted independently.
   const modelParts = getModelParts(modelId);
@@ -2340,12 +2336,120 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
                 <div className="text-center py-12 rounded-2xl border border-dashed border-slate-200 dark:border-[#3c4043] text-slate-400">
                   <Layers className="w-10 h-10 mx-auto mb-2 text-slate-300 dark:text-[#8e918f]" />
                   <p className="font-bold text-slate-600 dark:text-[#c4c7c5] text-sm">
-                    لم يتم تسجيل أي فرشة قص بعد لهذا الموديل.
+                    لم يتم تسجيل أي فرشة قص بعد لهذه القطعة.
                   </p>
                   <p className="text-xs text-slate-400 dark:text-[#9aa0a6] mt-1">
                     استخدم النموذج الجانبي لإضافة الفرشة وتحديد الفَرّاش والألوان
                     والراقات وعدد القطع في الراق وإجمالي وزن الراق ثم اسم المقصدار.
                   </p>
+                </div>
+              )}
+
+              {/* Safety Fallback: فرشات سابقة قبل التحويل لم تتطابق مع أي وحدة في خط السير الجديد */}
+              {isCustomRouting && unmatchedLegacyRecords.length > 0 && (
+                <div className="mt-6 rounded-2xl border-2 border-amber-300 dark:border-amber-700/70 bg-amber-50/70 dark:bg-amber-950/25 p-4 space-y-3">
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-black text-amber-950 dark:text-amber-200">
+                        فرشات سابقة قبل التحويل ({unmatchedLegacyRecords.length} فرشة)
+                      </h3>
+                      <p className="text-[11px] font-bold text-amber-800/90 dark:text-amber-300/90 mt-0.5 leading-relaxed">
+                        تم الاحتفاظ بهذه الفرشات القديمة المسجلة قبل تحويل الموديل لخط السير الديناميكي ولم يتطابق نوعها تلقائياً مع إحدى الوحدات الجديدة. يمكنك مراجعتها أو تعديلها هنا بدون فقدان أي بيانات.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3">
+                    {unmatchedLegacyRecords.map((rec, idx) => {
+                      const spreadNum =
+                        rec.spread_number ||
+                        rec.spreadNumber ||
+                        unmatchedLegacyRecords.length - idx;
+                      const layersList = rec.color_layers || rec.colorLayers || [];
+                      const spreader =
+                        rec.spreader_name || rec.spreaderName || 'غير محدد';
+                      const cutter =
+                        rec.cutter_name || rec.cutterName || 'غير محدد';
+                      const rawPartLabel = rec.part_type || rec.partType || 'غير محدد';
+
+                      return (
+                        <div
+                          key={rec.id}
+                          className="rounded-xl border border-amber-200 dark:border-amber-800/60 bg-white dark:bg-[#1e1f20] p-3.5 space-y-2.5 shadow-2xs"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="px-2.5 py-0.5 rounded-full bg-amber-600 text-white text-[11px] font-black">
+                                فرشة #{spreadNum}
+                              </span>
+                              <span className="px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[11px] font-black">
+                                النوع السابق: {getPartLabel(normalizePartKey(rawPartLabel))} ({rawPartLabel})
+                              </span>
+                              {isSubCutRecord(rec) && (
+                                <span className="px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[10px] font-black">
+                                  🧩 قصة فرعية
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                              <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-[#28292c] font-bold text-slate-700 dark:text-[#c4c7c5]">
+                                الراقات: <strong>{rec.layers_count}</strong>
+                              </span>
+                              <span className="px-2 py-0.5 rounded-lg bg-blue-50 dark:bg-blue-950/40 font-bold text-blue-800 dark:text-blue-300">
+                                وزن الراق: <strong>{rec.layer_weight} كجم</strong>
+                              </span>
+                              <span className="px-2.5 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 font-black">
+                                {rec.pieces_count} قطعة
+                              </span>
+                            </div>
+                          </div>
+
+                          {layersList.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {layersList.map((lay, lIdx) => (
+                                <span
+                                  key={lay.id || lIdx}
+                                  className="px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-[11px] font-bold text-slate-700 dark:text-[#e3e3e3]"
+                                >
+                                  🎨 {lay.color_name || lay.colorName}: {lay.layers_count ?? lay.layersCount} راق
+                                </span>
+                              ))}
+                            </div>
+                          )}
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-[#3c4043] text-[11px]">
+                            <div className="flex flex-wrap items-center gap-2 text-slate-600 dark:text-[#c4c7c5] font-bold">
+                              <span>الفَرّاش: <strong className="text-slate-900 dark:text-[#e3e3e3]">{spreader}</strong></span>
+                              <span>•</span>
+                              <span>المقصدار: <strong className="text-slate-900 dark:text-[#e3e3e3]">{cutter}</strong></span>
+                            </div>
+                            {canEdit && (
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingRecord(rec)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-[#28292c] text-slate-700 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#3c4043] hover:bg-slate-200 dark:hover:bg-[#323438] font-black text-[11px] transition cursor-pointer"
+                                >
+                                  <Pencil className="w-3 h-3" />
+                                  <span>تعديل</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteRecord(rec)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white dark:bg-[#1e1f20] text-rose-600 dark:text-rose-400 border border-rose-300 dark:border-rose-800/60 hover:bg-rose-50 dark:hover:bg-rose-950/40 font-black text-[11px] transition cursor-pointer"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                  <span>حذف</span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>

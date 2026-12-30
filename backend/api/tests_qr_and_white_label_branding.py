@@ -456,3 +456,55 @@ class WhiteLabelBrandingAndQrTests(APITestCase):
         self.assertEqual(matched['address'], 'العبور - المنطقة الأولى')
         self.assertEqual(matched['invoice_note'], 'الأسعار شاملة التعبئة والتغليف.')
 
+    def test_branding_logo_upload_in_local_storage_returns_media_url_and_busts_cache(self):
+        from pathlib import Path
+
+        admin_client = self._client_for('tok-wl-admin')
+        anon = self._client_for()
+
+        with override_settings(
+            STORAGE_BACKEND='local',
+            MEDIA_ROOT=self.tmp_media_dir,
+            MEDIA_URL='/media/',
+        ):
+            # Capture initial branding & state ETags before uploading logo
+            b_before = anon.get('/api/branding/')
+            self.assertEqual(b_before.status_code, status.HTTP_200_OK)
+            b_etag_before = b_before.get('ETag')
+            st_before = admin_client.get('/api/state/')
+            self.assertEqual(st_before.status_code, status.HTTP_200_OK)
+            st_etag_before = st_before.get('ETag')
+
+            png_bytes = _make_png_bytes(48, 48, color=(15, 118, 110, 255))
+            uploaded = SimpleUploadedFile('factory_logo.png', png_bytes, content_type='image/png')
+            res = admin_client.post(
+                '/api/branding/logo/',
+                {'file': uploaded, 'variant': 'light'},
+                format='multipart',
+            )
+            self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+
+            logo_url = res.data.get('company_logo_url', '')
+            logo_key = res.data.get('company_logo_key', '')
+            self.assertTrue(logo_url.startswith('/media/settings/'), logo_url)
+            self.assertEqual(res.data.get('company_logo_light_url'), logo_url)
+            self.assertEqual(res.data.get('company_logo_dark_url'), logo_url)
+            self.assertTrue(logo_key.startswith('settings/'), logo_key)
+
+            # File must exist on local disk under MEDIA_ROOT and be served via /media/settings/...
+            disk_file = Path(self.tmp_media_dir) / logo_key
+            self.assertTrue(disk_file.is_file(), f'Expected local logo file at {disk_file}')
+            media_resp = anon.get(logo_url)
+            self.assertEqual(media_resp.status_code, status.HTTP_200_OK)
+            self.assertEqual(media_resp['Content-Type'], 'image/png')
+
+            # Both /api/branding/ and /api/state/ must immediately bust old ETag (no stale 304)
+            b_after = anon.get('/api/branding/', HTTP_IF_NONE_MATCH=b_etag_before)
+            self.assertEqual(b_after.status_code, status.HTTP_200_OK)
+            self.assertEqual(b_after.data['company_logo_url'], logo_url)
+
+            st_after = admin_client.get('/api/state/', HTTP_IF_NONE_MATCH=st_etag_before)
+            self.assertEqual(st_after.status_code, status.HTTP_200_OK)
+            self.assertEqual(st_after.data['globalSettings']['company_logo_url'], logo_url)
+            self.assertTrue(st_after.data['globalSettings']['has_light_logo'])
+

@@ -420,6 +420,10 @@ class AuthViewSet(viewsets.ViewSet):
             detail = ' '.join(exc.messages) if hasattr(exc, 'messages') else str(exc)
             return Response({'detail': detail}, status=status.HTTP_400_BAD_REQUEST)
 
+        changed_fields = {c.get('field') for c in changes if isinstance(c, dict)}
+        if changed_fields & {'avatar', 'real_name', 'phone'}:
+            bump_cache_version('state')
+
         if changes and not is_sudo_account(profile):
             log_action(
                 request,

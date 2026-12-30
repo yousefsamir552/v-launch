@@ -50,6 +50,7 @@ import {
 } from 'lucide-react';
 import { InternalMessagingModal } from './InternalMessagingModal';
 import { MyProfileModal } from './MyProfileModal';
+import { UserAvatar } from './UserAvatar';
 import { Tooltip } from './Tooltip';
 import { SNOOZE_OPTIONS } from '../types';
 import { computeAccessoryShortages } from '../utils/accessoryShortages';
@@ -974,11 +975,6 @@ export const Navbar: React.FC<NavbarProps> = ({
     materialAnomalyOpenCount
   ]);
 
-  const userInitial = (currentUser?.real_name || currentUser?.username || 'U')
-    .trim()
-    .charAt(0)
-    .toUpperCase();
-
   const isDesktopSlimRail = isCardsMode || effectiveSidebarCollapsed;
 
   return (
@@ -1140,17 +1136,14 @@ export const Navbar: React.FC<NavbarProps> = ({
               className="rounded-full overflow-hidden border border-slate-200 dark:border-[#3c4043] shadow-2xs cursor-pointer shrink-0"
               title="حسابي الشخصي"
             >
-              {currentUser?.avatar ? (
-                <img
-                  src={currentUser.avatar}
-                  alt={currentUser?.real_name || 'avatar'}
-                  className="w-8 h-8 object-cover bg-white dark:bg-[#28292c]"
-                />
-              ) : (
-                <div className="w-8 h-8 bg-indigo-600 text-white flex items-center justify-center text-xs font-black">
-                  {userInitial}
-                </div>
-              )}
+              <UserAvatar
+                src={currentUser?.avatar}
+                name={currentUser?.real_name}
+                username={currentUser?.username}
+                sizeClass="w-8 h-8 text-xs"
+                fallbackClassName="bg-indigo-600 text-white font-black"
+                imgClassName="bg-white dark:bg-[#28292c]"
+              />
             </button>
 
             <button
@@ -1320,17 +1313,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             title="حسابي الشخصي"
             className="w-10 h-10 rounded-full border-2 border-slate-200 dark:border-[#3c4043] hover:border-indigo-500 overflow-hidden shadow-xs transition hover:scale-105 cursor-pointer shrink-0"
           >
-            {currentUser?.avatar ? (
-              <img
-                src={currentUser.avatar}
-                alt={currentUser?.real_name || 'avatar'}
-                className="w-full h-full object-cover bg-white dark:bg-[#28292c]"
-              />
-            ) : (
-              <div className="w-full h-full bg-indigo-600 text-white flex items-center justify-center text-sm font-black">
-                {userInitial}
-              </div>
-            )}
+            <UserAvatar
+              src={currentUser?.avatar}
+              name={currentUser?.real_name}
+              username={currentUser?.username}
+              sizeClass="w-full h-full text-sm"
+              fallbackClassName="bg-indigo-600 text-white font-black"
+              imgClassName="bg-white dark:bg-[#28292c]"
+            />
           </button>
 
           <div className="w-7 h-px bg-slate-200/80 dark:bg-[#28292c]" />
@@ -1531,17 +1521,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             title="حسابي الشخصي"
             className="w-9 h-9 rounded-full border-2 border-slate-200 dark:border-[#3c4043] hover:border-indigo-500 overflow-hidden shadow-2xs transition hover:scale-105 cursor-pointer shrink-0"
           >
-            {currentUser?.avatar ? (
-              <img
-                src={currentUser.avatar}
-                alt={currentUser?.real_name || 'avatar'}
-                className="w-full h-full object-cover bg-white dark:bg-[#28292c]"
-              />
-            ) : (
-              <div className="w-full h-full bg-indigo-600 text-white flex items-center justify-center text-xs font-black">
-                {userInitial}
-              </div>
-            )}
+            <UserAvatar
+              src={currentUser?.avatar}
+              name={currentUser?.real_name}
+              username={currentUser?.username}
+              sizeClass="w-full h-full text-xs"
+              fallbackClassName="bg-indigo-600 text-white font-black"
+              imgClassName="bg-white dark:bg-[#28292c]"
+            />
           </button>
 
           {/* Notifications + Messages */}
@@ -1834,17 +1821,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                 title="حسابي الشخصي — تعديل الصورة والبيانات وكلمة المرور"
                 className="flex items-center gap-2 min-w-0 flex-1 py-0.5 px-0.5 rounded-lg hover:bg-slate-200/60 dark:hover:bg-[#333539] transition cursor-pointer text-start"
               >
-                {currentUser?.avatar ? (
-                  <img
-                    src={currentUser.avatar}
-                    alt={currentUser?.real_name || currentUser?.username || 'avatar'}
-                    className="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-[#3c4043] shrink-0 shadow-xs bg-white dark:bg-[#1e1f20]"
-                  />
-                ) : (
-                  <div className="w-8 h-8 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs font-black shrink-0 shadow-xs">
-                    {currentUser?.real_name ? currentUser.real_name[0] : 'U'}
-                  </div>
-                )}
+                <UserAvatar
+                  src={currentUser?.avatar}
+                  name={currentUser?.real_name}
+                  username={currentUser?.username}
+                  sizeClass="w-8 h-8 text-xs"
+                  fallbackClassName="bg-indigo-600 text-white font-black shadow-xs"
+                  imgClassName="border border-slate-200 dark:border-[#3c4043] shadow-xs bg-white dark:bg-[#1e1f20]"
+                />
                 <div className="flex flex-col min-w-0 text-start">
                   <span className="text-[11.5px] font-black text-slate-900 dark:text-[#e3e3e3] truncate leading-tight">
                     {currentUser?.real_name || currentUser?.username}

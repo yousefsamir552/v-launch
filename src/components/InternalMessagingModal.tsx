@@ -24,7 +24,6 @@ import {
   Star,
   Tag,
   Trash2,
-  User,
   UserMinus,
   UserPlus,
   Users,
@@ -37,6 +36,7 @@ import {
 import { api } from '../api/client';
 import { useApp } from '../context/AppContext';
 import { useChat } from '../context/ChatContext';
+import { UserAvatar } from './UserAvatar';
 import type {
   ChatContact,
   ChatConversation,
@@ -1418,9 +1418,14 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="relative shrink-0">
-                            <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 flex items-center justify-center font-black text-xs">
-                              {contact.real_name.charAt(0) || <User className="w-4 h-4" />}
-                            </div>
+                            <UserAvatar
+                              src={contact.avatar}
+                              name={contact.real_name}
+                              username={contact.username}
+                              sizeClass="w-10 h-10 text-xs"
+                              roundedClass="rounded-xl"
+                              fallbackClassName="bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-black"
+                            />
                             <span
                               className={`absolute -bottom-0.5 -end-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-[#1e1f20] ${
                                 isOnline ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-[#3c4043]'
@@ -1477,21 +1482,30 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                     >
                       <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <div className="relative shrink-0">
-                          <div
-                            className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-xs ${
-                              isSelected
-                                ? 'bg-white/20 text-white'
-                                : isGroup
-                                  ? 'bg-violet-100 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300'
-                                  : 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300'
-                            }`}
-                          >
-                            {isGroup ? (
+                          {isGroup ? (
+                            <div
+                              className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-xs ${
+                                isSelected
+                                  ? 'bg-white/20 text-white'
+                                  : 'bg-violet-100 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300'
+                              }`}
+                            >
                               <Users className="w-4 h-4" />
-                            ) : (
-                              conv.display_name.charAt(0) || <User className="w-4 h-4" />
-                            )}
-                          </div>
+                            </div>
+                          ) : (
+                            <UserAvatar
+                              src={conv.other_member?.avatar}
+                              name={conv.display_name}
+                              username={conv.other_member?.username}
+                              sizeClass="w-10 h-10 text-xs"
+                              roundedClass="rounded-xl"
+                              fallbackClassName={
+                                isSelected
+                                  ? 'bg-white/20 text-white font-black'
+                                  : 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-black'
+                              }
+                            />
+                          )}
                           {!isGroup && peerStatus && (
                             <span
                               title={peerStatus.label}
@@ -1871,19 +1885,20 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                       <ArrowRight className="w-4 h-4" />
                     </button>
 
-                    <div
-                      className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-xs shrink-0 ${
-                        selectedConv.conversation_type === 'group'
-                          ? 'bg-violet-100 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300'
-                          : 'bg-indigo-100 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-300'
-                      }`}
-                    >
-                      {selectedConv.conversation_type === 'group' ? (
+                    {selectedConv.conversation_type === 'group' ? (
+                      <div className="w-10 h-10 rounded-xl flex items-center justify-center font-black text-xs shrink-0 bg-violet-100 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300">
                         <Users className="w-5 h-5" />
-                      ) : (
-                        selectedConv.display_name.charAt(0)
-                      )}
-                    </div>
+                      </div>
+                    ) : (
+                      <UserAvatar
+                        src={selectedConv.other_member?.avatar}
+                        name={selectedConv.display_name}
+                        username={selectedConv.other_member?.username}
+                        sizeClass="w-10 h-10 text-xs"
+                        roundedClass="rounded-xl"
+                        fallbackClassName="bg-indigo-100 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-300 font-black"
+                      />
+                    )}
 
                     <div className="min-w-0">
                       <h4 className="font-black text-slate-900 dark:text-[#e3e3e3] text-xs sm:text-sm truncate">
@@ -2135,6 +2150,13 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                           key={m.user_key}
                           className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white dark:bg-[#1e1f20] border border-violet-200 dark:border-violet-800/60 text-[11px] font-bold text-slate-800 dark:text-[#e3e3e3]"
                         >
+                          <UserAvatar
+                            src={m.avatar}
+                            name={m.real_name}
+                            username={m.username}
+                            sizeClass="w-5 h-5 text-[9px]"
+                            fallbackClassName="bg-violet-100 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 font-black"
+                          />
                           <span
                             className={`w-2 h-2 rounded-full ${
                               onlineUserKeys.has(m.user_key) ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-[#3c4043]'
@@ -3055,6 +3077,17 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
                           }`}
                         >
                           <div className="flex items-center gap-2 min-w-0">
+                            <UserAvatar
+                              src={c.avatar}
+                              name={c.real_name}
+                              username={c.username}
+                              sizeClass="w-6 h-6 text-[10px]"
+                              fallbackClassName={
+                                checked
+                                  ? 'bg-white/20 text-white font-black'
+                                  : 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-black'
+                              }
+                            />
                             <span
                               className={`w-2 h-2 rounded-full shrink-0 ${
                                 onlineUserKeys.has(c.user_key) ? 'bg-emerald-400' : 'bg-slate-300 dark:bg-[#3c4043]'

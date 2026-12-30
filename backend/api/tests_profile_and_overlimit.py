@@ -126,3 +126,65 @@ class ProfileAndPrintOverLimitTests(TestCase):
         )
         self.assertEqual(res_allowed.status_code, 201)
         self.assertEqual(PrintDispatch.objects.filter(model=model, pieces_count=120).count(), 1)
+
+    def test_update_profile_avatar_and_real_name_bumps_state_cache_version(self):
+        from .cache_version import get_cache_version, reset_cache_versions
+
+        reset_cache_versions()
+        manager = UserProfile.objects.create(
+            username='mgr_avatar_cache',
+            real_name='مدير المراقبة',
+            is_sudo=True,
+            rank_level=0,
+            is_active=True,
+            auth_token='tok-mgr-avatar-cache',
+        )
+        mgr_client = APIClient()
+        mgr_client.credentials(HTTP_AUTHORIZATION=f'Bearer {manager.auth_token}')
+
+        # 1) Manager fetches /api/state/ and caches ETag
+        st1 = mgr_client.get('/api/state/')
+        self.assertEqual(st1.status_code, 200)
+        etag1 = st1.get('ETag')
+        self.assertTrue(etag1)
+
+        # Conditional GET returns 304 before profile update
+        st_304 = mgr_client.get('/api/state/', HTTP_IF_NONE_MATCH=etag1)
+        self.assertEqual(st_304.status_code, 304)
+
+        ver_before = get_cache_version('state')
+
+        # 2) Employee updates avatar -> must bump state cache version and bust 304 for other users
+        upd_avatar = self.client.post(
+            '/api/auth/update_profile/',
+            {'avatar': '/media/avatars/2026/12/new_emp_avatar.png'},
+            format='json',
+        )
+        self.assertEqual(upd_avatar.status_code, 200)
+        ver_after_avatar = get_cache_version('state')
+        self.assertGreater(ver_after_avatar, ver_before)
+
+        st2 = mgr_client.get('/api/state/', HTTP_IF_NONE_MATCH=etag1)
+        self.assertEqual(st2.status_code, 200)
+        users_list = st2.data.get('users', [])
+        emp_row = next((u for u in users_list if u.get('username') == 'emp_profile'), None)
+        self.assertIsNotNone(emp_row)
+        self.assertEqual(emp_row['avatar'], '/media/avatars/2026/12/new_emp_avatar.png')
+
+        etag2 = st2.get('ETag')
+        self.assertNotEqual(etag1, etag2)
+
+        # 3) Employee updates real_name -> must also bump state cache version immediately
+        upd_name = self.client.post(
+            '/api/auth/update_profile/',
+            {'real_name': 'أحمد محمد المعدّل'},
+            format='json',
+        )
+        self.assertEqual(upd_name.status_code, 200)
+        self.assertGreater(get_cache_version('state'), ver_after_avatar)
+
+        st3 = mgr_client.get('/api/state/', HTTP_IF_NONE_MATCH=etag2)
+        self.assertEqual(st3.status_code, 200)
+        emp_row3 = next((u for u in st3.data.get('users', []) if u.get('username') == 'emp_profile'), None)
+        self.assertIsNotNone(emp_row3)
+        self.assertEqual(emp_row3['real_name'], 'أحمد محمد المعدّل')

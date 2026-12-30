@@ -32,6 +32,7 @@ import {
   Truck
 } from 'lucide-react';
 import { ZoomableImage } from './ZoomableImage';
+import { UserAvatar } from './UserAvatar';
 import { finishedSetsOf } from '../utils/completedModels';
 
 interface DashboardViewProps {
@@ -382,10 +383,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                   key={u.id}
                   className="flex items-center gap-2 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-800/60 px-2.5 py-1.5"
                 >
-                  <span className="relative flex h-2.5 w-2.5 shrink-0">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
-                  </span>
+                  <div className="relative shrink-0">
+                    <UserAvatar
+                      src={u.avatar}
+                      name={u.real_name}
+                      username={u.username}
+                      sizeClass="w-7 h-7 text-[11px]"
+                      fallbackClassName="bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200 font-black"
+                    />
+                    <span className="absolute -bottom-0.5 -end-0.5 flex h-2.5 w-2.5">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500 border border-white dark:border-[#1e1f20]" />
+                    </span>
+                  </div>
                   <div className="min-w-0 flex-1 text-right">
                     <p className="text-xs font-bold text-slate-800 dark:text-[#e3e3e3] truncate">
                       {u.real_name || u.username}

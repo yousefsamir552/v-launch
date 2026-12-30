@@ -14,6 +14,7 @@ import type {
 } from '../types';
 import { PART_STAGE_ORDER, getPartLabel, partsForComposition } from '../types';
 import { toLatinDigits } from './latinDigits';
+import { recordMatchesCustomUnit } from './cuttingUnitMatching';
 
 export const QC_STAGE_LABELS_AR: Record<QCStageType, string> = {
   before_print: 'العد قبل الطباعة',
@@ -245,16 +246,50 @@ export const buildTruthfulQcRows = ({
     // ------------------------------------------------------------------
     // 1) العد قبل الطباعة — لكل قطعة في خط السير الديناميكي
     // ------------------------------------------------------------------
+    const customUnitsForMatch =
+      Array.isArray(model.routing_cutting_units) && model.routing_cutting_units.length > 0
+        ? model.routing_cutting_units
+        : [
+            ...routingGroups.map((g) => ({
+              unit_key: `group:${g.id}`,
+              routing_group_id: Number(g.id),
+              routing_piece_id: null,
+              name: g.name,
+              garment_type: g.garment_type || 'custom',
+              piece_names: g.piece_names || []
+            })),
+            ...routingPieces
+              .filter((p) => p.group_id == null)
+              .map((p) => ({
+                unit_key: `piece:${p.id}`,
+                routing_group_id: null,
+                routing_piece_id: Number(p.id),
+                name: p.name,
+                garment_type: 'custom',
+                piece_names: [p.name]
+              }))
+          ];
     routingPieces.forEach((piece) => {
+      const targetUnit =
+        piece.group_id != null
+          ? customUnitsForMatch.find((u) => Number(u.routing_group_id) === Number(piece.group_id)) || {
+              routing_group_id: piece.group_id,
+              routing_piece_id: null,
+              name: piece.group_name || piece.name,
+              garment_type: piece.group_garment_type || 'custom',
+              piece_names: [piece.name]
+            }
+          : customUnitsForMatch.find((u) => Number(u.routing_piece_id) === Number(piece.id)) || {
+              routing_group_id: null,
+              routing_piece_id: piece.id,
+              name: piece.name,
+              garment_type: 'custom',
+              piece_names: [piece.name]
+            };
       const pieceCuts = mCuts.filter((c) => {
         const isSub = Boolean(c.is_sub_cut ?? c.isSubCut);
         if (isSub) return false;
-        const cGroupId = c.routing_group_id ?? c.routingGroupId;
-        const cPieceId = c.routing_piece_id ?? c.routingPieceId;
-        if (piece.group_id != null && cGroupId != null && Number(cGroupId) === Number(piece.group_id)) {
-          return true;
-        }
-        return cPieceId != null && Number(cPieceId) === Number(piece.id);
+        return recordMatchesCustomUnit(c, targetUnit, customUnitsForMatch);
       });
       const pieceCutQty = pieceCuts.reduce(
         (s, r) => s + Math.max(0, Number(r.pieces_count ?? r.piecesCount ?? r.cut_pieces ?? 0) || 0),

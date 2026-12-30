@@ -6,6 +6,7 @@ import {
   DEFAULT_PERMISSIONS
 } from './RoleManagementSection';
 import { PermissionsMatrixEditor } from './PermissionsMatrixEditor';
+import { UserAvatar } from './UserAvatar';
 import { NotificationPermissionsMatrixEditor } from './NotificationPermissionsMatrixEditor';
 import {
   ALL_NOTIFICATION_PERMISSION_KEYS,
@@ -260,9 +261,15 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onS
         {/* Header */}
         <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 dark:border-[#3c4043] flex items-start sm:items-center justify-between gap-2 bg-slate-50 dark:bg-[#28292c]/80 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-bold text-sm shadow-xs shrink-0">
-              {user.real_name ? user.real_name[0] : 'U'}
-            </div>
+            <UserAvatar
+              src={user.avatar}
+              name={user.real_name}
+              username={user.username}
+              sizeClass="w-10 h-10 text-sm"
+              roundedClass="rounded-2xl"
+              fallbackClassName="bg-indigo-600 text-white font-bold shadow-xs"
+              imgClassName="border border-slate-200 dark:border-[#3c4043] shadow-xs bg-white dark:bg-[#1e1f20]"
+            />
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="font-bold text-slate-900 dark:text-[#e3e3e3] text-sm sm:text-base break-words">

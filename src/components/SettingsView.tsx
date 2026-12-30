@@ -54,6 +54,7 @@ import {
   WORKSHOP_TYPE_LABELS
 } from '../types';
 import { EditUserModal } from './EditUserModal';
+import { UserAvatar } from './UserAvatar';
 import { RoleManagementSection, DEFAULT_PERMISSIONS } from './RoleManagementSection';
 import { AccessoryGroupsManager } from './AccessoryGroupsManager';
 import { FactoryBrandsSection } from './FactoryBrandsSection';
@@ -373,6 +374,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [wlUploadingVariant, setWlUploadingVariant] = useState<'light' | 'dark' | null>(null);
   const [wlRemovingVariant, setWlRemovingVariant] = useState<'light' | 'dark' | null>(null);
   const [wlLogoError, setWlLogoError] = useState('');
+  const [wlLightLogoBroken, setWlLightLogoBroken] = useState(false);
+  const [wlDarkLogoBroken, setWlDarkLogoBroken] = useState(false);
+
+  useEffect(() => {
+    setWlLightLogoBroken(false);
+  }, [branding.company_logo_light_url]);
+
+  useEffect(() => {
+    setWlDarkLogoBroken(false);
+  }, [branding.company_logo_dark_url]);
 
   useEffect(() => {
     setWlCompanyName(branding.company_name || 'Joneer');
@@ -431,11 +442,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         await uploadBrandingLogo(file, variant);
         addFlashMessage(
           variant === 'dark'
-            ? 'تم رفع وتحديث شعار الوضع الداكن على السحابة بنجاح'
-            : 'تم رفع وتحديث شعار الوضع الفاتح والمطبوعات على السحابة بنجاح',
+            ? 'تم رفع وتحديث شعار الوضع الداكن للمصنع بنجاح'
+            : 'تم رفع وتحديث شعار المصنع بنجاح',
           'success'
         );
-        refreshState();
+        await refreshState();
       } catch (err: any) {
         const msg = err?.message || 'فشل رفع شعار المصنع. يرجى المحاولة مرة أخرى.';
         setWlLogoError(msg);
@@ -457,7 +468,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           : 'تمت إزالة شعار الوضع الفاتح والمطبوعات',
         'info'
       );
-      refreshState();
+      await refreshState();
     } catch (err: any) {
       const msg = err?.message || 'تعذر إزالة شعار المصنع';
       setWlLogoError(msg);
@@ -1172,10 +1183,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         className="w-16 h-16 rounded-xl border border-slate-200 flex items-center justify-center overflow-hidden p-1.5 shrink-0"
                         style={{ backgroundColor: '#ffffff', color: '#0f172a' }}
                       >
-                        {branding.company_logo_light_url ? (
+                        {branding.company_logo_light_url && !wlLightLogoBroken ? (
                           <img
                             src={branding.company_logo_light_url}
                             alt={`${wlCompanyName} (فاتح)`}
+                            onError={() => setWlLightLogoBroken(true)}
                             className="w-full h-full object-contain"
                           />
                         ) : (
@@ -1248,10 +1260,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           color: '#e3e3e3'
                         }}
                       >
-                        {branding.company_logo_dark_url ? (
+                        {branding.company_logo_dark_url && !wlDarkLogoBroken ? (
                           <img
                             src={branding.company_logo_dark_url}
                             alt={`${wlCompanyName} (داكن)`}
+                            onError={() => setWlDarkLogoBroken(true)}
                             className="w-full h-full object-contain"
                           />
                         ) : (
@@ -1313,6 +1326,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     )}
                   </div>
                 </div>
+
+                <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300/90 bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200/80 dark:border-amber-800/50 rounded-xl px-3 py-2 leading-relaxed">
+                  💡 يُنصح دائماً برفع صورة الشعار مباشرة من جهازك لحفظها بشكل دائم وموثوق على السيرفر المحلي، وتجنّب الاعتماد على روابط صور خارجية مؤقتة (مثل روابط فيسبوك التي تنتهي صلاحيتها تلقائياً).
+                </p>
 
                 {wlLogoError && (
                   <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400">
@@ -1803,9 +1820,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   visibleUsers.map((u) => (
                     <tr key={u.id} className="hover:bg-slate-50/80 dark:hover:bg-[#28292c]/80">
                       <td className="px-4 py-3.5 font-bold text-slate-900 dark:text-[#e3e3e3] text-start flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-full bg-blue-100 dark:bg-blue-950/50 text-blue-800 dark:text-blue-300 font-bold flex items-center justify-center text-xs">
-                          {u.real_name ? u.real_name[0] : 'U'}
-                        </div>
+                        <UserAvatar
+                          src={u.avatar}
+                          name={u.real_name}
+                          username={u.username}
+                          sizeClass="w-7 h-7 text-xs"
+                          fallbackClassName="bg-blue-100 dark:bg-blue-950/50 text-blue-800 dark:text-blue-300 font-bold"
+                        />
                         <div className="text-start">
                           <span>{u.real_name}</span>
                           {u.created_by_name && (

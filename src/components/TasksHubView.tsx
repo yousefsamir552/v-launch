@@ -31,6 +31,7 @@ import { useApp } from '../context/AppContext';
 import { DelegatedTaskModal } from './DelegatedTaskModal';
 import { ExecutiveDashboardView } from './ExecutiveDashboardView';
 import { VoiceMessagePlayer } from './VoiceMessagePlayer';
+import { UserAvatar } from './UserAvatar';
 import type {
   DelegatedTaskItem,
   PersonalTaskItem,
@@ -1274,8 +1275,15 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                           assigneesList.map((a) => (
                             <span
                               key={a.key || a.id || a.username}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] text-[11px] font-bold"
+                              className="inline-flex items-center gap-1.5 ps-1 pe-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#28292c] border border-slate-200 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] text-[11px] font-bold"
                             >
+                              <UserAvatar
+                                src={a.avatar}
+                                name={a.real_name}
+                                username={a.username}
+                                sizeClass="w-4 h-4 text-[9px]"
+                                fallbackClassName="bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-black"
+                              />
                               <span>{a.real_name || a.username}</span>
                               {a.acknowledged_at && (
                                 <UserCheck

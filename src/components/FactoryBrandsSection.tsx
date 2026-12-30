@@ -325,7 +325,7 @@ export const FactoryBrandsSection: React.FC<FactoryBrandsSectionProps> = ({ embe
 
             <div className="min-w-0">
               <label className="block text-xs font-bold text-slate-700 dark:text-[#e3e3e3] mb-1">
-                شعار البراند (R2 — اختياري)
+                شعار البراند (اختياري)
               </label>
               <div className="flex items-center gap-2">
                 <div className="w-10 h-10 rounded-xl bg-white border border-slate-300 dark:border-[#3c4043] flex items-center justify-center shrink-0 overflow-hidden">

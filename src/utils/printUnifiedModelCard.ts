@@ -24,6 +24,7 @@ import { PART_STAGE_LABELS, getPartLabel } from '../types';
 import { modelPackagingPieces } from './packagingMaterials';
 import { buildModelQrUrl } from './qrCode';
 import { toLatinDigits } from './latinDigits';
+import { recordMatchesCustomUnit } from './cuttingUnitMatching';
 import {
   buildFabricLedgerRows,
   buildTruthfulQcRows,
@@ -154,15 +155,11 @@ export const printUnifiedModelCard = (opts: UnifiedModelCardPrintOptions): void 
     model.routing_cutting_units.length > 0
       ? model.routing_cutting_units
           .map((unit) => {
-            const unitRecs = cuttingRecords.filter((r) => {
-              if (r.is_sub_cut ?? r.isSubCut) return false;
-              const rGrp = r.routing_group_id ?? r.routingGroupId;
-              const rPiece = r.routing_piece_id ?? r.routingPieceId;
-              if (unit.routing_group_id != null && rGrp != null) {
-                return Number(rGrp) === Number(unit.routing_group_id);
-              }
-              return unit.routing_piece_id != null && Number(rPiece) === Number(unit.routing_piece_id);
-            });
+            const unitRecs = cuttingRecords.filter(
+              (r) =>
+                !(r.is_sub_cut ?? r.isSubCut) &&
+                recordMatchesCustomUnit(r, unit, model.routing_cutting_units)
+            );
             const layersSum = unitRecs.reduce((s, r) => s + Number(r.layers_count || 0), 0);
             const weightSum = unitRecs.reduce((s, r) => s + Number(r.layer_weight || 0), 0);
             const lastDate = unitRecs[unitRecs.length - 1]?.created_at || model.cut_at;

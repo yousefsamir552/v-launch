@@ -15,6 +15,7 @@ import {
 import { api } from '../api/client';
 import { useApp } from '../context/AppContext';
 import { useModalBackHandler } from '../utils/mobileBackNav';
+import { UserAvatar } from './UserAvatar';
 
 interface MyProfileModalProps {
   isOpen: boolean;
@@ -22,7 +23,7 @@ interface MyProfileModalProps {
 }
 
 export const MyProfileModal: React.FC<MyProfileModalProps> = ({ isOpen, onClose }) => {
-  const { currentUser, setCurrentUser, addFlashMessage } = useApp();
+  const { currentUser, setCurrentUser, addFlashMessage, refreshState } = useApp();
 
   const [realName, setRealName] = useState('');
   const [phone, setPhone] = useState('');
@@ -60,10 +61,6 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({ isOpen, onClose 
   const isSudo =
     currentUser.username?.toLowerCase() === 'sudo' || Boolean(currentUser.is_sudo);
   const roleDisplay = isSudo ? 'مدير النظام' : currentUser.role || 'موظف تشغيل';
-  const initialLetter = (realName || currentUser.real_name || currentUser.username || 'U')
-    .trim()
-    .charAt(0)
-    .toUpperCase();
 
   const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -147,6 +144,7 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({ isOpen, onClose 
       if (res?.user) {
         setCurrentUser(res.user);
       }
+      void refreshState();
       addFlashMessage('تم تحديث بيانات حسابك الشخصي بنجاح', 'success');
       onClose();
     } catch (err: any) {
@@ -201,17 +199,15 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({ isOpen, onClose 
             {/* Avatar Upload & Preview */}
             <div className="flex flex-col items-center gap-3 pb-3 border-b border-slate-100 dark:border-[#3c4043]">
               <div className="relative">
-                {avatar ? (
-                  <img
-                    src={avatar}
-                    alt={realName || currentUser.username}
-                    className="w-24 h-24 rounded-full object-cover border-4 border-indigo-100 dark:border-indigo-800/60 shadow-md bg-white dark:bg-[#1e1f20]"
-                  />
-                ) : (
-                  <div className="w-24 h-24 rounded-full bg-indigo-600 text-white flex items-center justify-center text-3xl font-black border-4 border-indigo-100 dark:border-indigo-800/60 shadow-md">
-                    {initialLetter}
-                  </div>
-                )}
+                <UserAvatar
+                  src={avatar}
+                  name={realName || currentUser.real_name}
+                  username={currentUser.username}
+                  useThumb={false}
+                  sizeClass="w-24 h-24 text-3xl"
+                  fallbackClassName="bg-indigo-600 text-white font-black border-4 border-indigo-100 dark:border-indigo-800/60 shadow-md"
+                  imgClassName="border-4 border-indigo-100 dark:border-indigo-800/60 shadow-md bg-white dark:bg-[#1e1f20]"
+                />
                 <button
                   type="button"
                   disabled={uploadingAvatar}
