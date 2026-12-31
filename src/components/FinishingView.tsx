@@ -414,7 +414,7 @@ export const FinishingView: React.FC<FinishingViewProps> = ({
   const [receiveDefectsMatrix, setReceiveDefectsMatrix] = useState<FinishingDefectsMatrix>({});
   const [isSubmittingReceive, setIsSubmittingReceive] = useState(false);
 
-  // Standalone Defects Matrix Edit Modal State (usable before or after receipt)
+  // Standalone Defects Matrix Edit Modal State (usable after receipt)
   const [defectsModalRecord, setDefectsModalRecord] = useState<FinishingRecord | null>(null);
   const [defectsDraftMatrix, setDefectsDraftMatrix] = useState<FinishingDefectsMatrix>({});
   const [isSavingDefects, setIsSavingDefects] = useState(false);
@@ -1294,8 +1294,9 @@ export const FinishingView: React.FC<FinishingViewProps> = ({
     );
   };
 
-  // Open Standalone Defects Matrix Modal (available before or after receipt)
+  // Open Standalone Defects Matrix Modal (available after receipt)
   const openDefectsModal = (rec: FinishingRecord) => {
+    if (!rec.is_received) return;
     setDefectsModalRecord(rec);
     setDefectsDraftMatrix(
       rec.defects_matrix && typeof rec.defects_matrix === 'object' ? rec.defects_matrix : {}
@@ -2165,7 +2166,7 @@ export const FinishingView: React.FC<FinishingViewProps> = ({
                       {/* الإجراءات (Exact 4 Actions — No Extra Clutter!) */}
                       <td className="px-4 py-3.5 text-center">
                         <div className="flex flex-wrap items-center justify-center gap-1.5">
-                          {/* 1. استلام */}
+                          {/* 1. استلام (قبل الاستلام) أو تعديل التصاليح والهوالك (بعد الاستلام) */}
                           {!rec.is_received ? (
                             <button
                               type="button"
@@ -2178,10 +2179,22 @@ export const FinishingView: React.FC<FinishingViewProps> = ({
                               <span>استلام</span>
                             </button>
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
-                              <CheckCircle className="w-3.5 h-3.5" />
-                              <span>تم</span>
-                            </span>
+                            <button
+                              type="button"
+                              onClick={() => openDefectsModal(rec)}
+                              className={`px-2.5 py-1.5 rounded-xl font-bold text-xs transition inline-flex items-center gap-1 cursor-pointer border ${
+                                (rec.total_repairs || 0) +
+                                  (rec.total_scrap || 0) +
+                                  (rec.total_shortages || 0) >
+                                0
+                                  ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50'
+                                  : 'bg-white dark:bg-[#28292c] border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438]'
+                              }`}
+                              title="تعديل جدول التصاليح والهوالك والعواجز المسجل بعد الاستلام"
+                            >
+                              <Wrench className="w-3.5 h-3.5" />
+                              <span>تعديل التصاليح والهوالك</span>
+                            </button>
                           )}
 
                           {/* 2. تسجيل الإنتاج */}
@@ -2198,31 +2211,6 @@ export const FinishingView: React.FC<FinishingViewProps> = ({
                               <span>تسجيل الإنتاج</span>
                             </button>
                           )}
-
-                          {/* 2b. تسجيل / تعديل التصاليح والهوالك والعواجز */}
-                          <button
-                            type="button"
-                            onClick={() => openDefectsModal(rec)}
-                            className={`px-2.5 py-1.5 rounded-xl font-bold text-xs transition inline-flex items-center gap-1 cursor-pointer border ${
-                              (rec.total_repairs || 0) +
-                                (rec.total_scrap || 0) +
-                                (rec.total_shortages || 0) >
-                              0
-                                ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50'
-                                : 'bg-white dark:bg-[#28292c] border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438]'
-                            }`}
-                            title="إدخال أو تعديل جدول التصاليح والهوالك والعواجز"
-                          >
-                            <Wrench className="w-3.5 h-3.5" />
-                            <span>
-                              {(rec.total_repairs || 0) +
-                                (rec.total_scrap || 0) +
-                                (rec.total_shortages || 0) >
-                              0
-                                ? 'تعديل التصاليح والهوالك'
-                                : 'تسجيل التصاليح والهوالك'}
-                            </span>
-                          </button>
 
                           {/* 3. طباعة أمر التشغيل */}
                           {m && (
@@ -2585,7 +2573,7 @@ export const FinishingView: React.FC<FinishingViewProps> = ({
         );
       })()}
 
-      {/* STANDALONE DEFECTS MATRIX MODAL (before or after receipt) */}
+      {/* STANDALONE DEFECTS MATRIX MODAL (after receipt) */}
       {defectsModalRecord && (() => {
         const defModel = models.find((m) => m.id === defectsModalRecord.model_id);
         const defPieces = resolveRecordPieces(defectsModalRecord, defModel);
@@ -2607,7 +2595,7 @@ export const FinishingView: React.FC<FinishingViewProps> = ({
                   </div>
                   <div>
                     <h3 className="font-black text-slate-900 dark:text-[#e3e3e3] text-base">
-                      تسجيل / تعديل التصاليح والهوالك والعواجز
+                      تعديل التصاليح والهوالك والعواجز
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
                       موديل {toLatinDigits(defModel?.model_code || defectsModalRecord.model_code || '—')} •{' '}

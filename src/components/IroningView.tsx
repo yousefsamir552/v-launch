@@ -16,7 +16,6 @@ import {
   Loader2,
   Lock,
   PenLine,
-  Printer,
   Search,
   Send,
   Shirt,
@@ -52,7 +51,6 @@ import {
 } from './AdvancedFilterFunnel';
 import { CompletedModelsToggle, EndedModelBadge } from './CompletedModelsToggle';
 import { FinishingDailyProductionModal } from './FinishingDailyProductionModal';
-import { FinishingPrintModal } from './FinishingPrintModal';
 import {
   EMPTY_OPERATIONS_LOG_FILTER,
   OperationsLogFilterBar,
@@ -424,20 +422,12 @@ export const IroningView: React.FC<IroningViewProps> = ({
     modelId: string;
   } | null>(null);
 
-  // Print Work Order Modal State
-  const [printTarget, setPrintTarget] = useState<{
-    model: Model;
-    record: AssemblyStageRecord | null;
-    part?: string | null;
-  } | null>(null);
-
   // In-place reminder toggle loading map
   const [togglingReminderIds, setTogglingReminderIds] = useState<Record<string, boolean>>({});
 
   useModalBackHandler(Boolean(dispatchCard), () => setDispatchCard(null));
   useModalBackHandler(Boolean(receivingRecord), () => setReceivingRecord(null));
   useModalBackHandler(Boolean(skipTargetCard), () => setSkipTargetCard(null));
-  useModalBackHandler(Boolean(printTarget), () => setPrintTarget(null));
 
   const ironingRecords = useMemo(
     () => assemblyStageRecords.filter((r) => r.stage === 'ironing'),
@@ -1905,16 +1895,6 @@ export const IroningView: React.FC<IroningViewProps> = ({
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-600 dark:bg-[#323438] text-white">
                       {card.isGroup ? `🔗 ${card.pieceLabel}` : `${PART_EMOJI[card.part]} ${card.pieceLabel}`}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPrintTarget({ model: card.model, record: null, part: card.part })
-                      }
-                      className="p-1.5 rounded-lg bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-700 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] transition cursor-pointer"
-                      title="طباعة أمر تشغيل المكواة"
-                    >
-                      <Printer className="w-3.5 h-3.5" />
-                    </button>
                   </div>
 
                   <div className="flex items-center gap-3">
@@ -2152,7 +2132,7 @@ export const IroningView: React.FC<IroningViewProps> = ({
                         </div>
                       </td>
 
-                      {/* الإجراءات (Exact 4 Actions) */}
+                      {/* الإجراءات */}
                       <td className="px-4 py-3.5 text-center">
                         <div className="flex flex-wrap items-center justify-center gap-1.5">
                           {/* 1. استلام */}
@@ -2189,22 +2169,7 @@ export const IroningView: React.FC<IroningViewProps> = ({
                             </button>
                           )}
 
-                          {/* 3. أمر التشغيل */}
-                          {m && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setPrintTarget({ model: m, record: rec, part: rec.part_type })
-                              }
-                              className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#28292c] border border-slate-300 dark:border-[#3c4043] text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-50 dark:hover:bg-[#323438] font-bold text-xs transition inline-flex items-center gap-1 cursor-pointer"
-                              title="معاينة وطباعة أمر تشغيل قسم المكواة"
-                            >
-                              <Printer className="w-3.5 h-3.5" />
-                              <span>أمر التشغيل</span>
-                            </button>
-                          )}
-
-                          {/* 4. طباعة تسجيل الإنتاج */}
+                          {/* 3. استمارة العمال (طباعة تسجيل الإنتاج) */}
                           {m && (
                             <button
                               type="button"
@@ -2213,7 +2178,7 @@ export const IroningView: React.FC<IroningViewProps> = ({
                               title="طباعة استمارة تسجيل إنتاج عمال المكواة (فارغة للمشرف)"
                             >
                               <ClipboardList className="w-3.5 h-3.5" />
-                              <span>طباعة تسجيل الإنتاج</span>
+                              <span>استمارة العمال</span>
                             </button>
                           )}
                         </div>
@@ -2627,17 +2592,6 @@ export const IroningView: React.FC<IroningViewProps> = ({
           canEdit={canEdit}
           onClose={() => setDailyProdTarget(null)}
           onRecordPatched={patchAssemblyStageRecordLocal}
-        />
-      )}
-
-      {/* PRINT IRONING WORK ORDER MODAL */}
-      {printTarget && (
-        <FinishingPrintModal
-          stageKind="ironing"
-          model={printTarget.model}
-          initialAssemblyRecord={printTarget.record}
-          initialPart={printTarget.part}
-          onClose={() => setPrintTarget(null)}
         />
       )}
 

@@ -586,8 +586,16 @@ export const FinishingPrintModal: React.FC<FinishingPrintModalProps> = ({
                 sheet.colors.length > 0
                   ? sheet.colors.map(toLatinDigits)
                   : ['', '', '', ''];
-              const previewRowHeight =
-                previewColors.length <= 3
+              const isFinishingOnly = stageKind === 'finishing';
+              const previewRowHeight = isFinishingOnly
+                ? previewColors.length <= 3
+                  ? 68
+                  : previewColors.length <= 5
+                    ? 54
+                    : previewColors.length <= 7
+                      ? 44
+                      : 36
+                : previewColors.length <= 3
                   ? 36
                   : previewColors.length <= 5
                     ? 30
@@ -635,8 +643,9 @@ export const FinishingPrintModal: React.FC<FinishingPrintModalProps> = ({
               const grandRepairsSum = Object.values(sizeRepairsSum).reduce((a, b) => a + b, 0);
               const grandScrapSum = Object.values(sizeScrapSum).reduce((a, b) => a + b, 0);
               const grandShortagesSum = Object.values(sizeShortageSum).reduce((a, b) => a + b, 0);
-              const hasPreviewDefects =
-                grandRepairsSum > 0 || grandScrapSum > 0 || grandShortagesSum > 0;
+              const hasPreviewDefects = isFinishingOnly
+                ? grandRepairsSum > 0 || grandShortagesSum > 0
+                : grandRepairsSum > 0 || grandScrapSum > 0 || grandShortagesSum > 0;
 
               return (
                 <React.Fragment key={unit.key}>
@@ -1317,7 +1326,140 @@ export const FinishingPrintModal: React.FC<FinishingPrintModalProps> = ({
                           </table>
                         </div>
                       );
-                    })() : (
+                    })() : isFinishingOnly ? (
+                    <div className="mb-3 overflow-x-auto">
+                      <div
+                        className="flex items-center justify-between px-2.5 py-1.5 text-xs font-black"
+                        style={{
+                          border: '1.5px solid #000000',
+                          borderBottom: 'none',
+                          backgroundColor: '#ffffff',
+                          color: '#000000'
+                        }}
+                      >
+                        <span>جدول التصاليح والعواجز</span>
+                        <span className="tabular-nums">
+                          {toLatinDigits(previewColors.length)}{' '}
+                          {previewColors.length === 1 ? 'لون' : 'ألوان'} ×{' '}
+                          {toLatinDigits(previewSizes.length)} مقاسات
+                        </span>
+                      </div>
+                      <table
+                        className="w-full text-[11px] text-center"
+                        style={{
+                          borderCollapse: 'collapse',
+                          backgroundColor: '#ffffff',
+                          color: '#000000'
+                        }}
+                      >
+                        <thead>
+                          <tr>
+                            <th style={{ border: '1.3px solid #000000', padding: '4px', width: '18%' }}>
+                              اللون
+                            </th>
+                            {previewSizes.map((sz) => (
+                              <th
+                                key={sz}
+                                className="tabular-nums"
+                                style={{ border: '1.3px solid #000000', padding: '4px' }}
+                              >
+                                {sz.includes('مقاس') ? sz : `مقاس ${sz}`}
+                              </th>
+                            ))}
+                            <th style={{ border: '1.3px solid #000000', padding: '4px', width: '14%' }}>
+                              إجمالي اللون
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {previewColors.map((col, cIdx) => {
+                            const colRepairsTotal = previewSizes.reduce(
+                              (sum, sz) => sum + readDefVal(col, sz, 'repairs'),
+                              0
+                            );
+                            return (
+                              <tr key={`${col}-${cIdx}`}>
+                                <td
+                                  className="font-black"
+                                  style={{
+                                    border: '1.3px solid #000000',
+                                    borderTop: cIdx > 0 ? '1.8px solid #000000' : '1.3px solid #000000',
+                                    padding: '4px'
+                                  }}
+                                >
+                                  {col || '\u00A0'}
+                                </td>
+                                {previewSizes.map((sz) => {
+                                  const v = readDefVal(col, sz, 'repairs');
+                                  return (
+                                    <td
+                                      key={`rep-${sz}`}
+                                      className="font-bold tabular-nums text-[12px]"
+                                      style={{
+                                        border: '1.3px solid #000000',
+                                        borderTop: cIdx > 0 ? '1.8px solid #000000' : '1.3px solid #000000',
+                                        height: `${previewRowHeight}px`
+                                      }}
+                                    >
+                                      {hasPreviewDefects && v > 0 ? fmtInt(v) : ''}
+                                    </td>
+                                  );
+                                })}
+                                <td
+                                  className="font-black tabular-nums text-[12px]"
+                                  style={{
+                                    border: '1.3px solid #000000',
+                                    borderTop: cIdx > 0 ? '1.8px solid #000000' : '1.3px solid #000000',
+                                    height: `${previewRowHeight}px`
+                                  }}
+                                >
+                                  {hasPreviewDefects ? fmtInt(colRepairsTotal) : ''}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                        <tfoot>
+                          {[
+                            {
+                              label: 'إجمالي المقاس — تصاليح',
+                              perSize: sizeRepairsSum,
+                              grand: grandRepairsSum
+                            },
+                            {
+                              label: 'إجمالي العواجز',
+                              perSize: sizeShortageSum,
+                              grand: grandShortagesSum
+                            }
+                          ].map((footRow) => (
+                            <tr key={footRow.label}>
+                              <td
+                                className="font-black text-right px-2"
+                                style={{ border: '1.5px solid #000000', height: '26px' }}
+                              >
+                                {footRow.label}
+                              </td>
+                              {previewSizes.map((sz) => (
+                                <td
+                                  key={`${footRow.label}-${sz}`}
+                                  className="font-black tabular-nums"
+                                  style={{ border: '1.5px solid #000000', height: '26px' }}
+                                >
+                                  {hasPreviewDefects ? fmtInt(footRow.perSize[sz] || 0) : ''}
+                                </td>
+                              ))}
+                              <td
+                                className="font-black tabular-nums"
+                                style={{ border: '1.5px solid #000000', height: '26px' }}
+                              >
+                                {hasPreviewDefects ? fmtInt(footRow.grand) : ''}
+                              </td>
+                            </tr>
+                          ))}
+                        </tfoot>
+                      </table>
+                    </div>
+                    ) : (
                     <div className="mb-3 overflow-x-auto">
                       <div
                         className="flex items-center justify-between px-2.5 py-1.5 text-xs font-black"

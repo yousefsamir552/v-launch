@@ -4,8 +4,8 @@
  *  - أرقام إنجليزية لاتينية (0123456789) في كامل الورقة و QR Code محلي SVG بدون أي اتصال خارجي.
  *  - صورة الموديل الأصلية كاملة الجودة مع دعم القص المؤقت (ImageCropRegion).
  *  - شبكة البيانات الأساسية وتشمل «اسم ورشة المكن / الخياطة» أسفل المقاسات مباشرة.
- *  - جدول «التصاليح والهوالك والعواجز» بنفس اتجاه ورقة الفرز والكنترول (الألوان صفوفاً على اليمين،
- *    المقاسات أعمدة بالأعلى، وعمود إجمالي اللون على اليسار، بصفَّين فرعيين لكل لون: تصاليح / هالك).
+ *  - جدول «التصاليح والعواجز» بنفس اتجاه ورقة الفرز والكنترول (الألوان صفوفاً على اليمين،
+ *    المقاسات أعمدة بالأعلى، وعمود إجمالي اللون على اليسار، بصف واحد مريح للكتابة لكل لون).
  *  - بدون جدول إكسسوارات أو تعليمات خياطة أو ملاحظات تصميم.
  *  - صندوق ملاحظات مسطّر مدمج + شريط التوقيعات (مسؤول ورشة التشطيب / مسؤول الفرز والكنترول / مدير الإنتاج).
  */
@@ -143,8 +143,10 @@ const safeNonNegInt = (raw: unknown): number => {
 const renderRepairsDefectsTable = (
   colorsInput: string[],
   sizesInput: string[],
-  defectsMatrix?: FinishingDefectsMatrix | null
+  defectsMatrix?: FinishingDefectsMatrix | null,
+  stageKind: StageWorkOrderKind = 'finishing'
 ): string => {
+  const isFinishingOnly = stageKind === 'finishing';
   const rawCells = defectsMatrix?.cells && typeof defectsMatrix.cells === 'object'
     ? defectsMatrix.cells
     : {};
@@ -172,7 +174,10 @@ const renderRepairsDefectsTable = (
     if (sizeMap && typeof sizeMap === 'object') {
       Object.entries(sizeMap).forEach(([sz, val]) => {
         const clean = toLatinDigits(String(sz || '').trim());
-        if (clean && (safeNonNegInt(val?.repairs) > 0 || safeNonNegInt(val?.scrap) > 0)) {
+        const hasVal = isFinishingOnly
+          ? safeNonNegInt(val?.repairs) > 0
+          : safeNonNegInt(val?.repairs) > 0 || safeNonNegInt(val?.scrap) > 0;
+        if (clean && hasVal) {
           mergedSizesSet.add(clean);
         }
       });
@@ -186,8 +191,10 @@ const renderRepairsDefectsTable = (
   Object.entries(rawCells).forEach(([col, sizeMap]) => {
     const clean = toLatinDigits(String(col || '').trim());
     if (!clean || !sizeMap || typeof sizeMap !== 'object') return;
-    const hasVal = Object.values(sizeMap).some(
-      (v) => safeNonNegInt(v?.repairs) > 0 || safeNonNegInt(v?.scrap) > 0
+    const hasVal = Object.values(sizeMap).some((v) =>
+      isFinishingOnly
+        ? safeNonNegInt(v?.repairs) > 0
+        : safeNonNegInt(v?.repairs) > 0 || safeNonNegInt(v?.scrap) > 0
     );
     if (hasVal) mergedColorsSet.add(clean);
   });
@@ -235,7 +242,7 @@ const renderRepairsDefectsTable = (
 
   let grandRepairs = 0;
   let grandScrap = 0;
-  let grandShortages = sizes.reduce((sum, sz) => sum + sizeShortageTotals[sz], 0);
+  const grandShortages = sizes.reduce((sum, sz) => sum + sizeShortageTotals[sz], 0);
 
   const computedRows = colorRows.map((cRow) => {
     let colorRepairs = 0;
@@ -253,15 +260,89 @@ const renderRepairsDefectsTable = (
     return { ...cRow, cells, colorRepairs, colorScrap };
   });
 
+  const headSizeCells = sizes
+    .map((sz) => `<th class="num">${escapeHtml(formatSizeHeader(sz))}</th>`)
+    .join('');
+
+  if (isFinishingOnly) {
+    const hasDigitalData = grandRepairs > 0 || grandShortages > 0;
+    // صف واحد لكل لون بارتفاع يعادل مربعين معاً لراحة الكتابة اليدوية مع البقاء في صفحة A4 واحدة
+    const rowHeightPx =
+      colorRows.length <= 3 ? 68 : colorRows.length <= 5 ? 54 : colorRows.length <= 7 ? 44 : 36;
+
+    const bodyRowsHtml = computedRows
+      .map((cRow, idx) => {
+        const repairsCellsHtml = cRow.cells
+          .map(
+            (val) =>
+              `<td class="fin-cell num fin-val-cell">${
+                hasDigitalData && val.repairs > 0 ? fmtInt(val.repairs) : ''
+              }</td>`
+          )
+          .join('');
+        return `
+        <tr class="fin-row-repairs ${idx > 0 ? 'fin-color-sep' : ''}">
+          <td class="fin-col-color">${
+            cRow.isBlank ? '&nbsp;' : escapeHtml(cRow.label)
+          }</td>
+          ${repairsCellsHtml}
+          <td class="fin-cell fin-col-total num">${
+            hasDigitalData ? fmtInt(cRow.colorRepairs) : ''
+          }</td>
+        </tr>`;
+      })
+      .join('');
+
+    const footerRepairsCells = sizes
+      .map(
+        (sz) =>
+          `<td class="fin-cell num">${hasDigitalData ? fmtInt(sizeRepairsTotals[sz]) : ''}</td>`
+      )
+      .join('');
+    const footerShortageCells = sizes
+      .map(
+        (sz) =>
+          `<td class="fin-cell num">${hasDigitalData ? fmtInt(sizeShortageTotals[sz]) : ''}</td>`
+      )
+      .join('');
+
+    return `
+      <div class="fin-sec-head">
+        <span>جدول التصاليح والعواجز</span>
+        <span class="num">${toLatinDigits(colorRows.length)} ${colorRows.length === 1 ? 'لون' : 'ألوان'} × ${toLatinDigits(sizes.length)} مقاس</span>
+      </div>
+      <table class="fin-matrix fin-repairs-only-matrix" style="--fin-row-h:${rowHeightPx}px;">
+        <thead>
+          <tr>
+            <th class="fin-col-color" style="width:18%;">اللون</th>
+            ${headSizeCells}
+            <th class="fin-col-total" style="width:14%;">إجمالي اللون</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${bodyRowsHtml}
+        </tbody>
+        <tfoot>
+          <tr class="fin-foot-row">
+            <td class="fin-foot-label">إجمالي المقاس — تصاليح</td>
+            ${footerRepairsCells}
+            <td class="fin-cell num">${hasDigitalData ? fmtInt(grandRepairs) : ''}</td>
+          </tr>
+          <tr class="fin-foot-grand">
+            <td class="fin-foot-label">إجمالي العواجز</td>
+            ${footerShortageCells}
+            <td class="fin-cell num">${hasDigitalData ? fmtInt(grandShortages) : ''}</td>
+          </tr>
+        </tfoot>
+      </table>
+    `;
+  }
+
   const hasDigitalData = grandRepairs > 0 || grandScrap > 0 || grandShortages > 0;
 
   // تكبير ارتفاع الخانات (1.5x إلى 2x) لتكون مريحة للكتابة اليدوية مع الحفاظ على صفحة A4 واحدة
   const rowHeightPx =
     colorRows.length <= 3 ? 36 : colorRows.length <= 5 ? 30 : colorRows.length <= 7 ? 24 : 20;
-
-  const headSizeCells = sizes
-    .map((sz) => `<th class="num">${escapeHtml(formatSizeHeader(sz))}</th>`)
-    .join('');
 
   const bodyRowsHtml = computedRows
     .map((cRow, idx) => {
@@ -324,7 +405,7 @@ const renderRepairsDefectsTable = (
   return `
     <div class="fin-sec-head">
       <span>جدول التصاليح والهوالك والعواجز</span>
-      <span class="num">${colorRows.length} ${colorRows.length === 1 ? 'لون' : 'ألوان'} × ${sizes.length} مقاس</span>
+      <span class="num">${toLatinDigits(colorRows.length)} ${colorRows.length === 1 ? 'لون' : 'ألوان'} × ${toLatinDigits(sizes.length)} مقاس</span>
     </div>
     <table class="fin-matrix" style="--fin-row-h:${rowHeightPx}px;">
       <thead>
@@ -860,7 +941,7 @@ const renderFinishingWorkOrderSheet = (options: FinishingWorkOrderOptions): stri
               options.packagingExpected,
               options.packagingVarianceMatrix
             )
-          : renderRepairsDefectsTable(colors, sizes, options.defectsMatrix)
+          : renderRepairsDefectsTable(colors, sizes, options.defectsMatrix, stageKind)
       }
     </div>
 
@@ -1066,20 +1147,23 @@ const FINISHING_WORK_ORDER_CSS = `
     font-size: 9.5px;
     white-space: nowrap;
   }
-  table.fin-matrix td.fin-cell {
+  table.fin-matrix tbody td.fin-cell {
     height: var(--fin-row-h, 30px);
     font-weight: 800;
     font-size: 11px;
   }
+  table.fin-repairs-only-matrix tbody td.fin-cell {
+    font-size: 12.5px;
+  }
   table.fin-matrix tr.fin-color-sep td {
     border-top: 1.8px solid #000000 !important;
   }
-  table.fin-matrix tr.fin-foot-row td {
+  table.fin-matrix tfoot tr.fin-foot-row td {
     border-top: 1.6px solid #000000 !important;
     font-weight: 900;
     height: 24px;
   }
-  table.fin-matrix tr.fin-foot-grand td {
+  table.fin-matrix tfoot tr.fin-foot-grand td {
     border-top: 2px solid #000000 !important;
     font-weight: 900;
     font-size: 10.5px;
