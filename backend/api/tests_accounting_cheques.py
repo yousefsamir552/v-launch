@@ -507,7 +507,10 @@ class AccountingChequesTests(TestCase):
         self.assertEqual(blocked_create.status_code, 400)
         self.assertIn('مُقفل', str(blocked_create.data.get('detail', '')))
 
-        # قفل الموسم المفتوح ثم محاولة تعديل أو تظهير الشيك الموجود داخله -> مرفوض
+        # قفل الموسم المفتوح:
+        # - يمنع تعديل بيانات الشيك الأساسية (PATCH -> 400)
+        # - يُسمح بتحديث حالة الشيك البنكية (تظهير/تغيير حالة/ارتداد/تحصيل يدوي) لأنها لا تعدّل رصيد العميل أو أرقام الموسم المقفل
+        balance_before_closed_ops = self._get_customer_balance()
         self.season_open.status = AccountingSeason.STATUS_CLOSED
         self.season_open.save()
 
@@ -519,26 +522,287 @@ class AccountingChequesTests(TestCase):
             ).status_code,
             400,
         )
-        self.assertEqual(
-            self.client_acc.post(
+        with enforce_postgresql_for_update_rules():
+            endorse_res = self.client_acc.post(
                 f'/api/accounting/cheques/{chq_id}/endorse/',
-                {'endorsed_to_name': 'طرف تاني'},
+                {'endorsed_to_name': 'طرف تاني بعد قفل الموسم'},
                 format='json',
-            ).status_code,
-            400,
-        )
-        self.assertEqual(
-            self.client_acc.post(
+            )
+            self.assertEqual(endorse_res.status_code, 200, endorse_res.data)
+            self.assertEqual(endorse_res.data['status'], CustomerCheque.STATUS_ENDORSED)
+
+            back_res = self.client_acc.post(
+                f'/api/accounting/cheques/{chq_id}/status/',
+                {'status': CustomerCheque.STATUS_IN_PORTFOLIO},
+                format='json',
+            )
+            self.assertEqual(back_res.status_code, 200, back_res.data)
+            self.assertEqual(back_res.data['status'], CustomerCheque.STATUS_IN_PORTFOLIO)
+
+            bounce_res = self.client_acc.post(
                 f'/api/accounting/cheques/{chq_id}/mark-bounced/',
-                {'bounce_reason': 'سبب'},
+                {'bounce_reason': 'ارتداد بعد قفل الموسم'},
                 format='json',
-            ).status_code,
-            400,
-        )
+            )
+            self.assertEqual(bounce_res.status_code, 200, bounce_res.data)
+            self.assertEqual(bounce_res.data['status'], CustomerCheque.STATUS_BOUNCED)
+
+            manual_res = self.client_acc.post(
+                f'/api/accounting/cheques/{chq_id}/manual-collection/',
+                {'manual_collected_amount': '5000.00', 'manual_collection_notes': 'تحصيل جزئي'},
+                format='json',
+            )
+            self.assertEqual(manual_res.status_code, 200, manual_res.data)
+
+        # رصيد العميل في الموسم المقفل لم يتغير نهائياً
+        self.assertEqual(self._get_customer_balance(), balance_before_closed_ops)
 
         # مستخدم بدون صلاحية الحسابات يُرفض بـ 403
         self.assertEqual(self.client_denied.get('/api/accounting/cheques/').status_code, 403)
         self.assertEqual(
             self.client_denied.get('/api/accounting/cheques/alert-settings/').status_code,
             403,
+        )
+
+    def test_payment_cancel_linked_cheque_lifecycle_and_state_guards(self):
+        """
+        التحقق من:
+        - إلغاء دفعة مرتبطة بشيك في الحافظة أو مودَع بالبنك يحوّل الشيك تلقائياً إلى 'cancelled' ويحذفه من التنبيهات.
+        - منع إلغاء دفعة مرتبطة بشيك محصّل أو مظهّر أو مرتد (400).
+        - منع تعديل/تحويل شيك ملغى، منع ارتداد شيك محصّل، مسح بيانات التظهير عند الإرجاع للحافظة،
+          ومنع تسجيل تحصيل يدوي أكبر من مبلغ الشيك.
+        """
+        def _receive(num: str, amt: str = '10000.00'):
+            res = self.client_acc.post(
+                '/api/accounting/cheques/',
+                {
+                    'received_from_customer_id': self.customer.client_id,
+                    'drawer_name': f'ساحب {num}',
+                    'cheque_number': num,
+                    'amount': amt,
+                    'due_date': (date.today() + timedelta(days=2)).isoformat(),
+                },
+                format='json',
+            )
+            self.assertEqual(res.status_code, 201, res.data)
+            return res.data
+
+        # 1) شيك في الحافظة -> إلغاء الدفعة المرتبطة يحوّله إلى cancelled ويعيد رصيد العميل
+        chq1 = _receive('C-PORT-1', '10000.00')
+        self.assertEqual(self._get_customer_balance(), Decimal('90000.0'))
+        with enforce_postgresql_for_update_rules():
+            cancel_res = self.client_acc.post(
+                f"/api/accounting/payments/{chq1['linked_payment_id']}/cancel/",
+                {'cancel_reason': 'تراجع عن الشيك'},
+                format='json',
+            )
+        self.assertEqual(cancel_res.status_code, 200, cancel_res.data)
+        self.assertEqual(self._get_customer_balance(), Decimal('100000.0'))
+        chq1_obj = CustomerCheque.objects.get(client_id=chq1['id'])
+        self.assertEqual(chq1_obj.status, CustomerCheque.STATUS_CANCELLED)
+
+        # الشيك الملغى لا يظهر في تنبيهات الاستحقاق ويُمنع تعديله أو تغيير حالته
+        alerts = self.client_acc.get('/api/accounting/cheques/alert-settings/').data
+        self.assertEqual(alerts['due_soon_count'], 0)
+        self.assertEqual(
+            self.client_acc.patch(
+                f"/api/accounting/cheques/{chq1['id']}/", {'notes': 'محاولة'}, format='json'
+            ).status_code,
+            400,
+        )
+        self.assertEqual(
+            self.client_acc.post(
+                f"/api/accounting/cheques/{chq1['id']}/status/",
+                {'status': CustomerCheque.STATUS_DEPOSITED},
+                format='json',
+            ).status_code,
+            400,
+        )
+        self.assertEqual(
+            self.client_acc.post(
+                f"/api/accounting/cheques/{chq1['id']}/endorse/",
+                {'endorsed_to_name': 'مورد'},
+                format='json',
+            ).status_code,
+            400,
+        )
+        self.assertEqual(
+            self.client_acc.post(
+                f"/api/accounting/cheques/{chq1['id']}/mark-bounced/",
+                {'bounce_reason': 'سبب'},
+                format='json',
+            ).status_code,
+            400,
+        )
+
+        # 2) شيك مودَع بالبنك -> يُسمح بإلغاء الدفعة ويُحوّل الشيك إلى cancelled
+        chq2 = _receive('C-DEP-2', '5000.00')
+        self.assertEqual(
+            self.client_acc.post(
+                f"/api/accounting/cheques/{chq2['id']}/status/",
+                {'status': CustomerCheque.STATUS_DEPOSITED},
+                format='json',
+            ).status_code,
+            200,
+        )
+        with enforce_postgresql_for_update_rules():
+            self.assertEqual(
+                self.client_acc.post(
+                    f"/api/accounting/payments/{chq2['linked_payment_id']}/cancel/",
+                    {'cancel_reason': 'سحب الشيك قبل التحصيل'},
+                    format='json',
+                ).status_code,
+                200,
+            )
+        self.assertEqual(
+            CustomerCheque.objects.get(client_id=chq2['id']).status,
+            CustomerCheque.STATUS_CANCELLED,
+        )
+
+        # 3) شيك محصّل -> يمنع إلغاء الدفعة ويمنع تحويله لمرتد
+        chq3 = _receive('C-COL-3', '8000.00')
+        self.assertEqual(
+            self.client_acc.post(
+                f"/api/accounting/cheques/{chq3['id']}/status/",
+                {'status': CustomerCheque.STATUS_COLLECTED},
+                format='json',
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client_acc.post(
+                f"/api/accounting/payments/{chq3['linked_payment_id']}/cancel/",
+                {'cancel_reason': 'محاولة إلغاء محصل'},
+                format='json',
+            ).status_code,
+            400,
+        )
+        self.assertEqual(
+            self.client_acc.post(
+                f"/api/accounting/cheques/{chq3['id']}/mark-bounced/",
+                {'bounce_reason': 'محاولة ارتداد محصل'},
+                format='json',
+            ).status_code,
+            400,
+        )
+
+        # 4) شيك مظهّر -> يمنع إلغاء الدفعة، وعند إرجاعه للحافظة تُمسح بيانات التظهير
+        chq4 = _receive('C-END-4', '6000.00')
+        self.assertEqual(
+            self.client_acc.post(
+                f"/api/accounting/cheques/{chq4['id']}/endorse/",
+                {
+                    'endorsed_to_name': 'مورد الأقمشة',
+                    'endorsed_date': date.today().isoformat(),
+                    'endorsed_notes': 'دفعة قماش',
+                },
+                format='json',
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client_acc.post(
+                f"/api/accounting/payments/{chq4['linked_payment_id']}/cancel/",
+                {'cancel_reason': 'محاولة إلغاء مظهر'},
+                format='json',
+            ).status_code,
+            400,
+        )
+        back_res = self.client_acc.post(
+            f"/api/accounting/cheques/{chq4['id']}/status/",
+            {'status': CustomerCheque.STATUS_IN_PORTFOLIO},
+            format='json',
+        )
+        self.assertEqual(back_res.status_code, 200)
+        chq4_obj = CustomerCheque.objects.get(client_id=chq4['id'])
+        self.assertEqual(chq4_obj.endorsed_to_name, '')
+        self.assertIsNone(chq4_obj.endorsed_date)
+        self.assertEqual(chq4_obj.endorsed_notes, '')
+
+        # 5) شيك مرتد -> يمنع إلغاء الدفعة ويمنع تحصيل يدوي أكبر من مبلغ الشيك
+        chq5 = _receive('C-BNC-5', '7000.00')
+        self.assertEqual(
+            self.client_acc.post(
+                f"/api/accounting/cheques/{chq5['id']}/mark-bounced/",
+                {'bounce_reason': 'بدون رصيد'},
+                format='json',
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client_acc.post(
+                f"/api/accounting/payments/{chq5['linked_payment_id']}/cancel/",
+                {'cancel_reason': 'محاولة إلغاء مرتد'},
+                format='json',
+            ).status_code,
+            400,
+        )
+        over_manual = self.client_acc.post(
+            f"/api/accounting/cheques/{chq5['id']}/manual-collection/",
+            {'manual_collected_amount': '7500.00'},
+            format='json',
+        )
+        self.assertEqual(over_manual.status_code, 400)
+
+    def test_cheque_admin_permissions_for_alert_settings_and_bad_drawers(self):
+        """تعديل إعداد أيام التنبيه وحذف الأسماء من القائمة السوداء مقصوران على إدارة الحسابات العليا."""
+        invoice_only_role = Role.objects.create(
+            name='موظف فواتير فقط شيكات',
+            permissions_json={
+                'accounting_customers': False,
+                'accounting_invoices': True,
+                'accounting_cancel_invoice': False,
+            },
+        )
+        invoice_only_user = UserProfile.objects.create(
+            username='cheques_inv_only',
+            real_name='موظف فواتير',
+            role=invoice_only_role,
+            is_active=True,
+            auth_token=secrets.token_hex(24),
+        )
+        client_inv_only = APIClient()
+        client_inv_only.credentials(HTTP_AUTHORIZATION=f'Bearer {invoice_only_user.auth_token}')
+
+        # GET مسموح لموظف الحسابات، وكذلك إضافة اسم جديد للقائمة السوداء
+        self.assertEqual(client_inv_only.get('/api/accounting/cheques/alert-settings/').status_code, 200)
+        self.assertEqual(client_inv_only.get('/api/accounting/cheques/bad-drawers/').status_code, 200)
+        add_bad = client_inv_only.post(
+            '/api/accounting/cheques/bad-drawers/',
+            {'drawer_name': 'ساحب سيئ اختبار', 'notes': 'تجربة'},
+            format='json',
+        )
+        self.assertEqual(add_bad.status_code, 201, add_bad.data)
+        bad_id = add_bad.data['id']
+
+        # PATCH لإعداد التنبيه و DELETE من القائمة السوداء مرفوضان (403) لغير الإدارة العليا
+        self.assertEqual(
+            client_inv_only.patch(
+                '/api/accounting/cheques/alert-settings/',
+                {'cheque_alert_days_before': 12},
+                format='json',
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            client_inv_only.delete(f'/api/accounting/cheques/bad-drawers/?id={bad_id}').status_code,
+            403,
+        )
+        self.assertEqual(
+            client_inv_only.delete(f'/api/accounting/cheques/bad-drawers/{bad_id}/').status_code,
+            403,
+        )
+
+        # مدير الحسابات (accounting_cancel_invoice=True) ينجح في التعديل والحذف
+        self.assertEqual(
+            self.client_acc.patch(
+                '/api/accounting/cheques/alert-settings/',
+                {'cheque_alert_days_before': 12},
+                format='json',
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client_acc.delete(f'/api/accounting/cheques/bad-drawers/{bad_id}/').status_code,
+            200,
         )

@@ -46,6 +46,7 @@ from .views_common import (
     CanAccessAccountingCustomers,
     CanAccessAccountingInvoices,
     CanCancelAccountingInvoice,
+    CanManageAccountingAdmin,
     Customer,
     CustomerAdjustment,
     CustomerAdjustmentSerializer,
@@ -556,6 +557,14 @@ class AccountingSeasonViewSet(BasePermViewSet):
     audit_noun = 'موسم مالي'
     http_method_names = ['get', 'post', 'patch', 'head', 'options']
 
+    def get_permissions(self):
+        action_name = getattr(self, 'action', None)
+        if action_name in ('create', 'update', 'partial_update', 'set_current', 'close_season'):
+            return [CanManageAccountingAdmin()]
+        if action_name == 'closing_preview':
+            return [CanAccessAccountingCustomers()]
+        return [CanAccessAccounting()]
+
     def list(self, request, *args, **kwargs):
         _get_current_season()
         seasons = list(
@@ -676,40 +685,42 @@ class AccountingSeasonViewSet(BasePermViewSet):
             raise
 
     def partial_update(self, request, *args, **kwargs):
-        obj = self.get_object()
-        if obj.status == AccountingSeason.STATUS_CLOSED:
-            return Response(
-                {'detail': CLOSED_SEASON_ERROR_MESSAGE},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        target = self.get_object()
         data = request.data if isinstance(request.data, dict) else {}
         changes = []
-        if 'name' in data:
-            new_name = str(data.get('name') or '').strip()
-            if not new_name:
+        with transaction.atomic():
+            obj = AccountingSeason.objects.select_for_update(of=('self',)).get(pk=target.pk)
+            if obj.status == AccountingSeason.STATUS_CLOSED:
                 return Response(
-                    {'detail': 'اسم الموسم المالي مطلوب.'},
+                    {'detail': CLOSED_SEASON_ERROR_MESSAGE},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-            if new_name[:255] != obj.name:
-                changes.append({'field': 'name', 'label': 'اسم الموسم', 'old': obj.name, 'new': new_name[:255]})
-                obj.name = new_name[:255]
-        if 'notes' in data:
-            new_notes = str(data.get('notes') or '').strip()
-            if new_notes != (obj.notes or ''):
-                changes.append({'field': 'notes', 'label': 'ملاحظات', 'old': obj.notes or '—', 'new': new_notes or '—'})
-                obj.notes = new_notes
-        if 'start_date' in data and data.get('start_date'):
-            parsed_start = parse_date(_to_latin_digits(str(data.get('start_date')).strip()))
-            if parsed_start is None:
-                return Response(
-                    {'detail': 'صيغة تاريخ البداية غير صالحة (YYYY-MM-DD).'},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            if parsed_start != obj.start_date:
-                changes.append({'field': 'start_date', 'label': 'تاريخ البداية', 'old': str(obj.start_date), 'new': str(parsed_start)})
-                obj.start_date = parsed_start
-        obj.save()
+            if 'name' in data:
+                new_name = str(data.get('name') or '').strip()
+                if not new_name:
+                    return Response(
+                        {'detail': 'اسم الموسم المالي مطلوب.'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                if new_name[:255] != obj.name:
+                    changes.append({'field': 'name', 'label': 'اسم الموسم', 'old': obj.name, 'new': new_name[:255]})
+                    obj.name = new_name[:255]
+            if 'notes' in data:
+                new_notes = str(data.get('notes') or '').strip()
+                if new_notes != (obj.notes or ''):
+                    changes.append({'field': 'notes', 'label': 'ملاحظات', 'old': obj.notes or '—', 'new': new_notes or '—'})
+                    obj.notes = new_notes
+            if 'start_date' in data and data.get('start_date'):
+                parsed_start = parse_date(_to_latin_digits(str(data.get('start_date')).strip()))
+                if parsed_start is None:
+                    return Response(
+                        {'detail': 'صيغة تاريخ البداية غير صالحة (YYYY-MM-DD).'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                if parsed_start != obj.start_date:
+                    changes.append({'field': 'start_date', 'label': 'تاريخ البداية', 'old': str(obj.start_date), 'new': str(parsed_start)})
+                    obj.start_date = parsed_start
+            obj.save()
         if changes:
             set_audit_meta(
                 request,
@@ -2244,6 +2255,21 @@ class InvoiceViewSet(BasePermViewSet):
                             status=status.HTTP_400_BAD_REQUEST,
                         )
 
+                has_active_adjustment = CustomerAdjustment.objects.filter(
+                    related_invoices=invoice,
+                    status=CustomerAdjustment.STATUS_ACTIVE,
+                ).exists()
+                if has_active_adjustment:
+                    return Response(
+                        {
+                            'detail': (
+                                'لا يمكن إلغاء الفاتورة لوجود إشعار خصم فعّال مرتبط بها — '
+                                'يرجى إلغاء إشعار الخصم أولاً.'
+                            )
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
                 qty_by_model = {}
                 for item in invoice.items.all():
                     qty_by_model[item.model_item_id] = (
@@ -2332,8 +2358,11 @@ class CustomerPaymentViewSet(BasePermViewSet):
     http_method_names = ['get', 'post', 'head', 'options']
 
     def get_permissions(self):
-        if getattr(self, 'action', None) == 'cancel':
+        action_name = getattr(self, 'action', None)
+        if action_name == 'cancel':
             return [CanCancelAccountingInvoice()]
+        if action_name == 'customers_options':
+            return [CanAccessAccountingCustomers()]
         return [CanAccessAccounting()]
 
     @action(detail=False, methods=['get'], url_path='customers')
@@ -3006,6 +3035,32 @@ class CustomerPaymentViewSet(BasePermViewSet):
                             {'detail': CLOSED_SEASON_ERROR_MESSAGE},
                             status=status.HTTP_400_BAD_REQUEST,
                         )
+
+                linked_cheque = (
+                    CustomerCheque.objects.select_for_update(of=('self',))
+                    .filter(linked_payment=payment)
+                    .first()
+                )
+                if linked_cheque is not None:
+                    if linked_cheque.status in (
+                        CustomerCheque.STATUS_COLLECTED,
+                        CustomerCheque.STATUS_ENDORSED,
+                        CustomerCheque.STATUS_BOUNCED,
+                    ):
+                        return Response(
+                            {
+                                'detail': (
+                                    'لا يمكن إلغاء دفعة مرتبطة بشيك تم تحصيله أو تظهيره أو ارتداده.'
+                                )
+                            },
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                    if linked_cheque.status in (
+                        CustomerCheque.STATUS_IN_PORTFOLIO,
+                        CustomerCheque.STATUS_DEPOSITED,
+                    ):
+                        linked_cheque.status = CustomerCheque.STATUS_CANCELLED
+                        linked_cheque.save(update_fields=['status', 'updated_at'])
 
                 payment.status = CustomerPayment.STATUS_CANCELLED
                 payment.cancelled_at = timezone.now()
@@ -3739,6 +3794,17 @@ class CustomerChequeViewSet(BasePermViewSet):
     audit_noun = 'شيك عميل'
     http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
 
+    def get_permissions(self):
+        action_name = getattr(self, 'action', None)
+        method = (getattr(self.request, 'method', '') or '').upper()
+        if action_name == 'delete_bad_drawer':
+            return [CanManageAccountingAdmin()]
+        if action_name == 'bad_drawers' and method == 'DELETE':
+            return [CanManageAccountingAdmin()]
+        if action_name == 'alert_settings' and method == 'PATCH':
+            return [CanManageAccountingAdmin()]
+        return [CanAccessAccounting()]
+
     def destroy(self, request, *args, **kwargs):
         return Response(
             {'detail': 'لا يُسمح بحذف الشيكات من الحافظة حفاظاً على التسلسل المحاسبي.'},
@@ -4009,6 +4075,11 @@ class CustomerChequeViewSet(BasePermViewSet):
 
         with transaction.atomic():
             cheque = CustomerCheque.objects.select_for_update(of=('self',)).get(pk=obj.pk)
+            if cheque.status == CustomerCheque.STATUS_CANCELLED:
+                return Response(
+                    {'detail': 'لا يمكن تعديل بيانات شيك ملغى.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             if cheque.season_id:
                 season = AccountingSeason.objects.select_for_update(of=('self',)).filter(
                     pk=cheque.season_id
@@ -4146,19 +4217,14 @@ class CustomerChequeViewSet(BasePermViewSet):
 
         with transaction.atomic():
             cheque = CustomerCheque.objects.select_for_update(of=('self',)).get(pk=obj.pk)
-            if cheque.season_id:
-                season = AccountingSeason.objects.select_for_update(of=('self',)).filter(
-                    pk=cheque.season_id
-                ).first()
-                if season is not None and season.status == AccountingSeason.STATUS_CLOSED:
-                    return Response(
-                        {'detail': CLOSED_SEASON_ERROR_MESSAGE},
-                        status=status.HTTP_400_BAD_REQUEST,
-                    )
 
-            if cheque.status in (CustomerCheque.STATUS_COLLECTED, CustomerCheque.STATUS_BOUNCED):
+            if cheque.status in (
+                CustomerCheque.STATUS_COLLECTED,
+                CustomerCheque.STATUS_BOUNCED,
+                CustomerCheque.STATUS_CANCELLED,
+            ):
                 return Response(
-                    {'detail': 'لا يمكن تظهير شيك تم تحصيله بالفعل أو شيك مرتد.'},
+                    {'detail': 'لا يمكن تظهير شيك تم تحصيله بالفعل أو شيك مرتد أو ملغى.'},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
@@ -4221,16 +4287,12 @@ class CustomerChequeViewSet(BasePermViewSet):
 
         with transaction.atomic():
             cheque = CustomerCheque.objects.select_for_update(of=('self',)).get(pk=obj.pk)
-            if cheque.season_id:
-                season = AccountingSeason.objects.select_for_update(of=('self',)).filter(
-                    pk=cheque.season_id
-                ).first()
-                if season is not None and season.status == AccountingSeason.STATUS_CLOSED:
-                    return Response(
-                        {'detail': CLOSED_SEASON_ERROR_MESSAGE},
-                        status=status.HTTP_400_BAD_REQUEST,
-                    )
 
+            if cheque.status == CustomerCheque.STATUS_CANCELLED:
+                return Response(
+                    {'detail': 'لا يمكن تغيير حالة شيك ملغى.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             if cheque.status == CustomerCheque.STATUS_BOUNCED:
                 return Response(
                     {'detail': 'الشيك مسجل كمرتد ويُتابع عبر شاشة الشيكات المرتدة والتحصيل اليدوي.'},
@@ -4238,8 +4300,15 @@ class CustomerChequeViewSet(BasePermViewSet):
                 )
 
             old_label = cheque.get_status_display()
+            was_endorsed = cheque.status == CustomerCheque.STATUS_ENDORSED
             cheque.status = new_status
-            cheque.save(update_fields=['status', 'updated_at'])
+            update_fields = ['status', 'updated_at']
+            if was_endorsed:
+                cheque.endorsed_to_name = ''
+                cheque.endorsed_date = None
+                cheque.endorsed_notes = ''
+                update_fields.extend(['endorsed_to_name', 'endorsed_date', 'endorsed_notes'])
+            cheque.save(update_fields=update_fields)
             new_label = cheque.get_status_display()
 
         set_audit_meta(
@@ -4287,19 +4356,18 @@ class CustomerChequeViewSet(BasePermViewSet):
 
         with transaction.atomic():
             cheque = CustomerCheque.objects.select_for_update(of=('self',)).get(pk=obj.pk)
-            if cheque.season_id:
-                season = AccountingSeason.objects.select_for_update(of=('self',)).filter(
-                    pk=cheque.season_id
-                ).first()
-                if season is not None and season.status == AccountingSeason.STATUS_CLOSED:
-                    return Response(
-                        {'detail': CLOSED_SEASON_ERROR_MESSAGE},
-                        status=status.HTTP_400_BAD_REQUEST,
-                    )
 
             if cheque.status == CustomerCheque.STATUS_BOUNCED:
                 return Response(
                     {'detail': f'الشيك رقم #{cheque.cheque_number} مسجل كمرتد بالفعل.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if cheque.status in (
+                CustomerCheque.STATUS_COLLECTED,
+                CustomerCheque.STATUS_CANCELLED,
+            ):
+                return Response(
+                    {'detail': 'لا يمكن تحويل شيك تم تحصيله بالفعل أو شيك ملغى إلى مرتد.'},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
@@ -4360,15 +4428,6 @@ class CustomerChequeViewSet(BasePermViewSet):
 
         with transaction.atomic():
             cheque = CustomerCheque.objects.select_for_update(of=('self',)).get(pk=obj.pk)
-            if cheque.season_id:
-                season = AccountingSeason.objects.select_for_update(of=('self',)).filter(
-                    pk=cheque.season_id
-                ).first()
-                if season is not None and season.status == AccountingSeason.STATUS_CLOSED:
-                    return Response(
-                        {'detail': CLOSED_SEASON_ERROR_MESSAGE},
-                        status=status.HTTP_400_BAD_REQUEST,
-                    )
 
             if cheque.status != CustomerCheque.STATUS_BOUNCED:
                 return Response(
@@ -4388,6 +4447,17 @@ class CustomerChequeViewSet(BasePermViewSet):
                 )
                 if amt_err:
                     return Response({'detail': amt_err}, status=status.HTTP_400_BAD_REQUEST)
+                cheque_amount_dec = _quantize_money(Decimal(str(cheque.amount or '0.00')))
+                if parsed_amt > cheque_amount_dec:
+                    return Response(
+                        {
+                            'detail': (
+                                f'المبلغ المحصّل يدوياً ({parsed_amt:.2f}) لا يمكن أن يتجاوز '
+                                f'قيمة الشيك ({cheque_amount_dec:.2f}).'
+                            )
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
                 cheque.manual_collected_amount = parsed_amt
             elif (
                 cheque.manual_collection_status == CustomerCheque.MANUAL_STATUS_COLLECTED
@@ -4865,19 +4935,14 @@ def _sanitize_adjustment_items_breakdown(raw_items):
         if err_app:
             return [], Decimal('0.00'), Decimal('0.00'), f'نسبة الخصم المطبّقة في السطر رقم {idx}: {err_app}'
 
+        if applied_pct < Decimal('0.00') or applied_pct > Decimal('100.00'):
+            return [], Decimal('0.00'), Decimal('0.00'), f'نسبة الخصم المطبّقة في السطر رقم {idx} يجب أن تكون بين 0 و 100.'
+
         gross = _quantize_money(Decimal(qty) * unit_price)
-        raw_line_disc = item.get('line_discount_amount')
-        if raw_line_disc not in (None, ''):
-            try:
-                line_disc = _quantize_money(
-                    Decimal(_to_latin_digits(raw_line_disc).strip().replace(',', ''))
-                )
-                if not line_disc.is_finite() or line_disc < Decimal('0'):
-                    raise InvalidOperation
-            except (InvalidOperation, ValueError, TypeError):
-                return [], Decimal('0.00'), Decimal('0.00'), f'قيمة خصم السطر رقم {idx} غير صالحة.'
-        else:
-            line_disc = _quantize_money(gross * applied_pct / Decimal('100'))
+        # إعادة الحساب دائماً على السيرفر وعدم الثقة بقيمة line_discount_amount القادمة من المتصفح
+        line_disc = _quantize_money(gross * applied_pct / Decimal('100'))
+        if line_disc < Decimal('0.00') or line_disc > gross:
+            return [], Decimal('0.00'), Decimal('0.00'), f'قيمة خصم السطر رقم {idx} غير صالحة ولا يمكن أن تتجاوز إجمالي السطر.'
 
         sum_base += gross
         sum_disc += line_disc
@@ -4893,6 +4958,92 @@ def _sanitize_adjustment_items_breakdown(raw_items):
         })
 
     return normalized, _quantize_money(sum_base), _quantize_money(sum_disc), None
+
+
+def _compute_prior_retroactive_discounts_by_invoice(invoices):
+    """
+    حساب إجمالي الخصومات بأثر رجعي الفعّالة الممنوحة سابقاً لكل فاتورة عبر `related_invoices`
+    بدقة Decimal لمنع تضاعف الخصم عند تكرار أو رفع الخصم بأثر رجعي على نفس الفواتير.
+    """
+    inv_pks = [inv.pk for inv in invoices if getattr(inv, 'pk', None) is not None]
+    prior_map = {pk: Decimal('0.00') for pk in inv_pks}
+    if not inv_pks:
+        return prior_map
+
+    prior_adjs = list(
+        CustomerAdjustment.objects.filter(
+            adjustment_type=CustomerAdjustment.TYPE_RETROACTIVE_DISCOUNT,
+            status=CustomerAdjustment.STATUS_ACTIVE,
+            related_invoices__in=inv_pks,
+        )
+        .distinct()
+        .prefetch_related('related_invoices')
+        .order_by('adjustment_number', 'id')
+    )
+
+    for adj in prior_adjs:
+        adj_amount = _quantize_money(Decimal(str(adj.amount or '0.00')))
+        if adj_amount <= Decimal('0.00'):
+            continue
+
+        linked_invs = [
+            inv for inv in adj.related_invoices.all()
+            if inv.status == Invoice.STATUS_ACTIVE
+        ]
+        if not linked_invs:
+            continue
+
+        if len(linked_invs) == 1:
+            only_inv = linked_invs[0]
+            if only_inv.pk in prior_map:
+                prior_map[only_inv.pk] = _quantize_money(prior_map[only_inv.pk] + adj_amount)
+            continue
+
+        # حساب الأوزان التناسبية لكل فاتورة مرتبطة بالإشعار السابق
+        weights = []
+        new_pct = (
+            _quantize_money(Decimal(str(adj.new_discount_percentage)))
+            if adj.new_discount_percentage is not None
+            else None
+        )
+        if new_pct is not None:
+            for inv in linked_invs:
+                sub = _quantize_money(Decimal(str(inv.subtotal or '0.00')))
+                orig_disc = _quantize_money(Decimal(str(inv.discount_amount or '0.00')))
+                expected_delta = max(
+                    Decimal('0.00'),
+                    _quantize_money(sub * new_pct / Decimal('100')) - orig_disc,
+                )
+                weights.append((inv.pk, expected_delta))
+
+        total_weight = sum((w for _, w in weights), Decimal('0.00'))
+        if total_weight <= Decimal('0.00'):
+            weights = [
+                (inv.pk, max(Decimal('0.00'), _quantize_money(Decimal(str(inv.subtotal or '0.00')))))
+                for inv in linked_invs
+            ]
+            total_weight = sum((w for _, w in weights), Decimal('0.00'))
+
+        if total_weight <= Decimal('0.00'):
+            weights = [(inv.pk, Decimal('1.00')) for inv in linked_invs]
+            total_weight = Decimal(len(linked_invs))
+
+        # توزيع adj_amount بدقة Decimal مع إسناد أي فرق تقريب (0.01) لآخر فاتورة ذات وزن موجب
+        positive_indices = [i for i, (_, w) in enumerate(weights) if w > Decimal('0.00')]
+        last_pos_idx = positive_indices[-1] if positive_indices else len(weights) - 1
+        allocated = Decimal('0.00')
+        for idx, (inv_pk, weight) in enumerate(weights):
+            if weight <= Decimal('0.00'):
+                share = Decimal('0.00')
+            elif idx == last_pos_idx:
+                share = _quantize_money(adj_amount - allocated)
+            else:
+                share = _quantize_money(adj_amount * weight / total_weight)
+                allocated += share
+            if inv_pk in prior_map:
+                prior_map[inv_pk] = _quantize_money(prior_map[inv_pk] + share)
+
+    return prior_map
 
 
 def _resolve_customer_invoices(customer: Customer, raw_invoice_ids, season=None):
@@ -4944,8 +5095,11 @@ class CustomerAdjustmentViewSet(BasePermViewSet):
     http_method_names = ['get', 'post', 'head', 'options']
 
     def get_permissions(self):
-        if getattr(self, 'action', None) == 'cancel':
+        action_name = getattr(self, 'action', None)
+        if action_name == 'cancel':
             return [CanCancelAccountingInvoice()]
+        if action_name in ('customers_options', 'apply_discount'):
+            return [CanAccessAccountingCustomers()]
         return [CanAccessAccounting()]
 
     @action(detail=False, methods=['get'], url_path='customers')
@@ -5158,12 +5312,33 @@ class CustomerAdjustmentViewSet(BasePermViewSet):
                 return Response({'detail': items_err}, status=status.HTTP_400_BAD_REQUEST)
 
             raw_amount = data.get('amount')
-            if raw_amount not in (None, ''):
+            if len(items_breakdown) > 0:
+                if items_disc_dec <= Decimal('0.00'):
+                    return Response(
+                        {'detail': 'إجمالي الخصم المحسوب من تفاصيل الموديلات يجب أن يكون أكبر من صفر.'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                if raw_amount not in (None, ''):
+                    client_amount_dec, amt_err = _parse_positive_money(
+                        raw_amount, 'مبلغ الخصم / التسوية'
+                    )
+                    if amt_err:
+                        return Response({'detail': amt_err}, status=status.HTTP_400_BAD_REQUEST)
+                    if abs(client_amount_dec - items_disc_dec) > Decimal('0.01'):
+                        return Response(
+                            {
+                                'detail': (
+                                    f'مبلغ الخصم المرسل ({client_amount_dec:.2f}) لا يتطابق مع '
+                                    f'مجموع تفاصيل الموديلات المحسوب على السيرفر ({items_disc_dec:.2f}).'
+                                )
+                            },
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                amount_dec = items_disc_dec
+            elif raw_amount not in (None, ''):
                 amount_dec, amt_err = _parse_positive_money(raw_amount, 'مبلغ الخصم / التسوية')
                 if amt_err:
                     return Response({'detail': amt_err}, status=status.HTTP_400_BAD_REQUEST)
-            elif items_disc_dec > Decimal('0.00'):
-                amount_dec = items_disc_dec
             else:
                 return Response(
                     {'detail': 'مبلغ الخصم / التسوية مطلوب ويجب أن يكون أكبر من صفر.'},
@@ -5187,7 +5362,9 @@ class CustomerAdjustmentViewSet(BasePermViewSet):
                     return Response({'detail': err_new}, status=status.HTTP_400_BAD_REQUEST)
 
             raw_base = data.get('base_amount')
-            if raw_base not in (None, ''):
+            if len(items_breakdown) > 0:
+                base_dec = items_base_dec
+            elif raw_base not in (None, ''):
                 cleaned_base = _to_latin_digits(raw_base).strip().replace(',', '')
                 try:
                     base_dec = _quantize_money(Decimal(cleaned_base))
@@ -5434,23 +5611,32 @@ class CustomerAdjustmentViewSet(BasePermViewSet):
             selected_pks = {inv.pk for inv in all_season_invoices}
 
         balance_info = _compute_customer_season_balance(customer, season=season)
+        prior_retro_map = _compute_prior_retroactive_discounts_by_invoice(all_season_invoices)
 
         scope_subtotal = Decimal('0.00')
         scope_current_discount = Decimal('0.00')
+        scope_prior_retro_discount = Decimal('0.00')
         scope_current_net = Decimal('0.00')
         scope_total_pieces = 0
 
         models_agg = {}
         for inv in scoped_invoices:
             sub = _quantize_money(Decimal(str(inv.subtotal or '0.00')))
-            disc = _quantize_money(Decimal(str(inv.discount_amount or '0.00')))
-            net = _quantize_money(Decimal(str(inv.total_amount or '0.00')))
+            orig_disc = _quantize_money(Decimal(str(inv.discount_amount or '0.00')))
+            prior_retro = prior_retro_map.get(inv.pk, Decimal('0.00'))
+            effective_disc = _quantize_money(orig_disc + prior_retro)
+            effective_net = _quantize_money(sub - effective_disc)
             scope_subtotal += sub
-            scope_current_discount += disc
-            scope_current_net += net
+            scope_prior_retro_discount += prior_retro
+            scope_current_discount += effective_disc
+            scope_current_net += effective_net
             scope_total_pieces += int(inv.total_pieces_count or 0)
 
-            inv_disc_pct = _quantize_money(Decimal(str(inv.discount_percentage or '0.00')))
+            inv_disc_pct = (
+                _quantize_money((effective_disc / sub) * Decimal('100'))
+                if sub > Decimal('0.00')
+                else _quantize_money(Decimal(str(inv.discount_percentage or '0.00')))
+            )
             for item in inv.items.all():
                 m_pk = item.model_item_id
                 entry = models_agg.get(m_pk)
@@ -5476,6 +5662,7 @@ class CustomerAdjustmentViewSet(BasePermViewSet):
                     entry['invoice_numbers'].append(int(inv.invoice_number))
 
         scope_subtotal = _quantize_money(scope_subtotal)
+        scope_prior_retro_discount = _quantize_money(scope_prior_retro_discount)
         scope_current_discount = _quantize_money(scope_current_discount)
         scope_current_net = _quantize_money(scope_current_net)
         effective_current_pct = (
@@ -5504,6 +5691,7 @@ class CustomerAdjustmentViewSet(BasePermViewSet):
                 'test_percentage': float(test_pct),
                 'base_subtotal': float(scope_subtotal),
                 'current_discount_amount': float(scope_current_discount),
+                'prior_retroactive_discount': float(scope_prior_retro_discount),
                 'proposed_discount_amount': float(proposed_discount_total),
                 'discount_difference': float(discount_diff),
                 'current_net_total': float(scope_current_net),
@@ -5514,6 +5702,7 @@ class CustomerAdjustmentViewSet(BasePermViewSet):
 
         invoices_payload = []
         for inv in all_season_invoices:
+            prior_retro = prior_retro_map.get(inv.pk, Decimal('0.00'))
             invoices_payload.append({
                 'id': get_ext_id(inv),
                 'db_id': inv.pk,
@@ -5522,6 +5711,7 @@ class CustomerAdjustmentViewSet(BasePermViewSet):
                 'subtotal': float(_quantize_money(Decimal(str(inv.subtotal or '0.00')))),
                 'discount_percentage': float(_quantize_money(Decimal(str(inv.discount_percentage or '0.00')))),
                 'discount_amount': float(_quantize_money(Decimal(str(inv.discount_amount or '0.00')))),
+                'prior_retroactive_discount': float(prior_retro),
                 'total_amount': float(_quantize_money(Decimal(str(inv.total_amount or '0.00')))),
                 'total_pieces_count': int(inv.total_pieces_count or 0),
                 'is_selected': inv.pk in selected_pks,
@@ -5728,69 +5918,13 @@ class CustomerAdjustmentViewSet(BasePermViewSet):
                 isinstance(data.get('items_breakdown'), list)
                 and len(data.get('items_breakdown')) > 0
             )
-            if has_explicit_breakdown:
-                items_breakdown, base_dec, breakdown_disc_dec, b_err = (
-                    _sanitize_adjustment_items_breakdown(data.get('items_breakdown'))
-                )
-                if b_err:
-                    return Response({'detail': b_err}, status=status.HTTP_400_BAD_REQUEST)
-                computed_credit = breakdown_disc_dec
-            else:
-                if not target_invoices:
-                    return Response(
-                        {'detail': 'لا توجد فواتير فعّالة لهذا العميل في الموسم المختار لإصدار إشعار خصم بأثر رجعي.'},
-                        status=status.HTTP_400_BAD_REQUEST,
-                    )
-                base_dec = Decimal('0.00')
-                computed_credit = Decimal('0.00')
-                items_breakdown = []
-
-                for inv in target_invoices:
-                    sub = _quantize_money(Decimal(str(inv.subtotal or '0.00')))
-                    orig_disc_amt = _quantize_money(Decimal(str(inv.discount_amount or '0.00')))
-                    orig_disc_pct = _quantize_money(
-                        Decimal(str(inv.discount_percentage or '0.00'))
-                    )
-                    proposed_disc_amt = _quantize_money(sub * new_pct / Decimal('100'))
-                    inv_diff = _quantize_money(proposed_disc_amt - orig_disc_amt)
-                    base_dec += sub
-                    computed_credit += inv_diff
-
-                    pct_delta = _quantize_money(new_pct - orig_disc_pct)
-                    for it in inv.items.all():
-                        line_gross = _quantize_money(Decimal(str(it.line_total or '0.00')))
-                        line_diff = _quantize_money(line_gross * pct_delta / Decimal('100'))
-                        items_breakdown.append({
-                            'model_id': get_ext_id(it.model_item) if it.model_item_id else '',
-                            'model_code': it.model_code or '',
-                            'description': it.description or '',
-                            'quantity_pieces': int(it.quantity_pieces or 0),
-                            'unit_price': float(_quantize_money(Decimal(str(it.unit_price or '0.00')))),
-                            'original_discount_pct': float(orig_disc_pct),
-                            'applied_discount_pct': float(new_pct),
-                            'line_discount_amount': float(line_diff),
-                        })
-                base_dec = _quantize_money(base_dec)
-                computed_credit = _quantize_money(computed_credit)
-
+            client_override_amount = None
             if data.get('amount') not in (None, ''):
-                credit_amount, amt_err = _parse_positive_money(
+                client_override_amount, amt_err = _parse_positive_money(
                     data.get('amount'), 'مبلغ إشعار الخصم'
                 )
                 if amt_err:
                     return Response({'detail': amt_err}, status=status.HTTP_400_BAD_REQUEST)
-            else:
-                credit_amount = computed_credit
-
-            if credit_amount <= Decimal('0.00'):
-                return Response(
-                    {
-                        'detail': (
-                            'لا ينتج عن النسبة المقترحة فرق خصم موجب لصالح العميل مقارنة بالخصم المطبّق فعلياً على الفواتير.'
-                        )
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
 
             with transaction.atomic():
                 GlobalSettings.objects.select_for_update(of=('self',)).get(
@@ -5810,6 +5944,81 @@ class CustomerAdjustmentViewSet(BasePermViewSet):
                 old_pct = _quantize_money(
                     Decimal(str(locked_cust.discount_percentage or '0.00'))
                 )
+
+                if has_explicit_breakdown:
+                    items_breakdown, base_dec, breakdown_disc_dec, b_err = (
+                        _sanitize_adjustment_items_breakdown(data.get('items_breakdown'))
+                    )
+                    if b_err:
+                        return Response({'detail': b_err}, status=status.HTTP_400_BAD_REQUEST)
+                    computed_credit = breakdown_disc_dec
+                else:
+                    if not target_invoices:
+                        return Response(
+                            {'detail': 'لا توجد فواتير فعّالة لهذا العميل في الموسم المختار لإصدار إشعار خصم بأثر رجعي.'},
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                    prior_retro_map = _compute_prior_retroactive_discounts_by_invoice(
+                        target_invoices
+                    )
+                    base_dec = Decimal('0.00')
+                    computed_credit = Decimal('0.00')
+                    items_breakdown = []
+
+                    for inv in target_invoices:
+                        sub = _quantize_money(Decimal(str(inv.subtotal or '0.00')))
+                        orig_disc_amt = _quantize_money(Decimal(str(inv.discount_amount or '0.00')))
+                        prior_retro_amt = prior_retro_map.get(inv.pk, Decimal('0.00'))
+                        effective_existing_disc = _quantize_money(orig_disc_amt + prior_retro_amt)
+                        effective_existing_pct = (
+                            _quantize_money((effective_existing_disc / sub) * Decimal('100'))
+                            if sub > Decimal('0.00')
+                            else _quantize_money(Decimal(str(inv.discount_percentage or '0.00')))
+                        )
+                        proposed_disc_amt = _quantize_money(sub * new_pct / Decimal('100'))
+                        inv_diff = _quantize_money(proposed_disc_amt - effective_existing_disc)
+                        base_dec += sub
+                        computed_credit += inv_diff
+
+                        pct_delta = _quantize_money(new_pct - effective_existing_pct)
+                        for it in inv.items.all():
+                            line_gross = _quantize_money(Decimal(str(it.line_total or '0.00')))
+                            line_diff = _quantize_money(line_gross * pct_delta / Decimal('100'))
+                            items_breakdown.append({
+                                'model_id': get_ext_id(it.model_item) if it.model_item_id else '',
+                                'model_code': it.model_code or '',
+                                'description': it.description or '',
+                                'quantity_pieces': int(it.quantity_pieces or 0),
+                                'unit_price': float(_quantize_money(Decimal(str(it.unit_price or '0.00')))),
+                                'original_discount_pct': float(effective_existing_pct),
+                                'applied_discount_pct': float(new_pct),
+                                'line_discount_amount': float(line_diff),
+                            })
+                    base_dec = _quantize_money(base_dec)
+                    computed_credit = _quantize_money(computed_credit)
+
+                if computed_credit <= Decimal('0.00'):
+                    return Response(
+                        {
+                            'detail': (
+                                'لا ينتج عن النسبة المقترحة فرق خصم موجب لصالح العميل مقارنة بالخصم المطبّق فعلياً على الفواتير (بما في ذلك إشعارات الخصم السابقة).'
+                            )
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                if client_override_amount is not None:
+                    if abs(client_override_amount - computed_credit) > Decimal('0.01'):
+                        return Response(
+                            {
+                                'detail': (
+                                    f'مبلغ إشعار الخصم المرسل ({client_override_amount:.2f}) لا يتطابق مع '
+                                    f'فرق الخصم المحسوب على السيرفر ({computed_credit:.2f}).'
+                                )
+                            },
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                credit_amount = computed_credit
 
                 latest_adj = (
                     CustomerAdjustment.objects.select_for_update(of=('self',))

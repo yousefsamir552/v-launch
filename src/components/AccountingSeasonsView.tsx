@@ -10,6 +10,7 @@ import {
   Receipt,
   RotateCcw,
   Banknote,
+  BadgePercent,
   ArrowLeftRight,
   X,
   Check,
@@ -485,7 +486,7 @@ export const AccountingSeasonsView: React.FC<AccountingSeasonsViewProps> = ({
 
         {/* Stats Grid */}
         <div className="p-5 space-y-3">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             <div className="rounded-xl bg-slate-50 dark:bg-[#28292c] border border-slate-200/80 dark:border-[#3c4043] p-3">
               <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-[#9aa0a6]">
                 <Users className="w-3.5 h-3.5" />
@@ -537,6 +538,19 @@ export const AccountingSeasonsView: React.FC<AccountingSeasonsViewProps> = ({
               </p>
               <p className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 mt-0.5">
                 {formatInt(season.payments_count)} دفعة
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-fuchsia-50/50 dark:bg-fuchsia-950/30 border border-fuchsia-200/80 dark:border-fuchsia-800/50 p-3">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-fuchsia-700 dark:text-fuchsia-300">
+                <BadgePercent className="w-3.5 h-3.5" />
+                <span>الخصومات والتسويات</span>
+              </div>
+              <p className="text-lg font-black font-mono text-fuchsia-800 dark:text-fuchsia-200 mt-1" dir="ltr">
+                {formatMoney(season.total_adjustments ?? 0)}
+              </p>
+              <p className="text-[10px] font-bold text-fuchsia-700 dark:text-fuchsia-400 mt-0.5">
+                {formatInt(season.adjustments_count ?? 0)} إشعار تسوية
               </p>
             </div>
 

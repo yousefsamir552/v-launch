@@ -453,3 +453,134 @@ class AccountingSeasonsTests(TestCase):
             format='json',
         )
         self.assertEqual(bad_set.status_code, 400)
+
+    def test_season_admin_and_customer_balance_permissions(self):
+        """
+        التحقق من صلاحيات المواسم وتقفيلها:
+        - موظف الفواتير فقط يُمنع من closing-preview (كشف أرصدة العملاء) ومن إنشاء/تعديل/تبديل/تقفيل المواسم (403).
+        - موظف العملاء بدون صلاحية الإدارة العليا يُسمح له بـ closing-preview ويُمنع من الكتابة والتقفيل (403).
+        - صاحب صلاحية manage_permissions أو accounting_cancel_invoice يُسمح له بإدارة المواسم.
+        """
+        season = AccountingSeason.objects.create(
+            name='موسم صلاحيات 2026',
+            status=AccountingSeason.STATUS_OPEN,
+            is_current=True,
+            created_by=self.acc_user,
+        )
+
+        inv_only_role = Role.objects.create(
+            name='فواتير فقط مواسم',
+            permissions_json={
+                'accounting_customers': False,
+                'accounting_invoices': True,
+                'accounting_cancel_invoice': False,
+            },
+        )
+        inv_only_user = UserProfile.objects.create(
+            username='seasons_inv_only',
+            real_name='موظف فواتير',
+            role=inv_only_role,
+            is_active=True,
+            auth_token=secrets.token_hex(24),
+        )
+        client_inv_only = APIClient()
+        client_inv_only.credentials(HTTP_AUTHORIZATION=f'Bearer {inv_only_user.auth_token}')
+
+        cust_only_role = Role.objects.create(
+            name='عملاء بدون إلغاء مواسم',
+            permissions_json={
+                'accounting_customers': True,
+                'accounting_invoices': False,
+                'accounting_cancel_invoice': False,
+            },
+        )
+        cust_only_user = UserProfile.objects.create(
+            username='seasons_cust_only',
+            real_name='موظف عملاء',
+            role=cust_only_role,
+            is_active=True,
+            auth_token=secrets.token_hex(24),
+        )
+        client_cust_only = APIClient()
+        client_cust_only.credentials(HTTP_AUTHORIZATION=f'Bearer {cust_only_user.auth_token}')
+
+        admin_role = Role.objects.create(
+            name='مدير صلاحيات بدون إلغاء فواتير',
+            permissions_json={
+                'manage_permissions': True,
+                'accounting_customers': False,
+                'accounting_invoices': False,
+                'accounting_cancel_invoice': False,
+            },
+        )
+        admin_user = UserProfile.objects.create(
+            username='seasons_admin_mgr',
+            real_name='مدير النظام',
+            role=admin_role,
+            is_active=True,
+            auth_token=secrets.token_hex(24),
+        )
+        client_admin = APIClient()
+        client_admin.credentials(HTTP_AUTHORIZATION=f'Bearer {admin_user.auth_token}')
+
+        # موظف الفواتير فقط: GET مسموح، وكل العمليات الحساسة + closing-preview مرفوضة (403)
+        self.assertEqual(client_inv_only.get('/api/accounting/seasons/').status_code, 200)
+        self.assertEqual(
+            client_inv_only.get(f'/api/accounting/seasons/{season.client_id}/closing-preview/').status_code,
+            403,
+        )
+        self.assertEqual(
+            client_inv_only.post('/api/accounting/seasons/', {'name': 'موسم غير مصرح'}, format='json').status_code,
+            403,
+        )
+        self.assertEqual(
+            client_inv_only.patch(
+                f'/api/accounting/seasons/{season.client_id}/', {'notes': 'محاولة'}, format='json'
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            client_inv_only.post(f'/api/accounting/seasons/{season.client_id}/set-current/', {}, format='json').status_code,
+            403,
+        )
+        self.assertEqual(
+            client_inv_only.post(
+                f'/api/accounting/seasons/{season.client_id}/close/',
+                {'next_season_name': 'موسم تالي'},
+                format='json',
+            ).status_code,
+            403,
+        )
+
+        # موظف العملاء بدون إدارة عليا: closing-preview مسموح (200)، والكتابة والتقفيل مرفوضة (403)
+        self.assertEqual(
+            client_cust_only.get(f'/api/accounting/seasons/{season.client_id}/closing-preview/').status_code,
+            200,
+        )
+        self.assertEqual(
+            client_cust_only.post('/api/accounting/seasons/', {'name': 'موسم غير مصرح 2'}, format='json').status_code,
+            403,
+        )
+        self.assertEqual(
+            client_cust_only.post(
+                f'/api/accounting/seasons/{season.client_id}/close/',
+                {'next_season_name': 'موسم تالي'},
+                format='json',
+            ).status_code,
+            403,
+        )
+
+        # مدير الصلاحيات (manage_permissions=True) ينجح في الإنشاء والتعديل مع أمان FOR UPDATE
+        with enforce_postgresql_for_update_rules():
+            created = client_admin.post(
+                '/api/accounting/seasons/',
+                {'name': 'موسم مدير 2027', 'set_as_current': False},
+                format='json',
+            )
+            self.assertEqual(created.status_code, 201, created.data)
+            patched = client_admin.patch(
+                f"/api/accounting/seasons/{created.data['id']}/",
+                {'notes': 'ملاحظة محدّثة بأمان'},
+                format='json',
+            )
+            self.assertEqual(patched.status_code, 200, patched.data)

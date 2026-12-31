@@ -406,6 +406,20 @@ def can_cancel_accounting_invoice(profile) -> bool:
     return bool(profile.has_perm(ACCOUNTING_CANCEL_INVOICE_PERM_KEY))
 
 
+def can_manage_accounting_admin(profile) -> bool:
+    """
+    صلاحية الإدارة العليا لقسم الحسابات:
+    تقفيل/إدارة المواسم، تعديل إعداد أيام تنبيه الشيكات، وحذف الأسماء من القائمة السوداء.
+    متاحة لمن يملك `accounting_cancel_invoice` أو `manage_permissions` أو `sudo`.
+    """
+    profile = _unwrap_profile(profile)
+    if profile is None:
+        return False
+    if _is_sudo_or_admin_profile(profile):
+        return True
+    return can_cancel_accounting_invoice(profile)
+
+
 class CanAccessAccounting(permissions.BasePermission):
     """يتحقق من امتلاك أي صلاحية من صلاحيات قسم الحسابات (عملاء / فواتير / إلغاء أو sudo)."""
     message = 'ليس لديك صلاحية الوصول إلى قسم الحسابات.'
@@ -452,6 +466,18 @@ class CanCancelAccountingInvoice(permissions.BasePermission):
             return False
         request.user_profile = profile
         return can_cancel_accounting_invoice(profile)
+
+
+class CanManageAccountingAdmin(permissions.BasePermission):
+    """يتحقق من صلاحية الإدارة العليا للحسابات (تقفيل/إدارة المواسم، إعداد تنبيه الشيكات، حذف القائمة السوداء)."""
+    message = 'هذه العملية الحساسة تتطلب صلاحية الإدارة العليا للحسابات.'
+
+    def has_permission(self, request, view):
+        profile = resolve_profile_from_request(request)
+        if profile is None:
+            return False
+        request.user_profile = profile
+        return can_manage_accounting_admin(profile)
 
 
 def can_manage_factories(profile) -> bool:

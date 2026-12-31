@@ -733,12 +733,14 @@ class CustomerCheque(models.Model):
     STATUS_COLLECTED = 'collected'
     STATUS_ENDORSED = 'endorsed'
     STATUS_BOUNCED = 'bounced'
+    STATUS_CANCELLED = 'cancelled'
     STATUS_CHOICES = [
         (STATUS_IN_PORTFOLIO, 'في الحافظة'),
         (STATUS_DEPOSITED, 'في البنك للتحصيل'),
         (STATUS_COLLECTED, 'تم التحصيل'),
         (STATUS_ENDORSED, 'مُظهَّر / خرج لطرف تاني'),
         (STATUS_BOUNCED, 'مرتد'),
+        (STATUS_CANCELLED, 'ملغى'),
     ]
 
     MANUAL_STATUS_PENDING = 'pending'

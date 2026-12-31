@@ -977,14 +977,14 @@ export const App: React.FC = () => {
         )}
 
         {/* Accounting Section (حسابات العملاء + الفواتير + المواسم وتقفيل الأرصدة + تقرير التكلفة والربحية) */}
-        {currentTab === 'accounting_customers' && (
+        {currentTab === 'accounting_customers' && canAccessAccountingCustomers() && (
           <CustomersView
             selectedSeasonId={accountingSeasonId}
             onSelectSeasonId={setAccountingSeasonId}
             onOpenSeasonsPage={() => handleNavigate('accounting_seasons')}
           />
         )}
-        {currentTab === 'accounting_invoices' && (
+        {currentTab === 'accounting_invoices' && canAccessAccountingInvoices() && (
           <InvoicesView
             selectedSeasonId={accountingSeasonId}
             onSelectSeasonId={setAccountingSeasonId}

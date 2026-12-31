@@ -664,3 +664,276 @@ class AccountingAdjustmentsTests(TestCase):
 
         # 7) صلاحية المستخدم المرفوض
         self.assertEqual(self.client_denied.get('/api/accounting/adjustments/').status_code, 403)
+
+    def test_no_double_retroactive_discount_stacking_10_to_15_to_20(self):
+        """
+        التحقق القاطع من عدم تضاعف الخصم بأثر رجعي على نفس الفاتورة:
+        فاتورة بقيمة 10,000 قبل الخصم عليها خصم أصلي 10% (= 1,000):
+        1) رفع إلى 15% -> إشعار بـ 500.00 فقط.
+        2) محاولة تطبيق 15% مرة أخرى -> المحاكاة ترجع فرق 0 والتطبيق يرفض بـ 400.
+        3) رفع لاحقاً إلى 20% -> المحاكاة والتطبيق يحسبان فرق الـ 5% الإضافية فقط (= 500.00 وليس 1,000.00).
+        """
+        inv10 = Invoice.objects.create(
+            invoice_number=1099,
+            customer=self.customer,
+            season=self.season_open,
+            factory=self.factory,
+            invoice_date=date.today(),
+            subtotal=Decimal('10000.00'),
+            discount_percentage=Decimal('10.00'),
+            discount_amount=Decimal('1000.00'),
+            total_amount=Decimal('9000.00'),
+            total_items_count=1,
+            total_pieces_count=100,
+            status=Invoice.STATUS_ACTIVE,
+            created_by=self.acc_user,
+        )
+
+        with enforce_postgresql_for_update_rules():
+            # 1) 10% -> 15% => فرق 500.00
+            sim15 = self.client_acc.post(
+                '/api/accounting/adjustments/simulate-discount/',
+                {
+                    'customer_id': self.customer.client_id,
+                    'season_id': self.season_open.client_id,
+                    'test_percentages': [15],
+                    'invoice_ids': [inv10.client_id],
+                },
+                format='json',
+            )
+            self.assertEqual(sim15.status_code, 200, sim15.content)
+            self.assertEqual(sim15.json()['scope_summary']['current_discount_amount'], 1000.0)
+            self.assertEqual(sim15.json()['comparisons'][0]['discount_difference'], 500.0)
+
+            app15 = self.client_acc.post(
+                '/api/accounting/adjustments/apply-discount/',
+                {
+                    'customer_id': self.customer.client_id,
+                    'season_id': self.season_open.client_id,
+                    'new_discount_percentage': 15,
+                    'scope': 'retroactive_credit_note',
+                    'invoice_ids': [inv10.client_id],
+                },
+                format='json',
+            )
+            self.assertEqual(app15.status_code, 201, app15.content)
+            self.assertEqual(app15.json()['adjustment']['amount'], 500.0)
+
+            # 2) إعادة تطبيق 15% على نفس الفاتورة -> فرق 0 ومرفوض بـ 400
+            sim15_again = self.client_acc.post(
+                '/api/accounting/adjustments/simulate-discount/',
+                {
+                    'customer_id': self.customer.client_id,
+                    'season_id': self.season_open.client_id,
+                    'test_percentages': [15],
+                    'invoice_ids': [inv10.client_id],
+                },
+                format='json',
+            )
+            self.assertEqual(sim15_again.status_code, 200)
+            self.assertEqual(sim15_again.json()['scope_summary']['current_discount_amount'], 1500.0)
+            self.assertEqual(sim15_again.json()['comparisons'][0]['discount_difference'], 0.0)
+
+            app15_again = self.client_acc.post(
+                '/api/accounting/adjustments/apply-discount/',
+                {
+                    'customer_id': self.customer.client_id,
+                    'season_id': self.season_open.client_id,
+                    'new_discount_percentage': 15,
+                    'scope': 'retroactive_credit_note',
+                    'invoice_ids': [inv10.client_id],
+                },
+                format='json',
+            )
+            self.assertEqual(app15_again.status_code, 400)
+
+            # 3) رفع لاحقاً إلى 20% -> يحسب فرق الـ 5% الإضافية فقط (= 500.00)
+            sim20 = self.client_acc.post(
+                '/api/accounting/adjustments/simulate-discount/',
+                {
+                    'customer_id': self.customer.client_id,
+                    'season_id': self.season_open.client_id,
+                    'test_percentages': [20],
+                    'invoice_ids': [inv10.client_id],
+                },
+                format='json',
+            )
+            self.assertEqual(sim20.status_code, 200)
+            self.assertEqual(sim20.json()['scope_summary']['current_discount_amount'], 1500.0)
+            self.assertEqual(sim20.json()['comparisons'][0]['proposed_discount_amount'], 2000.0)
+            self.assertEqual(sim20.json()['comparisons'][0]['discount_difference'], 500.0)
+
+            app20 = self.client_acc.post(
+                '/api/accounting/adjustments/apply-discount/',
+                {
+                    'customer_id': self.customer.client_id,
+                    'season_id': self.season_open.client_id,
+                    'new_discount_percentage': 20,
+                    'scope': 'retroactive_credit_note',
+                    'invoice_ids': [inv10.client_id],
+                },
+                format='json',
+            )
+            self.assertEqual(app20.status_code, 201, app20.content)
+            self.assertEqual(app20.json()['adjustment']['amount'], 500.0)
+
+    def test_server_side_items_breakdown_recalculation_and_invoice_cancel_guard(self):
+        """
+        التحقق من:
+        - إعادة حساب items_breakdown و amount بالكامل على السيرفر ورفض التلاعب بالمبلغ أو النسبة.
+        - منع إلغاء فاتورة مبيعات مرتبطة بإشعار خصم فعّال حتى يتم إلغاء الإشعار أولاً.
+        """
+        # 1) تلاعب في line_discount_amount + مبلغ amount مخالف -> 400
+        tampered_amt = self.client_acc.post(
+            '/api/accounting/adjustments/',
+            {
+                'customer_id': self.customer.client_id,
+                'adjustment_type': CustomerAdjustment.TYPE_CLEARANCE_BREAK,
+                'amount': 99999,
+                'items_breakdown': [
+                    {
+                        'model_code': 'M-101',
+                        'quantity_pieces': 10,
+                        'unit_price': 100,
+                        'applied_discount_pct': 15,
+                        'line_discount_amount': 99999,
+                    }
+                ],
+            },
+            format='json',
+        )
+        self.assertEqual(tampered_amt.status_code, 400)
+
+        # 2) نسبة خصم > 100% في items_breakdown -> 400
+        over_pct = self.client_acc.post(
+            '/api/accounting/adjustments/',
+            {
+                'customer_id': self.customer.client_id,
+                'adjustment_type': CustomerAdjustment.TYPE_CLEARANCE_BREAK,
+                'items_breakdown': [
+                    {
+                        'model_code': 'M-101',
+                        'quantity_pieces': 10,
+                        'unit_price': 100,
+                        'applied_discount_pct': 120,
+                    }
+                ],
+            },
+            format='json',
+        )
+        self.assertEqual(over_pct.status_code, 400)
+
+        # 3) إرسال line_discount_amount مزيف بدون amount -> السيرفر يتجاهله ويحسب القيمة الصحيحة (10 * 100 * 15% = 150)
+        with enforce_postgresql_for_update_rules():
+            recalc = self.client_acc.post(
+                '/api/accounting/adjustments/',
+                {
+                    'customer_id': self.customer.client_id,
+                    'adjustment_type': CustomerAdjustment.TYPE_CLEARANCE_BREAK,
+                    'related_invoice_ids': [self.inv1.client_id],
+                    'items_breakdown': [
+                        {
+                            'model_code': 'M-101',
+                            'quantity_pieces': 10,
+                            'unit_price': 100,
+                            'applied_discount_pct': 15,
+                            'line_discount_amount': 8888,
+                        }
+                    ],
+                },
+                format='json',
+            )
+            self.assertEqual(recalc.status_code, 201, recalc.content)
+            self.assertEqual(recalc.json()['amount'], 150.0)
+            self.assertEqual(recalc.json()['base_amount'], 1000.0)
+            self.assertEqual(recalc.json()['items_breakdown'][0]['line_discount_amount'], 150.0)
+            linked_adj_id = recalc.json()['id']
+
+            # 4) محاولة تجاوز مبلغ apply-discount بمبلغ يدوي مخالف -> 400
+            tampered_apply = self.client_acc.post(
+                '/api/accounting/adjustments/apply-discount/',
+                {
+                    'customer_id': self.customer.client_id,
+                    'new_discount_percentage': 12,
+                    'scope': 'retroactive_credit_note',
+                    'invoice_ids': [self.inv2.client_id],
+                    'amount': 9999,
+                },
+                format='json',
+            )
+            self.assertEqual(tampered_apply.status_code, 400)
+
+            # 5) منع إلغاء الفاتورة inv1 لوجود إشعار خصم فعّال مرتبط بها -> 400
+            blocked_inv_cancel = self.client_acc.post(
+                f'/api/accounting/invoices/{self.inv1.client_id}/cancel/',
+                {'cancel_reason': 'محاولة إلغاء'},
+                format='json',
+            )
+            self.assertEqual(blocked_inv_cancel.status_code, 400)
+            self.assertIn('إشعار خصم فعّال', blocked_inv_cancel.json()['detail'])
+
+            # بعد إلغاء إشعار الخصم يُسمح بإلغاء الفاتورة -> 200
+            self.assertEqual(
+                self.client_acc.post(
+                    f'/api/accounting/adjustments/{linked_adj_id}/cancel/',
+                    {'cancel_reason': 'إلغاء الإشعار أولاً'},
+                    format='json',
+                ).status_code,
+                200,
+            )
+            self.assertEqual(
+                self.client_acc.post(
+                    f'/api/accounting/invoices/{self.inv1.client_id}/cancel/',
+                    {'cancel_reason': 'إلغاء الفاتورة بعد إلغاء الإشعار'},
+                    format='json',
+                ).status_code,
+                200,
+            )
+
+    def test_invoice_only_user_blocked_from_customer_balances_and_apply_discount(self):
+        """موظف الفواتير فقط يُمنع من قوائم أرصدة العملاء وتعديل نسبة الخصم (apply-discount)."""
+        inv_only_role = Role.objects.create(
+            name='موظف فواتير فقط تسويات',
+            permissions_json={
+                'accounting_customers': False,
+                'accounting_invoices': True,
+                'accounting_cancel_invoice': False,
+            },
+        )
+        inv_only_user = UserProfile.objects.create(
+            username='adj_inv_only',
+            real_name='موظف فواتير',
+            role=inv_only_role,
+            is_active=True,
+            auth_token=secrets.token_hex(24),
+        )
+        client_inv_only = APIClient()
+        client_inv_only.credentials(HTTP_AUTHORIZATION=f'Bearer {inv_only_user.auth_token}')
+
+        self.assertEqual(client_inv_only.get('/api/accounting/payments/customers/').status_code, 403)
+        self.assertEqual(client_inv_only.get('/api/accounting/adjustments/customers/').status_code, 403)
+        self.assertEqual(
+            client_inv_only.post(
+                '/api/accounting/adjustments/apply-discount/',
+                {
+                    'customer_id': self.customer.client_id,
+                    'new_discount_percentage': 10,
+                    'scope': 'future_only',
+                },
+                format='json',
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            client_inv_only.post(
+                '/api/accounting/adjustments/apply-discount/',
+                {
+                    'customer_id': self.customer.client_id,
+                    'new_discount_percentage': 12,
+                    'scope': 'retroactive_credit_note',
+                    'invoice_ids': [self.inv1.client_id],
+                },
+                format='json',
+            ).status_code,
+            403,
+        )

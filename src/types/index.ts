@@ -3820,7 +3820,8 @@ export type ChequeStatus =
   | 'deposited'
   | 'collected'
   | 'endorsed'
-  | 'bounced';
+  | 'bounced'
+  | 'cancelled';
 
 export type ChequeManualCollectionStatus =
   | 'pending'

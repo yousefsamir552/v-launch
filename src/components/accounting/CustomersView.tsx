@@ -1178,8 +1178,14 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                                     {entry.entry_type_label || 'خصم / تسوية'}
                                   </span>
                                 ) : (
-                                  <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 font-black text-[11px]">
-                                    دفعة / تحصيل
+                                  <span
+                                    className={`inline-flex items-center px-2.5 py-1 rounded-full border font-black text-[11px] ${
+                                      entry.debit > 0
+                                        ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60'
+                                        : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+                                    }`}
+                                  >
+                                    {entry.entry_type_label || 'دفعة / تحصيل'}
                                   </span>
                                 )}
                               </td>

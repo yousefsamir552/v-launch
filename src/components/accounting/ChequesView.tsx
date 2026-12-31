@@ -99,6 +99,10 @@ const STATUS_BADGE_MAP: Record<
   bounced: {
     label: 'مرتد',
     cls: 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
+  },
+  cancelled: {
+    label: 'ملغى',
+    cls: 'bg-slate-100 dark:bg-[#28292c] text-slate-500 dark:text-[#9aa0a6] border-slate-200 dark:border-[#3c4043] line-through'
   }
 };
 
@@ -491,7 +495,7 @@ export const ChequesView: React.FC<ChequesViewProps> = ({
     cheque: AccountingCheque,
     nextStatus: 'in_portfolio' | 'deposited' | 'collected'
   ) => {
-    if (isClosedSeason) return;
+    if (cheque.status === 'cancelled') return;
     setBusyId(cheque.id);
     try {
       const updated = await api.updateAccountingChequeStatus(cheque.id, nextStatus);
@@ -508,7 +512,7 @@ export const ChequesView: React.FC<ChequesViewProps> = ({
   };
 
   const openEndorseModal = (cheque: AccountingCheque) => {
-    if (isClosedSeason) return;
+    if (cheque.status === 'cancelled') return;
     setEndorseTarget(cheque);
     setEndorseToName(cheque.endorsed_to_name || '');
     setEndorseDate(cheque.endorsed_date || todayIsoDate());
@@ -545,7 +549,7 @@ export const ChequesView: React.FC<ChequesViewProps> = ({
   };
 
   const openBounceModal = (cheque: AccountingCheque) => {
-    if (isClosedSeason) return;
+    if (cheque.status === 'cancelled' || cheque.status === 'collected') return;
     setBounceTarget(cheque);
     setBounceDate(todayIsoDate());
     setBounceReason('');
@@ -576,7 +580,7 @@ export const ChequesView: React.FC<ChequesViewProps> = ({
   };
 
   const openManualModal = (cheque: AccountingCheque) => {
-    if (isClosedSeason) return;
+    if (cheque.status !== 'bounced') return;
     setManualTarget(cheque);
     setManualStatus(
       cheque.manual_collection_status === 'pending'
@@ -603,6 +607,12 @@ export const ChequesView: React.FC<ChequesViewProps> = ({
         : Number(toLatinDigits(manualAmount).replace(/,/g, '').trim());
     if (!Number.isFinite(parsedAmt) || parsedAmt < 0) {
       setManualError('يرجى إدخال مبلغ محصّل صحيح (0 أو أكبر).');
+      return;
+    }
+    if (parsedAmt > Number(manualTarget.amount || 0) + 0.0001) {
+      setManualError(
+        `المبلغ المحصّل يدوياً لا يمكن أن يتجاوز قيمة الشيك (${formatMoney(manualTarget.amount)} ج.م).`
+      );
       return;
     }
     setManualSubmitting(true);
@@ -755,15 +765,16 @@ export const ChequesView: React.FC<ChequesViewProps> = ({
   };
 
   const renderQuickActions = (c: AccountingCheque) => {
-    if (isClosedSeason) {
+    const isBusy = busyId === c.id;
+
+    if (c.status === 'cancelled') {
       return (
         <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400 dark:text-[#8e918f]">
-          <Lock className="w-3 h-3" />
-          موسم مقفل
+          <Ban className="w-3.5 h-3.5" />
+          ملغى (تم إلغاء الدفعة)
         </span>
       );
     }
-    const isBusy = busyId === c.id;
 
     if (c.status === 'bounced') {
       return (
@@ -1101,7 +1112,8 @@ export const ChequesView: React.FC<ChequesViewProps> = ({
                   { id: 'deposited', label: 'في البنك' },
                   { id: 'collected', label: 'تم التحصيل' },
                   { id: 'endorsed', label: 'مُظهَّر / خرج' },
-                  { id: 'bounced', label: 'مرتد' }
+                  { id: 'bounced', label: 'مرتد' },
+                  { id: 'cancelled', label: 'ملغى' }
                 ] as Array<{ id: ChequeStatus | ''; label: string }>
               ).map((opt) => (
                 <button
@@ -1443,7 +1455,6 @@ export const ChequesView: React.FC<ChequesViewProps> = ({
                             <button
                               type="button"
                               onClick={() => openManualModal(c)}
-                              disabled={isClosedSeason}
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-black transition cursor-pointer disabled:opacity-50"
                             >
                               <HandCoins className="w-3.5 h-3.5" />

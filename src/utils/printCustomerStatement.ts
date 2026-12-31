@@ -140,7 +140,7 @@ const STATEMENT_PRINT_CSS = `
   }
   .stmt-summary-grid {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 6px;
   }
   .stmt-sum-box {
@@ -344,6 +344,17 @@ export const printCustomerStatement = (options: PrintCustomerStatementOptions): 
 
       <div class="stmt-summary-grid">
         <div class="stmt-sum-box">
+          <span class="stmt-sum-label">رصيد أول المدة</span>
+          <span class="stmt-sum-val" dir="ltr">${fmtMoney(summary.opening_balance ?? 0)}</span>
+          <span class="stmt-sum-note">${
+            Number(summary.opening_balance || 0) > 0
+              ? 'مدين مرحّل'
+              : Number(summary.opening_balance || 0) < 0
+              ? 'دائن مرحّل'
+              : 'لا يوجد رصيد مرحّل'
+          }</span>
+        </div>
+        <div class="stmt-sum-box">
           <span class="stmt-sum-label">إجمالي المبيعات (مدين)</span>
           <span class="stmt-sum-val" dir="ltr">${fmtMoney(summary.total_sales)}</span>
           <span class="stmt-sum-note">${fmtInt(summary.active_invoices_count)} فاتورة بيع</span>
@@ -386,11 +397,11 @@ export const printCustomerStatement = (options: PrintCustomerStatementOptions): 
         <tbody>
           ${rowsHtml}
           ${
-            entries.length > 0
+            entries.length > 0 || openingRowHtml
               ? `
                 <tr class="stmt-total-row">
                   <td colspan="5" style="text-align:right;padding-right:10px !important;">
-                    الإجمالي والرصيد النهائي (${fmtInt(entries.length)} حركة)
+                    الإجمالي والرصيد النهائي (${fmtInt(entries.length)} حركة${openingRowHtml ? ' + رصيد أول المدة' : ''})
                   </td>
                   <td class="money-col" dir="ltr">${fmtMoney(totalDebit)}</td>
                   <td class="money-col" dir="ltr">${fmtMoney(totalCredit)}</td>

@@ -1009,6 +1009,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setTasksAutomatedCount(0);
     tasksCountsRef.current = { personal: 0, delegated: 0, automated: 0 };
     setServerTaskNotifications([]);
+    setDueSoonCheques([]);
   }, [setCurrentUser]);
 
   const logAction = useCallback(
@@ -1772,6 +1773,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setTasksActionableCount(0);
       setTasksAutomatedCount(0);
       setServerTaskNotifications([]);
+      setDueSoonCheques([]);
       return;
     }
     refreshTasksSummary();
