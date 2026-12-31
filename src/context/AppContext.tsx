@@ -1495,7 +1495,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const baseCtx: any = { currentUser, setCurrentUser, setCurrentUserState, isLoadingState, setIsLoadingState, isStateLoaded, bootCachedPermissions, bootCachedRole, globalSettings, setGlobalSettings, roles, setRoles, users, setUsers, onlineUsers, setOnlineUsers, sizeDefs, setSizeDefs, suppliers, setSuppliers, workshops, setWorkshops, factories, setFactories, fabrics, setFabrics, fabricColorsRaw, setFabricColors, fabricColors, fabricTransactions, setFabricTransactions, models, setModels, requirements, setRequirements, accessories, setAccessories, accessoryTypes, setAccessoryTypes, accessoryItemsRaw, setAccessoryItems, accessoryItems, accessoryTransactions, setAccessoryTransactions, purchaseRequests, setPurchaseRequests, cuttingRecords, setCuttingRecords, qcRecords, setQcRecords, printDispatches, setPrintDispatches, sewingDispatches, setSewingDispatches, packagingRequirements, setPackagingRequirements, finishingRecords, setFinishingRecords, assemblyStageRecords, setAssemblyStageRecords, workshopEvaluations, setWorkshopEvaluations, submitWorkshopEvaluation, packagingMaterialRules, setPackagingMaterialRules, internalMessages, setInternalMessages, auditLogs, setAuditLogs, flashMessages, setFlashMessages, readNotificationIds, setReadNotificationIds, dismissedNotificationIds, setDismissedNotificationIds, setServerTaskNotifications, snoozedNotifications, setSnoozedNotifications, designModelIdsSet, removeFlashMessage, addFlashMessage, refreshState, login, logout, logAction, updateGlobalSettings, formatSupplierWhatsappMessage, openWhatsAppOrder, addModelTimelineEvent, sendInternalMessage, markMessageRead, normalizePartKey, getModelParts, getModelColorList, getModelSizeList, getPackagingRequirement, getPartStages, isPackagingReady };
   const permHelpers = buildPermissionHelpers(baseCtx);
-  const { getUserPermissionsObject, hasSpecificPermission, hasPermission, ASSEMBLY_ACCESS_KEYS, hasAssemblyPackagingAccess, canManagePermissions, canManageUsers, canManageSuppliers, canManageSizes, canViewAuditLogs, canViewGlobalSettings, canEditHeaderSettings, canEditMessageTemplates, canAccessSettings, isCurrentUserSudo, canAccessHRSection, canManageHR, canAccessReadinessStage, canAccessAnyReadiness, canViewPreviousModels, canCustomizeNavigation, canRollbackModelStage, canAccessModelSecondaryRequirements, canAccessDozensPacking, canAccessFinishedGoodsWarehouse, canManageFinishedGoodsPrices, canViewFinishedGoodsPrices, canManageFactories, canAccessAccountingCustomers, canAccessAccountingInvoices, canCancelAccountingInvoice, canAccessAccounting, canAccessExecutiveDashboard, canAccessTasksPersonal, canAccessTasksAutomated, canAccessTasksDelegated, canDelegateTasks, canRequireTaskApproval, canAccessTasksHub, canViewModelCostingProfitability, canViewMaterialAnomalies, canResolveMaterialAnomalies, canConfirmAccessoriesReady, canPerformFabricCycleCount, canPerformAccessoryCycleCount, currentUserRank, visibleRankLevels, visibleRankOptions, rankLabelFor, isRankVisibleToActor, clampRankToVisible, getEffectiveDelegatablePermissions, canDelegatePermission, getRoleEnabledPermissionKeys, isRoleAssignable, getCreatedDescendants, canAddDesignNotes, canAddCuttingNotes, canAddQCBeforePrintNotes, canAddQCAfterPrintNotes, canAddSewingNotes, canAddPrintingNotes, canViewFabricPrices, canEditFabricPrices, canViewAccessoryPrices, canEditAccessoryPrices, canViewPrintingPrices, canEditPrintingPrices, canViewPrintingCosts, canEditPrintingCosts, canViewSewingPrices, canEditSewingPrices, canViewAssemblyPrices, canEditAssemblyPrices, canSendWhatsApp, canSendMessages } = permHelpers;
+  const { getUserPermissionsObject, hasSpecificPermission, hasPermission, ASSEMBLY_ACCESS_KEYS, hasAssemblyPackagingAccess, canManagePermissions, canManageUsers, canManageSuppliers, canManageSizes, canViewAuditLogs, canViewGlobalSettings, canEditHeaderSettings, canEditMessageTemplates, canAccessSettings, isCurrentUserSudo, canAccessHRSection, canManageHR, canAccessReadinessStage, canAccessAnyReadiness, canViewPreviousModels, canCustomizeNavigation, canRollbackModelStage, canAccessModelSecondaryRequirements, canAccessDozensPacking, canAccessFinishedGoodsWarehouse, canManageFinishedGoodsPrices, canViewFinishedGoodsPrices, canManageFactories, canAccessAccountingCustomers, canAccessAccountingInvoices, canCancelAccountingInvoice, canManageAccountingAdmin, canAccessAccounting, canAccessExecutiveDashboard, canAccessTasksPersonal, canAccessTasksAutomated, canAccessTasksDelegated, canDelegateTasks, canRequireTaskApproval, canAccessTasksHub, canViewModelCostingProfitability, canViewMaterialAnomalies, canResolveMaterialAnomalies, canConfirmAccessoriesReady, canPerformFabricCycleCount, canPerformAccessoryCycleCount, currentUserRank, visibleRankLevels, visibleRankOptions, rankLabelFor, isRankVisibleToActor, clampRankToVisible, getEffectiveDelegatablePermissions, canDelegatePermission, getRoleEnabledPermissionKeys, isRoleAssignable, getCreatedDescendants, canAddDesignNotes, canAddCuttingNotes, canAddQCBeforePrintNotes, canAddQCAfterPrintNotes, canAddSewingNotes, canAddPrintingNotes, canViewFabricPrices, canEditFabricPrices, canViewAccessoryPrices, canEditAccessoryPrices, canViewPrintingPrices, canEditPrintingPrices, canViewPrintingCosts, canEditPrintingCosts, canViewSewingPrices, canEditSewingPrices, canViewAssemblyPrices, canEditAssemblyPrices, canSendWhatsApp, canSendMessages } = permHelpers;
 
   // Authoritative permissions persistence: once `/api/state/` hydrates, discard boot-only cache fallback
   // and write the fresh server-authoritative permissions snapshot keyed by (userId + token fingerprint).
@@ -1668,7 +1668,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const refreshChequeAlerts = useCallback(async () => {
-    if (!currentUser || !canAccessAccounting()) {
+    if (!currentUser || !canAccessAccountingCustomers()) {
       setDueSoonCheques([]);
       return;
     }
@@ -1681,7 +1681,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch {
       // Silent fallback if user lacks accounting permission or transient network hiccup
     }
-  }, [currentUser, canAccessAccounting]);
+  }, [currentUser, canAccessAccountingCustomers]);
 
   const refreshTasksSummary = useCallback(async () => {
     if (!currentUser) {
@@ -1696,7 +1696,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
     lastNotifPollAtRef.current = Date.now();
-    if (canAccessAccounting()) {
+    if (canAccessAccountingCustomers()) {
       refreshChequeAlerts();
     } else {
       setDueSoonCheques([]);
@@ -2012,7 +2012,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return hasAssemblyPackagingAccess();
       }
       if (key === 'hr' || stg === 'hr') return canManageHR();
-      if (key === 'accounting' || stg === 'accounting' || stg === 'accounting_cheques') {
+      if (stg === 'accounting_cheques') {
+        return canAccessAccountingCustomers();
+      }
+      if (key === 'accounting' || stg === 'accounting') {
         return canAccessAccounting();
       }
       if (key === 'finished_goods_warehouse' || stg === 'finished_goods') {
@@ -2036,6 +2039,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       hasAssemblyPackagingAccess,
       canManageHR,
       canAccessAccounting,
+      canAccessAccountingCustomers,
       canAccessFinishedGoodsWarehouse,
       canAccessExecutiveDashboard,
       canViewMaterialAnomalies,
@@ -2255,6 +2259,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         canAccessAccountingCustomers,
         canAccessAccountingInvoices,
         canCancelAccountingInvoice,
+        canManageAccountingAdmin,
         canAccessAccounting,
         canAccessExecutiveDashboard,
         canAccessTasksPersonal,

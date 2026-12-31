@@ -570,7 +570,11 @@ class AccountingSeasonsTests(TestCase):
             403,
         )
 
-        # مدير الصلاحيات (manage_permissions=True) ينجح في الإنشاء والتعديل مع أمان FOR UPDATE
+        # مدير الصلاحيات (manage_permissions=True) ينجح في معاينة التقفيل والإنشاء والتعديل مع أمان FOR UPDATE
+        self.assertEqual(
+            client_admin.get(f'/api/accounting/seasons/{season.client_id}/closing-preview/').status_code,
+            200,
+        )
         with enforce_postgresql_for_update_rules():
             created = client_admin.post(
                 '/api/accounting/seasons/',

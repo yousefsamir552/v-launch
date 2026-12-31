@@ -226,10 +226,14 @@ export const printCustomerStatement = (options: PrintCustomerStatementOptions): 
     cachedBranding.company_name ||
     rawSiteName ||
     'Joneer';
-  const siteLogo = cachedBranding.company_logo_url || rawSiteLogo || '🏭';
+  const siteLogo =
+    cachedBranding.company_logo_light_url ||
+    cachedBranding.company_logo_url ||
+    rawSiteLogo ||
+    '🏭';
   const companyContactLine = [
     cachedBranding.company_phone ? `هاتف: ${toLatinDigits(cachedBranding.company_phone)}` : '',
-    cachedBranding.company_address || ''
+    cachedBranding.company_address ? toLatinDigits(cachedBranding.company_address) : ''
   ]
     .filter(Boolean)
     .join(' • ');
@@ -262,10 +266,12 @@ export const printCustomerStatement = (options: PrintCustomerStatementOptions): 
         <td style="white-space:nowrap;font-weight:900;">رصيد أول المدة</td>
         <td dir="ltr">—</td>
         <td class="desc-col">${escapeHtml(
-          (opening_balance_detail.carried_from_season_name
-            ? `مرحّل من موسم ${opening_balance_detail.carried_from_season_name}`
-            : opening_balance_detail.notes || 'رصيد افتتاحي للموسم') +
-            ` (${opening_balance_detail.balance_status_label})`
+          toLatinDigits(
+            (opening_balance_detail.carried_from_season_name
+              ? `مرحّل من موسم ${opening_balance_detail.carried_from_season_name}`
+              : opening_balance_detail.notes || 'رصيد افتتاحي للموسم') +
+              ` (${opening_balance_detail.balance_status_label})`
+          )
         )}</td>
         <td class="money-col" dir="ltr">${opening_balance_detail.debit > 0 ? fmtMoney(opening_balance_detail.debit) : '—'}</td>
         <td class="money-col" dir="ltr">${opening_balance_detail.credit > 0 ? fmtMoney(opening_balance_detail.credit) : '—'}</td>
@@ -305,7 +311,7 @@ export const printCustomerStatement = (options: PrintCustomerStatementOptions): 
     <div class="stmt-sheet">
       <div class="stmt-header">
         <div class="stmt-header-right">
-          <div class="stmt-title">كشف حساب عميل${season?.name ? ` — ${escapeHtml(season.name)}` : ''}</div>
+          <div class="stmt-title">كشف حساب عميل${season?.name ? ` — ${escapeHtml(toLatinDigits(season.name))}` : ''}</div>
           <div class="stmt-subtitle">العميل: ${escapeHtml(customer.name || '—')}</div>
           <div style="font-size:10.5px;font-weight:700;">
             تاريخ إصدار الكشف: <span dir="ltr">${escapeHtml(printedDate)}</span>
@@ -335,7 +341,7 @@ export const printCustomerStatement = (options: PrintCustomerStatementOptions): 
             ? `
               <div class="stmt-meta-cell" style="grid-column: span 4;">
                 <span class="stmt-meta-label">العنوان</span>
-                <span class="stmt-meta-val">${escapeHtml(customer.address)}</span>
+                <span class="stmt-meta-val">${escapeHtml(toLatinDigits(customer.address))}</span>
               </div>
             `
             : ''

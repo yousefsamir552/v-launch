@@ -480,6 +480,18 @@ class CanManageAccountingAdmin(permissions.BasePermission):
         return can_manage_accounting_admin(profile)
 
 
+class CanAccessAccountingCustomersOrAdmin(permissions.BasePermission):
+    """يتحقق من صلاحية حسابات العملاء أو الإدارة العليا للحسابات (مثلاً معاينة تقفيل الموسم)."""
+    message = 'ليس لديك صلاحية الاطلاع على معاينة أرصدة العملاء وتقفيل الموسم.'
+
+    def has_permission(self, request, view):
+        profile = resolve_profile_from_request(request)
+        if profile is None:
+            return False
+        request.user_profile = profile
+        return can_access_accounting_customers(profile) or can_manage_accounting_admin(profile)
+
+
 def can_manage_factories(profile) -> bool:
     """هل يملك المستخدم صلاحية إنشاء/تعديل/حذف المصانع والبراندات؟"""
     if profile is None:

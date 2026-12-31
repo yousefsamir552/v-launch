@@ -457,6 +457,15 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
     return hasSpecificPermission('accounting_cancel_invoice');
   };
 
+  const canManageAccountingAdmin = (): boolean => {
+    if (!currentUser) return false;
+    if (currentUser.username?.toLowerCase() === 'sudo' || currentUser.is_sudo) return true;
+    return (
+      hasSpecificPermission('manage_permissions') ||
+      hasSpecificPermission('accounting_cancel_invoice')
+    );
+  };
+
   const canAccessAccounting = (): boolean =>
     canAccessAccountingCustomers() ||
     canAccessAccountingInvoices() ||
@@ -831,6 +840,7 @@ export const buildPermissionHelpers = (ctx: AppInternalContext) => {
     canAccessAccountingCustomers,
     canAccessAccountingInvoices,
     canCancelAccountingInvoice,
+    canManageAccountingAdmin,
     canAccessAccounting,
     canAccessExecutiveDashboard,
     canAccessTasksPersonal,

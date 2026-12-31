@@ -249,10 +249,14 @@ export const printCustomerAdjustment = (options: PrintCustomerAdjustmentOptions)
     cachedBranding.company_name ||
     rawSiteName ||
     'Joneer';
-  const siteLogo = cachedBranding.company_logo_url || rawSiteLogo || '🏭';
+  const siteLogo =
+    cachedBranding.company_logo_light_url ||
+    cachedBranding.company_logo_url ||
+    rawSiteLogo ||
+    '🏭';
   const companyContactLine = [
     cachedBranding.company_phone ? `هاتف: ${toLatinDigits(cachedBranding.company_phone)}` : '',
-    cachedBranding.company_address || ''
+    cachedBranding.company_address ? toLatinDigits(cachedBranding.company_address) : ''
   ]
     .filter(Boolean)
     .join(' • ');
@@ -393,7 +397,7 @@ export const printCustomerAdjustment = (options: PrintCustomerAdjustmentOptions)
           <div class="adj-title">إشعار خصم وتسوية دائن — <span dir="ltr">#${fmtInt(adjustment.adjustment_number)}</span></div>
           <div class="adj-subtitle">نوع الإشعار: ${escapeHtml(adjustment.adjustment_type_label || '—')}</div>
           <div style="font-size:10.5px;font-weight:700;">
-            الموسم المالي: ${escapeHtml(adjustment.season_name || '—')} • التاريخ: <span dir="ltr">${escapeHtml(toLatinDigits(adjustment.adjustment_date || '—'))}</span>
+            الموسم المالي: ${escapeHtml(toLatinDigits(adjustment.season_name || '—'))} • التاريخ: <span dir="ltr">${escapeHtml(toLatinDigits(adjustment.adjustment_date || '—'))}</span>
           </div>
         </div>
         <div class="adj-brand-left">
@@ -407,7 +411,7 @@ export const printCustomerAdjustment = (options: PrintCustomerAdjustmentOptions)
           ? `
             <div class="adj-cancelled-banner">
               ⚠️ هذا الإشعار ملغي ولا يدخل في حساب رصيد العميل${
-                adjustment.cancel_reason ? ` — سبب الإلغاء: ${escapeHtml(adjustment.cancel_reason)}` : ''
+                adjustment.cancel_reason ? ` — سبب الإلغاء: ${escapeHtml(toLatinDigits(adjustment.cancel_reason))}` : ''
               }
             </div>
           `

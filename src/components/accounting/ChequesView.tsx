@@ -129,7 +129,8 @@ export const ChequesView: React.FC<ChequesViewProps> = ({
   onSelectSeasonId,
   onOpenSeasonsPage
 }) => {
-  const { addFlashMessage, refreshChequeAlerts } = useApp();
+  const { addFlashMessage, refreshChequeAlerts, canManageAccountingAdmin } = useApp();
+  const canAdminCheques = canManageAccountingAdmin();
 
   const [activeSeason, setActiveSeason] = useState<AccountingSeason | null>(null);
   const [internalTab, setInternalTab] = useState<InternalTab>('portfolio');
@@ -638,6 +639,7 @@ export const ChequesView: React.FC<ChequesViewProps> = ({
 
   const handleSaveAlertDays = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canAdminCheques) return;
     const parsed = parseInt(toLatinDigits(alertDaysDraft).trim(), 10);
     if (!Number.isFinite(parsed) || parsed < 1 || parsed > 60) {
       addFlashMessage('عدد أيام التنبيه يجب أن يكون بين 1 و 60 يوماً.', 'danger');
@@ -686,7 +688,7 @@ export const ChequesView: React.FC<ChequesViewProps> = ({
   };
 
   const handleDeleteManualBadDrawer = async (item: BadChequeDrawerItem) => {
-    if (!item.manual_id) return;
+    if (!canAdminCheques || !item.manual_id) return;
     setBusyId(item.manual_id);
     try {
       await api.deleteBadChequeDrawer(item.manual_id);
@@ -1260,29 +1262,39 @@ export const ChequesView: React.FC<ChequesViewProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <label className="text-xs font-black text-amber-900 dark:text-amber-200 whitespace-nowrap">
-                التنبيه قبل الموعد بـ:
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={60}
-                value={alertDaysDraft}
-                onChange={(e) => setAlertDaysDraft(toLatinDigits(e.target.value))}
-                dir="ltr"
-                className="w-20 px-3 py-1.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-[#1e1f20] text-center font-mono text-sm font-black text-slate-900 dark:text-[#e3e3e3] outline-none focus:ring-2 focus:ring-amber-400"
-              />
-              <span className="text-xs font-bold text-amber-900 dark:text-amber-200">يوم</span>
-              <button
-                type="submit"
-                disabled={savingAlertDays}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black transition cursor-pointer disabled:opacity-50"
-              >
-                {savingAlertDays && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>حفظ</span>
-              </button>
-            </div>
+            {canAdminCheques ? (
+              <div className="flex items-center gap-2 shrink-0">
+                <label className="text-xs font-black text-amber-900 dark:text-amber-200 whitespace-nowrap">
+                  التنبيه قبل الموعد بـ:
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={60}
+                  value={alertDaysDraft}
+                  onChange={(e) => setAlertDaysDraft(toLatinDigits(e.target.value))}
+                  dir="ltr"
+                  className="w-20 px-3 py-1.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-[#1e1f20] text-center font-mono text-sm font-black text-slate-900 dark:text-[#e3e3e3] outline-none focus:ring-2 focus:ring-amber-400"
+                />
+                <span className="text-xs font-bold text-amber-900 dark:text-amber-200">يوم</span>
+                <button
+                  type="submit"
+                  disabled={savingAlertDays}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black transition cursor-pointer disabled:opacity-50"
+                >
+                  {savingAlertDays && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>حفظ</span>
+                </button>
+              </div>
+            ) : (
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/70 dark:bg-[#1e1f20]/70 border border-amber-200 dark:border-amber-800/60 text-xs font-black text-amber-900 dark:text-amber-200 shrink-0">
+                <span>نافذة التنبيه الحالية:</span>
+                <span className="font-mono" dir="ltr">
+                  {formatInt(alertDaysBefore)}
+                </span>
+                <span>يوم</span>
+              </div>
+            )}
           </form>
 
           <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] shadow-sm overflow-hidden">
@@ -1581,15 +1593,19 @@ export const ChequesView: React.FC<ChequesViewProps> = ({
                         </td>
                         <td className="py-3 px-3">
                           {item.is_manual && item.manual_id ? (
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteManualBadDrawer(item)}
-                              disabled={busyId === item.manual_id}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-[#28292c] hover:bg-rose-100 dark:hover:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-[11px] font-black transition cursor-pointer disabled:opacity-50"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                              <span>إزالة اليدوي</span>
-                            </button>
+                            canAdminCheques ? (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteManualBadDrawer(item)}
+                                disabled={busyId === item.manual_id}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-[#28292c] hover:bg-rose-100 dark:hover:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-[11px] font-black transition cursor-pointer disabled:opacity-50"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>إزالة اليدوي</span>
+                              </button>
+                            ) : (
+                              <span className="text-[11px] text-slate-400">تحذير يدوي (للإدارة)</span>
+                            )
                           ) : (
                             <span className="text-[11px] text-slate-400">سجل تلقائي</span>
                           )}

@@ -67,8 +67,10 @@ export const AccountingSeasonsView: React.FC<AccountingSeasonsViewProps> = ({
   const {
     addFlashMessage,
     canAccessAccountingCustomers,
-    canAccessAccountingInvoices
+    canAccessAccountingInvoices,
+    canManageAccountingAdmin
   } = useApp();
+  const canAdminSeasons = canManageAccountingAdmin();
 
   const [seasons, setSeasons] = useState<AccountingSeason[]>([]);
   const [loading, setLoading] = useState(true);
@@ -136,6 +138,7 @@ export const AccountingSeasonsView: React.FC<AccountingSeasonsViewProps> = ({
   );
 
   const openCreateModal = () => {
+    if (!canAdminSeasons) return;
     setNewName('');
     setNewStartDate(todayIsoDate());
     setNewEndDate('');
@@ -174,6 +177,7 @@ export const AccountingSeasonsView: React.FC<AccountingSeasonsViewProps> = ({
   };
 
   const handleSetCurrent = async (season: AccountingSeason) => {
+    if (!canAdminSeasons) return;
     setBusySeasonId(season.id);
     try {
       await api.setCurrentAccountingSeason(season.id);
@@ -187,6 +191,7 @@ export const AccountingSeasonsView: React.FC<AccountingSeasonsViewProps> = ({
   };
 
   const openCloseWizard = async (season: AccountingSeason) => {
+    if (!canAdminSeasons) return;
     setCloseTarget(season);
     setPreview(null);
     setPreviewError('');
@@ -460,7 +465,7 @@ export const AccountingSeasonsView: React.FC<AccountingSeasonsViewProps> = ({
                 <span>الفواتير</span>
               </button>
             )}
-            {!isClosed && !isCurrent && (
+            {canAdminSeasons && !isClosed && !isCurrent && (
               <button
                 type="button"
                 disabled={busySeasonId === season.id}
@@ -471,7 +476,7 @@ export const AccountingSeasonsView: React.FC<AccountingSeasonsViewProps> = ({
                 <span>تعيين كموسم حالي</span>
               </button>
             )}
-            {!isClosed && (
+            {canAdminSeasons && !isClosed && (
               <button
                 type="button"
                 onClick={() => openCloseWizard(season)}
@@ -622,14 +627,16 @@ export const AccountingSeasonsView: React.FC<AccountingSeasonsViewProps> = ({
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             <span>تحديث</span>
           </button>
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-sm transition cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>فتح موسم جديد</span>
-          </button>
+          {canAdminSeasons && (
+            <button
+              type="button"
+              onClick={openCreateModal}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-sm transition cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>فتح موسم جديد</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -685,14 +692,16 @@ export const AccountingSeasonsView: React.FC<AccountingSeasonsViewProps> = ({
                 <p className="text-xs font-bold text-slate-500 dark:text-[#9aa0a6]">
                   لا توجد مواسم مفتوحة حالياً. افتح موسماً جديداً للبدء في إصدار الفواتير والدفعات.
                 </p>
-                <button
-                  type="button"
-                  onClick={openCreateModal}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>فتح موسم جديد</span>
-                </button>
+                {canAdminSeasons && (
+                  <button
+                    type="button"
+                    onClick={openCreateModal}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>فتح موسم جديد</span>
+                  </button>
+                )}
               </div>
             ) : (
               <div className="space-y-4">{openSeasons.map(renderSeasonCard)}</div>

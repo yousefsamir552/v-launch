@@ -751,3 +751,152 @@ class AccountingPaymentsAndReturnsTests(TestCase):
         self.assertIn(secret_ref, raw_acc_json)
         self.assertIn('5001', raw_acc_json)
         self.assertIn('2001', raw_acc_json)
+
+    def test_cancel_invoice_blocked_by_active_sales_return_and_single_cheque_links_to_portfolio(self):
+        """
+        1) منع إلغاء فاتورة مبيعات لوجود فاتورة مرتجع فعّالة معتمدة على كمياتها حتى يُلغى المرتجع أولاً.
+        2) تسجيل دفعة فردية بطريقة `cheque` يربطها تلقائياً بمحفظة الشيكات (`CustomerCheque`) بدون ازدواج خصم
+           ويرفض بيانات الشيك الناقصة (وكذلك في كشف التحصيل الجماعي).
+        """
+        from .models_accounting import CustomerCheque
+
+        cli = self._client_for(self.accountant_user)
+        cust = cli.post(
+            '/api/accounting/customers/',
+            {'name': 'عميل حراسة الإلغاء والشيك الفردي', 'discount_percentage': '0'},
+            format='json',
+        ).data
+
+        # 1) إنشاء فاتورة بيع بـ 10 قطع من الموديل 401 ثم مرتجع 4 قطع
+        inv_res = cli.post(
+            '/api/accounting/invoices/',
+            {
+                'customer_id': cust['id'],
+                'items': [{'model_code': '401', 'quantity_pieces': 10}],
+            },
+            format='json',
+        )
+        self.assertEqual(inv_res.status_code, 201, inv_res.data)
+        inv_id = inv_res.data['id']
+
+        ret_res = cli.post(
+            '/api/accounting/returns/',
+            {
+                'customer_id': cust['id'],
+                'items': [{'model_code': '401', 'quantity_pieces': 4}],
+                'reason': 'فحص حراسة الإلغاء',
+            },
+            format='json',
+        )
+        self.assertEqual(ret_res.status_code, 201, ret_res.data)
+        ret_id = ret_res.data['id']
+
+        # محاولة إلغاء الفاتورة أثناء وجود المرتجع الفعّال -> 400
+        blocked_cancel = cli.post(
+            f'/api/accounting/invoices/{inv_id}/cancel/',
+            {'cancel_reason': 'محاولة إلغاء مرفوضة'},
+            format='json',
+        )
+        self.assertEqual(blocked_cancel.status_code, 400)
+        self.assertIn('فواتير مرتجع فعّالة', blocked_cancel.data['detail'])
+
+        # إلغاء المرتجع أولاً ثم إلغاء الفاتورة -> 200 وعودة المخزون بدقة 100%
+        self.assertEqual(
+            cli.post(
+                f'/api/accounting/returns/{ret_id}/cancel/',
+                {'cancel_reason': 'إلغاء المرتجع أولاً'},
+                format='json',
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            cli.post(
+                f'/api/accounting/invoices/{inv_id}/cancel/',
+                {'cancel_reason': 'إلغاء بعد إلغاء المرتجع'},
+                format='json',
+            ).status_code,
+            200,
+        )
+        self.stock_a.refresh_from_db()
+        self.assertEqual(self.stock_a.total_sold_pieces, 0)
+
+        # 2) دفعة شيك فردية ببيانات ناقصة -> 400 (بدون تاريخ استحقاق أو برقم شيك فارغ أو اسم ساحب فارغ)
+        for bad_payload in (
+            {
+                'customer_id': cust['id'],
+                'amount': '500.00',
+                'payment_method': 'cheque',
+                'drawer_name': 'ساحب 1',
+                'cheque_number': 'CHQ-SINGLE-1',
+            },
+            {
+                'customer_id': cust['id'],
+                'amount': '500.00',
+                'payment_method': 'cheque',
+                'drawer_name': '',
+                'cheque_number': 'CHQ-SINGLE-2',
+                'due_date': '2027-01-15',
+            },
+            {
+                'customer_id': cust['id'],
+                'amount': '500.00',
+                'payment_method': 'cheque',
+                'drawer_name': 'ساحب 2',
+                'due_date': '2027-01-15',
+            },
+        ):
+            bad_res = cli.post('/api/accounting/payments/', bad_payload, format='json')
+            self.assertEqual(bad_res.status_code, 400, bad_payload)
+
+        # دفعة شيك جماعية بدون حقول الشيك -> 400 أيضاً
+        bad_batch = cli.post(
+            '/api/accounting/payments/batch/',
+            {
+                'entries': [
+                    {
+                        'customer_id': cust['id'],
+                        'amount': '300.00',
+                        'payment_method': 'cheque',
+                    }
+                ]
+            },
+            format='json',
+        )
+        self.assertEqual(bad_batch.status_code, 400)
+
+        # تسجيل دفعة شيك فردية كاملة -> يُنشئ CustomerPayment + CustomerCheque مرتبطاً بالمحفظة
+        ok_pay = cli.post(
+            '/api/accounting/payments/',
+            {
+                'customer_id': cust['id'],
+                'amount': '650.00',
+                'payment_method': 'cheque',
+                'drawer_name': 'شركة الوفاء للتوريدات',
+                'cheque_number': 'CHQ-99001',
+                'bank_name': 'بنك مصر',
+                'due_date': '2027-02-01',
+                'notes': 'دفعة شيك فردية',
+            },
+            format='json',
+        )
+        self.assertEqual(ok_pay.status_code, 201, ok_pay.data)
+        self.assertIsNotNone(ok_pay.data.get('cheque_id'))
+        self.assertEqual(ok_pay.data.get('cheque_number'), 'CHQ-99001')
+        self.assertEqual(ok_pay.data.get('cheque_drawer_name'), 'شركة الوفاء للتوريدات')
+
+        chq = CustomerCheque.objects.filter(cheque_number='CHQ-99001').first()
+        self.assertIsNotNone(chq)
+        self.assertEqual(chq.status, CustomerCheque.STATUS_IN_PORTFOLIO)
+        self.assertEqual(chq.amount, Decimal('650.00'))
+        self.assertEqual(chq.linked_payment_id, ok_pay.data['db_id'])
+        self.assertEqual(chq.bank_name, 'بنك مصر')
+
+        # التأكد من ظهوره في محفظة الشيكات وعدم وجود خصم مزدوج على العميل
+        wallet = cli.get('/api/accounting/cheques/')
+        self.assertEqual(wallet.status_code, 200)
+        self.assertTrue(any(row['cheque_number'] == 'CHQ-99001' for row in wallet.data))
+
+        stmt = cli.get(f"/api/accounting/customers/{cust['id']}/statement/")
+        self.assertEqual(stmt.status_code, 200)
+        self.assertEqual(stmt.data['summary']['total_payments'], 650.0)
+        self.assertEqual(stmt.data['summary']['current_balance'], -650.0)

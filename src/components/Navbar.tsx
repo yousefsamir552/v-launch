@@ -739,7 +739,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       icon: Banknote,
       color: 'text-emerald-600',
       alertCount: 0,
-      isVisible: canAccessAccounting()
+      isVisible: canAccessAccountingCustomers()
     },
     {
       id: 'accounting_cheques',
@@ -747,7 +747,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       icon: CreditCard,
       color: 'text-emerald-600',
       alertCount: chequeAlertCount,
-      isVisible: canAccessAccounting()
+      isVisible: canAccessAccountingCustomers()
     },
     {
       id: 'accounting_discounts',
@@ -755,7 +755,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       icon: BadgePercent,
       color: 'text-emerald-600',
       alertCount: 0,
-      isVisible: canAccessAccounting()
+      isVisible: canAccessAccountingCustomers()
     },
     {
       id: 'accounting_seasons',
@@ -763,7 +763,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       icon: CalendarRange,
       color: 'text-emerald-600',
       alertCount: 0,
-      isVisible: canAccessAccounting()
+      isVisible: canAccessAccountingCustomers()
     },
     {
       id: 'model_costing',

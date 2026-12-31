@@ -595,11 +595,7 @@ export function getAuthorizedNavSections(perms: NavPermissionCheckers): NavSecti
       iconColor: 'text-emerald-600 dark:text-emerald-400',
       iconBg: 'bg-emerald-50',
       borderHover: 'hover:border-emerald-400 dark:hover:border-emerald-400/70',
-      isVisible: Boolean(
-        canAccessAccounting
-          ? canAccessAccounting()
-          : canAccessAccountingCustomers?.() || canAccessAccountingInvoices?.()
-      )
+      isVisible: Boolean(canAccessAccountingCustomers?.())
     },
     {
       id: 'accounting_cheques',
@@ -612,11 +608,7 @@ export function getAuthorizedNavSections(perms: NavPermissionCheckers): NavSecti
       iconBg: 'bg-emerald-50',
       borderHover: 'hover:border-emerald-400 dark:hover:border-emerald-400/70',
       alertCount: chequeAlertCount,
-      isVisible: Boolean(
-        canAccessAccounting
-          ? canAccessAccounting()
-          : canAccessAccountingCustomers?.() || canAccessAccountingInvoices?.()
-      )
+      isVisible: Boolean(canAccessAccountingCustomers?.())
     },
     {
       id: 'accounting_discounts',
@@ -628,11 +620,7 @@ export function getAuthorizedNavSections(perms: NavPermissionCheckers): NavSecti
       iconColor: 'text-emerald-600 dark:text-emerald-400',
       iconBg: 'bg-emerald-50',
       borderHover: 'hover:border-emerald-400 dark:hover:border-emerald-400/70',
-      isVisible: Boolean(
-        canAccessAccounting
-          ? canAccessAccounting()
-          : canAccessAccountingCustomers?.() || canAccessAccountingInvoices?.()
-      )
+      isVisible: Boolean(canAccessAccountingCustomers?.())
     },
     {
       id: 'accounting_seasons',
@@ -644,11 +632,7 @@ export function getAuthorizedNavSections(perms: NavPermissionCheckers): NavSecti
       iconColor: 'text-emerald-600 dark:text-emerald-400',
       iconBg: 'bg-emerald-50',
       borderHover: 'hover:border-emerald-400 dark:hover:border-emerald-400/70',
-      isVisible: Boolean(
-        canAccessAccounting
-          ? canAccessAccounting()
-          : canAccessAccountingCustomers?.() || canAccessAccountingInvoices?.()
-      )
+      isVisible: Boolean(canAccessAccountingCustomers?.())
     },
     {
       id: 'model_costing',

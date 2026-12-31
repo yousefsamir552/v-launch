@@ -157,6 +157,7 @@ from .permissions import (
     CanAccessFinishedGoodsWarehouse,
     CanAccessAccounting,
     CanAccessAccountingCustomers,
+    CanAccessAccountingCustomersOrAdmin,
     CanAccessAccountingInvoices,
     CanCancelAccountingInvoice,
     CanManageAccountingAdmin,

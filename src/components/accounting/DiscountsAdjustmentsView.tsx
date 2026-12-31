@@ -69,7 +69,18 @@ const todayIsoDate = (): string => {
   return `${y}-${m}-${d}`;
 };
 
-const round2 = (num: number): number => Math.round((num + Number.EPSILON) * 100) / 100;
+// تقريب عشري مطابق 100% لـ Decimal(..., ROUND_HALF_UP) على السيرفر بدون انحراف float64
+const round2 = (num: number): number => {
+  if (!Number.isFinite(num) || num === 0) return 0;
+  const sign = num < 0 ? -1 : 1;
+  const [intPart, fracPart = ''] = Math.abs(num).toFixed(8).split('.');
+  const padded = fracPart.padEnd(3, '0');
+  let cents = Number(intPart) * 100 + Number(padded.slice(0, 2));
+  if (Number(padded[2]) >= 5) {
+    cents += 1;
+  }
+  return (sign * cents) / 100;
+};
 
 const parseCleanNumber = (raw: string): number => {
   const cleaned = toLatinDigits(raw || '').replace(/,/g, '').replace(/%/g, '').trim();
@@ -568,8 +579,8 @@ export const DiscountsAdjustmentsView: React.FC<DiscountsAdjustmentsViewProps> =
 
     clearRows.forEach((row) => {
       const qty = Math.max(0, Math.floor(parseCleanNumber(row.quantity_pieces)));
-      const price = Math.max(0, parseCleanNumber(row.unit_price));
-      const pct = Math.max(0, Math.min(100, parseCleanNumber(row.applied_discount_pct)));
+      const price = round2(Math.max(0, parseCleanNumber(row.unit_price)));
+      const pct = round2(Math.max(0, Math.min(100, parseCleanNumber(row.applied_discount_pct))));
       if (qty > 0 && price > 0) {
         activeLines += 1;
         const gross = round2(qty * price);
@@ -619,7 +630,8 @@ export const DiscountsAdjustmentsView: React.FC<DiscountsAdjustmentsViewProps> =
         );
         return;
       }
-      const lineDisc = round2((qty * price * appPct) / 100);
+      const gross = round2(qty * price);
+      const lineDisc = round2((gross * appPct) / 100);
       breakdown.push({
         model_id: row.model_id,
         model_code: toLatinDigits(row.model_code.trim()),
@@ -638,6 +650,13 @@ export const DiscountsAdjustmentsView: React.FC<DiscountsAdjustmentsViewProps> =
       return;
     }
 
+    const computedBreakdownBase = round2(
+      breakdown.reduce((acc, it) => acc + round2(it.quantity_pieces * it.unit_price), 0)
+    );
+    const computedBreakdownDiscount = round2(
+      breakdown.reduce((acc, it) => acc + it.line_discount_amount, 0)
+    );
+
     setClearSaving(true);
     try {
       const created = await api.createAccountingAdjustment({
@@ -645,8 +664,8 @@ export const DiscountsAdjustmentsView: React.FC<DiscountsAdjustmentsViewProps> =
         season_id: effectiveSeasonId,
         adjustment_type: 'clearance_break',
         adjustment_date: clearDate || todayIsoDate(),
-        amount: clearanceTotals.totalDiscount,
-        base_amount: clearanceTotals.totalBase,
+        amount: computedBreakdownDiscount,
+        base_amount: computedBreakdownBase,
         related_invoice_ids: Array.from(invoiceIdSet),
         items_breakdown: breakdown,
         notes: clearNotes.trim()
@@ -1160,6 +1179,37 @@ export const DiscountsAdjustmentsView: React.FC<DiscountsAdjustmentsViewProps> =
                   {simLoading && <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />}
                 </div>
 
+                {(simResult.total_returns_subtotal ??
+                  simResult.scope_summary.total_returns_subtotal ??
+                  0) > 0 && (
+                  <div className="mx-4 mt-3 p-3 rounded-xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200 text-xs font-bold flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    <span>
+                      تم استبعاد مرتجعات بقيمة{' '}
+                      <span className="font-mono font-black" dir="ltr">
+                        {formatMoney(
+                          simResult.total_returns_subtotal ??
+                            simResult.scope_summary.total_returns_subtotal ??
+                            0
+                        )}
+                      </span>{' '}
+                      من وعاء المحاكاة والأثر الرجعي — صافي الوعاء المؤهل للخصم هو{' '}
+                      <span className="font-mono font-black" dir="ltr">
+                        {formatMoney(
+                          simResult.net_eligible_subtotal ??
+                            simResult.scope_summary.net_eligible_subtotal ??
+                            simResult.scope_summary.subtotal
+                        )}
+                      </span>{' '}
+                      بدلاً من{' '}
+                      <span className="font-mono font-black" dir="ltr">
+                        {formatMoney(simResult.scope_summary.subtotal)}
+                      </span>
+                      .
+                    </span>
+                  </div>
+                )}
+
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs text-right min-w-[760px]">
                     <thead className="bg-slate-50/70 dark:bg-[#28292c]/80 text-slate-600 dark:text-[#c4c7c5] font-black border-b border-slate-200 dark:border-[#3c4043]">
@@ -1320,6 +1370,16 @@ export const DiscountsAdjustmentsView: React.FC<DiscountsAdjustmentsViewProps> =
                             <div className="text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-300">
                               خصم {formatPercent(inv.discount_percentage)} ({formatMoney(inv.discount_amount)})
                             </div>
+                            {(inv.prior_retroactive_discount || 0) > 0 && (
+                              <div className="mt-0.5 inline-flex items-center px-1.5 py-0.5 rounded-md bg-fuchsia-50 dark:bg-fuchsia-950/50 border border-fuchsia-200 dark:border-fuchsia-800/60 text-[10px] font-mono font-black text-fuchsia-700 dark:text-fuchsia-300">
+                                أثر رجعي سابق: {formatMoney(inv.prior_retroactive_discount)}
+                              </div>
+                            )}
+                            {(inv.returned_subtotal || 0) > 0 && (
+                              <div className="mt-0.5 text-[10px] font-mono font-bold text-amber-700 dark:text-amber-300">
+                                مرتجع مستبعد: -{formatMoney(inv.returned_subtotal)} (وعاء: {formatMoney(inv.eligible_subtotal)})
+                              </div>
+                            )}
                           </div>
                         </label>
                       ))}
@@ -1661,12 +1721,11 @@ export const DiscountsAdjustmentsView: React.FC<DiscountsAdjustmentsViewProps> =
                   <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
                     {clearRows.map((row) => {
                       const qty = Math.max(0, Math.floor(parseCleanNumber(row.quantity_pieces)));
-                      const price = Math.max(0, parseCleanNumber(row.unit_price));
-                      const pct = Math.max(
-                        0,
-                        Math.min(100, parseCleanNumber(row.applied_discount_pct))
+                      const price = round2(Math.max(0, parseCleanNumber(row.unit_price)));
+                      const pct = round2(
+                        Math.max(0, Math.min(100, parseCleanNumber(row.applied_discount_pct)))
                       );
-                      const lineCredit = round2((qty * price * pct) / 100);
+                      const lineCredit = round2((round2(qty * price) * pct) / 100);
                       return (
                         <tr
                           key={row.uid}

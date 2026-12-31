@@ -360,10 +360,10 @@ export const App: React.FC = () => {
     if (tab === 'dozens') return canAccessDozensPacking();
     if (tab === 'accounting_customers') return canAccessAccountingCustomers();
     if (tab === 'accounting_invoices') return canAccessAccountingInvoices();
-    if (tab === 'accounting_payments') return canAccessAccounting();
-    if (tab === 'accounting_cheques') return canAccessAccounting();
-    if (tab === 'accounting_discounts') return canAccessAccounting();
-    if (tab === 'accounting_seasons') return canAccessAccounting();
+    if (tab === 'accounting_payments') return canAccessAccountingCustomers();
+    if (tab === 'accounting_cheques') return canAccessAccountingCustomers();
+    if (tab === 'accounting_discounts') return canAccessAccountingCustomers();
+    if (tab === 'accounting_seasons') return canAccessAccountingCustomers();
     if (tab === 'tasks' || tab === 'executive_dashboard') return canAccessTasksHub();
     if (tab === 'model_costing') return canViewModelCostingProfitability();
     if (tab === 'model_secondary_requirements') return canAccessModelSecondaryRequirements();
@@ -988,31 +988,33 @@ export const App: React.FC = () => {
           <InvoicesView
             selectedSeasonId={accountingSeasonId}
             onSelectSeasonId={setAccountingSeasonId}
-            onOpenSeasonsPage={() => handleNavigate('accounting_seasons')}
+            onOpenSeasonsPage={
+              canAccessAccountingCustomers() ? () => handleNavigate('accounting_seasons') : undefined
+            }
           />
         )}
-        {currentTab === 'accounting_payments' && canAccessAccounting() && (
+        {currentTab === 'accounting_payments' && canAccessAccountingCustomers() && (
           <PaymentsView
             selectedSeasonId={accountingSeasonId}
             onSelectSeasonId={setAccountingSeasonId}
             onOpenSeasonsPage={() => handleNavigate('accounting_seasons')}
           />
         )}
-        {currentTab === 'accounting_cheques' && canAccessAccounting() && (
+        {currentTab === 'accounting_cheques' && canAccessAccountingCustomers() && (
           <ChequesView
             selectedSeasonId={accountingSeasonId}
             onSelectSeasonId={setAccountingSeasonId}
             onOpenSeasonsPage={() => handleNavigate('accounting_seasons')}
           />
         )}
-        {currentTab === 'accounting_discounts' && canAccessAccounting() && (
+        {currentTab === 'accounting_discounts' && canAccessAccountingCustomers() && (
           <DiscountsAdjustmentsView
             selectedSeasonId={accountingSeasonId}
             onSelectSeasonId={setAccountingSeasonId}
             onOpenSeasonsPage={() => handleNavigate('accounting_seasons')}
           />
         )}
-        {currentTab === 'accounting_seasons' && canAccessAccounting() && (
+        {currentTab === 'accounting_seasons' && canAccessAccountingCustomers() && (
           <AccountingSeasonsView
             onBrowseSeasonInCustomers={(seasonId) => {
               setAccountingSeasonId(seasonId);

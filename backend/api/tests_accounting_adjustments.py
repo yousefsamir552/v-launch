@@ -282,24 +282,29 @@ class AccountingAdjustmentsTests(TestCase):
         self.assertEqual(body['current_summary']['current_balance'], 14050.0)
         self.assertEqual(body['scope_summary']['invoices_count'], 2)
         self.assertEqual(body['scope_summary']['subtotal'], 20000.0)
-        self.assertEqual(body['scope_summary']['current_discount_amount'], 1000.0)
-        self.assertEqual(body['scope_summary']['current_net_total'], 19000.0)
+        # استبعاد مرتجع ret1 (1,000 قبل الخصم / 50 خصم) من الوعاء المؤهل -> صافي الوعاء = 19,000
+        self.assertEqual(body['total_returns_subtotal'], 1000.0)
+        self.assertEqual(body['net_eligible_subtotal'], 19000.0)
+        self.assertEqual(body['scope_summary']['total_returns_subtotal'], 1000.0)
+        self.assertEqual(body['scope_summary']['net_eligible_subtotal'], 19000.0)
+        self.assertEqual(body['scope_summary']['current_discount_amount'], 950.0)
+        self.assertEqual(body['scope_summary']['current_net_total'], 18050.0)
 
         comparisons = {c['test_percentage']: c for c in body['comparisons']}
         # عند 5%: فرق = 0، الرصيد = 14,050
-        self.assertEqual(comparisons[5.0]['proposed_discount_amount'], 1000.0)
+        self.assertEqual(comparisons[5.0]['proposed_discount_amount'], 950.0)
         self.assertEqual(comparisons[5.0]['discount_difference'], 0.0)
         self.assertEqual(comparisons[5.0]['projected_balance'], 14050.0)
-        # عند 10%: الخصم المقترح 2,000، الفرق 1,000، الرصيد المتوقع 13,050
-        self.assertEqual(comparisons[10.0]['proposed_discount_amount'], 2000.0)
-        self.assertEqual(comparisons[10.0]['discount_difference'], 1000.0)
-        self.assertEqual(comparisons[10.0]['projected_balance'], 13050.0)
-        # عند 15%: الخصم المقترح 3,000، الفرق 2,000، الرصيد المتوقع 12,050
-        self.assertEqual(comparisons[15.0]['proposed_discount_amount'], 3000.0)
-        self.assertEqual(comparisons[15.0]['discount_difference'], 2000.0)
-        self.assertEqual(comparisons[15.0]['projected_balance'], 12050.0)
+        # عند 10%: الخصم المقترح 1,900 (على الوعاء المؤهل 19,000)، الفرق 950، الرصيد المتوقع 13,100
+        self.assertEqual(comparisons[10.0]['proposed_discount_amount'], 1900.0)
+        self.assertEqual(comparisons[10.0]['discount_difference'], 950.0)
+        self.assertEqual(comparisons[10.0]['projected_balance'], 13100.0)
+        # عند 15%: الخصم المقترح 2,850، الفرق 1,900، الرصيد المتوقع 12,150
+        self.assertEqual(comparisons[15.0]['proposed_discount_amount'], 2850.0)
+        self.assertEqual(comparisons[15.0]['discount_difference'], 1900.0)
+        self.assertEqual(comparisons[15.0]['projected_balance'], 12150.0)
 
-        # محاكاة على فاتورة واحدة فقط (inv1 بقيمة 10,000 قبل الخصم)
+        # محاكاة على فاتورة واحدة فقط (inv1 بقيمة 10,000 قبل الخصم - 1,000 مرتجع M-101 = وعاء مؤهل 9,000)
         res_scoped = self.client_acc.post(
             '/api/accounting/adjustments/simulate-discount/',
             {
@@ -312,9 +317,9 @@ class AccountingAdjustmentsTests(TestCase):
         )
         self.assertEqual(res_scoped.status_code, 200)
         scoped_comp = res_scoped.json()['comparisons'][0]
-        self.assertEqual(scoped_comp['base_subtotal'], 10000.0)
-        self.assertEqual(scoped_comp['discount_difference'], 500.0)
-        self.assertEqual(scoped_comp['projected_balance'], 13550.0)
+        self.assertEqual(scoped_comp['base_subtotal'], 9000.0)
+        self.assertEqual(scoped_comp['discount_difference'], 450.0)
+        self.assertEqual(scoped_comp['projected_balance'], 13600.0)
 
         # التحقق الصارم من عدم حدوث أي تعديل على DB
         self.assertEqual(CustomerAdjustment.objects.count(), 0)
@@ -356,8 +361,8 @@ class AccountingAdjustmentsTests(TestCase):
             self.assertEqual(self.customer.discount_percentage, Decimal('8.00'))
 
             # 2) إصدار إشعار خصم بأثر رجعي على الفاتورتين (لرفع الخصم الفعلي من 5% إلى 12%)
-            # إجمالي الفاتورتين قبل الخصم = 20,000، الخصم الأصلي = 1,000 (5%)
-            # الخصم المقترح (12%) = 2,400 -> فرق الخصم = 1,400.00
+            # إجمالي الفاتورتين 20,000 - مرتجع 1,000 = وعاء مؤهل 19,000، الخصم الفعلي عليه = 950 (5%)
+            # الخصم المقترح (12%) = 2,280 -> فرق الخصم = 1,330.00
             inv1_snapshot = (
                 self.inv1.invoice_number,
                 self.inv1.invoice_date,
@@ -392,8 +397,8 @@ class AccountingAdjustmentsTests(TestCase):
             adj = payload['adjustment']
             self.assertEqual(adj['adjustment_number'], 7001)
             self.assertEqual(adj['adjustment_type'], CustomerAdjustment.TYPE_RETROACTIVE_DISCOUNT)
-            self.assertEqual(adj['amount'], 1400.0)
-            self.assertEqual(adj['base_amount'], 20000.0)
+            self.assertEqual(adj['amount'], 1330.0)
+            self.assertEqual(adj['base_amount'], 19000.0)
             self.assertEqual(adj['old_discount_percentage'], 8.0)
             self.assertEqual(adj['new_discount_percentage'], 12.0)
             self.assertEqual(sorted(adj['related_invoice_numbers']), [1001, 1002])
@@ -429,13 +434,13 @@ class AccountingAdjustmentsTests(TestCase):
                 inv2_snapshot,
             )
 
-            # التحقق من انعكاس التسوية على رصيد العميل: 14,050 - 1,400 = 12,650.00
+            # التحقق من انعكاس التسوية على رصيد العميل: 14,050 - 1,330 = 12,720.00
             res_cust = self.client_acc.get(
                 f'/api/accounting/customers/{self.customer.client_id}/?season_id={self.season_open.client_id}'
             )
             self.assertEqual(res_cust.status_code, 200)
-            self.assertEqual(res_cust.json()['total_adjustments'], 1400.0)
-            self.assertEqual(res_cust.json()['current_balance'], 12650.0)
+            self.assertEqual(res_cust.json()['total_adjustments'], 1330.0)
+            self.assertEqual(res_cust.json()['current_balance'], 12720.0)
 
     def test_clearance_break_purchased_models_and_eid_bonus_cross_season_history(self):
         """
@@ -872,7 +877,7 @@ class AccountingAdjustmentsTests(TestCase):
             self.assertEqual(blocked_inv_cancel.status_code, 400)
             self.assertIn('إشعار خصم فعّال', blocked_inv_cancel.json()['detail'])
 
-            # بعد إلغاء إشعار الخصم يُسمح بإلغاء الفاتورة -> 200
+            # بعد إلغاء إشعار الخصم: تظل inv1 محمية بسبب وجود مرتجع فعّال ret1 يعتمد على كمياتها -> 400
             self.assertEqual(
                 self.client_acc.post(
                     f'/api/accounting/adjustments/{linked_adj_id}/cancel/',
@@ -881,17 +886,28 @@ class AccountingAdjustmentsTests(TestCase):
                 ).status_code,
                 200,
             )
+            blocked_by_ret = self.client_acc.post(
+                f'/api/accounting/invoices/{self.inv1.client_id}/cancel/',
+                {'cancel_reason': 'محاولة إلغاء قبل إلغاء المرتجع'},
+                format='json',
+            )
+            self.assertEqual(blocked_by_ret.status_code, 400)
+            self.assertIn('فواتير مرتجع فعّالة', blocked_by_ret.json()['detail'])
+
+            # بعد إلغاء المرتجع ret1 يُسمح بإلغاء inv1 بنجاح -> 200
+            self.ret1.status = SalesReturnInvoice.STATUS_CANCELLED
+            self.ret1.save(update_fields=['status'])
             self.assertEqual(
                 self.client_acc.post(
                     f'/api/accounting/invoices/{self.inv1.client_id}/cancel/',
-                    {'cancel_reason': 'إلغاء الفاتورة بعد إلغاء الإشعار'},
+                    {'cancel_reason': 'إلغاء الفاتورة بعد إلغاء الإشعار والمرتجع'},
                     format='json',
                 ).status_code,
                 200,
             )
 
     def test_invoice_only_user_blocked_from_customer_balances_and_apply_discount(self):
-        """موظف الفواتير فقط يُمنع من قوائم أرصدة العملاء وتعديل نسبة الخصم (apply-discount)."""
+        """موظف الفواتير فقط يُمنع من قوائم أرصدة العملاء وجميع نقاط الخصومات والتسويات وقائمة عملاء الشيكات."""
         inv_only_role = Role.objects.create(
             name='موظف فواتير فقط تسويات',
             permissions_json={
@@ -911,7 +927,41 @@ class AccountingAdjustmentsTests(TestCase):
         client_inv_only.credentials(HTTP_AUTHORIZATION=f'Bearer {inv_only_user.auth_token}')
 
         self.assertEqual(client_inv_only.get('/api/accounting/payments/customers/').status_code, 403)
+        self.assertEqual(client_inv_only.get('/api/accounting/cheques/customers/').status_code, 403)
+        self.assertEqual(client_inv_only.get('/api/accounting/adjustments/').status_code, 403)
         self.assertEqual(client_inv_only.get('/api/accounting/adjustments/customers/').status_code, 403)
+        self.assertEqual(
+            client_inv_only.get(
+                f'/api/accounting/adjustments/customer-history/?customer_id={self.customer.client_id}'
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            client_inv_only.get(
+                f'/api/accounting/adjustments/customer-purchased-models/?customer_id={self.customer.client_id}'
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            client_inv_only.post(
+                '/api/accounting/adjustments/simulate-discount/',
+                {'customer_id': self.customer.client_id, 'test_percentages': [10]},
+                format='json',
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            client_inv_only.post(
+                '/api/accounting/adjustments/',
+                {
+                    'customer_id': self.customer.client_id,
+                    'adjustment_type': 'eid_bonus',
+                    'amount': 100,
+                },
+                format='json',
+            ).status_code,
+            403,
+        )
         self.assertEqual(
             client_inv_only.post(
                 '/api/accounting/adjustments/apply-discount/',
@@ -937,3 +987,347 @@ class AccountingAdjustmentsTests(TestCase):
             ).status_code,
             403,
         )
+
+    def test_retroactive_discount_multistep_heterogeneous_invoices_weights(self):
+        """
+        توزيع الأوزان التناسبية متعدد الخطوات لفواتير غير متجانسة النسب:
+        - فاتورة A (10%)، فاتورة B (15%)، فاتورة C (10%) — كل منها بقيمة 1,000.
+        - إشعار 1 لرفع الكل إلى 15%: يشمل A و C فقط (50 + 50 = 100)، ويتجاهل B (فرق 0).
+        - إشعار 2 لرفع الكل إلى 20%: يشمل A و B و C معاً (50 + 50 + 50 = 150).
+        - عند محاكاة 25% لكل فاتورة على حدة: يكون الخصم الرجعي السابق دقيقاً 100%
+          (A=100, B=50, C=100) وفرق 25% = 50 لكل فاتورة بدون أي انحراف.
+        - وعند تطبيق 15% على فاتورة 10% مع فاتورة 20%: تُتجاهل الفاتورة الأعلى (لا طرح سالب).
+        """
+        cust = Customer.objects.create(
+            name='عميل فواتير غير متجانسة',
+            discount_percentage=Decimal('10.00'),
+            is_active=True,
+            created_by=self.acc_user,
+        )
+        inv_a = Invoice.objects.create(
+            invoice_number=1201,
+            customer=cust,
+            season=self.season_open,
+            factory=self.factory,
+            invoice_date=date.today() - timedelta(days=5),
+            subtotal=Decimal('1000.00'),
+            discount_percentage=Decimal('10.00'),
+            discount_amount=Decimal('100.00'),
+            total_amount=Decimal('900.00'),
+            total_items_count=1,
+            total_pieces_count=10,
+            status=Invoice.STATUS_ACTIVE,
+            created_by=self.acc_user,
+        )
+        inv_b = Invoice.objects.create(
+            invoice_number=1202,
+            customer=cust,
+            season=self.season_open,
+            factory=self.factory,
+            invoice_date=date.today() - timedelta(days=4),
+            subtotal=Decimal('1000.00'),
+            discount_percentage=Decimal('15.00'),
+            discount_amount=Decimal('150.00'),
+            total_amount=Decimal('850.00'),
+            total_items_count=1,
+            total_pieces_count=10,
+            status=Invoice.STATUS_ACTIVE,
+            created_by=self.acc_user,
+        )
+        inv_c = Invoice.objects.create(
+            invoice_number=1203,
+            customer=cust,
+            season=self.season_open,
+            factory=self.factory,
+            invoice_date=date.today() - timedelta(days=3),
+            subtotal=Decimal('1000.00'),
+            discount_percentage=Decimal('10.00'),
+            discount_amount=Decimal('100.00'),
+            total_amount=Decimal('900.00'),
+            total_items_count=1,
+            total_pieces_count=10,
+            status=Invoice.STATUS_ACTIVE,
+            created_by=self.acc_user,
+        )
+
+        with enforce_postgresql_for_update_rules():
+            # خطوة 1: تطبيق 15% على الثلاث فواتير -> يُنشئ 100.00 (A=50, C=50) ويتجاهل B
+            app1 = self.client_acc.post(
+                '/api/accounting/adjustments/apply-discount/',
+                {
+                    'customer_id': cust.client_id,
+                    'season_id': self.season_open.client_id,
+                    'new_discount_percentage': 15,
+                    'scope': 'retroactive_credit_note',
+                    'invoice_ids': [inv_a.client_id, inv_b.client_id, inv_c.client_id],
+                },
+                format='json',
+            )
+            self.assertEqual(app1.status_code, 201, app1.content)
+            self.assertEqual(app1.json()['adjustment']['amount'], 100.0)
+            self.assertEqual(sorted(app1.json()['adjustment']['related_invoice_numbers']), [1201, 1203])
+
+            # خطوة 2: تطبيق 20% على الثلاث فواتير -> 50 + 50 + 50 = 150.00
+            app2 = self.client_acc.post(
+                '/api/accounting/adjustments/apply-discount/',
+                {
+                    'customer_id': cust.client_id,
+                    'season_id': self.season_open.client_id,
+                    'new_discount_percentage': 20,
+                    'scope': 'retroactive_credit_note',
+                    'invoice_ids': [inv_a.client_id, inv_b.client_id, inv_c.client_id],
+                },
+                format='json',
+            )
+            self.assertEqual(app2.status_code, 201, app2.content)
+            self.assertEqual(app2.json()['adjustment']['amount'], 150.0)
+            adj2_id = app2.json()['adjustment']['id']
+
+            # خطوة 3: محاكاة 25% لكل فاتورة على حدة — التحقق من عدم انحراف الأوزان التناسبية
+            sim_b = self.client_acc.post(
+                '/api/accounting/adjustments/simulate-discount/',
+                {
+                    'customer_id': cust.client_id,
+                    'season_id': self.season_open.client_id,
+                    'test_percentages': [25],
+                    'invoice_ids': [inv_b.client_id],
+                },
+                format='json',
+            )
+            self.assertEqual(sim_b.status_code, 200, sim_b.content)
+            self.assertEqual(sim_b.json()['comparisons'][0]['prior_retroactive_discount'], 50.0)
+            self.assertEqual(sim_b.json()['comparisons'][0]['discount_difference'], 50.0)
+
+            sim_a = self.client_acc.post(
+                '/api/accounting/adjustments/simulate-discount/',
+                {
+                    'customer_id': cust.client_id,
+                    'season_id': self.season_open.client_id,
+                    'test_percentages': [25],
+                    'invoice_ids': [inv_a.client_id],
+                },
+                format='json',
+            )
+            self.assertEqual(sim_a.status_code, 200, sim_a.content)
+            self.assertEqual(sim_a.json()['comparisons'][0]['prior_retroactive_discount'], 100.0)
+            self.assertEqual(sim_a.json()['comparisons'][0]['discount_difference'], 50.0)
+
+            # خطوة 4: إلغاء الإشعار الثاني ثم إعادة محاكاة 20% -> ترجع 150.00 بالضبط
+            self.assertEqual(
+                self.client_acc.post(
+                    f'/api/accounting/adjustments/{adj2_id}/cancel/',
+                    {'cancel_reason': 'تراجع'},
+                    format='json',
+                ).status_code,
+                200,
+            )
+            sim20_after_cancel = self.client_acc.post(
+                '/api/accounting/adjustments/simulate-discount/',
+                {
+                    'customer_id': cust.client_id,
+                    'season_id': self.season_open.client_id,
+                    'test_percentages': [20],
+                    'invoice_ids': [inv_a.client_id, inv_b.client_id, inv_c.client_id],
+                },
+                format='json',
+            )
+            self.assertEqual(sim20_after_cancel.status_code, 200)
+            self.assertEqual(sim20_after_cancel.json()['comparisons'][0]['discount_difference'], 150.0)
+
+            # خطوة 5: إضافة فاتورة بنسبة أعلى (20%) ومحاولة تطبيق 15% مع فاتورة 10% -> تُتجاهل فاتورة الـ 20% دون طرح سالب
+            inv_high = Invoice.objects.create(
+                invoice_number=1204,
+                customer=cust,
+                season=self.season_open,
+                factory=self.factory,
+                invoice_date=date.today(),
+                subtotal=Decimal('1000.00'),
+                discount_percentage=Decimal('20.00'),
+                discount_amount=Decimal('200.00'),
+                total_amount=Decimal('800.00'),
+                total_items_count=1,
+                total_pieces_count=10,
+                status=Invoice.STATUS_ACTIVE,
+                created_by=self.acc_user,
+            )
+            inv_low = Invoice.objects.create(
+                invoice_number=1205,
+                customer=cust,
+                season=self.season_open,
+                factory=self.factory,
+                invoice_date=date.today(),
+                subtotal=Decimal('1000.00'),
+                discount_percentage=Decimal('10.00'),
+                discount_amount=Decimal('100.00'),
+                total_amount=Decimal('900.00'),
+                total_items_count=1,
+                total_pieces_count=10,
+                status=Invoice.STATUS_ACTIVE,
+                created_by=self.acc_user,
+            )
+            app_mixed = self.client_acc.post(
+                '/api/accounting/adjustments/apply-discount/',
+                {
+                    'customer_id': cust.client_id,
+                    'season_id': self.season_open.client_id,
+                    'new_discount_percentage': 15,
+                    'scope': 'retroactive_credit_note',
+                    'invoice_ids': [inv_high.client_id, inv_low.client_id],
+                },
+                format='json',
+            )
+            self.assertEqual(app_mixed.status_code, 201, app_mixed.content)
+            self.assertEqual(app_mixed.json()['adjustment']['amount'], 50.0)
+            self.assertEqual(app_mixed.json()['adjustment']['related_invoice_numbers'], [1205])
+
+    def test_retroactive_discount_excludes_returns_and_breakdown_rounding_tolerance(self):
+        """
+        - استبعاد المرتجعات الفعّالة بالكامل من وعاء الخصم بأثر رجعي (simulate + apply).
+        - قبول فارق تقريب طفيف حتى 0.05 مع اعتماد قيمة السيرفر الدقيقة ورفض الفارق الأكبر (> 0.05).
+        """
+        cust = Customer.objects.create(
+            name='عميل مرتجعات وأثر رجعي',
+            discount_percentage=Decimal('10.00'),
+            is_active=True,
+            created_by=self.acc_user,
+        )
+        inv = Invoice.objects.create(
+            invoice_number=1301,
+            customer=cust,
+            season=self.season_open,
+            factory=self.factory,
+            invoice_date=date.today() - timedelta(days=5),
+            subtotal=Decimal('10000.00'),
+            discount_percentage=Decimal('10.00'),
+            discount_amount=Decimal('1000.00'),
+            total_amount=Decimal('9000.00'),
+            total_items_count=1,
+            total_pieces_count=100,
+            status=Invoice.STATUS_ACTIVE,
+            created_by=self.acc_user,
+        )
+        InvoiceItem.objects.create(
+            invoice=inv,
+            line_number=1,
+            model_item=self.model_a,
+            model_code='M-101',
+            description='تيشيرت قطن فاخر',
+            quantity_pieces=100,
+            unit_price=Decimal('100.00'),
+            line_total=Decimal('10000.00'),
+        )
+        ret = SalesReturnInvoice.objects.create(
+            return_number=2301,
+            customer=cust,
+            season=self.season_open,
+            factory=self.factory,
+            return_date=date.today() - timedelta(days=2),
+            subtotal=Decimal('6000.00'),
+            discount_percentage=Decimal('10.00'),
+            discount_amount=Decimal('600.00'),
+            total_amount=Decimal('5400.00'),
+            total_items_count=1,
+            total_pieces_count=60,
+            status=SalesReturnInvoice.STATUS_ACTIVE,
+            created_by=self.acc_user,
+        )
+        SalesReturnItem.objects.create(
+            sales_return=ret,
+            line_number=1,
+            model_item=self.model_a,
+            model_code='M-101',
+            description='تيشيرت قطن فاخر',
+            quantity_pieces=60,
+            unit_price=Decimal('100.00'),
+            line_total=Decimal('6000.00'),
+        )
+
+        # صافي البضاعة المحتفظ بها = 40 قطعة × 100 = 4,000 -> رصيد حالي 3,600
+        # رفع الخصم بأثر رجعي من 10% إلى 20% = 400.00 فقط (وليس 1,000!)
+        sim = self.client_acc.post(
+            '/api/accounting/adjustments/simulate-discount/',
+            {
+                'customer_id': cust.client_id,
+                'season_id': self.season_open.client_id,
+                'test_percentages': [20],
+            },
+            format='json',
+        )
+        self.assertEqual(sim.status_code, 200, sim.content)
+        sim_body = sim.json()
+        self.assertEqual(sim_body['total_returns_subtotal'], 6000.0)
+        self.assertEqual(sim_body['net_eligible_subtotal'], 4000.0)
+        self.assertEqual(sim_body['comparisons'][0]['discount_difference'], 400.0)
+        self.assertEqual(sim_body['comparisons'][0]['projected_balance'], 3200.0)
+
+        with enforce_postgresql_for_update_rules():
+            app = self.client_acc.post(
+                '/api/accounting/adjustments/apply-discount/',
+                {
+                    'customer_id': cust.client_id,
+                    'season_id': self.season_open.client_id,
+                    'new_discount_percentage': 20,
+                    'scope': 'retroactive_credit_note',
+                },
+                format='json',
+            )
+            self.assertEqual(app.status_code, 201, app.content)
+            adj = app.json()['adjustment']
+            self.assertEqual(adj['amount'], 400.0)
+            self.assertEqual(adj['base_amount'], 4000.0)
+            self.assertEqual(adj['items_breakdown'][0]['quantity_pieces'], 40)
+
+            # قبول فارق تقريب 0.02 واعتماد قيمة السيرفر الدقيقة (2.18 + 2.39 = 4.57)
+            ok_tol = self.client_acc.post(
+                '/api/accounting/adjustments/',
+                {
+                    'customer_id': cust.client_id,
+                    'season_id': self.season_open.client_id,
+                    'adjustment_type': 'clearance_break',
+                    'amount': 4.55,
+                    'items_breakdown': [
+                        {
+                            'model_code': 'M-101',
+                            'quantity_pieces': 1,
+                            'unit_price': 14.50,
+                            'applied_discount_pct': 15,
+                        },
+                        {
+                            'model_code': 'M-202',
+                            'quantity_pieces': 1,
+                            'unit_price': 15.90,
+                            'applied_discount_pct': 15,
+                        },
+                    ],
+                },
+                format='json',
+            )
+            self.assertEqual(ok_tol.status_code, 201, ok_tol.content)
+            self.assertEqual(ok_tol.json()['amount'], 4.57)
+
+            # رفض فارق متعمد > 0.05 بـ 400
+            bad_tol = self.client_acc.post(
+                '/api/accounting/adjustments/',
+                {
+                    'customer_id': cust.client_id,
+                    'season_id': self.season_open.client_id,
+                    'adjustment_type': 'clearance_break',
+                    'amount': 4.40,
+                    'items_breakdown': [
+                        {
+                            'model_code': 'M-101',
+                            'quantity_pieces': 1,
+                            'unit_price': 14.50,
+                            'applied_discount_pct': 15,
+                        },
+                        {
+                            'model_code': 'M-202',
+                            'quantity_pieces': 1,
+                            'unit_price': 15.90,
+                            'applied_discount_pct': 15,
+                        },
+                    ],
+                },
+                format='json',
+            )
+            self.assertEqual(bad_tol.status_code, 400)

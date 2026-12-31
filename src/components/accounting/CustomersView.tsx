@@ -20,6 +20,8 @@ import {
   FileText,
   XCircle,
   AlertTriangle,
+  AlertOctagon,
+  Loader2,
   Lock
 } from 'lucide-react';
 import { api } from '../../api/client';
@@ -33,6 +35,7 @@ import type {
   AccountingCustomerPayment,
   AccountingCustomerStatement,
   AccountingSeason,
+  ChequeDrawerCheckResult,
   CustomerPaymentMethod
 } from '../../types';
 
@@ -90,7 +93,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
   onSelectSeasonId,
   onOpenSeasonsPage
 }) => {
-  const { addFlashMessage, globalSettings, canCancelAccountingInvoice } = useApp();
+  const { addFlashMessage, globalSettings, canCancelAccountingInvoice, refreshChequeAlerts } = useApp();
 
   const [activeSeason, setActiveSeason] = useState<AccountingSeason | null>(null);
   const [customers, setCustomers] = useState<AccountingCustomer[]>([]);
@@ -123,7 +126,11 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
   const [payDate, setPayDate] = useState(todayIsoDate());
   const [payMethod, setPayMethod] = useState<CustomerPaymentMethod>('cash');
   const [payReference, setPayReference] = useState('');
+  const [payDrawerName, setPayDrawerName] = useState('');
+  const [payBankName, setPayBankName] = useState('');
   const [payChequeDueDate, setPayChequeDueDate] = useState('');
+  const [payDrawerCheck, setPayDrawerCheck] = useState<ChequeDrawerCheckResult | null>(null);
+  const [payDrawerChecking, setPayDrawerChecking] = useState(false);
   const [payNotes, setPayNotes] = useState('');
   const [payFormError, setPayFormError] = useState('');
   const [paySaving, setPaySaving] = useState(false);
@@ -200,6 +207,37 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
     [effectiveSeasonId]
   );
 
+  // Instant debounced check-drawer when recording a cheque payment from customer account
+  useEffect(() => {
+    if (!accountCustomer || payMethod !== 'cheque') {
+      setPayDrawerCheck(null);
+      setPayDrawerChecking(false);
+      return;
+    }
+    const trimmed = payDrawerName.trim();
+    if (trimmed.length < 2) {
+      setPayDrawerCheck(null);
+      setPayDrawerChecking(false);
+      return;
+    }
+    let cancelled = false;
+    setPayDrawerChecking(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await api.checkChequeDrawer(trimmed);
+        if (!cancelled) setPayDrawerCheck(res);
+      } catch {
+        if (!cancelled) setPayDrawerCheck(null);
+      } finally {
+        if (!cancelled) setPayDrawerChecking(false);
+      }
+    }, 320);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [accountCustomer, payMethod, payDrawerName]);
+
   const openCustomerAccount = (customer: AccountingCustomer) => {
     setAccountCustomer(customer);
     setStatement(null);
@@ -208,7 +246,11 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
     setPayDate(todayIsoDate());
     setPayMethod('cash');
     setPayReference('');
+    setPayDrawerName('');
+    setPayBankName('');
     setPayChequeDueDate('');
+    setPayDrawerCheck(null);
+    setPayDrawerChecking(false);
     setPayNotes('');
     setPayFormError('');
     loadCustomerStatement(customer.id);
@@ -226,6 +268,22 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
       return;
     }
 
+    const cleanRef = toLatinDigits(payReference).trim();
+    if (payMethod === 'cheque') {
+      if (!payDrawerName.trim()) {
+        setPayFormError('اسم صاحب الشيك (الساحب) مطلوب لربط الشيك بمحفظة الشيكات.');
+        return;
+      }
+      if (!cleanRef) {
+        setPayFormError('رقم الشيك مطلوب لربط الشيك بمحفظة الشيكات.');
+        return;
+      }
+      if (!payChequeDueDate) {
+        setPayFormError('تاريخ استحقاق الشيك مطلوب لربط الشيك بمحفظة الشيكات.');
+        return;
+      }
+    }
+
     setPaySaving(true);
     try {
       const created = await api.createAccountingPayment({
@@ -235,23 +293,37 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
         payment_date: payDate || todayIsoDate(),
         payment_method: payMethod,
         reference_number:
-          payMethod === 'cheque' || payMethod === 'bank_transfer'
-            ? toLatinDigits(payReference).trim()
-            : '',
-        cheque_due_date:
-          payMethod === 'cheque' && payChequeDueDate ? payChequeDueDate : null,
+          payMethod === 'cheque' || payMethod === 'bank_transfer' ? cleanRef : '',
+        ...(payMethod === 'cheque'
+          ? {
+              drawer_name: payDrawerName.trim(),
+              cheque_number: cleanRef,
+              bank_name: payBankName.trim(),
+              due_date: payChequeDueDate,
+              cheque_due_date: payChequeDueDate
+            }
+          : { cheque_due_date: null }),
         notes: payNotes.trim()
       });
 
+      const wasCheque = payMethod === 'cheque';
       setPayAmount('');
       setPayReference('');
+      setPayDrawerName(wasCheque ? accountCustomer.name : '');
+      setPayBankName('');
       setPayChequeDueDate('');
+      setPayDrawerCheck(null);
       setPayNotes('');
       addFlashMessage(
-        `تم تسجيل الدفعة #${toLatinDigits(String(created.payment_number))} بمبلغ ${formatMoney(created.amount)} بنجاح`,
+        wasCheque
+          ? `تم تسجيل الدفعة #${toLatinDigits(String(created.payment_number))} بمبلغ ${formatMoney(created.amount)} وربط الشيك تلقائياً بمحفظة الشيكات`
+          : `تم تسجيل الدفعة #${toLatinDigits(String(created.payment_number))} بمبلغ ${formatMoney(created.amount)} بنجاح`,
         'success'
       );
       await loadCustomerStatement(accountCustomer.id, true);
+      if (wasCheque) {
+        refreshChequeAlerts?.();
+      }
     } catch (err: any) {
       setPayFormError(err?.message || 'تعذر تسجيل الدفعة');
     } finally {
@@ -275,6 +347,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
         'success'
       );
       await loadCustomerStatement(accountCustomer.id, true);
+      refreshChequeAlerts?.();
     } catch (err: any) {
       addFlashMessage(err?.message || 'تعذر إلغاء الدفعة', 'danger');
     } finally {
@@ -969,7 +1042,13 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                     </label>
                     <select
                       value={payMethod}
-                      onChange={(e) => setPayMethod(e.target.value as CustomerPaymentMethod)}
+                      onChange={(e) => {
+                        const next = e.target.value as CustomerPaymentMethod;
+                        setPayMethod(next);
+                        if (next === 'cheque' && !payDrawerName.trim() && accountCustomer) {
+                          setPayDrawerName(accountCustomer.name);
+                        }
+                      }}
                       className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 dark:focus:ring-emerald-900/40 text-xs font-bold text-slate-900 dark:text-[#e3e3e3] outline-none cursor-pointer dark:[&>option]:bg-[#1e1f20] dark:[&>option]:text-[#e3e3e3]"
                     >
                       {PAYMENT_METHOD_OPTIONS.map((opt) => (
@@ -980,14 +1059,49 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                     </select>
                   </div>
 
+                  {payMethod === 'cheque' && (
+                    <div>
+                      <label className="flex items-center justify-between text-[11px] font-black text-slate-700 dark:text-[#e3e3e3] mb-1">
+                        <span>
+                          اسم صاحب الشيك (الساحب) <span className="text-rose-600 dark:text-rose-400">*</span>
+                        </span>
+                        {payDrawerChecking && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-400">
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                            فحص...
+                          </span>
+                        )}
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={payDrawerName}
+                        onChange={(e) => setPayDrawerName(e.target.value)}
+                        placeholder="اسم صاحب الشيك المكتوب عليه..."
+                        className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-bold outline-none transition ${
+                          payDrawerCheck?.has_warning
+                            ? 'border-rose-500 bg-rose-50/50 dark:bg-rose-950/35 text-rose-900 dark:text-rose-100'
+                            : 'border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3] focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 dark:focus:ring-emerald-900/40'
+                        }`}
+                      />
+                    </div>
+                  )}
+
                   {(payMethod === 'cheque' || payMethod === 'bank_transfer') && (
                     <div>
                       <label className="block text-[11px] font-black text-slate-700 dark:text-[#e3e3e3] mb-1">
-                        {payMethod === 'cheque' ? 'رقم الشيك' : 'رقم التحويل البنكي'}
+                        {payMethod === 'cheque' ? (
+                          <>
+                            رقم الشيك <span className="text-rose-600 dark:text-rose-400">*</span>
+                          </>
+                        ) : (
+                          'رقم التحويل البنكي'
+                        )}
                       </label>
                       <input
                         type="text"
                         dir="ltr"
+                        required={payMethod === 'cheque'}
                         value={payReference}
                         onChange={(e) => setPayReference(toLatinDigits(e.target.value))}
                         placeholder={payMethod === 'cheque' ? 'مثال: CHQ-1045' : 'رقم المرجع / التحويل'}
@@ -997,21 +1111,36 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                   )}
 
                   {payMethod === 'cheque' && (
-                    <div>
-                      <label className="block text-[11px] font-black text-slate-700 dark:text-[#e3e3e3] mb-1">
-                        تاريخ استحقاق الشيك
-                      </label>
-                      <input
-                        type="date"
-                        dir="ltr"
-                        value={payChequeDueDate}
-                        onChange={(e) => setPayChequeDueDate(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 dark:focus:ring-emerald-900/40 text-xs font-mono font-bold text-slate-900 dark:text-[#e3e3e3] outline-none"
-                      />
-                    </div>
+                    <>
+                      <div>
+                        <label className="block text-[11px] font-black text-slate-700 dark:text-[#e3e3e3] mb-1">
+                          اسم البنك <span className="text-slate-400 font-semibold">(اختياري)</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={payBankName}
+                          onChange={(e) => setPayBankName(e.target.value)}
+                          placeholder="مثال: البنك الأهلي / CIB"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 dark:focus:ring-emerald-900/40 text-xs font-bold text-slate-900 dark:text-[#e3e3e3] placeholder:text-slate-400 dark:placeholder:text-[#8e918f] outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-black text-slate-700 dark:text-[#e3e3e3] mb-1">
+                          تاريخ استحقاق الشيك <span className="text-rose-600 dark:text-rose-400">*</span>
+                        </label>
+                        <input
+                          type="date"
+                          dir="ltr"
+                          required
+                          value={payChequeDueDate}
+                          onChange={(e) => setPayChequeDueDate(e.target.value)}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 dark:focus:ring-emerald-900/40 text-xs font-mono font-bold text-slate-900 dark:text-[#e3e3e3] outline-none"
+                        />
+                      </div>
+                    </>
                   )}
 
-                  <div className={payMethod === 'cheque' ? 'sm:col-span-2 lg:col-span-3' : payMethod === 'bank_transfer' ? 'sm:col-span-2 lg:col-span-3' : 'sm:col-span-2 lg:col-span-1'}>
+                  <div className={payMethod === 'cheque' ? 'sm:col-span-2 lg:col-span-2' : payMethod === 'bank_transfer' ? 'sm:col-span-2 lg:col-span-3' : 'sm:col-span-2 lg:col-span-1'}>
                     <label className="block text-[11px] font-black text-slate-700 dark:text-[#e3e3e3] mb-1">
                       ملاحظات <span className="text-slate-400 font-semibold">(اختياري)</span>
                     </label>
@@ -1025,14 +1154,44 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                   </div>
                 </div>
 
+                {payMethod === 'cheque' && payDrawerCheck?.has_warning && (
+                  <div className="rounded-xl border-2 border-rose-500 bg-rose-50 dark:bg-rose-950/50 p-3 flex items-start gap-2.5 text-xs">
+                    <AlertOctagon className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                    <div className="space-y-0.5">
+                      <div className="font-black text-rose-800 dark:text-rose-200">
+                        {payDrawerCheck.bounced_count > 0
+                          ? `تحذير فوري: صاحب الشيك ارتد له ${toLatinDigits(String(payDrawerCheck.bounced_count))} شيك سابقاً بإجمالي ${formatMoney(payDrawerCheck.bounced_total_amount)} ج.م — راجع قبل الاستلام!`
+                          : `تحذير فوري: صاحب الشيك «${payDrawerCheck.drawer_name}» مسجل في قائمة التحذير لأصحاب الشيكات السيئة!`}
+                      </div>
+                      {payDrawerCheck.manual_warning?.risk_note && (
+                        <div className="font-bold text-rose-700 dark:text-rose-300">
+                          ملاحظة القائمة السوداء: {payDrawerCheck.manual_warning.risk_note}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex justify-end">
                   <button
                     type="submit"
                     disabled={paySaving}
-                    className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-sm transition cursor-pointer disabled:opacity-60"
+                    className={`inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-white text-xs font-black shadow-sm transition cursor-pointer disabled:opacity-60 ${
+                      payMethod === 'cheque' && payDrawerCheck?.has_warning
+                        ? 'bg-rose-600 hover:bg-rose-700'
+                        : 'bg-emerald-600 hover:bg-emerald-700'
+                    }`}
                   >
                     <Check className="w-4 h-4" />
-                    <span>{paySaving ? 'جاري تسجيل الدفعة...' : '✅ حفظ وتسجيل الدفعة'}</span>
+                    <span>
+                      {paySaving
+                        ? 'جاري تسجيل الدفعة...'
+                        : payMethod === 'cheque'
+                        ? payDrawerCheck?.has_warning
+                          ? 'استلام الشيك رغم التحذير وربطه بالمحفظة'
+                          : '✅ حفظ الدفعة وربط الشيك بالمحفظة'
+                        : '✅ حفظ وتسجيل الدفعة'}
+                    </span>
                   </button>
                 </div>
               </form>

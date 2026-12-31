@@ -252,7 +252,8 @@ export const printPaymentCollectionBatch = ({
 }: PrintPaymentCollectionBatchOptions): void => {
   const cached = getCachedBranding();
   const resolvedSiteName = siteName || cached.company_name || 'المصنع';
-  const resolvedLogo = siteLogo || cached.company_logo_url || '';
+  const resolvedLogo =
+    cached.company_logo_light_url || cached.company_logo_url || siteLogo || '';
   const printedBy = getCurrentPrintUserName();
   const printedAt = toLatinDigits(formatPrintDateTime(new Date()));
   const payments = Array.isArray(batch.payments) ? batch.payments : [];
@@ -299,7 +300,7 @@ export const printPaymentCollectionBatch = ({
                       : ''
                   }
                 </td>
-                <td>${escapeHtml(p.notes || '—')}</td>
+                <td>${escapeHtml(toLatinDigits(p.notes || '—'))}</td>
                 <td class="money-col" dir="ltr">${fmtMoney(p.amount)}</td>
               </tr>
             `;
@@ -319,7 +320,7 @@ export const printPaymentCollectionBatch = ({
         <div class="batch-header-right">
           <div class="batch-title">كشف تحصيل دفعات جماعي #${fmtInt(batch.batch_number)}</div>
           <div class="batch-subtitle">
-            الموسم المالي: ${escapeHtml(batch.season_name || '—')}
+            الموسم المالي: ${escapeHtml(toLatinDigits(batch.season_name || '—'))}
             ${batch.collector_name ? ` • المحصّل: ${escapeHtml(batch.collector_name)}` : ''}
           </div>
         </div>
@@ -351,7 +352,7 @@ export const printPaymentCollectionBatch = ({
             ? `
               <div class="batch-meta-cell" style="grid-column: span 4;">
                 <span class="batch-meta-label">ملاحظة الكشف</span>
-                <span class="batch-meta-val">${escapeHtml(batch.notes)}</span>
+                <span class="batch-meta-val">${escapeHtml(toLatinDigits(batch.notes))}</span>
               </div>
             `
             : ''

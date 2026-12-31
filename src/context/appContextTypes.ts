@@ -427,6 +427,7 @@ export interface AppContextType {
   canAccessAccountingCustomers: () => boolean;
   canAccessAccountingInvoices: () => boolean;
   canCancelAccountingInvoice: () => boolean;
+  canManageAccountingAdmin: () => boolean;
   canAccessAccounting: () => boolean;
   canAccessExecutiveDashboard: () => boolean;
   canAccessTasksPersonal: () => boolean;

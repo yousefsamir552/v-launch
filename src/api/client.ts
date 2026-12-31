@@ -2199,6 +2199,10 @@ export const api = {
     payment_method: CustomerPaymentMethod;
     reference_number?: string;
     cheque_due_date?: string | null;
+    drawer_name?: string;
+    cheque_number?: string;
+    bank_name?: string;
+    due_date?: string | null;
     notes?: string;
   }) =>
     request<AccountingCustomerPayment>('/accounting/payments/', {

@@ -4044,8 +4044,11 @@ export interface CustomerAdjustmentRelatedInvoice {
   invoice_number: number;
   invoice_date: string;
   subtotal: number;
+  returned_subtotal?: number;
+  eligible_subtotal?: number;
   discount_percentage: number;
   discount_amount: number;
+  prior_retroactive_discount?: number;
   total_amount: number;
   status: string;
 }
@@ -4103,6 +4106,10 @@ export interface SimulateDiscountComparisonRow {
   test_percentage: number;
   base_subtotal: number;
   current_discount_amount: number;
+  prior_retroactive_discount?: number;
+  gross_subtotal?: number;
+  total_returns_subtotal?: number;
+  net_eligible_subtotal?: number;
   proposed_discount_amount: number;
   discount_difference: number;
   current_net_total: number;
@@ -4126,8 +4133,11 @@ export interface SimulateDiscountInvoice {
   invoice_number: number;
   invoice_date: string;
   subtotal: number;
+  returned_subtotal?: number;
+  eligible_subtotal?: number;
   discount_percentage: number;
   discount_amount: number;
+  prior_retroactive_discount?: number;
   total_amount: number;
   total_pieces_count: number;
   is_selected: boolean;
@@ -4160,6 +4170,8 @@ export interface SimulateDiscountResponse {
     status: AccountingSeasonStatus;
     is_current: boolean;
   } | null;
+  total_returns_subtotal?: number;
+  net_eligible_subtotal?: number;
   current_summary: {
     opening_balance: number;
     total_sales: number;
@@ -4173,6 +4185,8 @@ export interface SimulateDiscountResponse {
     total_invoices_in_season: number;
     total_pieces: number;
     subtotal: number;
+    total_returns_subtotal?: number;
+    net_eligible_subtotal?: number;
     current_discount_amount: number;
     current_net_total: number;
     effective_current_discount_pct: number;
@@ -4394,8 +4408,11 @@ export interface AccountingSalesReturn {
   factory_invoice_note?: string;
   return_date: string;
   subtotal: number;
+  returned_subtotal?: number;
+  eligible_subtotal?: number;
   discount_percentage: number;
   discount_amount: number;
+  prior_retroactive_discount?: number;
   total_amount: number;
   total_items_count: number;
   total_pieces_count: number;
@@ -4479,8 +4496,11 @@ export interface AccountingInvoice {
   factory_invoice_note?: string;
   invoice_date: string;
   subtotal: number;
+  returned_subtotal?: number;
+  eligible_subtotal?: number;
   discount_percentage: number;
   discount_amount: number;
+  prior_retroactive_discount?: number;
   total_amount: number;
   total_items_count: number;
   total_pieces_count: number;

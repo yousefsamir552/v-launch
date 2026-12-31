@@ -745,6 +745,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
       setCancelTarget(null);
       setCancelReason('');
       fetchCustomers();
+      refreshChequeAlerts?.();
       if (logSubTab === 'all_payments') {
         fetchPaymentsLog();
       } else {

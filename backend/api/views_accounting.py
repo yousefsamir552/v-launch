@@ -44,6 +44,7 @@ from .views_common import (
     CUSTOMER_PAYMENT_START_NUMBER,
     CanAccessAccounting,
     CanAccessAccountingCustomers,
+    CanAccessAccountingCustomersOrAdmin,
     CanAccessAccountingInvoices,
     CanCancelAccountingInvoice,
     CanManageAccountingAdmin,
@@ -562,7 +563,7 @@ class AccountingSeasonViewSet(BasePermViewSet):
         if action_name in ('create', 'update', 'partial_update', 'set_current', 'close_season'):
             return [CanManageAccountingAdmin()]
         if action_name == 'closing_preview':
-            return [CanAccessAccountingCustomers()]
+            return [CanAccessAccountingCustomersOrAdmin()]
         return [CanAccessAccounting()]
 
     def list(self, request, *args, **kwargs):
@@ -2255,6 +2256,8 @@ class InvoiceViewSet(BasePermViewSet):
                             status=status.HTTP_400_BAD_REQUEST,
                         )
 
+                Customer.objects.select_for_update(of=('self',)).get(pk=invoice.customer_id)
+
                 has_active_adjustment = CustomerAdjustment.objects.filter(
                     related_invoices=invoice,
                     status=CustomerAdjustment.STATUS_ACTIVE,
@@ -2275,6 +2278,45 @@ class InvoiceViewSet(BasePermViewSet):
                     qty_by_model[item.model_item_id] = (
                         qty_by_model.get(item.model_item_id, 0) + int(item.quantity_pieces or 0)
                     )
+
+                if qty_by_model:
+                    # التحقق من أن استبعاد هذه الفاتورة لا يترك كميات مرتجعة فعّالة أعلى من الكميات المباعة المتبقية
+                    for m_id in sorted(qty_by_model.keys()):
+                        remaining_sold_qs = InvoiceItem.objects.filter(
+                            invoice__customer_id=invoice.customer_id,
+                            invoice__status=Invoice.STATUS_ACTIVE,
+                            model_item_id=m_id,
+                        ).exclude(invoice_id=invoice.pk)
+                        active_returned_qs = SalesReturnItem.objects.filter(
+                            sales_return__customer_id=invoice.customer_id,
+                            sales_return__status=SalesReturnInvoice.STATUS_ACTIVE,
+                            model_item_id=m_id,
+                        )
+                        if invoice.season_id:
+                            remaining_sold_qs = remaining_sold_qs.filter(
+                                invoice__season_id=invoice.season_id
+                            )
+                            active_returned_qs = active_returned_qs.filter(
+                                sales_return__season_id=invoice.season_id
+                            )
+                        remaining_sold = int(
+                            remaining_sold_qs.aggregate(total=Sum('quantity_pieces')).get('total')
+                            or 0
+                        )
+                        active_returned = int(
+                            active_returned_qs.aggregate(total=Sum('quantity_pieces')).get('total')
+                            or 0
+                        )
+                        if active_returned > remaining_sold:
+                            return Response(
+                                {
+                                    'detail': (
+                                        'لا يمكن إلغاء الفاتورة لوجود فواتير مرتجع فعّالة معتمدة على '
+                                        'كمياتها — يرجى إلغاء المرتجع أولاً.'
+                                    )
+                                },
+                                status=status.HTTP_400_BAD_REQUEST,
+                            )
 
                 if qty_by_model:
                     locked_stocks = {
@@ -2757,25 +2799,23 @@ class CustomerPaymentViewSet(BasePermViewSet):
                                         row_index=idx - 1,
                                     )
 
-                            has_any_wallet_field = bool(drawer_name or bank_name or raw_due or entry.get('cheque_number'))
-                            if has_any_wallet_field:
-                                if not drawer_name:
-                                    raise _BatchPaymentValidationError(
-                                        f'السطر رقم {idx} ({customer.name}): اسم صاحب الشيك (الساحب) مطلوب لربط الشيك بالمحفظة.',
-                                        row_index=idx - 1,
-                                    )
-                                if not cheque_number:
-                                    raise _BatchPaymentValidationError(
-                                        f'السطر رقم {idx} ({customer.name}): رقم الشيك مطلوب لربط الشيك بالمحفظة.',
-                                        row_index=idx - 1,
-                                    )
-                                if cheque_due_date is None:
-                                    raise _BatchPaymentValidationError(
-                                        f'السطر رقم {idx} ({customer.name}): تاريخ استحقاق الشيك مطلوب لربط الشيك بالمحفظة.',
-                                        row_index=idx - 1,
-                                    )
-                                should_create_cheque = True
-                                reference_number = cheque_number
+                            if not drawer_name:
+                                raise _BatchPaymentValidationError(
+                                    f'السطر رقم {idx} ({customer.name}): اسم صاحب الشيك (الساحب) مطلوب لربط الشيك بالمحفظة.',
+                                    row_index=idx - 1,
+                                )
+                            if not cheque_number:
+                                raise _BatchPaymentValidationError(
+                                    f'السطر رقم {idx} ({customer.name}): رقم الشيك مطلوب لربط الشيك بالمحفظة.',
+                                    row_index=idx - 1,
+                                )
+                            if cheque_due_date is None:
+                                raise _BatchPaymentValidationError(
+                                    f'السطر رقم {idx} ({customer.name}): تاريخ استحقاق الشيك مطلوب لربط الشيك بالمحفظة.',
+                                    row_index=idx - 1,
+                                )
+                            should_create_cheque = True
+                            reference_number = cheque_number
 
                         payment_notes = row_notes
                         if should_create_cheque:
@@ -2921,16 +2961,54 @@ class CustomerPaymentViewSet(BasePermViewSet):
             reference_number = _to_latin_digits(data.get('reference_number') or '').strip()[:100]
 
             cheque_due_date = None
-            raw_due = (data.get('cheque_due_date') or '').strip() if data.get('cheque_due_date') else ''
-            if payment_method == CustomerPayment.METHOD_CHEQUE and raw_due:
+            drawer_name = ''
+            cheque_number = ''
+            bank_name = ''
+            should_create_cheque = False
+
+            if payment_method == CustomerPayment.METHOD_CHEQUE:
+                has_drawer_key = 'drawer_name' in data
+                drawer_name = str(data.get('drawer_name') or '').strip()
+                if has_drawer_key and not drawer_name:
+                    return Response(
+                        {'detail': 'اسم صاحب الشيك (الساحب) مطلوب لربط الشيك بالمحفظة.'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                if not drawer_name:
+                    drawer_name = customer.name
+                cheque_number = _to_latin_digits(
+                    data.get('cheque_number') or reference_number or ''
+                ).strip()[:100]
+                if not cheque_number:
+                    return Response(
+                        {'detail': 'رقم الشيك مطلوب لربط الشيك بالمحفظة.'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                bank_name = str(data.get('bank_name') or '').strip()[:150]
+                raw_due = str(
+                    data.get('due_date') or data.get('cheque_due_date') or ''
+                ).strip()
+                if not raw_due:
+                    return Response(
+                        {'detail': 'تاريخ استحقاق الشيك مطلوب لربط الشيك بالمحفظة.'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
                 cheque_due_date = parse_date(_to_latin_digits(raw_due))
                 if cheque_due_date is None:
                     return Response(
                         {'detail': 'صيغة تاريخ استحقاق الشيك غير صالحة (YYYY-MM-DD).'},
                         status=status.HTTP_400_BAD_REQUEST,
                     )
+                reference_number = cheque_number
+                should_create_cheque = True
 
             notes = str(data.get('notes') or '').strip()
+            payment_notes = notes
+            if should_create_cheque:
+                cheque_summary = f"شيك رقم {cheque_number} — الساحب: {drawer_name}"
+                if bank_name:
+                    cheque_summary += f" — بنك: {bank_name}"
+                payment_notes = f"{cheque_summary} — {notes}" if notes else cheque_summary
 
             with transaction.atomic():
                 # قفل الإعدادات والموسم والعميل لضمان التسلسل الذري ومنع التسجيل داخل موسم مقفل
@@ -2965,10 +3043,26 @@ class CustomerPaymentViewSet(BasePermViewSet):
                     payment_method=payment_method,
                     reference_number=reference_number,
                     cheque_due_date=cheque_due_date,
-                    notes=notes,
+                    notes=payment_notes,
                     status=CustomerPayment.STATUS_ACTIVE,
                     created_by=actor,
                 )
+
+                if should_create_cheque:
+                    CustomerCheque.objects.create(
+                        season=locked_season,
+                        drawer_name=drawer_name[:255],
+                        cheque_number=cheque_number,
+                        bank_name=bank_name,
+                        amount=amount,
+                        received_date=payment_date,
+                        due_date=cheque_due_date,
+                        received_from_customer=customer,
+                        linked_payment=payment,
+                        status=CustomerCheque.STATUS_IN_PORTFOLIO,
+                        notes=notes,
+                        created_by=actor,
+                    )
 
             method_label = payment.get_payment_method_display()
             set_audit_meta(
@@ -3803,6 +3897,8 @@ class CustomerChequeViewSet(BasePermViewSet):
             return [CanManageAccountingAdmin()]
         if action_name == 'alert_settings' and method == 'PATCH':
             return [CanManageAccountingAdmin()]
+        if action_name == 'customers_options':
+            return [CanAccessAccountingCustomers()]
         return [CanAccessAccounting()]
 
     def destroy(self, request, *args, **kwargs):
@@ -4960,46 +5056,194 @@ def _sanitize_adjustment_items_breakdown(raw_items):
     return normalized, _quantize_money(sum_base), _quantize_money(sum_disc), None
 
 
-def _compute_prior_retroactive_discounts_by_invoice(invoices):
+def _compute_returns_allocation_by_invoice(customer: Customer, invoices, season=None):
+    """
+    حساب قيمة المرتجعات الفعّالة (`SalesReturnInvoice`) وتوزيعها بدقة على فواتير العميل
+    لاستبعاد قيمة البضاعة المرتجعة من وعاء الخصم بأثر رجعي.
+    يرجع قاموساً لكل `inv.pk`:
+      {
+        'returned_subtotal': Decimal,
+        'eligible_subtotal': Decimal,
+        'returned_discount': Decimal,
+        'eligible_orig_discount': Decimal,
+        'item_returned_qty': {invoice_item_pk: int},
+        'item_returned_gross': {invoice_item_pk: Decimal},
+      }
+    """
+    alloc = {}
+    for inv in invoices:
+        sub = _quantize_money(Decimal(str(inv.subtotal or '0.00')))
+        orig_disc = _quantize_money(Decimal(str(inv.discount_amount or '0.00')))
+        alloc[inv.pk] = {
+            'returned_subtotal': Decimal('0.00'),
+            'eligible_subtotal': sub,
+            'returned_discount': Decimal('0.00'),
+            'eligible_orig_discount': orig_disc,
+            'item_returned_qty': {},
+            'item_returned_gross': {},
+        }
+    if not invoices:
+        return alloc
+
+    ret_qs = SalesReturnInvoice.objects.filter(
+        customer=customer,
+        status=SalesReturnInvoice.STATUS_ACTIVE,
+    ).prefetch_related('items')
+    if season is not None:
+        ret_qs = ret_qs.filter(season=season)
+    active_returns = list(ret_qs)
+    if not active_returns:
+        return alloc
+
+    # تجميع المرتجعات حسب الموديل (الكمية وإجمالي قبل الخصم)
+    ret_by_model_qty = {}
+    ret_by_model_gross = {}
+    unmatched_return_gross = Decimal('0.00')
+    for ret in active_returns:
+        ret_items = list(ret.items.all())
+        if ret_items:
+            for rit in ret_items:
+                m_pk = rit.model_item_id
+                ret_by_model_qty[m_pk] = ret_by_model_qty.get(m_pk, 0) + int(rit.quantity_pieces or 0)
+                ret_by_model_gross[m_pk] = _quantize_money(
+                    ret_by_model_gross.get(m_pk, Decimal('0.00'))
+                    + _quantize_money(Decimal(str(rit.line_total or '0.00')))
+                )
+        else:
+            unmatched_return_gross = _quantize_money(
+                unmatched_return_gross + _quantize_money(Decimal(str(ret.subtotal or '0.00')))
+            )
+
+    # توزيع مرتجعات كل موديل على بنود الفواتير التي تحتوي هذا الموديل (من الأحدث للأقدم)
+    ordered_invs_desc = sorted(
+        invoices,
+        key=lambda i: (i.invoice_date or date.min, int(i.invoice_number or 0), i.pk),
+        reverse=True,
+    )
+    model_to_inv_items = {}
+    for inv in ordered_invs_desc:
+        for it in inv.items.all():
+            model_to_inv_items.setdefault(it.model_item_id, []).append((inv, it))
+
+    for m_pk, remaining_gross in ret_by_model_gross.items():
+        remaining_qty = ret_by_model_qty.get(m_pk, 0)
+        matching_pairs = model_to_inv_items.get(m_pk, [])
+        if not matching_pairs:
+            # إن لم يوجد الموديل في بنود الفواتير المتاحة (مثلاً فاتورة اختبار بدون بنود)، يُجمع كـ fallback
+            unmatched_return_gross = _quantize_money(unmatched_return_gross + remaining_gross)
+            continue
+
+        for inv, it in matching_pairs:
+            if remaining_gross <= Decimal('0.00') and remaining_qty <= 0:
+                break
+            inv_sub = _quantize_money(Decimal(str(inv.subtotal or '0.00')))
+            inv_cap = max(Decimal('0.00'), inv_sub - alloc[inv.pk]['returned_subtotal'])
+            if inv_cap <= Decimal('0.00'):
+                continue
+
+            item_gross = _quantize_money(Decimal(str(it.line_total or '0.00')))
+            item_qty = int(it.quantity_pieces or 0)
+            take_qty = min(item_qty, max(0, remaining_qty))
+            take_gross = _quantize_money(min(item_gross, remaining_gross, inv_cap))
+            if take_gross > Decimal('0.00') or take_qty > 0:
+                alloc[inv.pk]['returned_subtotal'] = _quantize_money(
+                    alloc[inv.pk]['returned_subtotal'] + take_gross
+                )
+                alloc[inv.pk]['item_returned_qty'][it.pk] = take_qty
+                alloc[inv.pk]['item_returned_gross'][it.pk] = take_gross
+                remaining_gross = _quantize_money(max(Decimal('0.00'), remaining_gross - take_gross))
+                remaining_qty = max(0, remaining_qty - take_qty)
+
+    # توزيع أي مرتجعات بلا بنود مطابقة على الفواتير التي لا تحتوي بنوداً (إن وُجدت) أو تناسبياً على المتبقي
+    if unmatched_return_gross > Decimal('0.00'):
+        itemless_invs = [inv for inv in ordered_invs_desc if len(list(inv.items.all())) == 0]
+        target_pool = itemless_invs if itemless_invs else []
+        for inv in target_pool:
+            if unmatched_return_gross <= Decimal('0.00'):
+                break
+            inv_sub = _quantize_money(Decimal(str(inv.subtotal or '0.00')))
+            inv_cap = max(Decimal('0.00'), inv_sub - alloc[inv.pk]['returned_subtotal'])
+            take_gross = _quantize_money(min(inv_cap, unmatched_return_gross))
+            if take_gross > Decimal('0.00'):
+                alloc[inv.pk]['returned_subtotal'] = _quantize_money(
+                    alloc[inv.pk]['returned_subtotal'] + take_gross
+                )
+                unmatched_return_gross = _quantize_money(
+                    max(Decimal('0.00'), unmatched_return_gross - take_gross)
+                )
+
+    for inv in invoices:
+        sub = _quantize_money(Decimal(str(inv.subtotal or '0.00')))
+        orig_disc = _quantize_money(Decimal(str(inv.discount_amount or '0.00')))
+        orig_pct = _quantize_money(Decimal(str(inv.discount_percentage or '0.00')))
+        ret_sub = _quantize_money(min(sub, alloc[inv.pk]['returned_subtotal']))
+        elig_sub = _quantize_money(max(Decimal('0.00'), sub - ret_sub))
+        if sub > Decimal('0.00') and ret_sub > Decimal('0.00'):
+            ret_disc = _quantize_money(min(orig_disc, ret_sub * orig_pct / Decimal('100')))
+        else:
+            ret_disc = Decimal('0.00')
+        elig_orig_disc = _quantize_money(max(Decimal('0.00'), orig_disc - ret_disc))
+        alloc[inv.pk]['returned_subtotal'] = ret_sub
+        alloc[inv.pk]['eligible_subtotal'] = elig_sub
+        alloc[inv.pk]['returned_discount'] = ret_disc
+        alloc[inv.pk]['eligible_orig_discount'] = elig_orig_disc
+
+    return alloc
+
+
+def _compute_prior_retroactive_discounts_by_invoice(invoices, returns_alloc=None):
     """
     حساب إجمالي الخصومات بأثر رجعي الفعّالة الممنوحة سابقاً لكل فاتورة عبر `related_invoices`
     بدقة Decimal لمنع تضاعف الخصم عند تكرار أو رفع الخصم بأثر رجعي على نفس الفواتير.
+    يأخذ في الاعتبار ترتيب الإشعارات زمنياً (`created_at`, `id`) ويطرح ما وُزِّع من الإشعارات
+    الأقدم عند حساب الأوزان التناسبية للإشعارات اللاحقة متعددة الفواتير.
     """
     inv_pks = [inv.pk for inv in invoices if getattr(inv, 'pk', None) is not None]
     prior_map = {pk: Decimal('0.00') for pk in inv_pks}
     if not inv_pks:
         return prior_map
 
-    prior_adjs = list(
-        CustomerAdjustment.objects.filter(
-            adjustment_type=CustomerAdjustment.TYPE_RETROACTIVE_DISCOUNT,
-            status=CustomerAdjustment.STATUS_ACTIVE,
-            related_invoices__in=inv_pks,
-        )
-        .distinct()
-        .prefetch_related('related_invoices')
-        .order_by('adjustment_number', 'id')
+    customer_ids = {inv.customer_id for inv in invoices if getattr(inv, 'customer_id', None) is not None}
+    prior_adjs_qs = CustomerAdjustment.objects.filter(
+        adjustment_type=CustomerAdjustment.TYPE_RETROACTIVE_DISCOUNT,
+        status=CustomerAdjustment.STATUS_ACTIVE,
     )
+    if customer_ids:
+        prior_adjs_qs = prior_adjs_qs.filter(customer_id__in=customer_ids)
+    else:
+        prior_adjs_qs = prior_adjs_qs.filter(related_invoices__in=inv_pks).distinct()
+
+    prior_adjs = list(
+        prior_adjs_qs
+        .prefetch_related('related_invoices')
+        .order_by('created_at', 'id')
+    )
+
+    running_prior = {}
 
     for adj in prior_adjs:
         adj_amount = _quantize_money(Decimal(str(adj.amount or '0.00')))
         if adj_amount <= Decimal('0.00'):
             continue
 
-        linked_invs = [
-            inv for inv in adj.related_invoices.all()
-            if inv.status == Invoice.STATUS_ACTIVE
-        ]
+        linked_invs = sorted(
+            [
+                inv for inv in adj.related_invoices.all()
+                if inv.status == Invoice.STATUS_ACTIVE
+            ],
+            key=lambda i: (int(i.invoice_number or 0), i.pk),
+        )
         if not linked_invs:
             continue
 
         if len(linked_invs) == 1:
             only_inv = linked_invs[0]
-            if only_inv.pk in prior_map:
-                prior_map[only_inv.pk] = _quantize_money(prior_map[only_inv.pk] + adj_amount)
+            running_prior[only_inv.pk] = _quantize_money(
+                running_prior.get(only_inv.pk, Decimal('0.00')) + adj_amount
+            )
             continue
 
-        # حساب الأوزان التناسبية لكل فاتورة مرتبطة بالإشعار السابق
+        # حساب الأوزان التناسبية لكل فاتورة مرتبطة بالإشعار السابق مع طرح ما مُنح لها من إشعارات أقدم
         weights = []
         new_pct = (
             _quantize_money(Decimal(str(adj.new_discount_percentage)))
@@ -5008,18 +5252,33 @@ def _compute_prior_retroactive_discounts_by_invoice(invoices):
         )
         if new_pct is not None:
             for inv in linked_invs:
-                sub = _quantize_money(Decimal(str(inv.subtotal or '0.00')))
-                orig_disc = _quantize_money(Decimal(str(inv.discount_amount or '0.00')))
+                if returns_alloc and inv.pk in returns_alloc:
+                    sub = returns_alloc[inv.pk]['eligible_subtotal']
+                    orig_disc = returns_alloc[inv.pk]['eligible_orig_discount']
+                else:
+                    sub = _quantize_money(Decimal(str(inv.subtotal or '0.00')))
+                    orig_disc = _quantize_money(Decimal(str(inv.discount_amount or '0.00')))
+                already_given = _quantize_money(
+                    orig_disc + running_prior.get(inv.pk, Decimal('0.00'))
+                )
                 expected_delta = max(
                     Decimal('0.00'),
-                    _quantize_money(sub * new_pct / Decimal('100')) - orig_disc,
+                    _quantize_money(sub * new_pct / Decimal('100')) - already_given,
                 )
                 weights.append((inv.pk, expected_delta))
 
         total_weight = sum((w for _, w in weights), Decimal('0.00'))
         if total_weight <= Decimal('0.00'):
             weights = [
-                (inv.pk, max(Decimal('0.00'), _quantize_money(Decimal(str(inv.subtotal or '0.00')))))
+                (
+                    inv.pk,
+                    max(
+                        Decimal('0.00'),
+                        returns_alloc[inv.pk]['eligible_subtotal']
+                        if (returns_alloc and inv.pk in returns_alloc)
+                        else _quantize_money(Decimal(str(inv.subtotal or '0.00'))),
+                    ),
+                )
                 for inv in linked_invs
             ]
             total_weight = sum((w for _, w in weights), Decimal('0.00'))
@@ -5040,9 +5299,12 @@ def _compute_prior_retroactive_discounts_by_invoice(invoices):
             else:
                 share = _quantize_money(adj_amount * weight / total_weight)
                 allocated += share
-            if inv_pk in prior_map:
-                prior_map[inv_pk] = _quantize_money(prior_map[inv_pk] + share)
+            running_prior[inv_pk] = _quantize_money(
+                running_prior.get(inv_pk, Decimal('0.00')) + share
+            )
 
+    for pk in inv_pks:
+        prior_map[pk] = running_prior.get(pk, Decimal('0.00'))
     return prior_map
 
 
@@ -5089,7 +5351,7 @@ class CustomerAdjustmentViewSet(BasePermViewSet):
         'season', 'customer', 'created_by', 'cancelled_by'
     ).prefetch_related('related_invoices')
     serializer_class = CustomerAdjustmentSerializer
-    permission_classes = [CanAccessAccounting]
+    permission_classes = [CanAccessAccountingCustomers]
     audit_section = ACCOUNTING_AUDIT_SECTION
     audit_noun = 'إشعار خصم وتسوية'
     http_method_names = ['get', 'post', 'head', 'options']
@@ -5098,9 +5360,7 @@ class CustomerAdjustmentViewSet(BasePermViewSet):
         action_name = getattr(self, 'action', None)
         if action_name == 'cancel':
             return [CanCancelAccountingInvoice()]
-        if action_name in ('customers_options', 'apply_discount'):
-            return [CanAccessAccountingCustomers()]
-        return [CanAccessAccounting()]
+        return [CanAccessAccountingCustomers()]
 
     @action(detail=False, methods=['get'], url_path='customers')
     def customers_options(self, request):
@@ -5324,7 +5584,7 @@ class CustomerAdjustmentViewSet(BasePermViewSet):
                     )
                     if amt_err:
                         return Response({'detail': amt_err}, status=status.HTTP_400_BAD_REQUEST)
-                    if abs(client_amount_dec - items_disc_dec) > Decimal('0.01'):
+                    if abs(client_amount_dec - items_disc_dec) > Decimal('0.05'):
                         return Response(
                             {
                                 'detail': (
@@ -5611,9 +5871,16 @@ class CustomerAdjustmentViewSet(BasePermViewSet):
             selected_pks = {inv.pk for inv in all_season_invoices}
 
         balance_info = _compute_customer_season_balance(customer, season=season)
-        prior_retro_map = _compute_prior_retroactive_discounts_by_invoice(all_season_invoices)
+        returns_alloc = _compute_returns_allocation_by_invoice(
+            customer, all_season_invoices, season=season
+        )
+        prior_retro_map = _compute_prior_retroactive_discounts_by_invoice(
+            all_season_invoices, returns_alloc=returns_alloc
+        )
 
         scope_subtotal = Decimal('0.00')
+        scope_returns_subtotal = Decimal('0.00')
+        scope_eligible_subtotal = Decimal('0.00')
         scope_current_discount = Decimal('0.00')
         scope_prior_retro_discount = Decimal('0.00')
         scope_current_net = Decimal('0.00')
@@ -5622,19 +5889,29 @@ class CustomerAdjustmentViewSet(BasePermViewSet):
         models_agg = {}
         for inv in scoped_invoices:
             sub = _quantize_money(Decimal(str(inv.subtotal or '0.00')))
-            orig_disc = _quantize_money(Decimal(str(inv.discount_amount or '0.00')))
+            r_info = returns_alloc.get(inv.pk)
+            ret_sub = r_info['returned_subtotal'] if r_info else Decimal('0.00')
+            elig_sub = r_info['eligible_subtotal'] if r_info else sub
+            elig_orig_disc = (
+                r_info['eligible_orig_discount']
+                if r_info
+                else _quantize_money(Decimal(str(inv.discount_amount or '0.00')))
+            )
             prior_retro = prior_retro_map.get(inv.pk, Decimal('0.00'))
-            effective_disc = _quantize_money(orig_disc + prior_retro)
-            effective_net = _quantize_money(sub - effective_disc)
+            effective_disc = _quantize_money(elig_orig_disc + prior_retro)
+            effective_net = _quantize_money(elig_sub - effective_disc)
+
             scope_subtotal += sub
+            scope_returns_subtotal += ret_sub
+            scope_eligible_subtotal += elig_sub
             scope_prior_retro_discount += prior_retro
             scope_current_discount += effective_disc
             scope_current_net += effective_net
             scope_total_pieces += int(inv.total_pieces_count or 0)
 
             inv_disc_pct = (
-                _quantize_money((effective_disc / sub) * Decimal('100'))
-                if sub > Decimal('0.00')
+                _quantize_money((effective_disc / elig_sub) * Decimal('100'))
+                if elig_sub > Decimal('0.00')
                 else _quantize_money(Decimal(str(inv.discount_percentage or '0.00')))
             )
             for item in inv.items.all():
@@ -5662,12 +5939,14 @@ class CustomerAdjustmentViewSet(BasePermViewSet):
                     entry['invoice_numbers'].append(int(inv.invoice_number))
 
         scope_subtotal = _quantize_money(scope_subtotal)
+        scope_returns_subtotal = _quantize_money(scope_returns_subtotal)
+        scope_eligible_subtotal = _quantize_money(scope_eligible_subtotal)
         scope_prior_retro_discount = _quantize_money(scope_prior_retro_discount)
         scope_current_discount = _quantize_money(scope_current_discount)
         scope_current_net = _quantize_money(scope_current_net)
         effective_current_pct = (
-            _quantize_money((scope_current_discount / scope_subtotal) * Decimal('100'))
-            if scope_subtotal > Decimal('0.00')
+            _quantize_money((scope_current_discount / scope_eligible_subtotal) * Decimal('100'))
+            if scope_eligible_subtotal > Decimal('0.00')
             else _quantize_money(Decimal(str(customer.discount_percentage or '0.00')))
         )
 
@@ -5675,21 +5954,65 @@ class CustomerAdjustmentViewSet(BasePermViewSet):
         for test_pct in parsed_pcts:
             proposed_discount_total = Decimal('0.00')
             proposed_net_total = Decimal('0.00')
+            positive_diff_total = Decimal('0.00')
+            raw_diff_total = Decimal('0.00')
+            has_positive_inv = False
+
             for inv in scoped_invoices:
-                sub = _quantize_money(Decimal(str(inv.subtotal or '0.00')))
-                p_disc = _quantize_money(sub * test_pct / Decimal('100'))
-                p_net = _quantize_money(sub - p_disc)
-                proposed_discount_total += p_disc
-                proposed_net_total += p_net
+                r_info = returns_alloc.get(inv.pk)
+                elig_sub = (
+                    r_info['eligible_subtotal']
+                    if r_info
+                    else _quantize_money(Decimal(str(inv.subtotal or '0.00')))
+                )
+                elig_orig_disc = (
+                    r_info['eligible_orig_discount']
+                    if r_info
+                    else _quantize_money(Decimal(str(inv.discount_amount or '0.00')))
+                )
+                prior_retro = prior_retro_map.get(inv.pk, Decimal('0.00'))
+                eff_disc = _quantize_money(elig_orig_disc + prior_retro)
+                p_disc = _quantize_money(elig_sub * test_pct / Decimal('100'))
+                inv_diff = _quantize_money(p_disc - eff_disc)
+                raw_diff_total += inv_diff
+                if inv_diff > Decimal('0.00'):
+                    has_positive_inv = True
+                    positive_diff_total += inv_diff
+                    proposed_discount_total += p_disc
+                    proposed_net_total += _quantize_money(elig_sub - p_disc)
+                else:
+                    # الفاتورة التي خصمها الفعلي أعلى من أو يساوي النسبة المقترحة تبقى كما هي في الأثر الرجعي
+                    proposed_discount_total += eff_disc
+                    proposed_net_total += _quantize_money(elig_sub - eff_disc)
+
+            if has_positive_inv:
+                discount_diff = _quantize_money(positive_diff_total)
+            else:
+                # جميع الفواتير خصمها الحالي >= النسبة التجريبية (محاكاة مقارنة فقط)
+                proposed_discount_total = Decimal('0.00')
+                proposed_net_total = Decimal('0.00')
+                for inv in scoped_invoices:
+                    r_info = returns_alloc.get(inv.pk)
+                    elig_sub = (
+                        r_info['eligible_subtotal']
+                        if r_info
+                        else _quantize_money(Decimal(str(inv.subtotal or '0.00')))
+                    )
+                    p_disc = _quantize_money(elig_sub * test_pct / Decimal('100'))
+                    proposed_discount_total += p_disc
+                    proposed_net_total += _quantize_money(elig_sub - p_disc)
+                discount_diff = _quantize_money(raw_diff_total)
 
             proposed_discount_total = _quantize_money(proposed_discount_total)
             proposed_net_total = _quantize_money(proposed_net_total)
-            discount_diff = _quantize_money(proposed_discount_total - scope_current_discount)
             projected_balance = _quantize_money(balance_info['current_balance'] - discount_diff)
 
             comparisons.append({
                 'test_percentage': float(test_pct),
-                'base_subtotal': float(scope_subtotal),
+                'base_subtotal': float(scope_eligible_subtotal),
+                'gross_subtotal': float(scope_subtotal),
+                'total_returns_subtotal': float(scope_returns_subtotal),
+                'net_eligible_subtotal': float(scope_eligible_subtotal),
                 'current_discount_amount': float(scope_current_discount),
                 'prior_retroactive_discount': float(scope_prior_retro_discount),
                 'proposed_discount_amount': float(proposed_discount_total),
@@ -5703,12 +6026,21 @@ class CustomerAdjustmentViewSet(BasePermViewSet):
         invoices_payload = []
         for inv in all_season_invoices:
             prior_retro = prior_retro_map.get(inv.pk, Decimal('0.00'))
+            r_info = returns_alloc.get(inv.pk)
+            ret_sub = r_info['returned_subtotal'] if r_info else Decimal('0.00')
+            elig_sub = (
+                r_info['eligible_subtotal']
+                if r_info
+                else _quantize_money(Decimal(str(inv.subtotal or '0.00')))
+            )
             invoices_payload.append({
                 'id': get_ext_id(inv),
                 'db_id': inv.pk,
                 'invoice_number': int(inv.invoice_number),
                 'invoice_date': inv.invoice_date.isoformat() if inv.invoice_date else '',
                 'subtotal': float(_quantize_money(Decimal(str(inv.subtotal or '0.00')))),
+                'returned_subtotal': float(ret_sub),
+                'eligible_subtotal': float(elig_sub),
                 'discount_percentage': float(_quantize_money(Decimal(str(inv.discount_percentage or '0.00')))),
                 'discount_amount': float(_quantize_money(Decimal(str(inv.discount_amount or '0.00')))),
                 'prior_retroactive_discount': float(prior_retro),
@@ -5768,6 +6100,8 @@ class CustomerAdjustmentViewSet(BasePermViewSet):
                 if season is not None
                 else None
             ),
+            'total_returns_subtotal': float(scope_returns_subtotal),
+            'net_eligible_subtotal': float(scope_eligible_subtotal),
             'current_summary': {
                 'opening_balance': float(balance_info['opening_balance']),
                 'total_sales': float(balance_info['total_sales']),
@@ -5781,6 +6115,8 @@ class CustomerAdjustmentViewSet(BasePermViewSet):
                 'total_invoices_in_season': len(all_season_invoices),
                 'total_pieces': scope_total_pieces,
                 'subtotal': float(scope_subtotal),
+                'total_returns_subtotal': float(scope_returns_subtotal),
+                'net_eligible_subtotal': float(scope_eligible_subtotal),
                 'current_discount_amount': float(scope_current_discount),
                 'current_net_total': float(scope_current_net),
                 'effective_current_discount_pct': float(effective_current_pct),
@@ -5945,6 +6281,7 @@ class CustomerAdjustmentViewSet(BasePermViewSet):
                     Decimal(str(locked_cust.discount_percentage or '0.00'))
                 )
 
+                applied_invoices = target_invoices
                 if has_explicit_breakdown:
                     items_breakdown, base_dec, breakdown_disc_dec, b_err = (
                         _sanitize_adjustment_items_breakdown(data.get('items_breakdown'))
@@ -5958,37 +6295,74 @@ class CustomerAdjustmentViewSet(BasePermViewSet):
                             {'detail': 'لا توجد فواتير فعّالة لهذا العميل في الموسم المختار لإصدار إشعار خصم بأثر رجعي.'},
                             status=status.HTTP_400_BAD_REQUEST,
                         )
+                    all_season_invs_for_returns = list(
+                        Invoice.objects.filter(
+                            customer=locked_cust,
+                            season=locked_season,
+                            status=Invoice.STATUS_ACTIVE,
+                        )
+                        .prefetch_related('items', 'items__model_item')
+                        .order_by('invoice_number', 'id')
+                    )
+                    returns_alloc = _compute_returns_allocation_by_invoice(
+                        locked_cust, all_season_invs_for_returns, season=locked_season
+                    )
                     prior_retro_map = _compute_prior_retroactive_discounts_by_invoice(
-                        target_invoices
+                        target_invoices, returns_alloc=returns_alloc
                     )
                     base_dec = Decimal('0.00')
                     computed_credit = Decimal('0.00')
                     items_breakdown = []
+                    applied_invoices = []
 
                     for inv in target_invoices:
-                        sub = _quantize_money(Decimal(str(inv.subtotal or '0.00')))
-                        orig_disc_amt = _quantize_money(Decimal(str(inv.discount_amount or '0.00')))
+                        r_info = returns_alloc.get(inv.pk)
+                        elig_sub = (
+                            r_info['eligible_subtotal']
+                            if r_info
+                            else _quantize_money(Decimal(str(inv.subtotal or '0.00')))
+                        )
+                        elig_orig_disc = (
+                            r_info['eligible_orig_discount']
+                            if r_info
+                            else _quantize_money(Decimal(str(inv.discount_amount or '0.00')))
+                        )
                         prior_retro_amt = prior_retro_map.get(inv.pk, Decimal('0.00'))
-                        effective_existing_disc = _quantize_money(orig_disc_amt + prior_retro_amt)
+                        effective_existing_disc = _quantize_money(elig_orig_disc + prior_retro_amt)
                         effective_existing_pct = (
-                            _quantize_money((effective_existing_disc / sub) * Decimal('100'))
-                            if sub > Decimal('0.00')
+                            _quantize_money((effective_existing_disc / elig_sub) * Decimal('100'))
+                            if elig_sub > Decimal('0.00')
                             else _quantize_money(Decimal(str(inv.discount_percentage or '0.00')))
                         )
-                        proposed_disc_amt = _quantize_money(sub * new_pct / Decimal('100'))
+                        proposed_disc_amt = _quantize_money(elig_sub * new_pct / Decimal('100'))
                         inv_diff = _quantize_money(proposed_disc_amt - effective_existing_disc)
-                        base_dec += sub
+
+                        # تجاهل أي فاتورة لا ينتج عنها فرق خصم موجب (نسبتها الفعلية >= النسبة الجديدة أو مُرتجعة بالكامل)
+                        if elig_sub <= Decimal('0.00') or inv_diff <= Decimal('0.00'):
+                            continue
+
+                        applied_invoices.append(inv)
+                        base_dec += elig_sub
                         computed_credit += inv_diff
 
                         pct_delta = _quantize_money(new_pct - effective_existing_pct)
+                        item_ret_qty_map = r_info['item_returned_qty'] if r_info else {}
+                        item_ret_gross_map = r_info['item_returned_gross'] if r_info else {}
                         for it in inv.items.all():
-                            line_gross = _quantize_money(Decimal(str(it.line_total or '0.00')))
+                            ret_q = int(item_ret_qty_map.get(it.pk, 0))
+                            ret_g = item_ret_gross_map.get(it.pk, Decimal('0.00'))
+                            elig_qty = max(0, int(it.quantity_pieces or 0) - ret_q)
+                            line_gross = _quantize_money(
+                                max(Decimal('0.00'), _quantize_money(Decimal(str(it.line_total or '0.00'))) - ret_g)
+                            )
+                            if elig_qty <= 0 and line_gross <= Decimal('0.00'):
+                                continue
                             line_diff = _quantize_money(line_gross * pct_delta / Decimal('100'))
                             items_breakdown.append({
                                 'model_id': get_ext_id(it.model_item) if it.model_item_id else '',
                                 'model_code': it.model_code or '',
                                 'description': it.description or '',
-                                'quantity_pieces': int(it.quantity_pieces or 0),
+                                'quantity_pieces': elig_qty,
                                 'unit_price': float(_quantize_money(Decimal(str(it.unit_price or '0.00')))),
                                 'original_discount_pct': float(effective_existing_pct),
                                 'applied_discount_pct': float(new_pct),
@@ -6001,14 +6375,14 @@ class CustomerAdjustmentViewSet(BasePermViewSet):
                     return Response(
                         {
                             'detail': (
-                                'لا ينتج عن النسبة المقترحة فرق خصم موجب لصالح العميل مقارنة بالخصم المطبّق فعلياً على الفواتير (بما في ذلك إشعارات الخصم السابقة).'
+                                'لا ينتج عن النسبة المقترحة فرق خصم موجب لصالح العميل مقارنة بالخصم المطبّق فعلياً على الفواتير (بعد استبعاد المرتجعات وإشعارات الخصم السابقة).'
                             )
                         },
                         status=status.HTTP_400_BAD_REQUEST,
                     )
 
                 if client_override_amount is not None:
-                    if abs(client_override_amount - computed_credit) > Decimal('0.01'):
+                    if abs(client_override_amount - computed_credit) > Decimal('0.05'):
                         return Response(
                             {
                                 'detail': (
@@ -6048,8 +6422,8 @@ class CustomerAdjustmentViewSet(BasePermViewSet):
                     notes=notes,
                     created_by=actor,
                 )
-                if target_invoices:
-                    adjustment.related_invoices.set(target_invoices)
+                if applied_invoices:
+                    adjustment.related_invoices.set(applied_invoices)
 
                 if update_customer_default:
                     locked_cust.discount_percentage = new_pct
@@ -6063,7 +6437,7 @@ class CustomerAdjustmentViewSet(BasePermViewSet):
                 details=(
                     f"إصدار إشعار خصم بأثر رجعي رقم #{adjustment.adjustment_number} للعميل {locked_cust.name} "
                     f"من {float(old_pct):g}% إلى {float(new_pct):g}% بمبلغ {adjustment.amount:.2f} "
-                    f"(شمل {len(target_invoices)} فاتورة دون تعديلها)"
+                    f"(شمل {len(applied_invoices)} فاتورة دون تعديلها)"
                     + (" + تحديث نسبة العميل الافتراضية" if update_customer_default else "")
                 ),
                 changes=[
