@@ -12,7 +12,9 @@ from .models import (
     HRJobTitle, HREmployee, HRAttendanceSettings,
     HRAttendanceRecord, HRUnmatchedAttendancePunch, HRPenalty, HRLoan, HRPayrollSnapshot,
     Customer, Invoice, InvoiceItem,
-    CustomerPayment, SalesReturnInvoice, SalesReturnItem,
+    CustomerPayment, PaymentCollectionBatch, SalesReturnInvoice, SalesReturnItem,
+    AccountingSeason, CustomerSeasonOpeningBalance,
+    CustomerCheque, BadChequeDrawer, CustomerAdjustment,
     DashboardAlertState,
     ChatConversation, ChatMembership, ChatMessage, ChatRing, UserPresence,
 )
@@ -249,6 +251,20 @@ class HRPayrollSnapshotAdmin(admin.ModelAdmin):
     search_fields = ('month', 'locked_by')
 
 
+@admin.register(AccountingSeason)
+class AccountingSeasonAdmin(admin.ModelAdmin):
+    list_display = ('name', 'start_date', 'end_date', 'status', 'is_current', 'closed_at', 'created_at')
+    list_filter = ('status', 'is_current')
+    search_fields = ('name', 'notes')
+
+
+@admin.register(CustomerSeasonOpeningBalance)
+class CustomerSeasonOpeningBalanceAdmin(admin.ModelAdmin):
+    list_display = ('season', 'customer', 'opening_balance', 'carried_from_season', 'created_at')
+    list_filter = ('season',)
+    search_fields = ('customer__name', 'season__name')
+
+
 @admin.register(Customer)
 class CustomerAdmin(admin.ModelAdmin):
     list_display = ('name', 'discount_percentage', 'phone', 'is_active', 'created_at')
@@ -269,6 +285,13 @@ class InvoiceAdmin(admin.ModelAdmin):
     inlines = [InvoiceItemInline]
 
 
+@admin.register(PaymentCollectionBatch)
+class PaymentCollectionBatchAdmin(admin.ModelAdmin):
+    list_display = ('batch_number', 'season', 'collection_date', 'collector_name', 'total_count', 'total_amount', 'created_by', 'created_at')
+    list_filter = ('season', 'collection_date')
+    search_fields = ('batch_number', 'collector_name', 'notes')
+
+
 @admin.register(CustomerPayment)
 class CustomerPaymentAdmin(admin.ModelAdmin):
     list_display = ('payment_number', 'customer', 'payment_date', 'amount', 'payment_method', 'reference_number', 'status', 'created_at')
@@ -287,6 +310,27 @@ class SalesReturnInvoiceAdmin(admin.ModelAdmin):
     list_filter = ('status', 'return_date')
     search_fields = ('return_number', 'customer__name')
     inlines = [SalesReturnItemInline]
+
+
+@admin.register(CustomerCheque)
+class CustomerChequeAdmin(admin.ModelAdmin):
+    list_display = ('cheque_number', 'drawer_name', 'received_from_customer', 'amount', 'due_date', 'status', 'manual_collection_status', 'season', 'created_at')
+    list_filter = ('status', 'manual_collection_status', 'season')
+    search_fields = ('cheque_number', 'drawer_name', 'bank_name', 'received_from_customer__name', 'endorsed_to_name')
+
+
+@admin.register(BadChequeDrawer)
+class BadChequeDrawerAdmin(admin.ModelAdmin):
+    list_display = ('drawer_name', 'drawer_name_normalized', 'is_active', 'created_by', 'created_at')
+    list_filter = ('is_active',)
+    search_fields = ('drawer_name', 'drawer_name_normalized', 'risk_note')
+
+
+@admin.register(CustomerAdjustment)
+class CustomerAdjustmentAdmin(admin.ModelAdmin):
+    list_display = ('adjustment_number', 'customer', 'season', 'adjustment_type', 'adjustment_date', 'amount', 'status', 'created_at')
+    list_filter = ('adjustment_type', 'status', 'season', 'adjustment_date')
+    search_fields = ('adjustment_number', 'customer__name', 'notes')
 
 
 @admin.register(DashboardAlertState)

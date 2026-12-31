@@ -87,7 +87,28 @@ import type {
   BackupCenterStatusResponse,
   BackupSnapshotCreateResponse,
   BackupDownloadMode,
-  BackupDownloadTicketResponse
+  BackupDownloadTicketResponse,
+  AccountingSeason,
+  SeasonClosingPreview,
+  SeasonCloseResult,
+  AccountingCheque,
+  ChequeStatus,
+  ChequeManualCollectionStatus,
+  ChequeDrawerCheckResult,
+  BadChequeDrawerItem,
+  ChequeManualWarningRecord,
+  ChequeAlertSettingsResponse,
+  AccountingPaymentCustomerOption,
+  AccountingPaymentCollectionBatch,
+  CreatePaymentBatchPayload,
+  AccountingCustomerAdjustment,
+  AccountingAdjustmentCustomerOption,
+  CustomerAdjustmentType,
+  CustomerAdjustmentBreakdownItem,
+  SimulateDiscountResponse,
+  ApplyDiscountResponse,
+  CustomerAdjustmentHistoryResponse,
+  CustomerPurchasedModelsResponse
 } from '../types';
 
 /**
@@ -1855,19 +1876,187 @@ export const api = {
       body: JSON.stringify(data)
     }),
 
+  // قسم الحسابات: المواسم المالية وتقفيل المواسم وترحيل الأرصدة
+  getAccountingSeasons: () =>
+    request<AccountingSeason[]>('/accounting/seasons/'),
+  createAccountingSeason: (data: {
+    name: string;
+    start_date?: string;
+    end_date?: string | null;
+    notes?: string;
+    set_as_current?: boolean;
+  }) =>
+    request<AccountingSeason>('/accounting/seasons/', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  setCurrentAccountingSeason: (id: string) =>
+    request<AccountingSeason>(`/accounting/seasons/${encodeURIComponent(id)}/set-current/`, {
+      method: 'POST',
+      body: JSON.stringify({})
+    }),
+  getAccountingSeasonClosingPreview: (id: string) =>
+    request<SeasonClosingPreview>(
+      `/accounting/seasons/${encodeURIComponent(id)}/closing-preview/`
+    ),
+  closeAccountingSeason: (
+    id: string,
+    data: {
+      next_season_id?: string;
+      next_season_name?: string;
+      next_season_start_date?: string;
+      next_season_notes?: string;
+      end_date?: string;
+      settled_customers?: string[];
+      settlement_method?: CustomerPaymentMethod;
+    }
+  ) =>
+    request<SeasonCloseResult>(`/accounting/seasons/${encodeURIComponent(id)}/close/`, {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+
+  // قسم الحسابات: محفظة الشيكات الكاملة (Cheques Portfolio)
+  getAccountingCheques: (params?: {
+    season_id?: string;
+    status?: ChequeStatus | '';
+    customer_id?: string;
+    search?: string;
+    due_soon?: boolean;
+  }) =>
+    request<AccountingCheque[]>(
+      `/accounting/cheques/${buildQuery({
+        season_id: params?.season_id,
+        status: params?.status,
+        customer_id: params?.customer_id,
+        search: params?.search,
+        due_soon: params?.due_soon ? '1' : undefined
+      })}`
+    ),
+  getAccountingChequeCustomers: () =>
+    request<Array<{ id: string; db_id?: number; name: string; phone: string }>>(
+      '/accounting/cheques/customers/'
+    ),
+  createAccountingCheque: (data: {
+    received_from_customer_id: string;
+    drawer_name: string;
+    cheque_number: string;
+    bank_name?: string;
+    amount: number;
+    received_date?: string;
+    due_date: string;
+    image_url?: string;
+    notes?: string;
+    season_id?: string;
+  }) =>
+    request<AccountingCheque>('/accounting/cheques/', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  updateAccountingCheque: (
+    id: string,
+    data: {
+      drawer_name?: string;
+      cheque_number?: string;
+      bank_name?: string;
+      received_date?: string;
+      due_date?: string;
+      image_url?: string;
+      notes?: string;
+    }
+  ) =>
+    request<AccountingCheque>(`/accounting/cheques/${encodeURIComponent(id)}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(data)
+    }),
+  endorseAccountingCheque: (
+    id: string,
+    data: {
+      endorsed_to_name: string;
+      endorsed_date?: string;
+      endorsed_notes?: string;
+    }
+  ) =>
+    request<AccountingCheque>(`/accounting/cheques/${encodeURIComponent(id)}/endorse/`, {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  updateAccountingChequeStatus: (
+    id: string,
+    status: 'in_portfolio' | 'deposited' | 'collected'
+  ) =>
+    request<AccountingCheque>(`/accounting/cheques/${encodeURIComponent(id)}/status/`, {
+      method: 'POST',
+      body: JSON.stringify({ status })
+    }),
+  markAccountingChequeBounced: (
+    id: string,
+    data: {
+      bounced_date?: string;
+      bounce_reason?: string;
+    }
+  ) =>
+    request<AccountingCheque>(`/accounting/cheques/${encodeURIComponent(id)}/mark-bounced/`, {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  updateAccountingChequeManualCollection: (
+    id: string,
+    data: {
+      manual_collection_status?: ChequeManualCollectionStatus;
+      manual_collected_amount?: number;
+      manual_collected_date?: string | null;
+      manual_collection_notes?: string;
+    }
+  ) =>
+    request<AccountingCheque>(
+      `/accounting/cheques/${encodeURIComponent(id)}/manual-collection/`,
+      {
+        method: 'POST',
+        body: JSON.stringify(data)
+      }
+    ),
+  checkChequeDrawer: (name: string) =>
+    request<ChequeDrawerCheckResult>(
+      `/accounting/cheques/check-drawer/${buildQuery({ name })}`
+    ),
+  getBadChequeDrawers: () =>
+    request<BadChequeDrawerItem[]>('/accounting/cheques/bad-drawers/'),
+  addBadChequeDrawer: (data: { drawer_name: string; risk_note?: string }) =>
+    request<ChequeManualWarningRecord>('/accounting/cheques/bad-drawers/', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  deleteBadChequeDrawer: (id: string) =>
+    request<{ detail: string; deleted_id: string }>(
+      `/accounting/cheques/bad-drawers/${encodeURIComponent(id)}/`,
+      { method: 'DELETE' }
+    ),
+  getChequeAlertSettings: (season_id?: string) =>
+    request<ChequeAlertSettingsResponse>(
+      `/accounting/cheques/alert-settings/${buildQuery({ season_id })}`
+    ),
+  updateChequeAlertSettings: (cheque_alert_days_before: number) =>
+    request<ChequeAlertSettingsResponse>('/accounting/cheques/alert-settings/', {
+      method: 'PATCH',
+      body: JSON.stringify({ cheque_alert_days_before })
+    }),
+
   // قسم الحسابات: حسابات العملاء (Accounting Customers)
   getAccountingCustomers: (params?: {
     search?: string;
     discount_filter?: string;
     sort?: string;
     is_active?: string;
+    season_id?: string;
   }) =>
     request<AccountingCustomer[]>(
       `/accounting/customers/${buildQuery({
         search: params?.search,
         discount_filter: params?.discount_filter,
         sort: params?.sort,
-        is_active: params?.is_active
+        is_active: params?.is_active,
+        season_id: params?.season_id
       })}`
     ),
   createAccountingCustomer: (data: {
@@ -1904,6 +2093,7 @@ export const api = {
     date_from?: string;
     date_to?: string;
     sort?: string;
+    season_id?: string;
   }) =>
     request<AccountingInvoice[]>(
       `/accounting/invoices/${buildQuery({
@@ -1912,7 +2102,8 @@ export const api = {
         customer: params?.customer,
         date_from: params?.date_from,
         date_to: params?.date_to,
-        sort: params?.sort
+        sort: params?.sort,
+        season_id: params?.season_id
       })}`
     ),
   getAccountingInvoice: (id: string) =>
@@ -1927,6 +2118,7 @@ export const api = {
     ),
   createAccountingInvoice: (data: {
     customer_id: string;
+    season_id?: string;
     factory_id?: string | null;
     invoice_date?: string;
     notes?: string;
@@ -1948,23 +2140,52 @@ export const api = {
     }),
 
   // قسم الحسابات: كشف حساب العميل والدفعات والتحصيلات
-  getAccountingCustomerStatement: (customerId: string) =>
+  getAccountingCustomerStatement: (customerId: string, seasonId?: string) =>
     request<AccountingCustomerStatement>(
-      `/accounting/customers/${encodeURIComponent(customerId)}/statement/`
+      `/accounting/customers/${encodeURIComponent(customerId)}/statement/${buildQuery({
+        season_id: seasonId
+      })}`
     ),
   getAccountingPayments: (params?: {
     customer_id?: string;
+    batch_id?: string;
     status?: string;
     payment_method?: string;
     date_from?: string;
     date_to?: string;
     search?: string;
+    season_id?: string;
   }) =>
     request<AccountingCustomerPayment[]>(
       `/accounting/payments/${buildQuery({
         customer_id: params?.customer_id,
+        batch_id: params?.batch_id,
         status: params?.status,
         payment_method: params?.payment_method,
+        date_from: params?.date_from,
+        date_to: params?.date_to,
+        search: params?.search,
+        season_id: params?.season_id
+      })}`
+    ),
+  getAccountingPaymentCustomers: (season_id?: string) =>
+    request<AccountingPaymentCustomerOption[]>(
+      `/accounting/payments/customers/${buildQuery({ season_id })}`
+    ),
+  createAccountingPaymentBatch: (data: CreatePaymentBatchPayload) =>
+    request<AccountingPaymentCollectionBatch>('/accounting/payments/batch/', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  getAccountingPaymentBatches: (params?: {
+    season_id?: string;
+    date_from?: string;
+    date_to?: string;
+    search?: string;
+  }) =>
+    request<AccountingPaymentCollectionBatch[]>(
+      `/accounting/payments/batches/${buildQuery({
+        season_id: params?.season_id,
         date_from: params?.date_from,
         date_to: params?.date_to,
         search: params?.search
@@ -1972,6 +2193,7 @@ export const api = {
     ),
   createAccountingPayment: (data: {
     customer_id: string;
+    season_id?: string;
     amount: number;
     payment_date?: string;
     payment_method: CustomerPaymentMethod;
@@ -1992,6 +2214,93 @@ export const api = {
       }
     ),
 
+  // قسم الحسابات: الخصومات والتسويات (Discounts & Adjustments)
+  getAccountingAdjustments: (params?: {
+    season_id?: string;
+    customer_id?: string;
+    adjustment_type?: CustomerAdjustmentType | '';
+    status?: string;
+    date_from?: string;
+    date_to?: string;
+    search?: string;
+  }) =>
+    request<AccountingCustomerAdjustment[]>(
+      `/accounting/adjustments/${buildQuery({
+        season_id: params?.season_id,
+        customer_id: params?.customer_id,
+        adjustment_type: params?.adjustment_type,
+        status: params?.status,
+        date_from: params?.date_from,
+        date_to: params?.date_to,
+        search: params?.search
+      })}`
+    ),
+  getAccountingAdjustmentCustomers: (season_id?: string) =>
+    request<AccountingAdjustmentCustomerOption[]>(
+      `/accounting/adjustments/customers/${buildQuery({ season_id })}`
+    ),
+  createAccountingAdjustment: (data: {
+    customer_id: string;
+    season_id?: string;
+    adjustment_type: CustomerAdjustmentType;
+    adjustment_date?: string;
+    amount?: number;
+    old_discount_percentage?: number | null;
+    new_discount_percentage?: number | null;
+    base_amount?: number;
+    related_invoice_ids?: string[];
+    items_breakdown?: CustomerAdjustmentBreakdownItem[];
+    notes?: string;
+  }) =>
+    request<AccountingCustomerAdjustment>('/accounting/adjustments/', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  cancelAccountingAdjustment: (id: string, cancel_reason?: string) =>
+    request<AccountingCustomerAdjustment>(
+      `/accounting/adjustments/${encodeURIComponent(id)}/cancel/`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ cancel_reason: cancel_reason || '' })
+      }
+    ),
+  simulateAccountingDiscount: (data: {
+    customer_id: string;
+    season_id?: string;
+    test_percentages: number[];
+    invoice_ids?: string[];
+  }) =>
+    request<SimulateDiscountResponse>('/accounting/adjustments/simulate-discount/', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  applyAccountingDiscount: (data: {
+    customer_id: string;
+    season_id?: string;
+    new_discount_percentage: number;
+    scope: 'future_only' | 'retroactive_credit_note';
+    update_customer_default?: boolean;
+    invoice_ids?: string[];
+    items_breakdown?: CustomerAdjustmentBreakdownItem[];
+    adjustment_date?: string;
+    notes?: string;
+  }) =>
+    request<ApplyDiscountResponse>('/accounting/adjustments/apply-discount/', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  getAccountingAdjustmentCustomerHistory: (customer_id: string) =>
+    request<CustomerAdjustmentHistoryResponse>(
+      `/accounting/adjustments/customer-history/${buildQuery({ customer_id })}`
+    ),
+  getAccountingAdjustmentPurchasedModels: (customer_id: string, season_id?: string) =>
+    request<CustomerPurchasedModelsResponse>(
+      `/accounting/adjustments/customer-purchased-models/${buildQuery({
+        customer_id,
+        season_id
+      })}`
+    ),
+
   // قسم الحسابات: فواتير مرتجع المبيعات (Accounting Sales Returns)
   getAccountingReturns: (params?: {
     search?: string;
@@ -2000,6 +2309,7 @@ export const api = {
     date_from?: string;
     date_to?: string;
     sort?: string;
+    season_id?: string;
   }) =>
     request<AccountingSalesReturn[]>(
       `/accounting/returns/${buildQuery({
@@ -2008,7 +2318,8 @@ export const api = {
         customer: params?.customer,
         date_from: params?.date_from,
         date_to: params?.date_to,
-        sort: params?.sort
+        sort: params?.sort,
+        season_id: params?.season_id
       })}`
     ),
   getAccountingReturn: (id: string) =>
@@ -2024,6 +2335,7 @@ export const api = {
     ),
   createAccountingReturn: (data: {
     customer_id: string;
+    season_id?: string;
     factory_id?: string | null;
     return_date?: string;
     discount_percentage?: number;

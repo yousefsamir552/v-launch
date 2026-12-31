@@ -89,6 +89,7 @@ interface CreateSalesReturnModalProps {
   onClose: () => void;
   customers: AccountingCustomerOption[];
   factories: FactoryBrand[];
+  seasonId?: string;
   siteName?: string;
   siteLogo?: string;
   onCreated: (created: AccountingSalesReturn) => void;
@@ -99,6 +100,7 @@ export const CreateSalesReturnModal: React.FC<CreateSalesReturnModalProps> = ({
   onClose,
   customers,
   factories,
+  seasonId,
   siteName,
   siteLogo,
   onCreated
@@ -594,6 +596,7 @@ export const CreateSalesReturnModal: React.FC<CreateSalesReturnModalProps> = ({
     try {
       const created = await api.createAccountingReturn({
         customer_id: selectedCustomerId,
+        season_id: seasonId,
         factory_id: selectedFactoryId || null,
         return_date: returnDate || todayIsoDate(),
         reason: reason.trim(),

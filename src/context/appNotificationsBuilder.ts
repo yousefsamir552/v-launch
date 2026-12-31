@@ -43,6 +43,7 @@ import {
   ModelTimelineEvent,
   SewingDispatch,
   SewingDispatchStatus,
+  AccountingCheque,
   AppNotification,
   InternalMessage,
   PackagingRequirement,
@@ -64,6 +65,7 @@ import {
 import { buildPackagingDemandMap } from '../utils/packagingMaterials';
 import { finishedSetsOf, photographyOutstandingOf } from '../utils/completedModels';
 import { exportCsv, exportZipCsv, datedFileName, CsvValue, CsvSheet } from '../utils/exportExcel';
+import { toLatinDigits } from '../utils/latinDigits';
 
 /**
  * ربط مرحلة التنبيه بمفتاح الصلاحية المطلوبة لرؤيته.
@@ -86,6 +88,8 @@ export const buildAppNotifications = (
     | 'models'
     | 'readNotificationIds'
   > & {
+    dueSoonCheques?: AccountingCheque[];
+    chequeAlertDaysBefore?: number;
     canViewStage?: (stage: AppNotification['stage']) => boolean;
     canReceiveNotification?: (key: NotificationPermissionKey) => boolean;
   }
@@ -93,6 +97,7 @@ export const buildAppNotifications = (
   const {
     printDispatches, sewingDispatches, finishingRecords,
     assemblyStageRecords, packagingMaterialRules, models, readNotificationIds,
+    dueSoonCheques = [], chequeAlertDaysBefore = 5,
     canViewStage, canReceiveNotification
   } = ctx;
   const stageAllowed = (stage: AppNotification['stage']): boolean => {
@@ -388,6 +393,86 @@ export const buildAppNotifications = (
             link_tab: 'materials'
           });
         });
+      });
+    }
+
+    // 6. تنبيهات استحقاق الشيكات (في الحافظة أو في البنك للتحصيل فقط — تختفي فوراً عند التظهير أو التحصيل أو الارتداد).
+    if (dueSoonCheques.length && stageAllowed('accounting_cheques')) {
+      const alertWindow = Math.max(1, Number(chequeAlertDaysBefore || 5));
+      dueSoonCheques.forEach((chq) => {
+        if (chq.status !== 'in_portfolio' && chq.status !== 'deposited') return;
+        if (!chq.due_date) return;
+        const dueDate = new Date(chq.due_date);
+        dueDate.setHours(0, 0, 0, 0);
+        const diffDays = Math.round((dueDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+        if (diffDays > alertWindow) return;
+
+        const notifId = `notif-cheque-${chq.id}-${chq.due_date}`;
+        const amountStr = toLatinDigits(
+          Number(chq.amount || 0).toLocaleString('en-US', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+          })
+        );
+        const numStr = toLatinDigits(chq.cheque_number || '');
+        const dueStr = toLatinDigits(chq.due_date);
+        const bankSuffix = chq.bank_name ? ` — ${chq.bank_name}` : '';
+
+        if (diffDays < 0) {
+          list.push({
+            id: notifId,
+            model_id: chq.id,
+            model_code: `#${numStr}`,
+            stage: 'accounting_cheques',
+            source_name: chq.drawer_name || chq.received_from_customer_name || 'شيك عميل',
+            expected_date: chq.due_date,
+            urgency: 'overdue',
+            days_diff: diffDays,
+            title: `🚨 شيك متأخر عن الاستحقاق (#${numStr})`,
+            message: `شيك الساحب «${chq.drawer_name}» (العميل: ${chq.received_from_customer_name}) بمبلغ ${amountStr} ج.م${bankSuffix} فات موعد استحقاقه (${dueStr}) منذ ${toLatinDigits(Math.abs(diffDays))} يوم.`,
+            is_read: readNotificationIds.includes(notifId),
+            created_at: chq.created_at || chq.due_date,
+            kind: 'cheque_due',
+            link_tab: 'accounting_cheques',
+            permission_key: 'accounting'
+          });
+        } else if (diffDays === 0) {
+          list.push({
+            id: notifId,
+            model_id: chq.id,
+            model_code: `#${numStr}`,
+            stage: 'accounting_cheques',
+            source_name: chq.drawer_name || chq.received_from_customer_name || 'شيك عميل',
+            expected_date: chq.due_date,
+            urgency: 'today',
+            days_diff: 0,
+            title: `⏰ شيك مستحق السحب اليوم (#${numStr})`,
+            message: `اليوم ميعاد استحقاق شيك الساحب «${chq.drawer_name}» (العميل: ${chq.received_from_customer_name}) بمبلغ ${amountStr} ج.م${bankSuffix}.`,
+            is_read: readNotificationIds.includes(notifId),
+            created_at: chq.created_at || chq.due_date,
+            kind: 'cheque_due',
+            link_tab: 'accounting_cheques',
+            permission_key: 'accounting'
+          });
+        } else {
+          list.push({
+            id: notifId,
+            model_id: chq.id,
+            model_code: `#${numStr}`,
+            stage: 'accounting_cheques',
+            source_name: chq.drawer_name || chq.received_from_customer_name || 'شيك عميل',
+            expected_date: chq.due_date,
+            urgency: 'tomorrow',
+            days_diff: diffDays,
+            title: `📅 شيك قريب الاستحقاق خلال ${toLatinDigits(diffDays)} يوم (#${numStr})`,
+            message: `شيك الساحب «${chq.drawer_name}» (العميل: ${chq.received_from_customer_name}) بمبلغ ${amountStr} ج.م${bankSuffix} يستحق في ${dueStr}.`,
+            is_read: readNotificationIds.includes(notifId),
+            created_at: chq.created_at || chq.due_date,
+            kind: 'cheque_due',
+            link_tab: 'accounting_cheques',
+            permission_key: 'accounting'
+          });
+        }
       });
     }
 

@@ -31,6 +31,10 @@ import {
   Activity,
   ClipboardCheck,
   Calculator,
+  CalendarRange,
+  CreditCard,
+  Banknote,
+  BadgePercent,
   Folder
 } from 'lucide-react';
 import {
@@ -196,10 +200,12 @@ export interface NavPermissionCheckers {
   canAccessFinishedGoodsWarehouse?: () => boolean;
   canAccessAccountingCustomers?: () => boolean;
   canAccessAccountingInvoices?: () => boolean;
+  canAccessAccounting?: () => boolean;
   canAccessExecutiveDashboard?: () => boolean;
   canAccessTasksHub?: () => boolean;
   canViewModelCostingProfitability?: () => boolean;
   purchaseAlertCount?: number;
+  chequeAlertCount?: number;
 }
 
 export function getAuthorizedNavSections(perms: NavPermissionCheckers): NavSectionDef[] {
@@ -218,10 +224,12 @@ export function getAuthorizedNavSections(perms: NavPermissionCheckers): NavSecti
     canAccessFinishedGoodsWarehouse,
     canAccessAccountingCustomers,
     canAccessAccountingInvoices,
+    canAccessAccounting,
     canAccessExecutiveDashboard,
     canAccessTasksHub,
     canViewModelCostingProfitability,
-    purchaseAlertCount = 0
+    purchaseAlertCount = 0,
+    chequeAlertCount = 0
   } = perms;
 
   const hrAllowed = canManageHR();
@@ -578,6 +586,71 @@ export function getAuthorizedNavSections(perms: NavPermissionCheckers): NavSecti
       isVisible: Boolean(canAccessAccountingInvoices?.())
     },
     {
+      id: 'accounting_payments',
+      label: 'الدفعات والتحصيلات',
+      subtitle: 'تسجيل دفعات وتحصيلات جماعية سريعة للمحصّل وسجل الدفعات وكشوف التحصيل',
+      defaultGroupId: 'grp-accounting',
+      defaultGroupTitle: 'الحسابات',
+      icon: Banknote,
+      iconColor: 'text-emerald-600 dark:text-emerald-400',
+      iconBg: 'bg-emerald-50',
+      borderHover: 'hover:border-emerald-400 dark:hover:border-emerald-400/70',
+      isVisible: Boolean(
+        canAccessAccounting
+          ? canAccessAccounting()
+          : canAccessAccountingCustomers?.() || canAccessAccountingInvoices?.()
+      )
+    },
+    {
+      id: 'accounting_cheques',
+      label: 'الشيكات',
+      subtitle: 'محفظة الشيكات، التظهير، تنبيهات الاستحقاق، الشيكات المرتدة وقائمة التحذير',
+      defaultGroupId: 'grp-accounting',
+      defaultGroupTitle: 'الحسابات',
+      icon: CreditCard,
+      iconColor: 'text-emerald-600 dark:text-emerald-400',
+      iconBg: 'bg-emerald-50',
+      borderHover: 'hover:border-emerald-400 dark:hover:border-emerald-400/70',
+      alertCount: chequeAlertCount,
+      isVisible: Boolean(
+        canAccessAccounting
+          ? canAccessAccounting()
+          : canAccessAccountingCustomers?.() || canAccessAccountingInvoices?.()
+      )
+    },
+    {
+      id: 'accounting_discounts',
+      label: 'الخصومات والتسويات',
+      subtitle: 'حاسبة المحاكاة What-If، إشعارات الخصم بأثر رجعي، كسر الموسم وجرد الموديلات، والعيديات الموسمية',
+      defaultGroupId: 'grp-accounting',
+      defaultGroupTitle: 'الحسابات',
+      icon: BadgePercent,
+      iconColor: 'text-emerald-600 dark:text-emerald-400',
+      iconBg: 'bg-emerald-50',
+      borderHover: 'hover:border-emerald-400 dark:hover:border-emerald-400/70',
+      isVisible: Boolean(
+        canAccessAccounting
+          ? canAccessAccounting()
+          : canAccessAccountingCustomers?.() || canAccessAccountingInvoices?.()
+      )
+    },
+    {
+      id: 'accounting_seasons',
+      label: 'المواسم وتقفيل الأرصدة',
+      subtitle: 'إدارة المواسم المالية وتقفيل المواسم وأرشفتها وترحيل أرصدة العملاء',
+      defaultGroupId: 'grp-accounting',
+      defaultGroupTitle: 'الحسابات',
+      icon: CalendarRange,
+      iconColor: 'text-emerald-600 dark:text-emerald-400',
+      iconBg: 'bg-emerald-50',
+      borderHover: 'hover:border-emerald-400 dark:hover:border-emerald-400/70',
+      isVisible: Boolean(
+        canAccessAccounting
+          ? canAccessAccounting()
+          : canAccessAccountingCustomers?.() || canAccessAccountingInvoices?.()
+      )
+    },
+    {
       id: 'model_costing',
       label: 'تقرير التكلفة والربحية',
       subtitle: 'تحليل تكلفة القماش والإكسسوار والطباعة والمكن وهامش الربح لكل موديل (صلاحية عليا)',
@@ -766,7 +839,11 @@ const SELF_HEAL_OPERATIONS_TAB_IDS = new Set<string>([
   'model_costing',
   'tasks',
   'accounting_customers',
-  'accounting_invoices'
+  'accounting_invoices',
+  'accounting_payments',
+  'accounting_cheques',
+  'accounting_discounts',
+  'accounting_seasons'
 ]);
 
 /**

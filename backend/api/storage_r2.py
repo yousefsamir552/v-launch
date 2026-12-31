@@ -72,6 +72,7 @@ PUBLIC_IMAGE_FOLDERS = (
     'purchase-requests',
     'purchase_requests',
     'chatter',
+    'cheques',
     'general',
 )
 

@@ -61,6 +61,7 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
     canAccessFinishedGoodsWarehouse,
     canAccessAccountingCustomers,
     canAccessAccountingInvoices,
+    canAccessAccounting,
     canAccessExecutiveDashboard,
     canAccessTasksHub,
     canViewModelCostingProfitability,
@@ -69,7 +70,8 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
     addFlashMessage,
     purchaseRequests,
     accessoryItems,
-    suppliers
+    suppliers,
+    chequeAlertCount
   } = useApp();
 
   const isSudo =
@@ -102,10 +104,12 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
         canAccessFinishedGoodsWarehouse,
         canAccessAccountingCustomers,
         canAccessAccountingInvoices,
+        canAccessAccounting,
         canAccessExecutiveDashboard,
         canAccessTasksHub,
         canViewModelCostingProfitability,
-        purchaseAlertCount
+        purchaseAlertCount,
+        chequeAlertCount
       }),
     [
       isSudo,
@@ -122,10 +126,12 @@ export const NavigationCardsView: React.FC<NavigationCardsViewProps> = ({ onNavi
       canAccessFinishedGoodsWarehouse,
       canAccessAccountingCustomers,
       canAccessAccountingInvoices,
+      canAccessAccounting,
       canAccessExecutiveDashboard,
       canAccessTasksHub,
       canViewModelCostingProfitability,
-      purchaseAlertCount
+      purchaseAlertCount,
+      chequeAlertCount
     ]
   );
 

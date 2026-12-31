@@ -53,6 +53,7 @@ import {
   ModelTimelineEvent,
   SewingDispatch,
   SewingDispatchStatus,
+  AccountingCheque,
   AppNotification,
   InternalMessage,
   PackagingRequirement,
@@ -271,6 +272,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [materialAnomalyOpenCount, setMaterialAnomalyOpenCount] = useState<number>(0);
   const [materialAnomalyCriticalCount, setMaterialAnomalyCriticalCount] = useState<number>(0);
   const [serverTaskNotifications, setServerTaskNotifications] = useState<AppNotification[]>([]);
+  const [dueSoonCheques, setDueSoonCheques] = useState<AccountingCheque[]>([]);
+  const [chequeAlertDaysBefore, setChequeAlertDaysBefore] = useState<number>(5);
 
   /**
    * Automatically compute `reserved_quantity` for each FabricColor and AccessoryItem
@@ -1663,6 +1666,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     []
   );
 
+  const refreshChequeAlerts = useCallback(async () => {
+    if (!currentUser || !canAccessAccounting()) {
+      setDueSoonCheques([]);
+      return;
+    }
+    try {
+      const res = await api.getChequeAlertSettings();
+      if (res && typeof res.cheque_alert_days_before === 'number') {
+        setChequeAlertDaysBefore(res.cheque_alert_days_before);
+      }
+      setDueSoonCheques(Array.isArray(res?.cheques) ? res.cheques : []);
+    } catch {
+      // Silent fallback if user lacks accounting permission or transient network hiccup
+    }
+  }, [currentUser, canAccessAccounting]);
+
   const refreshTasksSummary = useCallback(async () => {
     if (!currentUser) {
       setTasksOpenCount(0);
@@ -1672,9 +1691,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setMaterialAnomalyOpenCount(0);
       setMaterialAnomalyCriticalCount(0);
       setServerTaskNotifications([]);
+      setDueSoonCheques([]);
       return;
     }
     lastNotifPollAtRef.current = Date.now();
+    if (canAccessAccounting()) {
+      refreshChequeAlerts();
+    } else {
+      setDueSoonCheques([]);
+    }
     if (canViewAnomalies) {
       refreshMaterialAnomalySummary();
     } else {
@@ -1738,7 +1763,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch {
       // ignore
     }
-  }, [currentUser, canAccessTasks, canViewAnomalies, refreshMaterialAnomalySummary]);
+  }, [currentUser, canAccessTasks, canViewAnomalies, refreshMaterialAnomalySummary, canAccessAccounting, refreshChequeAlerts]);
 
   // Notifications & Tasks Summary polling: 45s active, paused when document.hidden, throttled 15s on return.
   useEffect(() => {
@@ -1985,7 +2010,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return hasAssemblyPackagingAccess();
       }
       if (key === 'hr' || stg === 'hr') return canManageHR();
-      if (key === 'accounting' || stg === 'accounting') return canAccessAccounting();
+      if (key === 'accounting' || stg === 'accounting' || stg === 'accounting_cheques') {
+        return canAccessAccounting();
+      }
       if (key === 'finished_goods_warehouse' || stg === 'finished_goods') {
         return canAccessFinishedGoodsWarehouse();
       }
@@ -2023,6 +2050,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       packagingMaterialRules,
       models,
       readNotificationIds,
+      dueSoonCheques,
+      chequeAlertDaysBefore,
       canViewStage: (stage) => canViewNotificationStage(stage),
       canReceiveNotification
     });
@@ -2046,6 +2075,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     packagingMaterialRules,
     models,
     readNotificationIds,
+    dueSoonCheques,
+    chequeAlertDaysBefore,
     serverTaskNotifications,
     canViewNotificationStage,
     canReceiveNotification
@@ -2169,6 +2200,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deletePackagingMaterialRule,
         appNotifications: visibleAppNotifications,
         unreadNotificationsCount,
+        dueSoonCheques,
+        chequeAlertCount: dueSoonCheques.length,
+        chequeAlertDaysBefore,
+        refreshChequeAlerts,
         markNotificationRead,
         dismissNotification,
         dismissAllNotifications,

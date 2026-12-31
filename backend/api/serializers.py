@@ -18,7 +18,9 @@ from .models import (
     AssemblyStageRecord, AssemblyDailyProductionEntry,
     DozenProductionRun, DozenProductionLog, FinishedGoodsStock,
     Customer, Invoice, InvoiceItem,
-    CustomerPayment, SalesReturnInvoice, SalesReturnItem,
+    CustomerPayment, PaymentCollectionBatch, SalesReturnInvoice, SalesReturnItem,
+    AccountingSeason, CustomerSeasonOpeningBalance,
+    CustomerCheque, BadChequeDrawer, CustomerAdjustment,
     WorkshopEvaluation, WORKSHOP_EVALUATION_STAGE_LABELS,
     WORKSHOP_EVALUATION_CRITERIA, get_workshop_criteria_defs,
     PackagingMaterialRule, PackagingMaterialSizeRule, PackagingMaterialTransaction,
@@ -245,6 +247,7 @@ class GlobalSettingsSerializer(serializers.ModelSerializer):
             'accessory_groups': self._system_setting_list('accessory_groups', 'groups'),
             'department_targets': instance.department_targets if isinstance(instance.department_targets, dict) else {},
             'fabric_alert_threshold': float(instance.fabric_alert_threshold if instance.fabric_alert_threshold is not None else 25),
+            'cheque_alert_days_before': int(instance.cheque_alert_days_before if instance.cheque_alert_days_before is not None else 5),
             'updated_by': instance.updated_by or '',
             'updated_at': instance.updated_at.isoformat() if instance.updated_at else '',
         }
@@ -2741,6 +2744,63 @@ def _q2(val) -> Decimal:
     )
 
 
+class AccountingSeasonSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AccountingSeason
+        fields = '__all__'
+
+    def to_representation(self, instance):
+        created_by = getattr(instance, 'created_by', None)
+        closed_by = getattr(instance, 'closed_by', None)
+        stats_map = self.context.get('season_stats_map') or {}
+        stats = stats_map.get(instance.pk)
+        if stats is None:
+            stats = self.context.get('single_season_stats') or {}
+
+        return {
+            'id': get_ext_id(instance),
+            'db_id': instance.pk,
+            'name': instance.name,
+            'start_date': to_date_str(instance.start_date),
+            'end_date': to_date_str(instance.end_date) if instance.end_date else '',
+            'status': instance.status or AccountingSeason.STATUS_OPEN,
+            'status_label': instance.get_status_display(),
+            'is_current': bool(instance.is_current),
+            'closed_at': instance.closed_at.isoformat() if instance.closed_at else None,
+            'closed_at_display': (
+                timezone.localtime(instance.closed_at).strftime('%Y-%m-%d %H:%M')
+                if instance.closed_at
+                else ''
+            ),
+            'closed_by_id': get_ext_id(closed_by) if closed_by else '',
+            'closed_by_name': (
+                (closed_by.real_name or closed_by.username) if closed_by else ''
+            ),
+            'notes': instance.notes or '',
+            'created_by_id': get_ext_id(created_by) if created_by else '',
+            'created_by_name': (
+                (created_by.real_name or created_by.username) if created_by else 'النظام'
+            ),
+            'created_at': instance.created_at.isoformat() if instance.created_at else '',
+            'created_at_display': (
+                timezone.localtime(instance.created_at).strftime('%Y-%m-%d %H:%M')
+                if instance.created_at
+                else ''
+            ),
+            'active_customers_count': int(stats.get('active_customers_count', 0)),
+            'invoices_count': int(stats.get('invoices_count', 0)),
+            'returns_count': int(stats.get('returns_count', 0)),
+            'payments_count': int(stats.get('payments_count', 0)),
+            'adjustments_count': int(stats.get('adjustments_count', 0)),
+            'total_opening_balance': float(_q2(stats.get('total_opening_balance', Decimal('0.00')))),
+            'total_invoices': float(_q2(stats.get('total_invoices', Decimal('0.00')))),
+            'total_returns': float(_q2(stats.get('total_returns', Decimal('0.00')))),
+            'total_payments': float(_q2(stats.get('total_payments', Decimal('0.00')))),
+            'total_adjustments': float(_q2(stats.get('total_adjustments', Decimal('0.00')))),
+            'net_balances': float(_q2(stats.get('net_balances', Decimal('0.00')))),
+        }
+
+
 class CustomerSerializer(serializers.ModelSerializer):
     class Meta:
         model = Customer
@@ -2750,39 +2810,70 @@ class CustomerSerializer(serializers.ModelSerializer):
         from django.db.models import Sum
 
         created_by = getattr(instance, 'created_by', None)
+        season = self.context.get('season')
+
+        if hasattr(instance, 'opening_balance_ann') and instance.opening_balance_ann is not None:
+            opening_balance = _q2(instance.opening_balance_ann)
+        elif season is not None:
+            ob = CustomerSeasonOpeningBalance.objects.filter(
+                season=season, customer=instance
+            ).values_list('opening_balance', flat=True).first()
+            opening_balance = _q2(ob or Decimal('0.00'))
+        else:
+            opening_balance = Decimal('0.00')
 
         if hasattr(instance, 'invoices_count_ann') and instance.invoices_count_ann is not None:
             invoices_count = int(instance.invoices_count_ann or 0)
         else:
-            invoices_count = instance.invoices.filter(status=Invoice.STATUS_ACTIVE).count()
+            inv_qs = instance.invoices.filter(status=Invoice.STATUS_ACTIVE)
+            if season is not None:
+                inv_qs = inv_qs.filter(season=season)
+            invoices_count = inv_qs.count()
 
         if hasattr(instance, 'total_sales_ann') and instance.total_sales_ann is not None:
             total_sales = _q2(instance.total_sales_ann)
         elif hasattr(instance, 'total_invoiced_amount_ann') and instance.total_invoiced_amount_ann is not None:
             total_sales = _q2(instance.total_invoiced_amount_ann)
         else:
-            agg = instance.invoices.filter(status=Invoice.STATUS_ACTIVE).aggregate(
-                total=Sum('total_amount')
-            )
+            inv_qs = instance.invoices.filter(status=Invoice.STATUS_ACTIVE)
+            if season is not None:
+                inv_qs = inv_qs.filter(season=season)
+            agg = inv_qs.aggregate(total=Sum('total_amount'))
             total_sales = _q2(agg.get('total') or Decimal('0.00'))
 
         if hasattr(instance, 'total_returns_ann') and instance.total_returns_ann is not None:
             total_returns = _q2(instance.total_returns_ann)
         else:
-            agg_ret = instance.sales_returns.filter(
-                status=SalesReturnInvoice.STATUS_ACTIVE
-            ).aggregate(total=Sum('total_amount'))
+            ret_qs = instance.sales_returns.filter(status=SalesReturnInvoice.STATUS_ACTIVE)
+            if season is not None:
+                ret_qs = ret_qs.filter(season=season)
+            agg_ret = ret_qs.aggregate(total=Sum('total_amount'))
             total_returns = _q2(agg_ret.get('total') or Decimal('0.00'))
 
         if hasattr(instance, 'total_payments_ann') and instance.total_payments_ann is not None:
             total_payments = _q2(instance.total_payments_ann)
         else:
-            agg_pay = instance.payments.filter(
-                status=CustomerPayment.STATUS_ACTIVE
-            ).aggregate(total=Sum('amount'))
+            pay_qs = instance.payments.filter(status=CustomerPayment.STATUS_ACTIVE)
+            if season is not None:
+                pay_qs = pay_qs.filter(season=season)
+            agg_pay = pay_qs.aggregate(total=Sum('amount'))
             total_payments = _q2(agg_pay.get('total') or Decimal('0.00'))
 
-        current_balance = _q2(total_sales - total_returns - total_payments)
+        if hasattr(instance, 'total_adjustments_ann') and instance.total_adjustments_ann is not None:
+            total_adjustments = _q2(instance.total_adjustments_ann)
+        else:
+            adj_qs = instance.adjustments.filter(status=CustomerAdjustment.STATUS_ACTIVE)
+            if season is not None:
+                adj_qs = adj_qs.filter(season=season)
+            agg_adj = adj_qs.aggregate(total=Sum('amount'))
+            total_adjustments = _q2(agg_adj.get('total') or Decimal('0.00'))
+
+        if hasattr(instance, 'current_balance_ann') and instance.current_balance_ann is not None:
+            current_balance = _q2(instance.current_balance_ann)
+        else:
+            current_balance = _q2(
+                opening_balance + total_sales - total_returns - total_payments - total_adjustments
+            )
 
         return {
             'id': get_ext_id(instance),
@@ -2792,11 +2883,15 @@ class CustomerSerializer(serializers.ModelSerializer):
             'phone': instance.phone or '',
             'address': instance.address or '',
             'is_active': bool(instance.is_active),
+            'season_id': get_ext_id(season) if season else None,
+            'season_name': season.name if season else '',
+            'opening_balance': float(opening_balance),
             'invoices_count': invoices_count,
             'total_invoiced_amount': float(total_sales),
             'total_sales': float(total_sales),
             'total_returns': float(total_returns),
             'total_payments': float(total_payments),
+            'total_adjustments': float(total_adjustments),
             'current_balance': float(current_balance),
             'created_by_id': get_ext_id(created_by) if created_by else '',
             'created_by_name': (created_by.real_name or created_by.username) if created_by else 'النظام',
@@ -2831,6 +2926,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         customer = getattr(instance, 'customer', None)
+        season = getattr(instance, 'season', None)
         factory = getattr(instance, 'factory', None)
         created_by = getattr(instance, 'created_by', None)
         cancelled_by = getattr(instance, 'cancelled_by', None)
@@ -2840,6 +2936,9 @@ class InvoiceSerializer(serializers.ModelSerializer):
             'id': get_ext_id(instance),
             'db_id': instance.pk,
             'invoice_number': int(instance.invoice_number),
+            'season_id': get_ext_id(season) if season else None,
+            'season_name': season.name if season else '',
+            'season_status': season.status if season else '',
             'customer_id': get_ext_id(customer) if customer else '',
             'customer_name': customer.name if customer else '',
             'customer_phone': (customer.phone or '') if customer else '',
@@ -2891,13 +2990,25 @@ class CustomerPaymentSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         customer = getattr(instance, 'customer', None)
+        season = getattr(instance, 'season', None)
+        collection_batch = getattr(instance, 'collection_batch', None)
         created_by = getattr(instance, 'created_by', None)
         cancelled_by = getattr(instance, 'cancelled_by', None)
+        try:
+            cheque = instance.cheque
+        except CustomerCheque.DoesNotExist:
+            cheque = None
 
         return {
             'id': get_ext_id(instance),
             'db_id': instance.pk,
             'payment_number': int(instance.payment_number),
+            'season_id': get_ext_id(season) if season else None,
+            'season_name': season.name if season else '',
+            'season_status': season.status if season else '',
+            'collection_batch_id': get_ext_id(collection_batch) if collection_batch else None,
+            'collection_batch_number': int(collection_batch.batch_number) if collection_batch else None,
+            'collection_batch_collector_name': (collection_batch.collector_name or '') if collection_batch else '',
             'customer_id': get_ext_id(customer) if customer else '',
             'customer_name': customer.name if customer else '',
             'payment_date': to_date_str(instance.payment_date),
@@ -2906,6 +3017,12 @@ class CustomerPaymentSerializer(serializers.ModelSerializer):
             'payment_method_label': instance.get_payment_method_display(),
             'reference_number': instance.reference_number or '',
             'cheque_due_date': to_date_str(instance.cheque_due_date) if instance.cheque_due_date else '',
+            'cheque_id': get_ext_id(cheque) if cheque else None,
+            'cheque_number': cheque.cheque_number if cheque else '',
+            'cheque_drawer_name': cheque.drawer_name if cheque else '',
+            'cheque_bank_name': cheque.bank_name if cheque else '',
+            'cheque_status': cheque.status if cheque else '',
+            'cheque_status_label': cheque.get_status_display() if cheque else '',
             'notes': instance.notes or '',
             'status': instance.status or CustomerPayment.STATUS_ACTIVE,
             'status_label': instance.get_status_display(),
@@ -2928,6 +3045,196 @@ class CustomerPaymentSerializer(serializers.ModelSerializer):
                 if instance.created_at
                 else ''
             ),
+        }
+
+
+class CustomerAdjustmentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CustomerAdjustment
+        fields = '__all__'
+
+    def to_representation(self, instance):
+        customer = getattr(instance, 'customer', None)
+        season = getattr(instance, 'season', None)
+        created_by = getattr(instance, 'created_by', None)
+        cancelled_by = getattr(instance, 'cancelled_by', None)
+
+        prefetched = getattr(instance, '_prefetched_objects_cache', None) or {}
+        if 'related_invoices' in prefetched:
+            rel_invoices = list(prefetched['related_invoices'])
+        else:
+            rel_invoices = list(
+                instance.related_invoices.all().order_by('invoice_number', 'id')
+            )
+
+        related_invoices_data = [
+            {
+                'id': get_ext_id(inv),
+                'db_id': inv.pk,
+                'invoice_number': int(inv.invoice_number),
+                'invoice_date': to_date_str(inv.invoice_date),
+                'subtotal': float(_q2(inv.subtotal or Decimal('0.00'))),
+                'discount_percentage': float(_q2(inv.discount_percentage or Decimal('0.00'))),
+                'discount_amount': float(_q2(inv.discount_amount or Decimal('0.00'))),
+                'total_amount': float(_q2(inv.total_amount or Decimal('0.00'))),
+                'status': inv.status or Invoice.STATUS_ACTIVE,
+            }
+            for inv in rel_invoices
+        ]
+
+        items_breakdown = instance.items_breakdown if isinstance(instance.items_breakdown, list) else []
+
+        return {
+            'id': get_ext_id(instance),
+            'db_id': instance.pk,
+            'adjustment_number': int(instance.adjustment_number),
+            'season_id': get_ext_id(season) if season else None,
+            'season_db_id': season.pk if season else None,
+            'season_name': season.name if season else '',
+            'season_status': season.status if season else '',
+            'customer_id': get_ext_id(customer) if customer else '',
+            'customer_db_id': customer.pk if customer else None,
+            'customer_name': customer.name if customer else '',
+            'customer_phone': (customer.phone or '') if customer else '',
+            'adjustment_type': instance.adjustment_type or CustomerAdjustment.TYPE_OTHER_CREDIT,
+            'adjustment_type_label': instance.get_adjustment_type_display(),
+            'adjustment_date': to_date_str(instance.adjustment_date),
+            'amount': float(_q2(instance.amount or Decimal('0.00'))),
+            'old_discount_percentage': (
+                float(_q2(instance.old_discount_percentage))
+                if instance.old_discount_percentage is not None
+                else None
+            ),
+            'new_discount_percentage': (
+                float(_q2(instance.new_discount_percentage))
+                if instance.new_discount_percentage is not None
+                else None
+            ),
+            'base_amount': float(_q2(instance.base_amount or Decimal('0.00'))),
+            'related_invoices': related_invoices_data,
+            'related_invoice_ids': [row['id'] for row in related_invoices_data],
+            'related_invoice_numbers': [row['invoice_number'] for row in related_invoices_data],
+            'items_breakdown': items_breakdown,
+            'status': instance.status or CustomerAdjustment.STATUS_ACTIVE,
+            'status_label': instance.get_status_display(),
+            'cancelled_at': instance.cancelled_at.isoformat() if instance.cancelled_at else None,
+            'cancelled_at_display': (
+                timezone.localtime(instance.cancelled_at).strftime('%Y-%m-%d %H:%M')
+                if instance.cancelled_at
+                else ''
+            ),
+            'cancelled_by_id': get_ext_id(cancelled_by) if cancelled_by else '',
+            'cancelled_by_name': (
+                (cancelled_by.real_name or cancelled_by.username) if cancelled_by else ''
+            ),
+            'cancel_reason': instance.cancel_reason or '',
+            'notes': instance.notes or '',
+            'created_by_id': get_ext_id(created_by) if created_by else '',
+            'created_by_name': (created_by.real_name or created_by.username) if created_by else 'النظام',
+            'created_at': instance.created_at.isoformat() if instance.created_at else '',
+            'created_at_display': (
+                timezone.localtime(instance.created_at).strftime('%Y-%m-%d %H:%M')
+                if instance.created_at
+                else ''
+            ),
+        }
+
+
+class PaymentCollectionBatchSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PaymentCollectionBatch
+        fields = '__all__'
+
+    def to_representation(self, instance):
+        season = getattr(instance, 'season', None)
+        created_by = getattr(instance, 'created_by', None)
+
+        prefetched = getattr(instance, '_prefetched_objects_cache', None) or {}
+        if 'payments' in prefetched:
+            payments_list = list(prefetched['payments'])
+        else:
+            payments_list = list(
+                instance.payments.select_related(
+                    'customer', 'season', 'cheque', 'created_by', 'cancelled_by'
+                ).order_by('payment_number', 'id')
+            )
+
+        method_totals = {
+            CustomerPayment.METHOD_CASH: Decimal('0.00'),
+            CustomerPayment.METHOD_BANK_TRANSFER: Decimal('0.00'),
+            CustomerPayment.METHOD_CHEQUE: Decimal('0.00'),
+            CustomerPayment.METHOD_OTHER: Decimal('0.00'),
+        }
+        method_counts = {
+            CustomerPayment.METHOD_CASH: 0,
+            CustomerPayment.METHOD_BANK_TRANSFER: 0,
+            CustomerPayment.METHOD_CHEQUE: 0,
+            CustomerPayment.METHOD_OTHER: 0,
+        }
+        active_total = Decimal('0.00')
+        active_count = 0
+        cancelled_count = 0
+
+        for pay in payments_list:
+            if pay.status == CustomerPayment.STATUS_ACTIVE:
+                amt = _q2(pay.amount or Decimal('0.00'))
+                method_key = pay.payment_method or CustomerPayment.METHOD_CASH
+                if method_key not in method_totals:
+                    method_key = CustomerPayment.METHOD_OTHER
+                method_totals[method_key] += amt
+                method_counts[method_key] += 1
+                active_total += amt
+                active_count += 1
+            else:
+                cancelled_count += 1
+
+        cash_total = float(_q2(method_totals[CustomerPayment.METHOD_CASH]))
+        bank_total = float(_q2(method_totals[CustomerPayment.METHOD_BANK_TRANSFER]))
+        cheque_total = float(_q2(method_totals[CustomerPayment.METHOD_CHEQUE]))
+        other_total = float(_q2(method_totals[CustomerPayment.METHOD_OTHER]))
+
+        return {
+            'id': get_ext_id(instance),
+            'db_id': instance.pk,
+            'batch_number': int(instance.batch_number),
+            'season_id': get_ext_id(season) if season else None,
+            'season_name': season.name if season else '',
+            'season_status': season.status if season else '',
+            'collection_date': to_date_str(instance.collection_date),
+            'collector_name': instance.collector_name or '',
+            'notes': instance.notes or '',
+            'total_amount': float(_q2(instance.total_amount or Decimal('0.00'))),
+            'total_count': int(instance.total_count or 0),
+            'active_total_amount': float(_q2(active_total)),
+            'active_count': active_count,
+            'cancelled_count': cancelled_count,
+            'cash_total': cash_total,
+            'bank_transfer_total': bank_total,
+            'cheque_total': cheque_total,
+            'other_total': other_total,
+            'method_totals': {
+                'cash': cash_total,
+                'bank_transfer': bank_total,
+                'cheque': cheque_total,
+                'other': other_total,
+            },
+            'method_counts': {
+                'cash': method_counts[CustomerPayment.METHOD_CASH],
+                'bank_transfer': method_counts[CustomerPayment.METHOD_BANK_TRANSFER],
+                'cheque': method_counts[CustomerPayment.METHOD_CHEQUE],
+                'other': method_counts[CustomerPayment.METHOD_OTHER],
+            },
+            'created_by_id': get_ext_id(created_by) if created_by else '',
+            'created_by_name': (created_by.real_name or created_by.username) if created_by else 'النظام',
+            'created_at': instance.created_at.isoformat() if instance.created_at else '',
+            'created_at_display': (
+                timezone.localtime(instance.created_at).strftime('%Y-%m-%d %H:%M')
+                if instance.created_at
+                else ''
+            ),
+            'payments': CustomerPaymentSerializer(
+                payments_list, many=True, context=self.context
+            ).data,
         }
 
 
@@ -2957,6 +3264,7 @@ class SalesReturnInvoiceSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         customer = getattr(instance, 'customer', None)
+        season = getattr(instance, 'season', None)
         factory = getattr(instance, 'factory', None)
         created_by = getattr(instance, 'created_by', None)
         cancelled_by = getattr(instance, 'cancelled_by', None)
@@ -2966,6 +3274,9 @@ class SalesReturnInvoiceSerializer(serializers.ModelSerializer):
             'id': get_ext_id(instance),
             'db_id': instance.pk,
             'return_number': int(instance.return_number),
+            'season_id': get_ext_id(season) if season else None,
+            'season_name': season.name if season else '',
+            'season_status': season.status if season else '',
             'customer_id': get_ext_id(customer) if customer else '',
             'customer_name': customer.name if customer else '',
             'customer_phone': (customer.phone or '') if customer else '',
@@ -3008,4 +3319,208 @@ class SalesReturnInvoiceSerializer(serializers.ModelSerializer):
                 else ''
             ),
             'items': SalesReturnItemSerializer(items_qs, many=True, context=self.context).data,
+        }
+
+
+class CustomerChequeSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CustomerCheque
+        fields = '__all__'
+
+    def to_representation(self, instance):
+        from datetime import date as _date
+
+        customer = getattr(instance, 'received_from_customer', None)
+        season = getattr(instance, 'season', None)
+        linked_payment = getattr(instance, 'linked_payment', None)
+        created_by = getattr(instance, 'created_by', None)
+
+        alert_days = self.context.get('cheque_alert_days_before')
+        if alert_days is None:
+            alert_days = int(getattr(GlobalSettings.get_solo(), 'cheque_alert_days_before', 5) or 5)
+
+        today = _date.today()
+        due_date = instance.due_date
+        days_until_due = (due_date - today).days if due_date else None
+        is_alertable_status = instance.status in (
+            CustomerCheque.STATUS_IN_PORTFOLIO,
+            CustomerCheque.STATUS_DEPOSITED,
+        )
+        is_overdue = bool(is_alertable_status and days_until_due is not None and days_until_due < 0)
+        is_due_soon = bool(
+            is_alertable_status and days_until_due is not None and days_until_due <= int(alert_days)
+        )
+
+        amount_dec = _q2(instance.amount or Decimal('0.00'))
+        manual_collected_dec = _q2(instance.manual_collected_amount or Decimal('0.00'))
+        manual_remaining_dec = _q2(max(Decimal('0.00'), amount_dec - manual_collected_dec))
+
+        clean_img = clean_public_image_url(instance.image_url or '')
+        thumb_img = thumb_url_for_image_url(clean_img) if clean_img else ''
+
+        return {
+            'id': get_ext_id(instance),
+            'db_id': instance.pk,
+            'season_id': get_ext_id(season) if season else None,
+            'season_name': season.name if season else '',
+            'season_status': season.status if season else '',
+            'drawer_name': instance.drawer_name or '',
+            'drawer_name_normalized': instance.drawer_name_normalized or '',
+            'cheque_number': instance.cheque_number or '',
+            'bank_name': instance.bank_name or '',
+            'amount': float(amount_dec),
+            'received_date': to_date_str(instance.received_date),
+            'due_date': to_date_str(instance.due_date),
+            'days_until_due': days_until_due,
+            'is_overdue': is_overdue,
+            'is_due_soon': is_due_soon,
+            'image_url': clean_img,
+            'image_thumb_url': thumb_img,
+            'received_from_customer_id': get_ext_id(customer) if customer else '',
+            'received_from_customer_name': customer.name if customer else '',
+            'linked_payment_id': get_ext_id(linked_payment) if linked_payment else None,
+            'linked_payment_number': int(linked_payment.payment_number) if linked_payment else None,
+            'linked_payment_status': linked_payment.status if linked_payment else '',
+            'status': instance.status or CustomerCheque.STATUS_IN_PORTFOLIO,
+            'status_label': instance.get_status_display(),
+            'endorsed_to_name': instance.endorsed_to_name or '',
+            'endorsed_date': to_date_str(instance.endorsed_date) if instance.endorsed_date else '',
+            'endorsed_notes': instance.endorsed_notes or '',
+            'bounced_date': to_date_str(instance.bounced_date) if instance.bounced_date else '',
+            'bounce_reason': instance.bounce_reason or '',
+            'manual_collection_status': instance.manual_collection_status or CustomerCheque.MANUAL_STATUS_PENDING,
+            'manual_collection_status_label': instance.get_manual_collection_status_display(),
+            'manual_collected_amount': float(manual_collected_dec),
+            'manual_remaining_amount': float(manual_remaining_dec),
+            'manual_collected_date': (
+                to_date_str(instance.manual_collected_date) if instance.manual_collected_date else ''
+            ),
+            'manual_collection_notes': instance.manual_collection_notes or '',
+            'notes': instance.notes or '',
+            'created_by_id': get_ext_id(created_by) if created_by else '',
+            'created_by_name': (created_by.real_name or created_by.username) if created_by else 'النظام',
+            'created_at': instance.created_at.isoformat() if instance.created_at else '',
+            'created_at_display': (
+                timezone.localtime(instance.created_at).strftime('%Y-%m-%d %H:%M')
+                if instance.created_at
+                else ''
+            ),
+            'updated_at': instance.updated_at.isoformat() if instance.updated_at else '',
+        }
+
+
+class BadChequeDrawerSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = BadChequeDrawer
+        fields = '__all__'
+
+    def to_representation(self, instance):
+        created_by = getattr(instance, 'created_by', None)
+        return {
+            'id': get_ext_id(instance),
+            'db_id': instance.pk,
+            'drawer_name': instance.drawer_name or '',
+            'drawer_name_normalized': instance.drawer_name_normalized or '',
+            'risk_note': instance.risk_note or '',
+            'is_active': bool(instance.is_active),
+            'created_by_id': get_ext_id(created_by) if created_by else '',
+            'created_by_name': (created_by.real_name or created_by.username) if created_by else 'النظام',
+            'created_at': instance.created_at.isoformat() if instance.created_at else '',
+            'created_at_display': (
+                timezone.localtime(instance.created_at).strftime('%Y-%m-%d %H:%M')
+                if instance.created_at
+                else ''
+            ),
+        }
+
+
+class CustomerAdjustmentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CustomerAdjustment
+        fields = '__all__'
+
+    def to_representation(self, instance):
+        customer = getattr(instance, 'customer', None)
+        season = getattr(instance, 'season', None)
+        created_by = getattr(instance, 'created_by', None)
+        cancelled_by = getattr(instance, 'cancelled_by', None)
+
+        prefetched = getattr(instance, '_prefetched_objects_cache', None) or {}
+        if 'related_invoices' in prefetched:
+            rel_invoices = list(prefetched['related_invoices'])
+        else:
+            rel_invoices = list(
+                instance.related_invoices.all().order_by('invoice_number', 'id')
+            )
+
+        related_invoices_data = [
+            {
+                'id': get_ext_id(inv),
+                'db_id': inv.pk,
+                'invoice_number': int(inv.invoice_number),
+                'invoice_date': to_date_str(inv.invoice_date),
+                'subtotal': float(_q2(inv.subtotal or Decimal('0.00'))),
+                'discount_percentage': float(_q2(inv.discount_percentage or Decimal('0.00'))),
+                'discount_amount': float(_q2(inv.discount_amount or Decimal('0.00'))),
+                'total_amount': float(_q2(inv.total_amount or Decimal('0.00'))),
+                'status': inv.status or Invoice.STATUS_ACTIVE,
+            }
+            for inv in rel_invoices
+        ]
+
+        items_breakdown = instance.items_breakdown if isinstance(instance.items_breakdown, list) else []
+
+        return {
+            'id': get_ext_id(instance),
+            'db_id': instance.pk,
+            'adjustment_number': int(instance.adjustment_number),
+            'season_id': get_ext_id(season) if season else None,
+            'season_db_id': season.pk if season else None,
+            'season_name': season.name if season else '',
+            'season_status': season.status if season else '',
+            'customer_id': get_ext_id(customer) if customer else '',
+            'customer_db_id': customer.pk if customer else None,
+            'customer_name': customer.name if customer else '',
+            'customer_phone': (customer.phone or '') if customer else '',
+            'adjustment_type': instance.adjustment_type or CustomerAdjustment.TYPE_OTHER_CREDIT,
+            'adjustment_type_label': instance.get_adjustment_type_display(),
+            'adjustment_date': to_date_str(instance.adjustment_date),
+            'amount': float(_q2(instance.amount or Decimal('0.00'))),
+            'old_discount_percentage': (
+                float(_q2(instance.old_discount_percentage))
+                if instance.old_discount_percentage is not None
+                else None
+            ),
+            'new_discount_percentage': (
+                float(_q2(instance.new_discount_percentage))
+                if instance.new_discount_percentage is not None
+                else None
+            ),
+            'base_amount': float(_q2(instance.base_amount or Decimal('0.00'))),
+            'related_invoices': related_invoices_data,
+            'related_invoice_ids': [row['id'] for row in related_invoices_data],
+            'related_invoice_numbers': [row['invoice_number'] for row in related_invoices_data],
+            'items_breakdown': items_breakdown,
+            'status': instance.status or CustomerAdjustment.STATUS_ACTIVE,
+            'status_label': instance.get_status_display(),
+            'cancelled_at': instance.cancelled_at.isoformat() if instance.cancelled_at else None,
+            'cancelled_at_display': (
+                timezone.localtime(instance.cancelled_at).strftime('%Y-%m-%d %H:%M')
+                if instance.cancelled_at
+                else ''
+            ),
+            'cancelled_by_id': get_ext_id(cancelled_by) if cancelled_by else '',
+            'cancelled_by_name': (
+                (cancelled_by.real_name or cancelled_by.username) if cancelled_by else ''
+            ),
+            'cancel_reason': instance.cancel_reason or '',
+            'notes': instance.notes or '',
+            'created_by_id': get_ext_id(created_by) if created_by else '',
+            'created_by_name': (created_by.real_name or created_by.username) if created_by else 'النظام',
+            'created_at': instance.created_at.isoformat() if instance.created_at else '',
+            'created_at_display': (
+                timezone.localtime(instance.created_at).strftime('%Y-%m-%d %H:%M')
+                if instance.created_at
+                else ''
+            ),
         }

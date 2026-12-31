@@ -572,6 +572,10 @@ class GlobalSettings(models.Model):
         default=Decimal('25.00'),
         verbose_name="حد التنبيه الأدنى لمخزن القماش"
     )
+    cheque_alert_days_before = models.PositiveSmallIntegerField(
+        default=5,
+        verbose_name="أيام التنبيه قبل استحقاق الشيك"
+    )
     updated_by = models.CharField(
         max_length=150,
         blank=True,

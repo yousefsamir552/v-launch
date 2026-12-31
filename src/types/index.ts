@@ -346,6 +346,7 @@ export interface GlobalSiteSettings {
   default_sewing_instructions: string;
   internal_message_templates: string[];
   favorite_accessory_ids?: string[];
+  cheque_alert_days_before?: number;
   /** مجموعات الإكسسوارات الجاهزة للإضافة السريعة في شاشة التصميم. */
   accessory_groups?: AccessoryGroup[];
   /** تارجتات أقسام الإنتاج (يومي / شهري): { cutting: { daily, monthly }, ... } */
@@ -2206,7 +2207,8 @@ export type NotificationStage =
   | 'materials'
   | 'tasks'
   | 'material_anomaly'
-  | 'accessories_readiness';
+  | 'accessories_readiness'
+  | 'accounting_cheques';
 
 export interface AppNotification {
   id: string;
@@ -2221,8 +2223,8 @@ export interface AppNotification {
   message: string;
   is_read?: boolean;
   created_at: string;
-  /** يميز تنبيهات خامات التشغيل وتنبيهات قائمة المهام ورقابة الخامات عن تنبيهات مواعيد الاستلام. */
-  kind?: 'delivery' | 'material' | 'task' | 'material_anomaly' | 'accessories_readiness' | 'daily_production_log';
+  /** يميز تنبيهات خامات التشغيل وتنبيهات قائمة المهام ورقابة الخامات والشيكات عن تنبيهات مواعيد الاستلام. */
+  kind?: 'delivery' | 'material' | 'task' | 'material_anomaly' | 'accessories_readiness' | 'daily_production_log' | 'cheque_due';
   /** رابط داخلي للانتقال إلى شاشة خامات التشغيل أو رقابة الخامات عند الضغط على التنبيه. */
   link_tab?: string;
   /** مفتاح الصلاحية المطلوبة لرؤية هذا التنبيه (بدونها لا يظهر للمستخدم). */
@@ -3695,8 +3697,97 @@ export interface FinishedGoodsStockItem {
 }
 
 // ---------------------------------------------------------------------------
-// Phase 2: Accounting Section (Customers & Invoices)
+// Phase 2: Accounting Section (Seasons, Customers & Invoices)
 // ---------------------------------------------------------------------------
+
+export type AccountingSeasonStatus = 'open' | 'closed';
+
+export interface AccountingSeason {
+  id: string;
+  db_id?: number;
+  name: string;
+  start_date: string;
+  end_date: string;
+  status: AccountingSeasonStatus;
+  status_label: string;
+  is_current: boolean;
+  closed_at?: string | null;
+  closed_at_display?: string;
+  closed_by_id?: string;
+  closed_by_name?: string;
+  notes: string;
+  created_by_id?: string;
+  created_by_name?: string;
+  created_at?: string;
+  created_at_display?: string;
+  active_customers_count: number;
+  invoices_count: number;
+  returns_count: number;
+  payments_count: number;
+  adjustments_count?: number;
+  total_opening_balance: number;
+  total_invoices: number;
+  total_returns: number;
+  total_payments: number;
+  total_adjustments?: number;
+  net_balances: number;
+}
+
+export interface SeasonClosingPreviewCustomer {
+  customer_id: string;
+  customer_db_id?: number;
+  customer_name: string;
+  customer_phone: string;
+  opening_balance: number;
+  total_invoices: number;
+  total_returns: number;
+  total_payments: number;
+  total_adjustments?: number;
+  closing_balance: number;
+  balance_status: 'debit' | 'credit' | 'settled';
+  balance_status_label: string;
+  invoices_count: number;
+  returns_count: number;
+  payments_count: number;
+  adjustments_count?: number;
+}
+
+export interface SeasonClosingPreviewSummary {
+  total_customers: number;
+  non_zero_customers: number;
+  debit_customers_count: number;
+  credit_customers_count: number;
+  settled_customers_count: number;
+  total_opening_balance: number;
+  total_invoices: number;
+  total_returns: number;
+  total_payments: number;
+  total_adjustments?: number;
+  total_debit_balances: number;
+  total_credit_balances: number;
+  net_closing_balance: number;
+}
+
+export interface SeasonClosingPreview {
+  season: AccountingSeason;
+  open_target_seasons: AccountingSeason[];
+  customers: SeasonClosingPreviewCustomer[];
+  summary: SeasonClosingPreviewSummary;
+}
+
+export interface SeasonCloseResult {
+  closed_season: AccountingSeason;
+  next_season: AccountingSeason;
+  summary: {
+    carried_customers_count: number;
+    settled_customers_count: number;
+    settled_payments_count: number;
+    carried_debit_total: number;
+    carried_credit_total: number;
+    carried_net_balance: number;
+    settled_net_balance: number;
+  };
+}
 
 export interface AccountingCustomer {
   id: string;
@@ -3706,11 +3797,15 @@ export interface AccountingCustomer {
   phone: string;
   address: string;
   is_active: boolean;
+  season_id?: string | null;
+  season_name?: string;
+  opening_balance?: number;
   invoices_count: number;
   total_invoiced_amount: number;
   total_sales: number;
   total_returns: number;
   total_payments: number;
+  total_adjustments?: number;
   current_balance: number;
   created_by_id?: string;
   created_by_name?: string;
@@ -3720,10 +3815,119 @@ export interface AccountingCustomer {
 
 export type CustomerPaymentMethod = 'cash' | 'bank_transfer' | 'cheque' | 'other';
 
+export type ChequeStatus =
+  | 'in_portfolio'
+  | 'deposited'
+  | 'collected'
+  | 'endorsed'
+  | 'bounced';
+
+export type ChequeManualCollectionStatus =
+  | 'pending'
+  | 'collected_manually'
+  | 'written_off';
+
+export interface AccountingCheque {
+  id: string;
+  db_id?: number;
+  season_id?: string | null;
+  season_name?: string;
+  season_status?: AccountingSeasonStatus | '';
+  drawer_name: string;
+  drawer_name_normalized: string;
+  cheque_number: string;
+  bank_name: string;
+  amount: number;
+  received_date: string;
+  due_date: string;
+  days_until_due: number | null;
+  is_overdue: boolean;
+  is_due_soon: boolean;
+  image_url: string;
+  image_thumb_url?: string;
+  received_from_customer_id: string;
+  received_from_customer_name: string;
+  linked_payment_id?: string | null;
+  linked_payment_number?: number | null;
+  linked_payment_status?: string;
+  status: ChequeStatus;
+  status_label: string;
+  endorsed_to_name: string;
+  endorsed_date: string;
+  endorsed_notes: string;
+  bounced_date: string;
+  bounce_reason: string;
+  manual_collection_status: ChequeManualCollectionStatus;
+  manual_collection_status_label: string;
+  manual_collected_amount: number;
+  manual_remaining_amount: number;
+  manual_collected_date: string;
+  manual_collection_notes: string;
+  notes: string;
+  created_by_id?: string;
+  created_by_name?: string;
+  created_at?: string;
+  created_at_display?: string;
+  updated_at?: string;
+}
+
+export interface ChequeManualWarningRecord {
+  id: string;
+  db_id?: number;
+  drawer_name: string;
+  drawer_name_normalized: string;
+  risk_note: string;
+  is_active: boolean;
+  created_by_id?: string;
+  created_by_name?: string;
+  created_at?: string;
+  created_at_display?: string;
+}
+
+export interface ChequeDrawerCheckResult {
+  drawer_name: string;
+  drawer_name_normalized: string;
+  bounced_count: number;
+  bounced_total_amount: number;
+  last_bounced_date: string;
+  manual_warning: ChequeManualWarningRecord | null;
+  has_warning: boolean;
+  is_high_risk: boolean;
+}
+
+export interface BadChequeDrawerItem {
+  drawer_name: string;
+  drawer_name_normalized: string;
+  bounced_count: number;
+  bounced_total_amount: number;
+  last_bounced_date: string;
+  is_manual: boolean;
+  manual_id: string | null;
+  risk_note: string;
+  manual_created_at: string;
+  manual_created_by_name: string;
+  has_warning: boolean;
+  is_high_risk: boolean;
+}
+
+export interface ChequeAlertSettingsResponse {
+  cheque_alert_days_before: number;
+  due_soon_count: number;
+  overdue_count: number;
+  due_soon_total_amount: number;
+  cheques: AccountingCheque[];
+}
+
 export interface AccountingCustomerPayment {
   id: string;
   db_id?: number;
   payment_number: number;
+  season_id?: string | null;
+  season_name?: string;
+  season_status?: AccountingSeasonStatus | '';
+  collection_batch_id?: string | null;
+  collection_batch_number?: number | null;
+  collection_batch_collector_name?: string;
   customer_id: string;
   customer_name: string;
   payment_date: string;
@@ -3732,6 +3936,12 @@ export interface AccountingCustomerPayment {
   payment_method_label: string;
   reference_number: string;
   cheque_due_date: string;
+  cheque_id?: string | null;
+  cheque_number?: string;
+  cheque_drawer_name?: string;
+  cheque_bank_name?: string;
+  cheque_status?: ChequeStatus | '';
+  cheque_status_label?: string;
   notes: string;
   status: 'active' | 'cancelled';
   status_label: string;
@@ -3746,10 +3956,329 @@ export interface AccountingCustomerPayment {
   created_at_display?: string;
 }
 
+export interface AccountingPaymentCustomerOption {
+  id: string;
+  db_id?: number;
+  name: string;
+  phone: string;
+  discount_percentage: number;
+  current_balance: number;
+}
+
+export interface PaymentBatchMethodTotals {
+  cash: number;
+  bank_transfer: number;
+  cheque: number;
+  other: number;
+}
+
+export interface AccountingPaymentCollectionBatch {
+  id: string;
+  db_id?: number;
+  batch_number: number;
+  season_id?: string | null;
+  season_name?: string;
+  season_status?: AccountingSeasonStatus | '';
+  collection_date: string;
+  collector_name: string;
+  notes: string;
+  total_amount: number;
+  total_count: number;
+  active_total_amount: number;
+  active_count: number;
+  cancelled_count: number;
+  cash_total: number;
+  bank_transfer_total: number;
+  cheque_total: number;
+  other_total: number;
+  method_totals: PaymentBatchMethodTotals;
+  method_counts: PaymentBatchMethodTotals;
+  created_by_id?: string;
+  created_by_name?: string;
+  created_at?: string;
+  created_at_display?: string;
+  payments: AccountingCustomerPayment[];
+}
+
+export interface BatchPaymentEntryPayload {
+  customer_id: string;
+  amount: number;
+  payment_method: CustomerPaymentMethod;
+  reference_number?: string;
+  notes?: string;
+  drawer_name?: string;
+  cheque_number?: string;
+  bank_name?: string;
+  due_date?: string;
+}
+
+export interface CreatePaymentBatchPayload {
+  collection_date?: string;
+  collector_name?: string;
+  notes?: string;
+  season_id?: string;
+  entries: BatchPaymentEntryPayload[];
+}
+
+export type CustomerAdjustmentType =
+  | 'retroactive_discount'
+  | 'clearance_break'
+  | 'eid_bonus'
+  | 'other_credit';
+
+export interface CustomerAdjustmentBreakdownItem {
+  model_id: string;
+  model_code: string;
+  description: string;
+  quantity_pieces: number;
+  unit_price: number;
+  original_discount_pct: number;
+  applied_discount_pct: number;
+  line_discount_amount: number;
+}
+
+export interface CustomerAdjustmentRelatedInvoice {
+  id: string;
+  db_id?: number;
+  invoice_number: number;
+  invoice_date: string;
+  subtotal: number;
+  discount_percentage: number;
+  discount_amount: number;
+  total_amount: number;
+  status: string;
+}
+
+export interface AccountingCustomerAdjustment {
+  id: string;
+  db_id?: number;
+  adjustment_number: number;
+  season_id?: string | null;
+  season_db_id?: number | null;
+  season_name?: string;
+  season_status?: AccountingSeasonStatus | '';
+  customer_id: string;
+  customer_db_id?: number | null;
+  customer_name: string;
+  customer_phone?: string;
+  adjustment_type: CustomerAdjustmentType;
+  adjustment_type_label: string;
+  adjustment_date: string;
+  amount: number;
+  old_discount_percentage?: number | null;
+  new_discount_percentage?: number | null;
+  base_amount: number;
+  related_invoices: CustomerAdjustmentRelatedInvoice[];
+  related_invoice_ids: string[];
+  related_invoice_numbers: number[];
+  items_breakdown: CustomerAdjustmentBreakdownItem[];
+  status: 'active' | 'cancelled';
+  status_label: string;
+  cancelled_at?: string | null;
+  cancelled_at_display?: string;
+  cancelled_by_id?: string;
+  cancelled_by_name?: string;
+  cancel_reason: string;
+  notes: string;
+  created_by_id?: string;
+  created_by_name?: string;
+  created_at?: string;
+  created_at_display?: string;
+}
+
+export interface AccountingAdjustmentCustomerOption {
+  id: string;
+  db_id?: number;
+  name: string;
+  phone: string;
+  discount_percentage: number;
+  invoices_count: number;
+  total_sales: number;
+  total_adjustments: number;
+  current_balance: number;
+}
+
+export interface SimulateDiscountComparisonRow {
+  test_percentage: number;
+  base_subtotal: number;
+  current_discount_amount: number;
+  proposed_discount_amount: number;
+  discount_difference: number;
+  current_net_total: number;
+  proposed_net_total: number;
+  current_balance: number;
+  projected_balance: number;
+}
+
+export interface SimulateDiscountInvoiceItem {
+  model_id: string;
+  model_code: string;
+  description: string;
+  quantity_pieces: number;
+  unit_price: number;
+  line_total: number;
+}
+
+export interface SimulateDiscountInvoice {
+  id: string;
+  db_id?: number;
+  invoice_number: number;
+  invoice_date: string;
+  subtotal: number;
+  discount_percentage: number;
+  discount_amount: number;
+  total_amount: number;
+  total_pieces_count: number;
+  is_selected: boolean;
+  items: SimulateDiscountInvoiceItem[];
+}
+
+export interface SimulateDiscountModelSummary {
+  model_id: string;
+  model_code: string;
+  description: string;
+  quantity_pieces: number;
+  unit_price: number;
+  gross_total: number;
+  original_discount_pct: number;
+  invoice_numbers: number[];
+}
+
+export interface SimulateDiscountResponse {
+  customer: {
+    id: string;
+    db_id?: number;
+    name: string;
+    phone: string;
+    discount_percentage: number;
+  };
+  season?: {
+    id: string;
+    db_id?: number;
+    name: string;
+    status: AccountingSeasonStatus;
+    is_current: boolean;
+  } | null;
+  current_summary: {
+    opening_balance: number;
+    total_sales: number;
+    total_returns: number;
+    total_payments: number;
+    total_adjustments: number;
+    current_balance: number;
+  };
+  scope_summary: {
+    invoices_count: number;
+    total_invoices_in_season: number;
+    total_pieces: number;
+    subtotal: number;
+    current_discount_amount: number;
+    current_net_total: number;
+    effective_current_discount_pct: number;
+  };
+  invoices: SimulateDiscountInvoice[];
+  models_summary: SimulateDiscountModelSummary[];
+  comparisons: SimulateDiscountComparisonRow[];
+}
+
+export interface ApplyDiscountResponse {
+  scope: 'future_only' | 'retroactive_credit_note';
+  old_discount_percentage: number;
+  new_discount_percentage: number;
+  updated_customer_default: boolean;
+  customer: AccountingCustomer;
+  adjustment: AccountingCustomerAdjustment | null;
+}
+
+export interface CustomerAdjustmentHistoryEidSeason {
+  season_id: string;
+  season_db_id?: number;
+  season_name: string;
+  season_status: AccountingSeasonStatus;
+  is_current: boolean;
+  start_date: string;
+  end_date: string;
+  total_amount: number;
+  count: number;
+  items: AccountingCustomerAdjustment[];
+}
+
+export interface CustomerAdjustmentHistorySeason {
+  season_id: string;
+  season_db_id?: number;
+  season_name: string;
+  season_status: AccountingSeasonStatus;
+  season_status_label: string;
+  is_current: boolean;
+  start_date: string;
+  end_date: string;
+  total_amount: number;
+  total_retroactive_discount: number;
+  total_clearance_break: number;
+  total_eid_bonus: number;
+  total_other_credit: number;
+  count: number;
+  adjustments: AccountingCustomerAdjustment[];
+}
+
+export interface CustomerAdjustmentHistoryResponse {
+  customer: {
+    id: string;
+    db_id?: number;
+    name: string;
+    phone: string;
+    discount_percentage: number;
+  };
+  totals: {
+    total_all: number;
+    total_retroactive_discount: number;
+    total_clearance_break: number;
+    total_eid_bonus: number;
+    total_other_credit: number;
+    count: number;
+  };
+  eid_bonuses_by_season: CustomerAdjustmentHistoryEidSeason[];
+  seasons: CustomerAdjustmentHistorySeason[];
+}
+
+export interface CustomerPurchasedModelOption {
+  model_id: string;
+  model_db_id?: number;
+  model_code: string;
+  description: string;
+  purchased_pieces: number;
+  returned_pieces: number;
+  net_purchased_pieces: number;
+  unit_price: number;
+  original_discount_pct: number;
+  gross_total: number;
+  invoice_ids: string[];
+  invoice_numbers: number[];
+}
+
+export interface CustomerPurchasedModelsResponse {
+  customer: {
+    id: string;
+    db_id?: number;
+    name: string;
+    phone: string;
+    discount_percentage: number;
+  };
+  season?: {
+    id: string;
+    db_id?: number;
+    name: string;
+    status: AccountingSeasonStatus;
+    is_current: boolean;
+  } | null;
+  models: CustomerPurchasedModelOption[];
+}
+
 export interface CustomerStatementEntry {
   id: string;
-  entry_type: 'invoice' | 'sales_return' | 'payment';
+  entry_type: 'invoice' | 'sales_return' | 'payment' | 'adjustment';
   entry_type_label: string;
+  adjustment_type?: CustomerAdjustmentType | '';
   document_number: number;
   document_label: string;
   date: string;
@@ -3759,6 +4288,8 @@ export interface CustomerStatementEntry {
   payment_method_label: string;
   reference_number: string;
   cheque_due_date: string;
+  related_invoice_numbers?: number[];
+  items_breakdown?: CustomerAdjustmentBreakdownItem[];
   notes: string;
   debit: number;
   credit: number;
@@ -3766,20 +4297,49 @@ export interface CustomerStatementEntry {
 }
 
 export interface CustomerStatementSummary {
+  opening_balance?: number;
   total_sales: number;
   total_returns: number;
   total_payments: number;
+  total_adjustments?: number;
   current_balance: number;
   active_invoices_count: number;
   active_returns_count: number;
   active_payments_count: number;
+  active_adjustments_count?: number;
+}
+
+export interface CustomerStatementSeasonMeta {
+  id: string;
+  db_id?: number;
+  name: string;
+  status: AccountingSeasonStatus;
+  status_label: string;
+  is_current: boolean;
+  start_date: string;
+  end_date: string;
+}
+
+export interface CustomerStatementOpeningBalanceDetail {
+  amount: number;
+  debit: number;
+  credit: number;
+  balance_status: 'debit' | 'credit';
+  balance_status_label: string;
+  carried_from_season_id?: string | null;
+  carried_from_season_name: string;
+  date: string;
+  notes: string;
 }
 
 export interface AccountingCustomerStatement {
+  season?: CustomerStatementSeasonMeta | null;
+  opening_balance_detail?: CustomerStatementOpeningBalanceDetail | null;
   customer: AccountingCustomer;
   summary: CustomerStatementSummary;
   entries: CustomerStatementEntry[];
   payments: AccountingCustomerPayment[];
+  adjustments?: AccountingCustomerAdjustment[];
 }
 
 export interface AccountingReturnModelLookupResult {
@@ -3817,6 +4377,9 @@ export interface AccountingSalesReturn {
   id: string;
   db_id?: number;
   return_number: number;
+  season_id?: string | null;
+  season_name?: string;
+  season_status?: AccountingSeasonStatus | '';
   customer_id: string;
   customer_name: string;
   customer_phone: string;
@@ -3899,6 +4462,9 @@ export interface AccountingInvoice {
   id: string;
   db_id?: number;
   invoice_number: number;
+  season_id?: string | null;
+  season_name?: string;
+  season_status?: AccountingSeasonStatus | '';
   customer_id: string;
   customer_name: string;
   customer_phone: string;

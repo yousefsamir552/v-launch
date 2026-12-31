@@ -489,6 +489,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
             })
           );
         }, 50);
+      } else if (notif.kind === 'cheque_due' || notif.stage === 'accounting_cheques') {
+        onNavigate('accounting_cheques');
       } else if (notif.kind === 'task' || notif.stage === 'tasks') {
         onNavigate('tasks');
       } else if (notif.kind === 'material' || notif.stage === 'materials') {

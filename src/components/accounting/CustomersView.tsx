@@ -19,17 +19,20 @@ import {
   Building,
   FileText,
   XCircle,
-  AlertTriangle
+  AlertTriangle,
+  Lock
 } from 'lucide-react';
 import { api } from '../../api/client';
 import { useApp } from '../../context/AppContext';
 import { toLatinDigits } from '../../utils/latinDigits';
 import { useModalBackHandler } from '../../utils/mobileBackNav';
 import { printCustomerStatement } from '../../utils/printCustomerStatement';
+import { AccountingSeasonSelector } from '../AccountingSeasonSelector';
 import type {
   AccountingCustomer,
   AccountingCustomerPayment,
   AccountingCustomerStatement,
+  AccountingSeason,
   CustomerPaymentMethod
 } from '../../types';
 
@@ -76,9 +79,20 @@ const PAYMENT_METHOD_OPTIONS: Array<{ value: CustomerPaymentMethod; label: strin
   { value: 'other', label: 'أخرى' }
 ];
 
-export const CustomersView: React.FC = () => {
+export interface CustomersViewProps {
+  selectedSeasonId?: string;
+  onSelectSeasonId?: (seasonId: string) => void;
+  onOpenSeasonsPage?: () => void;
+}
+
+export const CustomersView: React.FC<CustomersViewProps> = ({
+  selectedSeasonId,
+  onSelectSeasonId,
+  onOpenSeasonsPage
+}) => {
   const { addFlashMessage, globalSettings, canCancelAccountingInvoice } = useApp();
 
+  const [activeSeason, setActiveSeason] = useState<AccountingSeason | null>(null);
   const [customers, setCustomers] = useState<AccountingCustomer[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -119,24 +133,45 @@ export const CustomersView: React.FC = () => {
   const [cancelPayReason, setCancelPayReason] = useState('');
   const [cancellingPay, setCancellingPay] = useState(false);
 
-  const allowCancel = canCancelAccountingInvoice();
+  const isClosedSeason = activeSeason?.status === 'closed';
+  const effectiveSeasonId = activeSeason?.id || selectedSeasonId || undefined;
+  const allowCancel = canCancelAccountingInvoice() && !isClosedSeason;
+
+  const handleSelectSeason = useCallback(
+    (season: AccountingSeason | null) => {
+      setActiveSeason((prev) => {
+        if (prev?.id === season?.id && prev?.status === season?.status) return prev;
+        return season;
+      });
+      if (season && onSelectSeasonId && season.id !== selectedSeasonId) {
+        onSelectSeasonId(season.id);
+      }
+    },
+    [onSelectSeasonId, selectedSeasonId]
+  );
 
   useModalBackHandler(modalOpen, () => !saving && setModalOpen(false));
   useModalBackHandler(Boolean(accountCustomer) && !cancelPayTarget, () => setAccountCustomer(null));
   useModalBackHandler(Boolean(cancelPayTarget), () => !cancellingPay && setCancelPayTarget(null));
 
-  const fetchCustomers = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    setError('');
-    try {
-      const data = await api.getAccountingCustomers({ sort: 'balance_desc' });
-      setCustomers(Array.isArray(data) ? data : []);
-    } catch (err: any) {
-      setError(err?.message || 'تعذر تحميل حسابات العملاء');
-    } finally {
-      if (!silent) setLoading(false);
-    }
-  }, []);
+  const fetchCustomers = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      setError('');
+      try {
+        const data = await api.getAccountingCustomers({
+          sort: 'balance_desc',
+          season_id: effectiveSeasonId
+        });
+        setCustomers(Array.isArray(data) ? data : []);
+      } catch (err: any) {
+        setError(err?.message || 'تعذر تحميل حسابات العملاء');
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [effectiveSeasonId]
+  );
 
   useEffect(() => {
     fetchCustomers();
@@ -147,7 +182,7 @@ export const CustomersView: React.FC = () => {
       if (!silent) setStatementLoading(true);
       setStatementError('');
       try {
-        const res = await api.getAccountingCustomerStatement(customerId);
+        const res = await api.getAccountingCustomerStatement(customerId, effectiveSeasonId);
         setStatement(res);
         // تحديث بيانات العميل في الجدول الرئيسي فوراً بدقة
         if (res?.customer) {
@@ -162,7 +197,7 @@ export const CustomersView: React.FC = () => {
         if (!silent) setStatementLoading(false);
       }
     },
-    []
+    [effectiveSeasonId]
   );
 
   const openCustomerAccount = (customer: AccountingCustomer) => {
@@ -195,6 +230,7 @@ export const CustomersView: React.FC = () => {
     try {
       const created = await api.createAccountingPayment({
         customer_id: accountCustomer.id,
+        season_id: effectiveSeasonId,
         amount: Number(parsedAmt.toFixed(2)),
         payment_date: payDate || todayIsoDate(),
         payment_method: payMethod,
@@ -425,6 +461,13 @@ export const CustomersView: React.FC = () => {
 
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
+      {/* Season Switcher */}
+      <AccountingSeasonSelector
+        selectedSeasonId={selectedSeasonId}
+        onSelectSeason={handleSelectSeason}
+        onOpenSeasonsPage={onOpenSeasonsPage}
+      />
+
       {/* Header */}
       <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] shadow-sm p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
@@ -587,7 +630,7 @@ export const CustomersView: React.FC = () => {
                   <th className="px-4 py-3.5">رقم التليفون</th>
                   <th className="px-4 py-3.5 text-center">الفواتير</th>
                   <th className="px-4 py-3.5 text-center">إجمالي المبيعات</th>
-                  <th className="px-4 py-3.5 text-center">التحصيلات / المرتجعات</th>
+                  <th className="px-4 py-3.5 text-center">التحصيلات / المرتجعات / التسويات</th>
                   <th className="px-4 py-3.5 text-center">الرصيد الحالي</th>
                   <th className="px-4 py-3.5 text-center w-48">إجراءات</th>
                 </tr>
@@ -600,6 +643,7 @@ export const CustomersView: React.FC = () => {
                   );
                   const totalPayments = Number(customer.total_payments || 0);
                   const totalReturns = Number(customer.total_returns || 0);
+                  const totalAdjustments = Number(customer.total_adjustments || 0);
                   return (
                     <tr key={customer.id} className="hover:bg-slate-50/70 dark:hover:bg-[#28292c]/80 transition">
                       <td className="px-4 py-3.5 text-center font-mono font-bold text-slate-400" dir="ltr">
@@ -645,8 +689,15 @@ export const CustomersView: React.FC = () => {
                           {toLatinDigits(String(customer.invoices_count || 0))}
                         </span>
                       </td>
-                      <td className="px-4 py-3.5 text-center font-mono font-black text-indigo-700 dark:text-indigo-300 text-sm" dir="ltr">
-                        {formatMoney(totalSales)}
+                      <td className="px-4 py-3.5 text-center">
+                        <div className="font-mono font-black text-indigo-700 dark:text-indigo-300 text-sm" dir="ltr">
+                          {formatMoney(totalSales)}
+                        </div>
+                        {Math.abs(Number(customer.opening_balance || 0)) >= 0.005 && (
+                          <div className="text-[10px] font-bold text-violet-700 dark:text-violet-300" dir="ltr">
+                            أول مدة: {formatMoney(customer.opening_balance)}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3.5 text-center">
                         <div className="font-mono font-bold text-emerald-700 dark:text-emerald-300 text-xs" dir="ltr">
@@ -655,6 +706,11 @@ export const CustomersView: React.FC = () => {
                         {totalReturns > 0 && (
                           <div className="text-[10px] font-bold text-amber-700 dark:text-amber-300" dir="ltr">
                             مرتجع: {formatMoney(totalReturns)}
+                          </div>
+                        )}
+                        {totalAdjustments > 0 && (
+                          <div className="text-[10px] font-bold text-fuchsia-700 dark:text-fuchsia-300" dir="ltr">
+                            خصومات/تسويات: {formatMoney(totalAdjustments)}
                           </div>
                         )}
                       </td>
@@ -713,6 +769,14 @@ export const CustomersView: React.FC = () => {
                     حساب العميل — {accountCustomer.name}
                   </h2>
                   <p className="text-[11px] font-bold text-slate-500 dark:text-[#9aa0a6] flex items-center gap-2 flex-wrap">
+                    {activeSeason && (
+                      <>
+                        <span className="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 font-black">
+                          الموسم: {activeSeason.name}
+                        </span>
+                        <span>•</span>
+                      </>
+                    )}
                     <span>نسبة الخصم: <span dir="ltr">{formatPercent(accountCustomer.discount_percentage)}</span></span>
                     {accountCustomer.phone && (
                       <>
@@ -763,8 +827,8 @@ export const CustomersView: React.FC = () => {
 
             {/* Body */}
             <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
-              {/* 4 Financial Summary Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {/* 5 Financial Summary Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                 <div className="rounded-2xl border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/50 dark:bg-indigo-950/40 p-4">
                   <p className="text-[11px] font-black text-indigo-700 dark:text-indigo-300">إجمالي المبيعات (مدين +)</p>
                   <p className="text-xl font-black font-mono text-indigo-900 dark:text-indigo-200 mt-1" dir="ltr">
@@ -792,6 +856,16 @@ export const CustomersView: React.FC = () => {
                   </p>
                   <p className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 mt-0.5">
                     {toLatinDigits(String(statement?.summary.active_payments_count ?? 0))} دفعة / تحصيل فعّال
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-fuchsia-200 dark:border-fuchsia-800/60 bg-fuchsia-50/50 dark:bg-fuchsia-950/35 p-4">
+                  <p className="text-[11px] font-black text-fuchsia-800 dark:text-fuchsia-300">الخصومات والتسويات (دائن −)</p>
+                  <p className="text-xl font-black font-mono text-fuchsia-900 dark:text-fuchsia-200 mt-1" dir="ltr">
+                    {formatMoney(statement?.summary.total_adjustments ?? accountCustomer.total_adjustments ?? 0)}
+                  </p>
+                  <p className="text-[10px] font-bold text-fuchsia-700 dark:text-fuchsia-300 mt-0.5">
+                    {toLatinDigits(String(statement?.summary.active_adjustments_count ?? 0))} إشعار خصم / كسر / عيدية
                   </p>
                 </div>
 
@@ -823,7 +897,15 @@ export const CustomersView: React.FC = () => {
                 })()}
               </div>
 
-              {/* Record New Payment / Collection Form */}
+              {/* Record New Payment / Collection Form (disabled/hidden in closed seasons) */}
+              {isClosedSeason ? (
+                <div className="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/35 px-4 py-3.5 flex items-center gap-2.5 text-amber-900 dark:text-amber-200 text-xs font-black">
+                  <Lock className="w-4 h-4 text-amber-700 dark:text-amber-300 shrink-0" />
+                  <span>
+                    أنت تستعرض أرشيف موسم {activeSeason?.name} — للقراءة فقط (لا يمكن تسجيل أو إلغاء دفعات في موسم مُقفل).
+                  </span>
+                </div>
+              ) : (
               <form
                 onSubmit={handleRecordPayment}
                 className="rounded-2xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/30 dark:bg-emerald-950/30 p-4 sm:p-5 space-y-4"
@@ -954,6 +1036,7 @@ export const CustomersView: React.FC = () => {
                   </button>
                 </div>
               </form>
+              )}
 
               {/* Chronological Account Statement Table */}
               <div className="rounded-2xl border border-slate-200 dark:border-[#3c4043] overflow-hidden bg-white dark:bg-[#1e1f20] shadow-sm">
@@ -970,7 +1053,7 @@ export const CustomersView: React.FC = () => {
                     )}
                   </div>
                   <div className="text-[11px] font-bold text-slate-500 dark:text-[#9aa0a6]">
-                    مدين (+) = مبيعات • دائن (−) = مرتجعات وتحصيلات
+                    مدين (+) = مبيعات • دائن (−) = مرتجعات وتحصيلات وخصومات وتسويات
                   </div>
                 </div>
 
@@ -982,9 +1065,9 @@ export const CustomersView: React.FC = () => {
                   <div className="p-10 text-center text-slate-400 text-xs font-bold">
                     جاري تحميل كشف حساب العميل...
                   </div>
-                ) : !statement || statement.entries.length === 0 ? (
+                ) : !statement || (statement.entries.length === 0 && !statement.opening_balance_detail) ? (
                   <div className="p-10 text-center text-slate-400 text-xs font-bold">
-                    لا توجد حركات فعّالة (فواتير أو مرتجعات أو دفعات) مسجّلة على حساب هذا العميل حتى الآن.
+                    لا توجد حركات فعّالة (فواتير أو مرتجعات أو دفعات) مسجّلة على حساب هذا العميل في هذا الموسم.
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
@@ -1002,10 +1085,67 @@ export const CustomersView: React.FC = () => {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-[#3c4043]/70">
+                        {statement.opening_balance_detail && (
+                          <tr className="bg-violet-50/70 dark:bg-violet-950/35 font-bold">
+                            <td className="px-3 py-3 text-center font-mono font-bold text-violet-700 dark:text-violet-300 whitespace-nowrap" dir="ltr">
+                              {toLatinDigits(statement.opening_balance_detail.date || '—')}
+                            </td>
+                            <td className="px-3 py-3 text-center whitespace-nowrap">
+                              <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-violet-100 dark:bg-violet-900/50 text-violet-800 dark:text-violet-200 border border-violet-200 dark:border-violet-700/60 font-black text-[11px]">
+                                رصيد أول المدة
+                              </span>
+                            </td>
+                            <td className="px-3 py-3 text-center font-mono font-black text-slate-500 dark:text-[#9aa0a6]">
+                              —
+                            </td>
+                            <td className="px-3 py-3 text-violet-950 dark:text-violet-100 font-bold">
+                              <span>
+                                {statement.opening_balance_detail.carried_from_season_name
+                                  ? `مرحّل من موسم ${statement.opening_balance_detail.carried_from_season_name}`
+                                  : statement.opening_balance_detail.notes || 'رصيد افتتاحي للموسم'}
+                              </span>
+                              <span
+                                className={`mr-2 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black border ${
+                                  statement.opening_balance_detail.balance_status === 'debit'
+                                    ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
+                                    : 'bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60'
+                                }`}
+                              >
+                                {statement.opening_balance_detail.balance_status_label}
+                              </span>
+                            </td>
+                            <td className="px-3 py-3 text-center font-mono font-black text-rose-700 dark:text-rose-300 whitespace-nowrap" dir="ltr">
+                              {statement.opening_balance_detail.debit > 0
+                                ? formatMoney(statement.opening_balance_detail.debit)
+                                : '—'}
+                            </td>
+                            <td className="px-3 py-3 text-center font-mono font-black text-blue-700 dark:text-blue-300 whitespace-nowrap" dir="ltr">
+                              {statement.opening_balance_detail.credit > 0
+                                ? formatMoney(statement.opening_balance_detail.credit)
+                                : '—'}
+                            </td>
+                            <td
+                              className={`px-3 py-3 text-center font-mono font-black whitespace-nowrap ${
+                                statement.opening_balance_detail.amount > 0
+                                  ? 'text-rose-700 dark:text-rose-300'
+                                  : 'text-blue-700 dark:text-blue-300'
+                              }`}
+                              dir="ltr"
+                            >
+                              {formatMoney(statement.opening_balance_detail.amount)}
+                            </td>
+                            {allowCancel && (
+                              <td className="px-3 py-3 text-center">
+                                <span className="text-slate-300 dark:text-[#8e918f]">—</span>
+                              </td>
+                            )}
+                          </tr>
+                        )}
                         {statement.entries.map((entry) => {
                           const isInvoice = entry.entry_type === 'invoice';
                           const isReturn = entry.entry_type === 'sales_return';
                           const isPayment = entry.entry_type === 'payment';
+                          const isAdjustment = entry.entry_type === 'adjustment';
                           const paymentObj = isPayment ? paymentsById[entry.id] : undefined;
 
                           return (
@@ -1024,6 +1164,18 @@ export const CustomersView: React.FC = () => {
                                 ) : isReturn ? (
                                   <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 font-black text-[11px]">
                                     مرتجع مبيعات
+                                  </span>
+                                ) : isAdjustment ? (
+                                  <span
+                                    className={`inline-flex items-center px-2.5 py-1 rounded-full border font-black text-[11px] ${
+                                      entry.adjustment_type === 'eid_bonus'
+                                        ? 'bg-pink-50 dark:bg-pink-950/40 text-pink-700 dark:text-pink-300 border-pink-200 dark:border-pink-800/60'
+                                        : entry.adjustment_type === 'clearance_break'
+                                        ? 'bg-orange-50 dark:bg-orange-950/40 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800/60'
+                                        : 'bg-fuchsia-50 dark:bg-fuchsia-950/40 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-200 dark:border-fuchsia-800/60'
+                                    }`}
+                                  >
+                                    {entry.entry_type_label || 'خصم / تسوية'}
                                   </span>
                                 ) : (
                                   <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 font-black text-[11px]">

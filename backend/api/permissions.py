@@ -406,6 +406,18 @@ def can_cancel_accounting_invoice(profile) -> bool:
     return bool(profile.has_perm(ACCOUNTING_CANCEL_INVOICE_PERM_KEY))
 
 
+class CanAccessAccounting(permissions.BasePermission):
+    """يتحقق من امتلاك أي صلاحية من صلاحيات قسم الحسابات (عملاء / فواتير / إلغاء أو sudo)."""
+    message = 'ليس لديك صلاحية الوصول إلى قسم الحسابات.'
+
+    def has_permission(self, request, view):
+        profile = resolve_profile_from_request(request)
+        if profile is None:
+            return False
+        request.user_profile = profile
+        return user_has_accounting_access(profile)
+
+
 class CanAccessAccountingCustomers(permissions.BasePermission):
     """يتحقق من صلاحية إدارة حسابات العملاء (accounting_customers)."""
     message = 'ليس لديك صلاحية الوصول إلى حسابات العملاء.'

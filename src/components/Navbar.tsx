@@ -15,6 +15,10 @@ import {
   AlertCircle,
   Clock,
   Calendar,
+  CalendarRange,
+  CreditCard,
+  Banknote,
+  BadgePercent,
   CheckCircle2,
   MessageSquare,
   BarChart3,
@@ -115,6 +119,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     canAccessFinishedGoodsWarehouse,
     canAccessAccountingCustomers,
     canAccessAccountingInvoices,
+    canAccessAccounting,
     canAccessTasksHub,
     tasksActionableCount,
     tasksAutomatedCount,
@@ -127,6 +132,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     globalSettings,
     appNotifications,
     unreadNotificationsCount,
+    chequeAlertCount,
     dismissNotification,
     dismissAllNotifications,
     snoozeNotification,
@@ -640,6 +646,10 @@ export const Navbar: React.FC<NavbarProps> = ({
     const isAccountingTabCurrent =
       currentTab === 'accounting_customers' ||
       currentTab === 'accounting_invoices' ||
+      currentTab === 'accounting_payments' ||
+      currentTab === 'accounting_cheques' ||
+      currentTab === 'accounting_discounts' ||
+      currentTab === 'accounting_seasons' ||
       currentTab === 'model_costing';
     const isHrTabCurrent = currentTab.startsWith('hr_');
 
@@ -720,13 +730,47 @@ export const Navbar: React.FC<NavbarProps> = ({
       label: 'الفواتير',
       icon: Receipt,
       color: 'text-emerald-700',
+      alertCount: 0,
       isVisible: canAccessAccountingInvoices()
+    },
+    {
+      id: 'accounting_payments',
+      label: 'الدفعات والتحصيلات',
+      icon: Banknote,
+      color: 'text-emerald-600',
+      alertCount: 0,
+      isVisible: canAccessAccounting()
+    },
+    {
+      id: 'accounting_cheques',
+      label: 'الشيكات',
+      icon: CreditCard,
+      color: 'text-emerald-600',
+      alertCount: chequeAlertCount,
+      isVisible: canAccessAccounting()
+    },
+    {
+      id: 'accounting_discounts',
+      label: 'الخصومات والتسويات',
+      icon: BadgePercent,
+      color: 'text-emerald-600',
+      alertCount: 0,
+      isVisible: canAccessAccounting()
+    },
+    {
+      id: 'accounting_seasons',
+      label: 'المواسم وتقفيل الأرصدة',
+      icon: CalendarRange,
+      color: 'text-emerald-600',
+      alertCount: 0,
+      isVisible: canAccessAccounting()
     },
     {
       id: 'model_costing',
       label: 'تقرير التكلفة والربحية',
       icon: TrendingUp,
       color: 'text-amber-600',
+      alertCount: 0,
       isVisible: canViewModelCostingProfitability()
     }
   ].filter((item) => item.isVisible);
@@ -906,6 +950,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           label: it.label,
           icon: it.icon,
           color: it.color,
+          alertCount: (it as any).alertCount || 0,
           accent: 'emerald'
         }))
       });
@@ -2172,6 +2217,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                   }`}
                 />
                 <span>الحسابات</span>
+                {chequeAlertCount > 0 && !accountingOpen && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-mono font-black leading-none">
+                    {toLatinDigits(chequeAlertCount)}
+                  </span>
+                )}
               </div>
               <ChevronDown
                 className={`w-4 h-4 transition-transform duration-200 ${accountingOpen ? 'rotate-180' : ''}`}
@@ -2183,25 +2233,39 @@ export const Navbar: React.FC<NavbarProps> = ({
                 {accountingSubItems.map((item) => {
                   const Icon = item.icon;
                   const isActive = isTabActive(item.id);
+                  const badgeCount = Number((item as any).alertCount || 0);
                   return (
                     <button
                       key={item.id}
                       type="button"
                       onClick={() => handleNavClick(item.id)}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer text-start border ${
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer text-start border ${
                         isActive
                           ? 'bg-emerald-600 text-white border-transparent shadow-xs dark:bg-emerald-400/15 dark:text-emerald-300 dark:border-emerald-400/30 dark:shadow-none'
                           : 'text-slate-700 dark:text-[#c4c7c5] border-transparent hover:bg-slate-100 dark:hover:bg-[#28292c]'
                       }`}
                     >
-                      <AppIcon
-                        iconKey={navTabToIconKey(item.id)}
-                        fallback={Icon}
-                        className={`w-4 h-4 shrink-0 ${
-                          isActive ? 'text-white dark:text-emerald-300' : item.color
-                        }`}
-                      />
-                      <span className="truncate">{item.label}</span>
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <AppIcon
+                          iconKey={navTabToIconKey(item.id)}
+                          fallback={Icon}
+                          className={`w-4 h-4 shrink-0 ${
+                            isActive ? 'text-white dark:text-emerald-300' : item.color
+                          }`}
+                        />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      {badgeCount > 0 && (
+                        <span
+                          className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono font-black leading-none shrink-0 ${
+                            isActive
+                              ? 'bg-white text-emerald-700 dark:bg-rose-500 dark:text-white'
+                              : 'bg-rose-600 text-white'
+                          }`}
+                        >
+                          {toLatinDigits(badgeCount)}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -2462,7 +2526,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                       key={notif.id}
                       onClick={() => {
                         dismissNotification(notif.id);
-                        if (notif.kind === 'material_anomaly' || notif.stage === 'material_anomaly') {
+                        if (notif.kind === 'cheque_due' || notif.stage === 'accounting_cheques') {
+                          setCurrentTab('accounting_cheques');
+                        } else if (notif.kind === 'material_anomaly' || notif.stage === 'material_anomaly') {
                           if (onSelectSettingsTab) {
                             onSelectSettingsTab('material_anomalies');
                           } else {

@@ -72,6 +72,9 @@ const MAX_VISIBLE_TOASTS = 3;
 const AUTO_DISMISS_MS = 6000;
 
 function resolveNotificationTargetTab(notif: AppNotification): string {
+  if (notif.kind === 'cheque_due' || notif.stage === 'accounting_cheques') {
+    return 'accounting_cheques';
+  }
   if (notif.kind === 'material_anomaly' || notif.stage === 'material_anomaly') {
     return 'settings';
   }

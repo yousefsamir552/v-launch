@@ -138,6 +138,10 @@ export function navTabToIconKey(tabId: string): string {
       return 'dozens';
     case 'accounting_customers':
     case 'accounting_invoices':
+    case 'accounting_payments':
+    case 'accounting_cheques':
+    case 'accounting_discounts':
+    case 'accounting_seasons':
     case 'model_costing':
       return 'accounting';
     case 'hr_employees':

@@ -22,7 +22,7 @@ const STOCK_PLACEHOLDER_PATTERNS = [
 ];
 
 const PUBLIC_R2_KEY_RE =
-  /^\/((?:models|accessories|fabrics|factories|settings|avatars|hr|model-accessories|purchase-requests|purchase_requests|chatter|general)\/\d{4}\/\d{2}\/[a-zA-Z0-9._-]+)$/;
+  /^\/((?:models|accessories|fabrics|factories|settings|avatars|hr|model-accessories|purchase-requests|purchase_requests|chatter|cheques|general)\/\d{4}\/\d{2}\/[a-zA-Z0-9._-]+)$/;
 
 /** True when `url` is one of the removed stock placeholder URLs. */
 export function isStockPlaceholderUrl(url?: string | null): boolean {

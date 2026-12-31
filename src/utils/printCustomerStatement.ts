@@ -140,8 +140,8 @@ const STATEMENT_PRINT_CSS = `
   }
   .stmt-summary-grid {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 8px;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
   }
   .stmt-sum-box {
     border: 1.5px solid #000000;
@@ -233,7 +233,7 @@ export const printCustomerStatement = (options: PrintCustomerStatementOptions): 
   ]
     .filter(Boolean)
     .join(' • ');
-  const { customer, summary, entries } = statement;
+  const { customer, summary, entries, season, opening_balance_detail } = statement;
 
   const printedAt = formatPrintDateTime(new Date());
   const printedDate = formatCleanLatinDate(new Date());
@@ -247,12 +247,37 @@ export const printCustomerStatement = (options: PrintCustomerStatementOptions): 
       ? 'دائن (رصيد لصالح العميل)'
       : 'خالص (لا يوجد رصيد)';
 
-  const totalDebit = entries.reduce((acc, e) => acc + Number(e.debit || 0), 0);
-  const totalCredit = entries.reduce((acc, e) => acc + Number(e.credit || 0), 0);
+  const totalDebit =
+    Number(opening_balance_detail?.debit || 0) +
+    entries.reduce((acc, e) => acc + Number(e.debit || 0), 0);
+  const totalCredit =
+    Number(opening_balance_detail?.credit || 0) +
+    entries.reduce((acc, e) => acc + Number(e.credit || 0), 0);
+
+  const openingRowHtml = opening_balance_detail
+    ? `
+      <tr>
+        <td dir="ltr">—</td>
+        <td dir="ltr" style="white-space:nowrap;">${escapeHtml(toLatinDigits(opening_balance_detail.date || '—'))}</td>
+        <td style="white-space:nowrap;font-weight:900;">رصيد أول المدة</td>
+        <td dir="ltr">—</td>
+        <td class="desc-col">${escapeHtml(
+          (opening_balance_detail.carried_from_season_name
+            ? `مرحّل من موسم ${opening_balance_detail.carried_from_season_name}`
+            : opening_balance_detail.notes || 'رصيد افتتاحي للموسم') +
+            ` (${opening_balance_detail.balance_status_label})`
+        )}</td>
+        <td class="money-col" dir="ltr">${opening_balance_detail.debit > 0 ? fmtMoney(opening_balance_detail.debit) : '—'}</td>
+        <td class="money-col" dir="ltr">${opening_balance_detail.credit > 0 ? fmtMoney(opening_balance_detail.credit) : '—'}</td>
+        <td class="money-col" dir="ltr">${fmtMoney(opening_balance_detail.amount)}</td>
+      </tr>
+    `
+    : '';
 
   const rowsHtml =
-    entries.length > 0
-      ? entries
+    entries.length > 0 || openingRowHtml
+      ? openingRowHtml +
+        entries
           .map(
             (entry, idx) => `
               <tr>
@@ -280,7 +305,7 @@ export const printCustomerStatement = (options: PrintCustomerStatementOptions): 
     <div class="stmt-sheet">
       <div class="stmt-header">
         <div class="stmt-header-right">
-          <div class="stmt-title">كشف حساب عميل</div>
+          <div class="stmt-title">كشف حساب عميل${season?.name ? ` — ${escapeHtml(season.name)}` : ''}</div>
           <div class="stmt-subtitle">العميل: ${escapeHtml(customer.name || '—')}</div>
           <div style="font-size:10.5px;font-weight:700;">
             تاريخ إصدار الكشف: <span dir="ltr">${escapeHtml(printedDate)}</span>
@@ -332,6 +357,11 @@ export const printCustomerStatement = (options: PrintCustomerStatementOptions): 
           <span class="stmt-sum-label">إجمالي التحصيلات (دائن)</span>
           <span class="stmt-sum-val" dir="ltr">${fmtMoney(summary.total_payments)}</span>
           <span class="stmt-sum-note">${fmtInt(summary.active_payments_count)} دفعة / تحصيل</span>
+        </div>
+        <div class="stmt-sum-box">
+          <span class="stmt-sum-label">الخصومات والتسويات (دائن)</span>
+          <span class="stmt-sum-val" dir="ltr">${fmtMoney(summary.total_adjustments ?? 0)}</span>
+          <span class="stmt-sum-note">${fmtInt(summary.active_adjustments_count ?? 0)} إشعار / تسوية</span>
         </div>
         <div class="stmt-sum-box balance">
           <span class="stmt-sum-label">الرصيد المتبقي الحالي</span>

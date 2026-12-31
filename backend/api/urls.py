@@ -18,6 +18,7 @@ from .views import (
     SewingDispatchViewSet, FinishingRecordOpsViewSet, AssemblyRecordOpsViewSet, DozenProductionViewSet, FinishedGoodsStockViewSet,
     CustomerViewSet, InvoiceViewSet,
     CustomerPaymentViewSet, SalesReturnInvoiceViewSet,
+    AccountingSeasonViewSet, CustomerChequeViewSet, CustomerAdjustmentViewSet,
     NotificationViewSet, InternalMessageViewSet,
     AuditLogViewSet, ReportsViewSet, ProductionSpeedAnalyticsView, ExecutiveDashboardViewSet,
     HRJobTitleViewSet, HREmployeeViewSet, HRAttendanceSettingsViewSet,
@@ -115,10 +116,14 @@ router.register(r'finishing-records', FinishingRecordOpsViewSet, basename='finis
 router.register(r'assembly-records', AssemblyRecordOpsViewSet, basename='assembly-records')
 router.register(r'dozens', DozenProductionViewSet, basename='dozens')
 router.register(r'finished-goods', FinishedGoodsStockViewSet, basename='finished-goods')
+router.register(r'accounting/seasons', AccountingSeasonViewSet, basename='accounting-seasons')
+router.register(r'accounting/cheques', CustomerChequeViewSet, basename='accounting-cheques')
+router.register(r'accounting/adjustments', CustomerAdjustmentViewSet, basename='accounting-adjustments')
 router.register(r'accounting/customers', CustomerViewSet, basename='accounting-customers')
 router.register(r'accounting/payments', CustomerPaymentViewSet, basename='accounting-payments')
 router.register(r'accounting/invoices', InvoiceViewSet, basename='accounting-invoices')
 router.register(r'accounting/returns', SalesReturnInvoiceViewSet, basename='accounting-returns')
+router.register(r'accounting/sales-returns', SalesReturnInvoiceViewSet, basename='accounting-sales-returns')
 router.register(r'notifications', NotificationViewSet, basename='notifications')
 router.register(r'internal-messages', InternalMessageViewSet, basename='internal-messages')
 router.register(r'audit-logs', AuditLogViewSet)
@@ -245,6 +250,11 @@ urlpatterns = [
             'patch': 'packaging_variance',
         }),
         name='assembly-stage-packaging-variance',
+    ),
+    path(
+        'accounting/cheques/bad-drawers/<str:drawer_id>/',
+        CustomerChequeViewSet.as_view({'delete': 'delete_bad_drawer'}),
+        name='accounting-cheques-bad-drawer-detail',
     ),
     path('', include(router.urls)),
 ]

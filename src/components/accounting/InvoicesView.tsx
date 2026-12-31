@@ -25,10 +25,12 @@ import { printInvoice } from '../../utils/printInvoice';
 import { printSalesReturnInvoice } from '../../utils/printSalesReturnInvoice';
 import { useModalBackHandler } from '../../utils/mobileBackNav';
 import { CreateSalesReturnModal, SalesReturnDetailsModal } from './SalesReturnModal';
+import { AccountingSeasonSelector } from '../AccountingSeasonSelector';
 import type {
   AccountingCustomerOption,
   AccountingInvoice,
-  AccountingSalesReturn
+  AccountingSalesReturn,
+  AccountingSeason
 } from '../../types';
 
 const formatMoney = (val: number | null | undefined): string =>
@@ -98,7 +100,17 @@ type UnifiedAccountingDoc =
   | { kind: 'sale'; doc: AccountingInvoice; number: number; date: string; total_amount: number; created_at: string }
   | { kind: 'return'; doc: AccountingSalesReturn; number: number; date: string; total_amount: number; created_at: string };
 
-export const InvoicesView: React.FC = () => {
+export interface InvoicesViewProps {
+  selectedSeasonId?: string;
+  onSelectSeasonId?: (seasonId: string) => void;
+  onOpenSeasonsPage?: () => void;
+}
+
+export const InvoicesView: React.FC<InvoicesViewProps> = ({
+  selectedSeasonId,
+  onSelectSeasonId,
+  onOpenSeasonsPage
+}) => {
   const {
     factories,
     globalSettings,
@@ -107,6 +119,7 @@ export const InvoicesView: React.FC = () => {
   } = useApp();
   const { branding } = useBranding();
 
+  const [activeSeason, setActiveSeason] = useState<AccountingSeason | null>(null);
   const [invoices, setInvoices] = useState<AccountingInvoice[]>([]);
   const [salesReturns, setSalesReturns] = useState<AccountingSalesReturn[]>([]);
   const [customers, setCustomers] = useState<AccountingCustomerOption[]>([]);
@@ -149,28 +162,49 @@ export const InvoicesView: React.FC = () => {
   const [cancelReason, setCancelReason] = useState('');
   const [cancelling, setCancelling] = useState(false);
 
+  const isClosedSeason = activeSeason?.status === 'closed';
+  const effectiveSeasonId = activeSeason?.id || selectedSeasonId || undefined;
+
+  const handleSelectSeason = useCallback(
+    (season: AccountingSeason | null) => {
+      setActiveSeason((prev) => {
+        if (prev?.id === season?.id && prev?.status === season?.status) return prev;
+        return season;
+      });
+      if (season && onSelectSeasonId && season.id !== selectedSeasonId) {
+        onSelectSeasonId(season.id);
+      }
+    },
+    [onSelectSeasonId, selectedSeasonId]
+  );
+
   useModalBackHandler(createOpen, () => !submitting && setCreateOpen(false));
   useModalBackHandler(Boolean(detailsInvoice), () => setDetailsInvoice(null));
   useModalBackHandler(Boolean(cancelTarget), () => !cancelling && setCancelTarget(null));
 
-  const fetchData = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    setError('');
-    try {
-      const [invList, retList, custList] = await Promise.all([
-        api.getAccountingInvoices(),
-        api.getAccountingReturns().catch(() => [] as AccountingSalesReturn[]),
-        api.getAccountingInvoiceCustomers().catch(() => [] as AccountingCustomerOption[])
-      ]);
-      setInvoices(Array.isArray(invList) ? invList : []);
-      setSalesReturns(Array.isArray(retList) ? retList : []);
-      setCustomers(Array.isArray(custList) ? custList : []);
-    } catch (err: any) {
-      setError(err?.message || 'تعذر تحميل سجل الفواتير');
-    } finally {
-      if (!silent) setLoading(false);
-    }
-  }, []);
+  const fetchData = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      setError('');
+      try {
+        const [invList, retList, custList] = await Promise.all([
+          api.getAccountingInvoices({ season_id: effectiveSeasonId }),
+          api
+            .getAccountingReturns({ season_id: effectiveSeasonId })
+            .catch(() => [] as AccountingSalesReturn[]),
+          api.getAccountingInvoiceCustomers().catch(() => [] as AccountingCustomerOption[])
+        ]);
+        setInvoices(Array.isArray(invList) ? invList : []);
+        setSalesReturns(Array.isArray(retList) ? retList : []);
+        setCustomers(Array.isArray(custList) ? custList : []);
+      } catch (err: any) {
+        setError(err?.message || 'تعذر تحميل سجل الفواتير');
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [effectiveSeasonId]
+  );
 
   useEffect(() => {
     fetchData();
@@ -617,6 +651,7 @@ export const InvoicesView: React.FC = () => {
     try {
       const created = await api.createAccountingInvoice({
         customer_id: selectedCustomerId,
+        season_id: effectiveSeasonId,
         factory_id: selectedFactoryId || null,
         invoice_date: invoiceDate || todayIsoDate(),
         notes: invoiceNotes.trim(),
@@ -779,10 +814,17 @@ export const InvoicesView: React.FC = () => {
     };
   }, [invoices, salesReturns]);
 
-  const allowCancel = canCancelAccountingInvoice();
+  const allowCancel = canCancelAccountingInvoice() && !isClosedSeason;
 
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
+      {/* Season Switcher */}
+      <AccountingSeasonSelector
+        selectedSeasonId={selectedSeasonId}
+        onSelectSeason={handleSelectSeason}
+        onOpenSeasonsPage={onOpenSeasonsPage}
+      />
+
       {/* Header */}
       <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] shadow-sm p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
@@ -809,22 +851,26 @@ export const InvoicesView: React.FC = () => {
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             <span>تحديث</span>
           </button>
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-sm transition cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>➕ فاتورة بيع</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setCreateReturnOpen(true)}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black shadow-sm transition cursor-pointer"
-          >
-            <RotateCcw className="w-4 h-4" />
-            <span>↩️ فاتورة مرتجع مبيعات</span>
-          </button>
+          {!isClosedSeason && (
+            <>
+              <button
+                type="button"
+                onClick={openCreateModal}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-sm transition cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>➕ فاتورة بيع</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCreateReturnOpen(true)}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black shadow-sm transition cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>↩️ فاتورة مرتجع مبيعات</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -986,7 +1032,7 @@ export const InvoicesView: React.FC = () => {
                 ? 'لم يتم إصدار أي فواتير أو مرتجعات بعد'
                 : 'لا توجد مستندات مطابقة للبحث أو الفلتر'}
             </p>
-            {invoices.length === 0 && salesReturns.length === 0 && (
+            {invoices.length === 0 && salesReturns.length === 0 && !isClosedSeason && (
               <button
                 type="button"
                 onClick={openCreateModal}
@@ -1761,10 +1807,11 @@ export const InvoicesView: React.FC = () => {
       {/* CREATE & DETAILS MODALS FOR SALES RETURNS                         */}
       {/* ================================================================= */}
       <CreateSalesReturnModal
-        open={createReturnOpen}
+        open={createReturnOpen && !isClosedSeason}
         onClose={() => setCreateReturnOpen(false)}
         customers={customers}
         factories={factories || []}
+        seasonId={effectiveSeasonId}
         siteName={globalSettings?.site_name}
         siteLogo={globalSettings?.logo}
         onCreated={(created) => {

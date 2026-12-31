@@ -43,6 +43,10 @@ import { ModelHistoryUndoView } from './components/ModelHistoryUndoView';
 import { ModelSecondaryRequirementsView } from './components/ModelSecondaryRequirementsView';
 import { CustomersView } from './components/accounting/CustomersView';
 import { InvoicesView } from './components/accounting/InvoicesView';
+import { PaymentsView } from './components/accounting/PaymentsView';
+import { ChequesView } from './components/accounting/ChequesView';
+import { DiscountsAdjustmentsView } from './components/accounting/DiscountsAdjustmentsView';
+import { AccountingSeasonsView } from './components/AccountingSeasonsView';
 import { TasksHubView } from './components/TasksHubView';
 import { ModelCostingProfitabilityView } from './components/ModelCostingProfitabilityView';
 import { IncomingRingOverlay } from './components/IncomingRingOverlay';
@@ -150,6 +154,7 @@ export const App: React.FC = () => {
     canAccessFinishedGoodsWarehouse,
     canAccessAccountingCustomers,
     canAccessAccountingInvoices,
+    canAccessAccounting,
     canAccessTasksHub,
     canViewModelCostingProfitability,
     canAccessHRSection,
@@ -164,6 +169,7 @@ export const App: React.FC = () => {
   const [currentTab, setCurrentTab] = useState<string>(() =>
     uiPreferences.nav_mode === 'cards' ? 'nav_cards' : 'dashboard'
   );
+  const [accountingSeasonId, setAccountingSeasonId] = useState<string>('');
   const [previousFactoryView, setPreviousFactoryView] = useState<string>(() =>
     uiPreferences.nav_mode === 'cards' ? 'nav_cards' : 'dashboard'
   );
@@ -354,6 +360,10 @@ export const App: React.FC = () => {
     if (tab === 'dozens') return canAccessDozensPacking();
     if (tab === 'accounting_customers') return canAccessAccountingCustomers();
     if (tab === 'accounting_invoices') return canAccessAccountingInvoices();
+    if (tab === 'accounting_payments') return canAccessAccounting();
+    if (tab === 'accounting_cheques') return canAccessAccounting();
+    if (tab === 'accounting_discounts') return canAccessAccounting();
+    if (tab === 'accounting_seasons') return canAccessAccounting();
     if (tab === 'tasks' || tab === 'executive_dashboard') return canAccessTasksHub();
     if (tab === 'model_costing') return canViewModelCostingProfitability();
     if (tab === 'model_secondary_requirements') return canAccessModelSecondaryRequirements();
@@ -966,9 +976,54 @@ export const App: React.FC = () => {
           />
         )}
 
-        {/* Accounting Section (حسابات العملاء + الفواتير + تقرير التكلفة والربحية) */}
-        {currentTab === 'accounting_customers' && <CustomersView />}
-        {currentTab === 'accounting_invoices' && <InvoicesView />}
+        {/* Accounting Section (حسابات العملاء + الفواتير + المواسم وتقفيل الأرصدة + تقرير التكلفة والربحية) */}
+        {currentTab === 'accounting_customers' && (
+          <CustomersView
+            selectedSeasonId={accountingSeasonId}
+            onSelectSeasonId={setAccountingSeasonId}
+            onOpenSeasonsPage={() => handleNavigate('accounting_seasons')}
+          />
+        )}
+        {currentTab === 'accounting_invoices' && (
+          <InvoicesView
+            selectedSeasonId={accountingSeasonId}
+            onSelectSeasonId={setAccountingSeasonId}
+            onOpenSeasonsPage={() => handleNavigate('accounting_seasons')}
+          />
+        )}
+        {currentTab === 'accounting_payments' && canAccessAccounting() && (
+          <PaymentsView
+            selectedSeasonId={accountingSeasonId}
+            onSelectSeasonId={setAccountingSeasonId}
+            onOpenSeasonsPage={() => handleNavigate('accounting_seasons')}
+          />
+        )}
+        {currentTab === 'accounting_cheques' && canAccessAccounting() && (
+          <ChequesView
+            selectedSeasonId={accountingSeasonId}
+            onSelectSeasonId={setAccountingSeasonId}
+            onOpenSeasonsPage={() => handleNavigate('accounting_seasons')}
+          />
+        )}
+        {currentTab === 'accounting_discounts' && canAccessAccounting() && (
+          <DiscountsAdjustmentsView
+            selectedSeasonId={accountingSeasonId}
+            onSelectSeasonId={setAccountingSeasonId}
+            onOpenSeasonsPage={() => handleNavigate('accounting_seasons')}
+          />
+        )}
+        {currentTab === 'accounting_seasons' && canAccessAccounting() && (
+          <AccountingSeasonsView
+            onBrowseSeasonInCustomers={(seasonId) => {
+              setAccountingSeasonId(seasonId);
+              handleNavigate('accounting_customers');
+            }}
+            onBrowseSeasonInInvoices={(seasonId) => {
+              setAccountingSeasonId(seasonId);
+              handleNavigate('accounting_invoices');
+            }}
+          />
+        )}
         {currentTab === 'model_costing' && canViewModelCostingProfitability() && (
           <ModelCostingProfitabilityView />
         )}

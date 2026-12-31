@@ -48,6 +48,7 @@ import {
   ModelTimelineEvent,
   SewingDispatch,
   SewingDispatchStatus,
+  AccountingCheque,
   AppNotification,
   InternalMessage,
   PackagingRequirement,
@@ -91,7 +92,8 @@ export const NOTIFICATION_STAGE_PERMISSION: Record<AppNotification['stage'], str
   materials: 'assembly_packaging',
   tasks: 'tasks',
   material_anomaly: 'material_anomaly_alerts',
-  accessories_readiness: 'confirm_accessories_ready'
+  accessories_readiness: 'confirm_accessories_ready',
+  accounting_cheques: 'accounting'
 };
 
 export const makeIdempotentRequestId = (prefix: string): string => {
@@ -348,6 +350,10 @@ export interface AppContextType {
   deletePackagingMaterialRule: (ruleId: string) => Promise<{ success: boolean; message: string }>;
   appNotifications: AppNotification[];
   unreadNotificationsCount: number;
+  dueSoonCheques: AccountingCheque[];
+  chequeAlertCount: number;
+  chequeAlertDaysBefore: number;
+  refreshChequeAlerts: () => Promise<void>;
   markNotificationRead: (id: string) => void;
   dismissNotification: (id: string) => void;
   dismissAllNotifications: () => void;

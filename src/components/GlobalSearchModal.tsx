@@ -51,6 +51,10 @@ const PAGE_SYNONYMS: Record<string, string[]> = {
   dozens: ['الدست', 'الدَست', 'دستة', 'تعبئة دست', 'تقفيل دست'],
   accounting_invoices: ['الفواتير', 'فاتورة', 'فواتير المبيعات', 'مبيعات'],
   accounting_customers: ['العملاء', 'عميل', 'حسابات العملاء', 'كشف حساب'],
+  accounting_payments: ['الدفعات', 'التحصيلات', 'الدفعات والتحصيلات', 'كشف تحصيل', 'دفعة', 'تحصيل', 'محصل', 'دفعات جماعية'],
+  accounting_cheques: ['الشيكات', 'شيك', 'شيكات', 'محفظة الشيكات', 'حافظة الشيكات', 'تظهير', 'شيكات مرتدة', 'شيك مرتد'],
+  accounting_discounts: ['الخصومات', 'التسويات', 'الخصومات والتسويات', 'كسر موسم', 'جرد بضاعة', 'عيدية', 'عيديات', 'حوافز', 'أثر رجعي', 'محاكاة', 'خصم'],
+  accounting_seasons: ['المواسم', 'الموسم', 'تقفيل الموسم', 'ترحيل الأرصدة', 'أرشيف المواسم'],
   hr_payroll: ['المرتبات', 'الرواتب', 'مرتب', 'كشف مرتبات'],
   hr_employees: ['الموظفين', 'الموظفون', 'موظف', 'بصمة'],
   hr_attendance: ['الحضور', 'الانصراف', 'بصمة', 'غياب', 'تأخير'],
@@ -91,6 +95,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     canAccessFinishedGoodsWarehouse,
     canAccessAccountingCustomers,
     canAccessAccountingInvoices,
+    canAccessAccounting,
     canAccessExecutiveDashboard,
     canAccessTasksHub,
     canViewModelCostingProfitability
@@ -126,6 +131,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       canAccessFinishedGoodsWarehouse,
       canAccessAccountingCustomers,
       canAccessAccountingInvoices,
+      canAccessAccounting,
       canAccessExecutiveDashboard,
       canAccessTasksHub,
       canViewModelCostingProfitability
@@ -146,6 +152,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     canAccessFinishedGoodsWarehouse,
     canAccessAccountingCustomers,
     canAccessAccountingInvoices,
+    canAccessAccounting,
     canAccessExecutiveDashboard,
     canAccessTasksHub,
     canViewModelCostingProfitability
