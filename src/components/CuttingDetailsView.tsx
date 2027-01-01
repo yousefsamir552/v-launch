@@ -559,13 +559,13 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
         weight_kg: breakdown.closeWeight,
         note: breakdown.draft.notes.trim()
       });
-      await refreshState();
       setSurplusDrafts((prev) => {
         const next = { ...prev };
         delete next[req.id];
         return next;
       });
       addFlashMessage(res?.message || 'تم إقفال متبقي قماش القص بنجاح.');
+      void refreshState();
     } catch (err: any) {
       addFlashMessage(err?.message || 'تعذر إقفال متبقي القماش.', 'danger');
     } finally {
@@ -579,8 +579,8 @@ export const CuttingDetailsView: React.FC<CuttingDetailsViewProps> = ({
     setDeletingDispositionId(dispositionId);
     try {
       const res = await api.deleteCuttingFabricDisposition(modelId, dispositionId);
-      await refreshState();
       addFlashMessage(res?.message || 'تم إلغاء إقفال المتبقي وإعادة فتح الرصيد.');
+      void refreshState();
     } catch (err: any) {
       addFlashMessage(err?.message || 'تعذر إلغاء إقفال المتبقي.', 'danger');
     } finally {

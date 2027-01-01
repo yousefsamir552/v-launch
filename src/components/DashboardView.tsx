@@ -13,6 +13,7 @@ import {
   ListTodo,
   Loader2,
   Plus,
+  RefreshCw,
   Send,
   Trash2,
   UserPlus,
@@ -168,7 +169,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
     canDelegateTasks,
     refreshTasksSummary,
     syncDelegatedTaskHoldInModels,
-    updateLocalTasksBadgeCounts
+    updateLocalTasksBadgeCounts,
+    isInitialStateLoading,
+    isStateLoaded,
+    stateLoadError,
+    refreshState
   } = useApp();
 
   const allowPersonal = canAccessTasksPersonal();
@@ -754,6 +759,35 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
         )}
       </header>
 
+      {isInitialStateLoading && !isStateLoaded && (
+        <div className="bg-indigo-50/80 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-800/60 rounded-2xl px-4 py-3 flex items-center gap-3 text-indigo-800 dark:text-indigo-200 text-xs font-bold shadow-2xs">
+          <Loader2 className="w-4 h-4 animate-spin shrink-0 text-indigo-600 dark:text-indigo-400" />
+          <span>جارٍ تحميل البيانات من السيرفر...</span>
+        </div>
+      )}
+
+      {!isInitialStateLoading && stateLoadError && !isStateLoaded && (
+        <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 rounded-2xl px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0" />
+            <div className="min-w-0">
+              <p className="text-xs sm:text-sm font-extrabold text-rose-900 dark:text-rose-200">
+                تعذر تحميل بيانات النظام من السيرفر
+              </p>
+              <p className="text-xs text-rose-700 dark:text-rose-300 mt-0.5">{stateLoadError}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => void refreshState()}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs transition cursor-pointer shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>إعادة المحاولة</span>
+          </button>
+        </div>
+      )}
+
       {/* 2. Compact Online Strip */}
       <section
         aria-label="المتصلون الآن"
@@ -800,6 +834,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                   </div>
                 );
               })
+            ) : isInitialStateLoading ? (
+              <div className="flex items-center gap-2">
+                <span className="h-5 w-24 rounded-full bg-slate-100 dark:bg-[#28292c] animate-pulse" />
+                <span className="h-5 w-20 rounded-full bg-slate-100 dark:bg-[#28292c] animate-pulse" />
+              </div>
             ) : (
               <span className="text-xs text-slate-400 dark:text-[#9aa0a6]">
                 لا يوجد متصلون حالياً
@@ -852,6 +891,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
         {topNotifications.length > 0 ? (
           <div className="divide-y divide-slate-100 dark:divide-[#3c4043]/60">
             {topNotifications.map((notif) => renderNotificationRow(notif))}
+          </div>
+        ) : isInitialStateLoading ? (
+          <div className="p-4 space-y-2">
+            <div className="h-8 rounded-xl bg-slate-100/80 dark:bg-[#28292c] animate-pulse" />
+            <div className="h-8 rounded-xl bg-slate-100/80 dark:bg-[#28292c] animate-pulse" />
           </div>
         ) : (
           <div className="px-4 py-5 flex items-center justify-center gap-2 text-xs text-slate-400 dark:text-[#9aa0a6]">

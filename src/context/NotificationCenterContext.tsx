@@ -334,12 +334,20 @@ export const NotificationCenterProvider: React.FC<{ children: React.ReactNode }>
     }
   }, [appNotifications, currentUser?.id, isLoadingState, pushInAppToast]);
 
+  const allowTasksPersonal = canAccessTasksPersonal();
+  const allowTasksPersonalRef = useRef<boolean>(allowTasksPersonal);
+  allowTasksPersonalRef.current = allowTasksPersonal;
+
   // 60-second lightweight live checker for due Personal Task Reminders (paused when tab is hidden)
   const checkPersonalReminders = useCallback(async () => {
-    if (!currentUser?.id || !canAccessTasksPersonal()) return;
+    if (!currentUser?.id || !allowTasksPersonalRef.current) return;
     if (reminderCheckInFlightRef.current) return;
+    const now = Date.now();
+    if (lastReminderCheckAtRef.current > 0 && now - lastReminderCheckAtRef.current < 15000) {
+      return;
+    }
     reminderCheckInFlightRef.current = true;
-    lastReminderCheckAtRef.current = Date.now();
+    lastReminderCheckAtRef.current = now;
     try {
       const res = await api.checkPersonalTaskReminders();
       const reminders = Array.isArray(res?.reminders) ? res.reminders : [];
@@ -397,10 +405,10 @@ export const NotificationCenterProvider: React.FC<{ children: React.ReactNode }>
     } finally {
       reminderCheckInFlightRef.current = false;
     }
-  }, [currentUser?.id, canAccessTasksPersonal, pushInAppToast]);
+  }, [currentUser?.id, pushInAppToast]);
 
   useEffect(() => {
-    if (!currentUser?.id || !canAccessTasksPersonal()) return;
+    if (!currentUser?.id || !allowTasksPersonal) return;
 
     const initialTimer = window.setTimeout(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
@@ -433,7 +441,7 @@ export const NotificationCenterProvider: React.FC<{ children: React.ReactNode }>
       window.removeEventListener('focus', checkIfStaleOnReturn);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [currentUser?.id, canAccessTasksPersonal, checkPersonalReminders]);
+  }, [currentUser?.id, allowTasksPersonal, checkPersonalReminders]);
 
   const updatePreferences = useCallback(
     async (patch: Partial<UserNotificationPreference>): Promise<UserNotificationPreference> => {

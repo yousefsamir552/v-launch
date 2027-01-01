@@ -77,6 +77,10 @@ _SCHEMA_ENSURED = False
 _SCHEMA_ENSURED_LOCK = threading.Lock()
 _BG_SELF_HEAL_STARTED = False
 _BG_SELF_HEAL_LOCK = threading.Lock()
+_INITIAL_SEED_DONE = False
+_INITIAL_SEED_LOCK = threading.Lock()
+_PACKAGING_CATEGORIES_ENSURED = False
+_PACKAGING_CATEGORIES_LOCK = threading.Lock()
 
 _SKIP_BG_SELF_HEAL_COMMANDS = frozenset({
     'test',
@@ -98,6 +102,15 @@ _SKIP_BG_SELF_HEAL_COMMANDS = frozenset({
 })
 
 
+def reset_initial_seed_cache():
+    """Resets in-process initial seed and packaging seed memoization (for tests / resets)."""
+    global _INITIAL_SEED_DONE, _PACKAGING_CATEGORIES_ENSURED
+    with _INITIAL_SEED_LOCK:
+        _INITIAL_SEED_DONE = False
+    with _PACKAGING_CATEGORIES_LOCK:
+        _PACKAGING_CATEGORIES_ENSURED = False
+
+
 def reset_schema_ensured_cache():
     """Resets in-process schema self-heal memoization (primarily for tests)."""
     global _SCHEMA_ENSURED, _BG_SELF_HEAL_STARTED
@@ -105,6 +118,7 @@ def reset_schema_ensured_cache():
         _SCHEMA_ENSURED = False
     with _BG_SELF_HEAL_LOCK:
         _BG_SELF_HEAL_STARTED = False
+    reset_initial_seed_cache()
 
 
 def _should_skip_background_self_heal() -> bool:
@@ -1626,39 +1640,59 @@ PACKAGING_MATERIAL_SEED = [
 ]
 
 
-def ensure_packaging_material_categories():
+def _can_memoize_seed_in_memory() -> bool:
+    """
+    Returns True outside an open DB transaction (normal Gunicorn production request path),
+    so per-worker memoization never caches rolled-back rows across Django TestCase methods.
+    """
+    from django.db import connection
+    return not connection.in_atomic_block
+
+
+def ensure_packaging_material_categories(force: bool = False):
     """
     Seeds the five default packaging-material categories **only once**.
 
     Earlier deployments re-created the fixed categories on every state sync, which made
     them impossible to delete. A ``SystemSetting`` flag now marks the initial seed, so
     categories deleted from the UI are never recreated (same idea as ``initial_seed_v1``).
+    Memoized per worker process via ``_PACKAGING_CATEGORIES_ENSURED`` + ``threading.Lock``.
     """
-    seeded = SystemSetting.objects.filter(key='packaging_material_seed_v1').exists()
-    if not seeded:
-        for key, name, unit in PACKAGING_MATERIAL_SEED:
-            rule, created = PackagingMaterialRule.objects.get_or_create(
-                material_key=key,
-                defaults={
-                    'name': name or PACKAGING_MATERIAL_LABELS.get(key, key),
-                    'unit': unit,
-                    'icon': PACKAGING_MATERIAL_EMOJI.get(key, '📦'),
-                },
-            )
-            if not created and not rule.icon:
-                rule.icon = PACKAGING_MATERIAL_EMOJI.get(key, '📦')
-                rule.save(update_fields=['icon'])
-        SystemSetting.objects.create(
-            key='packaging_material_seed_v1', value={'seeded': True}
-        )
+    global _PACKAGING_CATEGORIES_ENSURED
+    if not force and _PACKAGING_CATEGORIES_ENSURED:
+        return
 
-    # Backfill icons for rows created before the icon column existed (never re-creates
-    # categories deleted from the UI, so deletions remain permanent).
-    empty_icon_rules = list(PackagingMaterialRule.objects.filter(icon=''))
-    if empty_icon_rules:
-        for rule in empty_icon_rules:
-            rule.icon = PACKAGING_MATERIAL_EMOJI.get(rule.material_key, '📦')
-        PackagingMaterialRule.objects.bulk_update(empty_icon_rules, ['icon'], batch_size=200)
+    with _PACKAGING_CATEGORIES_LOCK:
+        if not force and _PACKAGING_CATEGORIES_ENSURED:
+            return
+        seeded = SystemSetting.objects.filter(key='packaging_material_seed_v1').exists()
+        if not seeded:
+            for key, name, unit in PACKAGING_MATERIAL_SEED:
+                rule, created = PackagingMaterialRule.objects.get_or_create(
+                    material_key=key,
+                    defaults={
+                        'name': name or PACKAGING_MATERIAL_LABELS.get(key, key),
+                        'unit': unit,
+                        'icon': PACKAGING_MATERIAL_EMOJI.get(key, '📦'),
+                    },
+                )
+                if not created and not rule.icon:
+                    rule.icon = PACKAGING_MATERIAL_EMOJI.get(key, '📦')
+                    rule.save(update_fields=['icon'])
+            SystemSetting.objects.create(
+                key='packaging_material_seed_v1', value={'seeded': True}
+            )
+
+        # Backfill icons for rows created before the icon column existed (never re-creates
+        # categories deleted from the UI, so deletions remain permanent).
+        empty_icon_rules = list(PackagingMaterialRule.objects.filter(icon=''))
+        if empty_icon_rules:
+            for rule in empty_icon_rules:
+                rule.icon = PACKAGING_MATERIAL_EMOJI.get(rule.material_key, '📦')
+            PackagingMaterialRule.objects.bulk_update(empty_icon_rules, ['icon'], batch_size=200)
+
+        if _can_memoize_seed_in_memory():
+            _PACKAGING_CATEGORIES_ENSURED = True
 
 
 def resolve_cost_values(cost_per_piece, total_cost=None, pieces_count=None):
@@ -1973,13 +2007,28 @@ def rescue_stuck_model_435_task_once():
     )
 
 
-def ensure_initial_seed():
+def ensure_initial_seed(force: bool = False):
     """
     Ensures the Sudo emergency superuser account, GlobalSettings, and initial roles/catalog exist.
     Once seeded, SystemSetting('initial_seed_v1') is stored so any user/account
     or model deletions performed by the admin are permanently respected across all browsers.
     Always guarantees that the 'sudo' emergency account exists and is immutable.
+    Memoized in memory with ``threading.Lock`` so each Gunicorn worker executes it once after boot
+    instead of hitting the database on every ``GET /api/state/``.
     """
+    global _INITIAL_SEED_DONE
+    if not force and _INITIAL_SEED_DONE:
+        return
+
+    with _INITIAL_SEED_LOCK:
+        if not force and _INITIAL_SEED_DONE:
+            return
+        _run_initial_seed_locked()
+        if _can_memoize_seed_in_memory():
+            _INITIAL_SEED_DONE = True
+
+
+def _run_initial_seed_locked():
     ensure_schema_columns()
     # Ensure GlobalSettings singleton exists
     GlobalSettings.get_solo()

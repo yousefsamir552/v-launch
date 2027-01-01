@@ -654,7 +654,12 @@ export const ChequesView: React.FC<ChequesViewProps> = ({
         `تم حفظ إعداد التنبيه قبل الاستحقاق بـ ${toLatinDigits(res.cheque_alert_days_before)} يوم.`,
         'success'
       );
-      await Promise.all([fetchChequesAndSettings(), refreshChequeAlerts()]);
+      const seasonParam = activeSeason?.id || selectedSeasonId || undefined;
+      const [freshList] = await Promise.all([
+        api.getAccountingCheques({ season_id: seasonParam }),
+        refreshChequeAlerts()
+      ]);
+      setCheques(Array.isArray(freshList) ? freshList : []);
     } catch (err: any) {
       addFlashMessage(err?.message || 'تعذّر حفظ عدد أيام التنبيه.', 'danger');
     } finally {

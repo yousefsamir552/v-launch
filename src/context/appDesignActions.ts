@@ -594,13 +594,13 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
         auditHeadersForModel(target, 'التصميم')
       );
       setModels((prev) => prev.map((m) => (m.id === modelId ? saved : m)));
-      if (codeChanged) {
-        // إعادة مزامنة حركات المخزن المرتبطة بكود الموديل القديم.
-        await refreshState();
-      }
       const codeLabel = updates.model_code || target.model_code;
       logAction('التصميم', `تعديل البيانات الأساسية للموديل ${codeLabel}`);
       addFlashMessage(`تم تحديث بيانات الموديل ${codeLabel} بنجاح`);
+      if (codeChanged) {
+        // إعادة مزامنة حركات المخزن المرتبطة بكود الموديل القديم في الخلفية دون تجميد الواجهة.
+        void refreshState();
+      }
       return { success: true, message: 'تم تحديث بيانات الموديل بنجاح' };
     } catch (err: any) {
       await refreshState();
@@ -861,10 +861,10 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
 
     api
       .issueFabricToCutting(modelId, currentUser?.real_name || 'مسؤول التصميم', extraData)
-      .then(async () => {
-        await refreshState();
+      .then(() => {
         logAction('التصميم', `صرف قماش الموديل ${targetModel.model_code} من المخزون الفعلي الكلي وتحويله للقص (الإكسسوارات تبقى محجوزة)`);
         addFlashMessage('تم صرف القماش من المخزون الفعلي الكلي وتوجيه الموديل للقص بنجاح — الإكسسوارات تبقى محجوزة حتى صرفها من مخزن الإكسسوارات');
+        void refreshState();
       })
       .catch((err) => {
         refreshState();
@@ -942,7 +942,6 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
         notes.trim(),
         defectQty
       );
-      await refreshState();
       const color = fabricColors.find((c) => c.id === req.color_id);
       const defectSuffix = defectQty > 0 ? ` وتسجيل ${defectQty} عيوب قماش` : '';
       logAction(
@@ -951,6 +950,7 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
       );
       const message = res?.message || `تم إرجاع ${qty} من فائض القماش إلى المخزن بنجاح`;
       addFlashMessage(message);
+      void refreshState();
       return { success: true, message };
     } catch (err: any) {
       await refreshState();
@@ -966,9 +966,7 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
     setModels((prev) => prev.map((m) => (m.id === modelId ? { ...m, is_deleted: true } : m)));
     api
       .deleteModel(modelId, confirmPostCutting)
-      .then(async (res: any) => {
-        // حدّث كل الحالة فوراً حتى تظهر أرصدة المخزن بعد استرداد الخامات.
-        await refreshState();
+      .then((res: any) => {
         logAction('التصميم', `تم حذف الموديل ${target.model_code}`);
         const summary = res?.refund_summary;
         const fabricQty = Number(summary?.fabric_total_quantity || 0);
@@ -981,6 +979,8 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
           message += ` (المسترد: ${parts.join(' + ')})`;
         }
         addFlashMessage(message);
+        // حدّث الحالة في الخلفية فوراً دون تأخير رسالة التأكيد.
+        void refreshState();
       })
       .catch((err) => {
         refreshState();

@@ -15,6 +15,7 @@ import {
   PackageCheck,
   Printer,
   QrCode,
+  RefreshCw,
   Scissors,
   Search,
   ShieldAlert,
@@ -170,6 +171,9 @@ export const UnifiedModelCardsView: React.FC<{
   const {
     models,
     isLoadingState,
+    isInitialStateLoading,
+    stateLoadError,
+    refreshState,
     archivedModelsCount,
     isArchivedLoaded,
     isLoadingArchived,
@@ -699,7 +703,32 @@ export const UnifiedModelCardsView: React.FC<{
       {/* Unified Model Cards Grid (1 card per model) */}
       {filteredSummaries.length === 0 ? (
         <div className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-dashed border-slate-300 dark:border-[#3c4043] p-12 text-center shadow-sm">
-          {isLoadingArchived ? (
+          {isInitialStateLoading && models.length === 0 ? (
+            <>
+              <Loader2 className="w-9 h-9 text-indigo-500 dark:text-[#8ab4f8] animate-spin mx-auto mb-3" />
+              <p className="text-sm font-black text-slate-700 dark:text-[#e3e3e3]">
+                جارٍ تحميل البيانات...
+              </p>
+            </>
+          ) : stateLoadError && models.length === 0 ? (
+            <>
+              <AlertTriangle className="w-10 h-10 text-rose-500 dark:text-rose-400 mx-auto mb-3" />
+              <p className="text-sm font-black text-rose-800 dark:text-rose-200">
+                تعذر تحميل الموديلات من السيرفر
+              </p>
+              <p className="text-xs text-rose-600 dark:text-rose-300 mt-1 max-w-md mx-auto">
+                {stateLoadError}
+              </p>
+              <button
+                type="button"
+                onClick={() => void refreshState()}
+                className="mt-4 inline-flex items-center gap-2 px-5 py-2 rounded-full bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-sm transition cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>إعادة المحاولة</span>
+              </button>
+            </>
+          ) : isLoadingArchived ? (
             <>
               <Loader2 className="w-9 h-9 text-indigo-500 dark:text-[#8ab4f8] animate-spin mx-auto mb-3" />
               <p className="text-sm font-black text-slate-700 dark:text-[#e3e3e3]">

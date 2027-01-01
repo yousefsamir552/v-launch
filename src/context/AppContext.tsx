@@ -2,6 +2,7 @@ import { api, auditContextHeaders, clearApiEtagCache } from '../api/client';
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useBranding } from './BrandingContext';
 import { clearAllViewCache } from '../utils/viewDataCache';
+import { createGuardedRunner, startAdaptivePoll, type GuardedRunner } from '../utils/pollingGuard';
 import {
   buildAuthSessionUserKey,
   clearCachedPermissions,
@@ -219,7 +220,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [bootCachedRole, setBootCachedRole] = useState<CustomRole | null>(bootSessionSeed.role);
 
   const [isLoadingState, setIsLoadingState] = useState<boolean>(true);
+  const [isInitialStateLoading, setIsInitialStateLoading] = useState<boolean>(true);
+  const [stateLoadError, setStateLoadError] = useState<string | null>(null);
   const [isStateLoaded, setIsStateLoaded] = useState<boolean>(false);
+  const isStateLoadedRef = useRef<boolean>(false);
+  const refreshStateInFlightRef = useRef<Promise<void> | null>(null);
+  const refreshStateQueuedRef = useRef<boolean>(false);
   const [archivedModelsCount, setArchivedModelsCount] = useState<number>(0);
   const [archivedWindowDays, setArchivedWindowDays] = useState<number>(30);
   const [isArchivedLoaded, setIsArchivedLoaded] = useState<boolean>(false);
@@ -577,7 +583,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const lastStateObjRef = useRef<any>(null);
   const lastStateFetchAtRef = useRef<number>(0);
   const lastHeartbeatAtRef = useRef<number>(0);
-  const lastNotifPollAtRef = useRef<number>(0);
+  const heartbeatInFlightRef = useRef<boolean>(false);
+  const lastNotifResRef = useRef<any>(null);
+  const lastTasksSummaryResRef = useRef<any>(null);
+  const chequeAlertsLoadedUserRef = useRef<string | null>(null);
+  const notifRunnerRef = useRef<GuardedRunner | null>(null);
+  const tasksSummaryRunnerRef = useRef<GuardedRunner | null>(null);
+  const anomaliesRunnerRef = useRef<GuardedRunner | null>(null);
+  const chequeAlertsRunnerRef = useRef<GuardedRunner | null>(null);
   const prevUserIdForCacheRef = useRef<string | null>(currentUser?.id ?? null);
 
   useEffect(() => {
@@ -590,6 +603,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setBootCachedPermissions(null);
       setBootCachedRole(null);
       lastStateObjRef.current = null;
+      lastNotifResRef.current = null;
+      lastTasksSummaryResRef.current = null;
+      chequeAlertsLoadedUserRef.current = null;
+      notifRunnerRef.current?.reset();
+      tasksSummaryRunnerRef.current?.reset();
+      anomaliesRunnerRef.current?.reset();
+      chequeAlertsRunnerRef.current?.reset();
       archivedDataRef.current = null;
       archivedInFlightRef.current = null;
       setArchivedModelsCount(0);
@@ -610,14 +630,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [currentUser?.id]);
 
-  const refreshState = useCallback(async () => {
+  const executeRefreshState = useCallback(async () => {
     lastStateFetchAtRef.current = Date.now();
+    const hasToken = Boolean(localStorage.getItem('factory_erp_auth_token'));
+    if (!hasToken) {
+      setStateLoadError(null);
+      setIsInitialStateLoading(false);
+      setIsLoadingState(false);
+      return;
+    }
+    if (!isStateLoadedRef.current) {
+      setIsInitialStateLoading(true);
+      setStateLoadError(null);
+    }
     try {
       const state = await api.getState();
       if (state) {
+        setStateLoadError(null);
         // 304 Not Modified returns the identical cached object reference — skip redundant React updates.
         if (state === lastStateObjRef.current) {
           if (localStorage.getItem('factory_erp_auth_token')) {
+            isStateLoadedRef.current = true;
             setIsStateLoaded(true);
           }
           return;
@@ -763,6 +796,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           )
         );
         if (localStorage.getItem('factory_erp_auth_token')) {
+          isStateLoadedRef.current = true;
           setIsStateLoaded(true);
         }
       }
@@ -772,13 +806,44 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         clearCachedPermissions();
         setBootCachedPermissions(null);
         setBootCachedRole(null);
+        isStateLoadedRef.current = false;
         setIsStateLoaded(false);
+        setStateLoadError(null);
         setCurrentUser(null);
+      } else {
+        setStateLoadError(
+          err?.message || 'تعذر الاتصال بالسيرفر — يرجى التحقق من شبكة المصنع وإعادة المحاولة'
+        );
       }
     } finally {
+      setIsInitialStateLoading(false);
       setIsLoadingState(false);
     }
   }, [syncBrandingFromGlobalSettings, setCurrentUser]);
+
+  const refreshState = useCallback((): Promise<void> => {
+    // In-flight deduplication: reuse the active /api/state/ Promise and coalesce
+    // concurrent callers into at most one trailing refresh instead of overlapping heavy loads.
+    if (refreshStateInFlightRef.current) {
+      refreshStateQueuedRef.current = true;
+      return refreshStateInFlightRef.current;
+    }
+
+    const run = (async () => {
+      try {
+        await executeRefreshState();
+      } finally {
+        refreshStateInFlightRef.current = null;
+      }
+      if (refreshStateQueuedRef.current) {
+        refreshStateQueuedRef.current = false;
+        await refreshState();
+      }
+    })();
+
+    refreshStateInFlightRef.current = run;
+    return run;
+  }, [executeRefreshState]);
 
   const ensureArchivedModelsLoaded = useCallback(async (): Promise<void> => {
     if (archivedDataRef.current) {
@@ -858,8 +923,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (isMounted && meRes?.user) {
             setCurrentUser(meRes.user);
           }
-        } catch {
-          if (isMounted) {
+        } catch (err: any) {
+          if (isMounted && (err?.status === 401 || err?.status === 403)) {
             setCurrentUser(null);
           }
         }
@@ -892,17 +957,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [refreshState, setCurrentUser]);
 
+  const currentUserId = currentUser?.id ?? null;
+
   // Live ONLINE heartbeat: 90s active interval (StateViewSet & ChatPulse also refresh last_seen), paused when tab hidden.
   useEffect(() => {
-    if (!currentUser) {
-      setOnlineUsers([]);
+    if (!currentUserId) {
+      setOnlineUsers((prev) => (prev.length === 0 ? prev : []));
       return;
     }
     let cancelled = false;
     const tick = async (force = false) => {
       if (typeof document !== 'undefined' && document.hidden) return;
       if (!localStorage.getItem('factory_erp_auth_token')) return;
+      if (heartbeatInFlightRef.current) return;
       if (!force && Date.now() - lastHeartbeatAtRef.current < 30000) return;
+      heartbeatInFlightRef.current = true;
       lastHeartbeatAtRef.current = Date.now();
       try {
         const res = await api.heartbeat();
@@ -913,6 +982,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         );
       } catch {
         // Silently ignore heartbeat errors (offline / session expired handled elsewhere)
+      } finally {
+        heartbeatInFlightRef.current = false;
       }
     };
     tick(true);
@@ -931,7 +1002,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [currentUser]);
+  }, [currentUserId]);
 
   const login = async (
     username: string,
@@ -943,7 +1014,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setBootCachedRole(null);
       const res = await api.login(username, password);
       localStorage.setItem('factory_erp_auth_token', res.token);
+      isStateLoadedRef.current = false;
       setIsStateLoaded(false);
+      setStateLoadError(null);
+      setIsInitialStateLoading(true);
       setIsLoadingState(true);
       setCurrentUser(res.user);
       await refreshState();
@@ -970,7 +1044,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setArchivedWindowDays(30);
     setIsArchivedLoaded(false);
     setIsLoadingArchived(false);
+    refreshStateQueuedRef.current = false;
+    isStateLoadedRef.current = false;
     setIsStateLoaded(false);
+    setIsInitialStateLoading(false);
+    setStateLoadError(null);
     setCurrentUser(null);
     // مسح كافة بيانات الجلسة من الذاكرة فوراً لمنع تسرب أي بيانات عند تبديل الحسابات.
     setRoles([]);
@@ -1539,21 +1617,64 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const canAccessTasks = canAccessTasksHub();
   const canViewAnomalies = canViewMaterialAnomalies();
+  const canAccessCheques = canAccessAccountingCustomers();
+
+  // Keep latest primitive flags in refs so polling callbacks stay 100% referentially stable
+  // and NEVER re-trigger useEffect loops on unrelated AppProvider re-renders.
+  const currentUserIdRef = useRef<string | null>(currentUserId);
+  currentUserIdRef.current = currentUserId;
+  const canAccessTasksRef = useRef<boolean>(canAccessTasks);
+  canAccessTasksRef.current = canAccessTasks;
+  const canViewAnomaliesRef = useRef<boolean>(canViewAnomalies);
+  canViewAnomaliesRef.current = canViewAnomalies;
+  const canAccessChequesRef = useRef<boolean>(canAccessCheques);
+  canAccessChequesRef.current = canAccessCheques;
+
+  const areStringArraysEqual = (a: string[], b: string[]): boolean =>
+    a.length === b.length && a.every((v, i) => v === b[i]);
+
+  const areStringRecordsEqual = (
+    a: Record<string, string>,
+    b: Record<string, string>
+  ): boolean => {
+    const aKeys = Object.keys(a);
+    const bKeys = Object.keys(b);
+    if (aKeys.length !== bKeys.length) return false;
+    return aKeys.every((k) => a[k] === b[k]);
+  };
+
+  if (!anomaliesRunnerRef.current) {
+    anomaliesRunnerRef.current = createGuardedRunner({
+      minCooldownMs: 15_000,
+      task: async () => {
+        if (!currentUserIdRef.current || !canViewAnomaliesRef.current) {
+          setMaterialAnomalyOpenCount((prev) => (prev === 0 ? prev : 0));
+          setMaterialAnomalyCriticalCount((prev) => (prev === 0 ? prev : 0));
+          return;
+        }
+        try {
+          const res = await api.getMaterialAnomalies({ status: 'open' });
+          const nextOpen = Number(res?.open_count || 0);
+          const nextCritical = Number(res?.critical_count || 0);
+          setMaterialAnomalyOpenCount((prev) => (prev === nextOpen ? prev : nextOpen));
+          setMaterialAnomalyCriticalCount((prev) =>
+            prev === nextCritical ? prev : nextCritical
+          );
+        } catch {
+          // Silent fallback if user lacks permission or network error
+        }
+      }
+    });
+  }
 
   const refreshMaterialAnomalySummary = useCallback(async () => {
-    if (!currentUser || !canViewAnomalies) {
-      setMaterialAnomalyOpenCount(0);
-      setMaterialAnomalyCriticalCount(0);
+    if (!currentUserIdRef.current || !canViewAnomaliesRef.current) {
+      setMaterialAnomalyOpenCount((prev) => (prev === 0 ? prev : 0));
+      setMaterialAnomalyCriticalCount((prev) => (prev === 0 ? prev : 0));
       return;
     }
-    try {
-      const res = await api.getMaterialAnomalies({ status: 'open' });
-      setMaterialAnomalyOpenCount(Number(res?.open_count || 0));
-      setMaterialAnomalyCriticalCount(Number(res?.critical_count || 0));
-    } catch {
-      // Silent fallback if user lacks permission or network error
-    }
-  }, [currentUser, canViewAnomalies]);
+    await anomaliesRunnerRef.current!.run({ force: true });
+  }, []);
 
   const syncDelegatedTaskHoldInModels = useCallback(
     (task: DelegatedTaskItem, options?: { deleted?: boolean }) => {
@@ -1667,133 +1788,243 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     []
   );
 
+  if (!chequeAlertsRunnerRef.current) {
+    chequeAlertsRunnerRef.current = createGuardedRunner({
+      minCooldownMs: 15_000,
+      task: async () => {
+        if (!currentUserIdRef.current || !canAccessChequesRef.current) {
+          setDueSoonCheques((prev) => (prev.length === 0 ? prev : []));
+          return;
+        }
+        try {
+          const res = await api.getChequeAlertSettings();
+          if (res && typeof res.cheque_alert_days_before === 'number') {
+            const nextDays = res.cheque_alert_days_before;
+            setChequeAlertDaysBefore((prev) => (prev === nextDays ? prev : nextDays));
+          }
+          const nextCheques = Array.isArray(res?.cheques) ? res.cheques : [];
+          setDueSoonCheques((prev) => {
+            if (
+              prev.length === nextCheques.length &&
+              prev.every(
+                (item, idx) =>
+                  item.id === nextCheques[idx]?.id &&
+                  item.status === nextCheques[idx]?.status &&
+                  item.due_date === nextCheques[idx]?.due_date &&
+                  item.amount === nextCheques[idx]?.amount
+              )
+            ) {
+              return prev;
+            }
+            return nextCheques;
+          });
+        } catch {
+          // Silent fallback if user lacks accounting permission or transient network hiccup
+        }
+      }
+    });
+  }
+
   const refreshChequeAlerts = useCallback(async () => {
-    if (!currentUser || !canAccessAccountingCustomers()) {
-      setDueSoonCheques([]);
+    if (!currentUserIdRef.current || !canAccessChequesRef.current) {
+      setDueSoonCheques((prev) => (prev.length === 0 ? prev : []));
       return;
     }
-    try {
-      const res = await api.getChequeAlertSettings();
-      if (res && typeof res.cheque_alert_days_before === 'number') {
-        setChequeAlertDaysBefore(res.cheque_alert_days_before);
+    await chequeAlertsRunnerRef.current!.run({ force: true });
+  }, []);
+
+  if (!tasksSummaryRunnerRef.current) {
+    tasksSummaryRunnerRef.current = createGuardedRunner({
+      minCooldownMs: 15_000,
+      task: async () => {
+        if (!currentUserIdRef.current || !canAccessTasksRef.current) {
+          tasksCountsRef.current = { personal: 0, delegated: 0, automated: 0 };
+          setTasksOpenCount((prev) => (prev === 0 ? prev : 0));
+          setTasksActionableCount((prev) => (prev === 0 ? prev : 0));
+          setTasksAutomatedCount((prev) => (prev === 0 ? prev : 0));
+          return;
+        }
+        try {
+          const res = await api.getTasksSummary();
+          if (res === lastTasksSummaryResRef.current) {
+            return; // 304 Not Modified -> zero state writes & zero re-renders
+          }
+          lastTasksSummaryResRef.current = res;
+          const personalOpen = Number(res?.personal_open_count || 0);
+          const delegatedOpen = Number(res?.delegated_open_count || 0);
+          const actionable =
+            res?.actionable_open_count !== undefined
+              ? Number(res.actionable_open_count || 0)
+              : personalOpen + delegatedOpen;
+          const automated = Number(res?.automated_open_count || 0);
+          const total = Number(res?.total_open_count ?? actionable + automated);
+          tasksCountsRef.current = {
+            personal: personalOpen,
+            delegated: delegatedOpen,
+            automated
+          };
+          setTasksActionableCount((prev) => (prev === actionable ? prev : actionable));
+          setTasksAutomatedCount((prev) => (prev === automated ? prev : automated));
+          setTasksOpenCount((prev) => (prev === total ? prev : total));
+        } catch {
+          // Silent fallback if user lacks tasks permission or network hiccups
+        }
       }
-      setDueSoonCheques(Array.isArray(res?.cheques) ? res.cheques : []);
-    } catch {
-      // Silent fallback if user lacks accounting permission or transient network hiccup
-    }
-  }, [currentUser, canAccessAccountingCustomers]);
+    });
+  }
 
   const refreshTasksSummary = useCallback(async () => {
-    if (!currentUser) {
-      setTasksOpenCount(0);
-      setTasksActionableCount(0);
-      setTasksAutomatedCount(0);
+    if (!currentUserIdRef.current || !canAccessTasksRef.current) {
       tasksCountsRef.current = { personal: 0, delegated: 0, automated: 0 };
-      setMaterialAnomalyOpenCount(0);
-      setMaterialAnomalyCriticalCount(0);
-      setServerTaskNotifications([]);
-      setDueSoonCheques([]);
+      setTasksOpenCount((prev) => (prev === 0 ? prev : 0));
+      setTasksActionableCount((prev) => (prev === 0 ? prev : 0));
+      setTasksAutomatedCount((prev) => (prev === 0 ? prev : 0));
       return;
     }
-    lastNotifPollAtRef.current = Date.now();
-    if (canAccessAccountingCustomers()) {
-      refreshChequeAlerts();
-    } else {
-      setDueSoonCheques([]);
-    }
-    if (canViewAnomalies) {
-      refreshMaterialAnomalySummary();
-    } else {
-      setMaterialAnomalyOpenCount(0);
-      setMaterialAnomalyCriticalCount(0);
-    }
-    if (canAccessTasks) {
-      try {
-        const res = await api.getTasksSummary();
-        const personalOpen = Number(res?.personal_open_count || 0);
-        const delegatedOpen = Number(res?.delegated_open_count || 0);
-        const actionable =
-          res?.actionable_open_count !== undefined
-            ? Number(res.actionable_open_count || 0)
-            : personalOpen + delegatedOpen;
-        const automated = Number(res?.automated_open_count || 0);
-        tasksCountsRef.current = {
-          personal: personalOpen,
-          delegated: delegatedOpen,
-          automated
-        };
-        setTasksActionableCount(actionable);
-        setTasksAutomatedCount(automated);
-        setTasksOpenCount(Number(res?.total_open_count ?? actionable + automated));
-      } catch {
-        // Silent fallback if user lacks tasks permission or network hiccups
-      }
-    } else {
-      setTasksOpenCount(0);
-      setTasksActionableCount(0);
-      setTasksAutomatedCount(0);
-      tasksCountsRef.current = { personal: 0, delegated: 0, automated: 0 };
-    }
-    try {
-      const notifRes = await api.getNotifications();
-      if (notifRes?.states) {
-        if (Array.isArray(notifRes.states.readIds)) {
-          setReadNotificationIds(notifRes.states.readIds);
-        }
-        if (Array.isArray(notifRes.states.dismissedIds)) {
-          setDismissedNotificationIds((prev) =>
-            Array.from(new Set([...prev, ...notifRes.states.dismissedIds]))
-          );
-        }
-        if (notifRes.states.snoozed && typeof notifRes.states.snoozed === 'object') {
-          setSnoozedNotifications(notifRes.states.snoozed);
-        }
-      }
-      const taskNotifs = (notifRes?.notifications || []).filter(
-        (n: any) =>
-          n?.stage === 'tasks' ||
-          n?.kind === 'task' ||
-          n?.stage === 'material_anomaly' ||
-          n?.kind === 'material_anomaly' ||
-          n?.stage === 'accessories_readiness' ||
-          n?.kind === 'accessories_readiness' ||
-          n?.kind === 'daily_production_log' ||
-          String(n?.id || '').startsWith('finishing-missing-log-')
-      );
-      setServerTaskNotifications(taskNotifs as AppNotification[]);
-    } catch {
-      // ignore
-    }
-  }, [currentUser, canAccessTasks, canViewAnomalies, refreshMaterialAnomalySummary, canAccessAccounting, refreshChequeAlerts]);
+    await tasksSummaryRunnerRef.current!.run({ force: true });
+  }, []);
 
-  // Notifications & Tasks Summary polling: 45s active, paused when document.hidden, throttled 15s on return.
-  useEffect(() => {
-    if (!currentUser) {
-      setTasksOpenCount(0);
-      setTasksActionableCount(0);
-      setTasksAutomatedCount(0);
-      setServerTaskNotifications([]);
-      setDueSoonCheques([]);
-      return;
-    }
-    refreshTasksSummary();
-    const timer = window.setInterval(() => {
-      if (typeof document !== 'undefined' && document.hidden) return;
-      refreshTasksSummary();
-    }, 45000);
-    const onVisibility = () => {
-      if (typeof document !== 'undefined' && !document.hidden) {
-        if (Date.now() - lastNotifPollAtRef.current >= 20000) {
-          refreshTasksSummary();
+  if (!notifRunnerRef.current) {
+    notifRunnerRef.current = createGuardedRunner({
+      minCooldownMs: 10_000,
+      task: async () => {
+        if (!currentUserIdRef.current) {
+          lastNotifResRef.current = null;
+          setServerTaskNotifications((prev) => (prev.length === 0 ? prev : []));
+          return;
+        }
+        try {
+          const notifRes = await api.getNotifications();
+          if (notifRes === lastNotifResRef.current) {
+            return; // 304 Not Modified -> zero state updates & zero re-renders
+          }
+          lastNotifResRef.current = notifRes;
+          if (notifRes?.states) {
+            if (Array.isArray(notifRes.states.readIds)) {
+              const nextRead: string[] = notifRes.states.readIds;
+              setReadNotificationIds((prev) =>
+                areStringArraysEqual(prev, nextRead) ? prev : nextRead
+              );
+            }
+            if (Array.isArray(notifRes.states.dismissedIds)) {
+              const serverDismissed: string[] = notifRes.states.dismissedIds;
+              setDismissedNotificationIds((prev) => {
+                const merged = Array.from(new Set([...prev, ...serverDismissed]));
+                return areStringArraysEqual(prev, merged) ? prev : merged;
+              });
+            }
+            if (notifRes.states.snoozed && typeof notifRes.states.snoozed === 'object') {
+              const nextSnoozed: Record<string, string> = notifRes.states.snoozed;
+              setSnoozedNotifications((prev) =>
+                areStringRecordsEqual(prev, nextSnoozed) ? prev : nextSnoozed
+              );
+            }
+          }
+          const taskNotifs = (notifRes?.notifications || []).filter(
+            (n: any) =>
+              n?.stage === 'tasks' ||
+              n?.kind === 'task' ||
+              n?.stage === 'material_anomaly' ||
+              n?.kind === 'material_anomaly' ||
+              n?.stage === 'accessories_readiness' ||
+              n?.kind === 'accessories_readiness' ||
+              n?.kind === 'daily_production_log' ||
+              String(n?.id || '').startsWith('finishing-missing-log-')
+          ) as AppNotification[];
+          setServerTaskNotifications((prev) => {
+            if (
+              prev.length === taskNotifs.length &&
+              prev.every(
+                (item, idx) =>
+                  item.id === taskNotifs[idx]?.id &&
+                  item.is_read === taskNotifs[idx]?.is_read &&
+                  item.urgency === taskNotifs[idx]?.urgency &&
+                  item.message === taskNotifs[idx]?.message
+              )
+            ) {
+              return prev;
+            }
+            return taskNotifs;
+          });
+        } catch {
+          // ignore transient poll errors
         }
       }
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, [currentUser, refreshTasksSummary]);
+    });
+  }
+
+  // 1) Cheque alert settings: NEVER polled — fetched strictly ONCE per login session
+  //    (and refreshed explicitly only when opening ChequesView or updating settings/payments).
+  useEffect(() => {
+    if (!currentUserId || !canAccessCheques) {
+      chequeAlertsLoadedUserRef.current = null;
+      setDueSoonCheques((prev) => (prev.length === 0 ? prev : []));
+      return;
+    }
+    if (chequeAlertsLoadedUserRef.current === currentUserId) {
+      return;
+    }
+    chequeAlertsLoadedUserRef.current = currentUserId;
+    void chequeAlertsRunnerRef.current!.run({ force: false });
+  }, [currentUserId, canAccessCheques, isStateLoaded]);
+
+  // 2) Notifications polling (/api/notifications/ with ETag/304):
+  //    60s when tab is active, slowed to 120s in background tabs so alert sounds keep working,
+  //    plus one immediate refresh on visibilitychange -> visible (min 10s cooldown).
+  useEffect(() => {
+    if (!currentUserId) {
+      lastNotifResRef.current = null;
+      setServerTaskNotifications((prev) => (prev.length === 0 ? prev : []));
+      return;
+    }
+    return startAdaptivePoll({
+      activeIntervalMs: 60_000,
+      backgroundIntervalMs: 120_000,
+      pauseWhenHidden: false,
+      visibilityCooldownMs: 10_000,
+      runImmediately: true,
+      runner: notifRunnerRef.current!
+    });
+  }, [currentUserId]);
+
+  // 3) Tasks summary polling (/api/tasks/summary/ with ETag/304):
+  //    75s when tab is active, COMPLETELY PAUSED when document.hidden === true,
+  //    plus one immediate refresh on visibilitychange -> visible (min 15s cooldown).
+  useEffect(() => {
+    if (!currentUserId || !canAccessTasks) {
+      lastTasksSummaryResRef.current = null;
+      tasksCountsRef.current = { personal: 0, delegated: 0, automated: 0 };
+      setTasksOpenCount((prev) => (prev === 0 ? prev : 0));
+      setTasksActionableCount((prev) => (prev === 0 ? prev : 0));
+      setTasksAutomatedCount((prev) => (prev === 0 ? prev : 0));
+      return;
+    }
+    return startAdaptivePoll({
+      activeIntervalMs: 75_000,
+      pauseWhenHidden: true,
+      visibilityCooldownMs: 15_000,
+      runImmediately: true,
+      runner: tasksSummaryRunnerRef.current!
+    });
+  }, [currentUserId, canAccessTasks]);
+
+  // 4) Material anomalies summary polling (/api/material-anomalies/?status=open):
+  //    90s when tab is active, COMPLETELY PAUSED when document.hidden === true,
+  //    plus one immediate refresh on visibilitychange -> visible (min 15s cooldown).
+  useEffect(() => {
+    if (!currentUserId || !canViewAnomalies) {
+      setMaterialAnomalyOpenCount((prev) => (prev === 0 ? prev : 0));
+      setMaterialAnomalyCriticalCount((prev) => (prev === 0 ? prev : 0));
+      return;
+    }
+    return startAdaptivePoll({
+      activeIntervalMs: 90_000,
+      pauseWhenHidden: true,
+      visibilityCooldownMs: 15_000,
+      runImmediately: true,
+      runner: anomaliesRunnerRef.current!
+    });
+  }, [currentUserId, canViewAnomalies]);
   // Dynamic Role Management
   const addRole = (data: Omit<CustomRole, 'id'>) => {
     const newRole: CustomRole = {
@@ -2163,7 +2394,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         login,
         logout,
         refreshState,
+        refreshData: refreshState,
         isLoadingState,
+        isInitialStateLoading,
+        stateLoadError,
         isStateLoaded,
         isAwaitingInitialPermissions,
         archivedModelsCount,

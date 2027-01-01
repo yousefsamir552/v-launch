@@ -293,15 +293,15 @@ export const buildCuttingQcActions = (ctx: AppInternalContext) => {
       })
       .then((saved) => {
         setCuttingRecords((prev) => prev.map((r) => (r.id === recId ? saved : r)));
-        if (data.routingGroupId || data.routingPieceId) {
-          refreshState();
-        }
         if (isSubCut) {
           logAction('القص', `تسجيل قصة فرعية #${spreadNumber} (${subCutLabel}) للموديل: ${totalPieces} قطعة — تُحسب قماشاً فقط ولا تُضاف لعدد القطع`);
           addFlashMessage(`تم تسجيل القصة الفرعية #${spreadNumber} (${subCutLabel}) بنجاح — لا تُضاف لعدد القطع المقصوصة`);
         } else {
           logAction('القص', `تسجيل فرشة قص #${spreadNumber} للموديل: ${totalPieces} قطعة (${totalLayersCount} راق × ${piecesPerLayer} قطعة/راق | إجمالي وزن الراق: ${layerWeight} كجم)`);
           addFlashMessage(`تم تسجيل الفرشة رقم #${spreadNumber} بنجاح (${totalPieces} قطعة مقصوصة)`);
+        }
+        if (data.routingGroupId || data.routingPieceId) {
+          void refreshState();
         }
         return true;
       })
@@ -517,7 +517,6 @@ export const buildCuttingQcActions = (ctx: AppInternalContext) => {
       )
       .then((saved) => {
         setCuttingRecords((prev) => prev.map((r) => (r.id === recordId ? saved : r)));
-        refreshState();
         logAction(
           'القص',
           `تعديل فرشة القص #${spreadNo} — ${getPartLabel(partType)} | ${totalLayersCount} راق × ${piecesPerLayer} قطعة/راق = ${totalPieces} قطعة`
@@ -527,6 +526,7 @@ export const buildCuttingQcActions = (ctx: AppInternalContext) => {
             ? `تم حفظ تعديلات القصة الفرعية #${spreadNo} (${nextLabel}) — تُحسب قماشاً فقط`
             : `تم حفظ تعديلات الفرشة #${spreadNo} بنجاح (${totalPieces} قطعة)`
         );
+        void refreshState();
         return true;
       })
       .catch((err) => {
@@ -560,12 +560,12 @@ export const buildCuttingQcActions = (ctx: AppInternalContext) => {
     api
       .deleteCuttingRecord(recordId, auditHeadersForModel(targetModel, 'القص'))
       .then(() => {
-        refreshState();
         logAction(
           'القص',
           `حذف فرشة القص #${spreadNo} (${partLabel}) وإعادة حساب أعداد القطع وفائض القماش`
         );
         addFlashMessage(`تم حذف فرشة القص #${spreadNo} وإعادة حساب أعداد القطع`);
+        void refreshState();
       })
       .catch((err) => {
         refreshState();

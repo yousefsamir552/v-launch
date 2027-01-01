@@ -263,22 +263,192 @@ function invalidateEtagCacheForMutation(endpoint: string): void {
 }
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const TRANSIENT_GATEWAY_STATUSES = new Set([502, 503, 504]);
+const GET_RETRY_DELAYS_MS = [400, 1000] as const;
+const BACKGROUND_POLL_TIMEOUT_MS = 15000;
+const NETWORK_DISCONNECT_MESSAGE =
+  'تعذر الاتصال بالسيرفر — يرجى التحقق من شبكة المصنع وإعادة المحاولة';
 
-async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+type RequestOptions = RequestInit & {
+  /** مهلة اختيارية بالمللي ثانية عبر AbortController (تُفعّل تلقائياً لطلبات الخلفية الدورية). */
+  timeoutMs?: number;
+};
+
+function isBackgroundPollEndpoint(endpoint: string, method: string): boolean {
+  if (method !== 'GET') return false;
+  const cleanPath = String(endpoint || '').split('?')[0];
+  return (
+    cleanPath === '/auth/heartbeat/' ||
+    cleanPath === '/chat/pulse/' ||
+    cleanPath === '/tasks/summary/' ||
+    cleanPath === '/notifications/' ||
+    cleanPath === '/material-anomalies/'
+  );
+}
+
+function isAbortError(err: unknown): boolean {
+  return Boolean(
+    err &&
+      typeof err === 'object' &&
+      ((err as any).name === 'AbortError' || (err as any).code === 20)
+  );
+}
+
+function isTransientNetworkError(err: unknown): boolean {
+  if (isAbortError(err)) return false;
+  if (err instanceof TypeError) return true;
+  const msg = String((err as any)?.message || '').toLowerCase();
+  return (
+    msg.includes('failed to fetch') ||
+    msg.includes('networkerror') ||
+    msg.includes('load failed') ||
+    msg.includes('network request failed')
+  );
+}
+
+const waitMs = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+async function fetchWithOptionalTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs?: number
+): Promise<Response> {
+  if (!timeoutMs || timeoutMs <= 0 || typeof AbortController === 'undefined') {
+    return fetch(url, init);
+  }
+  const controller = new AbortController();
+  const externalSignal = init.signal;
+  let timedOut = false;
+
+  const onExternalAbort = () => {
+    controller.abort();
+  };
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+
+  const timerId = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  try {
+    return await fetch(url, {
+      ...init,
+      signal: controller.signal
+    });
+  } catch (err) {
+    if (timedOut && isAbortError(err)) {
+      const timeoutErr = new Error(NETWORK_DISCONNECT_MESSAGE) as Error & {
+        isTimeout?: boolean;
+        isNetworkError?: boolean;
+      };
+      timeoutErr.isTimeout = true;
+      timeoutErr.isNetworkError = true;
+      throw timeoutErr;
+    }
+    throw err;
+  } finally {
+    clearTimeout(timerId);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
+  }
+}
+
+/**
+ * تنفيذ fetch مع إعادة محاولة ذكية لطلبات GET فقط (400ms ثم 1000ms)
+ * عند أخطاء الشبكة المؤقتة أو بوابات 502/503/504.
+ * طلبات التعديل (POST/PUT/PATCH/DELETE) لا تُعاد تلقائياً لمنع تكرار الحفظ،
+ * وتُرجع رسالة عربية واضحة عند انقطاع الاتصال.
+ */
+async function executeFetch(
+  endpoint: string,
+  init: RequestInit,
+  method: string,
+  explicitTimeoutMs?: number
+): Promise<Response> {
+  const url = `${BASE_URL}${endpoint}`;
+  const effectiveTimeoutMs =
+    explicitTimeoutMs ??
+    (isBackgroundPollEndpoint(endpoint, method) ? BACKGROUND_POLL_TIMEOUT_MS : undefined);
+
+  if (method !== 'GET') {
+    try {
+      return await fetchWithOptionalTimeout(url, init, effectiveTimeoutMs);
+    } catch (err) {
+      if (isTransientNetworkError(err)) {
+        const netErr = new Error(NETWORK_DISCONNECT_MESSAGE) as Error & {
+          isNetworkError?: boolean;
+        };
+        netErr.isNetworkError = true;
+        throw netErr;
+      }
+      throw err;
+    }
+  }
+
+  const maxAttempts = GET_RETRY_DELAYS_MS.length + 1;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      const res = await fetchWithOptionalTimeout(url, init, effectiveTimeoutMs);
+      if (TRANSIENT_GATEWAY_STATUSES.has(res.status) && attempt < maxAttempts - 1) {
+        await waitMs(GET_RETRY_DELAYS_MS[attempt]);
+        continue;
+      }
+      return res;
+    } catch (err) {
+      if (isAbortError(err) || (err as any)?.isTimeout) {
+        throw err;
+      }
+      if (isTransientNetworkError(err)) {
+        if (attempt < maxAttempts - 1) {
+          await waitMs(GET_RETRY_DELAYS_MS[attempt]);
+          continue;
+        }
+        const netErr = new Error(NETWORK_DISCONNECT_MESSAGE) as Error & {
+          isNetworkError?: boolean;
+        };
+        netErr.isNetworkError = true;
+        throw netErr;
+      }
+      throw err;
+    }
+  }
+
+  const fallbackErr = new Error(NETWORK_DISCONNECT_MESSAGE) as Error & {
+    isNetworkError?: boolean;
+  };
+  fallbackErr.isNetworkError = true;
+  throw fallbackErr;
+}
+
+async function request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
   const token = localStorage.getItem('factory_erp_auth_token') || '';
-  const method = String(options.method || 'GET').toUpperCase();
+  const { timeoutMs, ...fetchOptions } = options;
+  const method = String(fetchOptions.method || 'GET').toUpperCase();
 
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     Accept: 'application/json',
     ...(token ? { Authorization: `Bearer ${token}`, 'X-Auth-Token': token } : {}),
-    ...sanitizeHeaders(options.headers as Record<string, string> | undefined)
+    ...sanitizeHeaders(fetchOptions.headers as Record<string, string> | undefined)
   };
 
-  const res = await fetch(`${BASE_URL}${endpoint}`, {
-    ...options,
-    headers
-  });
+  const res = await executeFetch(
+    endpoint,
+    {
+      ...fetchOptions,
+      method,
+      headers
+    },
+    method,
+    timeoutMs
+  );
 
   if (!res.ok) {
     if (res.status === 401 && !endpoint.startsWith('/auth/login')) {
@@ -309,7 +479,10 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
  * Conditional GET with ETag / If-None-Match -> 304 Not Modified (0 bytes).
  * Returns the cached response object reference when the server replies 304.
  */
-async function requestWithEtag<T>(endpoint: string): Promise<T> {
+async function requestWithEtag<T>(
+  endpoint: string,
+  options: { timeoutMs?: number } = {}
+): Promise<T> {
   const token = localStorage.getItem('factory_erp_auth_token') || '';
   const cacheKey = `${token ? token.slice(0, 12) : 'anon'}:${endpoint}`;
   const cached = apiEtagCache.get(cacheKey);
@@ -320,12 +493,22 @@ async function requestWithEtag<T>(endpoint: string): Promise<T> {
     ...(cached?.etag ? { 'If-None-Match': cached.etag } : {})
   };
 
-  const res = await fetch(`${BASE_URL}${endpoint}`, {
-    method: 'GET',
-    headers
-  });
+  const res = await executeFetch(
+    endpoint,
+    {
+      method: 'GET',
+      headers,
+      cache: 'no-store'
+    },
+    'GET',
+    options.timeoutMs
+  );
 
   if (res.status === 304 && cached) {
+    const refreshedEtag = res.headers.get('ETag') || res.headers.get('etag');
+    if (refreshedEtag && refreshedEtag !== cached.etag) {
+      apiEtagCache.set(cacheKey, { etag: refreshedEtag, data: cached.data });
+    }
     return cached.data as T;
   }
 
@@ -398,16 +581,14 @@ async function requestForm<T>(endpoint: string, form: FormData): Promise<T> {
   } catch (error: any) {
     // "Failed to fetch" غالباً اضطراب شبكة مؤقت (Render cold start / انقطاع لحظي)،
     // لذلك نعيد المحاولة مرة واحدة فقط بعد 800ms قبل إظهار الخطأ للمستخدم.
-    if (!(error instanceof TypeError)) {
-      throw new Error(error?.message || 'تعذر الاتصال بالسيرفر. يرجى المحاولة مرة أخرى.');
+    if (!isTransientNetworkError(error)) {
+      throw new Error(error?.message || NETWORK_DISCONNECT_MESSAGE);
     }
-    await new Promise((resolve) => setTimeout(resolve, 800));
+    await waitMs(800);
     try {
       res = await send();
     } catch {
-      throw new Error(
-        'تعذر الاتصال بالسيرفر (Failed to fetch). يرجى التحقق من اتصال الإنترنت ثم إعادة المحاولة.'
-      );
+      throw new Error(NETWORK_DISCONNECT_MESSAGE);
     }
   }
 

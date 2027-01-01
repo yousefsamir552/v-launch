@@ -11,6 +11,12 @@ import os
 bind = f"0.0.0.0:{os.environ.get('PORT', '8000')}"
 preload_app = False
 workers = int(os.environ.get('WEB_CONCURRENCY', '1'))
+worker_class = os.environ.get('GUNICORN_WORKER_CLASS', 'gthread')
+threads = int(os.environ.get('GUNICORN_THREADS', '4'))
+if os.path.isdir('/dev/shm'):
+    worker_tmp_dir = '/dev/shm'
+max_requests = int(os.environ.get('GUNICORN_MAX_REQUESTS', '1000'))
+max_requests_jitter = 100
 timeout = int(os.environ.get('GUNICORN_TIMEOUT', '120'))
 graceful_timeout = int(os.environ.get('GUNICORN_GRACEFUL_TIMEOUT', '30'))
 keepalive = int(os.environ.get('GUNICORN_KEEPALIVE', '5'))

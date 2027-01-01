@@ -21,6 +21,7 @@ from .audit_utils import (
 from .cache_version import etag_matches, get_cache_version, reset_cache_versions
 from .models import (
     Accessory,
+    AppNotification,
     AuditLog,
     Fabric,
     FabricColor,
@@ -458,6 +459,46 @@ class StateEtagAndGzipTests(TestCase):
         self.assertTrue(t_etag)
         t2 = self.client.get('/api/tasks/summary/', HTTP_IF_NONE_MATCH=t_etag)
         self.assertEqual(t2.status_code, 304)
+
+    def test_notifications_etag_304_multi_worker_and_invalidates_on_new_notification(self):
+        # 1) Initial GET returns 200 OK with strong ETag
+        r1 = self.client.get('/api/notifications/')
+        self.assertEqual(r1.status_code, 200)
+        etag1 = r1.get('ETag')
+        self.assertTrue(etag1)
+
+        # 2) Simulate hitting a different Gunicorn worker whose in-memory _VERSIONS differ:
+        #    reset_cache_versions() MUST NOT break 304, and heavy generators MUST NOT run on 304!
+        reset_cache_versions()
+        with patch('api.views_system.generate_smart_delivery_notifications') as mock_gen:
+            r2 = self.client.get('/api/notifications/', HTTP_IF_NONE_MATCH=etag1)
+            self.assertEqual(r2.status_code, 304)
+            self.assertEqual(r2.get('ETag'), etag1)
+            mock_gen.assert_not_called()
+
+        # 3) Creating a new AppNotification for this user MUST immediately invalidate ETag -> 200 OK + new ETag
+        AppNotification.objects.create(
+            user=self.user,
+            notification_key='task-notif-etag-fresh-1',
+            title='تنبيه جديد لاختبار ETag',
+            message='تم إنشاء مهمة جديدة',
+            stage='tasks',
+            urgency='today',
+            is_read=False,
+            is_dismissed=False,
+        )
+        r3 = self.client.get('/api/notifications/', HTTP_IF_NONE_MATCH=etag1)
+        self.assertEqual(r3.status_code, 200)
+        etag3 = r3.get('ETag')
+        self.assertTrue(etag3)
+        self.assertNotEqual(etag3, etag1)
+        notif_ids = [n.get('id') for n in r3.json().get('notifications', [])]
+        self.assertIn('task-notif-etag-fresh-1', notif_ids)
+
+        # 4) Repeating with the new ETag returns 304 Not Modified again
+        r4 = self.client.get('/api/notifications/', HTTP_IF_NONE_MATCH=etag3)
+        self.assertEqual(r4.status_code, 304)
+        self.assertEqual(r4.get('ETag'), etag3)
 
     def test_non_state_models_do_not_bust_state_cache_version_or_etag(self):
         # Prime /api/state/ and capture initial ETag & state cache version.

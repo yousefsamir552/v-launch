@@ -20,7 +20,10 @@ import {
   Copy,
   Pencil,
   Trash2,
-  ExternalLink
+  ExternalLink,
+  Loader2,
+  AlertTriangle,
+  RefreshCw
 } from 'lucide-react';
 import { ZoomableImage } from './ZoomableImage';
 import { EditModelModal } from './EditModelModal';
@@ -70,7 +73,10 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
     canAddDesignNotes,
     canViewPreviousModels,
     exportDesignModelsCsv,
-    addFlashMessage
+    addFlashMessage,
+    isInitialStateLoading,
+    stateLoadError,
+    refreshState
   } = useApp();
   const { branding } = useBranding();
   const mainFactoryName = branding.company_name || 'Joneer';
@@ -393,14 +399,49 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
 
           <div className="bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#3c4043] rounded-2xl overflow-hidden shadow-xs">
             {paginatedModels.length === 0 ? (
-              <div className="py-14 text-center p-6 text-slate-400 dark:text-[#9aa0a6]">
-                <Palette className="w-11 h-11 mx-auto mb-2 text-slate-300 dark:text-[#5f6368]" />
-                <p className="font-bold text-slate-600 dark:text-[#c4c7c5] text-sm">
-                  {effectiveShowCompleted
-                    ? 'لا توجد موديلات منتهية من قسم التصميم حالياً.'
-                    : 'لا توجد موديلات مسجلة مطابقة للبحث حالياً.'}
-                </p>
-              </div>
+              isInitialStateLoading && models.length === 0 ? (
+                <div className="py-12 px-6 space-y-4">
+                  <div className="flex items-center justify-center gap-2.5 text-indigo-700 dark:text-indigo-300 font-bold text-sm">
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    <span>جارٍ تحميل البيانات...</span>
+                  </div>
+                  <div className="space-y-2.5 max-w-3xl mx-auto">
+                    {[0, 1, 2, 3].map((idx) => (
+                      <div
+                        key={idx}
+                        className="h-12 rounded-xl bg-slate-100 dark:bg-[#28292c] animate-pulse"
+                      />
+                    ))}
+                  </div>
+                </div>
+              ) : stateLoadError && models.length === 0 ? (
+                <div className="py-14 text-center p-6 bg-rose-50/60 dark:bg-rose-950/25">
+                  <AlertTriangle className="w-11 h-11 mx-auto mb-2.5 text-rose-500 dark:text-rose-400" />
+                  <p className="font-extrabold text-rose-900 dark:text-rose-200 text-base">
+                    تعذر تحميل الموديلات من السيرفر
+                  </p>
+                  <p className="text-xs text-rose-700 dark:text-rose-300 mt-1 max-w-md mx-auto">
+                    {stateLoadError}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void refreshState()}
+                    className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-sm transition cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>إعادة المحاولة</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="py-14 text-center p-6 text-slate-400 dark:text-[#9aa0a6]">
+                  <Palette className="w-11 h-11 mx-auto mb-2 text-slate-300 dark:text-[#5f6368]" />
+                  <p className="font-bold text-slate-600 dark:text-[#c4c7c5] text-sm">
+                    {effectiveShowCompleted
+                      ? 'لا توجد موديلات منتهية من قسم التصميم حالياً.'
+                      : 'لا توجد موديلات مسجلة مطابقة للبحث حالياً.'}
+                  </p>
+                </div>
+              )
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-start border-collapse">
@@ -722,6 +763,42 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
             </div>
             );
           })
+        ) : isInitialStateLoading && models.length === 0 ? (
+          <>
+            <div className="col-span-full flex items-center justify-center gap-2.5 py-4 text-indigo-700 dark:text-indigo-300 font-bold text-sm">
+              <Loader2 className="w-5 h-5 animate-spin" />
+              <span>جارٍ تحميل البيانات...</span>
+            </div>
+            {[0, 1, 2, 3].map((idx) => (
+              <div
+                key={idx}
+                className="bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] shadow-sm overflow-hidden p-4 space-y-3 animate-pulse"
+              >
+                <div className="h-52 rounded-xl bg-slate-100 dark:bg-[#28292c]" />
+                <div className="h-5 w-1/2 mx-auto rounded-lg bg-slate-100 dark:bg-[#28292c]" />
+                <div className="h-4 w-3/4 mx-auto rounded-lg bg-slate-100 dark:bg-[#28292c]" />
+                <div className="h-9 w-full rounded-full bg-slate-100 dark:bg-[#28292c]" />
+              </div>
+            ))}
+          </>
+        ) : stateLoadError && models.length === 0 ? (
+          <div className="col-span-full py-16 text-center bg-rose-50/70 dark:bg-rose-950/30 rounded-2xl border border-rose-200 dark:border-rose-800/60 shadow-sm p-8">
+            <AlertTriangle className="w-12 h-12 mx-auto mb-2.5 text-rose-500 dark:text-rose-400" />
+            <p className="font-extrabold text-rose-900 dark:text-rose-200 text-base">
+              تعذر تحميل الموديلات من السيرفر
+            </p>
+            <p className="text-xs text-rose-700 dark:text-rose-300 mt-1 max-w-md mx-auto">
+              {stateLoadError}
+            </p>
+            <button
+              type="button"
+              onClick={() => void refreshState()}
+              className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-sm transition cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>إعادة المحاولة</span>
+            </button>
+          </div>
         ) : (
           <div className="col-span-full py-16 text-center bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] shadow-sm p-8 text-slate-400">
             <Palette className="w-12 h-12 mx-auto mb-2 text-slate-300 dark:text-[#8e918f]" />
@@ -821,6 +898,23 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                 </div>
                 );
               })}
+            </div>
+          ) : isInitialStateLoading && models.length === 0 ? (
+            <div className="py-10 flex items-center justify-center gap-2.5 bg-white dark:bg-[#1e1f20] rounded-2xl border border-slate-200 dark:border-[#3c4043] text-indigo-700 dark:text-indigo-300 text-sm font-bold">
+              <Loader2 className="w-5 h-5 animate-spin" />
+              <span>جارٍ تحميل البيانات...</span>
+            </div>
+          ) : stateLoadError && models.length === 0 ? (
+            <div className="py-10 text-center bg-rose-50/70 dark:bg-rose-950/30 rounded-2xl border border-rose-200 dark:border-rose-800/60 p-6">
+              <p className="font-bold text-rose-900 dark:text-rose-200 text-sm">{stateLoadError}</p>
+              <button
+                type="button"
+                onClick={() => void refreshState()}
+                className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>إعادة المحاولة</span>
+              </button>
             </div>
           ) : (
             <div className="py-8 text-center bg-white dark:bg-[#1e1f20] rounded-2xl border border-dashed border-slate-300 dark:border-[#3c4043] text-slate-400 dark:text-[#9aa0a6] text-sm font-bold">

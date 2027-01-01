@@ -875,7 +875,6 @@ class StateViewSet(viewsets.ViewSet):
         # لا نستدعي sync_reserved_quantities() هنا: يتم استدعاؤه عند كل تعديل فعلي
         # في خطة التصميم أو صرف القماش، واستدعاؤه في كل قراءة للحالة يفرض فحصاً
         # وكتابة على كامل جداول الألوان والإكسسوارات مع كل تحديث للصفحة.
-        req_ctx = {'request': request}
 
         # Heartbeat: keep the current user's ONLINE marker fresh (throttled to 1 write/min).
         current_profile = resolve_request_user_profile(request)
@@ -888,7 +887,6 @@ class StateViewSet(viewsets.ViewSet):
 
         viewer_rank = get_viewer_rank(request)
         viewer_is_sudo = bool(current_profile and is_sudo_profile(current_profile))
-        allowed_sections = visible_sections_for(current_profile)
         qp = getattr(request, 'query_params', None)
         if qp is None:
             qp = getattr(request, 'GET', {}) or {}
@@ -896,7 +894,8 @@ class StateViewSet(viewsets.ViewSet):
             '1', 'true', 'yes',
         )
 
-        # Conditional GET (ETag / 304 Not Modified) — 0 bytes & minimal SQL queries when unchanged.
+        # Conditional GET (ETag / 304 Not Modified) — returns immediately BEFORE any
+        # permission expansion, packaging seed check, or heavy DB serialization.
         def _compute_state_etag():
             return build_etag(
                 'state-v2',
@@ -913,6 +912,8 @@ class StateViewSet(viewsets.ViewSet):
         if etag_matches(request, state_etag):
             return not_modified_response(state_etag)
 
+        req_ctx = {'request': request}
+        allowed_sections = visible_sections_for(current_profile)
         ensure_packaging_material_categories()
         # Recompute ETag in case first-time seeding created rows and bumped 'state'.
         state_etag = _compute_state_etag()
@@ -1008,6 +1009,18 @@ class StateViewSet(viewsets.ViewSet):
         notif_read_ids = sorted(notif_read_ids)
         notif_dismissed_ids = sorted(notif_dismissed_ids)
 
+        # تحميل الموردين مرة واحدة وإعادة استخدام الخريطة داخل FabricColorSerializer لمنع استعلام مكرر.
+        suppliers_list = list(Supplier.objects.all())
+        supplier_name_map = {}
+        for sup in suppliers_list:
+            sup_name = (sup.name or '').strip()
+            if not sup_name:
+                continue
+            supplier_name_map[str(sup.pk)] = sup_name
+            if sup.client_id:
+                supplier_name_map[str(sup.client_id).strip()] = sup_name
+        req_ctx['_supplier_name_map'] = supplier_name_map
+
         # احتساب الكميات المحجوزة الحية من قاعدة البيانات (فقط عند حاجة المستخدم لبيانات الألوان أو الإكسسوارات)
         from django.db.models import Sum as _Sum
         need_fabric_colors = _section_allowed('fabricColors')
@@ -1065,7 +1078,7 @@ class StateViewSet(viewsets.ViewSet):
                 ModelItem.objects.filter(is_deleted=False).filter(hot_q).values_list('pk', flat=True)
             )
             archived_count = (
-                ModelItem.objects.filter(is_deleted=False).exclude(hot_q).count()
+                max(0, ModelItem.objects.filter(is_deleted=False).count() - len(scoped_model_pks))
                 if need_models
                 else 0
             )
@@ -1088,7 +1101,7 @@ class StateViewSet(viewsets.ViewSet):
             'users': UserProfileSerializer(visible_users_list, many=True, context=req_ctx).data,
             'onlineUsers': [_serialize_online_user(u, req_ctx) for u in online_users_list],
             'sizeDefs': SizeDefSerializer(SizeDef.objects.all(), many=True).data,
-            'suppliers': SupplierSerializer(Supplier.objects.all(), many=True).data,
+            'suppliers': SupplierSerializer(suppliers_list, many=True).data,
             'workshops': WorkshopSerializer(Workshop.objects.all(), many=True).data,
             'factories': FactoryBrandSerializer(FactoryBrand.objects.all(), many=True).data,
             'fabrics': (
@@ -1133,8 +1146,12 @@ class StateViewSet(viewsets.ViewSet):
             'packagingMaterialRules': (
                 PackagingMaterialRuleSerializer(
                     PackagingMaterialRule.objects.prefetch_related(
-                        'size_rules', 'size_rules__rule', 'size_rules__supplier',
-                        'size_rules__transactions'
+                        'size_rules',
+                        'size_rules__rule',
+                        'size_rules__supplier',
+                        'size_rules__transactions',
+                        'size_rules__transactions__size_rule',
+                        'size_rules__transactions__model',
                     ).all(),
                     many=True, context=req_ctx
                 ).data
@@ -1143,7 +1160,7 @@ class StateViewSet(viewsets.ViewSet):
             ),
             'packagingMaterialTransactions': (
                 PackagingMaterialTransactionSerializer(
-                    PackagingMaterialTransaction.objects.select_related('size_rule').all()[:300],
+                    PackagingMaterialTransaction.objects.select_related('size_rule', 'model').all()[:300],
                     many=True, context=req_ctx
                 ).data
                 if _section_allowed('packagingMaterialTransactions')
@@ -1160,7 +1177,6 @@ class StateViewSet(viewsets.ViewSet):
     def archived(self, request):
         """Returns ONLY archived (> 30 days completed, no open operations) models & child lists with ETag/304."""
         ensure_initial_seed()
-        req_ctx = {'request': request}
         current_profile = resolve_request_user_profile(request)
         now_dt = timezone.now()
         if current_profile:
@@ -1168,7 +1184,6 @@ class StateViewSet(viewsets.ViewSet):
 
         viewer_rank = get_viewer_rank(request)
         viewer_is_sudo = bool(current_profile and is_sudo_profile(current_profile))
-        allowed_sections = visible_sections_for(current_profile)
 
         archived_etag = build_etag(
             'state-archived-v1',
@@ -1181,6 +1196,9 @@ class StateViewSet(viewsets.ViewSet):
         )
         if etag_matches(request, archived_etag):
             return not_modified_response(archived_etag)
+
+        req_ctx = {'request': request}
+        allowed_sections = visible_sections_for(current_profile)
 
         def _section_allowed(payload_key: str) -> bool:
             if allowed_sections is None:

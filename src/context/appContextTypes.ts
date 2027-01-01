@@ -245,7 +245,13 @@ export interface AppContextType {
   login: (username: string, password: string) => Promise<{ success: boolean; message: string }>;
   logout: () => void;
   refreshState: () => Promise<void>;
+  /** Alias for refreshState (deduplicated /api/state/ sync). */
+  refreshData: () => Promise<void>;
   isLoadingState: boolean;
+  /** True while the initial /api/state/ hydration has not completed yet (prevents false empty screens). */
+  isInitialStateLoading: boolean;
+  /** Non-null Arabic error text when /api/state/ fails to load (used to render Retry UI). */
+  stateLoadError: string | null;
   /** True ONLY once authenticated `/api/state/` (roles, permissions, models) has finished hydrating. */
   isStateLoaded: boolean;
   /** True only during cold boot on a device with no cached permissions yet while initial `/api/state/` is loading. */

@@ -11,6 +11,7 @@ import { api } from '../api/client';
 import { useApp } from './AppContext';
 import { useNotificationCenter } from './NotificationCenterContext';
 import type { ChatIncomingRing, ChatPulseResponse, ChatTypingEntry } from '../types';
+import { createGuardedRunner, startAdaptivePoll, type GuardedRunner } from '../utils/pollingGuard';
 import {
   playMessageNotificationSound,
   showDesktopMessageNotification,
@@ -44,10 +45,11 @@ interface ChatContextValue {
 
 const ChatContext = createContext<ChatContextValue | null>(null);
 
-// Adaptive polling intervals (Neon Compute Diet): 5s when chat room is open, 15s when closed, paused when tab hidden.
-const PULSE_INTERVAL_OPEN_MS = 5000;
-const PULSE_INTERVAL_CLOSED_MS = 15000;
-const VISIBILITY_RETURN_THROTTLE_MS = 15000;
+// Smart adaptive polling: 60s when tab is active, slowed to 120s in background tabs
+// so chat message & ringtone alerts still fire without stressing the server.
+const PULSE_ACTIVE_INTERVAL_MS = 60_000;
+const PULSE_BACKGROUND_INTERVAL_MS = 120_000;
+const PULSE_VISIBILITY_COOLDOWN_MS = 10_000;
 
 export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { currentUser } = useApp();
@@ -193,25 +195,38 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [openChatModal, pushInAppToast]
   );
 
-  const lastPulseAtRef = useRef<number>(0);
+  const applyPulseRef = useRef(applyPulse);
+  applyPulseRef.current = applyPulse;
+
+  const pulseRunnerRef = useRef<GuardedRunner | null>(null);
+  if (!pulseRunnerRef.current) {
+    pulseRunnerRef.current = createGuardedRunner({
+      minCooldownMs: PULSE_VISIBILITY_COOLDOWN_MS,
+      task: async () => {
+        if (!currentUserIdRef.current) return;
+        try {
+          const data = await api.getChatPulse();
+          applyPulseRef.current(data);
+        } catch {
+          // Transient network errors should not disrupt the app
+        }
+      }
+    });
+  }
 
   const refreshPulse = useCallback(async () => {
     if (!currentUserIdRef.current) return;
-    lastPulseAtRef.current = Date.now();
-    try {
-      const data = await api.getChatPulse();
-      applyPulse(data);
-    } catch {
-      // Transient network errors should not disrupt the app
-    }
-  }, [applyPulse]);
+    await pulseRunnerRef.current!.run({ force: true });
+  }, []);
 
-  // Reset state on logout / user switch
+  const currentUserId = currentUser?.id ?? null;
+
+  // Reset state on logout / user switch & start visibility-aware smart polling (60s active / 120s background).
   useEffect(() => {
-    if (!currentUser?.id) {
+    pulseRunnerRef.current?.reset();
+    if (!currentUserId) {
       initializedPulseRef.current = false;
       lastAlertedMessageIdRef.current = null;
-      lastPulseAtRef.current = 0;
       dismissedRingIdsRef.current.clear();
       notifiedRingIdsRef.current.clear();
       setTotalUnreadCount(0);
@@ -233,37 +248,21 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     initializedPulseRef.current = false;
     lastAlertedMessageIdRef.current = null;
-    refreshPulse();
+
+    const stopPolling = startAdaptivePoll({
+      activeIntervalMs: PULSE_ACTIVE_INTERVAL_MS,
+      backgroundIntervalMs: PULSE_BACKGROUND_INTERVAL_MS,
+      pauseWhenHidden: false,
+      visibilityCooldownMs: PULSE_VISIBILITY_COOLDOWN_MS,
+      runImmediately: true,
+      runner: pulseRunnerRef.current!
+    });
+
     return () => {
+      stopPolling();
       stopIncomingRingtone();
     };
-  }, [currentUser?.id, refreshPulse]);
-
-  // Visibility-aware adaptive polling: 5s when chat modal open, 15s when closed, paused when document.hidden.
-  useEffect(() => {
-    if (!currentUser?.id) return;
-
-    const intervalMs = isChatModalOpen ? PULSE_INTERVAL_OPEN_MS : PULSE_INTERVAL_CLOSED_MS;
-    const timer = window.setInterval(() => {
-      if (typeof document !== 'undefined' && document.hidden) return;
-      refreshPulse();
-    }, intervalMs);
-
-    const handleVisibilityChange = () => {
-      if (typeof document !== 'undefined' && !document.hidden) {
-        const minGap = isChatModalOpen ? PULSE_INTERVAL_OPEN_MS : VISIBILITY_RETURN_THROTTLE_MS;
-        if (Date.now() - lastPulseAtRef.current >= minGap) {
-          refreshPulse();
-        }
-      }
-    };
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, [currentUser?.id, isChatModalOpen, refreshPulse]);
+  }, [currentUserId]);
 
   // Play repeating Web Audio phone ringtone + visual/desktop alert while there is an active incoming ring
   const activeRing = incomingRings.length > 0 ? incomingRings[0] : null;

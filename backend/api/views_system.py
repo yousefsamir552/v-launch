@@ -1,3 +1,4 @@
+from django.db.models import Count, Max, Min
 from rest_framework.views import APIView
 from .views_common import *
 from .views_common import (
@@ -114,6 +115,138 @@ class NotificationViewSet(viewsets.ViewSet):
             )
         return sorted(dismissed_keys)
 
+    def _compute_notifications_etag(self, profile, viewer_is_sudo: bool, notif_perm_sig: str) -> str:
+        """Computes a lightweight, multi-worker-safe DB ETag for GET /api/notifications/.
+
+        Uses indexed SQL aggregates (MAX/COUNT) instead of per-process in-memory
+        counters or short time buckets so all Gunicorn workers produce the exact
+        same ETag and return ``304 Not Modified`` immediately before running
+        full notification generation/serialization.
+        """
+        from .models_push import DismissedNotificationKey
+
+        now_dt = timezone.now()
+        today = timezone.localdate(now_dt)
+        tomorrow = today + timedelta(days=1)
+
+        if profile is not None:
+            app_agg = AppNotification.objects.filter(user=profile).aggregate(
+                total=Count('id'),
+                unread=Count('id', filter=Q(is_read=False, is_dismissed=False)),
+                dismissed=Count('id', filter=Q(is_dismissed=True)),
+                active_snoozed=Count('id', filter=Q(snoozed_until__gt=now_dt)),
+                max_id=Max('id'),
+                max_created=Max('created_at'),
+                max_snoozed=Max('snoozed_until'),
+            )
+            owner_key = self._owner_key(profile)
+            if owner_key:
+                dismissed_agg = DismissedNotificationKey.objects.filter(
+                    owner_key=owner_key
+                ).aggregate(cnt=Count('id'), max_id=Max('id'))
+            else:
+                dismissed_agg = {}
+        else:
+            app_agg = {}
+            dismissed_agg = {}
+
+        print_agg = (
+            PrintDispatch.objects.filter(model__is_deleted=False)
+            .exclude(status__in=['تم الاستلام', 'تم الاستلام بالمصنع'])
+            .aggregate(
+                cnt=Count('id'),
+                max_id=Max('id'),
+                overdue=Count('id', filter=Q(expected_delivery_date__lt=today)),
+                today_cnt=Count('id', filter=Q(expected_delivery_date=today)),
+                tomorrow_cnt=Count('id', filter=Q(expected_delivery_date=tomorrow)),
+                min_exp=Min('expected_delivery_date'),
+                max_exp=Max('expected_delivery_date'),
+            )
+        )
+        sewing_agg = (
+            SewingDispatch.objects.filter(model__is_deleted=False)
+            .exclude(status='تم الاستلام')
+            .aggregate(
+                cnt=Count('id'),
+                max_id=Max('id'),
+                overdue=Count('id', filter=Q(expected_delivery_date__lt=today)),
+                today_cnt=Count('id', filter=Q(expected_delivery_date=today)),
+                tomorrow_cnt=Count('id', filter=Q(expected_delivery_date=tomorrow)),
+                min_exp=Min('expected_delivery_date'),
+                max_exp=Max('expected_delivery_date'),
+            )
+        )
+        finishing_agg = FinishingRecord.objects.aggregate(
+            cnt=Count('id'),
+            max_id=Max('id'),
+            max_upd=Max('updated_at'),
+        )
+        assembly_agg = AssemblyStageRecord.objects.aggregate(
+            cnt=Count('id'),
+            max_id=Max('id'),
+            max_upd=Max('updated_at'),
+        )
+        fin_log_agg = FinishingDailyProductionEntry.objects.aggregate(
+            cnt=Count('id'),
+            max_upd=Max('updated_at'),
+        )
+        asm_log_agg = AssemblyDailyProductionEntry.objects.aggregate(
+            cnt=Count('id'),
+            max_upd=Max('updated_at'),
+        )
+        model_agg = ModelItem.objects.aggregate(
+            active_cnt=Count('id', filter=Q(is_deleted=False)),
+            acc_ready_cnt=Count('id', filter=Q(is_deleted=False, accessories_ready_for_sewing=True)),
+            max_upd=Max('updated_at'),
+        )
+        weekly_off = HRAttendanceSettings.objects.values_list('weekly_off_day', flat=True).first()
+
+        return build_etag(
+            'notifs-v5',
+            profile.pk if profile else 0,
+            profile.role_id if profile else 0,
+            int(viewer_is_sudo),
+            notif_perm_sig,
+            today.isoformat(),
+            weekly_off or '',
+            app_agg.get('total') or 0,
+            app_agg.get('unread') or 0,
+            app_agg.get('dismissed') or 0,
+            app_agg.get('active_snoozed') or 0,
+            app_agg.get('max_id') or 0,
+            app_agg.get('max_created').isoformat() if app_agg.get('max_created') else '',
+            app_agg.get('max_snoozed').isoformat() if app_agg.get('max_snoozed') else '',
+            dismissed_agg.get('cnt') or 0,
+            dismissed_agg.get('max_id') or 0,
+            print_agg.get('cnt') or 0,
+            print_agg.get('max_id') or 0,
+            print_agg.get('overdue') or 0,
+            print_agg.get('today_cnt') or 0,
+            print_agg.get('tomorrow_cnt') or 0,
+            print_agg.get('min_exp') or '',
+            print_agg.get('max_exp') or '',
+            sewing_agg.get('cnt') or 0,
+            sewing_agg.get('max_id') or 0,
+            sewing_agg.get('overdue') or 0,
+            sewing_agg.get('today_cnt') or 0,
+            sewing_agg.get('tomorrow_cnt') or 0,
+            sewing_agg.get('min_exp') or '',
+            sewing_agg.get('max_exp') or '',
+            finishing_agg.get('cnt') or 0,
+            finishing_agg.get('max_id') or 0,
+            finishing_agg.get('max_upd').isoformat() if finishing_agg.get('max_upd') else '',
+            assembly_agg.get('cnt') or 0,
+            assembly_agg.get('max_id') or 0,
+            assembly_agg.get('max_upd').isoformat() if assembly_agg.get('max_upd') else '',
+            fin_log_agg.get('cnt') or 0,
+            fin_log_agg.get('max_upd').isoformat() if fin_log_agg.get('max_upd') else '',
+            asm_log_agg.get('cnt') or 0,
+            asm_log_agg.get('max_upd').isoformat() if asm_log_agg.get('max_upd') else '',
+            model_agg.get('active_cnt') or 0,
+            model_agg.get('acc_ready_cnt') or 0,
+            model_agg.get('max_upd').isoformat() if model_agg.get('max_upd') else '',
+        )
+
     def list(self, request):
         ensure_initial_seed()
         profile = resolve_request_user_profile(request)
@@ -138,16 +271,7 @@ class NotificationViewSet(viewsets.ViewSet):
         if profile is not None:
             eff_notifs = profile.get_effective_notification_permissions()
             notif_perm_sig = ''.join('1' if eff_notifs.get(k) else '0' for k in sorted(eff_notifs.keys()))
-        notif_etag = build_etag(
-            'notifs-v4',
-            profile.pk if profile else 0,
-            profile.role_id if profile else 0,
-            int(viewer_is_sudo),
-            notif_perm_sig,
-            get_cache_version('notifications', ttl_seconds=20),
-            get_cache_version('state', ttl_seconds=20),
-            timezone.localtime().strftime('%Y-%m-%d:%H:%M'),
-        )
+        notif_etag = self._compute_notifications_etag(profile, viewer_is_sudo, notif_perm_sig)
         if etag_matches(request, notif_etag):
             return not_modified_response(notif_etag)
 

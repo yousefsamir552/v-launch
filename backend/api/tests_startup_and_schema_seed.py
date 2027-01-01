@@ -23,7 +23,10 @@ from .services_schema_seed import (
     _should_skip_background_self_heal,
     backfill_delegated_task_relations_once,
     backfill_issued_accessories_once,
+    ensure_initial_seed,
+    ensure_packaging_material_categories,
     ensure_schema_columns,
+    reset_initial_seed_cache,
     reset_schema_ensured_cache,
     schedule_startup_schema_self_heal,
 )
@@ -62,6 +65,22 @@ class StartupAndSchemaSeedOptimizationTests(TestCase):
         with CaptureQueriesContext(connection) as third_ctx:
             ensure_schema_columns()
         self.assertEqual(len(third_ctx), 0)
+
+    def test_ensure_initial_seed_memoizes_per_worker_zero_sql_queries(self):
+        reset_initial_seed_cache()
+        # Simulate non-atomic production Gunicorn request path so in-memory memoization engages.
+        with mock.patch('api.services_schema_seed._can_memoize_seed_in_memory', return_value=True):
+            ensure_initial_seed()
+            ensure_packaging_material_categories()
+            with CaptureQueriesContext(connection) as repeat_ctx:
+                ensure_initial_seed()
+                ensure_packaging_material_categories()
+            self.assertEqual(
+                len(repeat_ctx),
+                0,
+                f'Expected 0 SQL queries on repeated ensure_initial_seed/packaging calls, got {len(repeat_ctx)}',
+            )
+        reset_initial_seed_cache()
 
     def test_exec_ddl_guarded_sets_postgres_timeouts_and_handles_lock_timeout(self):
         executed = []
