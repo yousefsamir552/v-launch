@@ -11,4 +11,5 @@ from .views_chat import *
 from .views_tasks import *
 from .views_push import *
 from .views_anomaly import *
+from .views_ai import *
 

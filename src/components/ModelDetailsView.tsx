@@ -42,6 +42,12 @@ import {
 } from '../types';
 import { FabricColorPicker } from './FabricColorPicker';
 import { FabricIssueReviewModal } from './FabricIssueReviewModal';
+import {
+  AIModelFabricScanner,
+  AiMatchedFabricSelection,
+  resolveGarmentPartFromAi
+} from './AIModelFabricScanner';
+import { getOriginalImageUrl } from '../utils/mediaUrl';
 import { getFabricPartMismatchWarning } from '../utils/fabricMismatch';
 import { AccessoryPicker } from './AccessoryPicker';
 import { EndedModelBadge } from './CompletedModelsToggle';
@@ -557,6 +563,107 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
   const formatFabricNum = (val: number): string =>
     toLatinDigits(String(Math.round((Number(val) || 0) * 1000) / 1000));
 
+  const [aiDraftFabrics, setAiDraftFabrics] = useState<
+    Array<{
+      fabric_color_id: string;
+      fabric_color_code: string;
+      fabric_color_name: string;
+      fabric_color_hex: string;
+      fabric_name: string;
+      fabric_unit: string;
+      part: GarmentPart;
+      planned_quantity: string;
+    }>
+  >([]);
+
+  const cleanModelImageUrl = getOriginalImageUrl(model?.image);
+
+  const handleApplyAiScannedFabrics = (items: AiMatchedFabricSelection[]) => {
+    setAiDraftFabrics((prev) => {
+      const next = [...prev];
+      items.forEach((item) => {
+        const mappedPart = resolveGarmentPartFromAi(
+          item.intended_part,
+          item.part_type,
+          compositionParts
+        );
+        const alreadyInDraft = next.some(
+          (row) => row.fabric_color_id === item.fabric_color_id && row.part === mappedPart
+        );
+        if (!alreadyInDraft) {
+          next.push({
+            fabric_color_id: item.fabric_color_id,
+            fabric_color_code: item.fabric_color_code,
+            fabric_color_name: item.fabric_color_name,
+            fabric_color_hex: item.fabric_color_hex,
+            fabric_name: item.fabric_name,
+            fabric_unit: item.fabric_unit,
+            part: mappedPart,
+            planned_quantity: '0'
+          });
+        }
+      });
+      return next;
+    });
+    if (items.length === 1) {
+      const single = items[0];
+      setReqTargetPart(
+        resolveGarmentPartFromAi(single.intended_part, single.part_type, compositionParts)
+      );
+      setSelectedColorId(single.fabric_color_id);
+    }
+    addFlashMessage(
+      `تمت تعبئة ${toLatinDigits(items.length)} قماش للمراجعة قبل الحفظ في خطة الموديل`,
+      'success'
+    );
+  };
+
+  const handleCommitAiDraftFabrics = () => {
+    if (aiDraftFabrics.length === 0) return;
+    const executeCommit = () => {
+      let addedCount = 0;
+      aiDraftFabrics.forEach((row) => {
+        const qtyNum = Math.max(0, parseFloat(toLatinDigits(row.planned_quantity)) || 0);
+        const finalPartName = buildRequirementPartName(row.part, '');
+        const res = addModelRequirement(modelId, row.fabric_color_id, finalPartName, qtyNum);
+        if (res.success) {
+          addedCount += 1;
+        }
+      });
+      setAiDraftFabrics([]);
+      if (addedCount > 0) {
+        addFlashMessage(`تمت إضافة ${toLatinDigits(addedCount)} قماش لخطة الموديل بنجاح`, 'success');
+      }
+    };
+
+    const positiveRows = aiDraftFabrics.filter(
+      (r) => Math.max(0, parseFloat(toLatinDigits(r.planned_quantity)) || 0) > 0
+    );
+    if (isPostCuttingModel && positiveRows.length > 0) {
+      setPostIssueConfirm({
+        title: 'تأكيد إضافة أقمشة لموديل تم صرف قماشه للقص',
+        rows: positiveRows.map((row) => {
+          const qtyNum = Math.max(0, parseFloat(toLatinDigits(row.planned_quantity)) || 0);
+          return {
+            label: `${row.fabric_color_code}${row.fabric_color_name ? ` (${row.fabric_color_name})` : ''} — ${row.fabric_name}`,
+            partName: buildRequirementPartName(row.part, ''),
+            oldQty: 0,
+            newQty: qtyNum,
+            delta: qtyNum,
+            unit: row.fabric_unit || 'كجم',
+            kind: 'add'
+          };
+        }),
+        onConfirm: () => {
+          setPostIssueConfirm(null);
+          executeCommit();
+        }
+      });
+      return;
+    }
+    executeCommit();
+  };
+
   const handleAddColorSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedColorId) return;
@@ -966,6 +1073,104 @@ export const ModelDetailsView: React.FC<ModelDetailsViewProps> = ({
                 عند تحديد القماش للموديل، يتم خصم الكمية من <strong className="text-emerald-700 dark:text-emerald-400">(المتاح للتصميم)</strong> فقط، ولا يتم الخصم من <strong className="text-blue-700 dark:text-blue-400">(المخزون الفعلي الكلي)</strong> إلا عند الضغط على زر "صرف القماش والتوجيه للقص".
               </p>
             </div>
+
+            {canEdit && Boolean(cleanModelImageUrl) && (
+              <div className="space-y-2.5">
+                <AIModelFabricScanner
+                  modelId={model.id}
+                  hasImage={Boolean(cleanModelImageUrl)}
+                  onApplySelection={handleApplyAiScannedFabrics}
+                />
+
+                {aiDraftFabrics.length > 0 && (
+                  <div className="rounded-xl bg-emerald-50/75 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-800/60 p-3 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-black text-emerald-900 dark:text-emerald-200">
+                        الأقمشة المعبّأة من الـ AI ({toLatinDigits(aiDraftFabrics.length)}) — راجعها ثم احفظها
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setAiDraftFabrics([])}
+                        className="text-[10px] font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                      >
+                        إلغاء
+                      </button>
+                    </div>
+                    <div className="space-y-1.5 max-h-56 overflow-y-auto">
+                      {aiDraftFabrics.map((row, idx) => (
+                        <div
+                          key={`${row.fabric_color_id}-${row.part}-${idx}`}
+                          className="flex flex-wrap items-center gap-2 rounded-lg bg-white dark:bg-[#1e1f20] border border-emerald-200/80 dark:border-[#3c4043] p-2"
+                        >
+                          <span
+                            className="w-3.5 h-3.5 rounded border border-slate-300 dark:border-[#5f6368] shrink-0"
+                            style={{ backgroundColor: row.fabric_color_hex }}
+                          />
+                          <span dir="ltr" className="font-mono text-[11px] font-black text-slate-900 dark:text-[#e3e3e3]">
+                            {toLatinDigits(row.fabric_color_code)}
+                          </span>
+                          <span className="text-[11px] font-bold text-slate-600 dark:text-[#c4c7c5] truncate flex-1 min-w-[85px]">
+                            {row.fabric_name}
+                          </span>
+                          <select
+                            value={row.part}
+                            onChange={(e) => {
+                              const nextPart = e.target.value as GarmentPart;
+                              setAiDraftFabrics((prev) =>
+                                prev.map((item, i) => (i === idx ? { ...item, part: nextPart } : item))
+                              );
+                            }}
+                            className="px-2 py-1 rounded-lg border border-slate-300 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] text-[11px] font-bold text-slate-800 dark:text-[#e3e3e3]"
+                          >
+                            {compositionParts.map((part) => (
+                              <option key={part} value={part}>
+                                {getPartLabel(part)}
+                              </option>
+                            ))}
+                          </select>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.1"
+                            dir="ltr"
+                            value={row.planned_quantity}
+                            onChange={(e) => {
+                              const val = toLatinDigits(e.target.value);
+                              setAiDraftFabrics((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, planned_quantity: val } : item
+                                )
+                              );
+                            }}
+                            title={`الكمية المخططة (${row.fabric_unit})`}
+                            placeholder="0"
+                            className="w-16 px-2 py-1 text-center font-mono text-[11px] font-bold rounded-lg border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setAiDraftFabrics((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="p-1 text-rose-500 hover:text-rose-700 cursor-pointer"
+                            aria-label="حذف القماش من القائمة"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCommitAiDraftFabrics}
+                      className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>حفظ الأقمشة المختارة في خطة الموديل ({toLatinDigits(aiDraftFabrics.length)})</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             <form onSubmit={handleAddColorSubmit} className="space-y-3">
               <div>

@@ -652,6 +652,11 @@ export interface AppContextType {
     notesJacket?: string;
     garmentComposition?: GarmentComposition;
     routingPayload?: ModelRoutingPayload | null;
+    initialRequirements?: Array<{
+      color_id: string;
+      part_name: string;
+      planned_quantity: number;
+    }>;
   }) => { success: boolean; message: string; modelId?: string };
   cloneDesignModel: (
     sourceModelId: string,

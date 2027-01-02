@@ -108,7 +108,11 @@ import type {
   SimulateDiscountResponse,
   ApplyDiscountResponse,
   CustomerAdjustmentHistoryResponse,
-  CustomerPurchasedModelsResponse
+  CustomerPurchasedModelsResponse,
+  AiStatusResponse,
+  AiSettingsUpdatePayload,
+  AiTestConnectionResponse,
+  AiScanModelFabricsResponse
 } from '../types';
 
 /**
@@ -221,7 +225,8 @@ function invalidateEtagCacheForMutation(endpoint: string): void {
     cleanPath.startsWith('/upload-image/') ||
     cleanPath.startsWith('/tasks/upload-media/') ||
     cleanPath.startsWith('/settings/backups/') ||
-    cleanPath.startsWith('/settings/database-backup/')
+    cleanPath.startsWith('/settings/database-backup/') ||
+    cleanPath.startsWith('/ai/')
   ) {
     return;
   }
@@ -3178,5 +3183,37 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({})
       }
-    )
+    ),
+
+  // -------------------------------------------------------------------------
+  // Centralized Google Gemini AI Integration
+  // -------------------------------------------------------------------------
+  getAiStatus: () =>
+    request<AiStatusResponse>('/ai/status/', {
+      cache: 'no-store'
+    }),
+
+  updateAiSettings: (payload: AiSettingsUpdatePayload) =>
+    request<AiStatusResponse>('/ai/settings/', {
+      method: 'PATCH',
+      body: JSON.stringify(payload)
+    }),
+
+  testAiConnection: () =>
+    request<AiTestConnectionResponse>('/ai/test-connection/', {
+      method: 'POST',
+      body: JSON.stringify({})
+    }),
+
+  scanModelFabrics: (params: { imageFile?: File | null; modelId?: string | null }) => {
+    if (params.imageFile) {
+      const form = new FormData();
+      form.append('image', params.imageFile, params.imageFile.name || 'model-image.jpg');
+      return requestForm<AiScanModelFabricsResponse>('/ai/scan-model-fabrics/', form);
+    }
+    return request<AiScanModelFabricsResponse>('/ai/scan-model-fabrics/', {
+      method: 'POST',
+      body: JSON.stringify({ model_id: params.modelId || '' })
+    });
+  }
 };

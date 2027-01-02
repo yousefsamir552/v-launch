@@ -81,6 +81,10 @@ from .views import (
     PushDeleteCustomSoundView,
     PushServeCustomSoundView,
     MaterialAnomalyViewSet,
+    AIStatusView,
+    AISettingsUpdateView,
+    AITestConnectionView,
+    AIScanModelFabricsView,
 )
 from .hr_reports import HRReportsViewSet
 
@@ -230,6 +234,11 @@ urlpatterns = [
     path('push/preferences/upload-sound/', PushUploadCustomSoundView.as_view(), name='push-upload-sound'),
     path('push/preferences/delete-sound/<str:slot>/', PushDeleteCustomSoundView.as_view(), name='push-delete-sound'),
     path('push/preferences/sound/<str:slot>/', PushServeCustomSoundView.as_view(), name='push-serve-sound'),
+    # الذكاء الاصطناعي المركزي (Google Gemini AI)
+    path('ai/status/', AIStatusView.as_view(), name='ai-status'),
+    path('ai/settings/', AISettingsUpdateView.as_view(), name='ai-settings'),
+    path('ai/test-connection/', AITestConnectionView.as_view(), name='ai-test-connection'),
+    path('ai/scan-model-fabrics/', AIScanModelFabricsView.as_view(), name='ai-scan-model-fabrics'),
     # النسخ الاحتياطي الكامل لقاعدة البيانات ومركز الاسترجاع (sudo فقط) وتخصيص أيقونات الموقع (SVG)
     path('settings/database-backup/', DatabaseBackupView.as_view(), name='settings-database-backup'),
     path('settings/backups/status/', BackupStatusView.as_view(), name='settings-backups-status'),

@@ -60,6 +60,7 @@ import { AccessoryGroupsManager } from './AccessoryGroupsManager';
 import { FactoryBrandsSection } from './FactoryBrandsSection';
 import { NotificationSoundSettingsPanel } from './NotificationSoundSettingsPanel';
 import { CustomIconsManagerSection } from './CustomIconsManagerSection';
+import { AISettingsCard } from './AISettingsCard';
 import { BackupRestoreCenterSection } from './BackupRestoreCenterSection';
 import { MaterialAnomalyMonitorView } from './MaterialAnomalyMonitorView';
 import { AuditLogsView } from './AuditLogsView';
@@ -1582,6 +1583,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </form>
         <CustomIconsManagerSection />
+
+        {/* Google Gemini AI Integration Settings (Admins Only) */}
+        {(isSudo || hasRolesPerm) && <AISettingsCard />}
 
         {/* Advanced Admin Maintenance Tools (Sudo Factory Reset — Deleted-Models Recovery moved to Material Anomaly Monitor tab) */}
         {isSudo && (

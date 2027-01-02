@@ -211,7 +211,7 @@ export function getAuthorizedSettingsGroups(
       categoryId: 'system_ui',
       label: 'الإعدادات والأدوات العامة',
       description: 'هوية المصنع والشعارات، قوالب الرسائل، تصدير Excel، وأدوات النظام',
-      keywords: ['عامة', 'شعار', 'هوية', 'واتساب', 'مصانع', 'تصفير', 'branding'],
+      keywords: ['عامة', 'شعار', 'هوية', 'واتساب', 'مصانع', 'تصفير', 'branding', 'ذكاء', 'gemini', 'ai'],
       icon: Globe,
       iconColor: 'text-emerald-600 dark:text-emerald-400',
       iconBg: 'bg-emerald-50 dark:bg-emerald-950/40'

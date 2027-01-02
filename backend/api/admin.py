@@ -1,6 +1,6 @@
 from django.contrib import admin
 from .models import (
-    SystemSetting, GlobalSettings, Role, UserProfile, SizeDef, Supplier, Workshop,
+    SystemSetting, GlobalSettings, AIUsageLog, Role, UserProfile, SizeDef, Supplier, Workshop,
     Fabric, FabricColor, FabricTransaction,
     AccessoryType, Accessory, AccessoryTransaction, PurchaseRequest,
     ModelItem, ModelRequirement, ModelAccessory, ModelTimeline, ModelChatterNote,
@@ -27,7 +27,14 @@ class SystemSettingAdmin(admin.ModelAdmin):
 
 @admin.register(GlobalSettings)
 class GlobalSettingsAdmin(admin.ModelAdmin):
-    list_display = ('site_name', 'copyright_text', 'updated_by', 'updated_at')
+    list_display = ('site_name', 'ai_enabled', 'ai_model', 'updated_by', 'updated_at')
+
+
+@admin.register(AIUsageLog)
+class AIUsageLogAdmin(admin.ModelAdmin):
+    list_display = ('id', 'feature', 'model_name', 'user', 'success', 'latency_ms', 'input_tokens', 'output_tokens', 'error_code', 'created_at')
+    list_filter = ('success', 'feature', 'model_name')
+    search_fields = ('feature', 'model_name', 'error_code')
 
 
 @admin.register(Role)

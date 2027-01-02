@@ -5474,4 +5474,61 @@ export interface BackupDownloadTicketResponse {
   mode: BackupDownloadMode;
 }
 
+export interface AiUsageMonthlyStats {
+  month_calls: number;
+  month_success_calls: number;
+  month_input_tokens: number;
+  month_output_tokens: number;
+  avg_latency_ms: number;
+}
+
+export interface AiStatusResponse {
+  configured: boolean;
+  enabled: boolean;
+  ready: boolean;
+  model: string;
+  stats?: AiUsageMonthlyStats;
+}
+
+export interface AiSettingsUpdatePayload {
+  ai_enabled?: boolean;
+  ai_model?: string;
+}
+
+export interface AiTestConnectionResponse {
+  ok: boolean;
+  model: string;
+  latency_ms: number;
+  message: string;
+  error_code?: string;
+}
+
+export type AiFabricScanPartType = 'top' | 'bottom' | 'full' | 'other';
+
+export interface AiScannedFabricItem {
+  detected_code: string;
+  normalized_code: string;
+  part_type: AiFabricScanPartType;
+  intended_part: FabricIntendedPart;
+  color_ar: string;
+  outfit_index: number;
+  matched: boolean;
+  fabric_id?: string;
+  fabric_name?: string;
+  fabric_unit?: string;
+  fabric_color_id?: string;
+  fabric_color_code?: string;
+  fabric_color_name?: string;
+  fabric_color_hex?: string;
+  available_stock?: number;
+  warning?: string;
+}
+
+export interface AiScanModelFabricsResponse {
+  items: AiScannedFabricItem[];
+  matched_count: number;
+  unmatched_count: number;
+  model: string;
+}
+
 

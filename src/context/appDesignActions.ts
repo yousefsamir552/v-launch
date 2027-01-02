@@ -91,6 +91,11 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
     notesJacket?: string;
     garmentComposition?: GarmentComposition;
     routingPayload?: ModelRoutingPayload | null;
+    initialRequirements?: Array<{
+      color_id: string;
+      part_name: string;
+      planned_quantity: number;
+    }>;
   }) => {
     const cleanCode = data.modelCode.trim().toUpperCase();
     const existing = models.find((m) => !m.is_deleted && m.model_code.toUpperCase() === cleanCode);
@@ -167,7 +172,21 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
       ]
     };
 
+    const initialReqs = Array.isArray(data.initialRequirements)
+      ? data.initialRequirements.filter((r) => Boolean(r && r.color_id))
+      : [];
+    const optimisticReqs: ModelRequirement[] = initialReqs.map((r, idx) => ({
+      id: `req-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+      model_id: newModelId,
+      color_id: r.color_id,
+      part_name: (r.part_name || 'تيشرت').trim(),
+      planned_quantity: Math.max(0, Number(r.planned_quantity) || 0)
+    }));
+
     setModels((prev) => [newModel, ...prev]);
+    if (optimisticReqs.length > 0) {
+      setRequirements((prev) => [...prev, ...optimisticReqs]);
+    }
     api
       .createModel({
         id: newModelId,
@@ -187,8 +206,24 @@ export const buildDesignActions = (ctx: AppInternalContext) => {
         user_name: userName,
         ...(data.routingPayload ? { routing_payload: data.routingPayload } : {})
       })
-      .then((saved) => {
+      .then(async (saved) => {
         setModels((prev) => prev.map((m) => (m.id === newModelId ? saved : m)));
+        if (optimisticReqs.length > 0) {
+          const targetModelId = saved.id || newModelId;
+          for (const reqItem of optimisticReqs) {
+            try {
+              const savedReq = await api.createModelRequirement({
+                ...reqItem,
+                model_id: targetModelId
+              });
+              setRequirements((prev) =>
+                prev.map((existing) => (existing.id === reqItem.id ? savedReq : existing))
+              );
+            } catch {
+              setRequirements((prev) => prev.filter((existing) => existing.id !== reqItem.id));
+            }
+          }
+        }
         logAction('التصميم', `إنشاء موديل جديد: ${cleanCode}`);
         addFlashMessage(`تم إنشاء الموديل ${cleanCode} بنجاح`);
       })

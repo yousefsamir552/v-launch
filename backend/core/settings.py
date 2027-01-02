@@ -364,3 +364,15 @@ VAPID_CLAIMS_EMAIL = (
 # Protected Cron Dispatcher Secret (Render Keep-Alive & Closed-Site Reminders)
 # ---------------------------------------------------------------------------
 CRON_SECRET = os.environ.get('CRON_SECRET', '').strip()
+
+# ---------------------------------------------------------------------------
+# Google Gemini AI Integration (env-only API key; never stored in DB or exposed)
+# ---------------------------------------------------------------------------
+GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '').strip()
+GEMINI_DEFAULT_MODEL = (
+    os.environ.get('GEMINI_DEFAULT_MODEL', 'gemini-2.5-flash-lite').strip()
+    or 'gemini-2.5-flash-lite'
+)
+GEMINI_TIMEOUT_SECONDS = int(
+    (os.environ.get('GEMINI_TIMEOUT_SECONDS') or '25').strip() or '25'
+)

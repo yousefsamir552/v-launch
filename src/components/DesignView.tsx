@@ -29,6 +29,11 @@ import { ZoomableImage } from './ZoomableImage';
 import { EditModelModal } from './EditModelModal';
 import { DuplicateModelModal } from './DuplicateModelModal';
 import { ModelRoutingBuilderModal } from './ModelRoutingBuilderModal';
+import {
+  AIModelFabricScanner,
+  AiMatchedFabricSelection,
+  resolveGarmentPartFromAi
+} from './AIModelFabricScanner';
 import { SortBySelect, compareNatural, toTimestamp } from './SortBySelect';
 import { useModalBackHandler } from '../utils/mobileBackNav';
 import { toLatinDigits } from '../utils/latinDigits';
@@ -36,9 +41,11 @@ import { ViewModeToggle, usePersistedViewMode } from './ViewModeToggle';
 
 import {
   DesignModel,
+  GarmentPart,
   GARMENT_COMPOSITION_LABELS,
   DEFAULT_GARMENT_COMPOSITION,
-  ModelRoutingPayload
+  ModelRoutingPayload,
+  getPartLabel
 } from '../types';
 import { CompletedModelsToggle, EndedModelBadge } from './CompletedModelsToggle';
 import { currentStageLabel } from '../utils/completedModels';
@@ -103,9 +110,22 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
   const [sizeCategoryId, setSizeCategoryId] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [selectedImageFile, setSelectedImageFile] = useState<File | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imageError, setImageError] = useState('');
   const [addFormError, setAddFormError] = useState('');
+  const [draftScannedFabrics, setDraftScannedFabrics] = useState<
+    Array<{
+      fabric_color_id: string;
+      fabric_color_code: string;
+      fabric_color_name: string;
+      fabric_color_hex: string;
+      fabric_name: string;
+      fabric_unit: string;
+      part: GarmentPart;
+      planned_quantity: string;
+    }>
+  >([]);
   const [targetCutQuantity, setTargetCutQuantity] = useState<number>(500);
   const [designNotes, setDesignNotes] = useState('');
   const [draftRoutingPayload, setDraftRoutingPayload] = useState<ModelRoutingPayload | null>(null);
@@ -233,6 +253,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
     if (!file) return;
 
     setImageError('');
+    setSelectedImageFile(file);
     setUploadingImage(true);
     try {
       const uploaded = await api.uploadImage(file, 'models');
@@ -241,10 +262,40 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
     } catch (err: any) {
       setImageUrl('');
       setImagePreview(null);
+      setSelectedImageFile(null);
       setImageError(err?.message || 'فشل رفع صورة الموديل. يرجى المحاولة مرة أخرى.');
     } finally {
       setUploadingImage(false);
     }
+  };
+
+  const handleApplyAiScannedFabrics = (items: AiMatchedFabricSelection[]) => {
+    setDraftScannedFabrics((prev) => {
+      const next = [...prev];
+      items.forEach((item) => {
+        const mappedPart = resolveGarmentPartFromAi(item.intended_part, item.part_type);
+        const alreadyExists = next.some(
+          (row) => row.fabric_color_id === item.fabric_color_id && row.part === mappedPart
+        );
+        if (!alreadyExists) {
+          next.push({
+            fabric_color_id: item.fabric_color_id,
+            fabric_color_code: item.fabric_color_code,
+            fabric_color_name: item.fabric_color_name,
+            fabric_color_hex: item.fabric_color_hex,
+            fabric_name: item.fabric_name,
+            fabric_unit: item.fabric_unit,
+            part: mappedPart,
+            planned_quantity: '0'
+          });
+        }
+      });
+      return next;
+    });
+    addFlashMessage(
+      `تمت تعبئة ${toLatinDigits(items.length)} قماش للمراجعة قبل حفظ الموديل`,
+      'success'
+    );
   };
 
   const handleAddSubmit = (e: React.FormEvent) => {
@@ -268,7 +319,15 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
       imageUrl: imageUrl || undefined,
       targetCutQuantity: Number(targetCutQuantity) || 500,
       designNotes: canWriteNotes ? designNotes.trim() : '',
-      routingPayload: draftRoutingPayload
+      routingPayload: draftRoutingPayload,
+      initialRequirements:
+        draftScannedFabrics.length > 0
+          ? draftScannedFabrics.map((row) => ({
+              color_id: row.fabric_color_id,
+              part_name: getPartLabel(row.part),
+              planned_quantity: Math.max(0, parseFloat(toLatinDigits(row.planned_quantity)) || 0)
+            }))
+          : undefined
     });
 
     if (res.success) {
@@ -280,6 +339,8 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
       setSizeCategoryId('');
       setImageUrl('');
       setImagePreview(null);
+      setSelectedImageFile(null);
+      setDraftScannedFabrics([]);
       setDesignNotes('');
       setDraftRoutingPayload(null);
       if (res.modelId) {
@@ -1141,6 +1202,97 @@ export const DesignView: React.FC<DesignViewProps> = ({ onOpenModelDetails }) =>
                 </div>
                 {imageError && (
                   <p className="text-[10px] font-bold text-rose-600 dark:text-rose-400 mt-1">{imageError}</p>
+                )}
+
+                {selectedImageFile && (
+                  <div className="mt-2.5">
+                    <AIModelFabricScanner
+                      imageFile={selectedImageFile}
+                      hasImage={Boolean(selectedImageFile)}
+                      disabled={uploadingImage}
+                      onApplySelection={handleApplyAiScannedFabrics}
+                    />
+                  </div>
+                )}
+
+                {draftScannedFabrics.length > 0 && (
+                  <div className="mt-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-800/60 p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-black text-emerald-900 dark:text-emerald-200">
+                        الأقمشة المختارة للموديل ({toLatinDigits(draftScannedFabrics.length)}) — تُحفظ مع الموديل
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setDraftScannedFabrics([])}
+                        className="text-[10px] font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                      >
+                        مسح الكل
+                      </button>
+                    </div>
+                    <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                      {draftScannedFabrics.map((row, idx) => (
+                        <div
+                          key={`${row.fabric_color_id}-${row.part}-${idx}`}
+                          className="flex flex-wrap items-center gap-2 rounded-lg bg-white dark:bg-[#1e1f20] border border-emerald-200/80 dark:border-[#3c4043] p-2"
+                        >
+                          <span
+                            className="w-3.5 h-3.5 rounded border border-slate-300 dark:border-[#5f6368] shrink-0"
+                            style={{ backgroundColor: row.fabric_color_hex }}
+                          />
+                          <span dir="ltr" className="font-mono text-[11px] font-black text-slate-900 dark:text-[#e3e3e3]">
+                            {toLatinDigits(row.fabric_color_code)}
+                          </span>
+                          <span className="text-[11px] font-bold text-slate-600 dark:text-[#c4c7c5] truncate flex-1 min-w-[90px]">
+                            {row.fabric_name}
+                            {row.fabric_color_name ? ` (${row.fabric_color_name})` : ''}
+                          </span>
+                          <select
+                            value={row.part}
+                            onChange={(e) => {
+                              const nextPart = e.target.value as GarmentPart;
+                              setDraftScannedFabrics((prev) =>
+                                prev.map((item, i) => (i === idx ? { ...item, part: nextPart } : item))
+                              );
+                            }}
+                            className="px-2 py-1 rounded-lg border border-slate-300 dark:border-[#3c4043] bg-slate-50 dark:bg-[#28292c] text-[11px] font-bold text-slate-800 dark:text-[#e3e3e3]"
+                          >
+                            <option value="shirt">تيشرت / علوي</option>
+                            <option value="pants">بنطلون / سفلي</option>
+                            <option value="jacket">جاكيت</option>
+                            <option value="single">قطعة واحدة</option>
+                          </select>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.1"
+                            dir="ltr"
+                            value={row.planned_quantity}
+                            onChange={(e) => {
+                              const val = toLatinDigits(e.target.value);
+                              setDraftScannedFabrics((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, planned_quantity: val } : item
+                                )
+                              );
+                            }}
+                            title={`الكمية المخططة (${row.fabric_unit})`}
+                            placeholder="0"
+                            className="w-16 px-2 py-1 text-center font-mono text-[11px] font-bold rounded-lg border border-slate-300 dark:border-[#3c4043] bg-white dark:bg-[#28292c] text-slate-900 dark:text-[#e3e3e3]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDraftScannedFabrics((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="p-1 text-rose-500 hover:text-rose-700 cursor-pointer"
+                            aria-label="حذف القماش من القائمة"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 )}
               </div>
 

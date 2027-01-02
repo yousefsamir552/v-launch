@@ -576,6 +576,15 @@ class GlobalSettings(models.Model):
         default=5,
         verbose_name="أيام التنبيه قبل استحقاق الشيك"
     )
+    ai_enabled = models.BooleanField(
+        default=True,
+        verbose_name="تفعيل ميزات الذكاء الاصطناعي"
+    )
+    ai_model = models.CharField(
+        max_length=100,
+        default='gemini-2.5-flash-lite',
+        verbose_name="موديل الذكاء الاصطناعي"
+    )
     updated_by = models.CharField(
         max_length=150,
         blank=True,
@@ -639,6 +648,70 @@ class CustomUiIcon(models.Model):
 
     def __str__(self):
         return f'CustomUiIcon({self.icon_key})'
+
+
+class AIUsageLog(models.Model):
+    """
+    سجل خفيف لمتابعة استخدام خدمة الذكاء الاصطناعي (Gemini AI) من حيث
+    الميزة، الموديل، زمن الاستجابة، استهلاك التوكنز، ونسبة النجاح.
+    """
+    feature = models.CharField(
+        max_length=80,
+        db_index=True,
+        verbose_name='الميزة',
+    )
+    model_name = models.CharField(
+        max_length=100,
+        verbose_name='اسم الموديل',
+    )
+    user = models.ForeignKey(
+        'UserProfile',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='ai_usage_logs',
+        verbose_name='المستخدم',
+    )
+    success = models.BooleanField(
+        default=False,
+        db_index=True,
+        verbose_name='ناجح',
+    )
+    latency_ms = models.IntegerField(
+        default=0,
+        verbose_name='زمن الاستجابة (مللي ثانية)',
+    )
+    input_tokens = models.IntegerField(
+        default=0,
+        verbose_name='توكنز الإدخال',
+    )
+    output_tokens = models.IntegerField(
+        default=0,
+        verbose_name='توكنز الإخراج',
+    )
+    error_code = models.CharField(
+        max_length=80,
+        blank=True,
+        default='',
+        verbose_name='كود الخطأ',
+    )
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        db_index=True,
+        verbose_name='تاريخ الإنشاء',
+    )
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['created_at', 'success']),
+        ]
+        verbose_name = 'سجل استخدام الذكاء الاصطناعي'
+        verbose_name_plural = 'سجلات استخدام الذكاء الاصطناعي'
+
+    def __str__(self):
+        status_label = 'OK' if self.success else (self.error_code or 'ERR')
+        return f'AIUsageLog({self.feature}, {self.model_name}, {status_label}, {self.latency_ms}ms)'
 
 
 # مفاتيح صلاحية "الأسمبلي والأمبالاج" المعتمدة: المفتاح الحالي + البدائل القديمة/الفرعية.
